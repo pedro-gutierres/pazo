@@ -366,3 +366,24 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-report-table{width:100%;border-collapse:collapse;background:var(--pazo-panel);font-size:13px}
 .pazo-report-table th,.pazo-report-table td{padding:12px;text-align:left;border-bottom:1px solid var(--pazo-line)}
 .pazo-report-table th{background:var(--pazo-soft)}
+
+/* Tela de bloqueio limpa quando nenhum workspace está selecionado */
+.pazo-no-ws-gate {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100%;
+  min-height: 100%;
+  background: var(--pazo-bg) !important;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+.pazo-no-ws-gate>div {
+  max-width: 460px;
+  width: 100%;
+}
+

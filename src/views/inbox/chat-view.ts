@@ -4,18 +4,19 @@ export const INBOX_CHAT_VIEW_HTML = `
   <!-- ======================================================================= -->
   <main id="viewChat" class="flex-1 flex overflow-hidden relative">
     <!-- GATE QUANDO NENHUM WORKSPACE ESTÁ SELECIONADO -->
-    <div id="viewChatNoWsGate" class="hidden absolute inset-0 z-30 bg-white/95 dark:bg-[#171717]/95 backdrop-blur-xs flex items-center justify-center p-8 text-center">
-      <div class="max-w-md space-y-3">
+    <div id="viewChatNoWsGate" class="pazo-no-ws-gate hidden">
+      <div class="max-w-md w-full space-y-3 text-center">
         <div class="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl text-neutral-400 mx-auto mb-2"><i class="fa-solid fa-cubes-stacked"></i></div>
         <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um workspace para começar</h2>
         <p class="text-xs text-neutral-500 dark:text-neutral-400">As conversas e o atendimento da IA são vinculados ao workspace ativo.</p>
         <div class="pt-2 flex items-center justify-center gap-2">
           <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo workspace</button>
-          <button type="button" onclick="toggleWorkspaceDropdown(event)" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher workspace</button>
+          <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher workspace</button>
         </div>
       </div>
     </div>
     
+    <div class="pazo-view-content flex-1 flex overflow-hidden">
     <!-- COLUNA 1: LISTA DE CONVERSAS (ESQUERDA) -->
     <aside class="w-80 md:w-96 bg-white dark:bg-[#171717] border-r border-neutral-200 dark:border-neutral-800/80 flex flex-col shrink-0 transition-colors">
       
@@ -188,6 +189,7 @@ export const INBOX_CHAT_VIEW_HTML = `
         </button>
       </div>
     </aside>
+    </div>
 
   </main>
 `;

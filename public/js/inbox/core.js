@@ -129,6 +129,7 @@
         }
         closeWorkspaceDropdown();
         closeCreateWorkspaceModal();
+        closeSelectWorkspaceModal();
       }
     });
     function selectNavigationTab(tabId) {
@@ -155,23 +156,24 @@
         const isCurrent = item.dataset.navTab === tabId || (isHomeTab && item.dataset.navTab === 'onboarding');
         if (isCurrent) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
       }
-      let hash = simulate ? '#support-simular' : (isHomeTab ? '#home' : '#' + tabId);
-      const isHomePath = typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home');
-      if (isHomeTab && isHomePath) hash = '';
+      let hash = simulate ? '#support-simular' : (isHomeTab ? '' : '#' + tabId);
       if (location.hash !== hash) {
         history.replaceState(null, '', hash || location.pathname);
       }
-      if (tabId==='plan') loadBilling();
+      if (tabId==='plan') { if (isWorkspaceSelected()) loadBilling(); }
       else if (isHomeTab) { if (isWorkspaceSelected()) loadOnboarding(); }
       else if (tabId==='account') loadClinicSettingsView();
-      else if (tabId==='agenda') {loadProfessionals();loadAppointments();}
-      else if (tabId==='config') {loadClinicConfig().then(updateTrainingValidationHighlights);loadClinicProfileAndWhatsapp();}
-      else if (tabId==='settings') loadClinicSettingsView();
-      else if (tabId==='workspace-settings') loadWorkspaceSettingsView();
-      else if (tabId==='support') initSupportView(simulate ? 'simulation' : 'support');
+      else if (tabId==='agenda') { if (isWorkspaceSelected()) { loadProfessionals(); loadAppointments(); } }
+      else if (tabId==='config') { if (isWorkspaceSelected()) { loadClinicConfig().then(updateTrainingValidationHighlights); loadClinicProfileAndWhatsapp(); } }
+      else if (tabId==='settings') { if (isWorkspaceSelected()) loadClinicSettingsView(); }
+      else if (tabId==='workspace-settings') { if (isWorkspaceSelected()) loadWorkspaceSettingsView(); }
+      else if (tabId==='support') { if (isWorkspaceSelected()) initSupportView(simulate ? 'simulation' : 'support'); }
       else if (tabId==='chat') {
-        if(currentAccess?.can_read_history)loadConversations(false);
-        else {
+        if (!isWorkspaceSelected()) {
+          // Gated: nenhum workspace ativo
+        } else if (currentAccess?.can_read_history) {
+          loadConversations(false);
+        } else {
           const container=document.getElementById('conversationList');container.replaceChildren();
           const message=document.createElement('p');message.className='pazo-description p-5';message.textContent='As conversas aparecem aqui depois que você ativa o atendimento no WhatsApp.';container.append(message);
         }
@@ -232,9 +234,12 @@
         updateCrucialTrainingLockUI();
         if (currentAccess && currentAccess.can_read_history) startPolling();
       }
-      const requestedTab=location.hash.slice(1);
+      const rawHash = location.hash.slice(1);
+      const requestedTab = (rawHash === 'home' || rawHash === 'onboarding') ? 'home' : rawHash;
       const route = Object.hasOwn(pazoPages, requestedTab) || ['simulator', 'support-simular'].includes(requestedTab);
-      const defaultTab = (typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home')) ? 'home' : 'chat';
+      const isWorkspaceContext = Boolean(window.__PAZO_CONTEXT__?.workspaceSlug);
+      const isHomePath = typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home');
+      const defaultTab = (isWorkspaceContext || isHomePath) ? 'home' : 'chat';
       selectNavigationTab(route ? requestedTab : defaultTab);
       revealAccountEntry();
       syncWorkspaceGatingUI();
@@ -537,12 +542,13 @@ let availableWorkspaces = [];
 let currentActiveWorkspace = null;
 
 function isWorkspaceSelected() {
+  const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
   if (window.__PAZO_CONTEXT__ && typeof window.__PAZO_CONTEXT__.workspaceSlug === 'string') {
     if (window.__PAZO_CONTEXT__.workspaceSlug !== '') return true;
-    if (!window.__PAZO_CONTEXT__.userSlug && currentUser?.tenantId) return true;
+    if (!window.__PAZO_CONTEXT__.userSlug && user?.tenantId) return true;
     return false;
   }
-  return Boolean(currentUser?.activeWorkspaceSlug || currentUser?.tenantId);
+  return Boolean(user?.activeWorkspaceSlug || user?.tenantId);
 }
 
 async function loadSidebarWorkspaces() {
@@ -556,6 +562,7 @@ async function loadSidebarWorkspaces() {
     }
     renderSidebarWorkspaces();
     renderHomeWorkspacesGrid();
+    renderSelectWorkspaceModalList('');
     syncWorkspaceGatingUI();
   } catch (err) {
     console.debug('Falha ao carregar workspaces:', err);
@@ -665,6 +672,73 @@ function renderHomeWorkspacesGrid() {
   }).join('');
 }
 
+function openSelectWorkspaceModal() {
+  closeWorkspaceDropdown();
+  closeCreateWorkspaceModal();
+  const modal = document.getElementById('modalSelectWorkspace');
+  if (modal) {
+    modal.classList.remove('hidden');
+    renderSelectWorkspaceModalList('');
+    const input = document.getElementById('selectWsSearchInput');
+    if (input) {
+      input.value = '';
+      setTimeout(() => input.focus(), 50);
+    }
+  }
+}
+
+function closeSelectWorkspaceModal() {
+  const modal = document.getElementById('modalSelectWorkspace');
+  if (modal) modal.classList.add('hidden');
+}
+
+function filterSelectWorkspaceModalList(query) {
+  renderSelectWorkspaceModalList(query);
+}
+
+function renderSelectWorkspaceModalList(filterQuery = '') {
+  const listEl = document.getElementById('selectWorkspaceModalList');
+  if (!listEl) return;
+  const q = (filterQuery || '').toLowerCase().trim();
+  const filtered = availableWorkspaces.filter(ws => !q || (ws.name || '').toLowerCase().includes(q));
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `
+      <div class="py-8 text-center text-neutral-400">
+        <i class="fa-solid fa-layer-group text-2xl mb-2 block opacity-40"></i>
+        <p class="text-xs">${q ? 'Nenhum workspace encontrado para a busca.' : 'Nenhum workspace disponível.'}</p>
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(ws => {
+    const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
+    const roleBadge = ws.is_owner
+      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
+      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"><i class="fa-solid fa-user-group text-[9px]"></i> Compartilhado</span>';
+    const waBadge = ws.wa_configured
+      ? '<span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1"><i class="fa-brands fa-whatsapp"></i> WhatsApp ativo</span>'
+      : '<span class="text-[10px] text-neutral-400 inline-flex items-center gap-1">WhatsApp pendente</span>';
+
+    return `
+      <button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')"
+        class="w-full flex items-center justify-between p-3 rounded-xl border ${isCurrent ? 'border-[var(--pazo-accent)] bg-neutral-100/80 dark:bg-neutral-800/80 font-bold' : 'border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 bg-white dark:bg-[#171717]'} text-left transition group">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-neutral-900 dark:text-white truncate">${escapeHtml(ws.name)}</span>
+            ${roleBadge}
+          </div>
+          <div class="mt-1">${waBadge}</div>
+        </div>
+        <div class="shrink-0 ml-3 text-neutral-400 group-hover:text-[var(--pazo-accent)] group-hover:translate-x-0.5 transition">
+          ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs"></i>' : '<i class="fa-solid fa-arrow-right text-xs"></i>'}
+        </div>
+      </button>
+    `;
+  }).join('');
+}
+
 function syncWorkspaceGatingUI() {
   const hasWs = isWorkspaceSelected();
   const homeNoWs = document.getElementById('homeNoWorkspaceState');
@@ -676,8 +750,13 @@ function syncWorkspaceGatingUI() {
 
   const operationalViewIds = ['viewChat', 'viewAgenda', 'viewConfig', 'viewSettings', 'viewSupport', 'viewPlan', 'viewWorkspaceSettings'];
   for (const viewId of operationalViewIds) {
+    const view = document.getElementById(viewId);
     const gate = document.getElementById(viewId + 'NoWsGate');
     if (gate) gate.classList.toggle('hidden', hasWs);
+    if (view) {
+      const content = view.querySelector('.pazo-view-content');
+      if (content) content.classList.toggle('hidden', !hasWs);
+    }
   }
 
   const gearBtn = document.getElementById('workspaceSettingsIconBtn');
@@ -709,6 +788,7 @@ function closeWorkspaceDropdown() {
 
 function selectWorkspaceFromSidebar(targetSlug) {
   closeWorkspaceDropdown();
+  closeSelectWorkspaceModal();
   switchWorkspace(targetSlug);
 }
 
@@ -718,7 +798,7 @@ function switchWorkspace(targetSlug) {
   window.__PAZO_CONTEXT__.workspaceSlug = targetSlug;
 
   const userSlug = window.__PAZO_CONTEXT__.userSlug || currentUser?.slug || '';
-  const currentHash = location.hash || '';
+  const currentHash = (location.hash === '#home' || location.hash === '#onboarding') ? '' : (location.hash || '');
   const targetPath = userSlug ? `/${userSlug}/${targetSlug}${currentHash}` : `/inbox?w=${targetSlug}${currentHash}`;
   if (window.history && window.history.pushState) {
     window.history.pushState(null, '', targetPath);

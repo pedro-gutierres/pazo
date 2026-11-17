@@ -16,7 +16,8 @@ let supportAttempts = { support: null, simulation: null };
 let supportSavedRetry = null;
 
 function initSupportView(mode) {
-  const owner = [currentUser?.tenantId, currentUser?.userId].join(':');
+  const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
+  const owner = [user?.tenantId, user?.userId].join(':');
   if (supportOwner !== owner) {
     supportOwner = owner;
     supportRevision++;
@@ -41,7 +42,8 @@ function initSupportView(mode) {
 }
 
 function canUseSupportSimulation() {
-  return supportState?.canSimulate ?? (currentUser?.canManageClinic === true);
+  const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
+  return supportState?.canSimulate ?? (user?.canManageClinic === true);
 }
 
 function switchToPazoSupport() {
