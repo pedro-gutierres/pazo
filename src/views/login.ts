@@ -2,7 +2,7 @@ import { PAZO_STYLE_LINKS } from "./brand";
 
 export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar | Pazo</title>${PAZO_STYLE_LINKS}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"></head>
 <body class="pazo-public">
-<header class="pazo-public-header"><a href="/" class="pazo-brand"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a><a href="/cadastro" class="pazo-text-button">Criar conta gratuita</a></header>
+<header class="pazo-public-header"><a href="/" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a><a href="/cadastro" class="pazo-text-button">Criar conta gratuita</a></header>
 <main class="pazo-auth-single">
 <div class="pazo-auth-intro">
   <h1 id="authTitle">Bom ter você de volta.</h1>
