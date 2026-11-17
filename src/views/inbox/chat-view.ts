@@ -28,9 +28,9 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           <input type="text" id="searchInput" oninput="filterChats()" placeholder="Pesquisar conversa ou telefone..." 
             class="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-800 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] transition">
         </div>
-        <div class="flex items-center justify-between mt-2 px-1 text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
-          <span id="chatCount">Carregando conversas...</span>
-          <span id="sidebarAiGlobalBadge" class="flex items-center gap-1 text-[var(--pazo-accent)] "><i class="fa-solid fa-bolt text-[10px]"></i> IA Ativa 24h</span>
+        <div class="hidden" style="display: none !important;" aria-hidden="true">
+          <span id="chatCount"></span>
+          <span id="sidebarAiGlobalBadge"></span>
         </div>
       </div>
 

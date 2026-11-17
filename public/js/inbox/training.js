@@ -305,16 +305,10 @@
         ? 'Complete em Meu negócio e IA: ' + missingSaved.join(' • ') + '.'
         : 'As informações essenciais estão salvas.';
 
-      // Badge global na sidebar do chat
+      // Badge global na sidebar do chat (desativado/oculto)
       const sidebarBadge = document.getElementById('sidebarAiGlobalBadge');
       if (sidebarBadge) {
-        if (complete) {
-          sidebarBadge.className = 'flex items-center gap-1 text-[var(--pazo-accent)] ';
-          sidebarBadge.innerHTML = '<i class="fa-solid fa-check text-[10px]"></i> Treinamento pronto';
-        } else {
-          sidebarBadge.className = 'flex items-center gap-1 text-rose-600 dark:text-rose-400 font-bold';
-          sidebarBadge.innerHTML = '<i class="fa-solid fa-pen text-[10px]"></i> Complete o treinamento';
-        }
+        sidebarBadge.className = 'hidden';
       }
 
       // Banner do Chat
