@@ -3,7 +3,7 @@ import { inboxPlanView } from "./inbox/plan-view";
 import type { PlanOffer } from "../plans";
 import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
 import { INBOX_ONBOARDING_VIEW_HTML } from "./inbox/onboarding-view";
-import { INBOX_ACCOUNT_ACTIONS_HTML, INBOX_HEADER_HTML } from "./inbox/header";
+import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
 import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";
 import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
 import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
@@ -12,16 +12,21 @@ import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-v
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
 
-const ASSET_VERSION = "42";
+const ASSET_VERSION = "43";
 
-export function inboxHtml(offers?:Record<string,PlanOffer>, userSlug?: string, workspaceSlug?: string) { return `<!DOCTYPE html>
+export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
+  return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Seu atendimento | Pazo</title>
   <script>
-    window.__PAZO_CONTEXT__ = { userSlug: ${JSON.stringify(userSlug || '')}, workspaceSlug: ${JSON.stringify(workspaceSlug || '')} };
+    window.__PAZO_CONTEXT__ = {
+      userSlug: ${JSON.stringify(userSlug || "")},
+      workspaceSlug: ${JSON.stringify(workspaceSlug || "")},
+      userName: ${JSON.stringify(userName || "")}
+    };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -35,8 +40,8 @@ export function inboxHtml(offers?:Record<string,PlanOffer>, userSlug?: string, w
   ${PAZO_STYLE_LINKS}
 </head>
 <body class="pazo-dashboard h-screen flex flex-col overflow-hidden">
-${INBOX_HEADER_HTML}
-  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">Conversas</h1>${INBOX_ACCOUNT_ACTIONS_HTML}</header>
+${inboxHeaderHtml(userName)}
+  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">Conversas</h1>${inboxAccountActionsHtml(userName)}</header>
 
   <!-- BANNER GLOBAL DE TRIAL EXPIRADO OU LIMITE ATINGIDO -->
   <div id="globalTrialExpiredBanner" class="hidden px-4 py-2.5 text-xs shadow-md shrink-0 flex items-center justify-between z-20 transition-all">
@@ -79,5 +84,6 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
 </body>
 </html>
-`; }
-export const INBOX_HTML=inboxHtml();
+`;
+}
+export const INBOX_HTML = inboxHtml();

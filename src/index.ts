@@ -309,10 +309,25 @@ export default {
       if (routeUserSlug !== userSlug) {
         return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
       }
-      const workspaces = await listUserWorkspaces(env.DB, dbUser.id);
-      const res = htmlResponse(homeHtml({ user: { ...dbUser, slug: userSlug }, workspaces }));
-      res.headers.set("Cache-Control", "no-store");
-      return res;
+      const newToken = await createSessionToken(
+        {
+          userId: dbUser.id,
+          userSlug: userSlug,
+          tenantId: dbUser.tenant_id,
+          activeWorkspaceSlug: "",
+          email: dbUser.email,
+          name: dbUser.name,
+          role: dbUser.role,
+        },
+        env.AUTH_SECRET
+      );
+      const inbox = htmlResponse(
+        inboxHtml(await publishedOffers(env.DB), userSlug, "", dbUser.name),
+        200,
+        { "Set-Cookie": makeSessionCookie(newToken, isSecure) }
+      );
+      inbox.headers.set("Cache-Control", "no-store");
+      return inbox;
     }
 
     const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);
@@ -378,7 +393,7 @@ export default {
         );
 
         const inbox = htmlResponse(
-          inboxHtml(await publishedOffers(env.DB), userSlug, workspace.slug || workspace.id),
+          inboxHtml(await publishedOffers(env.DB), userSlug, workspace.slug || workspace.id, dbUser.name),
           200,
           { "Set-Cookie": makeSessionCookie(newToken, isSecure) }
         );
@@ -553,12 +568,13 @@ export default {
         return jsonResponse({ authenticated: false }, 401);
       }
       const dbUser = await getUserById(env.DB, session.userId);
-      if (!dbUser || dbUser.active === 0 || dbUser.tenant_id !== session.tenantId) {
+      if (!dbUser || dbUser.active === 0) {
         return jsonResponse({ authenticated: false }, 401, { "Set-Cookie": makeLogoutCookie(isSecure) });
       }
       const isSuperAdmin = isSuperAdminAuthorized(dbUser.email, dbUser.role, env);
       const canManageClinic = isClinicAdminRole(dbUser.email, dbUser.role, env);
-      const tenant = await getTenantById(env.DB, session.tenantId);
+      const activeWsId = session.tenantId || dbUser.tenant_id;
+      const tenant = activeWsId ? await getTenantById(env.DB, activeWsId) : null;
       const access = tenant ? commercialAccess(tenant) : null;
       const trial = tenant ? {...getTenantTrialInfo(tenant), ...(access && !access.legacy_review_required ? {plan_status:access.status,can_send_messages:access.can_operate,is_expired:access.status==='ended'} : {})} : undefined;
       return jsonResponse({

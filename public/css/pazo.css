@@ -287,6 +287,10 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-brand-name,.pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-item span{transition-delay:0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-label{max-height:18px;padding:0;transition-delay:0s,0s,0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-item{width:44px;gap:0;padding:11px 13px;overflow:hidden}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-sidebar-ws-wrapper{padding-left:0;padding-right:0}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceBtn{padding:6px;justify-content:center}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceBtn .min-w-0,.pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWsChevron{display:none}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceDropdown{position:fixed;left:76px;top:60px;width:260px;z-index:55}
 }
 
 .pazo-dashboard-page-header{position:relative;height:48px;flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}

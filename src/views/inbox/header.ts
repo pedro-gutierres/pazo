@@ -1,7 +1,52 @@
-export const INBOX_HEADER_HTML = `
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+export function inboxHeaderHtml(userName?: string): string {
+  const safeName = userName ? escapeHtml(userName) : "";
+  return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">
   <a href="/inbox" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
+
+  <!-- Seletor interativo de Workspace no Menu Lateral -->
+  <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper relative mb-3">
+    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700/60 transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Workspace">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="sidebarWsIcon" class="w-7 h-7 rounded-lg bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-xs shrink-0 text-neutral-700 dark:text-neutral-200 font-bold">
+          <i class="fa-solid fa-layer-group"></i>
+        </span>
+        <div class="min-w-0">
+          <div id="sidebarWsLabel" class="text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um workspace</div>
+          <div id="sidebarWsRole" class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">Clique para escolher</div>
+        </div>
+      </div>
+      <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-200 transition-transform shrink-0"></i>
+    </button>
+
+    <!-- Lista suspensa de Workspaces acessíveis -->
+    <div id="sidebarWorkspaceDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-white dark:bg-[#1c1c1c] rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-700/80 overflow-hidden py-1.5 transition-all text-xs" style="max-height: 320px; overflow-y: auto;">
+      <div class="px-3 py-1.5 text-[10px] font-bold text-neutral-400 uppercase tracking-wider flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800/60 mb-1">
+        <span>Workspaces</span>
+        <span id="sidebarWsCount" class="text-neutral-400 font-mono"></span>
+      </div>
+      <div id="sidebarWorkspacesList" class="space-y-0.5 px-1 py-0.5">
+        <!-- Renderizado dinamicamente via JS -->
+      </div>
+      <div class="border-t border-neutral-100 dark:border-neutral-800/80 mt-1.5 pt-1.5 px-1">
+        <button id="sidebarBtnCreateWorkspace" type="button" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold transition" onclick="triggerCreateWorkspaceFromSidebar(event)">
+          <i class="fa-solid fa-plus text-[var(--pazo-accent)] text-xs"></i>
+          <span>Criar novo workspace</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
     <button class="pazo-nav-item" data-nav-tab="onboarding" aria-label="Início" title="Início" onclick="selectNavigationTab('onboarding')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
     <p class="pazo-nav-label">Atendimento</p>
@@ -24,11 +69,19 @@ export const INBOX_HEADER_HTML = `
 </aside>
 <div id="accountQuickMenu" class="pazo-account-menu hidden" aria-label="Opções da conta"><a id="accountHomeLink" href="/home" class="flex items-center gap-2 px-3 py-2 text-xs rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800"><i class="fa-solid fa-cubes" aria-hidden="true"></i><span>Workspaces</span></a><button data-nav-tab="account" onclick="accountMenuNavigate('account')"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Conta</span></button><button data-nav-tab="plan" onclick="accountMenuNavigate('plan')"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><span>Plano</span></button><button onclick="toggleTheme();updateAccountThemeLabel()"><i id="themeIcon" class="fa-solid fa-moon" aria-hidden="true"></i><span id="accountThemeLabel">Modo escuro</span></button><button onclick="closeAccountMenu();handleLogout()"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Sair</span></button></div>
 `;
+}
 
-export const INBOX_ACCOUNT_ACTIONS_HTML = `
-<div class="pazo-header-account"><button id="accountMenuTrigger" type="button" class="pazo-icon-button" onclick="toggleAccountMenu()" aria-label="Conta e opções" aria-haspopup="true" aria-expanded="false" aria-controls="accountQuickMenu"><span class="pazo-account-icon"><i class="fa-regular fa-user" aria-hidden="true"></i></span><span id="headerAccountName" class="pazo-account-name"></span></button>
+export function inboxAccountActionsHtml(userName?: string): string {
+  const safeName = userName ? escapeHtml(userName) : "";
+  const initialBadge = userName ? escapeHtml(userName.trim().split(/\s+/).slice(0, 2).join(" ").toLocaleUpperCase("pt-BR")) : "";
+  return `
+<div class="pazo-header-account"><button id="accountMenuTrigger" type="button" class="pazo-icon-button" onclick="toggleAccountMenu()" aria-label="Conta e opções" aria-haspopup="true" aria-expanded="false" aria-controls="accountQuickMenu"><span class="pazo-account-icon"><i class="fa-regular fa-user" aria-hidden="true"></i></span><span id="headerAccountName" class="pazo-account-name">${initialBadge}</span></button>
     <button id="staffLogout" type="button" class="pazo-icon-button" onclick="handleLogout()" aria-label="Sair" title="Sair" hidden><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button>
     <button id="trialStatusWidget" class="hidden" onclick="selectNavigationTab('onboarding')" title="Ver situação da conta e plano"><i id="trialStatusIcon" hidden></i><span id="trialDaysBadge">Minha conta</span><span id="trialMessagesBadge" hidden></span></button>
-    <div class="hidden"><div class="pazo-user-details"><p class="pazo-field-hint">Titular da Conta (Pessoa Física)</p><div id="topUserName" class="pazo-user-name"></div><div id="topUserEmail" class="pazo-user-email"></div></div><button onclick="handleLogout()" class="pazo-icon-button" title="Sair da conta" aria-label="Sair da conta"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button></div>
+    <div class="hidden"><div class="pazo-user-details"><p class="pazo-field-hint">Titular da Conta (Pessoa Física)</p><div id="topUserName" class="pazo-user-name">${safeName}</div><div id="topUserEmail" class="pazo-user-email"></div></div><button onclick="handleLogout()" class="pazo-icon-button" title="Sair da conta" aria-label="Sair da conta"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button></div>
   </div>
 `;
+}
+
+export const INBOX_HEADER_HTML = inboxHeaderHtml();
+export const INBOX_ACCOUNT_ACTIONS_HTML = inboxAccountActionsHtml();

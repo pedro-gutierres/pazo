@@ -118,8 +118,13 @@
       document.getElementById('verticalMenuTrigger')?.setAttribute('aria-expanded','false');
     }
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && document.body.classList.contains('pazo-nav-open')) {
-        closeVerticalMenu(); document.getElementById('verticalMenuTrigger').focus();
+      if (event.key === 'Escape') {
+        if (document.body.classList.contains('pazo-nav-open')) {
+          closeVerticalMenu();
+          document.getElementById('verticalMenuTrigger')?.focus();
+        }
+        closeWorkspaceDropdown();
+        closeCreateWorkspaceModal();
       }
     });
     function selectNavigationTab(tabId) {
@@ -128,7 +133,7 @@
       if (!Object.hasOwn(pazoPages, tabId)) return;
       if (currentUser?.canManageClinic === false && !['chat','agenda','support'].includes(tabId)) tabId = 'chat';
       const page = pazoPages[tabId];
-      closeAccountMenu();closeVerticalMenu(); window.pazoUI?.close();
+      closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown(); window.pazoUI?.close();
       document.getElementById('selectedMenuLabel').textContent=page.title;
       const pageHeader = document.getElementById('dashboardPageHeader');
       if (pageHeader) pageHeader.textContent = page.title;
@@ -140,7 +145,7 @@
       const hash = simulate ? '#support-simular' : '#'+tabId;
       if (location.hash !== hash) history.replaceState(null,'',hash);
       if (tabId==='plan') loadBilling();
-      else if (tabId==='onboarding') loadOnboarding();
+      else if (tabId==='onboarding') { if (isWorkspaceSelected()) loadOnboarding(); }
       else if (tabId==='account') loadClinicSettingsView();
       else if (tabId==='agenda') {loadProfessionals();loadAppointments();}
       else if (tabId==='config') {loadClinicConfig().then(updateTrainingValidationHighlights);loadClinicProfileAndWhatsapp();}
@@ -154,6 +159,7 @@
           const message=document.createElement('p');message.className='pazo-description p-5';message.textContent='As conversas aparecem aqui depois que você ativa o atendimento no WhatsApp.';container.append(message);
         }
       }
+      syncWorkspaceGatingUI();
       window.pazoUI?.refresh();
     }
 
@@ -196,22 +202,27 @@
       const ok = await loadCurrentUser();
       if (!ok) return;
       startLiveBrasiliaSync();
-      await loadOnboarding();
-      if (currentAccess && currentAccess.can_read_history) await loadConversations(false);
-      await loadProfessionals();
-      await loadAppointments();
-      if (currentUser?.canManageClinic !== false) await loadClinicConfig();
-      if (currentUser?.canManageClinic !== false && typeof refreshWhatsappStatusIndicator === 'function') {
-        refreshWhatsappStatusIndicator();
+      await loadSidebarWorkspaces();
+      if (isWorkspaceSelected()) {
+        await loadOnboarding();
+        if (currentAccess && currentAccess.can_read_history) await loadConversations(false);
+        await loadProfessionals();
+        await loadAppointments();
+        if (currentUser?.canManageClinic !== false) await loadClinicConfig();
+        if (currentUser?.canManageClinic !== false && typeof refreshWhatsappStatusIndicator === 'function') {
+          refreshWhatsappStatusIndicator();
+        }
+        updateCrucialTrainingLockUI();
+        if (currentAccess && currentAccess.can_read_history) startPolling();
       }
-      updateCrucialTrainingLockUI();
-      if (currentAccess && currentAccess.can_read_history) startPolling();
       const requestedTab=location.hash.slice(1);
       const route = Object.hasOwn(pazoPages, requestedTab) || ['simulator', 'support-simular'].includes(requestedTab);
-      selectNavigationTab(route ? requestedTab : 'chat');
+      const defaultTab = (typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home')) ? 'onboarding' : 'chat';
+      selectNavigationTab(route ? requestedTab : defaultTab);
       revealAccountEntry();
+      syncWorkspaceGatingUI();
       if (onboardingRefreshInterval) clearInterval(onboardingRefreshInterval);
-      onboardingRefreshInterval = setInterval(() => { if (!document.hidden) loadOnboarding({ background: true }); }, 30000);
+      onboardingRefreshInterval = setInterval(() => { if (!document.hidden && isWorkspaceSelected()) loadOnboarding({ background: true }); }, 30000);
     }
 
     // 7. LOGOUT
@@ -501,3 +512,308 @@ document.addEventListener('keydown',event=>{const menu=document.getElementById('
 window.addEventListener('resize',closeAccountMenu);
 
 function updateAccountThemeLabel(){const label=document.getElementById('accountThemeLabel');if(label)label.textContent=document.documentElement.classList.contains('dark')?'Modo claro':'Modo escuro';}
+
+// =========================================================================
+// GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
+// =========================================================================
+let availableWorkspaces = [];
+let currentActiveWorkspace = null;
+
+function isWorkspaceSelected() {
+  if (window.__PAZO_CONTEXT__ && typeof window.__PAZO_CONTEXT__.workspaceSlug === 'string') {
+    if (window.__PAZO_CONTEXT__.workspaceSlug !== '') return true;
+    if (!window.__PAZO_CONTEXT__.userSlug && currentUser?.tenantId) return true;
+    return false;
+  }
+  return Boolean(currentUser?.activeWorkspaceSlug || currentUser?.tenantId);
+}
+
+async function loadSidebarWorkspaces() {
+  try {
+    const res = await fetch('/api/workspaces');
+    if (!res.ok) return;
+    const data = await res.json();
+    availableWorkspaces = data.workspaces || [];
+    if (data.userSlug && window.__PAZO_CONTEXT__) {
+      window.__PAZO_CONTEXT__.userSlug = data.userSlug;
+    }
+    renderSidebarWorkspaces();
+    renderHomeWorkspacesGrid();
+    syncWorkspaceGatingUI();
+  } catch (err) {
+    console.debug('Falha ao carregar workspaces:', err);
+  }
+}
+
+function renderSidebarWorkspaces() {
+  const countEl = document.getElementById('sidebarWsCount');
+  if (countEl) countEl.textContent = String(availableWorkspaces.length);
+
+  const currentSlug = window.__PAZO_CONTEXT__?.workspaceSlug || '';
+  if (isWorkspaceSelected()) {
+    currentActiveWorkspace = availableWorkspaces.find(w => w.slug === currentSlug || w.id === currentSlug) || null;
+  } else {
+    currentActiveWorkspace = null;
+  }
+
+  const labelEl = document.getElementById('sidebarWsLabel');
+  const roleEl = document.getElementById('sidebarWsRole');
+  const iconEl = document.getElementById('sidebarWsIcon');
+
+  if (labelEl) {
+    if (currentActiveWorkspace) {
+      labelEl.textContent = currentActiveWorkspace.name || 'Meu Workspace';
+      if (roleEl) roleEl.textContent = currentActiveWorkspace.is_owner ? 'Criador' : 'Compartilhado';
+      if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>';
+    } else {
+      labelEl.textContent = 'Selecione um workspace';
+      if (roleEl) roleEl.textContent = 'Clique para escolher';
+      if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
+    }
+  }
+
+  const listEl = document.getElementById('sidebarWorkspacesList');
+  if (listEl) {
+    if (!availableWorkspaces || availableWorkspaces.length === 0) {
+      listEl.innerHTML = '<p class="p-2.5 text-center text-[11px] text-neutral-400">Nenhum workspace encontrado.</p>';
+    } else {
+      listEl.innerHTML = availableWorkspaces.map(ws => {
+        const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
+        const roleBadge = ws.is_owner
+          ? '<span class="text-amber-600 dark:text-amber-400 font-bold">Criador</span>'
+          : '<span class="text-neutral-400 font-normal">Compartilhado</span>';
+        const waBadge = ws.wa_configured ? '<span class="text-emerald-500 font-medium">· WhatsApp Conectado</span>' : '';
+        return `
+          <button type="button" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 transition ${isCurrent ? 'bg-neutral-100/90 dark:bg-neutral-800/90 font-bold border-l-2 border-[var(--pazo-accent)]' : 'text-neutral-700 dark:text-neutral-200'}" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-xs ${isCurrent ? 'text-neutral-900 dark:text-white font-bold' : 'text-neutral-800 dark:text-neutral-200'}">${escapeHtml(ws.name)}</div>
+              <div class="text-[10px] text-neutral-400 flex items-center gap-1.5 mt-0.5">
+                ${roleBadge}
+                ${waBadge}
+              </div>
+            </div>
+            ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs shrink-0"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+  }
+
+  const gearBtn = document.getElementById('workspaceSettingsIconBtn');
+  if (gearBtn) {
+    gearBtn.classList.toggle('hidden', !currentActiveWorkspace || !currentActiveWorkspace.is_owner);
+  }
+}
+
+function renderHomeWorkspacesGrid() {
+  const section = document.getElementById('homeWorkspacesCardsSection');
+  const grid = document.getElementById('homeWorkspacesCardsGrid');
+  const badge = document.getElementById('homeWorkspacesBadgeCount');
+  if (!section || !grid) return;
+
+  if (!availableWorkspaces || availableWorkspaces.length === 0) {
+    section.classList.add('hidden');
+    return;
+  }
+
+  section.classList.remove('hidden');
+  if (badge) badge.textContent = `${availableWorkspaces.length} ${availableWorkspaces.length === 1 ? 'disponível' : 'disponíveis'}`;
+
+  grid.innerHTML = availableWorkspaces.map(ws => {
+    const roleBadge = ws.is_owner
+      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
+      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"><i class="fa-solid fa-user-group text-[9px]"></i> Compartilhado</span>';
+
+    const waBadge = ws.wa_configured
+      ? '<span class="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium"><i class="fa-brands fa-whatsapp"></i> WhatsApp ativo</span>'
+      : '<span class="text-[11px] text-neutral-400">WhatsApp pendente</span>';
+
+    return `
+      <div class="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] hover:border-neutral-400 dark:hover:border-neutral-600 transition shadow-xs flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h4 class="font-bold text-sm text-neutral-900 dark:text-white truncate">${escapeHtml(ws.name)}</h4>
+            ${roleBadge}
+          </div>
+          <div class="mb-4">
+            ${waBadge}
+          </div>
+        </div>
+        <button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')" class="pazo-primary w-full inline-flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold shadow-xs transition">
+          <span>Acessar workspace</span>
+          <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function syncWorkspaceGatingUI() {
+  const hasWs = isWorkspaceSelected();
+  const homeNoWs = document.getElementById('homeNoWorkspaceState');
+  const homeActiveWs = document.getElementById('homeWorkspaceActiveContainer');
+  if (homeNoWs && homeActiveWs) {
+    homeNoWs.classList.toggle('hidden', hasWs);
+    homeActiveWs.classList.toggle('hidden', !hasWs);
+  }
+
+  const operationalViewIds = ['viewChat', 'viewAgenda', 'viewConfig', 'viewSettings', 'viewSupport', 'viewPlan', 'viewWorkspaceSettings'];
+  for (const viewId of operationalViewIds) {
+    const gate = document.getElementById(viewId + 'NoWsGate');
+    if (gate) gate.classList.toggle('hidden', hasWs);
+  }
+
+  const gearBtn = document.getElementById('workspaceSettingsIconBtn');
+  if (gearBtn) {
+    gearBtn.classList.toggle('hidden', !hasWs || !currentActiveWorkspace?.is_owner);
+  }
+}
+
+function toggleWorkspaceDropdown(event) {
+  if (event) event.stopPropagation();
+  const dropdown = document.getElementById('sidebarWorkspaceDropdown');
+  const chevron = document.getElementById('sidebarWsChevron');
+  if (!dropdown) return;
+  const isCurrentlyOpen = !dropdown.classList.contains('hidden');
+  dropdown.classList.toggle('hidden', isCurrentlyOpen);
+  if (chevron) chevron.style.transform = isCurrentlyOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+  document.getElementById('sidebarWorkspaceBtn')?.setAttribute('aria-expanded', String(!isCurrentlyOpen));
+}
+
+function closeWorkspaceDropdown() {
+  const dropdown = document.getElementById('sidebarWorkspaceDropdown');
+  if (dropdown && !dropdown.classList.contains('hidden')) {
+    dropdown.classList.add('hidden');
+    const chevron = document.getElementById('sidebarWsChevron');
+    if (chevron) chevron.style.transform = 'rotate(0deg)';
+    document.getElementById('sidebarWorkspaceBtn')?.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function selectWorkspaceFromSidebar(targetSlug) {
+  closeWorkspaceDropdown();
+  switchWorkspace(targetSlug);
+}
+
+function switchWorkspace(targetSlug) {
+  if (!targetSlug) return;
+  if (!window.__PAZO_CONTEXT__) window.__PAZO_CONTEXT__ = {};
+  window.__PAZO_CONTEXT__.workspaceSlug = targetSlug;
+
+  const userSlug = window.__PAZO_CONTEXT__.userSlug || currentUser?.slug || '';
+  const currentHash = location.hash || '';
+  const targetPath = userSlug ? `/${userSlug}/${targetSlug}${currentHash}` : `/inbox?w=${targetSlug}${currentHash}`;
+  if (window.history && window.history.pushState) {
+    window.history.pushState(null, '', targetPath);
+  }
+
+  currentActiveWorkspace = availableWorkspaces.find(w => w.slug === targetSlug || w.id === targetSlug) || null;
+  renderSidebarWorkspaces();
+  syncWorkspaceGatingUI();
+
+  // Recarregar dados do novo workspace
+  loadOnboarding();
+  if (currentUser?.canManageClinic !== false) {
+    loadClinicConfig();
+    loadClinicProfileAndWhatsapp();
+  }
+  loadProfessionals();
+  loadAppointments();
+
+  const currentView = document.body.dataset.view;
+  if (currentView === 'chat' && currentAccess?.can_read_history) {
+    loadConversations(false);
+  } else if (currentView === 'workspace-settings') {
+    loadWorkspaceSettingsView();
+  } else if (currentView === 'account' && typeof loadAccountWorkspaces === 'function') {
+    loadAccountWorkspaces();
+  }
+  showToast('Workspace alterado com sucesso!', 'emerald');
+}
+
+function triggerCreateWorkspaceFromSidebar(event) {
+  if (event) event.stopPropagation();
+  closeWorkspaceDropdown();
+  selectNavigationTab('onboarding');
+  openCreateWorkspaceModal();
+}
+
+function openCreateWorkspaceModal() {
+  const modal = document.getElementById('modalCreateWorkspace');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  const errorBox = document.getElementById('createWsErrorMessage');
+  if (errorBox) errorBox.classList.add('hidden');
+  const nameInput = document.getElementById('newWorkspaceName');
+  if (nameInput) {
+    nameInput.value = '';
+    setTimeout(() => nameInput.focus(), 80);
+  }
+}
+
+function closeCreateWorkspaceModal() {
+  document.getElementById('modalCreateWorkspace')?.classList.add('hidden');
+}
+
+async function handleCreateWorkspaceSubmit(event) {
+  if (event) event.preventDefault();
+  const btn = document.getElementById('btnSubmitCreateWorkspace');
+  const nameInput = document.getElementById('newWorkspaceName');
+  const sectorInput = document.getElementById('newWorkspaceSector');
+  const kindInput = document.getElementById('newWorkspaceKind');
+  const errorBox = document.getElementById('createWsErrorMessage');
+  const errorText = document.getElementById('createWsErrorText');
+
+  const name = (nameInput?.value || '').trim();
+  const businessSector = sectorInput?.value || 'dentistry';
+  const businessKind = kindInput?.value || 'solo';
+
+  if (!name) {
+    if (errorBox && errorText) {
+      errorText.textContent = 'Por favor, informe o nome do workspace.';
+      errorBox.classList.remove('hidden');
+    }
+    return;
+  }
+
+  if (errorBox) errorBox.classList.add('hidden');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Criando...</span>';
+  }
+
+  try {
+    const res = await fetch('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, businessSector, businessKind })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Não foi possível criar o workspace.');
+    }
+    closeCreateWorkspaceModal();
+    showToast('Workspace criado com sucesso!', 'emerald');
+    await loadSidebarWorkspaces();
+    if (data.workspace && data.workspace.slug) {
+      switchWorkspace(data.workspace.slug);
+    }
+  } catch (err) {
+    if (errorBox && errorText) {
+      errorText.textContent = err.message || 'Erro ao criar workspace.';
+      errorBox.classList.remove('hidden');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Criar workspace</span><i class="fa-solid fa-arrow-right text-[10px]"></i>';
+    }
+  }
+}
+
+document.addEventListener('click', event => {
+  if (!event.target.closest('#sidebarWorkspaceWrapper')) {
+    closeWorkspaceDropdown();
+  }
+});
+

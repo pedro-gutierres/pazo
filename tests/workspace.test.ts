@@ -420,3 +420,85 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   // Status check should succeed (authenticated and authorized within workspace)
   assert.equal(memberBizCheck.status, 200);
 });
+
+test("Home empty state and sidebar workspace selector UI structure", async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.join(process.cwd(), "migrations"));
+  const env = createTestEnv(db);
+
+  // Register user
+  const reg = await worker.fetch(
+    new Request("https://pazo.test/api/auth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "dra.julia@odonto.com",
+        password: "password123",
+        adminName: "Dra. Júlia",
+      }),
+    }),
+    env
+  );
+  const cookie = reg.headers.get("set-cookie")!;
+  const data = (await reg.json()) as any;
+  const userSlug = data.userSlug;
+
+  // 1. Visit /:userSlug/home
+  const homeRes = await worker.fetch(
+    new Request(`https://pazo.test/${userSlug}/home`, { headers: { cookie } }),
+    env
+  );
+  assert.equal(homeRes.status, 200);
+  const homeHtml = await homeRes.text();
+
+  // Sidebar workspace selector exists
+  assert.ok(homeHtml.includes('id="sidebarWorkspaceBtn"'));
+  assert.ok(homeHtml.includes('id="sidebarWorkspaceDropdown"'));
+  assert.ok(homeHtml.includes('id="sidebarWorkspacesList"'));
+  assert.ok(homeHtml.includes('id="sidebarBtnCreateWorkspace"'));
+
+  // Floating create workspace modal exists
+  assert.ok(homeHtml.includes('id="modalCreateWorkspace"'));
+  assert.ok(homeHtml.includes('id="newWorkspaceName"'));
+  assert.ok(homeHtml.includes('id="btnSubmitCreateWorkspace"'));
+
+  // Home empty state exists with required prompt
+  assert.ok(homeHtml.includes('id="homeNoWorkspaceState"'));
+  assert.ok(homeHtml.includes("Selecione ou crie um workspace para começar"));
+
+  // Operational view gates exist
+  assert.ok(homeHtml.includes('id="viewChatNoWsGate"'));
+  assert.ok(homeHtml.includes('id="viewAgendaNoWsGate"'));
+  assert.ok(homeHtml.includes('id="viewConfigNoWsGate"'));
+  assert.ok(homeHtml.includes('id="viewSettingsNoWsGate"'));
+  assert.ok(homeHtml.includes('id="viewSupportNoWsGate"'));
+  assert.ok(homeHtml.includes('id="viewPlanNoWsGate"'));
+  assert.ok(homeHtml.includes('id="viewWorkspaceSettingsNoWsGate"'));
+
+  // 2. Create a workspace
+  const createWs = await worker.fetch(
+    new Request("https://pazo.test/api/workspaces", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        name: "Consultório Júlia",
+        businessSector: "dentistry",
+      }),
+    }),
+    env
+  );
+  assert.equal(createWs.status, 201);
+  const wsData = (await createWs.json()) as any;
+  const wsSlug = wsData.workspace.slug;
+
+  // 3. Visit /:userSlug/:workspaceSlug
+  const wsRes = await worker.fetch(
+    new Request(`https://pazo.test/${userSlug}/${wsSlug}`, { headers: { cookie } }),
+    env
+  );
+  assert.equal(wsRes.status, 200);
+  const wsHtml = await wsRes.text();
+  assert.ok(wsHtml.includes('id="homeWorkspaceActiveContainer"'));
+  assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
+});
+
