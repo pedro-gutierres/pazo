@@ -295,6 +295,7 @@ export async function clearConversation(db: D1Database, tenantId: string, contac
 // -----------------------------------------------------------------------------
 export interface UserRecord {
   id: number;
+  slug?: string;
   tenant_id: string;
   email: string;
   password_hash: string;
@@ -302,6 +303,17 @@ export interface UserRecord {
   role: string;
   active?: number;
   created_at: string;
+  plan_tier?: "free" | "pro" | "ultra" | null;
+  plan_offer_id?: string | null;
+  subscription_starts_at?: string | null;
+  subscription_ends_at?: string | null;
+  paddle_customer_id?: string | null;
+  paddle_subscription_id?: string | null;
+  billing_cycle?: "monthly" | "yearly" | string | null;
+  auto_renew?: number;
+  commercial_status?: string | null;
+  quota_anchor_at?: string | null;
+  quota_bridge_at?: string | null;
 }
 
 export interface AppointmentRecord {

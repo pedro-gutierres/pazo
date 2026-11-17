@@ -86,16 +86,27 @@ import { REGISTER_HTML } from "./views/register";
 import { inboxHtml } from "./views/inbox";
 import { ADMIN_HTML } from "./views/admin";
 import { checkoutHtml } from "./views/checkout";
+import { handleWorkspaceRoutes, listUserWorkspaces, resolveWorkspace } from "./workspace";
+import { generateUserSlug } from "./slug";
+import { homeHtml } from "./views/home";
 
 const MSG_MIDIA_NAO_SUPORTADA = "Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida? 😊";
 const MSG_FALHA_IA = "Vou encaminhar sua mensagem para a nossa equipe, que responde assim que possível. Obrigada pela paciência!";
 
-async function requireSession(request: Request, env: Env): Promise<{ session: SessionUser } | { response: Response }> {
+async function requireSession(request: Request, env: Env): Promise<{ session: SessionUser & { tenantId: string } } | { response: Response }> {
   const session = await getSessionFromRequest(request, env.AUTH_SECRET);
   if (!session) {
     return { response: jsonResponse({ error: "Não autenticado" }, 401) };
   }
-  return { session };
+  const dbUser = await getUserById(env.DB, session.userId);
+  if (!dbUser || dbUser.active === 0) {
+    return { response: jsonResponse({ error: "Sessão encerrada ou usuário pausado." }, 401) };
+  }
+  const effectiveTenantId = session.tenantId || dbUser.tenant_id;
+  if (!effectiveTenantId) {
+    return { response: jsonResponse({ error: "Nenhum workspace selecionado." }, 400) };
+  }
+  return { session: { ...session, tenantId: effectiveTenantId } };
 }
 
 async function requireSuperAdmin(
@@ -134,6 +145,9 @@ export default {
     const url = new URL(request.url);
     const isSecure = url.protocol === "https:";
     if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request,env,ctx);
+    // APIs de Workspace (/api/workspaces, /api/workspace/*)
+    const wsRes = await handleWorkspaceRoutes(request, env, url, isSecure);
+    if (wsRes) return wsRes;
     // One access policy protects direct API calls as well as the UI.
     if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/')
       && !url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/time') {
@@ -189,7 +203,18 @@ export default {
     if (url.pathname === "/login") {
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
       if (session) {
-        return Response.redirect(`${url.origin}/inbox`, 302);
+        const dbUser = await getUserById(env.DB, session.userId);
+        if (dbUser && dbUser.active !== 0) {
+          if (isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+            return Response.redirect(`${url.origin}/admin`, 302);
+          }
+          let userSlug = dbUser.slug;
+          if (!userSlug) {
+            userSlug = generateUserSlug();
+            await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
+          }
+          return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+        }
       }
       return htmlResponse(LOGIN_HTML);
     }
@@ -202,9 +227,41 @@ export default {
     if (url.pathname === "/cadastro" || url.pathname === "/register") {
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
       if (session) {
-        return Response.redirect(`${url.origin}/inbox`, 302);
+        const dbUser = await getUserById(env.DB, session.userId);
+        if (dbUser && dbUser.active !== 0) {
+          if (isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+            return Response.redirect(`${url.origin}/admin`, 302);
+          }
+          let userSlug = dbUser.slug;
+          if (!userSlug) {
+            userSlug = generateUserSlug();
+            await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
+          }
+          return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+        }
       }
       return htmlResponse(REGISTER_HTML);
+    }
+
+    // 2.2) REDIRECIONAMENTO DE CONVENIÊNCIA /home
+    if (url.pathname === "/home") {
+      const session = await getSessionFromRequest(request, env.AUTH_SECRET);
+      if (!session) {
+        return Response.redirect(`${url.origin}/login`, 302);
+      }
+      const dbUser = await getUserById(env.DB, session.userId);
+      if (!dbUser || dbUser.active === 0) {
+        return Response.redirect(`${url.origin}/login`, 302);
+      }
+      if (isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+        return Response.redirect(`${url.origin}/admin`, 302);
+      }
+      let userSlug = dbUser.slug;
+      if (!userSlug) {
+        userSlug = generateUserSlug();
+        await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
+      }
+      return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
     }
 
     // 3) PAINEL DA CLÍNICA (WhatsApp Inbox + CRM de Agendamentos) - PROTEGIDO POR SESSÃO
@@ -216,7 +273,7 @@ export default {
       const owner = await getUserById(env.DB, session.userId);
       if (owner && owner.active !== 0 && owner.tenant_id === session.tenantId && isSuperAdminAuthorized(owner.email,owner.role,env))
         return Response.redirect(url.origin + '/admin',302);
-      const inbox=htmlResponse(inboxHtml(await publishedOffers(env.DB)));
+      const inbox=htmlResponse(inboxHtml(await publishedOffers(env.DB), owner?.slug, session.activeWorkspaceSlug || session.tenantId));
       inbox.headers.set('Cache-Control','no-store');
       return inbox;
     }
@@ -226,6 +283,108 @@ export default {
       const auth = await requireSuperAdmin(request, env, true);
       if ("response" in auth) return auth.response;
       return htmlResponse(ADMIN_HTML);
+    }
+
+    // 4.1) ROTEAMENTO DINÂMICO DE SLUGS: /:userSlug/home E /:userSlug/:workspaceSlug
+    const homeMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/home\/?$/);
+    if (homeMatch) {
+      const routeUserSlug = homeMatch[1];
+      const session = await getSessionFromRequest(request, env.AUTH_SECRET);
+      if (!session) {
+        return Response.redirect(`${url.origin}/login`, 302);
+      }
+      const dbUser = await getUserById(env.DB, session.userId);
+      if (!dbUser || dbUser.active === 0) {
+        return Response.redirect(`${url.origin}/login`, 302);
+      }
+      if (isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+        return Response.redirect(`${url.origin}/admin`, 302);
+      }
+      let userSlug = dbUser.slug;
+      if (!userSlug) {
+        userSlug = generateUserSlug();
+        await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
+        dbUser.slug = userSlug;
+      }
+      if (routeUserSlug !== userSlug) {
+        return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+      }
+      const workspaces = await listUserWorkspaces(env.DB, dbUser.id);
+      const res = htmlResponse(homeHtml({ user: { ...dbUser, slug: userSlug }, workspaces }));
+      res.headers.set("Cache-Control", "no-store");
+      return res;
+    }
+
+    const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);
+    if (wsMatch) {
+      const routeUserSlug = wsMatch[1];
+      const routeWsSlug = wsMatch[2];
+      const reservedPrefixes = ['api', 'js', 'css', 'admin', 'checkout', 'webhook', 'login', 'cadastro', 'register', 'health', 'esqueci-senha', 'recuperar-senha', 'reset-password'];
+      if (!reservedPrefixes.includes(routeUserSlug.toLowerCase()) && routeWsSlug !== 'home') {
+        const session = await getSessionFromRequest(request, env.AUTH_SECRET);
+        if (!session) {
+          return Response.redirect(`${url.origin}/login`, 302);
+        }
+        const dbUser = await getUserById(env.DB, session.userId);
+        if (!dbUser || dbUser.active === 0) {
+          return Response.redirect(`${url.origin}/login`, 302);
+        }
+        if (isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+          return Response.redirect(`${url.origin}/admin`, 302);
+        }
+        let userSlug = dbUser.slug;
+        if (!userSlug) {
+          userSlug = generateUserSlug();
+          await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
+          dbUser.slug = userSlug;
+        }
+
+        const workspace = await resolveWorkspace(env.DB, routeWsSlug);
+        if (!workspace || workspace.active !== 1) {
+          return htmlResponse(
+            `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Workspace não encontrado</h2><p style="color:#94a3b8">O workspace solicitado não existe ou está inativo.</p><a href="/${userSlug}/home" style="color:#34d399">Ir para a Home</a></div></body></html>`,
+            404
+          );
+        }
+
+        const member = await env.DB.prepare(
+          "SELECT role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
+        ).bind(workspace.id, dbUser.id).first<{ role: string }>();
+        const isOwner = workspace.owner_user_id === dbUser.id || member?.role === "owner";
+        const hasAccess = Boolean(isOwner || member || dbUser.tenant_id === workspace.id);
+
+        if (!hasAccess) {
+          return htmlResponse(
+            `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Acesso não autorizado</h2><p style="color:#94a3b8">Você não tem permissão para acessar este workspace.</p><a href="/${userSlug}/home" style="color:#34d399">Ir para a Home</a></div></body></html>`,
+            403
+          );
+        }
+
+        if (routeUserSlug !== userSlug) {
+          return Response.redirect(`${url.origin}/${userSlug}/${workspace.slug || workspace.id}`, 302);
+        }
+
+        const newToken = await createSessionToken(
+          {
+            userId: dbUser.id,
+            userSlug: userSlug,
+            tenantId: workspace.id,
+            activeWorkspaceSlug: workspace.slug || workspace.id,
+            email: dbUser.email,
+            name: dbUser.name,
+            role: dbUser.role,
+          },
+          env.AUTH_SECRET
+        );
+
+        const inbox = htmlResponse(
+          inboxHtml(await publishedOffers(env.DB), userSlug, workspace.slug || workspace.id),
+          200,
+          { "Set-Cookie": makeSessionCookie(newToken, isSecure) }
+        );
+        inbox.headers.set("Cache-Control", "no-store");
+        return inbox;
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -259,9 +418,17 @@ export default {
           return jsonResponse({ error: "Sua conta foi pausada pelo administrador da clínica." }, 403);
         }
 
+        let userSlug = user.slug;
+        if (!userSlug) {
+          userSlug = generateUserSlug();
+          await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, user.id).run();
+          user.slug = userSlug;
+        }
+
         const token = await createSessionToken(
           {
             userId: user.id,
+            userSlug: user.slug,
             tenantId: user.tenant_id,
             email: user.email,
             name: user.name,
@@ -273,8 +440,8 @@ export default {
         return jsonResponse(
           {
             success: true,
-            redirect: isSuperAdminAuthorized(user.email,user.role,env) ? "/admin" : "/inbox",
-            user: { name: user.name, email: user.email, role: user.role, tenantId: user.tenant_id },
+            redirect: isSuperAdminAuthorized(user.email, user.role, env) ? "/admin" : `/${user.slug}/home`,
+            user: { name: user.name, email: user.email, role: user.role, slug: user.slug, tenantId: user.tenant_id },
           },
           200,
           { "Set-Cookie": makeSessionCookie(token, isSecure) }

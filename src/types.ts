@@ -59,6 +59,8 @@ export interface InboundJob {
 }
 
 export interface Tenant {
+  slug?: string | null;
+  owner_user_id?: number | null;
   plan_offer_id?: string | null;
   quota_anchor_at?: string | null;
   quota_bridge_at?: string | null;
@@ -122,6 +124,28 @@ export interface ClinicUserSummary {
   name: string;
   role: string;
   active: number;
+  created_at: string;
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  slug: string;
+  name: string;
+  is_owner: boolean;
+  role: string;
+  owner_name?: string;
+  owner_email?: string;
+  wa_configured: boolean;
+  display_phone?: string | null;
+  created_at: string;
+}
+
+export interface WorkspaceMemberItem {
+  id: number;
+  user_id: number;
+  name: string;
+  email: string;
+  role: "owner" | "admin" | "member";
   created_at: string;
 }
 

@@ -1,3 +1,19 @@
+    // Interceptor para injetar X-Workspace-Slug quando disponível no contexto da URL
+    if (window.__PAZO_CONTEXT__ && window.__PAZO_CONTEXT__.workspaceSlug) {
+      const _pazoOrigFetch = window.fetch;
+      window.fetch = function(input, init) {
+        if (typeof input === 'string' && input.startsWith('/api/')) {
+          init = init || {};
+          const headers = new Headers(init.headers || {});
+          if (!headers.has('X-Workspace-Slug')) {
+            headers.set('X-Workspace-Slug', window.__PAZO_CONTEXT__.workspaceSlug);
+          }
+          init.headers = headers;
+        }
+        return _pazoOrigFetch.call(this, input, init);
+      };
+    }
+
     // ESTADO GLOBAL
     let conversations = [];
     let activePhone = null;
@@ -70,7 +86,8 @@
       onboarding: { title:'Início', view:'viewOnboarding' }, chat: { title:'Conversas', view:'viewChat' },
       agenda: { title:'Agenda', view:'viewAgenda' }, config: { title:'Parâmetros de atendimento', view:'viewConfig' },
       settings: { title:'Seu número', view:'viewSettings' }, support: { title:'Suporte', view:'viewSupport' },
-      account: { title:'Conta', view:'viewAccount' }
+      account: { title:'Conta', view:'viewAccount' },
+      'workspace-settings': { title:'Configurações do Workspace', view:'viewWorkspaceSettings' }
     };
     function toggleSidebarCollapse() {
       const collapsed = document.body.classList.toggle('pazo-sidebar-collapsed');
@@ -128,6 +145,7 @@
       else if (tabId==='agenda') {loadProfessionals();loadAppointments();}
       else if (tabId==='config') {loadClinicConfig().then(updateTrainingValidationHighlights);loadClinicProfileAndWhatsapp();}
       else if (tabId==='settings') loadClinicSettingsView();
+      else if (tabId==='workspace-settings') loadWorkspaceSettingsView();
       else if (tabId==='support') initSupportView(simulate ? 'simulation' : 'support');
       else if (tabId==='chat') {
         if(currentAccess?.can_read_history)loadConversations(false);

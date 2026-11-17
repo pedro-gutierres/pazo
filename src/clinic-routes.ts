@@ -1,5 +1,6 @@
 import type { ClinicWhatsAppStatus, Env, Tenant } from "./types";
 import { jsonResponse } from "./http";
+import { isWorkspaceOwner, resolveWorkspace } from "./workspace";
 import {
   encryptTenantTokenForEnv,
   getPrimaryMetaAppSecret,
@@ -55,7 +56,46 @@ async function requireActiveClinicUser(
   }
 
   const dbUser = await getUserById(env.DB, session.userId);
-  if (!dbUser || dbUser.active === 0 || dbUser.tenant_id !== session.tenantId) {
+  if (!dbUser || dbUser.active === 0) {
+    return {
+      response: jsonResponse(
+        { error: "Sessão encerrada ou usuário pausado pelo administrador." },
+        401,
+        { "Set-Cookie": makeLogoutCookie(isSecure) }
+      ),
+    };
+  }
+
+  const url = new URL(request.url);
+  const workspaceIdentifier =
+    url.searchParams.get("w") ||
+    url.searchParams.get("workspace") ||
+    request.headers.get("X-Workspace-Id") ||
+    request.headers.get("X-Workspace-Slug") ||
+    session.activeWorkspaceSlug ||
+    session.tenantId ||
+    dbUser.tenant_id;
+
+  let targetTenant: Tenant | null = null;
+  if (workspaceIdentifier) {
+    targetTenant = await resolveWorkspace(env.DB, workspaceIdentifier);
+  }
+
+  const targetTenantId = targetTenant ? targetTenant.id : (session.tenantId || dbUser.tenant_id);
+  let hasWorkspaceAccess = Boolean(dbUser.tenant_id && dbUser.tenant_id === targetTenantId);
+  if (!hasWorkspaceAccess && targetTenantId) {
+    const isOwner = targetTenant?.owner_user_id === dbUser.id;
+    if (isOwner) {
+      hasWorkspaceAccess = true;
+    } else {
+      const member = await env.DB.prepare(
+        "SELECT id FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
+      ).bind(targetTenantId, dbUser.id).first();
+      if (member) hasWorkspaceAccess = true;
+    }
+  }
+
+  if (!hasWorkspaceAccess && targetTenantId) {
     return {
       response: jsonResponse(
         { error: "Sessão encerrada ou usuário pausado pelo administrador." },
@@ -75,7 +115,7 @@ async function requireActiveClinicUser(
     };
   }
 
-  return { auth: { dbUser, canManageClinic } };
+  return { auth: { dbUser: { ...dbUser, tenant_id: targetTenantId }, canManageClinic } };
 }
 
 export function buildClinicWhatsAppStatus(
@@ -162,10 +202,15 @@ export async function handleClinicRoutes(
         return jsonResponse({ error: "Clínica não encontrada." }, 404);
       }
 
+      const isOwner = await isWorkspaceOwner(env.DB, tenant.id, dbUser.id);
+
       return jsonResponse({
         clinic: serializeClinicSummary(tenant),
         whatsapp: buildClinicWhatsAppStatus(tenant, env, url.origin),
         canManageClinic,
+        isOwner,
+        workspaceSlug: tenant.slug || tenant.id,
+        userSlug: dbUser.slug || undefined,
       });
     }
 

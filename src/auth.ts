@@ -3,7 +3,9 @@ import type { Env, Tenant } from "./types";
 
 export interface SessionUser {
   userId: number;
-  tenantId: string;
+  userSlug?: string;
+  tenantId?: string;
+  activeWorkspaceSlug?: string;
   email: string;
   name: string;
   role?: string;
@@ -170,11 +172,13 @@ export async function verifySessionToken(token: string, secret?: string): Promis
     const data = JSON.parse(payloadJson) as Partial<SessionUser> & { exp?: number };
 
     if (!data.exp || Date.now() > data.exp) return null;
-    if (!data.userId || !data.tenantId || !data.email || !data.name) return null;
+    if (!data.userId || !data.email || !data.name) return null;
 
     return {
       userId: data.userId,
+      userSlug: data.userSlug,
       tenantId: data.tenantId,
+      activeWorkspaceSlug: data.activeWorkspaceSlug,
       email: data.email,
       name: data.name,
       role: data.role,

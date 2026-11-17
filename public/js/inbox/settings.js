@@ -75,7 +75,7 @@
     }
 
     async function loadClinicSettingsView() {
-      await Promise.all([loadClinicProfileAndWhatsapp(), loadClinicUsers()]);
+      await Promise.all([loadClinicProfileAndWhatsapp(), loadClinicUsers(), loadAccountWorkspaces()]);
     }
 
     async function loadClinicProfileAndWhatsapp() {
@@ -99,6 +99,17 @@
         renderWhatsappSettingsCard();
         applyCommercialLocks();
         updateWhatsappHeaderDot(data.whatsapp);
+
+        // Atualizar visibilidade do mini ícone de engrenagem exclusivo para o Criador
+        const isOwner = !!data.isOwner;
+        const gearBtn = document.getElementById('workspaceSettingsIconBtn');
+        if (gearBtn) {
+          gearBtn.classList.toggle('hidden', !isOwner);
+        }
+        if (data.userSlug) {
+          const homeLink = document.getElementById('accountHomeLink');
+          if (homeLink) homeLink.href = '/' + data.userSlug + '/home';
+        }
       } catch (err) {
         console.error('Erro ao carregar perfil da clínica:', err);
         showToast('Erro de conexão ao carregar configurações', 'rose');
@@ -1022,4 +1033,227 @@ function verifyNumberScenario() {
 function updateNumberScenarioHint() {
   const existing=document.getElementById('waNumberScenario').value==='existing';
   document.getElementById('numberScenarioHint').textContent=existing ? 'A conexão de números existentes ainda precisa ser validada. Não prossiga sem confirmar as consequências para seu aplicativo e histórico.' : 'Recomendamos um número dedicado a novos interessados.';
+}
+
+async function loadWorkspaceSettingsView() {
+  try {
+    const res = await fetch('/api/workspace/settings');
+    if (res.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    if (res.status === 403) {
+      showToast('Apenas o criador pode acessar as configurações deste workspace.', 'amber');
+      selectNavigationTab('chat');
+      return;
+    }
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || 'Erro ao carregar dados do workspace', 'rose');
+      return;
+    }
+
+    const ws = data.workspace;
+    const editName = document.getElementById('wsEditName');
+    if (editName) editName.value = ws.name || '';
+    const statSlug = document.getElementById('wsStatSlug');
+    if (statSlug) statSlug.textContent = ws.slug || ws.id;
+    const statOwner = document.getElementById('wsStatOwner');
+    if (statOwner) {
+      const ownerLabel = (ws.owner_name || 'Você') + (ws.owner_email ? ' (' + ws.owner_email + ')' : '');
+      statOwner.textContent = ownerLabel;
+    }
+    const statCreated = document.getElementById('wsStatCreatedAt');
+    if (statCreated) statCreated.textContent = ws.created_at ? ws.created_at.slice(0, 10) : '—';
+
+    renderWorkspaceMembers(data.members || []);
+  } catch (err) {
+    console.error('Erro ao carregar configurações do workspace:', err);
+    showToast('Erro de conexão ao carregar workspace', 'rose');
+  }
+}
+
+function renderWorkspaceMembers(members) {
+  const tbody = document.getElementById('wsMembersTableBody');
+  if (!tbody) return;
+
+  if (!members || members.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-neutral-400">Nenhum membro encontrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = members.map(m => {
+    const isOwner = m.role === 'owner';
+    const roleBadge = isOwner
+      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
+      : m.role === 'admin'
+        ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Admin</span>'
+        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">Membro</span>';
+
+    const actionBtn = isOwner
+      ? '<span class="text-neutral-400 text-xs italic">Proprietário</span>'
+      : `<button type="button" onclick="handleRevokeWorkspaceMember(\${m.user_id})" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs transition">Revogar</button>`;
+
+    return `
+      <tr class="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition">
+        <td class="py-3 px-4 font-bold text-neutral-900 dark:text-white">\${m.name || '—'}</td>
+        <td class="py-3 px-4 text-neutral-600 dark:text-neutral-300 font-mono text-[11px]">\${m.email}</td>
+        <td class="py-3 px-4">\${roleBadge}</td>
+        <td class="py-3 px-4 text-neutral-400 text-[11px]">\${m.created_at ? m.created_at.slice(0, 10) : '—'}</td>
+        <td class="py-3 px-4 text-right">\${actionBtn}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function handleUpdateWorkspaceName(event) {
+  event.preventDefault();
+  const btn = document.getElementById('btnSaveWsName');
+  const nameInput = document.getElementById('wsEditName');
+  if (!nameInput) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+
+  try {
+    const res = await fetch('/api/workspace/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: nameInput.value.trim() })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do workspace.');
+    showToast('Nome do workspace atualizado com sucesso!', 'emerald');
+    const topBadge = document.getElementById('topClinicNameBadge');
+    if (topBadge) topBadge.innerText = nameInput.value.trim();
+  } catch (err) {
+    showToast(err.message, 'rose');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar';
+  }
+}
+
+async function handleInviteWorkspaceMember(event) {
+  event.preventDefault();
+  const emailInput = document.getElementById('wsInviteEmail');
+  const roleSelect = document.getElementById('wsInviteRole');
+  const btn = document.getElementById('btnWsInviteSubmit');
+  const feedback = document.getElementById('wsInviteFeedback');
+
+  if (!emailInput || !btn) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Liberando...';
+  if (feedback) feedback.classList.add('hidden');
+
+  try {
+    const res = await fetch('/api/workspace/members', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: emailInput.value.trim(),
+        role: roleSelect ? roleSelect.value : 'member'
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao liberar acesso.');
+
+    if (feedback) {
+      feedback.className = 'p-2.5 rounded-lg text-xs bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800';
+      feedback.textContent = data.message || 'Acesso liberado com sucesso!';
+      feedback.classList.remove('hidden');
+    }
+    showToast(data.message || 'Acesso liberado!', 'emerald');
+    emailInput.value = '';
+    loadWorkspaceSettingsView();
+  } catch (err) {
+    if (feedback) {
+      feedback.className = 'p-2.5 rounded-lg text-xs bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800';
+      feedback.textContent = err.message;
+      feedback.classList.remove('hidden');
+    }
+    showToast(err.message, 'rose');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-user-plus text-[11px]"></i><span>Liberar acesso</span>';
+  }
+}
+
+async function handleRevokeWorkspaceMember(userId) {
+  if (!confirm('Tem certeza de que deseja revogar o acesso deste usuário a este workspace?')) return;
+
+  try {
+    const res = await fetch('/api/workspace/members/' + userId, {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao revogar acesso.');
+    showToast('Acesso revogado com sucesso.', 'emerald');
+    loadWorkspaceSettingsView();
+  } catch (err) {
+    showToast(err.message, 'rose');
+  }
+}
+
+async function loadAccountWorkspaces() {
+  const tbody = document.getElementById('accountWorkspacesTableBody');
+  if (!tbody) return;
+
+  try {
+    const res = await fetch('/api/workspaces');
+    if (!res.ok) return;
+    const data = await res.json();
+    renderAccountWorkspaces(data.workspaces || [], data.userSlug || window.__PAZO_CONTEXT__?.userSlug || '');
+  } catch (err) {
+    console.debug('Falha ao carregar workspaces da conta:', err);
+  }
+}
+
+function renderAccountWorkspaces(workspaces, userSlug) {
+  const tbody = document.getElementById('accountWorkspacesTableBody');
+  if (!tbody) return;
+
+  if (!workspaces || workspaces.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-neutral-400">Nenhum workspace encontrado.</td></tr>';
+    return;
+  }
+
+  const activeWsSlug = window.__PAZO_CONTEXT__?.workspaceSlug || '';
+
+  tbody.innerHTML = workspaces.map(ws => {
+    const isCurrent = activeWsSlug && (activeWsSlug === ws.slug || activeWsSlug === ws.id);
+    const isOwner = !!ws.is_owner;
+
+    const accessBadge = isOwner
+      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
+      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"><i class="fa-solid fa-user-group text-[9px]"></i> Compartilhado</span>';
+
+    const ownerText = isOwner
+      ? '<span class="text-neutral-500 font-medium">Você</span>'
+      : `<span class="text-neutral-900 dark:text-white font-medium">\${escapeHtml(ws.owner_name || 'Outro usuário')}</span><span class="block text-[10px] text-neutral-400 font-mono">\${escapeHtml(ws.owner_email || '')}</span>`;
+
+    const phoneText = ws.wa_configured
+      ? `<span class="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>\${escapeHtml(ws.display_phone || 'Conectado')}</span>`
+      : '<span class="text-neutral-400 text-xs">Não conectado</span>';
+
+    const enterUrl = userSlug ? `/\${userSlug}/\${ws.slug || ws.id}` : `/inbox?w=\${ws.slug || ws.id}`;
+
+    const actionHtml = isCurrent
+      ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-500"><i class="fa-solid fa-check text-[10px]"></i> Atual</span>'
+      : `<a href="\${enterUrl}" class="pazo-primary inline-flex items-center gap-1.5 py-1.5 px-3 text-xs font-bold shadow-sm transition"><span>Acessar</span><i class="fa-solid fa-arrow-right text-[10px]"></i></a>`;
+
+    return `
+      <tr class="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition">
+        <td class="py-3 px-4">
+          <div class="font-bold text-neutral-900 dark:text-white">\${escapeHtml(ws.name)}</div>
+          <div class="font-mono text-[10px] text-neutral-400">\${ws.slug || ws.id}</div>
+        </td>
+        <td class="py-3 px-4">\${accessBadge}</td>
+        <td class="py-3 px-4">\${ownerText}</td>
+        <td class="py-3 px-4">\${phoneText}</td>
+        <td class="py-3 px-4 text-right">\${actionHtml}</td>
+      </tr>
+    `;
+  }).join('');
 }

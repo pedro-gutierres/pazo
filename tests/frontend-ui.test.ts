@@ -229,6 +229,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/config':{config:{clinic_name:'Negócio',hours:'',procedure_items:[],initial_consultation:{}}},
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageClinic:true},
     '/api/clinic/users':{users:[],canManageClinic:true},'/api/clinic/whatsapp/status':{whatsapp,canManageClinic:true},'/api/time':{server_time:Date.now()},
+    '/api/workspaces':{workspaces:[],userSlug:'u_test'},
     '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null},canSimulate:true,simulationReady:true}
   };
   window.fetch=(async(input:any)=>{const path=String(input).split('?')[0];assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});}) as any;

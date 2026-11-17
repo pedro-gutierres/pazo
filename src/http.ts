@@ -4,12 +4,17 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
 
-export function htmlResponse(html: string, status = 200): Response {
+export function htmlResponse(
+  html: string,
+  status = 200,
+  extraHeaders: Record<string, string> = {}
+): Response {
   return new Response(html, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       ...SECURITY_HEADERS,
+      ...extraHeaders,
     },
   });
 }
