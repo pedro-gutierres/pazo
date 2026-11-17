@@ -21,12 +21,12 @@
     "SUPERADMIN_EMAILS": "pedrogutierres@protonmail.com"
   },
 
-  // Banco de dados. Cole o ID que o comando "wrangler d1 create" mostrar.
+  // Banco de dados principal do Pazo
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "odonto-db",
-      "database_id": "cf30eb94-4608-4134-af84-45af68e44482"
+      "database_name": "pazo-db",
+      "database_id": "00c37542-9217-499d-862d-50a379947472"
     }
   ],
 

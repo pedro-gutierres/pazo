@@ -10,7 +10,7 @@
   "d1_databases": [{
     "binding": "DB",
     "database_name": "pazo-paddle-sandbox-db",
-    "database_id": "898f5577-5cac-4810-a03e-c3f0f1daf6cc",
+    "database_id": "4ba09dae-78a7-47b1-ba3f-c4dae5141fc2",
     "migrations_dir": "migrations"
   }],
   "triggers": { "crons": ["* * * * *"] },
