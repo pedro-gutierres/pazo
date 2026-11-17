@@ -151,9 +151,10 @@ export async function askSupportClaude(
   system: string | SystemPromptParts,
   history: ChatTurn[],
 ): Promise<string> {
-  if (!env.ANTHROPIC_SUPPORT_API_KEY?.trim()) throw new ClaudeRequestError("CLAUDE_SUPPORT_NOT_CONFIGURED");
+  const apiKey = (env.ANTHROPIC_API_KEY || env.ANTHROPIC_SUPPORT_API_KEY)?.trim();
+  if (!apiKey) throw new ClaudeRequestError("CLAUDE_SUPPORT_NOT_CONFIGURED");
   const options: ClaudeOptions = {
-    apiKey: env.ANTHROPIC_SUPPORT_API_KEY.trim(),
+    apiKey,
     model: channel === "simulation"
       ? env.SUPPORT_SIMULATION_MODEL?.trim() || env.CLAUDE_MODEL || "claude-haiku-5-5"
       : env.SUPPORT_CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",

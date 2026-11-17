@@ -28,7 +28,7 @@ function catalogPrice(id:string) {
 const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', initial_consultation:{duration:'30 min'}, procedure_items:[{name:'Avaliação',duration:'30 min',checked:true}] };
 function setup() {
   const db = new MockD1Database(); db.applyMigrations(path.resolve('migrations'));
-  const env: Env = { DB:db as any, INBOX:{send:async()=>{}} as any, META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'verify', ANTHROPIC_API_KEY:'mock', ANTHROPIC_SUPPORT_API_KEY:'support-mock', AUTH_SECRET:'test-auth-secret', GRAPH_VERSION:'v26.0',CLAUDE_MODEL:'mock',CLAUDE_EFFORT:'low',OPERATIONAL_TRIAL_ENABLED:'true' };
+  const env: Env = { DB:db as any, INBOX:{send:async()=>{}} as any, META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'verify', ANTHROPIC_API_KEY:'mock', AUTH_SECRET:'test-auth-secret', GRAPH_VERSION:'v26.0',CLAUDE_MODEL:'mock',CLAUDE_EFFORT:'low',OPERATIONAL_TRIAL_ENABLED:'true' };
   return {db,env};
 }
 async function api(env:Env,url:string,cookie='',body?:unknown,method?:string) {

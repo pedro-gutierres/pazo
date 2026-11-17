@@ -18,7 +18,6 @@ const tenant: Tenant = {
 
 const env = {
   ANTHROPIC_API_KEY: "whatsapp-test-key",
-  ANTHROPIC_SUPPORT_API_KEY: "support-test-key",
   CLAUDE_MODEL: "claude-haiku-5-5",
   CLAUDE_EFFORT: "low",
   DB: { prepare: () => ({ bind: () => ({ first: async () => ({
@@ -44,8 +43,8 @@ function mockClaude(reply: (body: any, headers: Headers, callNumber: number) => 
   return { restore: () => { globalThis.fetch = previous; if (mockError) throw mockError; }, calls: () => calls };
 }
 
-test("support and simulation fail closed without the dedicated support key", async () => {
-  const noKey = { ...env, ANTHROPIC_SUPPORT_API_KEY: undefined };
+test("support and simulation fail closed without the API key", async () => {
+  const noKey = { ...env, ANTHROPIC_API_KEY: "" };
   const history = [{ role: "user" as const, content: "Olá" }];
   const notConfigured = (error: Error) => error instanceof ClaudeRequestError && error.code === "CLAUDE_SUPPORT_NOT_CONFIGURED";
   await assert.rejects(askSupportAssistant(noKey, history), notConfigured);
@@ -55,7 +54,7 @@ test("support and simulation fail closed without the dedicated support key", asy
 test("simulation reuses saved contact behavior without real booking tags or tools", async () => {
   const network = mockClaude((body, headers) => {
     const prompt = body.system.map((block: any) => block.text).join("\n");
-    assert.equal(headers.get("x-api-key"), "support-test-key");
+    assert.equal(headers.get("x-api-key"), "whatsapp-test-key");
     assert.equal(body.model, "claude-haiku-5-5");
     assert.equal(body.tools, undefined);
     assert.match(prompt, /Terça a sexta/);
@@ -98,7 +97,7 @@ test("support redacts common pasted identifiers before storing or sending text",
 
 test("support answers without tools or clinic data", async () => {
   const network = mockClaude((body, headers) => {
-    assert.equal(headers.get("x-api-key"), "support-test-key");
+    assert.equal(headers.get("x-api-key"), "whatsapp-test-key");
     assert.equal(body.tools, undefined);
     assert.doesNotMatch(JSON.stringify(body), /tenant-private|out-of-scope|fake-secret-123/);
     return { content: [{ type: "text", text: "Abra Agenda." }], stop_reason: "end_turn" };
