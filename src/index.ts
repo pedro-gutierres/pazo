@@ -58,8 +58,12 @@ import {
   updateTenantAdminSettings,
   createClinicUser,
   resetUserPassword,
+  createPasswordReset,
+  findValidPasswordReset,
+  consumePasswordReset,
   type AppointmentRecord,
 } from "./db";
+import { sendPasswordResetEmail } from "./email";
 import {
   getSessionFromRequest,
   createSessionToken,
@@ -190,6 +194,10 @@ export default {
       return htmlResponse(LOGIN_HTML);
     }
 
+    if (url.pathname === "/esqueci-senha" || url.pathname === "/recuperar-senha" || url.pathname === "/reset-password") {
+      return Response.redirect(`${url.origin}/login${url.search ? url.search : "?action=forgot"}`, 302);
+    }
+
     // 2.1) TELA DE AUTO-CADASTRO PÚBLICO (/cadastro)
     if (url.pathname === "/cadastro" || url.pathname === "/register") {
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
@@ -279,6 +287,97 @@ export default {
 
     if (url.pathname === "/api/auth/logout" && request.method === "POST") {
       return jsonResponse({ success: true }, 200, { "Set-Cookie": makeLogoutCookie(isSecure) });
+    }
+
+    if (url.pathname === "/api/auth/forgot-password" && request.method === "POST") {
+      try {
+        const body = (await request.json()) as { email?: string };
+        const email = body.email?.trim().toLowerCase();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+          return jsonResponse({ error: "Informe um e-mail válido." }, 400);
+        }
+
+        const user = await getUserByEmail(env.DB, email);
+        if (user && user.active !== 0) {
+          const arr = new Uint32Array(1);
+          crypto.getRandomValues(arr);
+          const code = String(100000 + (arr[0] % 900000));
+          const token = crypto.randomUUID();
+          const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+          await createPasswordReset(env.DB, email, code, token, expiresAt);
+
+          const resetUrl = `${url.origin}/login?action=reset&email=${encodeURIComponent(email)}&code=${code}`;
+          try {
+            const emailRes = await sendPasswordResetEmail(env, email, resetUrl, code);
+            if (!emailRes.success) {
+              console.error("[FORGOT_PASSWORD_EMAIL_FAILED]", email, emailRes.error);
+            }
+          } catch (err) {
+            console.error("[FORGOT_PASSWORD_EMAIL_EXCEPTION]", email, String(err));
+          }
+        }
+
+        return jsonResponse(
+          {
+            success: true,
+            message: "Se o e-mail estiver cadastrado, enviamos as instruções e o código de recuperação.",
+          },
+          200
+        );
+      } catch (err) {
+        console.error("Erro em /api/auth/forgot-password:", String(err));
+        return jsonResponse({ error: "Não foi possível processar a recuperação de senha." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/auth/reset-password" && request.method === "POST") {
+      try {
+        const body = (await request.json()) as {
+          email?: string;
+          code?: string;
+          newPassword?: string;
+        };
+        const email = body.email?.trim().toLowerCase();
+        const code = body.code?.trim();
+        const newPassword = body.newPassword ?? "";
+
+        if (!email || !code) {
+          return jsonResponse({ error: "E-mail e código de verificação são obrigatórios." }, 400);
+        }
+
+        if (newPassword.length < 8 || newPassword.length > 256) {
+          return jsonResponse({ error: "A nova senha deve ter no mínimo 8 caracteres." }, 400);
+        }
+
+        const user = await getUserByEmail(env.DB, email);
+        if (!user || user.active === 0) {
+          return jsonResponse({ error: "Conta não encontrada ou pausada." }, 400);
+        }
+
+        const reset = await findValidPasswordReset(env.DB, email, code);
+        if (!reset) {
+          return jsonResponse({ error: "Código de recuperação inválido ou já utilizado." }, 400);
+        }
+
+        if (new Date(reset.expires_at).getTime() < Date.now()) {
+          return jsonResponse({ error: "Código de recuperação expirado. Solicite um novo código." }, 400);
+        }
+
+        const newHash = await hashPassword(newPassword);
+        await consumePasswordReset(env.DB, reset.id, email, newHash);
+
+        return jsonResponse(
+          {
+            success: true,
+            message: "Senha atualizada com sucesso! Você já pode entrar com sua nova senha.",
+          },
+          200
+        );
+      } catch (err) {
+        console.error("Erro em /api/auth/reset-password:", String(err));
+        return jsonResponse({ error: "Não foi possível redefinir a senha." }, 500);
+      }
     }
 
     if (url.pathname === "/api/auth/me") {

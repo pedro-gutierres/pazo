@@ -61,6 +61,7 @@ export async function sendTransactionalEmail(
 
     if (!response.ok) {
       const errorText = await response.text();
+      console.error(`[RESEND_HTTP_ERROR] status=${response.status} error=${errorText}`);
       return { success: false, error: `RESEND_ERROR_${response.status}: ${errorText}` };
     }
 
@@ -68,6 +69,7 @@ export async function sendTransactionalEmail(
     return { success: true, id: data.id };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
+    console.error(`[RESEND_REQUEST_FAILED] ${message}`);
     return { success: false, error: `REQUEST_FAILED: ${message}` };
   }
 }
@@ -164,17 +166,34 @@ export async function sendPasswordResetEmail(
   env: Env,
   toEmail: string,
   resetUrlOrCode: string,
+  code?: string,
 ): Promise<EmailSendResult> {
   const isUrl = resetUrlOrCode.startsWith("http");
-  const actionBlock = isUrl
-    ? `<div style="text-align: center; margin: 28px 0;">
+  let actionBlock = "";
+  if (code && isUrl) {
+    actionBlock = `
+      <p style="margin: 0 0 10px 0; font-size: 14px; font-weight: 600; color: #0c0d0e;">Código de verificação de 6 dígitos:</p>
+      <div style="background-color: #f3f4f6; border-radius: 12px; padding: 18px; text-align: center; margin: 0 0 20px 0;">
+        <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0c0d0e;">${code}</span>
+      </div>
+      <p style="margin: 0 0 12px 0; font-size: 14px; color: #555; text-align: center;">Ou se preferir, redefina diretamente com um clique no botão abaixo:</p>
+      <div style="text-align: center; margin: 0 0 24px 0;">
         <a href="${resetUrlOrCode}" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
           Redefinir minha senha &rarr;
         </a>
-       </div>`
-    : `<div style="background-color: #f3f4f6; border-radius: 12px; padding: 20px; text-align: center; margin: 0 0 24px 0;">
+      </div>
+    `;
+  } else if (isUrl) {
+    actionBlock = `<div style="text-align: center; margin: 28px 0;">
+        <a href="${resetUrlOrCode}" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
+          Redefinir minha senha &rarr;
+        </a>
+       </div>`;
+  } else {
+    actionBlock = `<div style="background-color: #f3f4f6; border-radius: 12px; padding: 20px; text-align: center; margin: 0 0 24px 0;">
         <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0c0d0e;">${resetUrlOrCode}</span>
        </div>`;
+  }
 
   const content = `
     <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Redefinição de senha</h1>
@@ -183,15 +202,15 @@ export async function sendPasswordResetEmail(
     </p>
     ${actionBlock}
     <p style="margin: 0; font-size: 13px; color: #666; line-height: 1.5;">
-      Se você não solicitou a redefinição de senha, nenhuma alteração foi realizada e sua conta continua em segurança.
+      Este link e código expiram em <strong>15 minutos</strong>. Se você não solicitou a redefinição de senha, nenhuma alteração foi realizada e sua conta continua em segurança.
     </p>
   `;
 
   return sendTransactionalEmail(env, {
     to: toEmail,
-    subject: "Redefinição de senha da sua conta Pazo",
+    subject: code ? `Código de recuperação Pazo: ${code}` : "Redefinição de senha da sua conta Pazo",
     html: renderEmailLayout("Redefinição de senha", content),
-    text: `Recebemos um pedido de redefinição de senha para sua conta Pazo. Utilize: ${resetUrlOrCode}`,
+    text: `Recebemos um pedido de redefinição de senha para sua conta Pazo.${code ? ` Código: ${code}.` : ""} Link: ${resetUrlOrCode}`,
   });
 }
 

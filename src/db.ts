@@ -1428,3 +1428,60 @@ export function getTenantTrialInfo(tenant: Tenant): TenantTrialInfo {
     can_send_messages: canSend,
   };
 }
+
+// -----------------------------------------------------------------------------
+// RECUPERAÇÃO DE SENHA E CÓDIGOS DE VERIFICAÇÃO
+// -----------------------------------------------------------------------------
+export interface PasswordResetRecord {
+  id: number;
+  email: string;
+  code: string;
+  token: string;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export async function createPasswordReset(
+  db: D1Database,
+  email: string,
+  code: string,
+  token: string,
+  expiresAt: string
+): Promise<void> {
+  const normEmail = email.toLowerCase().trim();
+  await db.batch([
+    db.prepare("UPDATE password_resets SET used_at = datetime('now') WHERE email = ?1 AND used_at IS NULL").bind(normEmail),
+    db.prepare("INSERT INTO password_resets (email, code, token, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(normEmail, code, token, expiresAt),
+  ]);
+}
+
+export async function findValidPasswordReset(
+  db: D1Database,
+  email: string,
+  codeOrToken: string
+): Promise<PasswordResetRecord | null> {
+  const normEmail = email.toLowerCase().trim();
+  const trimmed = codeOrToken.trim();
+  return db
+    .prepare(
+      `SELECT * FROM password_resets 
+       WHERE email = ?1 AND (code = ?2 OR token = ?2) AND used_at IS NULL 
+       ORDER BY id DESC LIMIT 1`
+    )
+    .bind(normEmail, trimmed)
+    .first<PasswordResetRecord>();
+}
+
+export async function consumePasswordReset(
+  db: D1Database,
+  resetId: number,
+  email: string,
+  newPasswordHash: string
+): Promise<void> {
+  const normEmail = email.toLowerCase().trim();
+  await db.batch([
+    db.prepare("UPDATE users SET password_hash = ?1 WHERE email = ?2").bind(newPasswordHash, normEmail),
+    db.prepare("UPDATE password_resets SET used_at = datetime('now') WHERE id = ?1").bind(resetId),
+  ]);
+}

@@ -161,6 +161,62 @@ test('Login reports invalid credentials and restores its submit button',async()=
     window.togglePasswordVisibility();assert.equal((window.document.getElementById('password') as any).type,'text');
   }finally{await window.happyDOM.close();}
 });
+
+test('Login page supports forgot password and reset password transitions and validation', async () => {
+  const window = await dom(LOGIN_HTML);
+  try {
+    for (const script of LOGIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) window.eval(script[1]);
+
+    // Initial state: loginForm visible, forgotForm hidden, resetForm hidden
+    assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), false);
+    assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), true);
+    assert.equal(window.document.getElementById('resetForm')!.classList.contains('hidden'), true);
+
+    // Click "Esqueci minha senha"
+    window.showForgotPassword();
+    assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), true);
+    assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), false);
+    assert.equal(window.document.getElementById('authTitle')!.textContent, 'Recuperar senha');
+
+    // Request code
+    (window.document.getElementById('forgotEmail') as any).value = 'doutor@exemplo.com';
+    window.fetch = (async (url: any, options: any) => {
+      assert.equal(url, '/api/auth/forgot-password');
+      assert.equal(JSON.parse(options.body).email, 'doutor@exemplo.com');
+      return new window.Response(JSON.stringify({ success: true }), { status: 200 });
+    }) as any;
+
+    await window.handleForgotPassword({ preventDefault() {} });
+    assert.equal(window.document.getElementById('resetForm')!.classList.contains('hidden'), false);
+    assert.equal((window.document.getElementById('resetEmail') as any).value, 'doutor@exemplo.com');
+    assert.equal(window.document.getElementById('successAlert')!.classList.contains('hidden'), false);
+
+    // Mismatch passwords validation
+    (window.document.getElementById('resetCode') as any).value = '123456';
+    (window.document.getElementById('newPassword') as any).value = 'nova-senha-123';
+    (window.document.getElementById('confirmNewPassword') as any).value = 'senha-diferente';
+    await window.handleResetPassword({ preventDefault() {} });
+    assert.equal(window.document.getElementById('errorMessage')!.textContent, 'As senhas digitadas não coincidem.');
+
+    // Successful reset
+    (window.document.getElementById('confirmNewPassword') as any).value = 'nova-senha-123';
+    window.fetch = (async (url: any, options: any) => {
+      assert.equal(url, '/api/auth/reset-password');
+      const body = JSON.parse(options.body);
+      assert.equal(body.email, 'doutor@exemplo.com');
+      assert.equal(body.code, '123456');
+      assert.equal(body.newPassword, 'nova-senha-123');
+      return new window.Response(JSON.stringify({ success: true }), { status: 200 });
+    }) as any;
+
+    await window.handleResetPassword({ preventDefault() {} });
+    assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), false);
+    assert.equal((window.document.getElementById('email') as any).value, 'doutor@exemplo.com');
+    assert.equal(window.document.getElementById('successAlert')!.classList.contains('hidden'), false);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
 test('The actual dashboard initializes and navigates all eight pages with offline API fixtures',async()=>{
   const window=await dom(INBOX_HTML,[]);const errors:string[]=[];
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;

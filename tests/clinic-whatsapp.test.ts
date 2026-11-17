@@ -503,3 +503,124 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
   assert.ok(calledUrls.some((u) => u.includes("/subscribed_apps")));
   assert.ok(calledUrls.some((u) => u.includes("/register")));
 });
+
+test("Password reset flow: request code via email and reset password securely", async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.join(process.cwd(), "migrations"));
+  await seedClinicAndUsers(db);
+
+  let sentEmail: any = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init: any) => {
+    if (String(input) === "https://api.resend.com/emails") {
+      sentEmail = JSON.parse(String(init.body));
+      return Response.json({ id: "resend_msg_123" });
+    }
+    return originalFetch(input, init);
+  }) as any;
+
+  try {
+    const env = createTestEnv(db, { RESEND_API_KEY: "resend_test_key" });
+
+    // 1. Request password reset for valid user
+    const forgotRes = await worker.fetch(
+      new Request("https://pazo.test/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "admin@alpha.com" }),
+      }),
+      env
+    );
+    assert.equal(forgotRes.status, 200);
+    const forgotData = (await forgotRes.json()) as any;
+    assert.equal(forgotData.success, true);
+    assert.ok(sentEmail);
+    assert.equal(sentEmail.to[0], "admin@alpha.com");
+
+    // Extract the 6-digit code from email subject or body
+    const codeMatch = sentEmail.subject.match(/\d{6}/);
+    assert.ok(codeMatch);
+    const code = codeMatch[0];
+
+    // 2. Reject reset with invalid code
+    const invalidResetRes = await worker.fetch(
+      new Request("https://pazo.test/api/auth/reset-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "admin@alpha.com",
+          code: "000000",
+          newPassword: "nova_senha_super_segura_123",
+        }),
+      }),
+      env
+    );
+    assert.equal(invalidResetRes.status, 400);
+
+    // 3. Reject reset with short password
+    const shortPassRes = await worker.fetch(
+      new Request("https://pazo.test/api/auth/reset-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "admin@alpha.com",
+          code,
+          newPassword: "short",
+        }),
+      }),
+      env
+    );
+    assert.equal(shortPassRes.status, 400);
+
+    // 4. Successful reset with valid code and password
+    const validResetRes = await worker.fetch(
+      new Request("https://pazo.test/api/auth/reset-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "admin@alpha.com",
+          code,
+          newPassword: "nova_senha_super_segura_123",
+        }),
+      }),
+      env
+    );
+    assert.equal(validResetRes.status, 200);
+    const resetData = (await validResetRes.json()) as any;
+    assert.equal(resetData.success, true);
+
+    // 5. Code cannot be reused
+    const reuseRes = await worker.fetch(
+      new Request("https://pazo.test/api/auth/reset-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "admin@alpha.com",
+          code,
+          newPassword: "outra_senha_qualquer_123",
+        }),
+      }),
+      env
+    );
+    assert.equal(reuseRes.status, 400);
+
+    // 6. Login with new password works
+    const loginRes = await worker.fetch(
+      new Request("https://pazo.test/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "admin@alpha.com",
+          password: "nova_senha_super_segura_123",
+        }),
+      }),
+      env
+    );
+    assert.equal(loginRes.status, 200);
+    const loginData = (await loginRes.json()) as any;
+    assert.equal(loginData.success, true);
+    assert.equal(loginData.user.email, "admin@alpha.com");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

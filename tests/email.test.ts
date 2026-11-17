@@ -84,6 +84,26 @@ test("sendPasswordResetEmail renders reset button link and fallback text", async
   }
 });
 
+test("sendPasswordResetEmail renders both 6-digit code and one-click URL when provided", async () => {
+  const env = { RESEND_API_KEY: "re_key_123" } as Env;
+  const mock = mockResend((body) => {
+    assert.match(body.subject, /654321/);
+    assert.match(body.html, /654321/);
+    assert.match(body.html, /https:\/\/pazo\.dev\/login\?action=reset/);
+    assert.match(body.text, /654321/);
+    return { data: { id: "email_reset_dual" } };
+  });
+
+  try {
+    const result = await sendPasswordResetEmail(env, "doutor@clinica.com", "https://pazo.dev/login?action=reset&code=654321", "654321");
+    assert.equal(result.success, true);
+    assert.equal(result.id, "email_reset_dual");
+    assert.equal(mock.getCalls(), 1);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("sendWelcomeEmail renders greeting and dashboard login link", async () => {
   const env = { RESEND_API_KEY: "re_welcome_key" } as Env;
   const mock = mockResend((body) => {

@@ -54,9 +54,14 @@ export async function registerAccount(request: Request, env: Env) {
     ]);
     const user = await getUserByEmail(env.DB, email);
     if (!user) throw new Error('REGISTER_USER_MISSING');
-    sendWelcomeEmail(env, email, adminName).catch((err) => {
-      console.error('[WELCOME_EMAIL_FAILED]', email, String(err));
-    });
+    try {
+      const emailRes = await sendWelcomeEmail(env, email, adminName);
+      if (!emailRes.success) {
+        console.error('[WELCOME_EMAIL_FAILED]', email, emailRes.error);
+      }
+    } catch (err) {
+      console.error('[WELCOME_EMAIL_EXCEPTION]', email, String(err));
+    }
     const token = await createSessionToken({ userId: user.id, tenantId: id, email, name: adminName, role: 'admin' }, env.AUTH_SECRET);
     return jsonResponse({ success: true, redirect: '/inbox#support-simular', tenantId: id, user: { name: adminName, email, role: 'admin', tenantId: id } }, 201,
       { 'Set-Cookie': makeSessionCookie(token, new URL(request.url).protocol === 'https:') });
