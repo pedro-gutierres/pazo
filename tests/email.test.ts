@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendVerificationEmail, sendPasswordResetEmail, sendWelcomeEmail, sendTransactionalEmail } from "../src/email";
+import { sendVerificationEmail, sendPasswordResetEmail, sendWelcomeEmail, sendTransactionalEmail, sendSubscriptionConfirmedEmail } from "../src/email";
 import type { Env } from "../src/types";
 
 function mockResend(handler: (body: any, headers: Headers) => { status?: number; data?: any; errorText?: string }) {
@@ -117,6 +117,32 @@ test("sendTransactionalEmail handles Resend HTTP error response gracefully", asy
 
     assert.equal(result.success, false);
     assert.match(result.error || "", /RESEND_ERROR_422/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("sendSubscriptionConfirmedEmail renders plan tier, cycle and benefits", async () => {
+  const env = { RESEND_API_KEY: "re_subscription_key" } as Env;
+  const mock = mockResend((body) => {
+    assert.match(body.subject, /Assinatura confirmada: Plano Pro/);
+    assert.match(body.html, /Plano Pro · Mensal/);
+    assert.match(body.html, /Válido até: <strong>20\/12\/2026<\/strong>/);
+    assert.match(body.html, /pazo\.dev\/inbox/);
+    return { data: { id: "sub_email_ok" } };
+  });
+
+  try {
+    const result = await sendSubscriptionConfirmedEmail(env, {
+      to: "dr.carlos@clinica.com",
+      name: "Dr. Carlos",
+      planName: "Plano Pro",
+      cycle: "Mensal",
+      endsAt: "20/12/2026",
+    });
+    assert.equal(result.success, true);
+    assert.equal(result.id, "sub_email_ok");
+    assert.equal(mock.getCalls(), 1);
   } finally {
     mock.restore();
   }

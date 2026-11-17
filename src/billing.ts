@@ -6,6 +6,7 @@ export { billingEnabled, handleBilling } from './plan-billing';
 import { reconcilePlanChanges } from './plan-billing';
 import { paddle, withBillingLock } from './paddle-client';
 import { offerForPrice, storedTier } from './plans';
+import { sendSubscriptionConfirmedEmail } from './email';
 
 const adjustmentEvents=['adjustment.created','adjustment.updated'];
 const paymentCoversPeriod=(payment:any)=>!payment?.origin || ['api','web','subscription_recurring'].includes(payment.origin);
@@ -259,6 +260,11 @@ async function processPaddleEvent(event:any,env:Env) {
       env.DB.prepare(`UPDATE plan_changes SET status='completed' WHERE tenant_id=?1 AND plan_tier='free' AND status='applied'
         AND julianday(effective_at)<=julianday('now')`).bind(tenant.id),
     ]);
+    if (transactionId && paidPlan) {
+      notifySubscriptionConfirmation(env, tenant.id, paidPlan.name, paidPlan.cycle, paidEnd).catch(err => {
+        console.error('[SUBSCRIPTION_EMAIL_FAILED]', tenant.id, String(err));
+      });
+    }
     return jsonResponse({received:true});
   } catch (error) {
     if (String(error).includes('UNIQUE') && await env.DB.prepare('SELECT event_id FROM billing_events WHERE event_id=?1').bind(event.event_id).first())
@@ -327,4 +333,16 @@ async function reconcileRenewals(env:Env,now:number) {
       });
     } catch { console.warn('[PADDLE_RECONCILIATION]',row.paddle_subscription_id); }
   }
+}
+
+async function notifySubscriptionConfirmation(env: Env, tenantId: string, planName: string, cycle: string, endsAt: string | null) {
+  const tenant = await env.DB.prepare('SELECT contact_email, responsible_name FROM tenants WHERE id=?1').bind(tenantId).first<{contact_email:string, responsible_name:string}>();
+  if (!tenant?.contact_email) return;
+  await sendSubscriptionConfirmedEmail(env, {
+    to: tenant.contact_email,
+    name: tenant.responsible_name || 'Cliente',
+    planName,
+    cycle: cycle === 'yearly' ? 'Anual' : 'Mensal',
+    endsAt: endsAt ? new Date(endsAt).toLocaleDateString('pt-BR') : undefined,
+  });
 }

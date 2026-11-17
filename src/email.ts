@@ -225,3 +225,68 @@ export async function sendWelcomeEmail(
     text: `Olá ${name}! Sua conta no Pazo foi criada com sucesso. Acesse: https://pazo.dev/login`,
   });
 }
+
+export interface SubscriptionEmailOptions {
+  to: string;
+  name: string;
+  planName: string;
+  cycle: string;
+  endsAt?: string;
+}
+
+/**
+ * Envia e-mail de confirmação de assinatura/pagamento aprovado no checkout.
+ */
+export async function sendSubscriptionConfirmedEmail(
+  env: Env,
+  options: SubscriptionEmailOptions,
+): Promise<EmailSendResult> {
+  const endsText = options.endsAt ? `<p style="margin: 0; font-size: 13px; color: #666;">Válido até: <strong>${options.endsAt}</strong></p>` : "";
+
+  const content = `
+    <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Assinatura confirmada!</h1>
+    <p style="margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #333;">
+      Olá, <strong>${options.name}</strong>! O pagamento da sua assinatura foi confirmado com sucesso. Todos os recursos do seu plano já estão ativos e liberados.
+    </p>
+
+    <div style="background-color: #f3f4f6; border-radius: 12px; padding: 20px; margin: 0 0 24px 0;">
+      <table width="100%" border="0" cellpadding="0" cellspacing="0">
+        <tr>
+          <td>
+            <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #888;">Plano contratado</span>
+            <p style="margin: 4px 0 0 0; font-size: 18px; font-weight: 800; color: #0c0d0e;">${options.planName} · ${options.cycle}</p>
+          </td>
+          <td align="right" valign="top">
+            <span style="display: inline-block; background-color: #10b981; color: #ffffff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px;">Ativo</span>
+          </td>
+        </tr>
+      </table>
+      ${endsText ? `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">${endsText}</div>` : ""}
+    </div>
+
+    <h2 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0c0d0e; text-transform: uppercase; letter-spacing: 0.5px;">O que está liberado:</h2>
+    <ul style="margin: 0 0 24px 0; padding-left: 20px; font-size: 14px; line-height: 1.8; color: #444;">
+      <li>Atendimento com IA 24 horas no WhatsApp Oficial</li>
+      <li>Agenda inteligente multi-profissional sem conflito de horários</li>
+      <li>Compreensão e resposta a mensagens de áudio e texto</li>
+      <li>Transbordo com um clique para a equipe humana</li>
+    </ul>
+
+    <div style="text-align: center; margin: 28px 0;">
+      <a href="https://pazo.dev/inbox" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
+        Acessar painel do Pazo &rarr;
+      </a>
+    </div>
+
+    <p style="margin: 0; font-size: 12px; color: #888; text-align: center;">
+      Você pode gerenciar sua assinatura, ver faturas ou alterar seu plano a qualquer momento no menu <strong>Conta ➔ Plano</strong>.
+    </p>
+  `;
+
+  return sendTransactionalEmail(env, {
+    to: options.to,
+    subject: `Assinatura confirmada: ${options.planName} · Pazo`,
+    html: renderEmailLayout("Assinatura confirmada", content),
+    text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Acesse: https://pazo.dev/inbox`,
+  });
+}

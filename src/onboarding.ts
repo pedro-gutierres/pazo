@@ -3,6 +3,7 @@ import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, getSessionFromRequest, hashPassword, isClinicAdminRole, makeSessionCookie, isSuperAdminAuthorized } from './auth';
 import { getTenantById, getUserByEmail, getUserById, isCrucialConfigComplete, listProfessionals } from './db';
 import { jsonResponse } from './http';
+import { sendWelcomeEmail } from './email';
 
 export async function registerAccount(request: Request, env: Env) {
   try {
@@ -53,6 +54,9 @@ export async function registerAccount(request: Request, env: Env) {
     ]);
     const user = await getUserByEmail(env.DB, email);
     if (!user) throw new Error('REGISTER_USER_MISSING');
+    sendWelcomeEmail(env, email, adminName).catch((err) => {
+      console.error('[WELCOME_EMAIL_FAILED]', email, String(err));
+    });
     const token = await createSessionToken({ userId: user.id, tenantId: id, email, name: adminName, role: 'admin' }, env.AUTH_SECRET);
     return jsonResponse({ success: true, redirect: '/inbox#support-simular', tenantId: id, user: { name: adminName, email, role: 'admin', tenantId: id } }, 201,
       { 'Set-Cookie': makeSessionCookie(token, new URL(request.url).protocol === 'https:') });
