@@ -42,6 +42,8 @@ export interface Env {
   PADDLE_SANDBOX_ENTITLEMENTS?: string;
   BILLING_EMAIL_API_KEY?: string;
   BILLING_EMAIL_FROM?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 // Uma mensagem recebida do paciente, já "limpa", que viaja pela fila.
