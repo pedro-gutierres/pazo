@@ -2,15 +2,15 @@ import { planCards } from '../plan-cards';
 import type { PlanOffer } from '../../plans';
 export function inboxPlanView(offers?:Record<string,PlanOffer>) { return `
 <main id="viewPlan" class="hidden flex-1 overflow-y-auto relative">
-  <!-- GATE QUANDO NENHUM WORKSPACE ESTÁ SELECIONADO -->
+  <!-- GATE QUANDO NENHUM NEGÓCIO ESTÁ SELECIONADO -->
   <div id="viewPlanNoWsGate" class="pazo-no-ws-gate hidden">
     <div class="max-w-md w-full space-y-3 text-center">
       <div class="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl text-neutral-400 mx-auto mb-2"><i class="fa-solid fa-cubes-stacked"></i></div>
-      <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um workspace para começar</h2>
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">As cotas de atendimento e cobrança estão vinculadas à sua conta e workspaces.</p>
+      <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um negócio para começar</h2>
+      <p class="text-xs text-neutral-500 dark:text-neutral-400">As cotas de atendimento e cobrança estão vinculadas à sua conta e negócios.</p>
       <div class="pt-2 flex items-center justify-center gap-2">
-        <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo workspace</button>
-        <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher workspace</button>
+        <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
+        <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
       </div>
     </div>
   </div>

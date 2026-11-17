@@ -1,20 +1,20 @@
 export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolean = true) {
   return `
 <main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
-  <!-- ESTADO SEM WORKSPACE SELECIONADO (HOME INICIAL) -->
+  <!-- ESTADO SEM NEGÓCIO SELECIONADO (HOME INICIAL) -->
   <div id="homeNoWorkspaceState" class="${hasWorkspace ? 'hidden ' : ''}max-w-2xl mx-auto py-16 px-4 text-center">
     <div class="w-16 h-16 rounded-2xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-2xl text-neutral-400 dark:text-neutral-300 mb-6 mx-auto shadow-sm">
       <i class="fa-solid fa-cubes-stacked"></i>
     </div>
-    <h2 class="text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">Selecione ou crie um workspace para começar</h2>
+    <h2 class="text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">Selecione ou crie um negócio para começar</h2>
     <p class="text-neutral-500 dark:text-neutral-400 text-sm mt-3 max-w-md mx-auto leading-relaxed">
-      Cada workspace é vinculado a um sistema de automação independente com sua própria IA, conversas, agenda e conexão de WhatsApp.
+      Cada negócio é vinculado a um sistema de automação independente com sua própria IA, conversas, agenda e conexão de WhatsApp.
     </p>
 
     <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
       <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold shadow-md transition">
         <i class="fa-solid fa-plus"></i>
-        <span>Criar Novo Workspace</span>
+        <span>Criar Novo Negócio</span>
       </button>
       <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition">
         <i class="fa-solid fa-layer-group"></i>
@@ -22,24 +22,24 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
       </button>
     </div>
 
-    <!-- Lista rápida de workspaces acessíveis no estado vazio -->
+    <!-- Lista rápida de negócios acessíveis no estado vazio -->
     <div id="homeWorkspacesCardsSection" class="hidden mt-12 text-left border-t border-neutral-100 dark:border-neutral-800/80 pt-8">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-xs font-bold text-neutral-400 uppercase tracking-wider">Seus workspaces disponíveis</h3>
+        <h3 class="text-xs font-bold text-neutral-400 uppercase tracking-wider">Seus negócios disponíveis</h3>
         <span id="homeWorkspacesBadgeCount" class="text-xs text-neutral-500 font-mono"></span>
       </div>
       <div id="homeWorkspacesCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <!-- Preenchido dinamicamente se houver workspaces -->
+        <!-- Preenchido dinamicamente se houver negócios -->
       </div>
     </div>
   </div>
 
-  <!-- ESTADO COM WORKSPACE SELECIONADO: PAINEL OPERACIONAL DO WORKSPACE -->
+  <!-- ESTADO COM NEGÓCIO SELECIONADO: PAINEL OPERACIONAL DO NEGÓCIO -->
   <div id="homeWorkspaceActiveContainer" class="${!hasWorkspace ? 'hidden ' : ''}pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
     <section class="pazo-card pazo-welcome">
       <div>
         <p id="businessProfileLabel" class="pazo-eyebrow"></p>
-        <h2 id="homeWorkspaceTitle">Painel do Workspace</h2>
+        <h2 id="homeWorkspaceTitle">Painel do Negócio</h2>
         <p id="onboardingStatus" class="pazo-description" aria-live="polite"></p>
         <p id="operationalQuota" class="pazo-field-hint mt-3"></p>
       </div>
@@ -55,10 +55,10 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
 
     <div class="pazo-section-head">
       <h3>Módulos e Recursos</h3>
-      <span class="pazo-field-hint">Acesse e gerencie as configurações do seu workspace.</span>
+      <span class="pazo-field-hint">Acesse e gerencie as configurações do seu negócio.</span>
     </div>
 
-    <section class="pazo-setup-grid" aria-label="Módulos operacionais do workspace">
+    <section class="pazo-setup-grid" aria-label="Módulos operacionais do negócio">
       <div class="pazo-card pazo-step-card">
         <div class="pazo-step-heading">
           <h3>WhatsApp Oficial</h3>

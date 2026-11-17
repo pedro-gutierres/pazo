@@ -1043,13 +1043,13 @@ async function loadWorkspaceSettingsView() {
       return;
     }
     if (res.status === 403) {
-      showToast('Apenas o criador pode acessar as configurações deste workspace.', 'amber');
+      showToast('Apenas o criador pode acessar as configurações deste negócio.', 'amber');
       selectNavigationTab('chat');
       return;
     }
     const data = await res.json();
     if (!res.ok) {
-      showToast(data.error || 'Erro ao carregar dados do workspace', 'rose');
+      showToast(data.error || 'Erro ao carregar dados do negócio', 'rose');
       return;
     }
 
@@ -1069,7 +1069,7 @@ async function loadWorkspaceSettingsView() {
     renderWorkspaceMembers(data.members || []);
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
-    showToast('Erro de conexão ao carregar workspace', 'rose');
+    showToast('Erro de conexão ao carregar negócio', 'rose');
   }
 }
 
@@ -1122,8 +1122,8 @@ async function handleUpdateWorkspaceName(event) {
       body: JSON.stringify({ name: nameInput.value.trim() })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do workspace.');
-    showToast('Nome do workspace atualizado com sucesso!', 'emerald');
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do negócio.');
+    showToast('Nome do negócio atualizado com sucesso!', 'emerald');
     const topBadge = document.getElementById('topClinicNameBadge');
     if (topBadge) topBadge.innerText = nameInput.value.trim();
   } catch (err) {
@@ -1181,7 +1181,7 @@ async function handleInviteWorkspaceMember(event) {
 }
 
 async function handleRevokeWorkspaceMember(userId) {
-  if (!confirm('Tem certeza de que deseja revogar o acesso deste usuário a este workspace?')) return;
+  if (!confirm('Tem certeza de que deseja revogar o acesso deste usuário a este negócio?')) return;
 
   try {
     const res = await fetch('/api/workspace/members/' + userId, {
@@ -1215,7 +1215,7 @@ function renderAccountWorkspaces(workspaces, userSlug) {
   if (!tbody) return;
 
   if (!workspaces || workspaces.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-neutral-400">Nenhum workspace encontrado.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-neutral-400">Nenhum negócio encontrado.</td></tr>';
     return;
   }
 

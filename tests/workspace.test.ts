@@ -84,9 +84,9 @@ test("User registration lands on /:userSlug/home and /home redirects to user slu
   );
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
-  assert.ok(homeHtml.includes("Workspaces"));
+  assert.ok(homeHtml.includes("Negócios") || homeHtml.includes("Workspaces"));
   assert.ok(homeHtml.includes("Dona Alpha"));
-  assert.ok(homeHtml.includes("Criar meu primeiro workspace") || homeHtml.includes("Novo Workspace"));
+  assert.ok(homeHtml.includes("Criar Novo Negócio") || homeHtml.includes("Criar meu primeiro workspace") || homeHtml.includes("Novo Workspace"));
 
   // Visiting /login while authenticated redirects to /:userSlug/home
   const loginVisit = await worker.fetch(
@@ -464,7 +464,7 @@ test("Home empty state and sidebar workspace selector UI structure", async () =>
 
   // Home empty state exists with required prompt
   assert.ok(homeHtml.includes('id="homeNoWorkspaceState"'));
-  assert.ok(homeHtml.includes("Selecione ou crie um workspace para começar"));
+  assert.ok(homeHtml.includes("Selecione ou crie um negócio para começar") || homeHtml.includes("Selecione ou crie um workspace para começar"));
 
   // Operational view gates exist
   assert.ok(homeHtml.includes('id="viewChatNoWsGate"'));

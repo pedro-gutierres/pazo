@@ -46,9 +46,9 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
           <div>
             <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
               <i class="fa-solid fa-cubes text-neutral-500"></i>
-              <span>Workspaces Disponíveis</span>
+              <span>Negócios Disponíveis</span>
             </h3>
-            <p class="text-xs text-neutral-500 dark:text-neutral-400">Workspaces criados por você e workspaces de outras contas compartilhados com você.</p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">Negócios criados por você e negócios de outras contas compartilhados com você.</p>
           </div>
 
           <button type="button" id="btnManageAllWorkspaces" onclick="selectNavigationTab('home')" class="px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold text-xs flex items-center gap-1.5 transition self-start sm:self-auto">
@@ -61,7 +61,7 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="bg-neutral-50 dark:bg-neutral-900/60 text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 border-b border-neutral-200 dark:border-neutral-800">
-                <th class="py-3 px-4 font-bold">Workspace</th>
+                <th class="py-3 px-4 font-bold">Negócio</th>
                 <th class="py-3 px-4 font-bold">Tipo de Acesso</th>
                 <th class="py-3 px-4 font-bold">Proprietário</th>
                 <th class="py-3 px-4 font-bold">WhatsApp</th>
@@ -69,7 +69,7 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
               </tr>
             </thead>
             <tbody id="accountWorkspacesTableBody" class="divide-y divide-neutral-100 dark:divide-neutral-800/80">
-              <tr><td colspan="5" class="py-8 text-center text-neutral-400">Carregando workspaces...</td></tr>
+              <tr><td colspan="5" class="py-8 text-center text-neutral-400">Carregando negócios...</td></tr>
             </tbody>
           </table>
         </div>

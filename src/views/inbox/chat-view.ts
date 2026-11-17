@@ -3,21 +3,21 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
   <!-- ======================================================================= -->
   <!-- VIEW 1: CENTRAL DE ATENDIMENTO MULTI-CHAT WHATSAPP                      -->
   <!-- ======================================================================= -->
-  <main id="viewChat" class="${isHidden ? 'hidden ' : ''}flex-1 flex overflow-hidden relative">
+  <main id="viewChat" class="${isHidden ? 'hidden ' : ''}flex-1 flex overflow-hidden relative w-full">
     <!-- GATE QUANDO NENHUM WORKSPACE ESTÁ SELECIONADO -->
     <div id="viewChatNoWsGate" class="pazo-no-ws-gate hidden">
       <div class="max-w-md w-full space-y-3 text-center">
         <div class="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl text-neutral-400 mx-auto mb-2"><i class="fa-solid fa-cubes-stacked"></i></div>
-        <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um workspace para começar</h2>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">As conversas e o atendimento da IA são vinculados ao workspace ativo.</p>
+        <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um negócio para começar</h2>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">As conversas e o atendimento da IA são vinculados ao negócio ativo.</p>
         <div class="pt-2 flex items-center justify-center gap-2">
-          <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo workspace</button>
-          <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher workspace</button>
+          <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
+          <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
         </div>
       </div>
     </div>
     
-    <div class="pazo-view-content flex-1 flex overflow-hidden">
+    <div class="pazo-view-content flex-1 flex overflow-hidden w-full">
     <!-- COLUNA 1: LISTA DE CONVERSAS (ESQUERDA) -->
     <aside class="w-80 md:w-96 bg-white dark:bg-[#171717] border-r border-neutral-200 dark:border-neutral-800/80 flex flex-col shrink-0 transition-colors">
       
@@ -45,7 +45,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
     </aside>
 
     <!-- COLUNA 2: HISTÓRICO DE MENSAGENS E CHAT (CENTRAL) -->
-    <section class="flex-1 flex flex-col relative transition-colors duration-200">
+    <section class="flex-1 flex flex-col relative transition-colors duration-200 min-w-0">
       
       <!-- SUB-BARRA DA CONVERSA SELECIONADA (ESTILO WHATSAPP) -->
       <div id="chatHeader" class="h-14 bg-white dark:bg-[#171717] border-b border-neutral-200 dark:border-neutral-800/80 px-4 flex items-center justify-between shrink-0 shadow-sm transition-colors">

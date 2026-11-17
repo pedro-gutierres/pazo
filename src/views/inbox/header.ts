@@ -19,25 +19,25 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">
   <a href="${brandHref}" onclick="selectNavigationTab('home'); return false;" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
 
-  <!-- Seletor interativo de Workspace no Menu Lateral -->
+  <!-- Seletor interativo de Negócio no Menu Lateral -->
   <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper relative mb-3">
-    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700/60 transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Workspace">
+    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700/60 transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Negócio">
       <div class="flex items-center gap-2.5 min-w-0">
         <span id="sidebarWsIcon" class="w-7 h-7 rounded-lg bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-xs shrink-0 text-neutral-700 dark:text-neutral-200 font-bold">
           <i class="fa-solid fa-layer-group"></i>
         </span>
         <div class="min-w-0">
-          <div id="sidebarWsLabel" class="text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um workspace</div>
+          <div id="sidebarWsLabel" class="text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um negócio</div>
           <div id="sidebarWsRole" class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">Clique para escolher</div>
         </div>
       </div>
       <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-200 transition-transform shrink-0"></i>
     </button>
 
-    <!-- Lista suspensa de Workspaces acessíveis -->
+    <!-- Lista suspensa de Negócios acessíveis -->
     <div id="sidebarWorkspaceDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-white dark:bg-[#1c1c1c] rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-700/80 overflow-hidden py-1.5 transition-all text-xs" style="max-height: 320px; overflow-y: auto;">
       <div class="px-3 py-1.5 text-[10px] font-bold text-neutral-400 uppercase tracking-wider flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800/60 mb-1">
-        <span>Workspaces</span>
+        <span>Negócios</span>
         <span id="sidebarWsCount" class="text-neutral-400 font-mono"></span>
       </div>
       <div id="sidebarWorkspacesList" class="space-y-0.5 px-1 py-0.5">
@@ -46,7 +46,7 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
       <div class="border-t border-neutral-100 dark:border-neutral-800/80 mt-1.5 pt-1.5 px-1">
         <button id="sidebarBtnCreateWorkspace" type="button" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold transition" onclick="triggerCreateWorkspaceFromSidebar(event)">
           <i class="fa-solid fa-plus text-[var(--pazo-accent)] text-xs"></i>
-          <span>Criar novo workspace</span>
+          <span>Criar novo negócio</span>
         </button>
       </div>
     </div>
@@ -63,9 +63,9 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>
   <div class="hidden"><div id="topClinicNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>
-  <nav id="sidebarSupportNavigation" class="pazo-sidebar-support flex items-center justify-between gap-1" aria-label="Ajuda e Workspace">
+  <nav id="sidebarSupportNavigation" class="pazo-sidebar-support flex items-center justify-between gap-1" aria-label="Ajuda e Negócio">
     <button type="button" class="pazo-nav-item flex-1" data-nav-tab="support" aria-label="Suporte" title="Suporte" onclick="selectNavigationTab('support')"><i class="fa-solid fa-headset" aria-hidden="true"></i><span>Suporte</span></button>
-    <button id="workspaceSettingsIconBtn" type="button" class="pazo-icon-button pazo-sidebar-gear hidden p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white rounded-xl transition" aria-label="Configurações do Workspace" title="Configurações do Workspace" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
+    <button id="workspaceSettingsIconBtn" type="button" class="pazo-icon-button pazo-sidebar-gear hidden p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white rounded-xl transition" aria-label="Configurações do Negócio" title="Configurações do Negócio" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
   </nav>
   <div class="pazo-sidebar-footer">
     <button id="sidebarCollapseTrigger" type="button" class="pazo-icon-button pazo-sidebar-collapse" onclick="toggleSidebarCollapse()" aria-label="Recolher menu" aria-expanded="true" aria-controls="verticalMenuDropdown sidebarSupportNavigation" title="Recolher menu"><span class="pazo-sidebar-mode-icon" aria-hidden="true"></span></button>

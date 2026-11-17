@@ -91,7 +91,7 @@
       settings: { title:'Seu número', view:'viewSettings' },
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
-      'workspace-settings': { title:'Configurações do Workspace', view:'viewWorkspaceSettings' }
+      'workspace-settings': { title:'Configurações do Negócio', view:'viewWorkspaceSettings' }
     };
     function toggleSidebarCollapse() {
       const collapsed = document.body.classList.toggle('pazo-sidebar-collapsed');
@@ -590,11 +590,11 @@ function renderSidebarWorkspaces() {
 
   if (labelEl) {
     if (currentActiveWorkspace) {
-      labelEl.textContent = currentActiveWorkspace.name || 'Meu Workspace';
+      labelEl.textContent = currentActiveWorkspace.name || 'Meu Negócio';
       if (roleEl) roleEl.textContent = currentActiveWorkspace.is_owner ? 'Criador' : 'Compartilhado';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>';
     } else {
-      labelEl.textContent = 'Selecione um workspace';
+      labelEl.textContent = 'Selecione um negócio';
       if (roleEl) roleEl.textContent = 'Clique para escolher';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
     }
@@ -602,13 +602,13 @@ function renderSidebarWorkspaces() {
 
   const homeWsTitle = document.getElementById('homeWorkspaceTitle');
   if (homeWsTitle) {
-    homeWsTitle.textContent = currentActiveWorkspace?.name ? currentActiveWorkspace.name : 'Painel do Workspace';
+    homeWsTitle.textContent = currentActiveWorkspace?.name ? currentActiveWorkspace.name : 'Painel do Negócio';
   }
 
   const listEl = document.getElementById('sidebarWorkspacesList');
   if (listEl) {
     if (!availableWorkspaces || availableWorkspaces.length === 0) {
-      listEl.innerHTML = '<p class="p-2.5 text-center text-[11px] text-neutral-400">Nenhum workspace encontrado.</p>';
+      listEl.innerHTML = '<p class="p-2.5 text-center text-[11px] text-neutral-400">Nenhum negócio encontrado.</p>';
     } else {
       listEl.innerHTML = availableWorkspaces.map(ws => {
         const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
@@ -673,7 +673,7 @@ function renderHomeWorkspacesGrid() {
           </div>
         </div>
         <button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')" class="pazo-primary w-full inline-flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold shadow-xs transition">
-          <span>Acessar workspace</span>
+          <span>Acessar negócio</span>
           <i class="fa-solid fa-arrow-right text-[10px]"></i>
         </button>
       </div>
@@ -715,7 +715,7 @@ function renderSelectWorkspaceModalList(filterQuery = '') {
     listEl.innerHTML = `
       <div class="py-8 text-center text-neutral-400">
         <i class="fa-solid fa-layer-group text-2xl mb-2 block opacity-40"></i>
-        <p class="text-xs">${q ? 'Nenhum workspace encontrado para a busca.' : 'Nenhum workspace disponível.'}</p>
+        <p class="text-xs">${q ? 'Nenhum negócio encontrado para a busca.' : 'Nenhum negócio disponível.'}</p>
       </div>
     `;
     return;
@@ -834,7 +834,7 @@ function switchWorkspace(targetSlug) {
   } else if (currentView === 'account' && typeof loadAccountWorkspaces === 'function') {
     loadAccountWorkspaces();
   }
-  showToast('Workspace alterado com sucesso!', 'emerald');
+  showToast('Negócio alterado com sucesso!', 'emerald');
 }
 
 function triggerCreateWorkspaceFromSidebar(event) {
@@ -876,7 +876,7 @@ async function handleCreateWorkspaceSubmit(event) {
 
   if (!name) {
     if (errorBox && errorText) {
-      errorText.textContent = 'Por favor, informe o nome do workspace.';
+      errorText.textContent = 'Por favor, informe o nome do negócio.';
       errorBox.classList.remove('hidden');
     }
     return;
@@ -896,23 +896,23 @@ async function handleCreateWorkspaceSubmit(event) {
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Não foi possível criar o workspace.');
+      throw new Error(data.error || 'Não foi possível criar o negócio.');
     }
     closeCreateWorkspaceModal();
-    showToast('Workspace criado com sucesso!', 'emerald');
+    showToast('Negócio criado com sucesso!', 'emerald');
     await loadSidebarWorkspaces();
     if (data.workspace && data.workspace.slug) {
       switchWorkspace(data.workspace.slug);
     }
   } catch (err) {
     if (errorBox && errorText) {
-      errorText.textContent = err.message || 'Erro ao criar workspace.';
+      errorText.textContent = err.message || 'Erro ao criar negócio.';
       errorBox.classList.remove('hidden');
     }
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<span>Criar workspace</span><i class="fa-solid fa-arrow-right text-[10px]"></i>';
+      btn.innerHTML = '<span>Criar negócio</span><i class="fa-solid fa-arrow-right text-[10px]"></i>';
     }
   }
 }

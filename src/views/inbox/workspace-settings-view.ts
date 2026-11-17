@@ -1,15 +1,15 @@
-// Visual da Página de Configurações do Workspace (Exclusiva para o Criador)
+// Visual da Página de Configurações do Negócio (Exclusiva para o Criador)
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
-  <!-- GATE QUANDO NENHUM WORKSPACE ESTÁ SELECIONADO -->
+  <!-- GATE QUANDO NENHUM NEGÓCIO ESTÁ SELECIONADO -->
   <div id="viewWorkspaceSettingsNoWsGate" class="pazo-no-ws-gate hidden">
     <div class="max-w-md w-full space-y-3 text-center">
       <div class="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl text-neutral-400 mx-auto mb-2"><i class="fa-solid fa-cubes-stacked"></i></div>
-      <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um workspace para começar</h2>
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">Esta tela gerencia as permissões e dados do workspace selecionado.</p>
+      <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um negócio para começar</h2>
+      <p class="text-xs text-neutral-500 dark:text-neutral-400">Esta tela gerencia as permissões e dados do negócio selecionado.</p>
       <div class="pt-2 flex items-center justify-center gap-2">
-        <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo workspace</button>
-        <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher workspace</button>
+        <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
+        <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
       </div>
     </div>
   </div>
@@ -19,7 +19,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
       <div>
         <h2 id="wsSettingsHeading" class="text-xl font-bold text-neutral-900 dark:text-white flex items-center gap-2.5">
           <i class="fa-solid fa-gear text-emerald-500 text-lg"></i>
-          <span>Configurações do Workspace</span>
+          <span>Configurações do Negócio</span>
         </h2>
         <p class="pazo-description text-xs text-neutral-500 dark:text-neutral-400 mt-1">
           Informações exclusivas deste ambiente de automação e controle de usuários com acesso.
@@ -31,19 +31,19 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
       </span>
     </div>
 
-    <!-- Card: Informações do Workspace -->
+    <!-- Card: Informações do Negócio -->
     <section class="pazo-card p-6 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm space-y-5 text-xs">
       <div class="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3">
         <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
           <i class="fa-solid fa-cube text-neutral-400"></i>
-          <span>Dados do Workspace</span>
+          <span>Dados do Negócio</span>
         </h3>
         <button type="button" onclick="loadWorkspaceSettingsView()" class="pazo-text-button text-xs">Atualizar</button>
       </div>
 
       <form id="wsEditForm" onsubmit="handleUpdateWorkspaceName(event)" class="space-y-4">
         <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300" for="wsEditName">Nome do Workspace *</label>
+          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300" for="wsEditName">Nome do Negócio *</label>
           <div class="flex items-center gap-3">
             <input type="text" id="wsEditName" required minlength="2" maxlength="120"
               class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-emerald-500 text-sm">
@@ -79,7 +79,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           <span>Gerenciar Acesso de Outros Usuários</span>
         </h3>
         <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-          Libere acesso para outras pessoas operarem este workspace (conversas e agendamentos). As cotas e limites continuam vinculados à sua conta de criador.
+          Libere acesso para outras pessoas operarem este negócio (conversas e agendamentos). As cotas e limites continuam vinculados à sua conta de criador.
         </p>
       </div>
 

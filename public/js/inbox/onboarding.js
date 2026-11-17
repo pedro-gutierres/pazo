@@ -2,7 +2,7 @@ let currentAccess = null;
 let onboardingBusy = false;
 let lastScheduleMode;
 let lastAgendaReadiness;
-const commercialLabels = { free:'Plano Free ativo. Conecte o WhatsApp e configure seu atendimento.', preparing:'Configuração do workspace em andamento. Conecte o WhatsApp para iniciar o atendimento real.', trial:'Seu teste gratuito está ativo.', active:'Seu plano está ativo e operacional.', ended:'O atendimento está pausado. Confira seu plano na página Plano.', legacy:'Seu atendimento está operacional.' };
+const commercialLabels = { free:'Plano Free ativo. Conecte o WhatsApp e configure seu atendimento.', preparing:'Configuração do negócio em andamento. Conecte o WhatsApp para iniciar o atendimento real.', trial:'Seu teste gratuito está ativo.', active:'Seu plano está ativo e operacional.', ended:'O atendimento está pausado. Confira seu plano na página Plano.', legacy:'Seu atendimento está operacional.' };
 let onboardingRequestId = 0;
 let onboardingRequests = 0;
 async function loadOnboarding({ background = false } = {}) {
