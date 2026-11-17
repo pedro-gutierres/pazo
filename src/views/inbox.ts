@@ -64,7 +64,7 @@ ${inboxHeaderHtml(userName, userSlug, workspaceSlug)}
   </div>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
-${inboxHomeViewHtml(!isMultiWorkspace)}
+${inboxHomeViewHtml(!isMultiWorkspace, Boolean(workspaceSlug))}
 ${inboxPlanView(offers)}
 ${inboxChatViewHtml(isMultiWorkspace)}
 ${INBOX_AGENDA_VIEW_HTML}

@@ -803,7 +803,7 @@ function switchWorkspace(targetSlug) {
 
   const userSlug = window.__PAZO_CONTEXT__.userSlug || currentUser?.slug || '';
   const currentHash = (location.hash === '#home' || location.hash === '#onboarding') ? '' : (location.hash || '');
-  const targetPath = userSlug ? `/${userSlug}/${targetSlug}${currentHash}` : `/inbox?w=${targetSlug}${currentHash}`;
+  const targetPath = userSlug ? `/${userSlug}/${targetSlug}${currentHash}` : `/${targetSlug}${currentHash}`;
   if (window.history && window.history.pushState) {
     window.history.pushState(null, '', targetPath);
   }

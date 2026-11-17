@@ -13,7 +13,7 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
   const initialTitle = isMultiWorkspace ? "Início" : "Conversas";
   const homeAriaCurrent = isMultiWorkspace ? ' aria-current="page"' : "";
   const chatAriaCurrent = !isMultiWorkspace ? ' aria-current="page"' : "";
-  const brandHref = userSlug ? (workspaceSlug ? `/${userSlug}/${workspaceSlug}` : `/${userSlug}/home`) : "/inbox";
+  const brandHref = userSlug ? (workspaceSlug ? `/${userSlug}/${workspaceSlug}` : `/${userSlug}/home`) : "/home";
   return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">

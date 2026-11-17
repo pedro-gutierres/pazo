@@ -61,6 +61,6 @@ export function landingHtml(offers?:Record<string,PlanOffer>) { return `<!DOCTYP
   <section class="pazo-public-section pazo-final-cta" aria-labelledby="finalTitle"><p class="pazo-eyebrow">SUA PRÓXIMA CONVERSA PODE VIRAR UMA AVALIAÇÃO</p><h2 id="finalTitle">Veja sua IA atendendo antes de conectar o WhatsApp.</h2><p>Escolha sua área, crie a conta e converse com o modelo pronto para sua clínica.</p><a href="/register" class="pazo-primary">Criar conta e simular minha IA <span aria-hidden="true">→</span></a><p class="pazo-small-note">Comece no plano Free, sem cartão.</p></section>
 </main>
 <footer class="pazo-public-footer"><span>Pazo · Atendimento com IA para Odontologia e Estética</span><a href="/login">Já tem conta? Entrar no painel</a></footer>
-<script>fetch('/api/auth/me').then(response=>response.ok?response.json():null).then(data=>{if(data&&data.authenticated){const button=document.getElementById('navRegisterBtn');button.href='/inbox';button.textContent='Abrir meu painel';document.getElementById('navLoginBtn').classList.add('hidden');}}).catch(()=>{});</script>
+<script>fetch('/api/auth/me').then(response=>response.ok?response.json():null).then(data=>{if(data&&data.authenticated){const button=document.getElementById('navRegisterBtn');button.href='/home';button.textContent='Abrir meu painel';document.getElementById('navLoginBtn').classList.add('hidden');}}).catch(()=>{});</script>
 </body></html>`; }
 export const LANDING_HTML=landingHtml();

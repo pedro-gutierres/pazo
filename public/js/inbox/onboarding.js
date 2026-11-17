@@ -29,7 +29,10 @@ async function loadOnboarding({ background = false } = {}) {
     currentAccess = data.access; renderOnboarding(data.trial_enabled); setOnboardingRefreshNotice('');
     if ((typeof currentUser === 'undefined' || !currentUser || currentUser.canManageClinic !== false) && (!background || document.body.dataset.view === 'plan')) await loadBilling({ signal: controller.signal });
     if (!hadHistory && currentAccess.can_read_history && typeof startPolling === 'function') {
-      startPolling(); await loadConversations(false);
+      startPolling();
+      if (document.body.dataset.view === 'chat') {
+        await loadConversations(false);
+      }
     }
     return true;
   } catch (error) {

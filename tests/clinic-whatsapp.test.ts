@@ -489,9 +489,17 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
     globalThis.fetch = originalFetch;
   }
 
-  // Verify /inbox serves the 4th module HTML and settings.js script tag
-  const inboxRes = await worker.fetch(
+  // Verify /inbox redirects to the workspace dashboard and serves the settings view
+  const inboxRedirect = await worker.fetch(
     new Request("https://pazo.test/inbox", { headers: { cookie: alphaCookie } }),
+    env
+  );
+  assert.equal(inboxRedirect.status, 302);
+  const targetUrl = new URL(inboxRedirect.headers.get("location")!);
+  assert.ok(targetUrl.pathname.length > 1);
+
+  const inboxRes = await worker.fetch(
+    new Request(targetUrl.toString(), { headers: { cookie: alphaCookie } }),
     env
   );
   assert.equal(inboxRes.status, 200);

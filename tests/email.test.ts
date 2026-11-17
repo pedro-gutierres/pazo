@@ -148,7 +148,7 @@ test("sendSubscriptionConfirmedEmail renders plan tier, cycle and benefits", asy
     assert.match(body.subject, /Assinatura confirmada: Plano Pro/);
     assert.match(body.html, /Plano Pro · Mensal/);
     assert.match(body.html, /Válido até: <strong>20\/12\/2026<\/strong>/);
-    assert.match(body.html, /pazo\.dev\/inbox/);
+    assert.match(body.html, /pazo\.dev\/home/);
     return { data: { id: "sub_email_ok" } };
   });
 

@@ -292,7 +292,7 @@ export async function sendSubscriptionConfirmedEmail(
     </ul>
 
     <div style="text-align: center; margin: 28px 0;">
-      <a href="https://pazo.dev/inbox" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
+      <a href="https://pazo.dev/home" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
         Acessar painel do Pazo &rarr;
       </a>
     </div>
@@ -306,6 +306,6 @@ export async function sendSubscriptionConfirmedEmail(
     to: options.to,
     subject: `Assinatura confirmada: ${options.planName} · Pazo`,
     html: renderEmailLayout("Assinatura confirmada", content),
-    text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Acesse: https://pazo.dev/inbox`,
+    text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Acesse: https://pazo.dev/home`,
   });
 }

@@ -1237,7 +1237,7 @@ function renderAccountWorkspaces(workspaces, userSlug) {
       ? `<span class="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>\${escapeHtml(ws.display_phone || 'Conectado')}</span>`
       : '<span class="text-neutral-400 text-xs">Não conectado</span>';
 
-    const enterUrl = userSlug ? `/\${userSlug}/\${ws.slug || ws.id}` : `/inbox?w=\${ws.slug || ws.id}`;
+    const enterUrl = userSlug ? `/${userSlug}/${ws.slug || ws.id}` : `/${ws.slug || ws.id}`;
 
     const actionHtml = isCurrent
       ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-500"><i class="fa-solid fa-check text-[10px]"></i> Atual</span>'

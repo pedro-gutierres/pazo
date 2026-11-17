@@ -140,7 +140,7 @@ async function handleLogin(event){
     });
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Não foi possível entrar.');
-    window.location.href=data.redirect||'/inbox';
+    window.location.href=data.redirect||'/home';
   }catch(error){
     showError(error.message);
   }finally{

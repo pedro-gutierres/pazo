@@ -12,7 +12,7 @@ import { prepareVoice } from './voice';
 import { authenticatedBusiness, handleOnboarding, registerAccount } from "./onboarding";
 import { agendaBlocks } from "./agenda-blocks";
 import { handleSupport, purgeExpiredSupportData } from './support-chat';
-import type { BotConfig, Env, InboundJob, ProfessionalRecord } from "./types";
+import type { BotConfig, Env, InboundJob, ProfessionalRecord, Tenant } from "./types";
 import { arrayBufferToBase64, downloadWhatsAppMedia, extractJobs, sendText, sendAudio, verifySignature } from "./whatsapp";
 import { askClaude, type ChatTurn, type ImageAttachment } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
@@ -128,7 +128,7 @@ async function requireSuperAdmin(
     if (isHtml) {
       return {
         response: htmlResponse(
-          `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Acesso restrito ao Super Admin</h2><p style="color:#94a3b8">Sua conta não possui permissão administrativa global.</p><a href="/inbox" style="color:#34d399">Voltar ao Painel</a></div></body></html>`,
+          `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Acesso restrito ao Super Admin</h2><p style="color:#94a3b8">Sua conta não possui permissão administrativa global.</p><a href="/home" style="color:#34d399">Voltar ao Painel</a></div></body></html>`,
           403
         ),
       };
@@ -263,18 +263,42 @@ export default {
       return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
     }
 
-    // 3) PAINEL DA CLÍNICA (WhatsApp Inbox + CRM de Agendamentos) - PROTEGIDO POR SESSÃO
+    // 3) PAINEL DA CLÍNICA - REDIRECIONAMENTO DE COMPATIBILIDADE /inbox E /painel
     if (url.pathname === "/inbox" || url.pathname === "/painel") {
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
       if (!session) {
         return Response.redirect(`${url.origin}/login`, 302);
       }
-      const owner = await getUserById(env.DB, session.userId);
-      if (owner && owner.active !== 0 && owner.tenant_id === session.tenantId && isSuperAdminAuthorized(owner.email,owner.role,env))
-        return Response.redirect(url.origin + '/admin',302);
-      const inbox=htmlResponse(inboxHtml(await publishedOffers(env.DB), owner?.slug, session.activeWorkspaceSlug || session.tenantId));
-      inbox.headers.set('Cache-Control','no-store');
-      return inbox;
+      const dbUser = await getUserById(env.DB, session.userId);
+      if (!dbUser || dbUser.active === 0) {
+        return Response.redirect(`${url.origin}/login`, 302);
+      }
+      if (isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+        return Response.redirect(url.origin + "/admin", 302);
+      }
+      let userSlug = dbUser.slug;
+      if (!userSlug) {
+        userSlug = generateUserSlug();
+        await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
+        dbUser.slug = userSlug;
+      }
+
+      const queryWs = url.searchParams.get("w");
+      const targetWsIdentifier = queryWs || session.activeWorkspaceSlug || session.tenantId;
+      let targetWs: Tenant | null = null;
+      if (targetWsIdentifier) {
+        targetWs = await resolveWorkspace(env.DB, targetWsIdentifier);
+      }
+      if (!targetWs || targetWs.active !== 1) {
+        targetWs = await env.DB.prepare(
+          "SELECT t.* FROM tenants t LEFT JOIN workspace_members wm ON wm.workspace_id = t.id WHERE (t.owner_user_id = ?1 OR wm.user_id = ?1) AND t.active = 1 ORDER BY t.created_at ASC LIMIT 1"
+        ).bind(dbUser.id).first<Tenant>();
+      }
+
+      if (targetWs && targetWs.active === 1) {
+        return Response.redirect(`${url.origin}/${userSlug}/${targetWs.slug || targetWs.id}`, 302);
+      }
+      return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
     }
 
     // 4) PAINEL GLOBAL SUPER ADMIN - PROTEGIDO POR SESSÃO + ROLE SUPERADMIN + ALLOWLIST
@@ -374,7 +398,7 @@ export default {
           );
         }
 
-        if (routeUserSlug !== userSlug) {
+        if (routeUserSlug !== userSlug || url.pathname.endsWith('/inbox') || url.pathname.endsWith('/inbox/')) {
           return Response.redirect(`${url.origin}/${userSlug}/${workspace.slug || workspace.id}`, 302);
         }
 

@@ -1,8 +1,8 @@
-export function inboxHomeViewHtml(isHidden: boolean = true) {
+export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolean = true) {
   return `
 <main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
   <!-- ESTADO SEM WORKSPACE SELECIONADO (HOME INICIAL) -->
-  <div id="homeNoWorkspaceState" class="hidden max-w-2xl mx-auto py-16 px-4 text-center">
+  <div id="homeNoWorkspaceState" class="${hasWorkspace ? 'hidden ' : ''}max-w-2xl mx-auto py-16 px-4 text-center">
     <div class="w-16 h-16 rounded-2xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-2xl text-neutral-400 dark:text-neutral-300 mb-6 mx-auto shadow-sm">
       <i class="fa-solid fa-cubes-stacked"></i>
     </div>
@@ -35,7 +35,7 @@ export function inboxHomeViewHtml(isHidden: boolean = true) {
   </div>
 
   <!-- ESTADO COM WORKSPACE SELECIONADO (RELATÓRIO INFORMACIONAL E ETAPAS DO WORKSPACE) -->
-  <div id="homeWorkspaceActiveContainer" class="pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
+  <div id="homeWorkspaceActiveContainer" class="${!hasWorkspace ? 'hidden ' : ''}pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
     <section class="pazo-card pazo-welcome">
       <div><p id="businessProfileLabel" class="pazo-eyebrow"></p><h2>Sua IA já tem um ponto de partida.</h2><p id="onboardingStatus" class="pazo-description" aria-live="polite"></p><p id="operationalQuota" class="pazo-field-hint mt-3"></p></div>
       <div class="pazo-welcome-actions"><button type="button" onclick="selectNavigationTab('support-simular')" class="pazo-primary">Simular meu atendimento →</button><button id="prepareTrialBtn" type="button" onclick="onboardingAction('prepare')" class="pazo-text-button">Preparar atendimento <span aria-hidden="true">→</span></button></div>
@@ -68,5 +68,5 @@ export function inboxHomeViewHtml(isHidden: boolean = true) {
 </main>`;
 }
 
-export const INBOX_HOME_VIEW_HTML = inboxHomeViewHtml(true);
+export const INBOX_HOME_VIEW_HTML = inboxHomeViewHtml(true, false);
 export const INBOX_ONBOARDING_VIEW_HTML = INBOX_HOME_VIEW_HTML;
