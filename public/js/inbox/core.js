@@ -218,13 +218,23 @@
 
     async function init() {
       initTheme();
+
+      // Determina a aba ativa e sincroniza imediatamente para evitar flash visual
+      const rawHash = location.hash.slice(1);
+      const requestedTab = (rawHash === 'home' || rawHash === 'onboarding') ? 'home' : rawHash;
+      const route = Object.hasOwn(pazoPages, requestedTab) || ['simulator', 'support-simular'].includes(requestedTab);
+      const isWorkspaceContext = Boolean(window.__PAZO_CONTEXT__?.workspaceSlug);
+      const isHomePath = typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home');
+      const defaultTab = (isWorkspaceContext || isHomePath) ? 'home' : 'chat';
+      const activeTab = route ? requestedTab : defaultTab;
+      selectNavigationTab(activeTab);
+
       const ok = await loadCurrentUser();
       if (!ok) return;
       startLiveBrasiliaSync();
       await loadSidebarWorkspaces();
       if (isWorkspaceSelected()) {
         await loadOnboarding();
-        if (currentAccess && currentAccess.can_read_history) await loadConversations(false);
         await loadProfessionals();
         await loadAppointments();
         if (currentUser?.canManageClinic !== false) await loadClinicConfig();
@@ -234,13 +244,7 @@
         updateCrucialTrainingLockUI();
         if (currentAccess && currentAccess.can_read_history) startPolling();
       }
-      const rawHash = location.hash.slice(1);
-      const requestedTab = (rawHash === 'home' || rawHash === 'onboarding') ? 'home' : rawHash;
-      const route = Object.hasOwn(pazoPages, requestedTab) || ['simulator', 'support-simular'].includes(requestedTab);
-      const isWorkspaceContext = Boolean(window.__PAZO_CONTEXT__?.workspaceSlug);
-      const isHomePath = typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home');
-      const defaultTab = (isWorkspaceContext || isHomePath) ? 'home' : 'chat';
-      selectNavigationTab(route ? requestedTab : defaultTab);
+      selectNavigationTab(activeTab);
       revealAccountEntry();
       syncWorkspaceGatingUI();
       if (onboardingRefreshInterval) clearInterval(onboardingRefreshInterval);

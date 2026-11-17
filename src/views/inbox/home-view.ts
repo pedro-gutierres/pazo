@@ -1,5 +1,6 @@
-export const INBOX_HOME_VIEW_HTML = `
-<main id="viewOnboarding" class="hidden flex-1 overflow-y-auto">
+export function inboxHomeViewHtml(isHidden: boolean = true) {
+  return `
+<main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
   <!-- ESTADO SEM WORKSPACE SELECIONADO (HOME INICIAL) -->
   <div id="homeNoWorkspaceState" class="hidden max-w-2xl mx-auto py-16 px-4 text-center">
     <div class="w-16 h-16 rounded-2xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-2xl text-neutral-400 dark:text-neutral-300 mb-6 mx-auto shadow-sm">
@@ -65,5 +66,7 @@ export const INBOX_HOME_VIEW_HTML = `
     </section>
   </div>
 </main>`;
+}
 
+export const INBOX_HOME_VIEW_HTML = inboxHomeViewHtml(true);
 export const INBOX_ONBOARDING_VIEW_HTML = INBOX_HOME_VIEW_HTML;

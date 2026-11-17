@@ -1,8 +1,9 @@
-export const INBOX_CHAT_VIEW_HTML = `
+export function inboxChatViewHtml(isHidden: boolean = false) {
+  return `
   <!-- ======================================================================= -->
   <!-- VIEW 1: CENTRAL DE ATENDIMENTO MULTI-CHAT WHATSAPP                      -->
   <!-- ======================================================================= -->
-  <main id="viewChat" class="flex-1 flex overflow-hidden relative">
+  <main id="viewChat" class="${isHidden ? 'hidden ' : ''}flex-1 flex overflow-hidden relative">
     <!-- GATE QUANDO NENHUM WORKSPACE ESTÁ SELECIONADO -->
     <div id="viewChatNoWsGate" class="pazo-no-ws-gate hidden">
       <div class="max-w-md w-full space-y-3 text-center">
@@ -193,3 +194,5 @@ export const INBOX_CHAT_VIEW_HTML = `
 
   </main>
 `;
+}
+export const INBOX_CHAT_VIEW_HTML = inboxChatViewHtml(false);

@@ -7,12 +7,17 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
-export function inboxHeaderHtml(userName?: string): string {
+export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceSlug?: string): string {
   const safeName = userName ? escapeHtml(userName) : "";
+  const isMultiWorkspace = Boolean(userSlug);
+  const initialTitle = isMultiWorkspace ? "Início" : "Conversas";
+  const homeAriaCurrent = isMultiWorkspace ? ' aria-current="page"' : "";
+  const chatAriaCurrent = !isMultiWorkspace ? ' aria-current="page"' : "";
+  const brandHref = userSlug ? (workspaceSlug ? `/${userSlug}/${workspaceSlug}` : `/${userSlug}/home`) : "/inbox";
   return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">
-  <a href="/inbox" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
+  <a href="${brandHref}" onclick="selectNavigationTab('home'); return false;" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
 
   <!-- Seletor interativo de Workspace no Menu Lateral -->
   <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper relative mb-3">
@@ -48,9 +53,9 @@ export function inboxHeaderHtml(userName?: string): string {
   </div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
-    <button class="pazo-nav-item" data-nav-tab="onboarding" aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
+    <button class="pazo-nav-item" data-nav-tab="onboarding"${homeAriaCurrent} aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
     <p class="pazo-nav-label">Atendimento</p>
-    <button class="pazo-nav-item" data-nav-tab="chat" aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('chat')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
+    <button class="pazo-nav-item" data-nav-tab="chat"${chatAriaCurrent} aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('chat')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
     <button class="pazo-nav-item" data-nav-tab="agenda" aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <p class="pazo-nav-label pazo-nav-settings-label">Configurações</p>
     <button class="pazo-nav-item" data-nav-tab="config" aria-label="Parâmetros de atendimento" title="Parâmetros de atendimento" onclick="selectNavigationTab('config')"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Parâmetros de atendimento</span></button>
@@ -65,7 +70,7 @@ export function inboxHeaderHtml(userName?: string): string {
   <div class="pazo-sidebar-footer">
     <button id="sidebarCollapseTrigger" type="button" class="pazo-icon-button pazo-sidebar-collapse" onclick="toggleSidebarCollapse()" aria-label="Recolher menu" aria-expanded="true" aria-controls="verticalMenuDropdown sidebarSupportNavigation" title="Recolher menu"><span class="pazo-sidebar-mode-icon" aria-hidden="true"></span></button>
   </div>
-  <div class="pazo-topbar-title"><button id="verticalMenuTrigger" class="pazo-icon-button pazo-menu-toggle" onclick="toggleVerticalMenu(event)" aria-label="Abrir navegação" aria-expanded="false" aria-controls="verticalMenuContainer"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><span id="selectedMenuIcon" hidden></span><h1 id="selectedMenuLabel" class="pazo-page-title">Conversas</h1></div>
+  <div class="pazo-topbar-title"><button id="verticalMenuTrigger" class="pazo-icon-button pazo-menu-toggle" onclick="toggleVerticalMenu(event)" aria-label="Abrir navegação" aria-expanded="false" aria-controls="verticalMenuContainer"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><span id="selectedMenuIcon" hidden></span><h1 id="selectedMenuLabel" class="pazo-page-title">${initialTitle}</h1></div>
 </aside>
 <div id="accountQuickMenu" class="pazo-account-menu hidden" aria-label="Opções da conta"><button data-nav-tab="account" onclick="accountMenuNavigate('account')"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Conta</span></button><button data-nav-tab="plan" onclick="accountMenuNavigate('plan')"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><span>Plano</span></button><button onclick="toggleTheme();updateAccountThemeLabel()"><i id="themeIcon" class="fa-solid fa-moon" aria-hidden="true"></i><span id="accountThemeLabel">Modo escuro</span></button><button onclick="closeAccountMenu();handleLogout()"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Sair</span></button></div>
 `;

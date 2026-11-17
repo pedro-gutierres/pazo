@@ -2,9 +2,9 @@ import { PAZO_STYLE_LINKS } from "./brand";
 import { inboxPlanView } from "./inbox/plan-view";
 import type { PlanOffer } from "../plans";
 import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
-import { INBOX_HOME_VIEW_HTML } from "./inbox/home-view";
+import { inboxHomeViewHtml } from "./inbox/home-view";
 import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
-import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";
+import { inboxChatViewHtml } from "./inbox/chat-view";
 import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
 import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
 import { INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
@@ -12,9 +12,11 @@ import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-v
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
 
-const ASSET_VERSION = "44";
+const ASSET_VERSION = "45";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
+  const isMultiWorkspace = Boolean(userSlug);
+  const initialTitle = isMultiWorkspace ? "Início" : "Conversas";
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -40,8 +42,8 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
   ${PAZO_STYLE_LINKS}
 </head>
 <body class="pazo-dashboard h-screen flex flex-col overflow-hidden">
-${inboxHeaderHtml(userName)}
-  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">Conversas</h1>${inboxAccountActionsHtml(userName)}</header>
+${inboxHeaderHtml(userName, userSlug, workspaceSlug)}
+  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName)}</header>
 
   <!-- BANNER GLOBAL DE TRIAL EXPIRADO OU LIMITE ATINGIDO -->
   <div id="globalTrialExpiredBanner" class="hidden px-4 py-2.5 text-xs shadow-md shrink-0 flex items-center justify-between z-20 transition-all">
@@ -62,9 +64,9 @@ ${inboxHeaderHtml(userName)}
   </div>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
-${INBOX_HOME_VIEW_HTML}
+${inboxHomeViewHtml(!isMultiWorkspace)}
 ${inboxPlanView(offers)}
-${INBOX_CHAT_VIEW_HTML}
+${inboxChatViewHtml(isMultiWorkspace)}
 ${INBOX_AGENDA_VIEW_HTML}
 ${INBOX_TRAINING_VIEW_HTML}
 ${INBOX_SETTINGS_VIEW_HTML}
