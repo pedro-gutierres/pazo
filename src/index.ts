@@ -88,7 +88,6 @@ import { ADMIN_HTML } from "./views/admin";
 import { checkoutHtml } from "./views/checkout";
 import { handleWorkspaceRoutes, listUserWorkspaces, resolveWorkspace } from "./workspace";
 import { generateUserSlug } from "./slug";
-import { homeHtml } from "./views/home";
 
 const MSG_MIDIA_NAO_SUPORTADA = "Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida? 😊";
 const MSG_FALHA_IA = "Vou encaminhar sua mensagem para a nossa equipe, que responde assim que possível. Obrigada pela paciência!";

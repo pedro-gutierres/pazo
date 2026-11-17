@@ -2,7 +2,7 @@ import { PAZO_STYLE_LINKS } from "./brand";
 import { inboxPlanView } from "./inbox/plan-view";
 import type { PlanOffer } from "../plans";
 import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
-import { INBOX_ONBOARDING_VIEW_HTML } from "./inbox/onboarding-view";
+import { INBOX_HOME_VIEW_HTML } from "./inbox/home-view";
 import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
 import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";
 import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
@@ -62,7 +62,7 @@ ${inboxHeaderHtml(userName)}
   </div>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
-${INBOX_ONBOARDING_VIEW_HTML}
+${INBOX_HOME_VIEW_HTML}
 ${inboxPlanView(offers)}
 ${INBOX_CHAT_VIEW_HTML}
 ${INBOX_AGENDA_VIEW_HTML}

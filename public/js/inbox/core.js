@@ -83,9 +83,13 @@
     // 2. SELETOR DE MÓDULOS (MENU VERTICAL)
     const pazoPages = {
       plan: { title:'Plano', view:'viewPlan' },
-      onboarding: { title:'Início', view:'viewOnboarding' }, chat: { title:'Conversas', view:'viewChat' },
-      agenda: { title:'Agenda', view:'viewAgenda' }, config: { title:'Parâmetros de atendimento', view:'viewConfig' },
-      settings: { title:'Seu número', view:'viewSettings' }, support: { title:'Suporte', view:'viewSupport' },
+      home: { title:'Início', view:'viewOnboarding' },
+      onboarding: { title:'Início', view:'viewOnboarding' },
+      chat: { title:'Conversas', view:'viewChat' },
+      agenda: { title:'Agenda', view:'viewAgenda' },
+      config: { title:'Parâmetros de atendimento', view:'viewConfig' },
+      settings: { title:'Seu número', view:'viewSettings' },
+      support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do Workspace', view:'viewWorkspaceSettings' }
     };
@@ -132,20 +136,33 @@
       if (tabId === 'simulator' || tabId === 'support-simular') tabId = 'support';
       if (!Object.hasOwn(pazoPages, tabId)) return;
       if (currentUser?.canManageClinic === false && !['chat','agenda','support'].includes(tabId)) tabId = 'chat';
+      const isHomeTab = tabId === 'home' || tabId === 'onboarding';
       const page = pazoPages[tabId];
       closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown(); window.pazoUI?.close();
       document.getElementById('selectedMenuLabel').textContent=page.title;
       const pageHeader = document.getElementById('dashboardPageHeader');
       if (pageHeader) pageHeader.textContent = page.title;
       document.title=page.title+' | Pazo'; document.body.dataset.view=tabId;
-      for (const [id,item] of Object.entries(pazoPages)) document.getElementById(item.view).classList.toggle('hidden',id!==tabId);
-      for (const item of document.querySelectorAll('[data-nav-tab]')) {
-        if (item.dataset.navTab===tabId) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
+      for (const [id,item] of Object.entries(pazoPages)) {
+        const el = document.getElementById(item.view);
+        if (el) {
+          if (isHomeTab && item.view === 'viewOnboarding') el.classList.remove('hidden');
+          else if (!isHomeTab && item.view === 'viewOnboarding') el.classList.add('hidden');
+          else el.classList.toggle('hidden', id !== tabId);
+        }
       }
-      const hash = simulate ? '#support-simular' : '#'+tabId;
-      if (location.hash !== hash) history.replaceState(null,'',hash);
+      for (const item of document.querySelectorAll('[data-nav-tab]')) {
+        const isCurrent = item.dataset.navTab === tabId || (isHomeTab && item.dataset.navTab === 'onboarding');
+        if (isCurrent) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
+      }
+      let hash = simulate ? '#support-simular' : (isHomeTab ? '#home' : '#' + tabId);
+      const isHomePath = typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home');
+      if (isHomeTab && isHomePath) hash = '';
+      if (location.hash !== hash) {
+        history.replaceState(null, '', hash || location.pathname);
+      }
       if (tabId==='plan') loadBilling();
-      else if (tabId==='onboarding') { if (isWorkspaceSelected()) loadOnboarding(); }
+      else if (isHomeTab) { if (isWorkspaceSelected()) loadOnboarding(); }
       else if (tabId==='account') loadClinicSettingsView();
       else if (tabId==='agenda') {loadProfessionals();loadAppointments();}
       else if (tabId==='config') {loadClinicConfig().then(updateTrainingValidationHighlights);loadClinicProfileAndWhatsapp();}
@@ -217,7 +234,7 @@
       }
       const requestedTab=location.hash.slice(1);
       const route = Object.hasOwn(pazoPages, requestedTab) || ['simulator', 'support-simular'].includes(requestedTab);
-      const defaultTab = (typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home')) ? 'onboarding' : 'chat';
+      const defaultTab = (typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home')) ? 'home' : 'chat';
       selectNavigationTab(route ? requestedTab : defaultTab);
       revealAccountEntry();
       syncWorkspaceGatingUI();
@@ -734,7 +751,7 @@ function switchWorkspace(targetSlug) {
 function triggerCreateWorkspaceFromSidebar(event) {
   if (event) event.stopPropagation();
   closeWorkspaceDropdown();
-  selectNavigationTab('onboarding');
+  selectNavigationTab('home');
   openCreateWorkspaceModal();
 }
 

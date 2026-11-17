@@ -51,10 +51,10 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
             <p class="text-xs text-neutral-500 dark:text-neutral-400">Workspaces criados por você e workspaces de outras contas compartilhados com você.</p>
           </div>
 
-          <a href="/home" id="btnManageAllWorkspaces" class="px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold text-xs flex items-center gap-1.5 transition self-start sm:self-auto">
+          <button type="button" id="btnManageAllWorkspaces" onclick="selectNavigationTab('home')" class="px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold text-xs flex items-center gap-1.5 transition self-start sm:self-auto">
             <i class="fa-solid fa-house text-[11px]"></i>
-            <span>Página de Workspaces</span>
-          </a>
+            <span>Ir para Início</span>
+          </button>
         </div>
 
         <div class="overflow-x-auto custom-scroll">

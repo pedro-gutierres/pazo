@@ -1,4 +1,4 @@
-export const INBOX_ONBOARDING_VIEW_HTML = `
+export const INBOX_HOME_VIEW_HTML = `
 <main id="viewOnboarding" class="hidden flex-1 overflow-y-auto">
   <!-- ESTADO SEM WORKSPACE SELECIONADO (HOME INICIAL) -->
   <div id="homeNoWorkspaceState" class="hidden max-w-2xl mx-auto py-16 px-4 text-center">
@@ -65,3 +65,5 @@ export const INBOX_ONBOARDING_VIEW_HTML = `
     </section>
   </div>
 </main>`;
+
+export const INBOX_ONBOARDING_VIEW_HTML = INBOX_HOME_VIEW_HTML;
