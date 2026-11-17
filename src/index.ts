@@ -972,16 +972,18 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    if (url.pathname !== "/webhook") {
+    const webhookPath = url.pathname.replace(/\/+$/, "");
+    if (webhookPath !== "/webhook") {
       return new Response("not found", { status: 404, headers: SECURITY_HEADERS });
     }
 
     // 1) Verificação inicial da Meta
     if (request.method === "GET") {
       const mode = url.searchParams.get("hub.mode");
-      const token = url.searchParams.get("hub.verify_token");
+      const token = url.searchParams.get("hub.verify_token")?.trim();
       const challenge = url.searchParams.get("hub.challenge");
-      if (mode === "subscribe" && token && env.WA_VERIFY_TOKEN && token === env.WA_VERIFY_TOKEN && challenge) {
+      const expectedToken = env.WA_VERIFY_TOKEN?.trim();
+      if (mode === "subscribe" && token && expectedToken && token === expectedToken && challenge) {
         return new Response(challenge, { status: 200, headers: { "content-type": "text/plain", ...SECURITY_HEADERS } });
       }
       return new Response("forbidden", { status: 403, headers: SECURITY_HEADERS });
