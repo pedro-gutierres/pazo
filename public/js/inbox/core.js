@@ -600,6 +600,11 @@ function renderSidebarWorkspaces() {
     }
   }
 
+  const homeWsTitle = document.getElementById('homeWorkspaceTitle');
+  if (homeWsTitle) {
+    homeWsTitle.textContent = currentActiveWorkspace?.name ? currentActiveWorkspace.name : 'Painel do Workspace';
+  }
+
   const listEl = document.getElementById('sidebarWorkspacesList');
   if (listEl) {
     if (!availableWorkspaces || availableWorkspaces.length === 0) {

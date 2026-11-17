@@ -2,7 +2,7 @@ let currentAccess = null;
 let onboardingBusy = false;
 let lastScheduleMode;
 let lastAgendaReadiness;
-const commercialLabels = { free:'Seu plano Free está disponível. Prepare o atendimento para começar.', preparing:'Simule o atendimento em Suporte, personalize sua clínica e conecte o WhatsApp para ativar o plano Free.', trial:'Seu teste gratuito está ativo.', active:'Seu plano está ativo.', ended:'O atendimento está pausado. Confira seu plano na página Plano.', legacy:'Seu atendimento está disponível.' };
+const commercialLabels = { free:'Plano Free ativo. Conecte o WhatsApp e configure seu atendimento.', preparing:'Configuração do workspace em andamento. Conecte o WhatsApp para iniciar o atendimento real.', trial:'Seu teste gratuito está ativo.', active:'Seu plano está ativo e operacional.', ended:'O atendimento está pausado. Confira seu plano na página Plano.', legacy:'Seu atendimento está operacional.' };
 let onboardingRequestId = 0;
 let onboardingRequests = 0;
 async function loadOnboarding({ background = false } = {}) {
@@ -62,7 +62,7 @@ function renderOnboarding(trialEnabled) {
   document.getElementById('businessSubtitle').textContent = profile;
   document.getElementById('onboardingStatus').textContent = commercialLabels[access.status] || '';
   const trial = access.trial;
-  document.getElementById('operationalQuota').textContent = access.status==='trial' && trial.started_at ? trial.used + ' / ' + trial.limit + ' respostas usadas · Até ' + new Date(trial.ends_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : 'Confira os limites na página Plano.';
+  document.getElementById('operationalQuota').textContent = access.status==='trial' && trial.started_at ? trial.used + ' / ' + trial.limit + ' respostas usadas · Até ' + new Date(trial.ends_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : access.status==='free' ? 'Plano Free: até 50 respostas com IA por mês.' : 'Confira os detalhes na página Plano.';
   for (const [id,ready] of [['readyTraining',access.readiness.training],['readyWhatsapp',access.readiness.whatsapp],['readyAgenda',access.readiness.agenda]]) {
     const badge = document.getElementById(id);
     badge.textContent = ready ? 'Pronto ✓' : 'Pendente';
@@ -100,7 +100,7 @@ function renderOnboarding(trialEnabled) {
     : access.status === 'trial' ? ' Seu teste já está em andamento; concluir a preparação não reinicia o prazo.'
     : ' Os 7 dias grátis só começam com sua confirmação de ativação.');
   document.getElementById('activationAvailability').textContent = !trialEnabled && !planActivation ? 'Selecione seu plano para ativar o atendimento.' : pending.length ? 'Conclua ' + (pending.length === 1 ? 'a etapa pendente' : 'as etapas pendentes') + ' para ativar.' : '';
-  document.getElementById('activationSection').classList.toggle('hidden',access.can_operate || access.status==='ended');
+  document.getElementById('activationSection').classList.add('hidden');
   document.getElementById('trialTerms').classList.toggle('hidden',planActivation);
   updateScheduleExplanation();
   const badge = document.getElementById('trialStatusWidget'); badge.classList.remove('hidden'); badge.classList.add('flex');
