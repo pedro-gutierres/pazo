@@ -34,7 +34,7 @@
   "r2_buckets": [
     {
       "binding": "MEDIA_BUCKET",
-      "bucket_name": "odonto-media"
+      "bucket_name": "pazo-media"
     }
   ],
 
@@ -45,14 +45,14 @@
 
   // Fila: o webhook coloca mensagens aqui; o mesmo Worker as processa depois.
   "queues": {
-    "producers": [{ "binding": "INBOX", "queue": "odonto-inbox" }],
+    "producers": [{ "binding": "INBOX", "queue": "pazo-inbox" }],
     "consumers": [
       {
-        "queue": "odonto-inbox",
+        "queue": "pazo-inbox",
         "max_batch_size": 5,
         "max_batch_timeout": 2,
         "max_retries": 4,
-        "dead_letter_queue": "odonto-inbox-dlq"
+        "dead_letter_queue": "pazo-inbox-dlq"
       }
     ]
   },
