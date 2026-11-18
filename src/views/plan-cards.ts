@@ -9,7 +9,7 @@ export function planCards(inbox = false, offers:Record<string,PlanOffer> | typeo
       plan.responses===null?'Respostas automáticas com IA ilimitadas':`${tier==='free'?'Até ':''}${plan.responses.toLocaleString('pt-BR')} respostas automáticas com IA/mês`,
       plan.transcription===null?'Transcrição de áudio ilimitada':`Transcrição de até ${plan.transcription===3600?'1 hora':(plan.transcription/60).toLocaleString('pt-BR')+' minutos'} de áudio/mês`,
       plan.images===null?'Análise de imagens ilimitada':`Análise de até ${plan.images} imagens/mês`,
-      plan.professionals===null?'Agenda com profissionais ilimitados':`Agenda com ${plan.professionals===1?'1 profissional':'até '+plan.professionals+' profissionais'}`,
+      'Agenda com profissionais ilimitados',
       plan.voice===0?'Respostas somente em texto':plan.voice===null?'Envio de áudio com IA ilimitado':`Envio de até ${plan.voice/60} minutos de áudio com IA/mês`,
     ];
     return `<article class="pazo-pricing-card${tier==='pro'?' is-featured':''}" data-plan="${id}" aria-labelledby="plan-${id}">

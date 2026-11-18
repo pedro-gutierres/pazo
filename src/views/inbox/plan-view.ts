@@ -32,12 +32,6 @@ export function inboxPlanView(offers?:Record<string,PlanOffer>) { return `
   <section id="billingQuota" class="pazo-card hidden" aria-labelledby="billingQuotaTitle">
     <h3 id="billingQuotaTitle">Cotas de uso</h3><p id="billingQuotaReset" class="pazo-description"></p>
     <dl id="billingQuotaList" class="pazo-plan-quota-list"></dl>
-    <div id="billingAgendaPriority" class="hidden">
-      <p class="pazo-field-label">Prioridade das agendas</p>
-      <p class="pazo-description">Ordene as agendas que devem ficar disponíveis se seu plano tiver menos vagas.</p>
-      <ol id="billingAgendaList"></ol>
-      <button id="billingAgendaSave" class="pazo-secondary hidden" type="button" onclick="savePlanAgendas(this)">Salvar prioridade</button>
-    </div>
   </section>
   <section id="plano" aria-label="Planos disponíveis">
     <fieldset class="pazo-plan-cycle" aria-label="Frequência de cobrança">

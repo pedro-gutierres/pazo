@@ -18,9 +18,9 @@ export async function billingEnabled(env: Env, plans?:Record<string,PlanOffer>) 
   return paid.length>0 && prices.every(Boolean);
 }
 type Selection = {offer:PlanOffer;cycle:BillingCycle};
-type PlanChange = {id:string;tenant_id:string;subscription_id:string;plan_tier:PlanTier;billing_cycle:BillingCycle;price_id:string|null;auto_renew:number;effective_at:string;status:string;offer_id?:string|null;expected_amount?:number|null;undo_requested?:number};
-async function openChange(env:Env,tenantId:string) {
-  return env.DB.prepare("SELECT * FROM plan_changes WHERE tenant_id=?1 AND status IN ('prepared','applied')").bind(tenantId).first<PlanChange>();
+type PlanChange = {id:string;tenant_id:string;user_id?:number|null;subscription_id:string;plan_tier:PlanTier;billing_cycle:BillingCycle;price_id:string|null;auto_renew:number;effective_at:string;status:string;offer_id?:string|null;expected_amount?:number|null;undo_requested?:number};
+async function openChange(env:Env,tenantId:string,userId?:number|null) {
+  return env.DB.prepare("SELECT * FROM plan_changes WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status IN ('prepared','applied')").bind(tenantId,userId ?? null).first<PlanChange>();
 }
 async function undoChange(env:Env,tenant:Tenant,change:PlanChange) {
   const sub=await ownedSubscription(env,tenant);
@@ -50,8 +50,15 @@ async function finishRenewalCancellation(env: Env, tenant: Tenant, sub: Awaited<
   const end = Date.parse(tenant.subscription_ends_at || '');
   if (sub.scheduled_change?.action !== 'cancel' || Date.parse(sub.scheduled_change.effective_at) !== end)
     throw new Error('RENEWAL_LOCKED');
-  await env.DB.prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
-    .bind(tenant.id,sub.scheduled_change.effective_at).run();
+  const targetUserId = tenant.owner_user_id || (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1').bind(tenant.id).first<number>('owner_user_id'));
+  await env.DB.batch([
+    env.DB.prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
+      .bind(tenant.id,sub.scheduled_change.effective_at),
+    ...(targetUserId ? [
+      env.DB.prepare('UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
+        .bind(targetUserId,sub.scheduled_change.effective_at)
+    ] : []),
+  ]);
 
   const paidPrice = tenant.plan_price_id || (isPaidPlan(tenant.plan_tier) && ['monthly','yearly'].includes(tenant.billing_cycle || '')
     ? priceIdFor(env,tenant.plan_tier,tenant.billing_cycle === 'yearly' ? 'yearly' : 'monthly') : null);
@@ -186,31 +193,34 @@ export async function applyPlanChange(env:Env,change:PlanChange,tenant:Tenant) {
         throw new Error('UNEXPECTED_PLAN_CHANGE');
     }
   }
+  const targetUserId = change.user_id || tenant.owner_user_id || (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1').bind(tenant.id).first<number>('owner_user_id'));
   await env.DB.batch([
     env.DB.prepare("UPDATE plan_changes SET status='applied' WHERE id=?1 AND status='prepared'").bind(change.id),
     env.DB.prepare('UPDATE tenants SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1')
       .bind(tenant.id,change.auto_renew,change.plan_tier==='free'?change.effective_at:null),
+    ...(targetUserId ? [
+      env.DB.prepare('UPDATE users SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1')
+        .bind(targetUserId,change.auto_renew,change.plan_tier==='free'?change.effective_at:null)
+    ] : []),
   ]);
 }
 export async function handleBilling(request:Request,env:Env,tenant:Tenant,canManage:boolean,userId?:number) {
   const path = new URL(request.url).pathname;
   if (path === '/api/billing' && request.method === 'GET') {
-    const change = await openChange(env,tenant.id);
+    const change = await openChange(env,tenant.id,userId);
     const pending = change?.plan_tier==='free' && Date.parse(change.effective_at)<=Date.now() ? null : change;
     const offer = pending?.offer_id ? await getOffer(env.DB,pending.offer_id) : null;
     const plans = await publishedOffers(env.DB);
     const current = activeOffer(tenant);
-    const usage = await planUsage(env,tenant);
-    const [migration,review,professionals]=await Promise.all([
+    const usage = await planUsage(env,tenant,userId);
+    const [migration,review]=await Promise.all([
       migrationSummary(env,tenant.id),
       env.DB.prepare('SELECT 1 FROM billing_reviews WHERE tenant_id=?1 AND resolved_at IS NULL LIMIT 1').bind(tenant.id).first(),
-      env.DB.prepare(`SELECT p.id,p.name,p.plan_priority,EXISTS(SELECT 1 FROM plan_bookable_professionals b WHERE b.id=p.id) AS bookable
-        FROM professionals p WHERE p.tenant_id=?1 AND p.active=1 ORDER BY COALESCE(p.plan_priority,2147483647),p.id`).bind(tenant.id).all(),
     ]);
     const cancelingChange = Boolean(tenant.renewal_canceled_at && pending && isPaidPlan(pending.plan_tier));
     return jsonResponse({enabled:await billingEnabled(env,plans),can_open_portal:canManage && paddleCheckoutAvailable(env) && Boolean(tenant.paddle_customer_id),environment:env.PADDLE_ENVIRONMENT==='sandbox'?'sandbox':'live',
       plans,plan:effectivePlan(tenant),current_offer:current,paid_plan:tenant.plan_tier,status:tenant.billing_status ?? null,usage,
-      billing_cycle:tenant.billing_cycle ?? null, migration, review:Boolean(review),professionals:professionals.results,
+      billing_cycle:tenant.billing_cycle ?? null, migration, review:Boolean(review),
       next_charge_at:tenant.billing_next_at ?? tenant.subscription_ends_at ?? null,
       can_select_free:canSelectFree(tenant),
       selected:Boolean(tenant.plan_tier || tenant.commercial_status==='free'),
@@ -225,16 +235,6 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return jsonResponse({error:'Envie os dados em JSON.'},415);
   let body:any;try{body=await request.json();}catch{return jsonResponse({error:'JSON inválido.'},400);}
   if (!body || typeof body !== 'object') return jsonResponse({error:'Dados inválidos.'},400);
-  if (path==='/api/billing/agenda-priority') {
-    if (!Array.isArray(body.ids) || !body.ids.every((id:unknown)=>Number.isSafeInteger(id)) || new Set(body.ids).size!==body.ids.length || body.ids.length>100)
-      return jsonResponse({error:'Selecione as agendas da clínica.'},400);
-    const {results}=await env.DB.prepare('SELECT id FROM professionals WHERE tenant_id=?1 AND active=1').bind(tenant.id).all<{id:number}>();
-    const own=new Set(results.map(row=>row.id));
-    if (!body.ids.every((id:number)=>own.has(id))) return jsonResponse({error:'Agenda indisponível.'},409);
-    await env.DB.prepare(`UPDATE professionals SET plan_priority=(SELECT CAST(key AS INTEGER) FROM json_each(?2) WHERE value=professionals.id)
-      WHERE tenant_id=?1`).bind(tenant.id,JSON.stringify(body.ids)).run();
-    return jsonResponse({success:true});
-  }
   if (path === '/api/billing/portal') {
     const headers = {'Cache-Control':'no-store'};
     if (!tenant.paddle_customer_id) return jsonResponse({error:'Ainda não há cobranças vinculadas a esta clínica.'},404,headers);
@@ -256,9 +256,15 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
     const unavailable = () => jsonResponse({code:'FREE_UNAVAILABLE',error:'O Free fica disponível após o fim do plano pago.'},409);
     if (!canSelectFree(tenant)) return unavailable();
     try {return await withBillingLock(env,tenant.id,async()=>{
+      const targetUserId = userId || tenant.owner_user_id || (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1').bind(tenant.id).first<number>('owner_user_id'));
       const updated=await env.DB.prepare(`UPDATE tenants SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1
         AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
         AND (paddle_subscription_id IS NULL OR billing_status='canceled')`).bind(tenant.id).run();
+      if (targetUserId) {
+        await env.DB.prepare(`UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1
+          AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
+          AND (paddle_subscription_id IS NULL OR billing_status='canceled')`).bind(targetUserId).run();
+      }
       return updated.meta.changes?jsonResponse({success:true}):unavailable();
     });}catch{return jsonResponse({error:'Há uma alteração em processamento. Aguarde.'},409);}
   }
@@ -279,7 +285,7 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
         return await previewMigration(env,tenant,body.id);
       }
       if (path==='/api/billing/undo-change') {
-        const change=await openChange(env,tenant.id);
+        const change=await openChange(env,tenant.id,userId);
         if (!change || change.status!=='applied' || change.plan_tier==='free') throw new Error('RENEWAL_LOCKED');
         await env.DB.prepare('UPDATE plan_changes SET undo_requested=1 WHERE id=?1').bind(change.id).run();
         await undoChange(env,tenant,change);
@@ -288,7 +294,7 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
       if (path === '/api/billing/renewal') {
         if (typeof body.enabled !== 'boolean') return jsonResponse({error:'Informe o estado da renovação.'},400);
         if(!isPaidPlan(effectivePlan(tenant)))throw new Error('RENEWAL_LOCKED');
-        const pending = await openChange(env,tenant.id);
+        const pending = await openChange(env,tenant.id,userId);
         if (pending?.status==='prepared') throw new Error('BILLING_BUSY');
         const sub = await ownedSubscription(env,tenant);
         if (sub.status !== 'active' || Date.parse(tenant.subscription_ends_at || '') <= Date.now()) throw new Error('RENEWAL_LOCKED');
@@ -310,10 +316,12 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
             items:[{price_id:restorePrice,quantity:1}],proration_billing_mode:'do_not_bill',
           },'PATCH');
         }
+        const targetUserId = userId || tenant.owner_user_id || (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1').bind(tenant.id).first<number>('owner_user_id'));
         await env.DB.batch([
           env.DB.prepare('UPDATE tenants SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1').bind(tenant.id),
-          keepChange ? env.DB.prepare("UPDATE plan_changes SET auto_renew=1 WHERE tenant_id=?1 AND status='applied'").bind(tenant.id)
-            : env.DB.prepare("UPDATE plan_changes SET status='superseded' WHERE tenant_id=?1 AND status='applied'").bind(tenant.id),
+          ...(targetUserId ? [env.DB.prepare('UPDATE users SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1').bind(targetUserId)] : []),
+          keepChange ? env.DB.prepare("UPDATE plan_changes SET auto_renew=1 WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='applied'").bind(tenant.id,targetUserId ?? null)
+            : env.DB.prepare("UPDATE plan_changes SET status='superseded' WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='applied'").bind(tenant.id,targetUserId ?? null),
         ]);
         return jsonResponse({success:true});
       }
@@ -336,13 +344,15 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
       if (path === '/api/billing/preview') return jsonResponse(summary);
       if (summary.scheduled) {
         if (body.fingerprint !== summary.fingerprint) return jsonResponse({error:'As condições mudaram. Confira a prévia novamente.'},409);
-        const change:PlanChange={id:crypto.randomUUID(),tenant_id:tenant.id,subscription_id:tenant.paddle_subscription_id!,plan_tier:tier,billing_cycle:choice.cycle,price_id:summary.priceId,auto_renew:1,effective_at:summary.effective_at!,status:'prepared',offer_id:offer.id,expected_amount:summary.next_amount};
+        const targetUserId = userId || tenant.owner_user_id;
+        const change:PlanChange={id:crypto.randomUUID(),tenant_id:tenant.id,user_id:targetUserId,subscription_id:tenant.paddle_subscription_id!,plan_tier:tier,billing_cycle:choice.cycle,price_id:summary.priceId,auto_renew:1,effective_at:summary.effective_at!,status:'prepared',offer_id:offer.id,expected_amount:summary.next_amount};
         await saveChange(env,change);
         await applyPlanChange(env,change,tenant);
         return jsonResponse({success:true,scheduled:true,effective_at:change.effective_at});
       }
-      const existing = await env.DB.prepare("SELECT id,transaction_id,offer_id,billing_cycle,auto_renew FROM checkout_intents WHERE tenant_id=?1 AND status='pending'")
-        .bind(tenant.id).first<{id:string;transaction_id:string|null;offer_id:string|null;billing_cycle:BillingCycle;auto_renew:number}>();
+      const targetUserId = userId || tenant.owner_user_id;
+      const existing = await env.DB.prepare("SELECT id,transaction_id,offer_id,billing_cycle,auto_renew FROM checkout_intents WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='pending'")
+        .bind(tenant.id,targetUserId ?? null).first<{id:string;transaction_id:string|null;offer_id:string|null;billing_cycle:BillingCycle;auto_renew:number}>();
       const checkoutResult=(transactionId:string)=>jsonResponse({transactionId,token:env.PADDLE_CLIENT_TOKEN,environment:env.PADDLE_ENVIRONMENT});
       if (existing) {
         if (!existing.transaction_id) throw new Error('BILLING_BUSY');
@@ -362,13 +372,13 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
         await env.DB.prepare("UPDATE checkout_intents SET status='failed' WHERE id=?1 AND status='pending'").bind(existing.id).run();
       }
       const id = crypto.randomUUID();
-      await env.DB.prepare('INSERT INTO checkout_intents(id,tenant_id,billing_cycle,plan_tier,auto_renew,offer_id,price_id,expected_amount) VALUES (?1,?2,?3,?4,1,?5,?6,?7)')
-        .bind(id,tenant.id,choice.cycle,tier,offer.id,summary.priceId,summary.amount).run();
+      await env.DB.prepare('INSERT INTO checkout_intents(id,tenant_id,billing_cycle,plan_tier,auto_renew,offer_id,price_id,expected_amount,user_id) VALUES (?1,?2,?3,?4,1,?5,?6,?7,?8)')
+        .bind(id,tenant.id,choice.cycle,tier,offer.id,summary.priceId,summary.amount,targetUserId ?? null).run();
       // A failed/ambiguous POST remains pending so a retry cannot charge twice.
       let transaction;
       try {
         transaction=await paddle(env,'/transactions',{items:[{price_id:summary.priceId,quantity:1}],collection_mode:'automatic',
-          ...(tenant.paddle_customer_id?{customer_id:tenant.paddle_customer_id}:{}),custom_data:{tenant_id:tenant.id,checkout_intent:id,auto_renew:true}});
+          ...(tenant.paddle_customer_id?{customer_id:tenant.paddle_customer_id}:{}),custom_data:{user_id:targetUserId ?? null,tenant_id:tenant.id,checkout_intent:id,auto_renew:true}});
       } catch(error) {
         if(error instanceof PaddleApiError && [400,401,403,404,422].includes(error.status))
           await env.DB.prepare("UPDATE checkout_intents SET status='failed' WHERE id=?1 AND transaction_id IS NULL AND status='pending'").bind(id).run();
@@ -403,11 +413,11 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
   }
 }
 export async function saveChange(env:Env,change:PlanChange,acceptance?:D1PreparedStatement) {
-  if (await openChange(env,change.tenant_id)) throw new Error('BILLING_BUSY');
+  if (await openChange(env,change.tenant_id,change.user_id ?? undefined)) throw new Error('BILLING_BUSY');
   await env.DB.batch([
-    env.DB.prepare("UPDATE plan_changes SET status='superseded' WHERE tenant_id=?1 AND status='applied'").bind(change.tenant_id),
-    env.DB.prepare('INSERT INTO plan_changes(id,tenant_id,subscription_id,plan_tier,billing_cycle,price_id,auto_renew,effective_at,offer_id,expected_amount) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)')
-      .bind(change.id,change.tenant_id,change.subscription_id,change.plan_tier,change.billing_cycle,change.price_id,change.auto_renew,change.effective_at,change.offer_id ?? null,change.expected_amount ?? null),
+    env.DB.prepare("UPDATE plan_changes SET status='superseded' WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='applied'").bind(change.tenant_id,change.user_id ?? null),
+    env.DB.prepare('INSERT INTO plan_changes(id,tenant_id,subscription_id,plan_tier,billing_cycle,price_id,auto_renew,effective_at,offer_id,expected_amount,user_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)')
+      .bind(change.id,change.tenant_id,change.subscription_id,change.plan_tier,change.billing_cycle,change.price_id,change.auto_renew,change.effective_at,change.offer_id ?? null,change.expected_amount ?? null,change.user_id ?? null),
     ...(acceptance?[acceptance]:[]),
   ]);
 }

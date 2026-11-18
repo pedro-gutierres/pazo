@@ -12,18 +12,18 @@ import type {
   TenantTrialInfo,
 } from "./types";
 import type { ChatTurn } from "./claude";
-import { tenantOfferSelect } from "./plans";
+import { tenantOfferSelect, tenantOfferFrom } from "./plans";
 
 export async function getTenantByPhoneNumberId(db: D1Database, phoneNumberId: string): Promise<Tenant | null> {
   return db
-    .prepare(`SELECT ${tenantOfferSelect} FROM tenants WHERE phone_number_id = ?1`)
+    .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.phone_number_id = ?1`)
     .bind(phoneNumberId)
     .first<Tenant>();
 }
 
 export async function getTenantById(db: D1Database, tenantId: string): Promise<Tenant | null> {
   return db
-    .prepare(`SELECT ${tenantOfferSelect} FROM tenants WHERE id = ?1`)
+    .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.id = ?1`)
     .bind(tenantId)
     .first<Tenant>();
 }
@@ -314,6 +314,19 @@ export interface UserRecord {
   commercial_status?: string | null;
   quota_anchor_at?: string | null;
   quota_bridge_at?: string | null;
+  plan_price_id?: string | null;
+  plan_status?: "trial" | "active" | "past_due" | "canceled" | string;
+  billing_status?: string | null;
+  billing_event_at?: string | null;
+  billing_next_at?: string | null;
+  billing_recheck_at?: number;
+  billing_lock_until?: number;
+  billing_lock_token?: string | null;
+  renewal_canceled_at?: string | null;
+  paid_transaction_id?: string | null;
+  paid_access_revoked?: number;
+  active_offer?: string | null;
+  free_offer?: string | null;
 }
 
 export interface AppointmentRecord {
@@ -350,7 +363,7 @@ export async function listProfessionals(
   activeOnly = false
 ): Promise<ProfessionalRecord[]> {
   const query = activeOnly
-    ? "SELECT * FROM plan_bookable_professionals WHERE tenant_id = ?1 ORDER BY name ASC, id ASC"
+    ? "SELECT * FROM professionals WHERE tenant_id = ?1 AND active = 1 ORDER BY name ASC, id ASC"
     : "SELECT * FROM professionals WHERE tenant_id = ?1 ORDER BY active DESC, name ASC, id ASC";
   const { results } = await db.prepare(query).bind(tenantId).all<ProfessionalRecord>();
   return results || [];
@@ -598,8 +611,6 @@ export async function checkAppointmentConflict(
 
   // 1. Se um profissional foi informado, valida dia da semana, expediente e intervalo dele
   if (professionalId) {
-    const bookable=await db.prepare('SELECT id FROM plan_bookable_professionals WHERE tenant_id=?1 AND id=?2').bind(tenantId,professionalId).first();
-    if(!bookable)return {conflict:true,reason:'Este profissional excede a capacidade do plano atual. Ajuste os profissionais ativos ou escolha outro plano.'};
     const prof = await getProfessionalById(db, tenantId, professionalId);
     if (!prof) return { conflict: true, reason: "Profissional inválido." };
     if (prof) {
@@ -749,7 +760,7 @@ export async function createAppointment(
     .run();
   return { success: true, id: result.meta.last_row_id ?? 0 };
   } catch (error) {
-    if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED|PROFESSIONAL_PLAN_LIMIT/.test(String(error))) return {success:false,conflict:true,message:'O horário ficou indisponível ou excede a capacidade do plano atual.'};
+    if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(error))) return {success:false,conflict:true,message:'O horário ficou indisponível.'};
     throw error;
   }
 }

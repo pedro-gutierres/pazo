@@ -723,7 +723,6 @@ export default {
           await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
           return jsonResponse({ success: true, id });
         } catch (err) {
-          if (String(err).includes('PROFESSIONAL_PLAN_LIMIT')) return jsonResponse({error:'O limite de profissionais do seu plano foi atingido.',code:'PLAN_LIMIT'},409);
           console.error("Erro em POST /api/professionals:", String(err));
           return jsonResponse({ error: "Erro ao cadastrar profissional." }, 500);
         }
@@ -766,7 +765,6 @@ export default {
           await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
           return jsonResponse({ success: true });
         } catch (err) {
-          if (String(err).includes('PROFESSIONAL_PLAN_LIMIT')) return jsonResponse({error:'O limite de profissionais do seu plano foi atingido.',code:'PLAN_LIMIT'},409);
           console.error("Erro em PATCH /api/professionals:", String(err));
           return jsonResponse({ error: "Erro ao atualizar profissional." }, 500);
         }

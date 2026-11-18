@@ -14,6 +14,7 @@ import { audioSeconds } from '../src/audio-duration';
 import { prepareVoice } from '../src/voice';
 import sandboxWorker from '../src/paddle-sandbox';
 import { REGISTER_HTML } from '../src/views/register';
+import { createRegistrationVerification } from '../src/registration-verification';
 import { LOGIN_HTML } from '../src/views/login';
 import { INBOX_HTML } from '../src/views/inbox';
 import fs from 'node:fs';
@@ -35,9 +36,24 @@ async function api(env:Env,url:string,cookie='',body?:unknown,method?:string) {
   return worker.fetch(new Request('https://pazo.test'+url,{method:method || (body ? 'POST':'GET'),headers:{cookie,'content-type':'application/json'},...(body ? {body:JSON.stringify(body)}:{})}),env);
 }
 async function account(env:Env,overrides:Record<string,unknown>={}) {
-  const response = await api(env,'/api/auth/register','',{clinicName:'Negócio real',adminName:'Responsável',email:crypto.randomUUID()+'@test.com',password:'segredo123',phone:'11999999999',businessKind:'solo',businessSector:'aesthetics',usesExternalSchedule:false,...overrides});
-  assert.equal(response.status,201); const body:any=await response.json();
-  const cookie=response.headers.get('set-cookie')!.split(';')[0]; return {id:body.tenantId,cookie};
+  const email=String(overrides.email||crypto.randomUUID()+'@test.com').toLowerCase();
+  const code=await createRegistrationVerification(env.DB,email,env.AUTH_SECRET!);
+  const verify=await api(env,'/api/auth/register/verify','',{email,code});
+  assert.equal(verify.status,200);
+  const verificationToken=((await verify.json()) as any).verificationToken;
+  const response=await api(env,'/api/auth/register','',{email,password:'segredo123',confirmPassword:'segredo123',verificationToken});
+  assert.equal(response.status,201);const body:any=await response.json();
+  const accountCookie=response.headers.get('set-cookie')!.split(';')[0];
+  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),businessKind:overrides.businessKind||'solo',businessSector:overrides.businessSector||'aesthetics'});
+  assert.equal(create.status,201);const workspace=((await create.json()) as any).workspace;
+  const enter=await api(env,`/${body.userSlug}/${workspace.slug}`,accountCookie);
+  assert.equal(enter.status,200);const cookie=enter.headers.get('set-cookie')!.split(';')[0];
+  // Dados explícitos de fixture para testes operacionais antigos.
+  await env.DB.prepare('UPDATE users SET tenant_id=?2,name=?3 WHERE email=?1').bind(email,workspace.id,String(overrides.adminName||'Responsável')).run();
+  await env.DB.prepare("INSERT INTO professionals (tenant_id,name,specialty,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','Estética','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
+  await env.DB.prepare('UPDATE tenants SET bot_config=?2,training_reviewed_at=?3,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(config),new Date().toISOString()).run();
+  if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
+  return {id:workspace.id,cookie};
 }
 async function ready(db:MockD1Database,id:string,status='preparing') {
   if(status==='trial'||status==='active')await db.prepare('UPDATE tenants SET plan_tier=NULL WHERE id=?1').bind(id).run();
@@ -82,7 +98,7 @@ test('As quatro combinações de perfil são persistidas',async()=>{
 });
 test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pela metade',async()=>{
   const {db,env}=setup();assert.equal((await api(env,'/api/auth/register','',{email:'incompleto@test.com'})).status,400);
-  await account(env,{email:'unico@test.com'});assert.equal((await api(env,'/api/auth/register','',{clinicName:'N',adminName:'Responsável',email:'UNICO@test.com',password:'segredo123',phone:'11999999999',businessKind:'clinic',businessSector:'dentistry',usesExternalSchedule:false})).status,409);
+  await account(env,{email:'unico@test.com'});assert.equal((await api(env,'/api/auth/register/code','',{email:'UNICO@test.com'})).status,409);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM tenants').first<any>()).n,1);
 });
 test('Conta em preparação recusa operações reais mesmo por chamada direta',async()=>{
@@ -94,7 +110,7 @@ test('Conta em preparação recusa operações reais mesmo por chamada direta',a
 test('Preparação não inicia o relógio e libera profissionais sem consultas reais',async()=>{
   const {env}=setup();const user=await account(env);assert.equal((await api(env,'/api/onboarding/prepare',user.cookie,{})).status,200);
   const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'preparing');assert.equal(tenant.trial_ends_at,null);
-  assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Profissional',workingDays:[1,2,3,4,5],startHour:'08:00',endHour:'18:00'})).status,409);
+  assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Profissional',workingDays:[1,2,3,4,5],startHour:'08:00',endHour:'18:00'})).status,200);
   assert.equal((await api(env,'/api/appointments',user.cookie,{patientName:'Pessoa',scheduledAt:'2030-01-01 10:00'})).status,403);
 });
 test('Ativação exige preparação e libera exatamente 168 horas uma única vez',async()=>{
@@ -587,24 +603,17 @@ test('Owner login is isolated to read-only reports',async()=>{
  assert.equal((await api(env,'/api/admin/overview',customer.cookie)).status,403);
 });
 
-test('Lean quiz registration supports both areas and preserves legacy sector constraints',async()=>{
- const {db,env}=setup();
- for(const sectors of ['both',['dentistry','aesthetics'],['dentistry'],['aesthetics']]){
- const response=await api(env,'/api/auth/register','',{adminName:'Mariana Costa',email:crypto.randomUUID()+'@quiz.test',businessKind:'clinic',businessSectors:sectors,password:'quiz-password',confirmPassword:'quiz-password'});
- assert.equal(response.status,201);const data=await response.json() as any;const tenant=(await getTenantById(env.DB,data.tenantId))!;
- const expected=Array.isArray(sectors)?sectors.length===2?'both':sectors[0]:sectors;
- assert.equal(tenant.business_sectors,expected);assert.equal(tenant.business_sector,expected==='both'?'dentistry':expected);assert.equal(commercialAccess(tenant).profile.sector,expected);
- assert.equal(tenant.name,'Clínica Mariana');assert.equal(tenant.admin_phone,null);assert.equal(tenant.schedule_mode,'pazo');assert.ok(tenant.agenda_ready_at);assert.ok(tenant.training_reviewed_at);assert.equal(commercialAccess(tenant).can_operate,false);
- const cfg=JSON.parse(tenant.bot_config);assert.equal(cfg.procedure_items.length,expected==='both'?6:3);assert.equal(isCrucialConfigComplete(cfg),true);
- if(expected==='both'){assert.deepEqual([...new Set(cfg.procedure_items.map((p:any)=>p.category))],['odonto','estetica']);const professional=await db.prepare('SELECT specialty FROM professionals WHERE tenant_id=?1').bind(tenant.id).first<any>();assert.equal(professional.specialty,'Odontologia e Estética');}
- }
- const before=(await db.prepare('SELECT COUNT(*) AS n FROM tenants').first<any>()).n;
- for(const patch of [{adminName:'A'},{confirmPassword:'errada'},{businessSectors:[]},{businessSectors:[['dentistry']]},{businessSectors:['dentistry','invalido']},{phone:'123'},{businessKind:'invalido'}]){
- assert.equal((await api(env,'/api/auth/register','',{adminName:'Titular Quiz',email:crypto.randomUUID()+'@quiz.test',businessKind:'solo',businessSector:'dentistry',password:'quiz-password',...patch})).status,400);
- }
- assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM tenants').first<any>()).n,before);
+test('Registration ignores legacy profile fields and leaves business setup empty',async()=>{
+ const {db,env}=setup();const email=crypto.randomUUID()+'@quiz.test';
+ const code=await createRegistrationVerification(env.DB,email,env.AUTH_SECRET!);
+ const verified=await api(env,'/api/auth/register/verify','',{email,code});
+ const verificationToken=((await verified.json()) as any).verificationToken;
+ const response=await api(env,'/api/auth/register','',{email,password:'quiz-password',confirmPassword:'quiz-password',verificationToken,adminName:'Nome legado',businessKind:'clinic',businessSectors:'both'});
+ assert.equal(response.status,201);const user=(await response.json()) as any;
+ assert.equal(user.tenantId,undefined);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM tenants').first<any>()).n,0);
+ assert.equal((await db.prepare('SELECT name FROM users WHERE email=?1').bind(email).first<any>()).name,'');
 });
-
 
 test('Training persists quiz profile and canonical schedule within the authenticated operation',async()=>{
  const {db,env}=setup();const a=await account(env),b=await account(env);
@@ -851,7 +860,7 @@ test('Fila real respeita a quinquagésima resposta e mantém o atendimento human
   }finally{network.restore();}
 });
 
-test('Rebaixamento preserva profissionais e consultas, mas limita novas reservas por capacidade',async()=>{
+test('Trocar de plano mantém todos os profissionais e permite novas consultas',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id,'active');
   await db.prepare("UPDATE tenants SET plan_tier='ultra',subscription_ends_at=?2 WHERE id=?1").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
   for(const name of ['Segundo','Terceiro'])assert.equal((await api(env,'/api/professionals',user.cookie,{name,workingDays:[0,1,2,3,4,5,6]})).status,200);
@@ -859,11 +868,14 @@ test('Rebaixamento preserva profissionais e consultas, mas limita novas reservas
   const third=all.results[2];
   assert.equal((await createAppointment(env.DB,user.id,'5511','Paciente','Avaliação','2030-01-01 10:00','agendado',null,'30 min',third.id,third.name)).success,true);
   await db.prepare("UPDATE tenants SET plan_tier='pro' WHERE id=?1").bind(user.id).run();
-  assert.equal((await api(env,'/api/professionals?active_only=1',user.cookie).then(r=>r.json()) as any).professionals.length,2);
+  assert.equal((await api(env,'/api/professionals?active_only=1',user.cookie).then(r=>r.json()) as any).professionals.length,3);
   assert.equal((await api(env,'/api/professionals',user.cookie).then(r=>r.json()) as any).professionals.length,3);
-  assert.equal((await createAppointment(env.DB,user.id,'5522','Outra pessoa','Avaliação','2030-01-01 11:00','agendado',null,'30 min',third.id,third.name)).success,false);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM appointments WHERE tenant_id=?1').bind(user.id).first<any>()).n,1);
-  assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Quarto'})).status,409);
+  assert.equal((await createAppointment(env.DB,user.id,'5522','Outra pessoa','Avaliação','2030-01-01 11:00','agendado',null,'30 min',third.id,third.name)).success,true);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM appointments WHERE tenant_id=?1').bind(user.id).first<any>()).n,2);
+  await db.prepare("UPDATE tenants SET plan_tier='free' WHERE id=?1").bind(user.id).run();
+  assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Quarto'})).status,200);
+  assert.equal((await api(env,'/api/professionals?active_only=1',user.cookie).then(r=>r.json()) as any).professionals.length,4);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM plan_offers WHERE professionals IS NOT NULL').first<any>()).n,0);
 });
 
 async function paidBillingFixture(tier:'pro'|'ultra'='pro',cycle:'monthly'|'yearly'='monthly') {
@@ -1020,6 +1032,7 @@ test('Catálogo valida os preços de uma nova versão antes de publicar',async()
     assert.equal((await publish({...offer,monthly:1})).status,409);
     assert.equal((await publish(offer)).status,201);
     assert.equal((await f.db.prepare("SELECT id FROM plan_offers WHERE plan_id='pro' AND published=1").first<any>()).id,'pro-v2');
+    assert.equal((await f.db.prepare("SELECT professionals FROM plan_offers WHERE id='pro-v2'").first<any>()).professionals,null);
     const tenant=(await getTenantById(f.env.DB,f.user.id))!;
     assert.equal((await planUsage(f.env,tenant)).limits.responses,1000);
   } finally {f.restore();}

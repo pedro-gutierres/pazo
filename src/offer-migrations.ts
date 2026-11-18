@@ -57,7 +57,7 @@ export async function acceptMigration(env:Env,tenant:Tenant,id:string,userId:num
 }
 
 function validOffer(body:any) {
-  const metrics=['responses','transcription','images','professionals','voice'];
+  const metrics=['responses','transcription','images','voice'];
   return body && typeof body.plan_id==='string' && /^[a-z][a-z0-9-]{0,38}$/.test(body.plan_id)
     && typeof body.name==='string' && /^[\p{L}\p{N}][\p{L}\p{N} -]{0,47}$/u.test(body.name)
     && Number.isSafeInteger(body.version) && body.version>=1
@@ -82,8 +82,8 @@ export async function billingAdmin(request:Request,env:Env) {
   try {
     if (path==='/api/admin/billing/offers') {
       if (!validOffer(body)) return jsonResponse({error:'Informe a oferta, os limites e os dois preços.'},400,noStore);
-      const {plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly}=body;
-      const offer:PlanOffer={id:plan_id+'-v'+version,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published:1};
+      const {plan_id,version,name,responses,transcription,images,voice,monthly,yearly}=body;
+      const offer:PlanOffer={id:plan_id+'-v'+version,plan_id,version,name,responses,transcription,images,professionals:null,voice,monthly,yearly,published:1};
       if (plan_id!=='free') {
         if (!env.PADDLE_API_KEY || !['sandbox','live'].includes(env.PADDLE_ENVIRONMENT || '')) throw new Error('PADDLE_UNAVAILABLE');
         if (body.prices.monthly===body.prices.yearly || ['monthly','yearly'].some(cycle=>identifyPrice(env,body.prices[cycle])))
@@ -93,7 +93,7 @@ export async function billingAdmin(request:Request,env:Env) {
       await env.DB.batch([
         env.DB.prepare('UPDATE plan_offers SET published=0 WHERE plan_id=?1 AND published=1').bind(plan_id),
         env.DB.prepare('INSERT INTO plan_offers VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,1)')
-          .bind(offer.id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly),
+          .bind(offer.id,plan_id,version,name,responses,transcription,images,null,voice,monthly,yearly),
         ...(plan_id==='free'?[]:(['monthly','yearly'] as const).map(cycle=>env.DB.prepare('INSERT INTO plan_offer_prices VALUES (?1,?2,?3,?4)')
           .bind(env.PADDLE_ENVIRONMENT,body.prices[cycle],offer.id,cycle))),
       ]);
@@ -144,7 +144,7 @@ function describe(offer:PlanOffer,cycle:BillingCycle) {
   const quantity=(value:number|null,unit:string,divisor=1)=>value===null ? unit+' sem limite' : (value/divisor)+' '+unit;
   return [offer.name+' por '+money.format(offer[cycle]/100)+(cycle==='monthly'?' por mês':' por ano'),
     quantity(offer.responses,'respostas'),quantity(offer.transcription,'minutos de transcrição',60),
-    quantity(offer.images,'imagens'),quantity(offer.voice,'minutos de áudio com IA',60),quantity(offer.professionals,'profissionais')].join(', ');
+    quantity(offer.images,'imagens'),quantity(offer.voice,'minutos de áudio com IA',60),'profissionais sem limite'].join(', ');
 }
 function emailRequest(env:Env,path:string,init?:RequestInit) {
   return fetch('https://api.resend.com/emails'+path,{...init,signal:AbortSignal.timeout(5000),

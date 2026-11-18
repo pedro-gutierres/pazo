@@ -278,3 +278,4 @@ export interface TenantTrialInfo {
   can_send_messages: boolean;
 }
 
+export type { UserRecord } from './db';

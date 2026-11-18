@@ -1,7 +1,6 @@
 let openingBillingPortal = false;
 let planPriceFrame;
 let billingMigration;
-let billingAgendas=[];
 const planDate = value => new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}) + ' (Brasília)';
 const planMoney = value => (value/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const quotaLabels={responses:'Respostas com IA',transcription:'Transcrição',images:'Análise de imagens',voice:'Áudio com IA'};
@@ -28,30 +27,6 @@ function renderBillingUsage(data,canManage) {
     return row;
   });
   document.getElementById('billingQuotaList').replaceChildren(...rows);
-  const agendas=data.professionals || [];
-  billingAgendas=agendas.map(item=>item.id);
-  document.getElementById('billingAgendaPriority').classList.toggle('hidden',agendas.length<2);
-  document.getElementById('billingAgendaSave').classList.toggle('hidden',!canManage);
-  const list=document.getElementById('billingAgendaList');
-  list.replaceChildren(...agendas.map(item=>{
-    const row=document.createElement('li'),label=document.createElement('span');
-    row.dataset.id=item.id;
-    label.textContent=item.name+' · '+(item.bookable?'Disponível':'Acima do limite atual');
-    row.append(label);
-    if (canManage) {
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='pazo-text-button';
-      button.textContent='Priorizar';
-      button.setAttribute('aria-label','Priorizar '+item.name);
-      button.onclick=()=>{
-        list.prepend(row);
-        billingAgendas=Array.from(list.children,element=>Number(element.dataset.id));
-      };
-      row.append(button);
-    }
-    return row;
-  }));
 }
 function renderBillingMigration(migration,canManage) {
   billingMigration=migration;
@@ -59,7 +34,7 @@ function renderBillingMigration(migration,canManage) {
   if (!migration?.source || !migration?.target) return;
   const describe=offer=>offer.name+' · '+planMoney(offer[migration.cycle])+(migration.cycle==='yearly'?'/ano':'/mês')
     +' · '+Object.entries(quotaLabels).map(([metric,label])=>label+' '+quotaAmount(metric,offer[metric])).join(' · ')
-    +' · Agendas '+(offer.professionals ?? 'ilimitadas');
+    +' · Agendas ilimitadas';
   document.getElementById('billingMigrationOld').textContent='Oferta atual · '+describe(migration.source);
   document.getElementById('billingMigrationNew').textContent='Nova oferta · '+describe(migration.target);
   document.getElementById('billingMigrationDates').textContent=migration.status==='accepted'
@@ -80,9 +55,6 @@ async function changeBilling(button,path,body,message) {
 }
 function undoPlanChange(button) {
   return changeBilling(button,'undo-change',{},'Troca desfeita.');
-}
-function savePlanAgendas(button) {
-  return changeBilling(button,'agenda-priority',{ids:billingAgendas},'Prioridade salva.');
 }
 async function acceptPlanOffer(button) {
   const migration=billingMigration;
