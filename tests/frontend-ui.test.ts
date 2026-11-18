@@ -266,6 +266,21 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.deepEqual(errors,[]);
   }finally{await window.happyDOM.close();}
 });
+test('Falha ao carregar a conta interrompe a inicialização do painel',async()=>{
+  const window=await dom(INBOX_HTML,[]);
+  try{
+    const requests:string[]=[];const toasts:string[]=[];
+    window.fetch=(async(input:any)=>{requests.push(String(input));return new window.Response('<html>Erro interno</html>',{status:500});}) as any;
+    window.eval(['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support']
+      .map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
+    window.showToast=(message:string)=>toasts.push(message);
+    window.console.error=()=>{};
+    await window.init();
+    assert.deepEqual(requests,['/api/auth/me']);
+    assert.equal(toasts.length,1);
+    assert.ok(toasts[0].includes('Não foi possível carregar sua conta'));
+  }finally{await window.happyDOM.close();}
+});
 
 test('Support keeps simulated and real conversations separate and retries safely', async () => {
   const window = await dom(INBOX_HTML, []);

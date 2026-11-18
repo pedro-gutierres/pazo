@@ -209,6 +209,7 @@
           window.location.href = '/login';
           return false;
         }
+        if (!res.ok) throw new Error('Falha ao consultar a conta (' + res.status + ').');
         const data = await res.json();
         if (data && data.user) {
           currentUser = data.user;
@@ -226,12 +227,14 @@
           if (emailEl) emailEl.innerText = data.user.email || '';
           const accountEmail = document.getElementById('accountEmail');
           if (accountEmail) accountEmail.value = data.user.email || '';
-
+          return true;
         }
-        return true;
+        throw new Error('Resposta inválida ao consultar a conta.');
       } catch (err) {
+        currentUser = null;
         console.error("Erro ao carregar usuário logado:", err);
-        return true;
+        showToast('Não foi possível carregar sua conta. Recarregue a página para tentar novamente.', 'amber');
+        return false;
       }
     }
 
