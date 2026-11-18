@@ -16,20 +16,18 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
         <i class="fa-solid fa-plus"></i>
         <span>Criar Novo Negócio</span>
       </button>
-      <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition">
-        <i class="fa-solid fa-layer-group"></i>
-        <span>Escolher da lista</span>
-      </button>
-    </div>
-
-    <!-- Lista rápida de negócios acessíveis no estado vazio -->
-    <div id="homeWorkspacesCardsSection" class="hidden mt-12 text-left border-t border-neutral-100 dark:border-neutral-800/80 pt-8">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="text-xs font-bold text-neutral-400 uppercase tracking-wider">Seus negócios disponíveis</h3>
-        <span id="homeWorkspacesBadgeCount" class="text-xs text-neutral-500 font-mono"></span>
-      </div>
-      <div id="homeWorkspacesCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <!-- Preenchido dinamicamente se houver negócios -->
+      <div id="homeWorkspacePicker" class="relative w-full sm:w-auto">
+        <button id="homeWorkspacePickerButton" type="button" onclick="toggleHomeWorkspaceList()" aria-expanded="false" aria-controls="homeWorkspaceList" class="pazo-secondary w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition">
+          <i class="fa-solid fa-layer-group"></i>
+          <span>Escolher da lista</span>
+          <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
+        </button>
+        <div id="homeWorkspaceList" class="hidden absolute top-full right-0 mt-2 z-50 w-full sm:w-80 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#171717] p-2 shadow-xl text-left">
+          <label for="homeWorkspaceSearch" class="sr-only">Buscar negócio</label>
+          <input id="homeWorkspaceSearch" type="search" placeholder="Buscar negócio..." oninput="renderHomeWorkspaceList(this.value)" class="w-full px-3 py-2 mb-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/50 text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+          <div id="homeWorkspaceListItems" class="max-h-64 overflow-y-auto space-y-1"></div>
+          <button type="button" onclick="closeSelectWorkspaceModal(); openCreateWorkspaceModal()" class="w-full mt-2 pt-2 border-t border-neutral-100 dark:border-neutral-800 text-left text-xs font-bold text-[var(--pazo-accent)]"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Criar novo negócio</button>
+        </div>
       </div>
     </div>
   </div>

@@ -354,39 +354,6 @@ export const INBOX_MODALS_HTML = `
   </div>
 
   <!-- ======================================================================= -->
-  <!-- MODAL FLUTUANTE CENTRALIZADO: ESCOLHER NEGÓCIO                            -->
-  <!-- ======================================================================= -->
-  <div id="modalSelectWorkspace" onclick="if (event.target === this) closeSelectWorkspaceModal()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl text-neutral-900 dark:text-white transition-all space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-        <h3 class="text-sm font-bold flex items-center gap-2">
-          <i class="fa-solid fa-layer-group text-[var(--pazo-accent)]"></i>
-          <span>Selecionar Negócio</span>
-        </h3>
-        <button type="button" onclick="closeSelectWorkspaceModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-
-      <div id="selectWsSearchWrapper" class="relative">
-        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs"></i>
-        <input type="text" id="selectWsSearchInput" placeholder="Buscar negócio..." oninput="filterSelectWorkspaceModalList(this.value)"
-          class="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/50 text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-      </div>
-
-      <div id="selectWorkspaceModalList" class="space-y-1.5 max-h-64 overflow-y-auto pr-1 custom-scroll">
-        <!-- Preenchido dinamicamente via renderSelectWorkspaceModalList -->
-      </div>
-
-      <div class="pt-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
-        <span class="text-[11px] text-neutral-400">Precisa de outro ambiente?</span>
-        <button type="button" id="btnOpenCreateFromSelectModal" onclick="closeSelectWorkspaceModal(); openCreateWorkspaceModal();" class="text-xs font-bold text-[var(--pazo-accent)] hover:underline inline-flex items-center gap-1.5">
-          <i class="fa-solid fa-plus text-[10px]"></i>
-          <span>Criar novo negócio</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ======================================================================= -->
   <!-- MODAL: CRIAR NOVO NEGÓCIO                                                 -->
   <!-- ======================================================================= -->
   <div id="modalCreateWorkspace" onclick="if (event.target === this) closeCreateWorkspaceModal()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">

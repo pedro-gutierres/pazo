@@ -129,7 +129,11 @@
         }
         closeWorkspaceDropdown();
         closeCreateWorkspaceModal();
-        closeSelectWorkspaceModal();
+        const homeList = document.getElementById('homeWorkspaceList');
+        if (homeList && !homeList.classList.contains('hidden')) {
+          closeSelectWorkspaceModal();
+          document.getElementById('homeWorkspacePickerButton')?.focus();
+        }
       }
     });
     function selectNavigationTab(tabId) {
@@ -139,7 +143,7 @@
       if (currentUser?.canManageClinic === false && !['chat','agenda','support'].includes(tabId)) tabId = 'chat';
       const isHomeTab = tabId === 'home' || tabId === 'onboarding';
       const page = pazoPages[tabId];
-      closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown(); window.pazoUI?.close();
+      closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown();closeSelectWorkspaceModal(); window.pazoUI?.close();
       document.getElementById('selectedMenuLabel').textContent=page.title;
       const pageHeader = document.getElementById('dashboardPageHeader');
       if (pageHeader) pageHeader.textContent = page.title;
@@ -565,8 +569,7 @@ async function loadSidebarWorkspaces() {
       window.__PAZO_CONTEXT__.userSlug = data.userSlug;
     }
     renderSidebarWorkspaces();
-    renderHomeWorkspacesGrid();
-    renderSelectWorkspaceModalList('');
+    renderHomeWorkspaceList();
     syncWorkspaceGatingUI();
   } catch (err) {
     console.debug('Falha ao carregar workspaces:', err);
@@ -638,113 +641,58 @@ function renderSidebarWorkspaces() {
   }
 }
 
-function renderHomeWorkspacesGrid() {
-  const section = document.getElementById('homeWorkspacesCardsSection');
-  const grid = document.getElementById('homeWorkspacesCardsGrid');
-  const badge = document.getElementById('homeWorkspacesBadgeCount');
-  if (!section || !grid) return;
-
-  if (!availableWorkspaces || availableWorkspaces.length === 0) {
-    section.classList.add('hidden');
-    return;
-  }
-
-  section.classList.remove('hidden');
-  if (badge) badge.textContent = `${availableWorkspaces.length} ${availableWorkspaces.length === 1 ? 'disponível' : 'disponíveis'}`;
-
-  grid.innerHTML = availableWorkspaces.map(ws => {
-    const roleBadge = ws.is_owner
-      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
-      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"><i class="fa-solid fa-user-group text-[9px]"></i> Compartilhado</span>';
-
-    const waBadge = ws.wa_configured
-      ? '<span class="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium"><i class="fa-brands fa-whatsapp"></i> WhatsApp ativo</span>'
-      : '<span class="text-[11px] text-neutral-400">WhatsApp pendente</span>';
-
-    return `
-      <div class="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] hover:border-neutral-400 dark:hover:border-neutral-600 transition shadow-xs flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <h4 class="font-bold text-sm text-neutral-900 dark:text-white truncate">${escapeHtml(ws.name)}</h4>
-            ${roleBadge}
-          </div>
-          <div class="mb-4">
-            ${waBadge}
-          </div>
-        </div>
-        <button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')" class="pazo-primary w-full inline-flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold shadow-xs transition">
-          <span>Acessar negócio</span>
-          <i class="fa-solid fa-arrow-right text-[10px]"></i>
-        </button>
-      </div>
-    `;
-  }).join('');
-}
-
 function openSelectWorkspaceModal() {
   closeWorkspaceDropdown();
   closeCreateWorkspaceModal();
-  const modal = document.getElementById('modalSelectWorkspace');
-  if (modal) {
-    modal.classList.remove('hidden');
-    renderSelectWorkspaceModalList('');
-    const input = document.getElementById('selectWsSearchInput');
-    if (input) {
-      input.value = '';
-      setTimeout(() => input.focus(), 50);
-    }
-  }
+  selectNavigationTab('home');
+  // O clique no atalho termina antes de abrir a lista, para não fechá-la no listener global.
+  setTimeout(() => {
+    if (document.body.dataset.view === 'home') openHomeWorkspaceList();
+    else toggleWorkspaceDropdown();
+  }, 0);
+}
+
+function toggleHomeWorkspaceList() {
+  const list = document.getElementById('homeWorkspaceList');
+  if (!list) return;
+  if (list.classList.contains('hidden')) openHomeWorkspaceList();
+  else closeSelectWorkspaceModal();
+}
+
+function openHomeWorkspaceList() {
+  const list = document.getElementById('homeWorkspaceList');
+  const button = document.getElementById('homeWorkspacePickerButton');
+  if (!list || !button) return;
+  const search = document.getElementById('homeWorkspaceSearch');
+  if (search) search.value = '';
+  renderHomeWorkspaceList();
+  list.classList.remove('hidden');
+  button.setAttribute('aria-expanded', 'true');
+  search?.focus();
 }
 
 function closeSelectWorkspaceModal() {
-  const modal = document.getElementById('modalSelectWorkspace');
-  if (modal) modal.classList.add('hidden');
+  const list = document.getElementById('homeWorkspaceList');
+  if (list) list.classList.add('hidden');
+  document.getElementById('homeWorkspacePickerButton')?.setAttribute('aria-expanded', 'false');
 }
 
-function filterSelectWorkspaceModalList(query) {
-  renderSelectWorkspaceModalList(query);
-}
-
-function renderSelectWorkspaceModalList(filterQuery = '') {
-  const listEl = document.getElementById('selectWorkspaceModalList');
-  if (!listEl) return;
-  const q = (filterQuery || '').toLowerCase().trim();
-  const filtered = availableWorkspaces.filter(ws => !q || (ws.name || '').toLowerCase().includes(q));
-
-  if (filtered.length === 0) {
-    listEl.innerHTML = `
-      <div class="py-8 text-center text-neutral-400">
-        <i class="fa-solid fa-layer-group text-2xl mb-2 block opacity-40"></i>
-        <p class="text-xs">${q ? 'Nenhum negócio encontrado para a busca.' : 'Nenhum negócio disponível.'}</p>
-      </div>
-    `;
+function renderHomeWorkspaceList(query = '') {
+  const list = document.getElementById('homeWorkspaceListItems');
+  if (!list) return;
+  const normalized = query.toLocaleLowerCase('pt-BR').trim();
+  const workspaces = availableWorkspaces.filter(ws => !normalized || (ws.name || '').toLocaleLowerCase('pt-BR').includes(normalized));
+  if (!workspaces.length) {
+    list.innerHTML = `<p class="px-2 py-4 text-center text-xs text-neutral-400">${normalized ? 'Nenhum negócio encontrado para a busca.' : 'Nenhum negócio disponível.'}</p>`;
     return;
   }
-
-  listEl.innerHTML = filtered.map(ws => {
+  list.innerHTML = workspaces.map(ws => {
     const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
-    const roleBadge = ws.is_owner
-      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
-      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"><i class="fa-solid fa-user-group text-[9px]"></i> Compartilhado</span>';
-    const waBadge = ws.wa_configured
-      ? '<span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1"><i class="fa-brands fa-whatsapp"></i> WhatsApp ativo</span>'
-      : '<span class="text-[10px] text-neutral-400 inline-flex items-center gap-1">WhatsApp pendente</span>';
-
-    return `
-      <button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')"
-        class="w-full flex items-center justify-between p-3 rounded-xl border ${isCurrent ? 'border-[var(--pazo-accent)] bg-neutral-100/80 dark:bg-neutral-800/80 font-bold' : 'border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 bg-white dark:bg-[#171717]'} text-left transition group">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-neutral-900 dark:text-white truncate">${escapeHtml(ws.name)}</span>
-            ${roleBadge}
-          </div>
-          <div class="mt-1">${waBadge}</div>
-        </div>
-        <div class="shrink-0 ml-3 text-neutral-400 group-hover:text-[var(--pazo-accent)] group-hover:translate-x-0.5 transition">
-          ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs"></i>' : '<i class="fa-solid fa-arrow-right text-xs"></i>'}
-        </div>
-      </button>
-    `;
+    const role = ws.is_owner ? 'Criador' : 'Compartilhado';
+    return `<button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200">
+      <span class="min-w-0"><span class="block truncate text-xs font-bold">${escapeHtml(ws.name)}</span><span class="block text-[10px] text-neutral-400">${role}</span></span>
+      ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs" aria-hidden="true"></i>' : ''}
+    </button>`;
   }).join('');
 }
 
@@ -920,6 +868,9 @@ async function handleCreateWorkspaceSubmit(event) {
 document.addEventListener('click', event => {
   if (!event.target.closest('#sidebarWorkspaceWrapper')) {
     closeWorkspaceDropdown();
+  }
+  if (!event.target.closest('#homeWorkspacePicker')) {
+    closeSelectWorkspaceModal();
   }
 });
 
