@@ -38,7 +38,7 @@ async function loadOnboarding({ background = false } = {}) {
   } catch (error) {
     if (requestId !== onboardingRequestId) return false;
     const temporary = networkFailure || controller.signal.aborted || status === 429 || status >= 500;
-    if (background && temporary && currentAccess) {
+    if (background && temporary) {
       setOnboardingRefreshNotice('Atualização automática temporariamente indisponível. Seus dados em edição foram mantidos. Tentaremos novamente.');
     } else {
       const message = status === 401 || status === 403 ? error.message : temporary

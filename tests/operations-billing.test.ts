@@ -226,6 +226,19 @@ test('Reservas e alterações da agenda ficam isoladas por negócio',async()=>{
   const response=await api(env,'/api/onboarding',b.cookie);const body=await response.json() as any;
   assert.equal(body.access.trial.used,0);assert.equal(body.access.demo,undefined);
 });
+test('Atualização do onboarding usa o workspace autenticado sem repetir a consulta de ofertas',async()=>{
+  const {db,env}=setup();const user=await account(env);
+  const prepare=db.prepare.bind(db);
+  (db as any).prepare=(sql:string)=>{
+    if(sql.startsWith('SELECT tenants.*'))throw new Error('Consulta de ofertas indisponível');
+    return prepare(sql);
+  };
+  const response=await api(env,'/api/onboarding',user.cookie);
+  assert.equal(response.status,200);
+  const body=await response.json() as any;
+  assert.equal(body.access.status,'preparing');
+  assert.equal(body.access.profile.sector,'aesthetics');
+});
 test('Prazo ou cota encerram operação; histórico e configuração continuam acessíveis',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');await db.prepare('UPDATE tenants SET trial_ends_at=?2 WHERE id=?1').bind(user.id,new Date(Date.now()-1000).toISOString()).run();
   assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).status,'ended');

@@ -457,6 +457,8 @@ test('Automatic status refresh handles transport failures without false save err
  const toasts:string[]=[];window.showToast=(message:string)=>toasts.push(message);window.console.warn=()=>{};
  window.eval(fs.readFileSync('public/js/inbox/onboarding.js','utf8'));
  window.renderOnboarding=()=>{};let billingCalls=0;window.loadBilling=async()=>{billingCalls++;};
+ window.fetch=(async()=>new window.Response('{}',{status:500})) as any;
+ assert.equal(await window.loadOnboarding({background:true}),false);assert.deepEqual(toasts,[]);
  window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false},trial_enabled:true}),{status:200})) as any;
  assert.equal(await window.loadOnboarding(),true);billingCalls=0;
  const field=window.document.getElementById('cfgClinicName') as any;field.value='Alteração ainda não salva';

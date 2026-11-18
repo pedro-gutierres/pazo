@@ -56,7 +56,11 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
     const updated = await getTenantById(env.DB, tenant.id);
     return jsonResponse({ access: commercialAccess(updated!), trial_enabled: env.OPERATIONAL_TRIAL_ENABLED === 'true' });
   };
-  if (path === '/api/onboarding' && request.method === 'GET') return response();
+  // authenticatedBusiness already loaded the current workspace and its owner's plan.
+  // Polling must not repeat the heavier entitlement query on every refresh.
+  if (path === '/api/onboarding' && request.method === 'GET') {
+    return jsonResponse({ access: commercialAccess(tenant), trial_enabled: env.OPERATIONAL_TRIAL_ENABLED === 'true' });
+  }
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
   if (!canManage) return jsonResponse({ error: 'Somente o responsável pode preparar ou ativar o atendimento.' }, 403);
   const access = commercialAccess(tenant);
