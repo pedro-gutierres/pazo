@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.cjs -i ./src/styles/tailwind.css -o ./public/css/tailwind.css --minify",
+    "predev": "npm run build:css",
+    "predeploy": "npm run build:css",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
@@ -20,6 +23,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261110.1",
     "happy-dom": "21.0.4",
+    "tailwindcss": "^3.4.17",
     "typescript": "^7.0.2",
     "wrangler": "^4.160.0"
   }
