@@ -1,4 +1,4 @@
-// Visual da Página de Configurações do Negócio (Exclusiva para o Criador)
+// Visual da Página de Configurações do Negócio
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
   <!-- GATE QUANDO NENHUM NEGÓCIO ESTÁ SELECIONADO -->
@@ -25,10 +25,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           Informações exclusivas deste ambiente de automação e controle de usuários com acesso.
         </p>
       </div>
-      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 self-start sm:self-auto">
-        <i class="fa-solid fa-crown text-[10px]"></i>
-        <span>Exclusivo do Criador</span>
-      </span>
     </div>
 
     <!-- Card: Informações do Negócio -->
@@ -54,15 +50,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         </div>
       </form>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
         <div class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800">
-          <p class="pazo-field-hint">Slug da URL</p>
-          <p id="wsStatSlug" class="text-sm font-mono font-bold mt-1 text-neutral-900 dark:text-white">—</p>
-        </div>
-        <div class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800">
-          <p class="pazo-field-hint">Criador (Titular das Cotas)</p>
-          <p id="wsStatOwner" class="text-xs font-bold mt-1 text-neutral-900 dark:text-white truncate">—</p>
-          <p class="text-[10px] text-neutral-400 mt-0.5">Assinaturas e cotas descontam desta conta</p>
+          <p class="pazo-field-hint">Adm</p>
+          <p id="wsStatOwner" class="text-xs font-bold mt-1 text-neutral-900 dark:text-white">—</p>
+          <p id="wsStatOwnerEmail" class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 break-all"></p>
         </div>
         <div class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800">
           <p class="pazo-field-hint">Criado em</p>
@@ -79,7 +71,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           <span>Gerenciar Acesso de Outros Usuários</span>
         </h3>
         <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-          Libere acesso para outras pessoas operarem este negócio (conversas e agendamentos). As cotas e limites continuam vinculados à sua conta de criador.
+          Libere acesso para outras pessoas usarem este negócio. Escolha entre Adm e Membro.
         </p>
       </div>
 
@@ -94,8 +86,8 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           <div class="w-full sm:w-44">
             <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300" for="wsInviteRole">Permissão</label>
             <select id="wsInviteRole" class="w-full px-3.5 py-2.5 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-emerald-500 text-xs">
-              <option value="member">Membro / Operador</option>
-              <option value="admin">Administrador</option>
+              <option value="member">Membro</option>
+              <option value="admin">Adm</option>
             </select>
           </div>
           <button type="submit" id="btnWsInviteSubmit" class="pazo-primary py-2.5 px-4 text-xs font-bold whitespace-nowrap w-full sm:w-auto inline-flex items-center justify-center gap-1.5">

@@ -594,7 +594,7 @@ function renderSidebarWorkspaces() {
   if (labelEl) {
     if (currentActiveWorkspace) {
       labelEl.textContent = currentActiveWorkspace.name || 'Meu Negócio';
-      if (roleEl) roleEl.textContent = currentActiveWorkspace.is_owner ? 'Criador' : 'Compartilhado';
+      if (roleEl) roleEl.textContent = currentActiveWorkspace.is_owner || currentActiveWorkspace.role === 'admin' ? 'Adm' : 'Membro';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>';
     } else {
       labelEl.textContent = 'Selecione um negócio';
@@ -615,9 +615,9 @@ function renderSidebarWorkspaces() {
     } else {
       listEl.innerHTML = availableWorkspaces.map(ws => {
         const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
-        const roleBadge = ws.is_owner
-          ? '<span class="text-amber-600 dark:text-amber-400 font-bold">Criador</span>'
-          : '<span class="text-neutral-400 font-normal">Compartilhado</span>';
+        const roleBadge = ws.is_owner || ws.role === 'admin'
+          ? '<span class="text-amber-600 dark:text-amber-400 font-bold">Adm</span>'
+          : '<span class="text-neutral-400 font-normal">Membro</span>';
         const waBadge = ws.wa_configured ? '<span class="text-emerald-500 font-medium">· WhatsApp Conectado</span>' : '';
         return `
           <button type="button" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 transition ${isCurrent ? 'bg-neutral-100/90 dark:bg-neutral-800/90 font-bold border-l-2 border-[var(--pazo-accent)]' : 'text-neutral-700 dark:text-neutral-200'}" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')">
@@ -688,7 +688,7 @@ function renderHomeWorkspaceList(query = '') {
   }
   list.innerHTML = workspaces.map(ws => {
     const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
-    const role = ws.is_owner ? 'Criador' : 'Compartilhado';
+    const role = ws.is_owner || ws.role === 'admin' ? 'Adm' : 'Membro';
     return `<button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200">
       <span class="min-w-0"><span class="block truncate text-xs font-bold">${escapeHtml(ws.name)}</span><span class="block text-[10px] text-neutral-400">${role}</span></span>
       ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs" aria-hidden="true"></i>' : ''}

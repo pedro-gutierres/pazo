@@ -100,7 +100,7 @@
         applyCommercialLocks();
         updateWhatsappHeaderDot(data.whatsapp);
 
-        // Atualizar visibilidade do mini ícone de engrenagem exclusivo para o Criador
+        // Atualizar visibilidade das configurações do negócio
         const isOwner = !!data.isOwner;
         const gearBtn = document.getElementById('workspaceSettingsIconBtn');
         if (gearBtn) {
@@ -1043,7 +1043,7 @@ async function loadWorkspaceSettingsView() {
       return;
     }
     if (res.status === 403) {
-      showToast('Apenas o criador pode acessar as configurações deste negócio.', 'amber');
+      showToast('Você não tem acesso às configurações deste negócio.', 'amber');
       selectNavigationTab('chat');
       return;
     }
@@ -1056,21 +1056,27 @@ async function loadWorkspaceSettingsView() {
     const ws = data.workspace;
     const editName = document.getElementById('wsEditName');
     if (editName) editName.value = ws.name || '';
-    const statSlug = document.getElementById('wsStatSlug');
-    if (statSlug) statSlug.textContent = ws.slug || ws.id;
     const statOwner = document.getElementById('wsStatOwner');
-    if (statOwner) {
-      const ownerLabel = (ws.owner_name || 'Você') + (ws.owner_email ? ' (' + ws.owner_email + ')' : '');
-      statOwner.textContent = ownerLabel;
-    }
+    if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || 'Você');
+    const statOwnerEmail = document.getElementById('wsStatOwnerEmail');
+    if (statOwnerEmail) statOwnerEmail.textContent = ws.owner_email || '';
     const statCreated = document.getElementById('wsStatCreatedAt');
-    if (statCreated) statCreated.textContent = ws.created_at ? ws.created_at.slice(0, 10) : '—';
+    if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
 
     renderWorkspaceMembers(data.members || []);
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
   }
+}
+
+function workspaceDisplayName(name) {
+  return String(name || '').trim().split(/\s+/).slice(0, 2).join(' ') || '—';
+}
+
+function formatWorkspaceDate(value) {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
 }
 
 function renderWorkspaceMembers(members) {
@@ -1084,23 +1090,21 @@ function renderWorkspaceMembers(members) {
 
   tbody.innerHTML = members.map(m => {
     const isOwner = m.role === 'owner';
-    const roleBadge = isOwner
-      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
-      : m.role === 'admin'
-        ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Admin</span>'
-        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">Membro</span>';
+    const roleBadge = isOwner || m.role === 'admin'
+      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Adm</span>'
+      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">Membro</span>';
 
     const actionBtn = isOwner
-      ? '<span class="text-neutral-400 text-xs italic">Proprietário</span>'
-      : `<button type="button" onclick="handleRevokeWorkspaceMember(\${m.user_id})" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs transition">Revogar</button>`;
+      ? '—'
+      : `<button type="button" onclick="handleRevokeWorkspaceMember(${Number(m.user_id)})" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs transition">Revogar</button>`;
 
     return `
       <tr class="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition">
-        <td class="py-3 px-4 font-bold text-neutral-900 dark:text-white">\${m.name || '—'}</td>
-        <td class="py-3 px-4 text-neutral-600 dark:text-neutral-300 font-mono text-[11px]">\${m.email}</td>
-        <td class="py-3 px-4">\${roleBadge}</td>
-        <td class="py-3 px-4 text-neutral-400 text-[11px]">\${m.created_at ? m.created_at.slice(0, 10) : '—'}</td>
-        <td class="py-3 px-4 text-right">\${actionBtn}</td>
+        <td class="py-3 px-4 font-bold text-neutral-900 dark:text-white">${escapeHtml(isOwner ? workspaceDisplayName(m.name) : (m.name || '—'))}</td>
+        <td class="py-3 px-4 text-neutral-600 dark:text-neutral-300 text-[11px]">${escapeHtml(m.email || '—')}</td>
+        <td class="py-3 px-4">${roleBadge}</td>
+        <td class="py-3 px-4 text-neutral-400 text-[11px]">${formatWorkspaceDate(m.created_at)}</td>
+        <td class="py-3 px-4 text-right">${actionBtn}</td>
       </tr>
     `;
   }).join('');
@@ -1225,34 +1229,33 @@ function renderAccountWorkspaces(workspaces, userSlug) {
     const isCurrent = activeWsSlug && (activeWsSlug === ws.slug || activeWsSlug === ws.id);
     const isOwner = !!ws.is_owner;
 
-    const accessBadge = isOwner
-      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"><i class="fa-solid fa-crown text-[9px]"></i> Criador</span>'
-      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"><i class="fa-solid fa-user-group text-[9px]"></i> Compartilhado</span>';
+    const accessBadge = isOwner || ws.role === 'admin'
+      ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Adm</span>'
+      : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">Membro</span>';
 
     const ownerText = isOwner
       ? '<span class="text-neutral-500 font-medium">Você</span>'
-      : `<span class="text-neutral-900 dark:text-white font-medium">\${escapeHtml(ws.owner_name || 'Outro usuário')}</span><span class="block text-[10px] text-neutral-400 font-mono">\${escapeHtml(ws.owner_email || '')}</span>`;
+      : `<span class="text-neutral-900 dark:text-white font-medium">${escapeHtml(workspaceDisplayName(ws.owner_name || 'Outro usuário'))}</span><span class="block text-[10px] text-neutral-400">${escapeHtml(ws.owner_email || '')}</span>`;
 
     const phoneText = ws.wa_configured
-      ? `<span class="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>\${escapeHtml(ws.display_phone || 'Conectado')}</span>`
+      ? `<span class="text-emerald-600 dark:text-emerald-400 text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>${escapeHtml(ws.display_phone || 'Conectado')}</span>`
       : '<span class="text-neutral-400 text-xs">Não conectado</span>';
 
     const enterUrl = userSlug ? `/${userSlug}/${ws.slug || ws.id}` : `/${ws.slug || ws.id}`;
 
     const actionHtml = isCurrent
       ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-500"><i class="fa-solid fa-check text-[10px]"></i> Atual</span>'
-      : `<a href="\${enterUrl}" class="pazo-primary inline-flex items-center gap-1.5 py-1.5 px-3 text-xs font-bold shadow-sm transition"><span>Acessar</span><i class="fa-solid fa-arrow-right text-[10px]"></i></a>`;
+      : `<a href="${escapeHtml(enterUrl)}" class="pazo-primary inline-flex items-center gap-1.5 py-1.5 px-3 text-xs font-bold shadow-sm transition"><span>Acessar</span><i class="fa-solid fa-arrow-right text-[10px]"></i></a>`;
 
     return `
       <tr class="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition">
         <td class="py-3 px-4">
-          <div class="font-bold text-neutral-900 dark:text-white">\${escapeHtml(ws.name)}</div>
-          <div class="font-mono text-[10px] text-neutral-400">\${ws.slug || ws.id}</div>
+          <div class="font-bold text-neutral-900 dark:text-white">${escapeHtml(ws.name)}</div>
         </td>
-        <td class="py-3 px-4">\${accessBadge}</td>
-        <td class="py-3 px-4">\${ownerText}</td>
-        <td class="py-3 px-4">\${phoneText}</td>
-        <td class="py-3 px-4 text-right">\${actionHtml}</td>
+        <td class="py-3 px-4">${accessBadge}</td>
+        <td class="py-3 px-4">${ownerText}</td>
+        <td class="py-3 px-4">${phoneText}</td>
+        <td class="py-3 px-4 text-right">${actionHtml}</td>
       </tr>
     `;
   }).join('');
