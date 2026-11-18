@@ -172,7 +172,7 @@ export async function verifySessionToken(token: string, secret?: string): Promis
     const data = JSON.parse(payloadJson) as Partial<SessionUser> & { exp?: number };
 
     if (!data.exp || Date.now() > data.exp) return null;
-    if (!data.userId || !data.email || !data.name) return null;
+    if (!data.userId || !data.email || typeof data.name !== 'string') return null;
 
     return {
       userId: data.userId,

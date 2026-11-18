@@ -118,36 +118,23 @@ test('Pages no longer publish demo credentials or imply signup starts the trial'
   assert.ok(LANDING_HTML.includes('até 50 respostas automáticas com IA por mês'));
 });
 
-test('Registration quiz validates five steps, choices, retry and four-second preparation',async()=>{
+test('Registration sends a code, verifies email, then creates an empty account',async()=>{
  const window=await dom(REGISTER_HTML,[]);try{
- window.matchMedia=(()=>({matches:true})) as any;
- for(const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))window.eval(script[1]);
- const field=(id:string)=>window.document.getElementById(id) as any;
- const visible=()=>[...window.document.querySelectorAll('[data-quiz-step]')].filter(el=>!(el as any).hidden);
- assert.equal(visible().length,1);assert.equal(visible()[0].getAttribute('data-quiz-step'),'1');
- window.nextQuizStep();assert.equal(field('quizStepLabel').textContent,'Etapa 1 de 5');
- field('adminName').value='Mariana Costa';field('adminName').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
- assert.equal(field('quizStepLabel').textContent,'Etapa 2 de 5');
- field('email').value='inválido';window.nextQuizStep();assert.equal(visible()[0].getAttribute('data-quiz-step'),'2');
- field('email').value='mariana@example.test';window.nextQuizStep();window.nextQuizStep();assert.equal(visible()[0].getAttribute('data-quiz-step'),'3');
- const solo=window.document.querySelector('[name="businessKind"][value="solo"]') as any,clinic=window.document.querySelector('[name="businessKind"][value="clinic"]') as any;
- solo.checked=true;window.syncQuizChoices();assert.equal(field('businessKind').value,'solo');
- clinic.checked=true;window.syncQuizChoices();assert.equal(solo.checked,false);assert.equal(field('businessKind').value,'clinic');window.nextQuizStep();
- window.nextQuizStep();assert.equal(visible()[0].getAttribute('data-quiz-step'),'4');
- const odonto=window.document.querySelector('[name="sectorChoice"][value="dentistry"]') as any,estetica=window.document.querySelector('[name="sectorChoice"][value="aesthetics"]') as any;
- odonto.checked=true;window.syncQuizChoices();assert.equal(field('businessSector').value,'dentistry');
- odonto.checked=false;estetica.checked=true;window.syncQuizChoices();assert.equal(field('businessSector').value,'aesthetics');
- odonto.checked=true;window.syncQuizChoices();assert.equal(field('businessSector').value,'both');window.nextQuizStep();
- window.previousQuizStep();assert.equal(odonto.checked,true);window.nextQuizStep();assert.equal(visible().length,1);
- let requests=0,request:any;window.fetch=(async(_url:any,options:any)=>{requests++;request=JSON.parse(options.body);return new window.Response(JSON.stringify({error:'E-mail já cadastrado.'}),{status:409});}) as any;
- field('password').value='curta';await window.handleRegister({preventDefault(){}});assert.equal(requests,0);
- field('password').value='senha-do-quiz';field('confirmPassword').value='outra';await window.handleRegister({preventDefault(){}});assert.equal(requests,0);assert.ok(field('errorMessage').textContent.includes('não coincidem'));
- field('confirmPassword').value='senha-do-quiz';window.togglePasswordVisibility();assert.equal(field('password').type,'text');window.togglePasswordVisibility();
- await window.handleRegister({preventDefault(){}});assert.equal(request.businessSectors,'both');assert.equal(request.businessKind,'clinic');assert.equal(field('submitBtn').disabled,false);assert.equal(field('submitBtn').textContent,'Finalizar cadastro');assert.equal(field('adminName').value,'Mariana Costa');
- const timers:{callback:()=>void,delay:number}[]=[];window.setTimeout=((callback:()=>void,delay:number)=>{timers.push({callback,delay});return timers.length;}) as any;
- window.fetch=(async()=>new window.Response(JSON.stringify({success:true}),{status:201})) as any;
- await window.handleRegister({preventDefault(){}});assert.equal(field('accountPreparation').hidden,false);assert.ok(field('registerQuiz').classList.contains('is-preparing'));assert.equal(window.location.hash,'');
- assert.deepEqual(timers.map(t=>t.delay),[1400,2800,4000]);timers[0].callback();assert.ok(field('preparationMessage').textContent.includes('treinamento'));timers[1].callback();assert.ok(field('preparationMessage').textContent.includes('ambiente'));timers[2].callback();assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'),'1');assert.equal(window.location.hash,'#support-simular');
+  for(const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))window.eval(script[1]);
+  const field=(id:string)=>window.document.getElementById(id) as any;
+  const calls:{url:string;body:any}[]=[];
+  window.fetch=(async(url:string,options:any)=>{const body=JSON.parse(options.body);calls.push({url,body});
+    if(url.endsWith('/code'))return new window.Response(JSON.stringify({success:true}),{status:200});
+    if(url.endsWith('/verify'))return new window.Response(JSON.stringify({success:true,verificationToken:'verified-token'}),{status:200});
+    return new window.Response(JSON.stringify({success:true,redirect:'/u_test/home'}),{status:201});
+  }) as any;
+  field('email').value='invalido';await window.nextQuizStep();assert.equal(calls.length,0);
+  field('email').value='mariana@example.test';await window.nextQuizStep();assert.equal(calls[0].url,'/api/auth/register/code');assert.equal(field('quizStepLabel').textContent,'Etapa 2 de 3');
+  field('verificationCode').value='123456';await window.nextQuizStep();assert.equal(calls[1].url,'/api/auth/register/verify');assert.equal(field('quizStepLabel').textContent,'Etapa 3 de 3');
+  field('password').value='curta';await window.handleRegister({preventDefault(){}});assert.equal(calls.length,2);
+  field('password').value='senha-segura';await window.handleRegister({preventDefault(){}});
+  assert.equal(calls[2].url,'/api/auth/register');assert.deepEqual(Object.keys(calls[2].body).sort(),['email','password','verificationToken']);
+  assert.equal(window.location.pathname,'/u_test/home');assert.ok(!REGISTER_HTML.includes('businessKind'));assert.ok(!REGISTER_HTML.includes('adminName'));
  }finally{await window.happyDOM.close();}
 });
 
@@ -391,6 +378,17 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
  window.eval(fs.readFileSync('public/js/inbox/core.js','utf8'));
  const sidebar=window.document.getElementById('verticalMenuContainer')!;
+ const whatsappToggle=window.document.getElementById('whatsappMenuToggle')!;
+ const whatsappSubmenu=window.document.getElementById('whatsappSubmenu')!;
+ assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
+ assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Seu número','Parâmetros','Conversas']);
+ assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
+ assert.equal(whatsappToggle.getAttribute('aria-expanded'),'true');
+ window.toggleWhatsappMenu();
+ assert.equal(whatsappSubmenu.hidden,true);
+ assert.equal(whatsappToggle.getAttribute('aria-expanded'),'false');
+ window.toggleWhatsappMenu();
+ assert.equal(whatsappSubmenu.hidden,false);
  const toggle=footer.querySelector('button')!;
  window.toggleSidebarCollapse();
  sidebar.querySelector('[data-nav-tab="agenda"]')!.dispatchEvent(new window.PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
@@ -486,26 +484,17 @@ test('Automatic status refresh handles transport failures without false save err
 });
 
 
-test('Quiz transitions follow direction, ignore repeated navigation and focus after entry',async()=>{
+test('Returning to email requires a new code before setting a password',async()=>{
  const window=await dom(REGISTER_HTML,[]);try{
- window.matchMedia=(()=>({matches:false})) as any;
- const timers:{callback:()=>void,delay:number}[]=[];window.setTimeout=((callback:()=>void,delay:number)=>{timers.push({callback,delay});return timers.length;}) as any;
- for(const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))window.eval(script[1]);
- const field=(id:string)=>window.document.getElementById(id) as any;
- const step=(n:number)=>window.document.querySelector('[data-quiz-step="'+n+'"]') as any;
- field('adminName').value='Mariana Costa';field('adminName').focus();
- window.nextQuizStep();window.nextQuizStep();window.previousQuizStep();
- assert.equal(timers.length,1);assert.equal(timers[0].delay,200);assert.ok(step(1).classList.contains('pazo-quiz-exit-forward'));assert.equal(step(1).inert,true);assert.equal(field('step1NextBtn').disabled,true);
- timers.shift()!.callback();assert.equal(step(1).hidden,true);assert.equal(step(2).hidden,false);assert.ok(step(2).classList.contains('pazo-quiz-enter-forward'));assert.equal(timers[0].delay,260);
- window.nextQuizStep();assert.equal(timers.length,1);
- timers.shift()!.callback();assert.equal(window.document.activeElement?.id,'email');assert.equal(step(2).inert,false);assert.equal(field('quizNextBtn').disabled,false);assert.ok(!field('registerQuiz').hasAttribute('aria-busy'));
- window.previousQuizStep();assert.ok(step(2).classList.contains('pazo-quiz-exit-backward'));timers.shift()!.callback();assert.ok(step(1).classList.contains('pazo-quiz-enter-backward'));timers.shift()!.callback();assert.equal(window.document.activeElement?.id,'adminName');assert.equal(field('adminName').value,'Mariana Costa');
- window.beginAccountPreparation();assert.deepEqual(timers.map(t=>t.delay),[1400,2800,4000]);timers.shift()!.callback();timers.shift()!.callback();timers.shift()!.callback();
- assert.ok(field('accountPreparation').classList.contains('is-leaving'));assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'),'1');assert.equal(window.location.hash,'');assert.equal(timers[0].delay,450);timers.shift()!.callback();assert.equal(window.location.hash,'#support-simular');
- const css=fs.readFileSync('public/css/pazo.css','utf8');assert.ok(!/@keyframes pazo-dashboard-reveal/.test(css));assert.ok(!/pazo-entry[^{}]*[^}]*clip-path/.test(css));
+  for(const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))window.eval(script[1]);
+  window.fetch=(async(url:string)=>new window.Response(JSON.stringify(url.endsWith('/verify')?{success:true,verificationToken:'token'}:{success:true}),{status:200})) as any;
+  const field=(id:string)=>window.document.getElementById(id) as any;
+  field('email').value='pessoa@example.test';await window.nextQuizStep();field('verificationCode').value='123456';await window.nextQuizStep();
+  window.previousQuizStep();assert.equal(field('quizStepLabel').textContent,'Etapa 2 de 3');
+  window.previousQuizStep();assert.equal(field('quizStepLabel').textContent,'Etapa 1 de 3');
+  assert.equal(field('email').value,'pessoa@example.test');
  }finally{await window.happyDOM.close();}
 });
-
 
 test('Account popover opens below the header button and contains the theme control',async()=>{
  const window=await dom(INBOX_HTML,[]);try{

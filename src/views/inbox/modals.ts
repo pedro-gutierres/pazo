@@ -384,7 +384,8 @@ export const INBOX_MODALS_HTML = `
 
         <div>
           <label for="newWorkspaceSector" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Ramo / Especialidade</label>
-          <select id="newWorkspaceSector" class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+          <select id="newWorkspaceSector" required class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+            <option value="" selected disabled>Selecione o ramo</option>
             <option value="dentistry">Odontologia</option>
             <option value="aesthetics">Estética & Harmonização</option>
             <option value="both">Odontologia & Estética</option>
@@ -393,7 +394,8 @@ export const INBOX_MODALS_HTML = `
 
         <div>
           <label for="newWorkspaceKind" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Estrutura</label>
-          <select id="newWorkspaceKind" class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+          <select id="newWorkspaceKind" required class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+            <option value="" selected disabled>Selecione a estrutura</option>
             <option value="solo">Profissional Solo</option>
             <option value="clinic">Clínica com Equipe</option>
           </select>

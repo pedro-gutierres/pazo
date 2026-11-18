@@ -10,6 +10,7 @@ import { reservePlanUsage, finishPlanUsage, effectivePlan, publishedOffers, grac
 import { audioSeconds } from './audio-duration';
 import { prepareVoice } from './voice';
 import { authenticatedBusiness, handleOnboarding, registerAccount } from "./onboarding";
+import { handleRegistrationVerification } from "./registration-verification";
 import { agendaBlocks } from "./agenda-blocks";
 import { handleSupport, purgeExpiredSupportData } from './support-chat';
 import type { BotConfig, Env, InboundJob, ProfessionalRecord, Tenant } from "./types";
@@ -428,6 +429,9 @@ export default {
     // -------------------------------------------------------------------------
     // APIS DE AUTENTICAÇÃO
     // -------------------------------------------------------------------------
+    if ((url.pathname === "/api/auth/register/code" || url.pathname === "/api/auth/register/verify") && request.method === "POST") {
+      return handleRegistrationVerification(request, env, url.pathname);
+    }
     if (url.pathname === "/api/auth/register" && request.method === "POST") {
       return registerAccount(request, env);
     }

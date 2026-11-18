@@ -28,7 +28,6 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
         </span>
         <div class="min-w-0">
           <div id="sidebarWsLabel" class="text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um negócio</div>
-          <div id="sidebarWsRole" class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">Clique para escolher</div>
         </div>
       </div>
       <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-200 transition-transform shrink-0"></i>
@@ -36,9 +35,8 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
 
     <!-- Lista suspensa de Negócios acessíveis -->
     <div id="sidebarWorkspaceDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-white dark:bg-[#1c1c1c] rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-700/80 overflow-hidden py-1.5 transition-all text-xs" style="max-height: 320px; overflow-y: auto;">
-      <div class="px-3 py-1.5 text-[10px] font-bold text-neutral-400 uppercase tracking-wider flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800/60 mb-1">
+      <div class="px-3 py-1.5 text-[10px] font-bold text-neutral-400 uppercase tracking-wider border-b border-neutral-100 dark:border-neutral-800/60 mb-1">
         <span>Negócios</span>
-        <span id="sidebarWsCount" class="text-neutral-400 font-mono"></span>
       </div>
       <div id="sidebarWorkspacesList" class="space-y-0.5 px-1 py-0.5">
         <!-- Renderizado dinamicamente via JS -->
@@ -54,12 +52,13 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
     <button class="pazo-nav-item" data-nav-tab="onboarding"${homeAriaCurrent} aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
-    <p class="pazo-nav-label">Atendimento</p>
-    <button class="pazo-nav-item" data-nav-tab="chat"${chatAriaCurrent} aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('chat')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
+    <button id="whatsappMenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="WhatsApp" title="WhatsApp" aria-expanded="${!isMultiWorkspace}" aria-controls="whatsappSubmenu" onclick="toggleWhatsappMenu()"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp</span><span id="menuWhatsappStatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" title="Verificando conexão"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>
+    <div id="whatsappSubmenu" class="pazo-nav-submenu"${isMultiWorkspace ? ' hidden' : ''}>
+      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="settings" aria-label="Seu número" title="Seu número" onclick="selectNavigationTab('settings')"><span>Seu número</span></button>
+      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="config" aria-label="Parâmetros" title="Parâmetros" onclick="selectNavigationTab('config')"><span>Parâmetros</span></button>
+      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="chat"${chatAriaCurrent} aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('chat')"><span>Conversas</span></button>
+    </div>
     <button class="pazo-nav-item" data-nav-tab="agenda" aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
-    <p class="pazo-nav-label pazo-nav-settings-label">Configurações</p>
-    <button class="pazo-nav-item" data-nav-tab="config" aria-label="Parâmetros de atendimento" title="Parâmetros de atendimento" onclick="selectNavigationTab('config')"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Parâmetros de atendimento</span></button>
-    <button class="pazo-nav-item" data-nav-tab="settings" aria-label="Seu número" title="Seu número" onclick="selectNavigationTab('settings')"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>Seu número</span><span id="menuWhatsappStatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" title="Verificando conexão"></span></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>
   <div class="hidden"><div id="topClinicNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>

@@ -71,7 +71,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           <span>Gerenciar Acesso de Outros Usuários</span>
         </h3>
         <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-          Libere acesso para outras pessoas usarem este negócio. Escolha entre Adm e Membro.
+          Convide outras pessoas por e-mail. O acesso será liberado quando elas aceitarem o convite na página Conta.
         </p>
       </div>
 
@@ -106,7 +106,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               <th class="py-3 px-4 font-bold">Nome</th>
               <th class="py-3 px-4 font-bold">E-mail</th>
               <th class="py-3 px-4 font-bold">Papel</th>
-              <th class="py-3 px-4 font-bold">Data de Acesso</th>
+              <th class="py-3 px-4 font-bold">Data</th>
               <th class="py-3 px-4 font-bold text-right">Ação</th>
             </tr>
           </thead>

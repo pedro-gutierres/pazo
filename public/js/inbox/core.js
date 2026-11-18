@@ -93,6 +93,13 @@
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do Negócio', view:'viewWorkspaceSettings' }
     };
+    function toggleWhatsappMenu() {
+      const toggle = document.getElementById('whatsappMenuToggle');
+      const submenu = document.getElementById('whatsappSubmenu');
+      if (!toggle || !submenu) return;
+      submenu.hidden = !submenu.hidden;
+      toggle.setAttribute('aria-expanded', String(!submenu.hidden));
+    }
     function toggleSidebarCollapse() {
       const collapsed = document.body.classList.toggle('pazo-sidebar-collapsed');
       if (!collapsed) document.getElementById('verticalMenuContainer').classList.remove('pazo-sidebar-peek');
@@ -140,7 +147,7 @@
       const simulate = (tabId === 'simulator' || tabId === 'support-simular') && currentUser?.canManageClinic !== false;
       if (tabId === 'simulator' || tabId === 'support-simular') tabId = 'support';
       if (!Object.hasOwn(pazoPages, tabId)) return;
-      if (currentUser?.canManageClinic === false && !['chat','agenda','support'].includes(tabId)) tabId = 'chat';
+      if (currentUser?.canManageClinic === false && !['chat','agenda','support','account'].includes(tabId)) tabId = 'chat';
       const isHomeTab = tabId === 'home' || tabId === 'onboarding';
       const page = pazoPages[tabId];
       closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown();closeSelectWorkspaceModal(); window.pazoUI?.close();
@@ -160,13 +167,21 @@
         const isCurrent = item.dataset.navTab === tabId || (isHomeTab && item.dataset.navTab === 'onboarding');
         if (isCurrent) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
       }
+      const whatsappSubmenu = document.getElementById('whatsappSubmenu');
+      const whatsappToggle = document.getElementById('whatsappMenuToggle');
+      if (whatsappSubmenu && whatsappToggle) {
+        const isWhatsappPage = ['settings', 'config', 'chat'].includes(tabId);
+        if (isWhatsappPage) whatsappSubmenu.hidden = false;
+        whatsappToggle.setAttribute('aria-expanded', String(!whatsappSubmenu.hidden));
+        whatsappToggle.classList.toggle('pazo-nav-group-current', isWhatsappPage);
+      }
       let hash = simulate ? '#support-simular' : (isHomeTab ? '' : '#' + tabId);
       if (location.hash !== hash) {
         history.replaceState(null, '', hash || location.pathname);
       }
       if (tabId==='plan') { if (isWorkspaceSelected()) loadBilling(); }
       else if (isHomeTab) { if (isWorkspaceSelected()) loadOnboarding(); }
-      else if (tabId==='account') loadClinicSettingsView();
+      else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); }
       else if (tabId==='agenda') { if (isWorkspaceSelected()) { loadProfessionals(); loadAppointments(); } }
       else if (tabId==='config') { if (isWorkspaceSelected()) { loadClinicConfig().then(updateTrainingValidationHighlights); loadClinicProfileAndWhatsapp(); } }
       else if (tabId==='settings') { if (isWorkspaceSelected()) loadClinicSettingsView(); }
@@ -200,14 +215,14 @@
           const staff = data.user.canManageClinic === false;
           document.body.classList.toggle('pazo-staff', staff);
           const profile = document.getElementById('accountMenuTrigger');
-          if (profile) { profile.disabled = staff; profile.setAttribute('aria-label', staff ? (data.user.name || 'Perfil') : 'Conta e opções'); }
+          if (profile) profile.setAttribute('aria-label', 'Conta e opções');
           const logout = document.getElementById('staffLogout'); if (logout) logout.hidden = !staff;
           const nameEl = document.getElementById('topUserName');
           const emailEl = document.getElementById('topUserEmail');
 
-          if (nameEl) nameEl.innerText = data.user.name || 'Recepção';
+          if (nameEl) nameEl.innerText = data.user.name || 'Sua conta';
           const accountName = document.getElementById('headerAccountName');
-          if (accountName) accountName.textContent = (data.user.name || 'Recepção').trim().split(/\s+/).slice(0, 2).join(' ').toLocaleUpperCase('pt-BR');
+          if (accountName) accountName.textContent = (data.user.name || 'Sua conta').trim().split(/\s+/).slice(0, 2).join(' ').toLocaleUpperCase('pt-BR');
           if (emailEl) emailEl.innerText = data.user.email || '';
           const accountEmail = document.getElementById('accountEmail');
           if (accountEmail) accountEmail.value = data.user.email || '';
@@ -577,9 +592,6 @@ async function loadSidebarWorkspaces() {
 }
 
 function renderSidebarWorkspaces() {
-  const countEl = document.getElementById('sidebarWsCount');
-  if (countEl) countEl.textContent = String(availableWorkspaces.length);
-
   const currentSlug = window.__PAZO_CONTEXT__?.workspaceSlug || '';
   if (isWorkspaceSelected()) {
     currentActiveWorkspace = availableWorkspaces.find(w => w.slug === currentSlug || w.id === currentSlug) || null;
@@ -588,17 +600,14 @@ function renderSidebarWorkspaces() {
   }
 
   const labelEl = document.getElementById('sidebarWsLabel');
-  const roleEl = document.getElementById('sidebarWsRole');
   const iconEl = document.getElementById('sidebarWsIcon');
 
   if (labelEl) {
     if (currentActiveWorkspace) {
       labelEl.textContent = currentActiveWorkspace.name || 'Meu Negócio';
-      if (roleEl) roleEl.textContent = currentActiveWorkspace.is_owner || currentActiveWorkspace.role === 'admin' ? 'Adm' : 'Membro';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>';
     } else {
       labelEl.textContent = 'Selecione um negócio';
-      if (roleEl) roleEl.textContent = 'Clique para escolher';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
     }
   }
@@ -615,19 +624,9 @@ function renderSidebarWorkspaces() {
     } else {
       listEl.innerHTML = availableWorkspaces.map(ws => {
         const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
-        const roleBadge = ws.is_owner || ws.role === 'admin'
-          ? '<span class="text-amber-600 dark:text-amber-400 font-bold">Adm</span>'
-          : '<span class="text-neutral-400 font-normal">Membro</span>';
-        const waBadge = ws.wa_configured ? '<span class="text-emerald-500 font-medium">· WhatsApp Conectado</span>' : '';
         return `
           <button type="button" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 transition ${isCurrent ? 'bg-neutral-100/90 dark:bg-neutral-800/90 font-bold border-l-2 border-[var(--pazo-accent)]' : 'text-neutral-700 dark:text-neutral-200'}" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')">
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-xs ${isCurrent ? 'text-neutral-900 dark:text-white font-bold' : 'text-neutral-800 dark:text-neutral-200'}">${escapeHtml(ws.name)}</div>
-              <div class="text-[10px] text-neutral-400 flex items-center gap-1.5 mt-0.5">
-                ${roleBadge}
-                ${waBadge}
-              </div>
-            </div>
+            <span class="min-w-0 flex-1 truncate text-xs ${isCurrent ? 'text-neutral-900 dark:text-white font-bold' : 'text-neutral-800 dark:text-neutral-200'}">${escapeHtml(ws.name)}</span>
             ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs shrink-0"></i>' : ''}
           </button>
         `;
@@ -637,7 +636,7 @@ function renderSidebarWorkspaces() {
 
   const gearBtn = document.getElementById('workspaceSettingsIconBtn');
   if (gearBtn) {
-    gearBtn.classList.toggle('hidden', !currentActiveWorkspace || !currentActiveWorkspace.is_owner);
+    gearBtn.classList.toggle('hidden', !currentActiveWorkspace || !(currentActiveWorkspace.is_owner || currentActiveWorkspace.role === 'admin'));
   }
 }
 
@@ -718,7 +717,7 @@ function syncWorkspaceGatingUI() {
 
   const gearBtn = document.getElementById('workspaceSettingsIconBtn');
   if (gearBtn) {
-    gearBtn.classList.toggle('hidden', !hasWs || !currentActiveWorkspace?.is_owner);
+    gearBtn.classList.toggle('hidden', !hasWs || !(currentActiveWorkspace?.is_owner || currentActiveWorkspace?.role === 'admin'));
   }
 }
 
@@ -781,6 +780,7 @@ function switchWorkspace(targetSlug) {
     loadWorkspaceSettingsView();
   } else if (currentView === 'account' && typeof loadAccountWorkspaces === 'function') {
     loadAccountWorkspaces();
+    loadAccountInvites();
   }
   showToast('Negócio alterado com sucesso!', 'emerald');
 }
@@ -819,12 +819,12 @@ async function handleCreateWorkspaceSubmit(event) {
   const errorText = document.getElementById('createWsErrorText');
 
   const name = (nameInput?.value || '').trim();
-  const businessSector = sectorInput?.value || 'dentistry';
-  const businessKind = kindInput?.value || 'solo';
+  const businessSector = sectorInput?.value || '';
+  const businessKind = kindInput?.value || '';
 
-  if (!name) {
+  if (!name || !businessSector || !businessKind) {
     if (errorBox && errorText) {
-      errorText.textContent = 'Por favor, informe o nome do negócio.';
+      errorText.textContent = 'Informe o nome, o ramo e a estrutura do negócio.';
       errorBox.classList.remove('hidden');
     }
     return;

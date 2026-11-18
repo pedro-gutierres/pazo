@@ -68,31 +68,12 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
         </div>
       </div>
 
-      <div class="pazo-card pazo-step-card">
-        <div class="pazo-step-heading">
-          <h3>Treinamento da IA</h3>
-          <span id="readyTraining" class="pazo-readiness-badge is-ready" role="status">Pronto ✓</span>
-        </div>
-        <p class="pazo-description">Personalize preços, procedimentos, regras de atendimento e orientações para a inteligência artificial.</p>
-        <div class="pazo-step-actions">
-          <button type="button" onclick="selectNavigationTab('config')" class="pazo-secondary">Editar treinamento</button>
-        </div>
-      </div>
-
-      <div class="pazo-card pazo-step-card">
-        <div class="pazo-step-heading">
-          <h3>Agenda e equipe</h3>
-          <span id="readyAgenda" class="pazo-readiness-badge is-ready" role="status">Pronto ✓</span>
-        </div>
-        <p class="pazo-description">Gerencie a equipe de profissionais, horários de expediente, intervalos e bloqueios da agenda.</p>
-        <div class="pazo-step-actions">
-          <button type="button" onclick="selectNavigationTab('agenda')" class="pazo-secondary">Acessar agenda</button>
-        </div>
-      </div>
     </section>
 
     <!-- Elementos operacionais em segundo plano (ocultos da interface visual) -->
     <div id="legacyActivationContainer" class="hidden" style="display: none !important;" aria-hidden="true">
+      <span id="readyTraining" class="pazo-readiness-badge"></span>
+      <span id="readyAgenda" class="pazo-readiness-badge"></span>
       <button id="prepareTrialBtn" type="button" onclick="onboardingAction('prepare')"></button>
       <button id="reviewTrainingBtn" type="button" onclick="onboardingAction('review-training')"></button>
       <details id="agendaModeDetails">

@@ -75,39 +75,11 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
         </div>
       </section>
 
-<section id="settingsPanelUsers" class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
-              <i class="fa-solid fa-users text-neutral-500"></i>
-              <span>Equipe</span>
-            </h3>
-            <p class="text-xs text-neutral-500 dark:text-neutral-400">As pessoas adicionadas terão acesso somente às funções de conversas e agendamento, sem acesso aos dados do administrador.</p>
-          </div>
-
-          <button type="button" id="btnOpenNewClinicUser" onclick="openClinicUserModal()"
-            class="px-4 py-2 rounded-xl pazo-filled disabled:opacity-50 font-bold text-xs flex items-center gap-1.5 shadow-sm transition self-start sm:self-auto">
-            <i class="fa-solid fa-user-plus text-[11px]"></i>
-            <span>Adicionar pessoa</span>
-          </button>
+<section id="settingsPanelInvites" class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-neutral-200 dark:border-neutral-800">
+          <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-envelope text-neutral-500"></i>Convites <span id="accountInvitesCount" class="hidden rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-[10px]"></span></h3>
+          <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Convites para acessar negócios enviados ao seu e-mail.</p>
         </div>
-
-        <div class="overflow-x-auto custom-scroll">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-neutral-50 dark:bg-neutral-900/60 text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 border-b border-neutral-200 dark:border-neutral-800">
-                <th class="py-3 px-4 font-bold">Nome</th>
-                <th class="py-3 px-4 font-bold">E-mail de Acesso</th>
-                <th class="py-3 px-4 font-bold">Cargo</th>
-                <th class="py-3 px-4 font-bold">Senha</th>
-                <th class="py-3 px-4 font-bold">Criado em</th>
-                <th class="py-3 px-4 font-bold text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody id="clinicUsersTableBody" class="divide-y divide-neutral-100 dark:divide-neutral-800/80">
-              <tr><td colspan="6" class="py-8 text-center text-neutral-400">Carregando equipe...</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <div id="accountInvitesList" class="p-5 space-y-3" aria-live="polite"><p class="text-xs text-neutral-400">Carregando convites...</p></div>
       </section>
 </div></main>`;

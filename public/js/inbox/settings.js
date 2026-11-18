@@ -71,7 +71,7 @@
         dot.className = 'w-2.5 h-2.5 rounded-full ml-auto bg-red-500';
         dot.title = 'WhatsApp ainda não conectado';
       }
-      dot.closest('button')?.setAttribute('aria-label', 'Seu número — ' + dot.title);
+      dot.closest('button')?.setAttribute('aria-label', 'WhatsApp — ' + dot.title);
     }
 
     async function loadClinicSettingsView() {
@@ -101,10 +101,10 @@
         updateWhatsappHeaderDot(data.whatsapp);
 
         // Atualizar visibilidade das configurações do negócio
-        const isOwner = !!data.isOwner;
+        const isAdmin = !!data.isOwner || currentActiveWorkspace?.role === 'admin';
         const gearBtn = document.getElementById('workspaceSettingsIconBtn');
         if (gearBtn) {
-          gearBtn.classList.toggle('hidden', !isOwner);
+          gearBtn.classList.toggle('hidden', !isAdmin);
         }
         if (data.userSlug) {
           const homeLink = document.getElementById('accountHomeLink');
@@ -1063,7 +1063,7 @@ async function loadWorkspaceSettingsView() {
     const statCreated = document.getElementById('wsStatCreatedAt');
     if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
 
-    renderWorkspaceMembers(data.members || []);
+    renderWorkspaceMembers(data.members || [], data.invites || []);
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
@@ -1079,16 +1079,16 @@ function formatWorkspaceDate(value) {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
 }
 
-function renderWorkspaceMembers(members) {
+function renderWorkspaceMembers(members, invites = []) {
   const tbody = document.getElementById('wsMembersTableBody');
   if (!tbody) return;
 
-  if (!members || members.length === 0) {
+  if ((!members || members.length === 0) && !invites.length) {
     tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-neutral-400">Nenhum membro encontrado.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = members.map(m => {
+  const memberRows = members.map(m => {
     const isOwner = m.role === 'owner';
     const roleBadge = isOwner || m.role === 'admin'
       ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Adm</span>'
@@ -1108,6 +1108,16 @@ function renderWorkspaceMembers(members) {
       </tr>
     `;
   }).join('');
+  const inviteRows = invites.map(invite => `
+    <tr class="bg-amber-50/40 dark:bg-amber-950/10">
+      <td class="py-3 px-4 text-neutral-500">Convite pendente</td>
+      <td class="py-3 px-4 text-neutral-600 dark:text-neutral-300 text-[11px]">${escapeHtml(invite.email)}</td>
+      <td class="py-3 px-4">${invite.role === 'admin' ? 'Adm' : 'Membro'}</td>
+      <td class="py-3 px-4 text-neutral-400 text-[11px]">${formatWorkspaceDate(invite.created_at)}</td>
+      <td class="py-3 px-4 text-right text-amber-700 dark:text-amber-400">Aguardando aceite</td>
+    </tr>
+  `).join('');
+  tbody.innerHTML = memberRows + inviteRows;
 }
 
 async function handleUpdateWorkspaceName(event) {
@@ -1148,7 +1158,7 @@ async function handleInviteWorkspaceMember(event) {
   if (!emailInput || !btn) return;
 
   btn.disabled = true;
-  btn.textContent = 'Liberando...';
+  btn.textContent = 'Enviando convite...';
   if (feedback) feedback.classList.add('hidden');
 
   try {
@@ -1161,14 +1171,14 @@ async function handleInviteWorkspaceMember(event) {
       })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao liberar acesso.');
+    if (!res.ok) throw new Error(data.error || 'Erro ao enviar convite.');
 
     if (feedback) {
       feedback.className = 'p-2.5 rounded-lg text-xs bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800';
-      feedback.textContent = data.message || 'Acesso liberado com sucesso!';
+      feedback.textContent = data.message || 'Convite enviado com sucesso!';
       feedback.classList.remove('hidden');
     }
-    showToast(data.message || 'Acesso liberado!', 'emerald');
+    showToast(data.message || 'Convite enviado!', 'emerald');
     emailInput.value = '';
     loadWorkspaceSettingsView();
   } catch (err) {
@@ -1259,4 +1269,56 @@ function renderAccountWorkspaces(workspaces, userSlug) {
       </tr>
     `;
   }).join('');
+}
+
+async function loadAccountInvites() {
+  const list = document.getElementById('accountInvitesList');
+  if (!list) return;
+  try {
+    const res = await fetch('/api/workspace/invites');
+    if (!res.ok) throw new Error('Não foi possível carregar os convites.');
+    const data = await res.json();
+    renderAccountInvites(data.invites || []);
+  } catch (err) {
+    list.innerHTML = '<p class="text-xs text-rose-600">Não foi possível carregar os convites. Tente novamente.</p>';
+  }
+}
+
+function renderAccountInvites(invites) {
+  const list = document.getElementById('accountInvitesList');
+  const count = document.getElementById('accountInvitesCount');
+  if (!list) return;
+  if (count) {
+    count.textContent = String(invites.length);
+    count.classList.toggle('hidden', invites.length === 0);
+  }
+  if (!invites.length) {
+    list.innerHTML = '<p class="text-xs text-neutral-400">Você não tem convites pendentes.</p>';
+    return;
+  }
+  list.innerHTML = invites.map(invite => `
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+      <div class="min-w-0">
+        <p class="font-bold text-sm text-neutral-900 dark:text-white">${escapeHtml(invite.workspace_name)}</p>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Convite de ${escapeHtml(workspaceDisplayName(invite.invited_by_name))} · ${invite.role === 'admin' ? 'Adm' : 'Membro'} · ${formatWorkspaceDate(invite.created_at)}</p>
+      </div>
+      <button type="button" data-invite-id="${escapeHtml(invite.id)}" onclick="acceptAccountWorkspaceInvite(this)" class="pazo-primary px-4 py-2 text-xs font-bold shrink-0">Aceitar convite</button>
+    </div>
+  `).join('');
+}
+
+async function acceptAccountWorkspaceInvite(button) {
+  const inviteId = button?.dataset.inviteId;
+  if (!inviteId) return;
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/workspace/invites/' + encodeURIComponent(inviteId) + '/accept', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Não foi possível aceitar o convite.');
+    await Promise.all([loadAccountInvites(), loadAccountWorkspaces(), loadSidebarWorkspaces()]);
+    showToast('Convite aceito! O negócio já aparece na sua conta.', 'emerald');
+  } catch (err) {
+    if (button) button.disabled = false;
+    showToast(err.message || 'Não foi possível aceitar o convite.', 'rose');
+  }
 }

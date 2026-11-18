@@ -164,6 +164,11 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-sidebar .pazo-nav-item{gap:9px;padding:11px 10px;font-size:12px}
 .pazo-sidebar .pazo-nav-item>i{flex-shrink:0}
 #verticalMenuDropdown{min-height:0;overflow-y:auto;overflow-x:hidden}
+.pazo-nav-submenu[hidden]{display:none}
+.pazo-sidebar .pazo-nav-subitem{min-height:36px;margin:0;padding:8px 10px 8px 37px}
+.pazo-sidebar .pazo-nav-group-toggle .pazo-nav-chevron{width:auto;margin-left:2px;font-size:10px;transition:transform .2s ease}
+.pazo-sidebar .pazo-nav-group-toggle[aria-expanded="true"] .pazo-nav-chevron{transform:rotate(180deg)}
+.pazo-sidebar .pazo-nav-group-current{color:var(--pazo-text)}
 .pazo-sidebar-support{margin-top:auto;flex-shrink:0;padding-bottom:6px}
 .pazo-sidebar-footer{margin-top:0;flex-shrink:0}
 .pazo-onboarding-hub{width:100%;min-width:0}
@@ -287,6 +292,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-brand-name,.pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-item span{transition-delay:0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-label{max-height:18px;padding:0;transition-delay:0s,0s,0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-item{width:44px;gap:0;padding:11px 13px;overflow:hidden}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-submenu{display:none}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-sidebar-ws-wrapper{padding-left:0;padding-right:0}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceBtn{padding:6px;justify-content:center}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceBtn .min-w-0,.pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWsChevron{display:none}
@@ -307,8 +313,8 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-footer{display:none}
 }
 
-.pazo-staff .pazo-nav-item:not([data-nav-tab="chat"]):not([data-nav-tab="agenda"]):not([data-nav-tab="support"]),.pazo-staff .pazo-nav-settings-label,.pazo-staff .pazo-simulation-shortcut{display:none}
-.pazo-staff #accountMenuTrigger{cursor:default}
+.pazo-staff .pazo-nav-item:not([data-nav-tab="chat"]):not([data-nav-tab="agenda"]):not([data-nav-tab="support"]):not(.pazo-nav-group-toggle),.pazo-staff .pazo-simulation-shortcut{display:none}
+.pazo-staff #accountQuickMenu [data-nav-tab="plan"]{display:none}
 .pazo-staff #staffLogout:not([hidden]){display:inline-grid;flex-shrink:0}
 
 #staffLogout[hidden]{display:none!important}
