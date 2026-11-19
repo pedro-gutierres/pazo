@@ -5,6 +5,7 @@
   "scripts": {
     "build:css": "tailwindcss -c tailwind.config.cjs -i ./src/styles/tailwind.css -o ./public/css/tailwind.css --minify",
     "build:client": "node scripts/build-client.mjs",
+    "build": "npm run build:css && npm run build:client",
     "pretest:frontend": "npm run build:client",
     "predev": "npm run build:css && npm run build:client",
     "predeploy": "npm run build:css && npm run build:client",
