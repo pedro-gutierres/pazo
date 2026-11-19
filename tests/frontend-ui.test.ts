@@ -112,7 +112,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 11);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 13);
   }finally{await window.happyDOM.close();}
 });
 
@@ -453,7 +453,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,11);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,13);
  }finally{await window.happyDOM.close();}
 });
 
@@ -926,4 +926,45 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
     assert.equal(window.document.body.dataset.view,'chat');
     assert.equal(nav('followup').hidden,true);
   } finally {await window.happyDOM.close();}
+});
+
+test('Torre de Controle abre sem workspace e protege edição de teto e relatórios por papel', async () => {
+  const window = await dom(INBOX_HTML,['public/js/inbox/core.js']);
+  try {
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.pazoState.currentUser = {canManageWorkspace:false};
+    const requests: string[] = [];
+    window.fetch = (async (raw:string) => {
+      requests.push(raw);
+      if (raw.startsWith('/api/agency/overview')) return window.Response.json({
+        totals:{leads:4,paid:2,organic:1,appointments:3,confirmed:2,sales:1,revenue_cents:24000},pool:null,
+        workspaces:[{slug:'ws_client',name:'Cliente A',owns:false,whatsapp:'disconnected',ai_paused:false,
+          metrics:{leads:4,paid:2,appointments:3,confirmed:2,sales:1,revenue_cents:24000},quota:{used:1,limit:2,state:'ok'}}],
+        alerts:[{slug:'ws_client',kind:'disconnected'}],
+      });
+      if (raw.startsWith('/api/workspace/reports')) return window.Response.json({reports:[],modules:{agenda:true,crm:false,tracking:true}});
+      return window.Response.json({workspaces:[{slug:'ws_client',role:'admin'},{slug:'ws_other',is_owner:true}]});
+    }) as any;
+    await window.loadSidebarWorkspaces();
+    window.selectNavigationTab('agency');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.document.body.dataset.view,'agency');
+    assert.equal(window.document.getElementById('homeAgencyShortcut')!.hidden,false);
+    assert.match(window.document.getElementById('agencyAlerts')!.textContent,/Cliente A.*Desconectado/s);
+    assert.ok(!window.document.querySelector('[data-agency-quota]'));
+    assert.equal(window.document.querySelector('#agencyRows a[href$="#reports"]')?.getAttribute('href'),'/u_test/ws_client#reports');
+    assert.equal(requests.filter(url=>url.startsWith('/api/agency/overview')).length,1);
+
+    window.selectNavigationTab('reports');
+    assert.equal(window.document.body.dataset.view,'home');
+    window.__PAZO_CONTEXT__.workspaceSlug='ws_client';
+    window.pazoState.currentUser={canManageWorkspace:true};
+    window.selectNavigationTab('reports');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.document.body.dataset.view,'reports');
+    assert.equal(window.document.querySelector('[data-report-module="crm"]')?.getAttribute('hidden'),'');
+    assert.match(window.document.getElementById('workspaceReportLinks')!.textContent,/Nenhum link criado/);
+  } finally { await window.happyDOM.close(); }
 });

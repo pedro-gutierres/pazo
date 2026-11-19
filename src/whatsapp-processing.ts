@@ -1,3 +1,4 @@
+import { observeWhatsAppSend, recordWhatsAppHealth } from './whatsapp-health';
 import { commercialAccess, tenantConfig } from './access';
 import { reservePlanUsage, finishPlanUsage, effectivePlan, graceUntil } from './plans';
 import { audioSeconds } from './audio-duration';
@@ -55,6 +56,7 @@ async function ingest(env: Env, job: InboundJob, attempt: number) {
   const body = job.text?.trim() || (job.type === 'audio' || job.type === 'voice' ? '[Mensagem de áudio recebida]' : job.type === 'image' ? '[Imagem recebida]' : null);
   const message = await recordWhatsAppInbound(env.DB, conversation, job, body, Date.now() + delay * 1000, access.can_operate);
   if (!message) return;
+  if (tenant.wa_health_status === 'unknown') await recordWhatsAppHealth(env,tenant,'inbound');
 
   if (!message.media_prepared) {
     const lease = await claimMedia(env.DB, message.id);
@@ -308,7 +310,7 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
     }
     if (!delivery?.parts) {
       const quota = await reservePlanUsage(env, context.tenant, 'responses', replyKey(job));
-      if (quota === 'limit' || quota === 'replay') {
+      if (quota === 'limit' || quota === 'workspace_limit' || quota === 'replay') {
         await finishReply(env.DB, job, run, { throughTrigger:true });
         return;
       }
@@ -337,8 +339,9 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
       }
       let sent: string | null;
       try {
-        sent = voiceBytes ? await sendAudio(env, job.phoneNumberId, token, job.from, voiceBytes)
-          : await sendText(env, job.phoneNumberId, token, job.from, parts[index]);
+        sent = await observeWhatsAppSend(env,context.tenant,() => voiceBytes
+          ? sendAudio(env, job.phoneNumberId, token, job.from, voiceBytes)
+          : sendText(env, job.phoneNumberId, token, job.from, parts[index]));
         if (!sent) throw new Error('WHATSAPP_SEND_NOT_CONFIRMED');
       } catch (error) {
         if (error instanceof WhatsAppSendError && error.definitelyUnsent && error.retryable && attempt < 5) {

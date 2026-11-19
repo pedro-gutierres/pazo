@@ -7,6 +7,7 @@ export interface SendEmailOptions {
   text?: string;
   from?: string;
   replyTo?: string;
+  idempotencyKey?: string;
 }
 
 export interface EmailSendResult {
@@ -47,6 +48,7 @@ export async function sendTransactionalEmail(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
+        ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
       },
       signal: AbortSignal.timeout(8000),
       body: JSON.stringify({

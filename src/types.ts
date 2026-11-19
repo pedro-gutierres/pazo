@@ -127,6 +127,11 @@ export interface Tenant {
   wa_display_phone?: string | null;
   wa_verified_name?: string | null;
   wa_connected_at?: string | null;
+  wa_health_status?: 'unknown' | 'connected' | 'disconnected' | 'error';
+  wa_health_failures?: number;
+  wa_health_updated_at?: string | null;
+  wa_health_error?: string | null;
+  monthly_responses_limit?: number | null;
   created_at?: string;
   plan_status?: "active" | "past_due" | "canceled" | string;
   billing_cycle?: "monthly" | "yearly" | string | null;

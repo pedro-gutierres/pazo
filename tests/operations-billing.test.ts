@@ -1575,3 +1575,19 @@ test('Envio sem confirmação não repete a transição nem grava transferência
     assert.equal(await db.prepare("SELECT status FROM plan_usage WHERE metric='responses'").first('status'), 'released');
   } finally { globalThis.fetch = original; }
 });
+
+test('sub-cota da IA encerra a resposta automática e mantém o inbound disponível',async()=>{
+  const {db,env}=setup();
+  const user=await account(env);
+  await ready(db,user.id);
+  await env.DB.prepare('UPDATE tenants SET monthly_responses_limit=0 WHERE id=?1').bind(user.id).run();
+  const network=mockNetwork();
+  try {
+    const received=await inbound(env,user.id,'workspace-limit','Preciso de atendimento');
+    assert.deepEqual(received,{acked:true,retried:false});
+    assert.equal(network.calls.length,0);
+    assert.equal(db.sqlite.prepare("SELECT body FROM messages WHERE direction='in'").get()?.body,'Preciso de atendimento');
+    assert.equal(db.sqlite.prepare('SELECT terminal FROM whatsapp_reply_runs').get()?.terminal,1);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS total FROM plan_usage WHERE metric='responses'").get()?.total,0);
+  } finally { network.restore(); }
+});

@@ -88,6 +88,8 @@ declare global {
     loadClinicSettingsView?: () => Promise<void>;
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
+    loadAgencyView?: () => Promise<void>;
+    loadReportsView?: () => Promise<void>;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (id:string) => Promise<void>;

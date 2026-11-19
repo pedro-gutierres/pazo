@@ -150,13 +150,23 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 export class WhatsAppSendError extends Error {
-  constructor(readonly definitelyUnsent: boolean, readonly retryable: boolean, message: string) {
+  constructor(readonly definitelyUnsent: boolean, readonly retryable: boolean, message: string,
+    readonly metaCode?: number, readonly metaStatus?: number) {
     super(message);
   }
 }
 
-function rejectedMessage(status: number) {
-  return new WhatsAppSendError(status >= 400 && status < 500, status === 429, `WhatsApp respondeu ${status}.`);
+export function isWhatsAppAccountError(code?: number, status?: number) {
+  return status===401 || [10,190,200,131031,133010].includes(code ?? 0);
+}
+
+async function rejectedMessage(response: Response, beforeSend = false) {
+  const { status } = response;
+  const data = await response.json().catch(() => null) as MetaGraphErrorPayload | null;
+  const code = data?.error?.code;
+  const accountError = isWhatsAppAccountError(code,status);
+  return new WhatsAppSendError(beforeSend || (status >= 400 && status < 500),
+    !accountError && (beforeSend || status === 429), `WhatsApp respondeu ${status}.`,code,status);
 }
 
 // Envia uma mensagem de texto pelo número da clínica.
@@ -179,7 +189,7 @@ export async function sendText(
       text: { body },
     }),
   });
-  if (!res.ok) throw rejectedMessage(res.status);
+  if (!res.ok) throw await rejectedMessage(res);
   const data = (await res.json()) as { messages?: { id: string }[] };
   return data.messages?.[0]?.id ?? null;
 }
@@ -192,15 +202,17 @@ export async function sendAudio(env:Env,phoneNumberId:string,token:string,to:str
     const uploaded = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/media`, {
       method:'POST', headers:{authorization:`Bearer ${token}`}, body:form, signal:AbortSignal.timeout(15_000),
     });
-    media = uploaded.ok ? await uploaded.json() as {id?:string} : {};
-  } catch {
-    throw new WhatsAppSendError(true, true, 'Falha ao preparar áudio para envio.');
+    if (!uploaded.ok) throw await rejectedMessage(uploaded,true);
+    media = await uploaded.json() as {id?:string};
+  } catch (error) {
+    if (error instanceof WhatsAppSendError) throw error;
+    throw new WhatsAppSendError(true,true,'Falha ao preparar áudio para envio.',undefined,503);
   }
   if (!media.id) throw new WhatsAppSendError(true, true, 'O WhatsApp não aceitou o arquivo de áudio.');
   const sent=await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/messages`,{method:'POST',
     headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},signal:AbortSignal.timeout(15_000),
     body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'audio',audio:{id:media.id}})});
-  if(!sent.ok)throw rejectedMessage(sent.status);
+  if(!sent.ok)throw await rejectedMessage(sent);
   return (await sent.json() as {messages?:{id:string}[]}).messages?.[0]?.id ?? null;
 }
 
@@ -314,10 +326,10 @@ export async function fetchMetaPhoneNumberInfo(
   const graphVersion = env.GRAPH_VERSION || "v26.0";
   const res = await fetch(
     `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status,name_status,platform_type`,
-    { headers: { authorization: `Bearer ${token}` } },
+    { headers: { authorization: `Bearer ${token}` }, signal:AbortSignal.timeout(8000) },
   );
   if (!res.ok) {
-    throw new Error(await parseMetaError(res, "Falha ao consultar Phone Number ID na Meta"));
+    throw await rejectedMessage(res);
   }
   return (await res.json()) as MetaPhoneNumberInfo;
 }

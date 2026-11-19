@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { observeWhatsAppSend } from './whatsapp-health';
 import { whatsappTransport } from './channel-transport';
 import { getTenantById, isConfiguredPhoneNumberId } from './db';
 import { resolveTenantAccessToken } from './auth';
@@ -26,7 +27,7 @@ export async function sendChannelText(env: Env, tenantId: string, channel: strin
   let sentId: string | null = null;
   let warning: string | undefined;
   if (connected && token) {
-    try { sentId = await whatsappTransport.sendText(env,accountId!,token,conversation.external_contact_id,text); }
+    try { sentId = await observeWhatsAppSend(env,tenant,() => whatsappTransport.sendText(env,accountId!,token,conversation.external_contact_id,text)); }
     catch { warning = 'Mensagem salva no painel, mas o envio pelo WhatsApp falhou.'; }
     if (!sentId && !warning) warning = 'Mensagem salva no painel, mas o WhatsApp não confirmou o envio.';
   } else warning = 'Mensagem salva no painel; esta conta do WhatsApp não está conectada.';

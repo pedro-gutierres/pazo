@@ -32,6 +32,7 @@ const accountBillingColumns = [
 const workspaceColumns = [
   'id', 'slug', 'name', 'active', 'created_at', 'owner_user_id', 'bot_config', 'business_niche', 'modules_json',
   'phone_number_id', 'waba_id', 'access_token_enc', 'wa_display_phone', 'wa_verified_name', 'wa_connected_at', 'whatsapp_diagnosed_at',
+  'wa_health_status', 'wa_health_failures', 'wa_health_updated_at', 'wa_health_error', 'monthly_responses_limit',
   'operational_enabled', 'agenda_ready_at', 'schedule_mode', 'legal_name', 'cnpj', 'admin_phone', 'responsible_name', 'contact_email',
 ];
 export const tenantOfferSelect = `${workspaceColumns.map(column => `tenants.${column}`).join(',')},
@@ -137,7 +138,7 @@ export function usageWindow(tenant:Pick<Tenant,'quota_anchor_at'|'quota_bridge_a
 
 export type PlanMetric = 'responses' | 'transcription' | 'images' | 'voice';
 const usageMetrics = ['responses','transcription','images','voice'] as const;
-function quotaContext(tenant:Tenant,now:number) {
+export function quotaContext(tenant:Tenant,now:number) {
   const plan=effectivePlan(tenant,now);
   const limits=activeOffer(tenant,now) || PLANS[plan as PlanTier] || PLANS.free;
   const graceEnd=graceUntil(tenant,now);
@@ -180,6 +181,7 @@ export async function reservePlanUsage(env: Env, tenant: Tenant, metric: PlanMet
     if (!result.meta.changes) throw new Error('PLAN_CHANGED');
     return 'reserved';
   } catch (error) {
+    if (String(error).includes('WORKSPACE_PLAN_LIMIT')) return 'workspace_limit';
     if (String(error).includes('PLAN_LIMIT')) return 'limit';
     if (String(error).includes('UNIQUE')) return 'pending';
     throw error;

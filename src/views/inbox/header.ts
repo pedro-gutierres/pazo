@@ -52,6 +52,7 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
     <button class="pazo-nav-item" data-nav-tab="onboarding"${homeAriaCurrent} aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
+    <button class="pazo-nav-item" data-nav-tab="agency" hidden onclick="selectNavigationTab('agency')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Torre de Controle</span></button>
     <button id="whatsappMenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="WhatsApp" title="WhatsApp" aria-expanded="${!isMultiWorkspace}" aria-controls="whatsappSubmenu" onclick="toggleWhatsappMenu()"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp</span><span id="menuWhatsappStatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" title="Verificando conexão"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>
     <div id="whatsappSubmenu" class="pazo-nav-submenu"${isMultiWorkspace ? ' hidden' : ''}>
       <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="settings" hidden aria-label="Seu número do WhatsApp" title="Seu número do WhatsApp" onclick="selectNavigationTab('settings')"><span>Seu número</span></button>
@@ -61,6 +62,7 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
     <button class="pazo-nav-item" data-nav-tab="agenda" hidden aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm" hidden aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
     <button class="pazo-nav-item" data-nav-tab="followup" hidden aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Follow-up</span></button>
+    <button class="pazo-nav-item" data-nav-tab="reports" hidden onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>
     <button class="pazo-nav-item" data-nav-tab="tracking" hidden aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>

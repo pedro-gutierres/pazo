@@ -14,7 +14,9 @@ import { INBOX_MODALS_HTML } from "./inbox/modals";
 import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
-const ASSET_VERSION = "58";
+import { AGENCY_VIEW_HTML, REPORTS_VIEW_HTML } from "./inbox/agency-view";
+
+const ASSET_VERSION = "59";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const isMultiWorkspace = Boolean(userSlug);
@@ -56,6 +58,8 @@ ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
 ${FOLLOWUP_VIEW_HTML}
+${AGENCY_VIEW_HTML}
+${REPORTS_VIEW_HTML}
 ${INBOX_MODALS_HTML}
   <script src="/js/ui.js?v=6"></script>
   <!-- SCRIPTS MODULARES DA PLATAFORMA (Cloudflare Static Assets) -->
@@ -72,6 +76,7 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/tracking.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/crm.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/followup.js?v=${ASSET_VERSION}"></script>
+  <script src="/js/inbox/agency.js?v=${ASSET_VERSION}"></script>
 </body>
 </html>
 `;

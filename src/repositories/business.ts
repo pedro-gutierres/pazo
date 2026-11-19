@@ -196,6 +196,7 @@ export async function updateTenantWhatsAppConnection(
     waDisplayPhone?: string | null;
     waVerifiedName?: string | null;
     markConnected?: boolean;
+    healthError?: string;
   }
 ): Promise<boolean> {
   const sets: string[] = ["phone_number_id = ?1"];
@@ -222,7 +223,9 @@ export async function updateTenantWhatsAppConnection(
     sets.push("whatsapp_diagnosed_at = NULL");
   }
   if (data.markConnected) {
-    sets.push(`wa_connected_at = datetime('now')`);
+    sets.push(`wa_connected_at=datetime('now'), wa_health_status=?${idx++}, wa_health_error=?${idx++},
+      wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), wa_alert_sent_at=NULL, wa_health_failures=0`);
+    bindings.push(data.healthError ? 'error' : 'connected',data.healthError ?? null);
   }
 
   bindings.push(tenantId);
@@ -244,8 +247,10 @@ export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string)
            wa_display_phone = NULL,
            wa_verified_name = NULL,
            whatsapp_diagnosed_at = NULL,
-           wa_connected_at = NULL
-       WHERE id = ?2`
+           wa_connected_at = NULL,
+           wa_health_status='disconnected', wa_health_error='manual_disconnect', wa_health_failures=0,
+           wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       WHERE id = ?2 AND phone_number_id<>?1`
     )
     .bind(placeholder, tenantId)
     .run();

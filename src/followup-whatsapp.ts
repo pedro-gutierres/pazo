@@ -1,5 +1,6 @@
 import { decryptEncryptedTenantTokenForEnv } from './auth';
 import type { Env, Tenant } from './types';
+import { isWhatsAppAccountError } from './whatsapp';
 import type { TemplateVariable } from './followup-contract';
 
 export type MessageRequest = (url: string, init: RequestInit) => Promise<Response>;
@@ -10,7 +11,8 @@ export type FollowupTemplate = { name: string; language: string; category?: stri
   text: Partial<Record<Slot['component'], string>> };
 
 export class FollowupProviderError extends Error {
-  constructor(readonly code: string, readonly disposition: 'terminal'|'retry'|'uncertain', message = code) { super(message); }
+  constructor(readonly code: string, readonly disposition: 'terminal'|'retry'|'uncertain', message = code,
+    readonly metaCode?: number, readonly metaStatus?: number) { super(message); }
 }
 
 export async function connectedFollowupToken(tenant: Pick<Tenant,'access_token_enc'|'waba_id'|'phone_number_id'>, env: Env) {
@@ -116,18 +118,20 @@ export async function sendFollowupMessage(env: Env, phoneNumberId: string, token
       headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify({ messaging_product:'whatsapp',recipient_type:'individual',to,...payload }),
     });
-  } catch { throw new FollowupProviderError('delivery_uncertain','uncertain'); }
+  } catch { throw new FollowupProviderError('delivery_uncertain','uncertain',undefined,undefined,503); }
   const data = await response.json().catch(() => null) as {
     messages?: {id?:string}[];error?:{code?:number;is_transient?:boolean};
   } | null;
   if (response.ok && typeof data?.messages?.[0]?.id==='string' && data.messages[0].id) return data.messages[0].id;
   const code = data?.error?.code;
+  if (isWhatsAppAccountError(code,response.status))
+    throw new FollowupProviderError(code ? 'meta_'+code : 'meta_auth','terminal',undefined,code,response.status);
   if ([131047,132000,132001,131026].includes(code ?? 0)) throw new FollowupProviderError('meta_'+code,'terminal');
   if (response.status===429 || (Number.isInteger(code) && data?.error?.is_transient===true && !response.ok)) {
-    throw new FollowupProviderError(code ? 'meta_'+code : 'meta_rate_limit','retry');
+    throw new FollowupProviderError(code ? 'meta_'+code : 'meta_rate_limit','retry',undefined,code,response.status);
   }
   if (!response.ok && response.status>=400 && response.status<500 && response.status!==408) {
     throw new FollowupProviderError(code ? 'meta_'+code : 'meta_http_'+response.status,'terminal');
   }
-  throw new FollowupProviderError('delivery_uncertain','uncertain');
+  throw new FollowupProviderError('delivery_uncertain','uncertain',undefined,code,response.status);
 }

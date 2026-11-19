@@ -139,6 +139,8 @@
   var pazoPages = {
     plan: { title: "Plano", view: "viewPlan" },
     home: { title: "In\xEDcio", view: "viewOnboarding" },
+    agency: { title: "Torre de Controle", view: "viewAgency" },
+    reports: { title: "Relat\xF3rios", view: "viewReports" },
     onboarding: { title: "In\xEDcio", view: "viewOnboarding" },
     chat: { title: "Conversas do WhatsApp", view: "viewChat" },
     agenda: { title: "Agenda", view: "viewAgenda" },
@@ -207,7 +209,8 @@
     if (!Object.hasOwn(pazoPages, tabId)) return;
     const hasWorkspace = isWorkspaceSelected();
     if (tabId === "plan" && !currentUser?.canManageBilling) tabId = hasWorkspace ? "chat" : "home";
-    if (hasWorkspace && !currentUser?.canManageWorkspace && !["chat", "agenda", "support", "account", "crm"].includes(tabId)) tabId = "chat";
+    if (tabId === "reports" && (!hasWorkspace || !currentUser?.canManageWorkspace)) tabId = hasWorkspace ? "chat" : "home";
+    if (hasWorkspace && !currentUser?.canManageWorkspace && !["chat", "agenda", "support", "account", "crm", "agency"].includes(tabId)) tabId = "chat";
     if (hasWorkspace && tabId === "agenda" && window.currentAccess?.modules?.agenda !== true) tabId = "chat";
     if (tabId === "tracking" && (!hasWorkspace || !currentUser?.canManageWorkspace || !window.currentAccess?.modules?.tracking)) {
       tabId = hasWorkspace ? "chat" : "home";
@@ -263,6 +266,10 @@
         loadProfessionals();
         loadAppointments();
       }
+    } else if (tabId === "agency") {
+      void window.loadAgencyView?.();
+    } else if (tabId === "reports") {
+      void window.loadReportsView?.();
     } else if (tabId === "tracking") {
       void window.loadTrackingView?.();
     } else if (tabId === "crm") {
@@ -756,8 +763,13 @@
     const canManage = hasWs && currentUser?.canManageWorkspace === true;
     const trackingEnabled = hasWs && window.currentAccess?.modules?.tracking === true;
     const crmEnabled = hasWs && window.currentAccess?.modules?.crm === true;
+    const managedCount = availableWorkspaces.filter((workspace) => workspace.is_owner || workspace.role === "admin").length;
+    const shortcut = document.getElementById("homeAgencyShortcut");
+    if (shortcut) shortcut.hidden = managedCount < 2;
     const followupEnabled = canManage && window.currentAccess?.modules?.followup === true;
     for (const item of document.querySelectorAll("[data-nav-tab]")) {
+      if (item.dataset.navTab === "agency") item.hidden = !managedCount;
+      if (item.dataset.navTab === "reports") item.hidden = !canManage;
       if (item.dataset.navTab === "plan") item.hidden = !currentUser?.canManageBilling;
       if (["config", "settings"].includes(item.dataset.navTab)) item.hidden = !canManage;
       if (item.dataset.navTab === "agenda") item.hidden = !hasWs || window.currentAccess?.modules?.agenda !== true;

@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { flushWhatsAppAlerts, recordWhatsAppFailure, recordWhatsAppHealth } from "../whatsapp-health";
 import { jsonResponse } from "../http";
 import {
   encryptTenantTokenForEnv,
@@ -175,6 +176,8 @@ export async function handleWhatsAppConnectRoutes(
         waDisplayPhone: displayPhone,
         waVerifiedName: verifiedName,
         markConnected: true,
+        healthError: !phoneValidated ? 'number_unverified' : !subRes.success ? 'webhook_not_subscribed'
+          : pin && !phoneRegistered ? 'number_registration_failed' : undefined,
       });
 
       if (phoneValidated && subRes.success && (!pin || phoneRegistered)) await env.DB.prepare('UPDATE tenants SET whatsapp_diagnosed_at=?2 WHERE id=?1')
@@ -275,6 +278,7 @@ export async function handleWhatsAppConnectRoutes(
         waDisplayPhone: phoneInfo.display_phone_number || null,
         waVerifiedName: phoneInfo.verified_name || null,
         markConnected: true,
+        healthError: wabaId && !webhookSubscribed ? 'webhook_not_subscribed' : undefined,
       });
 
       if (!wabaId || webhookSubscribed) await env.DB.prepare('UPDATE tenants SET whatsapp_diagnosed_at=?2 WHERE id=?1')
@@ -378,11 +382,11 @@ export async function handleWhatsAppConnectRoutes(
     if (hasPhoneId && resolvedToken) {
       try {
         const info = await fetchMetaPhoneNumberInfo(env, resolvedToken, tenant.phone_number_id);
-        await updateTenantWhatsAppConnection(env.DB, tenant.id, {
-          phoneNumberId: tenant.phone_number_id,
-          waDisplayPhone: info.display_phone_number || tenant.wa_display_phone || null,
-          waVerifiedName: info.verified_name || tenant.wa_verified_name || null,
-        });
+        await env.DB.prepare(`UPDATE tenants SET wa_display_phone=coalesce(?4,wa_display_phone),
+          wa_verified_name=coalesce(?5,wa_verified_name)
+          WHERE id=?1 AND phone_number_id=?2 AND access_token_enc IS ?3`)
+          .bind(tenant.id,tenant.phone_number_id,tenant.access_token_enc ?? null,
+            info.display_phone_number || null,info.verified_name || null).run();
         checks.push({
           key: "graph_phone",
           label: "Consulta ao Número na Graph API",
@@ -390,6 +394,7 @@ export async function handleWhatsAppConnectRoutes(
           detail: `${info.display_phone_number || tenant.phone_number_id} • ${info.verified_name || "Sem nome verificado"} • Qualidade: ${info.quality_rating || "N/A"} • Status: ${info.code_verification_status || "N/A"}`,
         });
       } catch (err) {
+        await recordWhatsAppFailure(env,tenant,err);
         checks.push({
           key: "graph_phone",
           label: "Consulta ao Número na Graph API",
@@ -437,8 +442,14 @@ export async function handleWhatsAppConnectRoutes(
 
     const hasFail = checks.some((c) => c.status === "fail");
     const hasWarn = checks.some((c) => c.status === "warn");
-    await env.DB.prepare('UPDATE tenants SET whatsapp_diagnosed_at=?2 WHERE id=?1')
-      .bind(tenant.id, !hasFail && !hasWarn ? new Date().toISOString() : null).run();
+    if (!hasFail && !hasWarn) await recordWhatsAppHealth(env,tenant,'connected');
+    else if (hasPhoneId && !resolvedToken) await recordWhatsAppHealth(env,tenant,'disconnected','credential_unavailable');
+    else if (checks.some(check => check.key==='waba_webhook' && check.status==='fail'))
+      await recordWhatsAppHealth(env,tenant,'configuration','webhook_not_subscribed');
+    await env.DB.prepare(`UPDATE tenants SET whatsapp_diagnosed_at=?2
+      WHERE id=?1 AND phone_number_id=?3 AND access_token_enc IS ?4`)
+      .bind(tenant.id,!hasFail && !hasWarn ? new Date().toISOString() : null,
+        tenant.phone_number_id,tenant.access_token_enc ?? null).run();
     const refreshed = await getTenantById(env.DB, dbUser.tenant_id);
 
     return jsonResponse({
@@ -479,7 +490,8 @@ export async function handleWhatsAppConnectRoutes(
     if ("response" in check) return check.response;
     const { dbUser } = check.auth;
 
-    await disconnectTenantWhatsApp(env.DB, dbUser.tenant_id);
+    if (await disconnectTenantWhatsApp(env.DB, dbUser.tenant_id)) await flushWhatsAppAlerts(env,dbUser.tenant_id)
+      .catch(() => console.error("[WHATSAPP_HEALTH] Falha ao iniciar envio do alerta."));
     const updated = await getTenantById(env.DB, dbUser.tenant_id);
 
     return jsonResponse({

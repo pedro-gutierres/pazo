@@ -3,6 +3,7 @@ import type { AppointmentRecord } from './db';
 import { isConfiguredPhoneNumberId, saveOutbound } from './db';
 import { canStillOperate } from './access';
 import { resolveTenantAccessToken } from './auth';
+import { observeWhatsAppSend } from './whatsapp-health';
 import { whatsappTransport } from './channel-transport';
 
 const { sendText } = whatsappTransport;
@@ -83,7 +84,8 @@ export async function runDayBeforeConfirmations(
 
     try {
       if (!await canStillOperate(env, app.tenant_id, true)) { skipped++; continue; }
-      const sentId = await sendText(env, sendingAccount, token, contactPhone, msgText);
+      const sentId = await observeWhatsAppSend(env,{id:app.tenant_id,phone_number_id:sendingAccount,access_token_enc:app.access_token_enc},
+        () => sendText(env,sendingAccount,token,contactPhone,msgText));
       await saveOutbound(env.DB, app.tenant_id, contactPhone, msgText, sentId, sendingAccount);
       sent++;
     } catch (e) {

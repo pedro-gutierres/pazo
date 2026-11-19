@@ -33,6 +33,7 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
   </div>
 
   <!-- ESTADO COM NEGÓCIO SELECIONADO: PAINEL OPERACIONAL DO NEGÓCIO -->
+  <div id="homeAgencyShortcut" class="pazo-agency-shortcut max-w-5xl mx-auto px-4 pb-4" hidden><button class="pazo-secondary" type="button" onclick="selectNavigationTab('agency')">Abrir Torre de Controle</button></div>
   <div id="homeWorkspaceActiveContainer" class="${!hasWorkspace ? 'hidden ' : ''}pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
     <section class="pazo-card pazo-welcome">
       <div>

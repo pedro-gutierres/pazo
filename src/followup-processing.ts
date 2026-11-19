@@ -4,6 +4,7 @@ import { getTenantById } from './db';
 import { freeTextWindow, metaDay, nextBusinessTime, utcEpoch, type FollowupJob, type TemplateVariable } from './followup-contract';
 import { connectedFollowupToken, FollowupProviderError, listMetaTemplates, renderTemplate, sendFollowupMessage, templateMatches } from './followup-whatsapp';
 import { createRequestLimiter } from './limited-fetch';
+import { observeWhatsAppSend } from './whatsapp-health';
 import { finishPlanUsage, reservePlanUsage } from './plans';
 import { beginFollowupSend, enqueueFollowup, followupContext, planFollowup, type FollowupContext } from './repositories/followup';
 import type { Env, Tenant } from './types';
@@ -59,6 +60,7 @@ async function contextualText(env: Env, tenant: Tenant, job: FollowupJob, contex
   if (job.rendered_body) return job.rendered_body;
   const key = 'followup:'+job.id;
   const quota = await reservePlanUsage(env,tenant,'responses',key);
+  if (quota==='workspace_limit') throw new FollowupProviderError('workspace_response_quota','terminal');
   if (quota==='limit' || quota==='replay') throw new FollowupProviderError('response_quota','terminal');
   let text: string;
   try {
@@ -133,7 +135,7 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
       if (due!>now) return { due:due! } as const;
       if (!await beginFollowupSend(env.DB,job,now,context.last_inbound_at)) return {};
       started = true;
-      return { id:await sendFollowupMessage(env,context.phone_number_id,token,context.contact_id,message.payload) };
+      return { id:await observeWhatsAppSend(env,tenant,() => sendFollowupMessage(env,context.phone_number_id,token,context.contact_id,message.payload)) };
     });
     if (result.id) await saveSent(env,job,result.id,message.body,clock());
     else if (result.expired) await skipExpired(env,job,clock());

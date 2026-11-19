@@ -190,7 +190,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
     if (wsMatch) {
       const routeUserSlug = wsMatch[1];
       const routeWsSlug = wsMatch[2];
-      const reservedPrefixes = ['api', 'js', 'css', 'admin', 'checkout', 'webhook', 'login', 'cadastro', 'register', 'health', 'esqueci-senha', 'recuperar-senha', 'reset-password'];
+      const reservedPrefixes = ['api', 'r', 'js', 'css', 'admin', 'checkout', 'webhook', 'login', 'cadastro', 'register', 'health', 'esqueci-senha', 'recuperar-senha', 'reset-password'];
       if (!reservedPrefixes.includes(routeUserSlug.toLowerCase()) && routeWsSlug !== 'home') {
         const session = await getSessionFromRequest(request, env.AUTH_SECRET);
         if (!session) {

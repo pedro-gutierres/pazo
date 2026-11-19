@@ -23,7 +23,7 @@ const fakeTime=Date.parse('2026-11-23T15:00:00Z');
 function setup(includeMigration=true) {
   const db=new MockD1Database();
   for (const file of readdirSync('migrations').sort()) {
-    if (file.endsWith('.sql') && (includeMigration || file!==migration)) db.sqlite.exec(readFileSync('migrations/'+file,'utf8'));
+    if (file.endsWith('.sql') && (includeMigration || file.localeCompare(migration)<0)) db.sqlite.exec(readFileSync('migrations/'+file,'utf8'));
   }
   const env={DB:db as unknown as D1Database,AUTH_SECRET:'auth-for-crm-tests-32-characters',GRAPH_VERSION:'v26.0'} as Env;
   return {db,env};
@@ -361,4 +361,20 @@ test('Kanban pages one column independently and keeps totals for all matching ca
   assert.equal(next.cards.length,4);
   assert.equal(next.totals[0].count,24);
   assert.equal(next.cards.some((card:any)=>board.cards.some((other:any)=>other.id===card.id)),false);
+});
+
+test('sub-cota esgotada encerra follow-up contextual antes de chamar IA ou WhatsApp',async t=>{
+  let now=fakeTime;
+  t.mock.method(Date,'now',()=>now);
+  const {db,env}=setup();
+  await tenant(db,env);
+  await consentAndDraft(db,env,'context-limit',[{...textStep,message_mode:'ai_contextual',message_body:'Pergunte se ainda tem interesse.'}]);
+  db.sqlite.exec("UPDATE tenants SET monthly_responses_limit=0 WHERE id='a'");
+  const fetch = t.mock.method(globalThis,'fetch',async () => { throw new Error('Unexpected provider call'); });
+  now+=120_000;
+  await processFollowups(env,undefined,()=>now);
+  await processFollowups(env,undefined,()=>now+120_000);
+  assert.equal(fetch.mock.callCount(),0);
+  const job = db.sqlite.prepare('SELECT status,last_error FROM followup_jobs').get();
+  assert.deepEqual({...job},{status:'failed',last_error:'workspace_response_quota'});
 });

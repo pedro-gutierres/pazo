@@ -6,6 +6,7 @@ import { handleTemplateRoutes } from './workspace-templates';
 import { handleWorkspaceRoutes } from './workspace';
 import { preflightApi } from './api-access';
 import { handlePageRoutes } from './routes/pages';
+import { handleAgencyRoutes } from './routes/agency';
 import { handleAccountRoutes } from './routes/account';
 import { handleClinicRoutes } from './routes/clinic';
 import { handleWhatsAppConnectRoutes } from './routes/whatsapp-connect';
@@ -17,6 +18,7 @@ import { DeferredWhatsAppReply, processJob } from './whatsapp-processing';
 import { runDayBeforeConfirmations } from './confirmations';
 import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './integration-deliveries';
 import { processFollowups, purgeFollowups } from './followup-processing';
+import { flushWhatsAppAlerts } from './whatsapp-health';
 import { createRequestLimiter } from './limited-fetch';
 export { runDayBeforeConfirmations } from './confirmations';
 
@@ -25,6 +27,8 @@ export default {
     const url = new URL(request.url);
     const isSecure = url.protocol === "https:";
     if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request, env, ctx);
+    const agency = await handleAgencyRoutes(request,env,url);
+    if (agency) return agency;
     // APIs de Workspace (/api/workspaces, /api/workspace/*)
     const wsRes = await handleWorkspaceRoutes(request, env, url);
     if (wsRes) return wsRes;
@@ -98,7 +102,8 @@ export default {
       const results = await Promise.allSettled([processPaddleInbox(env), purgeExpiredSupportData(env.DB),
         processIntegrationDeliveries(env,{ request:limiter.request }),
         hourly ? purgeIntegrationDeliveries(env.DB) : undefined,
-        processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined]);
+        processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined, flushWhatsAppAlerts(env)]);
+      if (results[6].status === 'rejected') console.error('[WHATSAPP_HEALTH] Falha na entrega dos alertas.');
       if (results[1].status === 'rejected') console.error('[SUPPORT] maintenance failed');
       if (results[3].status === 'rejected') console.error('[INTEGRATION_DELIVERIES] Falha na limpeza do histórico.');
       if (results[5].status === 'rejected') console.error('[FOLLOWUP] Falha na limpeza do histórico.');
