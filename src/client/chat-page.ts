@@ -1,4 +1,5 @@
-import { isSupportedChannel, type SupportedChannel } from '../channels';
+import { channelTab } from '../dashboard-navigation';
+import type { SupportedChannel } from '../channels';
 import { renderChatCrm } from './chat-crm';
 import { chatApi } from './chat-api';
 import { dashboardState } from './state';
@@ -40,8 +41,7 @@ function resetAttachment() {
   if (status) { status.textContent = ''; status.hidden = true; }
 }
 
-async function selectChatChannel(channel: SupportedChannel, autoSelect = true) {
-  if (activeChatChannel() === channel) return;
+function resetChatChannel(channel: SupportedChannel) {
   dashboardState.activeChannel = channel;
   dashboardState.conversations = [];
   dashboardState.activeConversationId = null;
@@ -52,9 +52,6 @@ async function selectChatChannel(channel: SupportedChannel, autoSelect = true) {
   resetAttachment();
   closeImageLightbox();
   resetChatTracking();
-  for (const toggle of document.querySelectorAll('[data-inbox-channel]')) {
-    toggle.setAttribute('aria-pressed',String(toggle.getAttribute('data-inbox-channel') === channel));
-  }
   document.getElementById('searchInput').placeholder = channel === 'instagram' ? 'Pesquisar conversa ou @usuário…' : 'Pesquisar conversa ou telefone…';
   document.getElementById('messageInput').value = '';
   document.getElementById('activeContactName').textContent = 'Nenhuma conversa selecionada';
@@ -69,7 +66,6 @@ async function selectChatChannel(channel: SupportedChannel, autoSelect = true) {
   document.getElementById('messagesArea').replaceChildren();
   updateChatComposer();
   renderConversationList();
-  await loadConversations(!autoSelect);
 }
 
     // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
@@ -877,12 +873,6 @@ async function selectChatChannel(channel: SupportedChannel, autoSelect = true) {
       renderConversationList();
     }
 
-    for (const button of document.querySelectorAll('[data-inbox-channel]')) {
-      button.addEventListener('click',() => {
-        const channel = button.getAttribute('data-inbox-channel') || '';
-        if (isSupportedChannel(channel)) void selectChatChannel(channel);
-      });
-    }
     document.getElementById('chatAttachButton')?.addEventListener('click',() => {
       if (attachmentInput()?.files?.length) { resetAttachment(); updateChatComposer(); }
       else attachmentInput()?.click();
@@ -931,11 +921,17 @@ async function selectChatChannel(channel: SupportedChannel, autoSelect = true) {
       if (action === 'simulation') selectNavigationTab('support-simular');
     });
 
-async function openCrmChat(id:string, channel: SupportedChannel = 'whatsapp') {
-  window.selectNavigationTab?.('chat');
-  if (activeChatChannel() !== channel) await selectChatChannel(channel,false);
-  else await loadConversations(true);
-  await selectChat(id);
+async function openChannelChat(channel: SupportedChannel, conversationId?: string) {
+  if (activeChatChannel() !== channel) resetChatChannel(channel);
+  const revision = dashboardState.channelRevision;
+  await loadConversations(Boolean(conversationId));
+  if (conversationId && revision === dashboardState.channelRevision && document.body.dataset.view === 'chat') {
+    await selectChat(conversationId);
+  }
 }
 
-Object.assign(window, { openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
+async function openCrmChat(id: string, channel: SupportedChannel = 'whatsapp') {
+  await window.selectNavigationTab?.(channelTab(channel,'conversas'), { conversationId:id });
+}
+
+Object.assign(window, { openChannelChat, openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });

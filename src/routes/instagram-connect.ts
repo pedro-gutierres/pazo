@@ -1,3 +1,4 @@
+import { channelTab } from '../dashboard-navigation';
 import { authenticateAccount, authorizeWorkspace, requireSession } from '../api-auth';
 import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret, isSuperAdminAuthorized } from '../auth';
 import { jsonResponse, SECURITY_HEADERS } from '../http';
@@ -38,7 +39,7 @@ function status(account: InstagramAccount | null, configured: boolean) {
 function callbackResult(origin: string, workspace: string, result: string, userSlug?: string | null) {
   const target = new URL(userSlug ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(workspace)}` : '/inbox', origin);
   if (!userSlug) target.searchParams.set('w', workspace);
-  target.hash = 'settings';
+  target.hash = channelTab('instagram','conexao');
   target.searchParams.set('instagram_connection', result);
   return new Response(null, { status: 303, headers: {
     ...SECURITY_HEADERS, location: target.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',

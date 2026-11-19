@@ -1,13 +1,18 @@
 export const AGENCY_VIEW_HTML = `
 <main id="viewAgency" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="pazo-agency">
+    <div class="pazo-agency-toolbar">
+      <h2 id="agencyScopeHeading">Todos os negócios</h2>
+      <a id="agencyAllWorkspaces" class="pazo-secondary" hidden>Todos os negócios</a>
+    </div>
+    <p id="agencyStatus" role="status" class="pazo-field-hint"></p>
     <section id="agencyAlertPanel" class="pazo-card" aria-labelledby="agencyAlertHeading" hidden>
       <h2 id="agencyAlertHeading">Alertas operacionais</h2>
       <ul id="agencyAlerts" class="pazo-agency-list"></ul>
     </section>
     <section class="pazo-card" aria-labelledby="agencyResultsHeading">
       <div class="pazo-agency-toolbar">
-        <h2 id="agencyResultsHeading">Resultados dos negócios</h2>
+        <h2 id="agencyResultsHeading">Resultados</h2>
         <label class="pazo-field">Período<select id="agencyPeriod"><option value="today">Hoje</option><option value="7d">Últimos 7 dias</option><option value="30d" selected>Últimos 30 dias</option><option value="this_month">Este mês</option><option value="last_month">Mês anterior</option></select></label>
       </div>
       <div id="agencyMetrics" class="pazo-agency-metrics"></div>
@@ -16,15 +21,18 @@ export const AGENCY_VIEW_HTML = `
       <h2 id="agencyPoolHeading">Cota de respostas da conta</h2>
       <div id="agencyPool"></div>
     </section>
-    <section class="pazo-card" aria-labelledby="agencyClientsHeading">
+    <section id="agencyWorkspaceDetails" class="pazo-card" hidden aria-labelledby="agencyWorkspaceDetailsHeading">
+      <h2 id="agencyWorkspaceDetailsHeading">Operação do negócio</h2>
+      <div id="agencyWorkspaceOperation"></div>
+    </section>
+    <section id="agencyClientsPanel" class="pazo-card" aria-labelledby="agencyClientsHeading">
       <div class="pazo-agency-toolbar">
         <h2 id="agencyClientsHeading">Negócios</h2>
         <label class="pazo-field">Buscar<input id="agencySearch" type="search" placeholder="Nome do negócio"></label>
         <label class="pazo-field">Status<select id="agencyFilter"><option value="">Todos</option><option value="alerts">Com alerta</option><option value="connected">Conectados</option><option value="paused">IA pausada</option></select></label>
       </div>
-      <p id="agencyStatus" role="status" class="pazo-field-hint"></p>
       <div class="pazo-agency-table">
-        <table><thead><tr><th scope="col">Negócio</th><th scope="col">WhatsApp</th><th scope="col">Leads</th><th scope="col">Agendamentos</th><th scope="col">Vendas</th><th scope="col">Sub-cota</th><th scope="col">Ações</th></tr></thead><tbody id="agencyRows"></tbody></table>
+        <table><thead><tr><th scope="col">Negócio</th><th scope="col">Canais</th><th scope="col">Leads</th><th scope="col">Agendamentos</th><th scope="col">Vendas</th><th scope="col">Sub-cota</th><th scope="col">Ações</th></tr></thead><tbody id="agencyRows"></tbody></table>
       </div>
     </section>
     <section id="agencyBrandPanel" class="pazo-card" aria-labelledby="agencyBrandHeading" hidden>

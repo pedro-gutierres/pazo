@@ -1,8 +1,8 @@
 "use strict";
 (() => {
-  // src/channels.ts
-  function isSupportedChannel(value) {
-    return value === "whatsapp" || value === "instagram";
+  // src/dashboard-navigation.ts
+  function channelTab(channel, page) {
+    return `${channel}-${page}`;
   }
 
   // src/client/crm-widgets.ts
@@ -312,8 +312,7 @@
       status.hidden = true;
     }
   }
-  async function selectChatChannel(channel, autoSelect = true) {
-    if (activeChatChannel() === channel) return;
+  function resetChatChannel(channel) {
     dashboardState.activeChannel = channel;
     dashboardState.conversations = [];
     dashboardState.activeConversationId = null;
@@ -324,9 +323,6 @@
     resetAttachment();
     closeImageLightbox();
     resetChatTracking();
-    for (const toggle of document.querySelectorAll("[data-inbox-channel]")) {
-      toggle.setAttribute("aria-pressed", String(toggle.getAttribute("data-inbox-channel") === channel));
-    }
     document.getElementById("searchInput").placeholder = channel === "instagram" ? "Pesquisar conversa ou @usu\xE1rio\u2026" : "Pesquisar conversa ou telefone\u2026";
     document.getElementById("messageInput").value = "";
     document.getElementById("activeContactName").textContent = "Nenhuma conversa selecionada";
@@ -341,7 +337,6 @@
     document.getElementById("messagesArea").replaceChildren();
     updateChatComposer();
     renderConversationList();
-    await loadConversations(!autoSelect);
   }
   async function loadConversations(isAutoRefresh = false) {
     const request = ++listRequest;
@@ -1024,12 +1019,6 @@
   function filterChats() {
     renderConversationList();
   }
-  for (const button2 of document.querySelectorAll("[data-inbox-channel]")) {
-    button2.addEventListener("click", () => {
-      const channel = button2.getAttribute("data-inbox-channel") || "";
-      if (isSupportedChannel(channel)) void selectChatChannel(channel);
-    });
-  }
   document.getElementById("chatAttachButton")?.addEventListener("click", () => {
     if (attachmentInput()?.files?.length) {
       resetAttachment();
@@ -1077,11 +1066,16 @@
     if (action === "business-config") goToTrainingAndHighlightMissing();
     if (action === "simulation") selectNavigationTab("support-simular");
   });
-  async function openCrmChat(id, channel = "whatsapp") {
-    window.selectNavigationTab?.("chat");
-    if (activeChatChannel() !== channel) await selectChatChannel(channel, false);
-    else await loadConversations(true);
-    await selectChat(id);
+  async function openChannelChat(channel, conversationId) {
+    if (activeChatChannel() !== channel) resetChatChannel(channel);
+    const revision = dashboardState.channelRevision;
+    await loadConversations(Boolean(conversationId));
+    if (conversationId && revision === dashboardState.channelRevision && document.body.dataset.view === "chat") {
+      await selectChat(conversationId);
+    }
   }
-  Object.assign(window, { openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
+  async function openCrmChat(id, channel = "whatsapp") {
+    await window.selectNavigationTab?.(channelTab(channel, "conversas"), { conversationId: id });
+  }
+  Object.assign(window, { openChannelChat, openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
 })();

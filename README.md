@@ -30,6 +30,8 @@ npm run typecheck
 npm test
 ```
 
+Veja o [checklist de homologação](docs/README-HOMOLOGACAO.md) para acompanhar os testes com a Meta e as demais verificações das Etapas 1 a 4.
+
 ## Configuração de Ambiente
 
 Crie o arquivo `.dev.vars` (ignorado pelo Git) com as variáveis necessárias para desenvolvimento local:

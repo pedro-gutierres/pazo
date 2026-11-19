@@ -1,5 +1,18 @@
 "use strict";
 (() => {
+  // src/dashboard-navigation.ts
+  var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
+  function channelTab(channel, page) {
+    return `${channel}-${page}`;
+  }
+  function towerPath(userSlug, workspaceSlug = "", period = "") {
+    const path = `/${encodeURIComponent(userSlug)}/home/torre-de-controle`;
+    const query = new URLSearchParams();
+    if (workspaceSlug) query.set("negocio", workspaceSlug);
+    if (period && period !== "30d") query.set("periodo", period);
+    return query.size ? path + "?" + query.toString() : path;
+  }
+
   // src/http.ts
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
@@ -53,27 +66,58 @@
     const bar = limit === null ? "" : `<progress class="pazo-agency-meter" data-state="${state}" value="${limit === 0 ? 1 : Math.min(used, limit)}" max="${Math.max(limit, 1)}" aria-label="Uso de respostas"></progress>`;
     return `<span>${number.format(used)} / ${limit === null ? "sem teto" : number.format(limit)}</span>${bar}`;
   }
+  var channels = ["whatsapp", "instagram"];
+  var towerSelection = () => window.__PAZO_CONTEXT__?.tower;
+  function overviewPath(slug = "") {
+    const ui = window.__PAZO_CONTEXT__;
+    const period = node("agencyPeriod").value;
+    return towerPath(ui?.userSlug || "", slug, period);
+  }
+  function connectionPath(slug, channel) {
+    return workspacePath(slug, channelTab(channel, "conexao"));
+  }
+  function channelHealth(row, channel) {
+    const state = row[channel] ?? "unconfigured";
+    const updatedAt = channel === "whatsapp" ? row.health_updated_at : row.instagram_updated_at;
+    const failure = state === "disconnected" || state === "error";
+    return `<span class="${failure ? "pazo-agency-critical" : ""}">${channelNames[channel]} \xB7 ${states[state]}</span>` + (updatedAt ? "<small>" + dateTime.format(/* @__PURE__ */ new Date(updatedAt.replace(" ", "T") + (updatedAt.includes("T") ? "" : "Z"))) + "</small>" : "");
+  }
+  function channelActions(row, channel) {
+    const state = row[channel] ?? "unconfigured";
+    const label = state === "unconfigured" ? "Conectar" : state === "connected" ? "Ver conex\xE3o" : "Reconectar";
+    return `<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">${label} ${channelNames[channel]}</a>` + (channel === "whatsapp" && state !== "unconfigured" ? `<button class="pazo-text-button" type="button" data-agency-diagnose="${escapeHtml(row.slug)}">Verificar WhatsApp</button>` : "");
+  }
+  function renderWorkspaceDetails(row) {
+    node("agencyScopeHeading").textContent = row.name;
+    node("agencyWorkspaceOperation").innerHTML = `
+    <ul class="pazo-agency-list">${channels.map((channel) => `<li>${channelHealth(row, channel)}<div class="pazo-agency-actions">${channelActions(row, channel)}</div></li>`).join("")}</ul>
+    <div class="mt-3"><strong>Subcota do neg\xF3cio</strong> ${quotaMeter(row.quota.used, row.quota.limit, row.quota.state)}
+    <div class="pazo-agency-actions">
+      ${row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${escapeHtml(row.slug)}">Editar teto</button>` : ""}
+      <a class="pazo-text-button" href="${workspacePath(row.slug)}">Abrir painel do neg\xF3cio</a>
+      <a class="pazo-text-button" href="${workspacePath(row.slug, "reports")}">Gerar relat\xF3rio</a>
+    </div></div>`;
+    node("agencyWorkspaceDetails").hidden = false;
+    status("agencyStatus");
+  }
   function renderRows() {
-    if (!overview) return;
+    if (!overview || towerSelection()?.workspaceSlug) return;
     const search = node("agencySearch").value.toLocaleLowerCase("pt-BR").trim();
     const filter = node("agencyFilter").value;
     const alerts = new Set(overview.alerts.map((alert) => alert.slug));
-    const rows = overview.workspaces.filter((row) => row.name.toLocaleLowerCase("pt-BR").includes(search) && (filter !== "alerts" || alerts.has(row.slug)) && (filter !== "connected" || row.whatsapp === "connected") && (filter !== "paused" || row.ai_paused));
+    const rows = overview.workspaces.filter((row) => row.name.toLocaleLowerCase("pt-BR").includes(search) && (filter !== "alerts" || alerts.has(row.slug)) && (filter !== "connected" || channels.some((channel) => row[channel] === "connected")) && (filter !== "paused" || row.ai_paused));
     node("agencyRows").innerHTML = rows.map((row) => {
       const slug = escapeHtml(row.slug);
-      const failure = row.whatsapp === "disconnected" || row.whatsapp === "error";
-      return `<tr><th scope="row"><a class="pazo-text-button" href="${workspacePath(row.slug)}">${escapeHtml(row.name)}</a>
+      return `<tr><th scope="row"><a class="pazo-text-button" href="${overviewPath(row.slug)}">${escapeHtml(row.name)}</a>
       ${row.ai_paused ? "<small>IA pausada</small>" : ""}</th>
-      <td><span class="${failure ? "pazo-agency-critical" : ""}">${states[row.whatsapp ?? "unknown"]}</span>
-      ${row.health_updated_at ? "<small>" + dateTime.format(/* @__PURE__ */ new Date(row.health_updated_at.replace(" ", "T") + (row.health_updated_at.includes("T") ? "" : "Z"))) + "</small>" : ""}</td>
+      <td>${channels.map((channel) => `<div>${channelHealth(row, channel)}</div>`).join("")}</td>
       <td>${number.format(row.metrics.leads)}<small>${number.format(row.metrics.paid)} via an\xFAncio</small></td>
       <td>${number.format(row.metrics.appointments)}<small>${number.format(row.metrics.confirmed)} confirmados</small></td>
       <td>${money.format(row.metrics.revenue_cents / 100)}<small>${number.format(row.metrics.sales)} vendas</small></td>
       <td>${quotaMeter(row.quota.used, row.quota.limit, row.quota.state)}
         ${row.quota.state !== "ok" ? "<small>" + states[row.quota.state] + "</small>" : ""}</td>
       <td><div class="pazo-agency-actions">
-        ${failure || row.whatsapp === "unconfigured" ? `<a class="pazo-text-button" href="${workspacePath(row.slug, "settings")}">${failure ? "Reconectar" : "Conectar"}</a>` : ""}
-        ${row.whatsapp !== "unconfigured" ? `<button class="pazo-text-button" type="button" data-agency-diagnose="${slug}">Verificar agora</button>` : ""}
+        ${channels.map((channel) => channelActions(row, channel)).join("")}
         ${row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${slug}">Editar teto</button>` : ""}
         <a class="pazo-text-button" href="${workspacePath(row.slug, "reports")}">Gerar relat\xF3rio</a>
       </div></td></tr>`;
@@ -97,24 +141,40 @@
     node("agencyAlerts").innerHTML = overview.alerts.map((alert) => {
       const row = workspaces.get(alert.slug);
       if (!row) return "";
-      const whatsapp = alert.kind === "error" || alert.kind === "disconnected";
-      return `<li><strong>${escapeHtml(row.name)}</strong><span class="${whatsapp ? "pazo-agency-critical" : ""}">${states[alert.kind]}</span>
-      ${whatsapp ? `<a class="pazo-text-button" href="${workspacePath(row.slug, "settings")}">Reconectar</a>` : row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${escapeHtml(row.slug)}">Editar teto</button>` : ""}</li>`;
+      const connection = alert.kind === "error" || alert.kind === "disconnected";
+      const channel = "channel" in alert && alert.channel === "instagram" ? "instagram" : "whatsapp";
+      return `<li><strong>${escapeHtml(row.name)}</strong><span class="${connection ? "pazo-agency-critical" : ""}">${connection ? channelNames[channel] + " \xB7 " : ""}${states[alert.kind]}</span>
+      ${connection ? `<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">Reconectar ${channelNames[channel]}</a>` : row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${escapeHtml(row.slug)}">Editar teto</button>` : ""}</li>`;
     }).join("");
-    renderRows();
+    const scoped = towerSelection()?.workspaceSlug;
+    if (scoped && overview.workspaces[0]) renderWorkspaceDetails(overview.workspaces[0]);
+    else renderRows();
   }
   async function loadAgencyView(background = false) {
-    if (background && (overviewRequest || node("agencyQuotaDialog").open || document.querySelector("#agencyRows button:disabled"))) return;
+    if (background && (overviewRequest || node("agencyQuotaDialog").open || document.querySelector("#agencyRows button:disabled,#agencyWorkspaceDetails button:disabled"))) return;
+    const selection = towerSelection();
+    const scoped = Boolean(selection?.workspaceSlug || selection?.invalidSelection);
+    node("agencyClientsPanel").hidden = scoped;
+    const all = node("agencyAllWorkspaces");
+    all.hidden = !scoped;
+    all.href = overviewPath();
+    if (scoped && !overview) node("agencyScopeHeading").textContent = "Neg\xF3cio selecionado";
+    if (selection?.invalidSelection) {
+      status("agencyStatus", "O endere\xE7o do neg\xF3cio \xE9 inv\xE1lido.");
+      return;
+    }
     overviewRequest?.abort();
     const controller = new AbortController();
     overviewRequest = controller;
-    if (!overview) status("agencyStatus", "Carregando neg\xF3cios\u2026");
+    if (!overview) status("agencyStatus", scoped ? "Carregando neg\xF3cio\u2026" : "Carregando neg\xF3cios\u2026");
     try {
       const period = node("agencyPeriod").value;
-      const result = await (await request("/api/agency/overview?period=" + encodeURIComponent(period), { signal: controller.signal })).json();
+      const path = selection?.workspaceSlug ? "/api/agency/workspaces/" + encodeURIComponent(selection.workspaceSlug) + "/overview" : "/api/agency/overview";
+      const result = await (await request(path + "?period=" + encodeURIComponent(period), { signal: controller.signal })).json();
       if (controller.signal.aborted) return;
-      if (JSON.stringify(overview) !== JSON.stringify(result)) {
+      if (JSON.stringify(overview) !== JSON.stringify(result) || node("agencyStatus").dataset.error) {
         overview = result;
+        delete node("agencyStatus").dataset.error;
         renderOverview();
       }
       if (result.pool && !brandingLoaded) {
@@ -125,7 +185,17 @@
         });
       }
     } catch (error) {
-      if (!controller.signal.aborted) status("agencyStatus", message(error));
+      if (!controller.signal.aborted) {
+        if (scoped) {
+          overview = null;
+          node("agencyMetrics").replaceChildren();
+          node("agencyAlertPanel").hidden = true;
+          node("agencyWorkspaceDetails").hidden = true;
+          node("agencyScopeHeading").textContent = "Neg\xF3cio indispon\xEDvel";
+        }
+        node("agencyStatus").dataset.error = "true";
+        status("agencyStatus", message(error));
+      }
     } finally {
       if (overviewRequest === controller) overviewRequest = null;
     }
@@ -229,7 +299,13 @@
     setInterval(() => {
       if (!document.hidden && document.body.dataset.view === "agency") void loadAgencyView(true);
     }, 1e4);
-    node("agencyPeriod").addEventListener("change", () => void loadAgencyView());
+    const period = node("agencyPeriod");
+    const selectedPeriod = new URLSearchParams(location.search).get("periodo");
+    period.value = selectedPeriod && Array.from(period.options).some((option) => option.value === selectedPeriod) ? selectedPeriod : "30d";
+    period.addEventListener("change", () => {
+      if (towerSelection() && !towerSelection()?.invalidSelection) history.replaceState(null, "", overviewPath(towerSelection()?.workspaceSlug ?? ""));
+      void loadAgencyView();
+    });
     node("agencySearch").addEventListener("input", renderRows);
     node("agencyFilter").addEventListener("change", renderRows);
     node("viewAgency").addEventListener("click", (event) => {

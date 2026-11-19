@@ -2,8 +2,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
 <main id="viewConfig" class="flex-1 overflow-y-auto custom-scroll p-4 lg:p-8 hidden bg-neutral-50 dark:bg-[#101010] relative">
   <div id="viewConfigNoWsGate" class="pazo-no-ws-gate hidden"><div class="max-w-md w-full text-center"><h2>Selecione um negócio para começar</h2></div></div>
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    <div class="pazo-page-heading"><div><h2>Estúdio de IA</h2><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
-    <label class="pazo-field max-w-xs">Canal de atendimento <select id="studioChannel"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option></select></label>
+    <div class="pazo-page-heading"><div><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
     <p id="studioChannelStatus" class="pazo-field-hint" role="status" hidden></p>
     <form id="clinicConfigForm"  class="space-y-6">
         <details class="pazo-training-section" open><summary>Objetivo e transferência</summary><div class="pazo-training-body space-y-4">
@@ -140,8 +139,8 @@ export const INBOX_TRAINING_VIEW_HTML = `
         </div></details>
 
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
-          <button type="button" data-config-nav="simulation" class="pazo-secondary">Simular atendimento no WhatsApp</button>
-          <button type="submit" id="btnSaveConfig" class="pazo-primary"><span id="btnSaveConfigText">Salvar parâmetros do WhatsApp</span></button>
+          <button type="button" data-config-nav="simulation" data-whatsapp-only class="pazo-secondary">Simular atendimento no WhatsApp</button>
+          <button type="submit" id="btnSaveConfig" disabled class="pazo-primary"><span id="btnSaveConfigText">Salvar parâmetros</span></button>
         </div>
     </form>
   </div>

@@ -1,3 +1,4 @@
+import { loadInstagramStatus } from './instagram-connect';
 // Workspace Settings, Team & WhatsApp Page Controller
 import * as waConnect from './whatsapp-connect';
 import { loadAccountTemplates, loadTemplatePicker, loadWorkspaceTemplates } from './workspace-templates';
@@ -328,5 +329,6 @@ async function acceptAccountWorkspaceInvite(button) {
 
 // Expose on window for inbox HTML and frontend tests
 Object.assign(window, waConnect, {
+  loadInstagramStatus,
   loadAccountTemplates, loadTemplatePicker, loadWorkspaceSettingsView, loadBusinessProfessionals, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
 });

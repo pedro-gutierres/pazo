@@ -1,4 +1,3 @@
-import { loadInstagramStatus } from './instagram-connect';
 // WhatsApp & Meta Embedded Signup & Clinic Settings Module
     // =========================================================================
     // MÓDULO 4: CONFIGURAÇÕES DA CLÍNICA, EQUIPE & CONEXÃO WHATSAPP (META)
@@ -6,7 +5,6 @@ import { loadInstagramStatus } from './instagram-connect';
     let clinicProfileState = null;
     let clinicWhatsappState = null;
     let canManageWorkspaceState = false;
-    let activeSettingsSubTab = 'whatsapp';
 
     // Estado do Meta Embedded Signup
     let esMetaSdkPromise = null;
@@ -16,46 +14,6 @@ import { loadInstagramStatus } from './instagram-connect';
     let esPendingAuthCode = null;
     let esExchangeStarted = false;
     let esGraceTimer = null;
-
-    function switchSettingsSubTab(tab) {
-      activeSettingsSubTab = tab;
-      const panels = {
-        whatsapp: document.getElementById('settingsPanelWhatsapp'),
-      };
-      const buttons = {
-        whatsapp: document.getElementById('subTabBtnWhatsapp'),
-        profile: document.getElementById('subTabBtnProfile'),
-        users: document.getElementById('subTabBtnUsers'),
-      };
-
-      Object.keys(panels).forEach((k) => {
-        if (panels[k]) panels[k].classList.toggle('hidden', k !== tab);
-      });
-
-      Object.keys(buttons).forEach((k) => {
-        const btn = buttons[k];
-        if (!btn) return;
-        if (k === tab) {
-          btn.className = 'px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition pazo-filled shadow-sm';
-        } else {
-          btn.className = 'px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition bg-white dark:bg-[#171717] text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400';
-        }
-      });
-
-    }
-
-    async function refreshWhatsappStatusIndicator() {
-      try {
-        const res = await fetch('/api/clinic/whatsapp/status');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.whatsapp) {
-          clinicWhatsappState = data.whatsapp;
-          canManageWorkspaceState = !!data.canManageWorkspace;
-          updateWhatsappHeaderDot(data.whatsapp);
-        }
-      } catch {}
-    }
 
     function updateWhatsappHeaderDot(wa) {
       const dot = document.getElementById('menuWhatsappStatusDot');
@@ -68,14 +26,25 @@ import { loadInstagramStatus } from './instagram-connect';
         dot.className = 'w-2.5 h-2.5 rounded-full ml-auto bg-red-500';
         dot.title = 'WhatsApp ainda não conectado';
       }
-      dot.closest('button')?.setAttribute('aria-label', 'Atendimento — ' + dot.title);
+      dot.closest('button')?.setAttribute('aria-label', 'WhatsApp — ' + dot.title);
     }
 
     async function loadClinicSettingsView() {
-      await Promise.all([loadClinicProfileAndWhatsapp(),loadInstagramStatus()]);
+      try {
+        const res = await fetch('/api/clinic/whatsapp/status');
+        if (res.status === 401) { window.location.href = '/login'; return; }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Não foi possível consultar o WhatsApp.');
+        clinicWhatsappState = data.whatsapp;
+        canManageWorkspaceState = Boolean(data.canManageWorkspace);
+        renderWhatsappSettingsCard();
+        updateWhatsappHeaderDot(data.whatsapp);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : 'Não foi possível consultar o WhatsApp.','rose');
+      }
     }
 
-    async function loadClinicProfileAndWhatsapp() {
+    async function loadClinicProfile() {
       try {
         const res = await fetch('/api/clinic/profile');
         if (res.status === 401) {
@@ -89,13 +58,9 @@ import { loadInstagramStatus } from './instagram-connect';
         }
 
         clinicProfileState = data.clinic;
-        clinicWhatsappState = data.whatsapp;
         canManageWorkspaceState = !!data.canManageWorkspace;
-
         renderClinicProfileCard();
-        renderWhatsappSettingsCard();
         applyCommercialLocks();
-        updateWhatsappHeaderDot(data.whatsapp);
 
         // Atualizar visibilidade das configurações do negócio
         const isAdmin = !!data.isOwner || currentActiveWorkspace?.role === 'admin';
@@ -813,4 +778,4 @@ function updateNumberScenarioHint() {
 
 
 
-export { switchSettingsSubTab, refreshWhatsappStatusIndicator, updateWhatsappHeaderDot, loadClinicSettingsView, loadClinicProfileAndWhatsapp, renderClinicProfileCard, renderWhatsappSettingsCard, handleSaveClinicProfile, togglePasswordFields, editAccountEmail, handleChangeOwnPassword, setEmbeddedSignupProgress, ensureMetaSdkLoaded, handleMetaEmbeddedMessage, resetEmbeddedSignupBtn, completeEmbeddedSignupExchange, launchMetaEmbeddedSignup, handleSaveManualWhatsApp, handleDisconnectWhatsApp, runWhatsAppDiagnostics, handleSubscribeWebhook, copyWebhookUrl, verifyNumberScenario, updateNumberScenarioHint, clinicProfileState, clinicWhatsappState, canManageWorkspaceState, activeSettingsSubTab, esMetaSdkPromise, esInitializedAppId, esListenerAttached, esSessionPayload, esPendingAuthCode, esExchangeStarted, esGraceTimer };
+export { updateWhatsappHeaderDot, loadClinicSettingsView, loadClinicProfile, renderClinicProfileCard, renderWhatsappSettingsCard, handleSaveClinicProfile, togglePasswordFields, editAccountEmail, handleChangeOwnPassword, setEmbeddedSignupProgress, ensureMetaSdkLoaded, handleMetaEmbeddedMessage, resetEmbeddedSignupBtn, completeEmbeddedSignupExchange, launchMetaEmbeddedSignup, handleSaveManualWhatsApp, handleDisconnectWhatsApp, runWhatsAppDiagnostics, handleSubscribeWebhook, copyWebhookUrl, verifyNumberScenario, updateNumberScenarioHint, clinicProfileState, clinicWhatsappState, canManageWorkspaceState, esMetaSdkPromise, esInitializedAppId, esListenerAttached, esSessionPayload, esPendingAuthCode, esExchangeStarted, esGraceTimer };

@@ -303,7 +303,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     assert.equal((await call('/callback?state='+state+'&code=123',member)).status,400);
     assert.equal(calls.length,0);
     const result = await call('/callback?state='+state+'&code=123',owner,'GET','b');
-    assert.match(result.headers.get('location')!,/\/account\/a\?instagram_connection=connected#settings$/);
+    assert.match(result.headers.get('location')!,/\/account\/a\?instagram_connection=connected#instagram-conexao$/);
     const account = db.sqlite.prepare("SELECT * FROM channel_accounts WHERE channel='instagram'").get()!;
     assert.equal(account.tenant_id,'a');
     assert.equal(account.business_portfolio_id,'77');

@@ -6,46 +6,6 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // src/client/whatsapp-connect.ts
-  var whatsapp_connect_exports = {};
-  __export(whatsapp_connect_exports, {
-    activeSettingsSubTab: () => activeSettingsSubTab,
-    canManageWorkspaceState: () => canManageWorkspaceState,
-    clinicProfileState: () => clinicProfileState,
-    clinicWhatsappState: () => clinicWhatsappState,
-    completeEmbeddedSignupExchange: () => completeEmbeddedSignupExchange,
-    copyWebhookUrl: () => copyWebhookUrl,
-    editAccountEmail: () => editAccountEmail,
-    ensureMetaSdkLoaded: () => ensureMetaSdkLoaded,
-    esExchangeStarted: () => esExchangeStarted,
-    esGraceTimer: () => esGraceTimer,
-    esInitializedAppId: () => esInitializedAppId,
-    esListenerAttached: () => esListenerAttached,
-    esMetaSdkPromise: () => esMetaSdkPromise,
-    esPendingAuthCode: () => esPendingAuthCode,
-    esSessionPayload: () => esSessionPayload,
-    handleChangeOwnPassword: () => handleChangeOwnPassword,
-    handleDisconnectWhatsApp: () => handleDisconnectWhatsApp,
-    handleMetaEmbeddedMessage: () => handleMetaEmbeddedMessage,
-    handleSaveClinicProfile: () => handleSaveClinicProfile,
-    handleSaveManualWhatsApp: () => handleSaveManualWhatsApp,
-    handleSubscribeWebhook: () => handleSubscribeWebhook,
-    launchMetaEmbeddedSignup: () => launchMetaEmbeddedSignup,
-    loadClinicProfileAndWhatsapp: () => loadClinicProfileAndWhatsapp,
-    loadClinicSettingsView: () => loadClinicSettingsView,
-    refreshWhatsappStatusIndicator: () => refreshWhatsappStatusIndicator,
-    renderClinicProfileCard: () => renderClinicProfileCard,
-    renderWhatsappSettingsCard: () => renderWhatsappSettingsCard,
-    resetEmbeddedSignupBtn: () => resetEmbeddedSignupBtn,
-    runWhatsAppDiagnostics: () => runWhatsAppDiagnostics,
-    setEmbeddedSignupProgress: () => setEmbeddedSignupProgress,
-    switchSettingsSubTab: () => switchSettingsSubTab,
-    togglePasswordFields: () => togglePasswordFields,
-    updateNumberScenarioHint: () => updateNumberScenarioHint,
-    updateWhatsappHeaderDot: () => updateWhatsappHeaderDot,
-    verifyNumberScenario: () => verifyNumberScenario
-  });
-
   // src/client/instagram-connect.ts
   var instagramBase = "/api/channels/instagram";
   var connectionMessages = {
@@ -134,10 +94,44 @@
   });
 
   // src/client/whatsapp-connect.ts
+  var whatsapp_connect_exports = {};
+  __export(whatsapp_connect_exports, {
+    canManageWorkspaceState: () => canManageWorkspaceState,
+    clinicProfileState: () => clinicProfileState,
+    clinicWhatsappState: () => clinicWhatsappState,
+    completeEmbeddedSignupExchange: () => completeEmbeddedSignupExchange,
+    copyWebhookUrl: () => copyWebhookUrl,
+    editAccountEmail: () => editAccountEmail,
+    ensureMetaSdkLoaded: () => ensureMetaSdkLoaded,
+    esExchangeStarted: () => esExchangeStarted,
+    esGraceTimer: () => esGraceTimer,
+    esInitializedAppId: () => esInitializedAppId,
+    esListenerAttached: () => esListenerAttached,
+    esMetaSdkPromise: () => esMetaSdkPromise,
+    esPendingAuthCode: () => esPendingAuthCode,
+    esSessionPayload: () => esSessionPayload,
+    handleChangeOwnPassword: () => handleChangeOwnPassword,
+    handleDisconnectWhatsApp: () => handleDisconnectWhatsApp,
+    handleMetaEmbeddedMessage: () => handleMetaEmbeddedMessage,
+    handleSaveClinicProfile: () => handleSaveClinicProfile,
+    handleSaveManualWhatsApp: () => handleSaveManualWhatsApp,
+    handleSubscribeWebhook: () => handleSubscribeWebhook,
+    launchMetaEmbeddedSignup: () => launchMetaEmbeddedSignup,
+    loadClinicProfile: () => loadClinicProfile,
+    loadClinicSettingsView: () => loadClinicSettingsView,
+    renderClinicProfileCard: () => renderClinicProfileCard,
+    renderWhatsappSettingsCard: () => renderWhatsappSettingsCard,
+    resetEmbeddedSignupBtn: () => resetEmbeddedSignupBtn,
+    runWhatsAppDiagnostics: () => runWhatsAppDiagnostics,
+    setEmbeddedSignupProgress: () => setEmbeddedSignupProgress,
+    togglePasswordFields: () => togglePasswordFields,
+    updateNumberScenarioHint: () => updateNumberScenarioHint,
+    updateWhatsappHeaderDot: () => updateWhatsappHeaderDot,
+    verifyNumberScenario: () => verifyNumberScenario
+  });
   var clinicProfileState = null;
   var clinicWhatsappState = null;
   var canManageWorkspaceState = false;
-  var activeSettingsSubTab = "whatsapp";
   var esMetaSdkPromise = null;
   var esInitializedAppId = null;
   var esListenerAttached = false;
@@ -145,42 +139,6 @@
   var esPendingAuthCode = null;
   var esExchangeStarted = false;
   var esGraceTimer = null;
-  function switchSettingsSubTab(tab) {
-    activeSettingsSubTab = tab;
-    const panels = {
-      whatsapp: document.getElementById("settingsPanelWhatsapp")
-    };
-    const buttons = {
-      whatsapp: document.getElementById("subTabBtnWhatsapp"),
-      profile: document.getElementById("subTabBtnProfile"),
-      users: document.getElementById("subTabBtnUsers")
-    };
-    Object.keys(panels).forEach((k) => {
-      if (panels[k]) panels[k].classList.toggle("hidden", k !== tab);
-    });
-    Object.keys(buttons).forEach((k) => {
-      const btn = buttons[k];
-      if (!btn) return;
-      if (k === tab) {
-        btn.className = "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition pazo-filled shadow-sm";
-      } else {
-        btn.className = "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition bg-white dark:bg-[#171717] text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400";
-      }
-    });
-  }
-  async function refreshWhatsappStatusIndicator() {
-    try {
-      const res = await fetch("/api/clinic/whatsapp/status");
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.whatsapp) {
-        clinicWhatsappState = data.whatsapp;
-        canManageWorkspaceState = !!data.canManageWorkspace;
-        updateWhatsappHeaderDot(data.whatsapp);
-      }
-    } catch {
-    }
-  }
   function updateWhatsappHeaderDot(wa) {
     const dot = document.getElementById("menuWhatsappStatusDot");
     if (!dot || !wa) return;
@@ -192,12 +150,26 @@
       dot.className = "w-2.5 h-2.5 rounded-full ml-auto bg-red-500";
       dot.title = "WhatsApp ainda n\xE3o conectado";
     }
-    dot.closest("button")?.setAttribute("aria-label", "Atendimento \u2014 " + dot.title);
+    dot.closest("button")?.setAttribute("aria-label", "WhatsApp \u2014 " + dot.title);
   }
   async function loadClinicSettingsView() {
-    await Promise.all([loadClinicProfileAndWhatsapp(), loadInstagramStatus()]);
+    try {
+      const res = await fetch("/api/clinic/whatsapp/status");
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel consultar o WhatsApp.");
+      clinicWhatsappState = data.whatsapp;
+      canManageWorkspaceState = Boolean(data.canManageWorkspace);
+      renderWhatsappSettingsCard();
+      updateWhatsappHeaderDot(data.whatsapp);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel consultar o WhatsApp.", "rose");
+    }
   }
-  async function loadClinicProfileAndWhatsapp() {
+  async function loadClinicProfile() {
     try {
       const res = await fetch("/api/clinic/profile");
       if (res.status === 401) {
@@ -210,12 +182,9 @@
         return;
       }
       clinicProfileState = data.clinic;
-      clinicWhatsappState = data.whatsapp;
       canManageWorkspaceState = !!data.canManageWorkspace;
       renderClinicProfileCard();
-      renderWhatsappSettingsCard();
       applyCommercialLocks();
-      updateWhatsappHeaderDot(data.whatsapp);
       const isAdmin = !!data.isOwner || currentActiveWorkspace?.role === "admin";
       const gearBtn = document.getElementById("workspaceSettingsIconBtn");
       if (gearBtn) {
@@ -1290,6 +1259,7 @@
     }
   }
   Object.assign(window, whatsapp_connect_exports, {
+    loadInstagramStatus,
     loadAccountTemplates,
     loadTemplatePicker,
     loadWorkspaceSettingsView: loadWorkspaceSettingsView2,

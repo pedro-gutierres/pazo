@@ -1,3 +1,4 @@
+import { channelTab, towerPath } from '../dashboard-navigation';
 import { publishedOffers } from '../plans';
 import type { Env, Tenant } from '../types';
 import { getUserById } from '../db';
@@ -133,7 +134,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         const instagramResult = url.searchParams.get('instagram_connection');
         if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
           target.searchParams.set('instagram_connection',instagramResult);
-          target.hash = 'settings';
+          target.hash = channelTab('instagram','conexao');
         }
         return Response.redirect(target.toString(),302);
       }
@@ -148,7 +149,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
     }
 
     // 4.1) ROTEAMENTO DINÂMICO DE SLUGS: /:userSlug/home E /:userSlug/:workspaceSlug
-    const homeMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/home\/?$/);
+    const homeMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/home(?:\/(torre-de-controle))?\/?$/);
     if (homeMatch) {
       const routeUserSlug = homeMatch[1];
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
@@ -167,6 +168,14 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         userSlug = generateUserSlug();
         await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
         dbUser.slug = userSlug;
+      }
+      if (homeMatch[2]) {
+        const workspace = url.searchParams.get('negocio') || '';
+        const period = url.searchParams.get('periodo') || '';
+        if (routeUserSlug !== userSlug) return Response.redirect(url.origin + towerPath(userSlug,workspace,period),302);
+        const workspaceSlug = /^[a-zA-Z0-9_-]+$/.test(workspace) ? workspace : null;
+        const tower = { workspaceSlug, invalidSelection:Boolean(workspace && !workspaceSlug) };
+        return htmlResponse(inboxHtml(await publishedOffers(env.DB),userSlug,'',dbUser.name,tower),200,{ 'Cache-Control':'no-store' });
       }
       if (routeUserSlug !== userSlug) {
         return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
@@ -225,7 +234,9 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         const { tenant: workspace } = context;
 
         if (routeUserSlug !== userSlug || url.pathname.endsWith('/inbox') || url.pathname.endsWith('/inbox/')) {
-          return Response.redirect(`${url.origin}/${userSlug}/${workspace.slug || workspace.id}`, 302);
+          const target = new URL(`/${userSlug}/${workspace.slug || workspace.id}`,url.origin);
+          target.search = url.search;
+          return Response.redirect(target.toString(),302);
         }
 
         const newToken = await createSessionToken(

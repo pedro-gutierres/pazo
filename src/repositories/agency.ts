@@ -131,13 +131,21 @@ const windowFilter = (alias: string) => `((${alias}.graceOnly=0 AND
   (p.month IN (${alias}.base,${alias}.carry) OR (length(p.month)=7 AND p.reserved_at>=${alias}.base)))
   OR p.reserved_at>=${alias}.grace)`;
 
-export async function agencyOverview(db: D1Database, userId: number, period: Period, now: number) {
+type InstagramHealth = { status: 'connected' | 'disconnected' | 'error'; updated_at: string | null };
+type OverviewTenant = Tenant & { instagram_status: InstagramHealth['status'] | null; instagram_updated_at: string | null };
+
+export async function agencyOverview(db: D1Database, userId: number, period: Period, now: number, workspaceId?: string) {
   const [workspaces,metrics] = await Promise.all([
-    db.prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE ${managed.replaceAll(/\bt\./g,'tenants.')}
-      ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(userId).all<Tenant>(),
-    aggregateMetrics(db,{userId},period),
+    db.prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at
+      ${tenantOfferFrom}
+      LEFT JOIN channel_accounts ig ON ig.id=(
+        SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
+        ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
+      WHERE ${managed.replaceAll(/\bt\./g,'tenants.')} ${workspaceId ? 'AND tenants.id=?2' : ''}
+      ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(...(workspaceId ? [userId,workspaceId] : [userId])).all<OverviewTenant>(),
+    aggregateMetrics(db,workspaceId ? {workspaceId} : {userId},period),
   ]);
-  const owned = workspaces.results.find(row => row.owner_user_id===userId);
+  const owned = !workspaceId && workspaces.results.find(row => row.owner_user_id===userId);
   const accountWindow = owned ? responseWindow(owned,now) : null;
   const usageWindows = workspaces.results.map(tenant => responseWindow(tenant,now));
   const workspaceUsage = db.prepare(`WITH windows AS (
@@ -151,7 +159,7 @@ export async function agencyOverview(db: D1Database, userId: number, period: Per
     WHERE p.metric='responses' AND p.status<>'released' AND ${windowFilter('w')} AND (
       p.user_id=?1 OR (p.user_id IS NULL AND EXISTS(SELECT 1 FROM tenants WHERE id=p.tenant_id AND owner_user_id=?1)))`)
     .bind(userId,accountWindow?.base ?? null,accountWindow?.carry ?? null,accountWindow?.grace ?? null,Number(accountWindow?.graceOnly ?? false));
-  const [perWorkspaceUsage,accountUsed] = await Promise.all([workspaceUsage.all<{id:string;used:number}>(),accountUsage.first<number>('used')]);
+  const [perWorkspaceUsage,accountUsed] = await Promise.all([workspaceUsage.all<{id:string;used:number}>(),accountWindow ? accountUsage.first<number>('used') : null]);
   const usage = new Map(perWorkspaceUsage.results.map(row => [row.id,row.used]));
   const totals = emptyMetrics();
   const rows = workspaces.results.map((tenant,index) => {
@@ -165,6 +173,7 @@ export async function agencyOverview(db: D1Database, userId: number, period: Per
     return { slug:tenant.slug || tenant.id, name:tenant.name, owns, metrics:rowMetrics,
       agenda:parseWorkspaceModules(tenant).agenda,
       whatsapp:health, health_updated_at:tenant.wa_health_updated_at,
+      instagram:tenant.instagram_status ?? 'unconfigured', instagram_updated_at:tenant.instagram_updated_at,
       ai_paused:tenant.operational_enabled!==1,
       quota:{ limit,used,reset_at:usageWindows[index].reset_at,
         state:limit===null?'ok':used>=limit?'exhausted':used>=limit*0.8?'warning':'ok' } };
@@ -174,7 +183,10 @@ export async function agencyOverview(db: D1Database, userId: number, period: Per
     available:accountWindow.limit===null ? null : Math.max(0,accountWindow.limit-used),
     allocated:rows.reduce((sum,row) => sum+(row.owns ? row.quota.limit ?? 0 : 0),0) } : null;
   const alerts = [
-    ...rows.filter(row => row.whatsapp==='disconnected' || row.whatsapp==='error').map(row => ({ slug:row.slug, kind:row.whatsapp })),
+    ...rows.flatMap(row => (['whatsapp','instagram'] as const).flatMap(channel => {
+      const kind = row[channel];
+      return kind === 'disconnected' || kind === 'error' ? [{ slug:row.slug,kind,channel }] : [];
+    })),
     ...rows.filter(row => row.quota.state==='exhausted').map(row => ({ slug:row.slug, kind:'exhausted' })),
     ...rows.filter(row => row.quota.state==='warning').map(row => ({ slug:row.slug, kind:'warning' })),
   ];

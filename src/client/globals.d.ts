@@ -62,6 +62,7 @@ declare global {
     __PAZO_CONTEXT__?: {
       workspaceSlug?: string;
       userSlug?: string;
+      tower?: { workspaceSlug: string | null; invalidSelection: boolean } | null;
     };
     FB?: any;
     fbAsyncInit?: () => void;
@@ -69,7 +70,10 @@ declare global {
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (str: string | null | undefined) => string;
     updateChatComposer?: () => void;
-    selectNavigationTab?: (tab: string, ...rest: any[]) => void;
+    openChannelChat?: (channel: import('../channels').SupportedChannel, conversationId?: string) => Promise<void>;
+    loadChannelConfig?: (channel: import('../channels').SupportedChannel) => Promise<void>;
+    loadInstagramStatus?: () => Promise<void>;
+    selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
     currentUser?: any;
     currentConfig?: any;
     currentTenant?: any;
@@ -110,7 +114,7 @@ declare global {
   const loadAccountWorkspaces: () => Promise<void>;
   const loadAccountInvites: () => Promise<void>;
   const loadBusinessProfessionals: () => Promise<void>;
-  const loadClinicProfileAndWhatsapp: () => Promise<void>;
+  const loadClinicProfile: () => Promise<void>;
   const openModal: (id: string) => void;
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;

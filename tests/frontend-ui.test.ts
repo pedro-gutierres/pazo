@@ -112,7 +112,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 13);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 16);
   }finally{await window.happyDOM.close();}
 });
 
@@ -251,8 +251,9 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
     await window.init();await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp','Initialization without a hash keeps the default page');
+    const expectedTab = (page:string) => ({ chat:'whatsapp-conversas',config:'whatsapp-parametros',settings:'whatsapp-conexao' }[page] || page);
     for(const page of ['onboarding','plan','config','settings','agenda','account','support','chat']){
-      window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),page);
+      window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
     (window.document.querySelector('[data-chat-nav="simulation"]') as any).click();
     assert.equal(window.location.hash,'#support-simular');
@@ -267,7 +268,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
     for(const tab of ['support','onboarding','plan','config','settings','agenda','account','chat']){
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),tab);
+      assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
     window.history.replaceState(null, '', '#simulator');
     await window.init();await window.happyDOM.whenAsyncComplete();
@@ -436,14 +437,20 @@ test('Client sidebar separates operation and account controls without an adminis
  const whatsappToggle=window.document.getElementById('whatsappMenuToggle')!;
  const whatsappSubmenu=window.document.getElementById('whatsappSubmenu')!;
  assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
- assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Canais','Estúdio de IA','Conversas']);
+ assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Conversas','Parâmetros','Conexão','Follow-up']);
  assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
  assert.equal(whatsappToggle.getAttribute('aria-expanded'),'true');
- window.toggleWhatsappMenu();
+ window.toggleChannelMenu('whatsapp');
  assert.equal(whatsappSubmenu.hidden,true);
  assert.equal(whatsappToggle.getAttribute('aria-expanded'),'false');
- window.toggleWhatsappMenu();
+ window.toggleChannelMenu('whatsapp');
  assert.equal(whatsappSubmenu.hidden,false);
+ const instagramSubmenu=window.document.getElementById('instagramSubmenu')!;
+ assert.equal(instagramSubmenu.hidden,true);
+ window.toggleChannelMenu('instagram');
+ assert.equal(instagramSubmenu.hidden,false);
+ assert.equal(whatsappSubmenu.hidden,false);
+ assert.deepEqual([...instagramSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Conversas','Parâmetros','Conexão']);
  const toggle=footer.querySelector('button')!;
  window.toggleSidebarCollapse();
  sidebar.querySelector('[data-nav-tab="agenda"]')!.dispatchEvent(new window.PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
@@ -453,7 +460,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,13);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,16);
  }finally{await window.happyDOM.close();}
 });
 
@@ -730,6 +737,7 @@ test('Estúdio exibe campos compartilhados, configura espera e salva objetivo e 
       return new window.Response(JSON.stringify(data));
     }) as any;
     await window.loadClinicConfig();
+    await window.loadChannelConfig('whatsapp');
     const field = (id: string) => window.document.getElementById(id) as any;
     assert.equal(field('cfgObjective').value, 'sell_link');
     assert.ok(field('cfgObjective').querySelector('option[value=schedule]').disabled);
@@ -933,7 +941,7 @@ test('Torre de Controle abre sem workspace e protege edição de teto e relatór
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
     window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
-    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'',tower:{workspaceSlug:null,invalidSelection:false}};
     window.pazoState.currentUser = {canManageWorkspace:false};
     const requests: string[] = [];
     window.fetch = (async (raw:string) => {
@@ -957,8 +965,11 @@ test('Torre de Controle abre sem workspace e protege edição de teto e relatór
     assert.equal(window.document.querySelector('#agencyRows a[href$="#reports"]')?.getAttribute('href'),'/u_test/ws_client#reports');
     assert.equal(requests.filter(url=>url.startsWith('/api/agency/overview')).length,1);
 
+    assert.ok(window.document.querySelector('[data-nav-channel="whatsapp"]')!.hidden);
+    assert.equal(window.document.querySelector('#agencyRows th a')?.getAttribute('href'),'/u_test/home/torre-de-controle?negocio=ws_client');
     window.selectNavigationTab('reports');
-    assert.equal(window.document.body.dataset.view,'home');
+    assert.equal(window.document.body.dataset.view,'agency');
+    window.__PAZO_CONTEXT__.tower=null;
     window.__PAZO_CONTEXT__.workspaceSlug='ws_client';
     window.pazoState.currentUser={canManageWorkspace:true};
     window.selectNavigationTab('reports');
@@ -975,6 +986,7 @@ test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depoi
     window.currentAccess = { can_read_history:true,can_operate:true,modules:{ agenda:true },
       channels:{ whatsapp:{ can_operate:true }, instagram:{ can_operate:true } } };
     window.applyCommercialLocks = () => {};
+    window.isCrucialTrainingComplete = () => true;
     const requests:string[] = [];
     let completeOldPoll!: (response: unknown) => void;
     window.fetch = (async (url:string, init?:RequestInit) => {
@@ -1001,9 +1013,13 @@ test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depoi
       }
       throw new Error('Unexpected request: '+url);
     }) as any;
+    window.document.body.dataset.view='chat';
+    window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
     const poll = window.checkSync();
     assert.ok(completeOldPoll);
-    window.document.querySelector('[data-inbox-channel="instagram"]')!.click();
+    await window.selectNavigationTab('instagram-conversas');
+    assert.equal(window.location.hash,'#instagram-conversas');
+    assert.equal(window.document.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'instagram-conversas');
     await window.happyDOM.whenAsyncComplete();
     completeOldPoll(window.Response.json({ has_new_global:true,latest_id:999,active_ai_paused:true }));
     await poll;
@@ -1047,14 +1063,83 @@ test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados ed
     await window.loadClinicConfig();
     const field = (id:string) => window.document.getElementById(id) as any;
     field('cfgClinicName').value='Edição em andamento';
-    field('studioChannel').value='instagram';
-    field('studioChannel').dispatchEvent(new window.Event('change'));
+    window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
+    window.selectNavigationTab('instagram-parametros');
     await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.hash,'#instagram-parametros');
+    assert.equal(window.document.getElementById('studioChannel'),null);
     assert.equal(field('cfgClinicName').value,'Edição em andamento');
     assert.equal(field('studioVoiceOptions').hidden,true);
     assert.equal(field('cfgTone').value,'clinico');
     await window.saveClinicConfig();
     assert.equal(calls.filter(url=>url==='/api/business/config').length,1);
     assert.equal(calls.filter(url=>url==='/api/channels/instagram/config').length,2);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Torre omite dados gerais no detalhe e libera os dois menus para o negócio filtrado', async () => {
+  const window = await dom(INBOX_HTML,['public/js/inbox/core.js']);
+  try {
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'',tower:{workspaceSlug:'ws_a',invalidSelection:false}};
+    window.history.replaceState(null,'','/u_test/home/torre-de-controle?negocio=ws_a&periodo=7d');
+    window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
+    const requests:string[] = [];
+    const totals = {leads:5,paid:1,organic:0,appointments:0,confirmed:0,sales:0,revenue_cents:0};
+    window.fetch = (async (path: string) => {
+      requests.push(path);
+      if (path==='/api/workspaces') return window.Response.json({workspaces:[
+        {slug:'ws_a',name:'Negócio A',role:'admin'}, {slug:'ws_b',name:'Negócio B',role:'member'},
+      ]});
+      assert.equal(path,'/api/agency/workspaces/ws_a/overview?period=7d');
+      return window.Response.json({totals,pool:null,alerts:[{slug:'ws_a',kind:'error',channel:'instagram'}],
+        workspaces:[{slug:'ws_a',name:'Negócio A',owns:false,whatsapp:'connected',instagram:'error',metrics:totals,quota:{limit:10,used:5,state:'ok'}}]});
+    }) as any;
+    await window.loadSidebarWorkspaces();
+    window.selectNavigationTab('agency');
+    await window.happyDOM.whenAsyncComplete();
+    const doc = window.document;
+    assert.equal(doc.getElementById('agencyScopeHeading')!.textContent,'Negócio A');
+    assert.equal(doc.getElementById('agencyAllWorkspaces')!.getAttribute('href'),'/u_test/home/torre-de-controle?periodo=7d');
+    assert.ok(doc.getElementById('agencyClientsPanel')!.hidden);
+    assert.ok(doc.getElementById('agencyPoolPanel')!.hidden);
+    assert.ok(doc.getElementById('agencyBrandPanel')!.hidden);
+    assert.match(doc.getElementById('agencyWorkspaceOperation')!.textContent,/WhatsApp · Conectado/);
+    assert.match(doc.getElementById('agencyWorkspaceOperation')!.textContent,/Instagram · Falha na conexão/);
+    assert.equal(doc.querySelector('#agencyAlerts a')?.getAttribute('href'),'/u_test/ws_a#instagram-conexao');
+    assert.ok(!doc.getElementById('sidebarWorkspacesList')!.textContent.includes('Negócio B'));
+    assert.ok(!doc.querySelector('[data-nav-channel="whatsapp"]')!.hidden);
+    assert.ok(!doc.querySelector('[data-nav-channel="instagram"]')!.hidden);
+    assert.equal(doc.querySelector('[data-nav-tab="instagram-parametros"]')!.hidden,false);
+    assert.ok(!requests.some(path=>path.startsWith('/api/agency/overview')));
+  } finally { await window.happyDOM.close(); }
+});
+
+test('links de conexão carregam somente a página e o endpoint do canal ativo', async () => {
+  const window = await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/settings.js']);
+  try {
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'ws_a'};
+    window.pazoState.currentUser = {tenantId:'ws_a',canManageWorkspace:true};
+    const requests:string[] = [];
+    window.fetch = (async (path: string) => {
+      requests.push(path);
+      if (path==='/api/channels/instagram/status') return window.Response.json({
+        instagram:{configured:true,status:'connected',username:'conta',display_name:'Conta'},
+      });
+      assert.equal(path,'/api/clinic/whatsapp/status');
+      return window.Response.json({whatsapp:{configured:false},canManageWorkspace:true});
+    }) as any;
+    window.selectNavigationTab('instagram-conexao');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.hash,'#instagram-conexao');
+    assert.ok(!window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'));
+    assert.ok(window.document.getElementById('viewSettings')!.classList.contains('hidden'));
+    assert.deepEqual(requests,['/api/channels/instagram/status']);
+    window.selectNavigationTab('settings');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.hash,'#whatsapp-conexao');
+    assert.ok(window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'));
+    assert.ok(!window.document.getElementById('viewSettings')!.classList.contains('hidden'));
+    assert.deepEqual(requests,['/api/channels/instagram/status','/api/clinic/whatsapp/status']);
   } finally { await window.happyDOM.close(); }
 });

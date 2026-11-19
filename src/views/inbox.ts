@@ -7,7 +7,7 @@ import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
 import { inboxChatViewHtml } from "./inbox/chat-view";
 import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
 import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
-import { INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
+import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
@@ -16,11 +16,12 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
 import { AGENCY_VIEW_HTML, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 
-const ASSET_VERSION = "59";
+const ASSET_VERSION = "60";
 
-export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
+export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string,
+  tower?: { workspaceSlug: string | null; invalidSelection: boolean }) {
   const isMultiWorkspace = Boolean(userSlug);
-  const initialTitle = isMultiWorkspace ? "Início" : "Conversas do WhatsApp";
+  const initialTitle = tower ? "Torre de Controle" : isMultiWorkspace ? "Início" : "Conversas do WhatsApp";
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -31,7 +32,8 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
     window.__PAZO_CONTEXT__ = {
       userSlug: ${JSON.stringify(userSlug || "")},
       workspaceSlug: ${JSON.stringify(workspaceSlug || "")},
-      userName: ${JSON.stringify(userName || "")}
+      userName: ${JSON.stringify(userName || "")},
+      tower: ${JSON.stringify(tower ?? null)}
     };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
   </script>
@@ -53,6 +55,7 @@ ${inboxChatViewHtml(isMultiWorkspace)}
 ${INBOX_AGENDA_VIEW_HTML}
 ${INBOX_TRAINING_VIEW_HTML}
 ${INBOX_SETTINGS_VIEW_HTML}
+${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_TRACKING_VIEW_HTML}

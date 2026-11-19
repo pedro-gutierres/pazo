@@ -196,7 +196,7 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
         return jsonResponse({ authenticated: false }, 401, { "Set-Cookie": makeLogoutCookie(isSecure) });
       }
       const isSuperAdmin = isSuperAdminAuthorized(dbUser.email, dbUser.role, env);
-      const identifier = selectedWorkspace(request, session);
+      const identifier = url.searchParams.get('scope') === 'account' ? '' : selectedWorkspace(request, session);
       const workspace = identifier && !isSuperAdmin
         ? await authorizeWorkspace(env.DB, identifier, dbUser.id) : null;
       if (workspace && 'response' in workspace) return workspace.response;

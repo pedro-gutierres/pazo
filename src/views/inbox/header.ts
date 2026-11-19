@@ -1,3 +1,6 @@
+import { channelNames, channelTab } from '../../dashboard-navigation';
+import type { SupportedChannel } from '../../channels';
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -7,12 +10,26 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
+function channelMenu(channel: SupportedChannel, expanded = false) {
+  const name = channelNames[channel];
+  const label = channel === 'whatsapp' ? 'Whatsapp' : 'Instagram';
+  return `
+  <div data-nav-channel="${channel}" hidden>
+    <button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="${expanded}" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')"><i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><span id="menu${label}StatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" aria-hidden="true"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>
+    <div id="${channel}Submenu" class="pazo-nav-submenu"${expanded ? '' : ' hidden'}>
+      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conversas')}" aria-label="Conversas do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conversas')}')">Conversas</button>
+      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin hidden aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
+      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin hidden aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
+      ${channel === 'whatsapp' ? `<button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="followup" hidden onclick="selectNavigationTab('followup')">Follow-up</button>` : ''}
+    </div>
+  </div>`;
+}
+
 export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceSlug?: string): string {
   const safeName = userName ? escapeHtml(userName) : "";
   const isMultiWorkspace = Boolean(userSlug);
   const initialTitle = isMultiWorkspace ? "Início" : "Conversas do WhatsApp";
   const homeAriaCurrent = isMultiWorkspace ? ' aria-current="page"' : "";
-  const chatAriaCurrent = !isMultiWorkspace ? ' aria-current="page"' : "";
   const brandHref = userSlug ? (workspaceSlug ? `/${userSlug}/${workspaceSlug}` : `/${userSlug}/home`) : "/home";
   return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
@@ -53,15 +70,10 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
     <button class="pazo-nav-item" data-nav-tab="onboarding"${homeAriaCurrent} aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
     <button class="pazo-nav-item" data-nav-tab="agency" hidden onclick="selectNavigationTab('agency')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Torre de Controle</span></button>
-    <button id="whatsappMenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="Atendimento" title="Atendimento" aria-expanded="${!isMultiWorkspace}" aria-controls="whatsappSubmenu" onclick="toggleWhatsappMenu()"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Atendimento</span><span id="menuWhatsappStatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" title="Verificando conexão"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>
-    <div id="whatsappSubmenu" class="pazo-nav-submenu"${isMultiWorkspace ? ' hidden' : ''}>
-      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="settings" hidden aria-label="Canais" title="Canais" onclick="selectNavigationTab('settings')"><span>Canais</span></button>
-      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="config" hidden aria-label="Estúdio de IA" title="Estúdio de IA" onclick="selectNavigationTab('config')"><span>Estúdio de IA</span></button>
-      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="chat"${chatAriaCurrent} aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('chat')"><span>Conversas</span></button>
-    </div>
+    ${channelMenu('whatsapp',!isMultiWorkspace)}
+    ${channelMenu('instagram')}
     <button class="pazo-nav-item" data-nav-tab="agenda" hidden aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm" hidden aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
-    <button class="pazo-nav-item" data-nav-tab="followup" hidden aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Follow-up</span></button>
     <button class="pazo-nav-item" data-nav-tab="reports" hidden onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>
     <button class="pazo-nav-item" data-nav-tab="tracking" hidden aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
   </nav>

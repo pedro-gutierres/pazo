@@ -392,9 +392,10 @@
       alert("Erro ao excluir agendamento");
     }
   }
-  function goToChatWithPatient(phone) {
-    selectNavigationTab("chat", "Atendimento WhatsApp", "fa-solid fa-comments", "emerald");
-    selectChat(phone);
+  async function goToChatWithPatient(phone) {
+    await selectNavigationTab("whatsapp-conversas");
+    const conversation = window.pazoState?.conversations.find((row) => row.external_contact_id === phone);
+    if (conversation) await selectChat(conversation.id);
   }
   function parseDurationMinutes(durationStr) {
     if (!durationStr) return 30;

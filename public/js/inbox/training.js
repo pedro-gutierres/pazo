@@ -1,10 +1,5 @@
 "use strict";
 (() => {
-  // src/channels.ts
-  function isSupportedChannel(value) {
-    return value === "whatsapp" || value === "instagram";
-  }
-
   // src/dates.ts
   function durationMinutes(value) {
     if (typeof value !== "string") return null;
@@ -607,12 +602,13 @@
       for (const radio of document.getElementsByName(name)) radio.checked = radio.value === (value || "avaliacao");
     }
   }
-  async function switchStudioChannel(channel) {
+  async function loadChannelConfig(channel) {
     const revision = ++studioLoad;
-    const select = document.getElementById("studioChannel");
     const button = document.getElementById("btnSaveConfig");
     const status = document.getElementById("studioChannelStatus");
+    const form = document.getElementById("clinicConfigForm");
     button.disabled = true;
+    form.hidden = true;
     status.hidden = false;
     status.textContent = "Carregando atendimento\u2026";
     try {
@@ -626,33 +622,21 @@
         channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config }
       };
       renderStudioAttendance(data.config, data.savedObjective);
+      form.hidden = false;
+      button.disabled = false;
       status.hidden = true;
     } catch {
       if (revision !== studioLoad) return;
-      select.value = studioChannel;
-      status.textContent = "N\xE3o foi poss\xEDvel carregar o canal. Tente novamente.";
-    } finally {
-      if (revision === studioLoad) button.disabled = false;
+      status.textContent = "N\xE3o foi poss\xEDvel carregar os par\xE2metros deste canal. Reabra a p\xE1gina para tentar novamente.";
     }
   }
   async function loadClinicConfig() {
-    const channel = studioChannel;
-    const revision = studioLoad;
     try {
-      const [businessRes, channelRes] = await Promise.all([
-        configApi.business(),
-        configApi.channel(channel)
-      ]);
-      if (!businessRes.ok || !channelRes.ok) throw new Error("N\xE3o foi poss\xEDvel carregar as configura\xE7\xF5es.");
-      const [businessData, channelData] = await Promise.all([businessRes.json(), channelRes.json()]);
-      const attendance = channelData.config || {};
-      const sameChannel = revision === studioLoad;
-      dashboardState.currentConfig = { ...businessData.config || {}, channels: {
-        ...businessData.config?.channels || {},
-        ...sameChannel ? { [channel]: attendance } : dashboardState.currentConfig?.channels
-      } };
+      const response = await configApi.business();
+      if (!response.ok) throw new Error("N\xE3o foi poss\xEDvel carregar os dados do neg\xF3cio.");
+      const data = await response.json();
+      dashboardState.currentConfig = data.config || {};
       loadPlaybook(dashboardState.currentConfig);
-      if (sameChannel) renderStudioAttendance(attendance, channelData.savedObjective);
       for (const [id, value] of Object.entries({
         cfgDoctorName: dashboardState.currentConfig.doctor_name,
         cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
@@ -759,7 +743,7 @@
         dashboardState.currentConfig = data.config;
         const profileName = document.getElementById("spClinicName");
         if (profileName) profileName.value = dashboardState.currentConfig.clinic_name || "";
-        loadClinicProfileAndWhatsapp();
+        loadClinicProfile();
         if (configPayload.clinic_name) {
           document.getElementById("topClinicNameBadge").innerText = configPayload.clinic_name;
         }
@@ -784,11 +768,10 @@
   }
   async function saveClinicConfig() {
     const btn = document.getElementById("btnSaveConfig");
-    const picker = document.getElementById("studioChannel");
     if (btn?.disabled) return;
     const channel = studioChannel;
+    const revision = studioLoad;
     if (btn) btn.disabled = true;
-    if (picker) picker.disabled = true;
     const selected = (name) => [...document.getElementsByName(name)].find((r) => r.checked)?.value;
     const patch2 = {
       ...readStudioChannel(),
@@ -814,8 +797,7 @@
     } catch (err) {
       showToast(err.message, "rose");
     } finally {
-      if (btn) btn.disabled = false;
-      if (picker) picker.disabled = false;
+      if (btn && revision === studioLoad) btn.disabled = false;
     }
   }
   var TRAINING_DURATIONS = ["15 min", "20 min", "30 min", "40 min", "45 min", "50 min", "1h", "1h 15min", "1h 30min", "2h", "2h 30min", "3h", "4h"];
@@ -954,10 +936,6 @@
       select.dataset.initialized = "1";
     }
   }
-  document.getElementById("studioChannel")?.addEventListener("change", (event) => {
-    const channel = event.target.value;
-    if (isSupportedChannel(channel)) void switchStudioChannel(channel);
-  });
   document.getElementById("clinicConfigForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     saveClinicConfig();
@@ -965,5 +943,5 @@
   document.getElementById("viewConfig")?.addEventListener("click", (event) => {
     if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab("support-simular");
   });
-  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, saveBusinessConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
 })();

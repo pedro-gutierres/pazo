@@ -223,3 +223,54 @@ test('WhatsApp health handles credential revocation, retries email once per inci
   assert.notEqual(emailKeys[0],emailKeys[2]);
   assert.equal((await getTenantById(env.DB,'clienta'))?.wa_health_error,'manual_disconnect');
 });
+
+test('workspace overview scopes metrics and channel health independently of the active session workspace', async () => {
+  const {db,env} = setup();
+  db.sqlite.exec(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,updated_at)
+    VALUES ('clienta','instagram','ig-one','error',datetime('now')),('clientb','instagram','ig-two','connected',datetime('now'));
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,crm_entered_at)
+    SELECT 'conversation-'||tenant_id,tenant_id,channel,id,'contact',datetime('now') FROM channel_accounts WHERE channel='instagram';
+    UPDATE tenants SET monthly_responses_limit=7 WHERE id='clienta';`);
+  const owner = {cookie:await cookie(env,1),'X-Workspace-Slug':'clientb'};
+  const admin = {cookie:await cookie(env,2),'X-Workspace-Slug':'clientb'};
+  const root = '/api/agency/workspaces/';
+  const global = await (await api(env,'/api/agency/overview?period=30d',owner)).json() as any;
+  assert.equal(global.totals.leads,2);
+  assert.equal(global.workspaces.length,2);
+  assert.deepEqual(global.alerts,[{slug:'clienta',channel:'instagram',kind:'error'}]);
+
+  const a = await api(env,root+'clienta/overview?period=30d',admin);
+  assert.equal(a.status,200);
+  const detail = await a.json() as any;
+  assert.equal(detail.totals.leads,1);
+  assert.equal(detail.pool,null);
+  assert.deepEqual(detail.workspaces.map((workspace:any)=>workspace.slug),['clienta']);
+  assert.equal(detail.workspaces[0].quota.limit,7);
+  assert.equal(detail.workspaces[0].instagram,'error');
+  assert.equal(detail.workspaces[0].whatsapp,'unconfigured');
+  const b = await (await api(env,root+'clientb/overview',owner)).json() as any;
+  assert.equal(b.workspaces[0].instagram,'connected');
+  assert.deepEqual(b.alerts,[]);
+  assert.equal((await api(env,root+'clientb/overview',admin)).status,403);
+  assert.equal((await api(env,root+'other/overview',owner)).status,403);
+  assert.equal((await api(env,root+'missing/overview',owner)).status,404);
+  assert.equal((await api(env,root+'clienta/overview?period=bad',owner)).status,400);
+});
+
+test('Torre lives under the account and opening a scoped page preserves the session workspace', async () => {
+  const {env} = setup();
+  const session = await createSessionToken({userId:1,tenantId:'clientb',activeWorkspaceSlug:'clientb',name:'Conta',
+    email:'user1@example.test',role:'user'},env.AUTH_SECRET);
+  const headers = {cookie:'auth_session='+session};
+  const path = '/u_account1/home/torre-de-controle';
+  const page = await api(env,path+'?negocio=clienta',headers);
+  assert.equal(page.status,200);
+  assert.equal(page.headers.get('set-cookie'),null);
+  assert.match(await page.text(),/workspaceSlug: "",[\s\S]*tower: {"workspaceSlug":"clienta","invalidSelection":false}/);
+  const account = await (await api(env,'/api/auth/me?scope=account',headers)).json() as any;
+  assert.equal(account.user.tenantId,'');
+  assert.equal(account.access,null);
+  assert.equal((await (await api(env,'/api/auth/me',headers)).json() as any).user.tenantId,'clientb');
+  const wrongUser = await api(env,'/u_account2/home/torre-de-controle?negocio=clienta&periodo=7d',headers);
+  assert.equal(wrongUser.headers.get('location'),'https://pazo.test'+path+'?negocio=clienta&periodo=7d');
+});

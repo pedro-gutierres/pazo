@@ -1,3 +1,4 @@
+import { channelTab } from './dashboard-navigation';
 import type { Env, Tenant } from './types';
 import { sendTransactionalEmail } from './email';
 import { escapeHtml } from './http';
@@ -75,7 +76,7 @@ export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
       WHERE id=?1 AND finished_at IS NULL AND lease_until<=?3 AND next_attempt_at<=?3`).bind(alert.id,lease,now).run();
     if (!claimed.meta.changes) continue;
     const path = alert.owner_slug
-      ? '/' + encodeURIComponent(alert.owner_slug) + '/' + encodeURIComponent(alert.workspace_slug) + '#settings'
+      ? '/' + encodeURIComponent(alert.owner_slug) + '/' + encodeURIComponent(alert.workspace_slug) + '#' + channelTab('whatsapp','conexao')
       : '/home';
     const subject = 'WhatsApp desconectado no Pazo';
     const result = await sendTransactionalEmail(env, {

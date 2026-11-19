@@ -1,4 +1,4 @@
-import { isSupportedChannel, type SupportedChannel } from '../channels';
+import type { SupportedChannel } from '../channels';
 import { isCrucialConfigComplete } from '../business-rules';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
@@ -475,12 +475,13 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       }
     }
 
-    async function switchStudioChannel(channel: SupportedChannel) {
+    async function loadChannelConfig(channel: SupportedChannel) {
       const revision = ++studioLoad;
-      const select = document.getElementById('studioChannel');
       const button = document.getElementById('btnSaveConfig');
       const status = document.getElementById('studioChannelStatus');
+      const form = document.getElementById('clinicConfigForm');
       button.disabled = true;
+      form.hidden = true;
       status.hidden = false;
       status.textContent = 'Carregando atendimento…';
       try {
@@ -492,33 +493,22 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         dashboardState.currentConfig = { ...dashboardState.currentConfig,
           channels: { ...dashboardState.currentConfig?.channels,[channel]:data.config } };
         renderStudioAttendance(data.config,data.savedObjective);
+        form.hidden = false;
+        button.disabled = false;
         status.hidden = true;
       } catch {
         if (revision !== studioLoad) return;
-        select.value = studioChannel;
-        status.textContent = 'Não foi possível carregar o canal. Tente novamente.';
-      } finally {
-        if (revision === studioLoad) button.disabled = false;
+        status.textContent = 'Não foi possível carregar os parâmetros deste canal. Reabra a página para tentar novamente.';
       }
     }
 
     async function loadClinicConfig() {
-      const channel = studioChannel;
-      const revision = studioLoad;
       try {
-        const [businessRes, channelRes] = await Promise.all([
-          configApi.business(), configApi.channel(channel)
-        ]);
-        if (!businessRes.ok || !channelRes.ok) throw new Error('Não foi possível carregar as configurações.');
-        const [businessData, channelData] = await Promise.all([businessRes.json(), channelRes.json()]);
-        const attendance = channelData.config || {};
-        const sameChannel = revision === studioLoad;
-        dashboardState.currentConfig = { ...(businessData.config || {}), channels: {
-          ...(businessData.config?.channels || {}), ...(sameChannel ? { [channel]:attendance } : dashboardState.currentConfig?.channels),
-        } };
-
+        const response = await configApi.business();
+        if (!response.ok) throw new Error('Não foi possível carregar os dados do negócio.');
+        const data = await response.json();
+        dashboardState.currentConfig = data.config || {};
         loadPlaybook(dashboardState.currentConfig);
-        if (sameChannel) renderStudioAttendance(attendance,channelData.savedObjective);
         for (const [id, value] of Object.entries({
           cfgDoctorName: dashboardState.currentConfig.doctor_name,
           cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
@@ -643,7 +633,7 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
           dashboardState.currentConfig = data.config;
           const profileName=document.getElementById('spClinicName');
           if(profileName)profileName.value=dashboardState.currentConfig.clinic_name||'';
-          loadClinicProfileAndWhatsapp();
+          loadClinicProfile();
           if (configPayload.clinic_name) {
             document.getElementById('topClinicNameBadge').innerText = configPayload.clinic_name;
           }
@@ -670,11 +660,10 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
 
     async function saveClinicConfig() {
       const btn=document.getElementById('btnSaveConfig');
-      const picker=document.getElementById('studioChannel');
       if (btn?.disabled) return;
       const channel = studioChannel;
+      const revision = studioLoad;
       if(btn)btn.disabled=true;
-      if(picker)picker.disabled=true;
       const selected=name=>[...document.getElementsByName(name)].find(r=>r.checked)?.value;
       const patch: Record<string,unknown> = {
         ...readStudioChannel(),
@@ -698,7 +687,7 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         await loadOnboarding();
         showToast('Parâmetros do canal salvos.','emerald');
       } catch(err) { showToast(err.message,'rose'); }
-      finally { if(btn)btn.disabled=false; if(picker)picker.disabled=false; }
+      finally { if (btn && revision === studioLoad) btn.disabled=false; }
     }
 
 // Structured training controls keep the textual BotConfig contract used by prompt.ts.
@@ -778,10 +767,6 @@ function loadStructuredTraining(config){
 
 function syncTrainingDurations(){for(const select of document.querySelectorAll('.proc-duration'))if(!select.dataset.initialized){select.value=select.dataset.duration||'';select.dataset.initialized='1';}}
 
-document.getElementById('studioChannel')?.addEventListener('change', event => {
-  const channel = (event.target as HTMLSelectElement).value;
-  if (isSupportedChannel(channel)) void switchStudioChannel(channel);
-});
 document.getElementById('clinicConfigForm')?.addEventListener('submit', event => {
   event.preventDefault();
   saveClinicConfig();
@@ -790,4 +775,4 @@ document.getElementById('viewConfig')?.addEventListener('click', event => {
   if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab('support-simular');
 });
 
-Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, saveBusinessConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
