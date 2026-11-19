@@ -116,7 +116,7 @@ export async function verifyPassword(password: string, expectedHash: string): Pr
       ["deriveBits"]
     );
     const derived = await crypto.subtle.deriveBits(
-      { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" },
+      { name: "PBKDF2", salt: saltBytes as BufferSource, iterations, hash: "SHA-256" },
       baseKey,
       256
     );
@@ -159,7 +159,7 @@ export async function verifySessionToken(token: string, secret?: string): Promis
     if (!sigBytes) return null;
 
     const key = await getHmacKey(secret);
-    const validSig = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(payloadB64));
+    const validSig = await crypto.subtle.verify("HMAC", key, sigBytes as BufferSource, new TextEncoder().encode(payloadB64));
     if (!validSig) return null;
 
     let payloadJson: string;
@@ -256,7 +256,7 @@ export async function decryptTenantToken(stored: string, masterSecret: string): 
 
   try {
     const key = await deriveAesKey(masterSecret);
-    const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+    const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, ciphertext as BufferSource);
     return new TextDecoder().decode(decrypted).trim() || null;
   } catch (err) {
     console.error("[AUTH] Falha ao descriptografar access_token_enc da clínica:", String(err));

@@ -1,5 +1,5 @@
 // Workspace Settings, Team & WhatsApp Page Controller
-import * as waConnect from './whatsapp-connect.js';
+import * as waConnect from './whatsapp-connect';
 
 async function loadWorkspaceSettingsView() {
   try {

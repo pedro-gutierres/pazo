@@ -1,12 +1,12 @@
 "use strict";
 (() => {
-  // src/client/chat-api.js
+  // src/client/chat-api.ts
   var base = "/api/channels/whatsapp/conversations";
   var conversationPath = (id) => `${base}/${encodeURIComponent(id)}`;
   var chatApi = {
     list: () => fetch(base),
     messages: (id) => fetch(`${conversationPath(id)}/messages`),
-    sync: ({ conversationId, lastId, activeMessageId }) => {
+    sync: ({ conversationId, lastId = 0, activeMessageId = 0 }) => {
       const query = new URLSearchParams({
         active_conversation_id: conversationId || "",
         last_id: String(lastId),
@@ -31,33 +31,35 @@
     })
   };
 
-  // src/client/state.js
+  // src/client/state.ts
   var dashboardState = new Proxy({}, {
     get(_target, prop) {
       if (typeof window !== "undefined") {
-        if (window.pazoState && prop in window.pazoState) {
-          const val = window.pazoState[prop];
+        const key = String(prop);
+        if (window.pazoState && key in window.pazoState) {
+          const val = window.pazoState[key];
           if (val !== void 0 && val !== null) return val;
         }
-        return window[prop];
+        return window[key];
       }
       return void 0;
     },
     set(_target, prop, value) {
       if (typeof window !== "undefined") {
-        if (window.pazoState && prop in window.pazoState) {
+        const key = String(prop);
+        if (window.pazoState && key in window.pazoState) {
           try {
-            window.pazoState[prop] = value;
+            window.pazoState[key] = value;
           } catch {
           }
         }
-        window[prop] = value;
+        window[key] = value;
       }
       return true;
     }
   });
 
-  // src/client/chat-page.js
+  // src/client/chat-page.ts
   async function loadConversations(isAutoRefresh = false) {
     try {
       const res = await chatApi.list();

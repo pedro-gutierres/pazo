@@ -1,5 +1,5 @@
-import { chatApi } from './chat-api.js';
-import { dashboardState } from './state.js';
+import { chatApi } from './chat-api';
+import { dashboardState } from './state';
 
     // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
     async function loadConversations(isAutoRefresh = false) {

@@ -1,12 +1,12 @@
 "use strict";
 (() => {
-  // src/client/chat-api.js
+  // src/client/chat-api.ts
   var base = "/api/channels/whatsapp/conversations";
   var conversationPath = (id) => `${base}/${encodeURIComponent(id)}`;
   var chatApi = {
     list: () => fetch(base),
     messages: (id) => fetch(`${conversationPath(id)}/messages`),
-    sync: ({ conversationId, lastId, activeMessageId }) => {
+    sync: ({ conversationId, lastId = 0, activeMessageId = 0 }) => {
       const query = new URLSearchParams({
         active_conversation_id: conversationId || "",
         last_id: String(lastId),
@@ -31,7 +31,7 @@
     })
   };
 
-  // src/client/config-api.js
+  // src/client/config-api.ts
   var business = "/api/business/config";
   var whatsapp = "/api/channels/whatsapp/config";
   var patch = (url, value) => fetch(url, {
@@ -46,6 +46,6 @@
     saveWhatsapp: (value) => patch(whatsapp, value)
   };
 
-  // src/client/index.js
+  // src/client/index.ts
   window.pazoData = Object.freeze({ chat: chatApi, config: configApi });
 })();

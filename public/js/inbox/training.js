@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/client/config-api.js
+  // src/client/config-api.ts
   var business = "/api/business/config";
   var whatsapp = "/api/channels/whatsapp/config";
   var patch = (url, value) => fetch(url, {
@@ -15,33 +15,35 @@
     saveWhatsapp: (value) => patch(whatsapp, value)
   };
 
-  // src/client/state.js
+  // src/client/state.ts
   var dashboardState = new Proxy({}, {
     get(_target, prop) {
       if (typeof window !== "undefined") {
-        if (window.pazoState && prop in window.pazoState) {
-          const val = window.pazoState[prop];
+        const key = String(prop);
+        if (window.pazoState && key in window.pazoState) {
+          const val = window.pazoState[key];
           if (val !== void 0 && val !== null) return val;
         }
-        return window[prop];
+        return window[key];
       }
       return void 0;
     },
     set(_target, prop, value) {
       if (typeof window !== "undefined") {
-        if (window.pazoState && prop in window.pazoState) {
+        const key = String(prop);
+        if (window.pazoState && key in window.pazoState) {
           try {
-            window.pazoState[prop] = value;
+            window.pazoState[key] = value;
           } catch {
           }
         }
-        window[prop] = value;
+        window[key] = value;
       }
       return true;
     }
   });
 
-  // src/client/training-page.js
+  // src/client/training-page.ts
   function getMissingListFromConfig(cfg) {
     const missing = [];
     if (!cfg || !cfg.clinic_name || !cfg.clinic_name.trim()) {
@@ -573,7 +575,6 @@
       if (btn) btn.disabled = false;
     }
   }
-  window.addEventListener("DOMContentLoaded", init);
   var TRAINING_DURATIONS = ["15 min", "20 min", "30 min", "40 min", "45 min", "50 min", "1h", "1h 15min", "1h 30min", "2h", "2h 30min", "3h", "4h"];
   var TRAINING_DAYS = [[1, "Segunda-feira"], [2, "Ter\xE7a-feira"], [3, "Quarta-feira"], [4, "Quinta-feira"], [5, "Sexta-feira"], [6, "S\xE1bado"], [0, "Domingo"]];
   var trainingScheduleLegacy = null;
@@ -628,7 +629,7 @@
     const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")), minutes = ["00", "10", "20", "30", "40", "50"];
     const stored = Array.isArray(config.schedule_days) ? config.schedule_days : null;
     document.getElementById("trainingSchedule").innerHTML = TRAINING_DAYS.map(([day, label]) => {
-      const value = stored?.find((d) => d.day === day) || { enabled: day > 0 && day < 6, startHour: "08", startMinute: "00", endHour: "18", endMinute: "00" };
+      const value = stored?.find((d) => d.day === day) || { enabled: Number(day) > 0 && Number(day) < 6, startHour: "08", startMinute: "00", endHour: "18", endMinute: "00" };
       const fields = ["startHour", "startMinute", "endHour", "endMinute"].map((part, i) => '<label><span class="pazo-sr-only">' + label + " " + part + '</span><select data-part="' + part + '" aria-label="' + label + " " + part + '" onchange="syncTrainingSchedule()">' + (part.endsWith("Hour") ? hours : minutes).map((v) => '<option value="' + v + '"' + (v === value[part] ? " selected" : "") + ">" + v + "</option>").join("") + "</select></label>");
       return '<div class="pazo-training-day" data-training-day="' + day + '"><label class="pazo-day-label"><input type="checkbox" onchange="syncTrainingSchedule()" ' + (value.enabled ? "checked" : "") + "> " + label + '</label><div class="pazo-day-times"><span>Das</span>' + fields[0] + ":" + fields[1] + "<span>\xE0s</span>" + fields[2] + ":" + fields[3] + "</div></div>";
     }).join("");

@@ -1,0 +1,125 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+declare global {
+  interface HTMLElement {
+    value?: any;
+    disabled?: boolean;
+    checked?: boolean;
+    href?: string;
+    readOnly?: boolean;
+    required?: boolean;
+    placeholder?: string;
+    reportValidity?: () => boolean;
+    pause?: () => void;
+    play?: () => Promise<void>;
+    paused?: boolean;
+    src?: string;
+    open?: boolean;
+    hidden?: boolean;
+    options?: any;
+    elements?: any;
+    files?: any;
+    min?: any;
+    style?: any;
+    append?: (...nodes: any[]) => void;
+  }
+
+  interface Element {
+    currentTime?: number;
+    duration?: number;
+    value?: any;
+    checked?: boolean;
+    disabled?: boolean;
+    dataset?: any;
+    focus?: (options?: any) => void;
+    open?: boolean;
+    hidden?: boolean;
+    style?: any;
+    append?: (...nodes: any[]) => void;
+  }
+
+  interface EventTarget {
+    closest?: (selector: string) => any;
+    matches?: (selector: string) => boolean;
+    classList?: any;
+    nextElementSibling?: any;
+    value?: any;
+  }
+
+  interface Response {
+    json(): Promise<any>;
+  }
+
+  interface Window {
+    pazoState?: Record<string, any>;
+    pazoData?: Record<string, any>;
+    pazoUI?: any;
+    __PAZO_CONTEXT__?: {
+      workspaceSlug?: string;
+      userSlug?: string;
+    };
+    FB?: any;
+    fbAsyncInit?: () => void;
+    Paddle?: any;
+    showToast?: (message: string, type?: string) => void;
+    escapeHtml?: (str: string | null | undefined) => string;
+    selectNavigationTab?: (tab: string, ...rest: any[]) => void;
+    currentUser?: any;
+    currentConfig?: any;
+    currentTenant?: any;
+    currentWorkspaces?: any[];
+    currentWorkspace?: any;
+    currentActiveWorkspace?: any;
+    activeConversationId?: string | null;
+    activePhone?: string | null;
+    selectedAgendaProfId?: string;
+    conversations?: any[];
+    appointments?: any[];
+    professionals?: any[];
+    DEFAULT_ODONTO_SERVICES?: any[];
+    DEFAULT_ESTETICA_SERVICES?: any[];
+    loadClinicConfig?: () => Promise<void>;
+    updateTrainingValidationHighlights?: () => void;
+    loadClinicSettingsView?: () => Promise<void>;
+    loadWorkspaceSettingsView?: () => Promise<void>;
+    initSupportView?: (mode: string) => void;
+    loadAppointments?: () => Promise<void>;
+    loadProfessionals?: () => Promise<void>;
+    loadOnboarding?: (opts?: any) => Promise<boolean>;
+    loadBilling?: (opts?: any) => Promise<void>;
+    [key: string]: any;
+  }
+
+  const workspaceDisplayName: (name?: string | null) => string;
+  const formatWorkspaceDate: (dateStr?: string | null) => string;
+  const loadAccountWorkspaces: () => Promise<void>;
+  const loadAccountInvites: () => Promise<void>;
+  const loadBusinessProfessionals: () => Promise<void>;
+  const loadClinicProfileAndWhatsapp: () => Promise<void>;
+  const openModal: (id: string) => void;
+  const closeModal: (id: string) => void;
+  const formatDate: (dateStr?: string | null) => string;
+  const getMissingListFromConfig: (cfg?: any) => string[];
+  const isCrucialTrainingComplete: (cfg?: any) => boolean;
+  const goToTrainingAndHighlightMissing: () => void;
+  const formatAudioSeconds: (secs: any) => string;
+  const updateAiStatusUI: () => void;
+  const renderConversationList: () => void;
+  const selectChat: (phone: string) => void;
+  const loadConversations: (arg?: any) => Promise<void>;
+  const loadClinicConfig: () => Promise<void>;
+  const updateTrainingValidationHighlights: () => void;
+  const loadClinicSettingsView: () => Promise<void>;
+  const loadWorkspaceSettingsView: () => Promise<void>;
+  const refreshWhatsappStatusIndicator: () => void;
+  const updateCrucialTrainingLockUI: () => void;
+  const loadActiveMessages: () => Promise<void>;
+
+  let currentTenant: any;
+  let currentWorkspaces: any[];
+  let currentWorkspace: any;
+  let clinicWhatsappState: any;
+  let FB: any;
+}
+
+export {};

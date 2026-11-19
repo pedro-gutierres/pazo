@@ -1,5 +1,5 @@
-import { configApi } from './config-api.js';
-import { dashboardState } from './state.js';
+import { configApi } from './config-api';
+import { dashboardState } from './state';
 
     // VERIFICAÇÃO DE TREINAMENTO CRUCIAL & DESTAQUE VISUAL EM VERMELHO
     function getMissingListFromConfig(cfg) {
@@ -664,8 +664,6 @@ import { dashboardState } from './state.js';
       finally { if(btn)btn.disabled=false; }
     }
 
-    // Inicializa ao carregar DOM
-    window.addEventListener('DOMContentLoaded', init);
 // Structured training controls keep the textual BotConfig contract used by prompt.ts.
 const TRAINING_DURATIONS=['15 min','20 min','30 min','40 min','45 min','50 min','1h','1h 15min','1h 30min','2h','2h 30min','3h','4h'];
 const TRAINING_DAYS=[[1,'Segunda-feira'],[2,'Terça-feira'],[3,'Quarta-feira'],[4,'Quinta-feira'],[5,'Sexta-feira'],[6,'Sábado'],[0,'Domingo']];
@@ -674,16 +672,16 @@ function trainingOptions(values,current,empty='Não especificar') {
   return '<option value="">'+empty+'</option>'+[...new Set([...values,...(current&&!values.includes(current)?[current]:[])])].map(v=>'<option value="'+escapeHtml(v)+'"'+(v===current?' selected':'')+'>'+escapeHtml(v)+'</option>').join('');
 }
 function trainingProfile(){const kind=[...document.querySelectorAll('[name="trainingKind"]')].find(e=>e.checked)?.value;const areas=[...document.querySelectorAll('[name="trainingSector"]')].filter(e=>e.checked).map(e=>e.value);return {kind,sector:areas.length===2?'both':areas[0]};}
-function changeTrainingProfile(changed){
+function changeTrainingProfile(changed?: any){
   if(!trainingProfile().sector&&changed){changed.checked=true;showToast('Mantenha pelo menos uma área selecionada.','amber');}
   const sector=trainingProfile().sector;
-  for(const [category,id,defaults,enabled] of [['odonto','odontoList',DEFAULT_ODONTO_SERVICES,sector!=='aesthetics'],['estetica','esteticaList',DEFAULT_ESTETICA_SERVICES,sector!=='dentistry']]){
-    const list=document.getElementById(id);list.parentElement.classList.toggle('hidden',!enabled);
-    if(enabled&&!list.children.length)list.innerHTML=defaults.map(p=>createProcedureRowHtml({...p,checked:false},category)).join('');
+  for(const [category,id,defaults,enabled] of [['odonto','odontoList',DEFAULT_ODONTO_SERVICES,sector!=='aesthetics'],['estetica','esteticaList',DEFAULT_ESTETICA_SERVICES,sector!=='dentistry']] as const){
+    const list: any=document.getElementById(id as string);list.parentElement.classList.toggle('hidden',!enabled);
+    if(enabled&&!list.children.length)list.innerHTML=(defaults as any[]).map((p: any)=>createProcedureRowHtml({...p,checked:false},category)).join('');
   }
   syncTrainingDurations();window.pazoUI?.refresh();updateTrainingValidationHighlights();
 }
-function trainingScheduleDays(){return [...document.querySelectorAll('[data-training-day]')].map(row=>({day:Number(row.dataset.trainingDay),enabled:row.querySelector('input').checked,...Object.fromEntries([...row.querySelectorAll('select')].map(el=>[el.dataset.part,el.value]))}));}
+function trainingScheduleDays(): any[]{return [...document.querySelectorAll('[data-training-day]')].map((row: any)=>({day:Number(row.dataset.trainingDay),enabled:row.querySelector('input').checked,...Object.fromEntries([...row.querySelectorAll('select')].map((el: any)=>[el.dataset.part,el.value]))}));}
 function syncTrainingSchedule(){
   trainingScheduleLegacy=null;const days=trainingScheduleDays();let invalid=false;const text=[];
   for(const day of days){const row=document.querySelector('[data-training-day="'+day.day+'"]');row.classList.toggle('is-disabled',!day.enabled);row.querySelector('.pazo-day-times').hidden=!day.enabled;
@@ -697,7 +695,7 @@ function renderTrainingSchedule(config){
   const hours=Array.from({length:24},(_,i)=>String(i).padStart(2,'0')),minutes=['00','10','20','30','40','50'];
   const stored=Array.isArray(config.schedule_days)?config.schedule_days:null;
   document.getElementById('trainingSchedule').innerHTML=TRAINING_DAYS.map(([day,label])=>{
-    const value=stored?.find(d=>d.day===day)||{enabled:day>0&&day<6,startHour:'08',startMinute:'00',endHour:'18',endMinute:'00'};
+    const value=stored?.find(d=>d.day===day)||{enabled:Number(day)>0&&Number(day)<6,startHour:'08',startMinute:'00',endHour:'18',endMinute:'00'};
     const fields=['startHour','startMinute','endHour','endMinute'].map((part,i)=>'<label><span class="pazo-sr-only">'+label+' '+part+'</span><select data-part="'+part+'" aria-label="'+label+' '+part+'" onchange="syncTrainingSchedule()">'+(part.endsWith('Hour')?hours:minutes).map(v=>'<option value="'+v+'"'+(v===value[part]?' selected':'')+'>'+v+'</option>').join('')+'</select></label>');
     return '<div class="pazo-training-day" data-training-day="'+day+'"><label class="pazo-day-label"><input type="checkbox" onchange="syncTrainingSchedule()" '+(value.enabled?'checked':'')+'> '+label+'</label><div class="pazo-day-times"><span>Das</span>'+fields[0]+':'+fields[1]+'<span>às</span>'+fields[2]+':'+fields[3]+'</div></div>';
   }).join('');
@@ -742,7 +740,7 @@ function loadStructuredTraining(config){
   const installments=['Até 2x','Até 3x','Até 6x','Até 10x','Até 12x','Até 18x','Até 24x'];
   const payment=config.payment_methods||'',install=installments.find(v=>payment.includes('Parcelamento no Cartão ('+v+')'));
   renderTrainingChecks('trainingPayments',['Pix','Dinheiro','Cartão de Débito','Cartão de Crédito à vista','Parcelamento no Cartão'],payment.replace(/Parcelamento no Cartão \(Até \d+x\)/,'Parcelamento no Cartão'),'cfgPaymentMethods');
-  const paymentContainer=document.getElementById('trainingPayments');const label=document.createElement('label');label.textContent='Parcelas ';const select=document.createElement('select');select.id='trainingInstallments';select.innerHTML=installments.map(v=>'<option'+(v===(install||'Até 3x')?' selected':'')+'>'+v+'</option>').join('');select.value=install||'Até 3x';label.append(select);paymentContainer.append(label);
+  const paymentContainer: any=document.getElementById('trainingPayments');const label: any=document.createElement('label');label.textContent='Parcelas ';const select: any=document.createElement('select');select.id='trainingInstallments';select.innerHTML=installments.map(v=>'<option'+(v===(install||'Até 3x')?' selected':'')+'>'+v+'</option>').join('');select.value=install||'Até 3x';label.append(select);paymentContainer.append(label);
   const syncPayment=()=>{select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');document.getElementById('cfgPaymentMethods').value=[...paymentContainer.querySelectorAll('input')].filter(el=>el.checked).map(el=>el.value==='Parcelamento no Cartão'?el.value+' ('+select.value+')':el.value).join(' | ');window.pazoUI?.refresh();};paymentContainer.onchange=syncPayment;select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');
   const insuranceOptions=['Atendimento exclusivamente particular','Particular com emissão de recibo/nota para reembolso','Atendemos planos e convênios'];
   const insurance=config.insurance||'',mode=insuranceOptions.find(v=>insurance.startsWith(v))||insurance;

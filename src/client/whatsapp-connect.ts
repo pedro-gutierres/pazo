@@ -540,7 +540,7 @@
       try {
         let res;
         if (editId) {
-          const payload = { id: Number(editId), name, role };
+          const payload: any = { id: Number(editId), name, role };
           if (password) payload.newPassword = password;
           res = await fetch('/api/clinic/users', {
             method: 'PATCH',
@@ -640,7 +640,7 @@
       }
 
       esInitializedAppId = appId;
-      esMetaSdkPromise = new Promise((resolve, reject) => {
+      esMetaSdkPromise = new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {
           reject(new Error('Tempo esgotado ao carregar o SDK da Meta (connect.facebook.net).'));
         }, 12000);

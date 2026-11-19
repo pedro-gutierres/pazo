@@ -10,7 +10,7 @@
     "predeploy": "npm run build:css && npm run build:client",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "npm run test:clinic && npm run test:operations && npm run test:support && npm run test:frontend && npm run test:email && npm run test:workspace && npm run test:multichannel",
     "test:multichannel": "esbuild tests/multichannel.test.ts --bundle --platform=node --format=esm --outfile=.wrangler/tmp/multichannel.test.mjs && node --test .wrangler/tmp/multichannel.test.mjs",
     "test:clinic": "esbuild tests/clinic-whatsapp.test.ts --bundle --platform=node --format=esm --outfile=.wrangler/tmp/clinic-whatsapp.test.mjs && node --test .wrangler/tmp/clinic-whatsapp.test.mjs",

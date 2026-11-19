@@ -6,7 +6,7 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // src/client/whatsapp-connect.js
+  // src/client/whatsapp-connect.ts
   var whatsapp_connect_exports = {};
   __export(whatsapp_connect_exports, {
     activeSettingsSubTab: () => activeSettingsSubTab,
@@ -961,7 +961,7 @@
     document.getElementById("numberScenarioHint").textContent = existing ? "A conex\xE3o de n\xFAmeros existentes ainda precisa ser validada. N\xE3o prossiga sem confirmar as consequ\xEAncias para seu aplicativo e hist\xF3rico." : "Recomendamos um n\xFAmero dedicado a novos interessados.";
   }
 
-  // src/client/settings-page.js
+  // src/client/settings-page.ts
   async function loadWorkspaceSettingsView() {
     try {
       const res = await fetch("/api/workspace/settings");

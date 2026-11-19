@@ -1,0 +1,136 @@
+import type {
+  BotConfig,
+  ClinicWhatsAppStatus,
+  WorkspaceSummary,
+  WorkspaceMemberItem,
+  ProfessionalRecord,
+  TenantTrialInfo,
+  ProcedureItem,
+  CustomProcedure,
+  InitialConsultationConfig,
+  ChannelAttendanceConfig,
+} from '../types';
+
+export type {
+  BotConfig,
+  ClinicWhatsAppStatus,
+  WorkspaceSummary,
+  WorkspaceMemberItem,
+  ProfessionalRecord,
+  TenantTrialInfo,
+  ProcedureItem,
+  CustomProcedure,
+  InitialConsultationConfig,
+  ChannelAttendanceConfig,
+};
+
+export interface ClientCurrentUser {
+  id?: number;
+  userId?: number;
+  tenantId?: string;
+  email?: string;
+  name?: string;
+  role?: string;
+  canManageClinic?: boolean;
+  isOwner?: boolean;
+}
+
+export interface ClientConversationSummary {
+  id: string;
+  patient_phone?: string;
+  patient_name?: string | null;
+  contact_name?: string | null;
+  contact_wa_id?: string;
+  external_contact_id?: string;
+  last_body?: string | null;
+  last_created_at?: string | null;
+  last_direction?: string | null;
+  last_status?: string | null;
+  last_message?: string | null;
+  last_message_at?: string | null;
+  unread_count?: number;
+  is_paused?: number | boolean;
+  ai_paused?: number | boolean;
+  channel?: string;
+  [key: string]: unknown;
+}
+
+export interface ClientMessage {
+  id: string | number;
+  conversation_id: string;
+  direction: 'inbound' | 'outbound';
+  sender_type?: 'patient' | 'bot' | 'human';
+  content?: string;
+  text?: string;
+  created_at: string;
+  media_type?: string | null;
+  media_url?: string | null;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface ClientAppointment {
+  id: number;
+  tenant_id: string;
+  patient_name: string;
+  patient_phone: string;
+  professional_id: number;
+  professional_name?: string;
+  procedure_name?: string;
+  start_time: string;
+  end_time: string;
+  status: 'scheduled' | 'confirmed' | 'canceled' | 'completed' | 'no_show';
+  notes?: string | null;
+  created_at?: string;
+}
+
+export interface ClientScheduleBlock {
+  id: number;
+  tenant_id: string;
+  professional_id?: number | null;
+  title: string;
+  start_time: string;
+  end_time: string;
+  all_day?: number;
+  reason?: string | null;
+}
+
+export interface ClientAccountInfo {
+  tenant: {
+    id: string;
+    name: string;
+    slug?: string;
+    legal_name?: string | null;
+    cnpj?: string | null;
+    admin_phone?: string | null;
+    responsible_name?: string | null;
+    contact_email?: string | null;
+    commercial_status?: string;
+    business_kind?: 'solo' | 'clinic' | null;
+    business_sector?: 'dentistry' | 'aesthetics' | 'both' | null;
+    plan_tier?: 'free' | 'pro' | 'ultra' | null;
+    plan_status?: string;
+    trial_ends_at?: string | null;
+    subscription_ends_at?: string | null;
+    [key: string]: unknown;
+  };
+  user: ClientCurrentUser;
+  trial?: TenantTrialInfo;
+  workspaces?: WorkspaceSummary[];
+}
+
+export interface ClientDashboardState {
+  currentConfig?: BotConfig & { name?: string; [key: string]: unknown };
+  currentUser?: ClientCurrentUser;
+  currentWorkspaces?: WorkspaceSummary[];
+  currentWorkspace?: WorkspaceSummary | null;
+  activeConversationId?: string | null;
+  activeAiPaused?: boolean;
+  conversations?: ClientConversationSummary[];
+  professionals?: ProfessionalRecord[];
+  appointments?: ClientAppointment[];
+  whatsappStatus?: ClinicWhatsAppStatus;
+  highestKnownMsgId?: number;
+  highestActiveMsgId?: number;
+  [key: string]: any;
+}
