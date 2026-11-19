@@ -25,8 +25,9 @@ export const INBOX_SUPPORT_VIEW_HTML = `
         <p class="pazo-field-hint">Use dados fictícios ao descrever casos de pacientes. Mantenha senhas e códigos de acesso protegidos.</p>
       </div>
       <div id="simulationContext" hidden>
-        <p class="pazo-description">Converse como se fosse um paciente. A simulação usa os Parâmetros de atendimento salvos e mantém os horários e envios fictícios.</p>
-        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('config')">Abrir Parâmetros de atendimento</button>
+        <p class="pazo-description">Converse como se fosse um paciente. A simulação usa os dados do negócio e os Parâmetros do WhatsApp salvos; horários e envios são fictícios.</p>
+        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings')">Abrir Configurações do Negócio</button>
+        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('config')">Abrir Parâmetros do WhatsApp</button>
       </div>
     </div>
   </div>

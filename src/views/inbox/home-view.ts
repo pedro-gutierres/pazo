@@ -46,7 +46,7 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
           Simular atendimento →
         </button>
         <button type="button" onclick="selectNavigationTab('chat')" class="pazo-secondary">
-          Abrir conversas →
+          Abrir conversas do WhatsApp →
         </button>
       </div>
     </section>

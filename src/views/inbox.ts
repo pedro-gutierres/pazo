@@ -12,11 +12,11 @@ import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-v
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
 
-const ASSET_VERSION = "51";
+const ASSET_VERSION = "53";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const isMultiWorkspace = Boolean(userSlug);
-  const initialTitle = isMultiWorkspace ? "Início" : "Conversas";
+  const initialTitle = isMultiWorkspace ? "Início" : "Conversas do WhatsApp";
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -72,6 +72,7 @@ ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_MODALS_HTML}
   <script src="/js/ui.js?v=5"></script>
   <!-- SCRIPTS MODULARES DA PLATAFORMA (Cloudflare Static Assets) -->
+  <script src="/js/inbox/data.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/billing.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/onboarding.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/core.js?v=${ASSET_VERSION}"></script>

@@ -17,12 +17,37 @@
     // ESTADO GLOBAL
     let conversations = [];
     let activePhone = null;
+    let activeConversationId = null;
     let activeAiPaused = false;
     let appointments = [];
     let professionals = [];
     let selectedAgendaProfId = 'all';
     let currentConfig = null;
     let currentUser = null;
+
+    // Explicit bridge while the remaining dashboard pages migrate to modules.
+    window.pazoState = {
+      get conversations() { return conversations; },
+      set conversations(v) { conversations = v; },
+      get activePhone() { return activePhone; },
+      set activePhone(v) { activePhone = v; },
+      get activeConversationId() { return activeConversationId; },
+      set activeConversationId(v) { activeConversationId = v; },
+      get activeAiPaused() { return activeAiPaused; },
+      set activeAiPaused(v) { activeAiPaused = v; },
+      get appointments() { return appointments; },
+      set appointments(v) { appointments = v; },
+      get professionals() { return professionals; },
+      set professionals(v) { professionals = v; },
+      get currentConfig() { return currentConfig; },
+      set currentConfig(v) { currentConfig = v; },
+      get currentUser() { return currentUser; },
+      set currentUser(v) { currentUser = v; },
+      get highestKnownMsgId() { return highestKnownMsgId; },
+      set highestKnownMsgId(v) { highestKnownMsgId = v; },
+      get highestActiveMsgId() { return highestActiveMsgId; },
+      set highestActiveMsgId(v) { highestActiveMsgId = v; },
+    };
 
     // Otimização de polling
     let highestKnownMsgId = 0;
@@ -85,10 +110,10 @@
       plan: { title:'Plano', view:'viewPlan' },
       home: { title:'Início', view:'viewOnboarding' },
       onboarding: { title:'Início', view:'viewOnboarding' },
-      chat: { title:'Conversas', view:'viewChat' },
+      chat: { title:'Conversas do WhatsApp', view:'viewChat' },
       agenda: { title:'Agenda', view:'viewAgenda' },
-      config: { title:'Parâmetros de atendimento', view:'viewConfig' },
-      settings: { title:'Seu número', view:'viewSettings' },
+      config: { title:'Parâmetros do WhatsApp', view:'viewConfig' },
+      settings: { title:'Seu WhatsApp de atendimento', view:'viewSettings' },
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do Negócio', view:'viewWorkspaceSettings' }
@@ -295,16 +320,14 @@
       if (!currentAccess || !currentAccess.can_read_history) return;
       isPollingBusy = true;
       try {
-        const p = activePhone || '';
-        const url = `/api/sync-check?last_id=${highestKnownMsgId}&active_phone=${encodeURIComponent(p)}&active_msg_id=${highestActiveMsgId}`;
-        const res = await fetch(url);
+        const res = await window.pazoData.chat.sync({ conversationId: activeConversationId, lastId: highestKnownMsgId, activeMessageId: highestActiveMsgId });
         const data = await res.json();
         if (data.server_time) syncServerTime(data.server_time);
 
-        if (activePhone && typeof data.active_ai_paused === 'boolean') {
+        if (activeConversationId && typeof data.active_ai_paused === 'boolean') {
           if (activeAiPaused !== data.active_ai_paused) {
             activeAiPaused = data.active_ai_paused;
-            const target = conversations.find(c => c.contact_wa_id === activePhone);
+            const target = conversations.find(c => c.id === activeConversationId);
             if (target) target.ai_paused = data.active_ai_paused ? 1 : 0;
             updateAiStatusUI();
             renderConversationList();
@@ -316,7 +339,7 @@
           await loadConversations(true);
         }
 
-        if (data.has_new_active && activePhone) {
+        if (data.has_new_active && activeConversationId) {
           highestActiveMsgId = data.active_latest_id;
           await loadActiveMessages();
         }

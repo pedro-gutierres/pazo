@@ -11,8 +11,8 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
         <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um negócio para começar</h2>
         <p class="text-xs text-neutral-500 dark:text-neutral-400">As conversas e o atendimento da IA são vinculados ao negócio ativo.</p>
         <div class="pt-2 flex items-center justify-center gap-2">
-          <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
-          <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
+          <button type="button" data-chat-nav="create-workspace" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
+          <button type="button" data-chat-nav="select-workspace" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
         </div>
       </div>
     </div>
@@ -25,7 +25,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
       <div class="p-3 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/50 dark:bg-neutral-900/40">
         <div class="relative">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-neutral-400 text-xs"></i>
-          <input type="text" id="searchInput" oninput="filterChats()" placeholder="Pesquisar conversa ou telefone..." 
+          <input type="text" id="searchInput" placeholder="Pesquisar conversa ou telefone..."
             class="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-800 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] transition">
         </div>
         <div class="hidden" style="display: none !important;" aria-hidden="true">
@@ -80,7 +80,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           </div>
 
           <!-- BOTÃO DE CONTROLE DA IA (HUMAN TAKEOVER) -->
-          <button id="toggleAiBtn" onclick="handleToggleAi()" class="hidden text-xs font-semibold px-3 py-1.5 rounded-xl transition items-center gap-1.5 shadow-sm">
+          <button id="toggleAiBtn"  class="hidden text-xs font-semibold px-3 py-1.5 rounded-xl transition items-center gap-1.5 shadow-sm">
             <span id="toggleAiIcon"></span>
             <span id="toggleAiText">Carregando...</span>
           </button>
@@ -98,7 +98,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
             </p>
           </div>
         </div>
-        <button type="button" onclick="goToTrainingAndHighlightMissing()"
+        <button type="button" data-chat-nav="business-config"
           class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs whitespace-nowrap transition shadow-sm self-start sm:self-center flex items-center gap-1.5">
           <i class="fa-solid fa-triangle-exclamation"></i>
           <span>Preencher informações</span>
@@ -115,7 +115,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           <p class="pazo-simulation-shortcut text-[11px] text-neutral-500 dark:text-neutral-400 max-w-sm mb-4">
             Você pode simular uma conversa antes de conectar seu número.
           </p>
-          <button type="button" onclick="selectNavigationTab('support-simular')"
+          <button type="button" data-chat-nav="simulation"
             class="pazo-simulation-shortcut px-4 py-2 rounded-xl bg-neutral-600 hover:bg-neutral-700 text-white font-bold text-xs shadow-md shadow-neutral-500/20 flex items-center gap-2 transition">
             <i class="fa-solid fa-flask-vial"></i>
             <span>Simular atendimento</span>
@@ -125,7 +125,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
 
       <!-- INPUT DA RECEPCIONISTA (RESPOSTA MANUAL) -->
       <div id="inputBar" class="bg-white dark:bg-[#171717] border-t border-neutral-200 dark:border-neutral-800/80 p-3 shrink-0 flex flex-col gap-1 transition-colors">
-        <form onsubmit="handleSendMessage(event)" class="flex items-center gap-2">
+        <form id="chatSendForm" class="flex items-center gap-2">
           <input type="text" id="messageInput" disabled placeholder="Escreva sua mensagem" 
             class="flex-1 px-4 py-2.5 text-xs rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] disabled:opacity-50 transition">
           <button type="submit" id="sendBtn" disabled 
@@ -158,7 +158,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400 block mb-1">Status do Atendimento</span>
           <div class="flex items-center justify-between">
             <span id="sideAiStatusText" class="font-bold text-neutral-700 dark:text-neutral-300">Aguardando seleção</span>
-            <button id="sideToggleAiBtn" onclick="handleToggleAi()" class="text-[11px] text-[var(--pazo-accent)] font-semibold hover:underline hidden">Alterar</button>
+            <button id="sideToggleAiBtn"  class="text-[11px] text-[var(--pazo-accent)] font-semibold hover:underline hidden">Alterar</button>
           </div>
         </div>
 
@@ -174,7 +174,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
         <div class="bg-gradient-to-br from-[var(--pazo-accent-soft)] to-neutral-500/5 p-3.5 rounded-xl border border-[var(--pazo-accent-line)]">
           <span class="text-[10px] uppercase font-bold tracking-wider text-[var(--pazo-accent)] block mb-1">Ação Comercial</span>
           <p class="text-[11px] text-neutral-600 dark:text-neutral-300 mb-2.5">Transfira este paciente diretamente para a grade de agendamentos.</p>
-          <button onclick="openAppointmentModalForCurrentPatient()" id="btnScheduleThisPatient" disabled
+          <button  id="btnScheduleThisPatient" disabled
             class="w-full py-2 px-3 rounded-xl pazo-filled disabled:opacity-50 font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-sm">
             <i class="fa-regular fa-calendar-plus"></i>
             <span>Agendar Consulta deste Paciente</span>
@@ -184,7 +184,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
       </div>
 
       <div class="pt-3 border-t border-neutral-100 dark:border-neutral-800 text-center">
-        <button onclick="handleClearCurrentChat()" id="btnClearChat" disabled
+        <button  id="btnClearChat" disabled
           class="text-xs text-rose-500 hover:text-rose-600 disabled:opacity-30 font-medium transition">
           <i class="fa-regular fa-trash-can mr-1"></i> Excluir histórico Deste Chat
         </button>

@@ -20,6 +20,7 @@ async function dom(html:string, scripts:string[]=['public/js/ui.js']) {
   window.HTMLElement.prototype.getClientRects=()=>[new window.DOMRect(30,30,220,40)] as any;
   window.HTMLElement.prototype.getBoundingClientRect=()=>new window.DOMRect(30,30,220,40);
   window.HTMLElement.prototype.scrollIntoView=()=>{};
+  window.eval(fs.readFileSync('public/js/inbox/data.js','utf8'));
   for(const script of scripts)window.eval(fs.readFileSync(script,'utf8'));
   window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
   await window.happyDOM.whenAsyncComplete();
@@ -104,6 +105,20 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   const window=await dom(INBOX_HTML);
   try{const ids=[...window.document.querySelectorAll('[id]')].map(element=>element.id);assert.equal(new Set(ids).size,ids.length,'Duplicate IDs make actions target the wrong field');for(const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','businessProfileLabel','onboardingStatus','operationalQuota','readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','maintenanceAcknowledgedLabel','activationSection','activationSummary','trialTerms','activationAcknowledged','activationAcknowledgmentText','activationAvailability','plano','billingAvailability','billingValidity','checkoutFree','checkoutPro','checkoutUltra','billingPortal','chatCount','profCountBadge','prepareTrialBtn','reviewTrainingBtn','saveAgendaReadinessBtn','scheduleMode','maintenanceAcknowledged','activateTrialBtn','btnSaveClinicProfile','cfgClinicName','btnSaveConfigText','blockStart','blockEnd','appDate','appHourSelect','appMinuteSelect'])assert.ok(window.document.getElementById(id),id);assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,8);
   }finally{await window.happyDOM.close();}
+});
+
+test('business fields and WhatsApp instructions live in their respective pages',async()=>{
+  const window=await dom(INBOX_HTML,[]);
+  try {
+    const business=window.document.getElementById('viewWorkspaceSettings')!;
+    const whatsapp=window.document.getElementById('viewConfig')!;
+    for(const id of ['cfgClinicName','cfgInitEvalDuration','odontoList','esteticaList','trainingSchedule','cfgAddress','cfgClinicalRules','cfgEmergencyContact','cfgExtra','spCnpj'])
+      assert.ok(business.querySelector('#'+id),id);
+    for(const id of ['cfgTone','cfgVoiceReplies','cfgPricesNote','cfgMessageStyle','cfgEmojiStyle','cfgBookingGuidance','cfgChannelInstructions','cfgSendSecondaryContact'])
+      assert.ok(whatsapp.querySelector('#'+id),id);
+    assert.equal(whatsapp.querySelector('#cfgAddress'),null);
+    assert.equal(business.querySelector('#cfgTone'),null);
+  } finally { await window.happyDOM.close(); }
 });
 test('Pages no longer publish demo credentials or imply signup starts the trial',()=>{
   assert.ok(!LOGIN_HTML.includes('admin123'));assert.ok(!LOGIN_HTML.includes('admin@clinica.com'));assert.ok(!REGISTER_HTML.includes('Iniciar Teste Grátis'));assert.ok(LANDING_HTML.includes('Ative o WhatsApp quando estiver tudo pronto'));assert.ok(!INBOX_HTML.includes('type="datetime-local"'));
@@ -213,7 +228,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/auth/me':{user:{name:'Pessoa',email:'pessoa@example.test',tenantId:'test',canManageClinic:true}},
     '/api/onboarding':{access,trial_enabled:true},'/api/billing':{enabled:false,has_subscription:false},
     '/api/professionals':{professionals:[]},'/api/appointments':{appointments:[]},'/api/agenda/blocks':{blocks:[]},
-    '/api/config':{config:{clinic_name:'Negócio',hours:'',procedure_items:[],initial_consultation:{}}},
+    '/api/business/config':{config:{clinic_name:'Negócio',hours:'',procedure_items:[],initial_consultation:{}}},
+    '/api/channels/whatsapp/config':{config:{}},
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageClinic:true},
     '/api/clinic/users':{users:[],canManageClinic:true},'/api/clinic/whatsapp/status':{whatsapp,canManageClinic:true},'/api/time':{server_time:Date.now()},
     '/api/workspaces':{workspaces:[],userSlug:'u_test'},
@@ -224,12 +240,18 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support'];
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
     await window.init();await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas','Initialization without a hash keeps the default page');
+    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp','Initialization without a hash keeps the default page');
     for(const page of ['onboarding','plan','config','settings','agenda','account','support','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),page);
     }
+    (window.document.querySelector('[data-chat-nav="simulation"]') as any).click();
+    assert.equal(window.location.hash,'#support-simular');
+    window.selectNavigationTab('config');
+    (window.document.querySelector('[data-config-nav="simulation"]') as any).click();
+    assert.equal(window.location.hash,'#support-simular');
+    window.selectNavigationTab('chat');
     assert.ok(window.document.getElementById('conversationList')!.textContent.includes('depois que você ativa'));
-    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas');
+    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp');
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
@@ -244,7 +266,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.getElementById('simulationModeButton')?.getAttribute('aria-pressed'), 'true');
     for(const hash of ['#invalid','#constructor','#toString']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas');
+      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp');
     }
     Object.assign(access,{status:'preparing',can_prepare:true,schedule_mode:'pazo',readiness:{training:true,agenda:true,whatsapp:false}});
     await window.loadOnboarding();
