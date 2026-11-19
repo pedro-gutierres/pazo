@@ -1,0 +1,616 @@
+import { getTenantById } from './business';
+import { whatsappConversation } from './conversations';
+import { validLocalDate, durationMinutes, appointmentEnd } from '../dates';
+import type { ProfessionalRecord } from '../types';
+
+export interface AppointmentRecord {
+  id: number;
+  tenant_id: string;
+  contact_wa_id: string | null;
+  origin_conversation_id?: string | null;
+  origin_channel?: string;
+  patient_name: string;
+  procedure: string | null;
+  scheduled_at: string;
+  status: 'agendado' | 'pre_agendado' | 'confirmado' | 'concluido' | 'cancelado';
+  duration?: string;
+  notes: string | null;
+  professional_id?: number | null;
+  professional_name?: string | null;
+  confirmed_at?: string;
+  confirmed_by?: 'human' | 'ai' | string;
+  created_at: string;
+}
+
+export async function listProfessionals(
+  db: D1Database,
+  tenantId: string,
+  activeOnly = false
+): Promise<ProfessionalRecord[]> {
+  const query = activeOnly
+    ? "SELECT * FROM professionals WHERE tenant_id = ?1 AND active = 1 ORDER BY name ASC, id ASC"
+    : "SELECT * FROM professionals WHERE tenant_id = ?1 ORDER BY active DESC, name ASC, id ASC";
+  const { results } = await db.prepare(query).bind(tenantId).all<ProfessionalRecord>();
+  return results || [];
+}
+
+export async function getProfessionalById(
+  db: D1Database,
+  tenantId: string,
+  id: number
+): Promise<ProfessionalRecord | null> {
+  return db
+    .prepare("SELECT * FROM professionals WHERE id = ?1 AND tenant_id = ?2")
+    .bind(id, tenantId)
+    .first<ProfessionalRecord>();
+}
+
+export async function createProfessional(
+  db: D1Database,
+  tenantId: string,
+  input: {
+    name: string;
+    specialty?: string | null;
+    croCrm?: string | null;
+    workingDays?: number[];
+    startHour?: string;
+    endHour?: string;
+    breakStart?: string | null;
+    breakEnd?: string | null;
+    procedures?: string[];
+    color?: string;
+    active?: boolean;
+  }
+): Promise<number> {
+  const workingDaysJson = JSON.stringify(
+    Array.isArray(input.workingDays) && input.workingDays.length > 0 ? input.workingDays : [1, 2, 3, 4, 5]
+  );
+  const proceduresJson = JSON.stringify(Array.isArray(input.procedures) ? input.procedures : []);
+  const res = await db
+    .prepare(
+      `INSERT INTO professionals
+         (tenant_id, name, specialty, cro_crm, working_days, start_hour, end_hour, break_start, break_end, procedures_json, color, active)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
+    )
+    .bind(
+      tenantId,
+      input.name.trim(),
+      input.specialty?.trim() || null,
+      input.croCrm?.trim() || null,
+      workingDaysJson,
+      input.startHour || "08:00",
+      input.endHour || "18:00",
+      input.breakStart?.trim() || null,
+      input.breakEnd?.trim() || null,
+      proceduresJson,
+      input.color || "#10b981",
+      input.active === false ? 0 : 1
+    )
+    .run();
+  return res.meta?.last_row_id ?? 0;
+}
+
+export async function updateProfessional(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  updates: {
+    name?: string;
+    specialty?: string | null;
+    croCrm?: string | null;
+    workingDays?: number[];
+    startHour?: string;
+    endHour?: string;
+    breakStart?: string | null;
+    breakEnd?: string | null;
+    procedures?: string[];
+    color?: string;
+    active?: boolean;
+  }
+): Promise<boolean> {
+  const sets: string[] = [];
+  const bindings: (string | number | null)[] = [];
+  let idx = 1;
+
+  if (typeof updates.name === "string" && updates.name.trim()) {
+    sets.push(`name = ?${idx}, bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?${idx})`);
+    bindings.push(updates.name.trim());
+    idx++;
+  }
+  if (typeof updates.specialty !== "undefined") {
+    sets.push(`specialty = ?${idx++}`);
+    bindings.push(updates.specialty?.trim() || null);
+  }
+  if (typeof updates.croCrm !== "undefined") {
+    sets.push(`cro_crm = ?${idx++}`);
+    bindings.push(updates.croCrm?.trim() || null);
+  }
+  if (Array.isArray(updates.workingDays)) {
+    sets.push(`working_days = ?${idx++}`);
+    bindings.push(JSON.stringify(updates.workingDays));
+  }
+  if (typeof updates.startHour === "string") {
+    sets.push(`start_hour = ?${idx++}`);
+    bindings.push(updates.startHour);
+  }
+  if (typeof updates.endHour === "string") {
+    sets.push(`end_hour = ?${idx++}`);
+    bindings.push(updates.endHour);
+  }
+  if (typeof updates.breakStart !== "undefined") {
+    sets.push(`break_start = ?${idx++}`);
+    bindings.push(updates.breakStart?.trim() || null);
+  }
+  if (typeof updates.breakEnd !== "undefined") {
+    sets.push(`break_end = ?${idx++}`);
+    bindings.push(updates.breakEnd?.trim() || null);
+  }
+  if (Array.isArray(updates.procedures)) {
+    sets.push(`procedures_json = ?${idx++}`);
+    bindings.push(JSON.stringify(updates.procedures));
+  }
+  if (typeof updates.color === "string" && updates.color.trim()) {
+    sets.push(`color = ?${idx++}`);
+    bindings.push(updates.color.trim());
+  }
+  if (typeof updates.active === "boolean") {
+    sets.push(`active = ?${idx++}`);
+    bindings.push(updates.active ? 1 : 0);
+  }
+
+  if (sets.length === 0) return false;
+
+  bindings.push(id, tenantId);
+  const res = await db
+    .prepare(`UPDATE professionals SET ${sets.join(", ")} WHERE id = ?${idx++} AND tenant_id = ?${idx}`)
+    .bind(...bindings)
+    .run();
+
+  if ((res.meta?.changes ?? 0) > 0 && typeof updates.name === "string" && updates.name.trim()) {
+    await db
+      .prepare("UPDATE appointments SET professional_name = ?1 WHERE professional_id = ?2 AND tenant_id = ?3")
+      .bind(updates.name.trim(), id, tenantId)
+      .run();
+  }
+
+  return (res.meta?.changes ?? 0) > 0;
+}
+
+export async function deleteProfessional(db: D1Database, tenantId: string, id: number): Promise<void> {
+  const owner=await getTenantById(db,tenantId);
+  const occupied=await db.prepare('SELECT id FROM appointment_blocks WHERE tenant_id=?1 AND professional_id=?2 LIMIT 1').bind(tenantId,id).first();
+  const booked=owner?.commercial_status!=='legacy' ? await db.prepare("SELECT id FROM appointments WHERE tenant_id=?1 AND professional_id=?2 AND status!='cancelado' LIMIT 1").bind(tenantId,id).first() : null;
+  if(occupied || booked) throw new Error('PROFESSIONAL_IN_USE');
+  // Desvincula agendamentos existentes mantendo professional_name histórico antes de excluir
+  await db.batch([
+    db.prepare("UPDATE appointments SET professional_id = NULL WHERE professional_id = ?1 AND tenant_id = ?2").bind(id, tenantId),
+    db.prepare("DELETE FROM professionals WHERE id = ?1 AND tenant_id = ?2").bind(id, tenantId),
+  ]);
+}
+
+export async function getAppointmentById(
+  db: D1Database,
+  tenantId: string,
+  id: number
+): Promise<AppointmentRecord | null> {
+  return db
+    .prepare("SELECT * FROM appointments WHERE id = ?1 AND tenant_id = ?2")
+    .bind(id, tenantId)
+    .first<AppointmentRecord>();
+}
+
+export async function listAppointments(db: D1Database, tenantId: string): Promise<AppointmentRecord[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM appointments 
+       WHERE tenant_id = ?1 
+       ORDER BY scheduled_at ASC, id DESC LIMIT 200`
+    )
+    .bind(tenantId)
+    .all<AppointmentRecord>();
+  return results || [];
+}
+
+export function parseDurationMinutes(durationStr?: string | null): number {
+  if (!durationStr) return 30;
+  const s = String(durationStr).toLowerCase().trim();
+  const hMatch = s.match(/(\d+)\s*h(?:oras?)?(?:\s*(\d+))?/);
+  if (hMatch) {
+    const hours = parseInt(hMatch[1], 10);
+    const mins = hMatch[2] ? parseInt(hMatch[2], 10) : 0;
+    return hours * 60 + mins;
+  }
+  const mMatch = s.match(/(\d+)\s*m/);
+  if (mMatch) {
+    return parseInt(mMatch[1], 10);
+  }
+  const num = parseInt(s, 10);
+  if (!isNaN(num) && num > 0) return num;
+  return 30;
+}
+
+export function parseAppointmentTimeInterval(
+  scheduledAt: string,
+  durationStr?: string | null
+): { date: string; startMin: number; endMin: number } | null {
+  if (!validLocalDate(scheduledAt)) return null;
+  const dateMatch = scheduledAt.match(/(\d{4}-\d{2}-\d{2})/);
+  const timeMatch = scheduledAt.match(/(\d{2}):(\d{2})/);
+  if (!dateMatch || !timeMatch) return null;
+
+  const date = dateMatch[1];
+  const startMin = parseInt(timeMatch[1], 10) * 60 + parseInt(timeMatch[2], 10);
+  const durMin = parseDurationMinutes(durationStr);
+  const endMin = startMin + durMin;
+  if (durationMinutes(durationStr || '30 min') === null || endMin > 1440) return null;
+
+  return { date, startMin, endMin };
+}
+
+function parseHmMinutes(hm?: string | null): number | null {
+  if (!hm) return null;
+  const m = String(hm).trim().match(/^(\d{2}):(\d{2})$/);
+  if (!m) return null;
+  if (Number(m[1])>23 || Number(m[2])>59) return null;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+const WEEKDAY_SHORT_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+export async function checkAppointmentConflict(
+  db: D1Database,
+  tenantId: string,
+  scheduledAt: string,
+  durationStr?: string | null,
+  excludeId?: number,
+  professionalId?: number | null
+): Promise<{ conflict: boolean; reason?: string; conflictWith?: AppointmentRecord }> {
+  const targetInterval = parseAppointmentTimeInterval(scheduledAt, durationStr);
+  if (!targetInterval) {
+    return { conflict: true, reason: "Informe uma data e um horário válidos." };
+  }
+
+  const { results: blocks } = await db.prepare(`SELECT starts_at,ends_at FROM appointment_blocks WHERE tenant_id=?1 AND (?2 IS NULL OR professional_id=?2)`).bind(tenantId, professionalId ?? null).all<{starts_at:string;ends_at:string}>();
+  const targetStart = `${targetInterval.date} ${String(Math.floor(targetInterval.startMin / 60)).padStart(2,"0")}:${String(targetInterval.startMin % 60).padStart(2,"0")}`;
+  const targetEnd = `${targetInterval.date} ${String(Math.floor(targetInterval.endMin / 60)).padStart(2,"0")}:${String(targetInterval.endMin % 60).padStart(2,"0")}`;
+  if ((blocks || []).some(b => targetStart < b.ends_at && targetEnd > b.starts_at)) return { conflict: true, reason: "Horário ocupado por um bloqueio da agenda." };
+
+  // 1. Se um profissional foi informado, valida dia da semana, expediente e intervalo dele
+  if (professionalId) {
+    const prof = await getProfessionalById(db, tenantId, professionalId);
+    if (!prof) return { conflict: true, reason: "Profissional inválido." };
+    if (prof) {
+      if (!prof.active) {
+        return { conflict: true, reason: `O profissional ${prof.name} está pausado/inativo no momento.` };
+      }
+
+      const [yy, mm, dd] = targetInterval.date.split("-").map(Number);
+      const dayOfWeek = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
+      let workingDays: number[] = [1, 2, 3, 4, 5];
+      try {
+        const parsedDays = JSON.parse(prof.working_days);
+        if (Array.isArray(parsedDays)) workingDays = parsedDays.map(Number);
+      } catch {}
+
+      if (!workingDays.includes(dayOfWeek)) {
+        const daysLabel = workingDays.map((d) => WEEKDAY_SHORT_PT[d] ?? "").filter(Boolean).join(", ");
+        return {
+          conflict: true,
+          reason: `${prof.name} não atende neste dia (${WEEKDAY_SHORT_PT[dayOfWeek]}). Dias de atendimento: ${daysLabel || "não configurados"}.`,
+        };
+      }
+
+      const shiftStart = parseHmMinutes(prof.start_hour);
+      const shiftEnd = parseHmMinutes(prof.end_hour);
+      if (shiftStart===null || shiftEnd===null || shiftStart>=shiftEnd)
+        return {conflict:true,reason:'O expediente do profissional precisa ser corrigido.'};
+      if (shiftStart !== null && shiftEnd !== null) {
+        if (targetInterval.startMin < shiftStart || targetInterval.endMin > shiftEnd) {
+          return {
+            conflict: true,
+            reason: `Horário fora do expediente de ${prof.name} (${prof.start_hour} às ${prof.end_hour}).`,
+          };
+        }
+      }
+
+      const breakStart = parseHmMinutes(prof.break_start);
+      const breakEnd = parseHmMinutes(prof.break_end);
+      if (breakStart !== null && breakEnd !== null && breakStart < breakEnd) {
+        if (targetInterval.startMin < breakEnd && targetInterval.endMin > breakStart) {
+          return {
+            conflict: true,
+            reason: `Horário coincide com o intervalo de ${prof.name} (${prof.break_start} às ${prof.break_end}).`,
+          };
+        }
+      }
+    }
+  }
+
+  // 2. Verifica sobreposição de consultas na agenda do mesmo profissional (ou geral se sem profissional)
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM appointments 
+       WHERE tenant_id = ?1 
+         AND status != 'cancelado' 
+         AND scheduled_at LIKE ?2`
+    )
+    .bind(tenantId, `%${targetInterval.date}%`)
+    .all<AppointmentRecord>();
+
+  if (!results || results.length === 0) {
+    return { conflict: false };
+  }
+
+  for (const existing of results) {
+    if (excludeId && existing.id === excludeId) continue;
+
+    if (professionalId) {
+      if (existing.professional_id && existing.professional_id !== professionalId) continue;
+    } else if (existing.professional_id) {
+      // An unassigned appointment must not bypass occupied professional slots.
+    }
+
+    const exInterval = parseAppointmentTimeInterval(existing.scheduled_at, existing.duration);
+    if (!exInterval) continue;
+
+    // Conflito temporal por sobreposição de intervalos: startA < endB && endA > startB
+    if (targetInterval.startMin < exInterval.endMin && targetInterval.endMin > exInterval.startMin) {
+      return { conflict: true, conflictWith: existing };
+    }
+  }
+
+  return { conflict: false };
+}
+
+export interface CreateAppointmentResult {
+  success: boolean;
+  id?: number;
+  conflict?: boolean;
+  message?: string;
+}
+
+export async function createAppointment(
+  db: D1Database,
+  tenantId: string,
+  contactWaId: string,
+  patientName: string,
+  procedure: string,
+  scheduledAt: string,
+  status: string = "agendado",
+  notes: string = "",
+  duration: string = "30 min",
+  professionalId: number | null = null,
+  professionalName: string | null = null,
+  createdByName: string | null = null,
+  phoneNumberId?: string,
+): Promise<CreateAppointmentResult> {
+  const owner = await getTenantById(db, tenantId);
+  if (owner?.commercial_status && owner.commercial_status !== 'legacy' && !professionalId)
+    return { success:false, conflict:true, message:'Escolha o profissional para validar o expediente.' };
+  // Verificação centralizada de conflitos na grade (por profissional quando informado)
+  const conflictCheck = await checkAppointmentConflict(db, tenantId, scheduledAt, duration, undefined, professionalId);
+  if (conflictCheck.conflict) {
+    if (conflictCheck.reason) {
+      return { success: false, conflict: true, message: conflictCheck.reason };
+    }
+    if (conflictCheck.conflictWith) {
+      const c = conflictCheck.conflictWith;
+      const profSuffix = c.professional_name ? ` com ${c.professional_name}` : "";
+      return {
+        success: false,
+        conflict: true,
+        message: `Conflito de horário! Já existe consulta agendada${profSuffix} para ${c.patient_name} (${c.procedure || "Consulta"}) em ${c.scheduled_at} (${c.duration || "30 min"}).`,
+      };
+    }
+  }
+
+  try {
+  const origin = contactWaId && contactWaId !== 'simulador' ? await whatsappConversation(db,tenantId,contactWaId,phoneNumberId) : null;
+  const result = await db
+    .prepare(
+      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'whatsapp')`
+    )
+    .bind(
+      tenantId,
+      contactWaId,
+      patientName,
+      procedure,
+      scheduledAt.replace("T"," "),
+      status,
+      notes,
+      duration,
+      professionalId,
+      professionalName,
+      appointmentEnd(scheduledAt,duration),
+      createdByName,
+      origin?.conversationId ?? null,
+    )
+    .run();
+  return { success: true, id: result.meta.last_row_id ?? 0 };
+  } catch (error) {
+    if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(error))) return {success:false,conflict:true,message:'O horário ficou indisponível.'};
+    throw error;
+  }
+}
+
+export async function createAppointmentFromConversation(
+  db: D1Database, tenantId: string, conversationId: string, patientName: string,
+  procedure: string, scheduledAt: string, status = 'agendado', notes = '',
+  duration = '30 min', professionalId: number | null = null,
+  professionalName: string | null = null, createdByName: string | null = null,
+): Promise<CreateAppointmentResult> {
+  const conversation = await db.prepare(`SELECT channel,external_contact_id FROM conversations WHERE id=?1 AND tenant_id=?2`)
+    .bind(conversationId,tenantId).first<{channel:string;external_contact_id:string}>();
+  if (!conversation) return { success:false,conflict:true,message:'Conversa não encontrada neste negócio.' };
+  const owner = await getTenantById(db,tenantId);
+  if (owner?.commercial_status && owner.commercial_status !== 'legacy' && !professionalId)
+    return { success:false,conflict:true,message:'Escolha o profissional para validar o expediente.' };
+  const conflict = await checkAppointmentConflict(db,tenantId,scheduledAt,duration,undefined,professionalId);
+  if (conflict.conflict) return { success:false,conflict:true,message:conflict.reason || 'O horário ficou indisponível.' };
+  try {
+    const result = await db.prepare(`INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,procedure,scheduled_at,
+      status,notes,duration,professional_id,professional_name,ends_at,created_by_name,origin_conversation_id,origin_channel)
+      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)`)
+      .bind(tenantId,conversation.channel==='whatsapp'?conversation.external_contact_id:null,patientName,procedure,
+        scheduledAt.replace('T',' '),status,notes,duration,professionalId,professionalName,
+        appointmentEnd(scheduledAt,duration),createdByName,conversationId,conversation.channel).run();
+    return { success:true,id:result.meta.last_row_id ?? 0 };
+  } catch (error) {
+    if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(error)))
+      return { success:false,conflict:true,message:'O horário ficou indisponível.' };
+    throw error;
+  }
+}
+
+export async function updateAppointmentDetails(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  updates: {
+    status?: string;
+    notes?: string;
+    procedure?: string;
+    scheduledAt?: string;
+    duration?: string;
+    professionalId?: number | null;
+    professionalName?: string | null;
+  }
+): Promise<void> {
+  const current = await getAppointmentById(db,tenantId,id);
+  if (!current) return;
+  const sets: string[] = [];
+  const bindings: (string | number | null)[] = [];
+  let paramIdx = 1;
+
+  const end=appointmentEnd(updates.scheduledAt ?? current.scheduled_at,updates.duration ?? current.duration ?? '30 min');
+  sets.push(`ends_at = ?${paramIdx++}`); bindings.push(end);
+  if (typeof updates.status !== "undefined") {
+    sets.push(`status = ?${paramIdx++}`);
+    bindings.push(updates.status);
+    if (updates.status === "confirmado") {
+      sets.push(`confirmed_at = datetime('now')`);
+      sets.push(`confirmed_by = 'human'`);
+    }
+  }
+  if (typeof updates.notes !== "undefined") {
+    sets.push(`notes = ?${paramIdx++}`);
+    bindings.push(updates.notes);
+  }
+  if (typeof updates.procedure !== "undefined") {
+    sets.push(`procedure = ?${paramIdx++}`);
+    bindings.push(updates.procedure);
+  }
+  if (typeof updates.scheduledAt !== "undefined") {
+    sets.push(`scheduled_at = ?${paramIdx++}`);
+    bindings.push(updates.scheduledAt.replace("T"," "));
+  }
+  if (typeof updates.duration !== "undefined") {
+    sets.push(`duration = ?${paramIdx++}`);
+    bindings.push(updates.duration);
+  }
+  if (typeof updates.professionalId !== "undefined") {
+    sets.push(`professional_id = ?${paramIdx++}`);
+    bindings.push(updates.professionalId);
+  }
+  if (typeof updates.professionalName !== "undefined") {
+    sets.push(`professional_name = ?${paramIdx++}`);
+    bindings.push(updates.professionalName);
+  }
+
+  if (sets.length === 0) return;
+
+  const sql = `UPDATE appointments SET ${sets.join(", ")} WHERE id = ?${paramIdx++} AND tenant_id = ?${paramIdx++}`;
+  bindings.push(id, tenantId);
+
+  await db.prepare(sql).bind(...bindings).run();
+}
+
+export async function updateAppointmentStatus(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  status: string,
+  confirmedBy?: "human" | "ai"
+): Promise<void> {
+  if (status === "confirmado") {
+    await db
+      .prepare(
+        "UPDATE appointments SET status = ?1, confirmed_at = datetime('now'), confirmed_by = ?2 WHERE id = ?3 AND tenant_id = ?4"
+      )
+      .bind(status, confirmedBy || "human", id, tenantId)
+      .run();
+  } else {
+    await db
+      .prepare("UPDATE appointments SET status = ?1 WHERE id = ?2 AND tenant_id = ?3")
+      .bind(status, id, tenantId)
+      .run();
+  }
+}
+
+export async function confirmUpcomingAppointmentForContact(
+  db: D1Database,
+  tenantId: string,
+  contactWaId: string,
+  phoneNumberId?: string,
+): Promise<boolean> {
+  const origin = await whatsappConversation(db,tenantId,contactWaId,phoneNumberId);
+  const row = await db
+    .prepare(
+      `SELECT id FROM appointments 
+       WHERE tenant_id = ?1 AND contact_wa_id = ?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL) AND status IN ('agendado', 'pre_agendado')
+       ORDER BY scheduled_at ASC LIMIT 1`
+    )
+    .bind(tenantId, contactWaId, origin.conversationId)
+    .first<{ id: number }>();
+  if (row) {
+    await updateAppointmentStatus(db, tenantId, row.id, "confirmado", "ai");
+    return true;
+  }
+  return false;
+}
+
+export async function getUpcomingAppointments(
+  db: D1Database,
+  tenantId: string,
+  days: number = 14
+): Promise<AppointmentRecord[]> {
+  const fields = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const local = Object.fromEntries(fields.map(({ type, value }) => [type, value]));
+  const start = `${local.year}-${local.month}-${local.day} ${local.hour}:${local.minute}`;
+  const end = new Date(Date.parse(start.replace(' ', 'T') + ':00Z') + days * 86_400_000)
+    .toISOString().slice(0, 16).replace('T', ' ');
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM appointments 
+       WHERE tenant_id = ?1 AND status != 'cancelado' AND scheduled_at < ?3
+         AND (scheduled_at >= ?2 OR COALESCE(ends_at,datetime(scheduled_at,'+30 minutes')) > ?2)
+       ORDER BY scheduled_at ASC LIMIT 100`
+    )
+    .bind(tenantId, start, end)
+    .all<AppointmentRecord>();
+  const { results: blocks } = await db.prepare(`SELECT b.*,p.name AS professional_name FROM appointment_blocks b
+    JOIN professionals p ON p.id=b.professional_id AND p.tenant_id=b.tenant_id
+    WHERE b.tenant_id=?1 AND b.ends_at>?2 AND b.starts_at<?3 ORDER BY b.starts_at LIMIT 200`)
+    .bind(tenantId, start, end).all<{id:number;starts_at:string;ends_at:string;professional_id:number;professional_name:string}>();
+  const occupations = (blocks || []).map(b => ({ id:-b.id, tenant_id:tenantId, contact_wa_id:'', patient_name:'',
+    procedure:'Horário bloqueado', scheduled_at:b.starts_at, status:'agendado' as const, notes:null,
+    duration: `${Math.round((Date.parse(b.ends_at.replace(' ','T')+'Z')-Date.parse(b.starts_at.replace(' ','T')+'Z'))/60000)} min`,
+    professional_id:b.professional_id, professional_name:b.professional_name, created_at:'' }));
+  return [...(results || []), ...occupations];
+}
+
+export async function deleteAppointment(
+  db: D1Database,
+  tenantId: string,
+  id: number
+): Promise<void> {
+  await db
+    .prepare("DELETE FROM appointments WHERE id = ?1 AND tenant_id = ?2")
+    .bind(id, tenantId)
+    .run();
+}
+

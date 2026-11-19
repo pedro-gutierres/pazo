@@ -195,8 +195,20 @@ export interface InitialConsultationConfig {
 }
 
 // O que cada clínica configura (fica em tenants.bot_config)
-export interface BotConfig {
+export interface ChannelAttendanceConfig {
+  tone?: string;
   voice_replies?: boolean;
+  price_strategy?: string;
+  prices_note?: string;
+  unfilled_fallback?: string;
+  send_secondary_contact_on_finish?: boolean;
+  message_style?: string;
+  emoji_style?: string;
+  booking_guidance?: string;
+  custom_instructions?: string;
+}
+
+export interface BotConfig {
   business_kind?: 'solo' | 'clinic';
   business_sector?: 'dentistry' | 'aesthetics' | 'both';
   schedule_days?: Array<{day:number;enabled:boolean;startHour:string;startMinute:string;endHour:string;endMinute:string}>;
@@ -204,13 +216,10 @@ export interface BotConfig {
   doctor_name?: string;
   doctor_cro?: string;
   specialties?: string[];
-  tone?: "acolhedor" | "sofisticado" | "clinico" | string;
   procedures?: string[];
   procedure_items?: ProcedureItem[];
   custom_procedures?: CustomProcedure[];
   initial_consultation?: InitialConsultationConfig;
-  price_strategy?: "avaliacao" | "a_partir_de" | "tabela_fixa" | string;
-  prices_note?: string;
   payment_methods?: string;
   insurance?: string;
   address?: string;
@@ -220,34 +229,8 @@ export interface BotConfig {
   delay_tolerance?: string;
   emergency_contact?: string;
   clinical_rules?: string;
-  unfilled_fallback?: "avaliacao" | "contato_secundario" | "aguardar_humano" | string;
-  send_secondary_contact_on_finish?: boolean;
   extra?: string; // qualquer regra específica da clínica
-}
-
-export interface ConversationSummary {
-  contact_wa_id: string;
-  contact_name: string;
-  last_body: string | null;
-  last_direction: "in" | "out";
-  last_status: string;
-  last_created_at: string;
-  ai_paused: number;
-  message_count: number;
-}
-
-export interface ConversationMessage {
-  id: number;
-  tenant_id: string;
-  contact_wa_id: string;
-  contact_name: string | null;
-  direction: "in" | "out";
-  body: string | null;
-  status: string;
-  media_key?: string | null;
-  media_mime?: string | null;
-  media_type?: string | null;
-  created_at: string;
+  channels?: Record<string, ChannelAttendanceConfig | undefined>;
 }
 
 export interface ProfessionalRecord {
