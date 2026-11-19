@@ -200,7 +200,9 @@ export async function updateWorkspace(
     throw new Error("O nome do workspace deve ter entre 2 e 120 caracteres.");
   }
 
-  await db.prepare("UPDATE tenants SET name = ?1 WHERE id = ?2").bind(name, ws.id).run();
+  await db.prepare(`UPDATE tenants SET name=?1,
+    bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?1)
+    WHERE id=?2`).bind(name,ws.id).run();
   return { success: true };
 }
 

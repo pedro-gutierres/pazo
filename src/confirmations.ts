@@ -1,0 +1,97 @@
+import type { Env } from './types';
+import type { AppointmentRecord } from './db';
+import { isConfiguredPhoneNumberId, saveOutbound } from './db';
+import { canStillOperate } from './access';
+import { resolveTenantAccessToken } from './auth';
+import { whatsappTransport } from './channel-transport';
+
+const { sendText } = whatsappTransport;
+
+interface AppointmentWithTenant extends AppointmentRecord {
+  phone_number_id: string;
+  access_token_enc: string | null;
+  origin_account_id: string | null;
+}
+
+export async function runDayBeforeConfirmations(
+  env: Env,
+  targetTenantId?: string
+): Promise<{ total: number; sent: number; skipped: number; failed: number }> {
+  // Data de amanhã no fuso de Brasília (YYYY-MM-DD)
+  const now = new Date();
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const tomorrowDateStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(tomorrow);
+
+  // Busca agendamentos de amanhã ainda não confirmados de TODAS as clínicas ativas (ou de uma clínica específica)
+  const query = targetTenantId
+    ? `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id
+       FROM appointments a
+       INNER JOIN tenants t ON t.id = a.tenant_id
+       LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
+       LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
+       WHERE t.active = 1
+         AND a.tenant_id = ?2
+         AND a.scheduled_at LIKE ?1
+         AND a.status IN ('agendado', 'pre_agendado')`
+    : `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id
+       FROM appointments a
+       INNER JOIN tenants t ON t.id = a.tenant_id
+       LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
+       LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
+       WHERE t.active = 1
+         AND a.scheduled_at LIKE ?1
+         AND a.status IN ('agendado', 'pre_agendado')`;
+
+  const stmt = targetTenantId
+    ? env.DB.prepare(query).bind(`${tomorrowDateStr}%`, targetTenantId)
+    : env.DB.prepare(query).bind(`${tomorrowDateStr}%`);
+
+  const { results } = await stmt.all<AppointmentWithTenant>();
+
+  const list = results || [];
+  let sent = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const app of list) {
+    const contactPhone = app.contact_wa_id?.trim();
+    const sendingAccount = app.origin_account_id || app.phone_number_id;
+    if (app.origin_channel !== 'whatsapp' || sendingAccount !== app.phone_number_id
+      || !contactPhone || contactPhone === "simulador" || !isConfiguredPhoneNumberId(sendingAccount)) {
+      skipped++;
+      continue;
+    }
+
+    if (!await canStillOperate(env, app.tenant_id)) { skipped++; continue; }
+    const token = await resolveTenantAccessToken({ access_token_enc: app.access_token_enc }, env);
+    if (!token) {
+      console.warn(`[CRON] Clínica ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`);
+      skipped++;
+      continue;
+    }
+
+    const patientName = app.patient_name || "Paciente";
+    const proc = app.procedure || "sua consulta";
+    const timePart = app.scheduled_at.includes(" ") ? app.scheduled_at.split(" ")[1] : app.scheduled_at;
+
+    const msgText = `Olá, ${patientName}! 😊\nPassando para confirmar seu horário de *${proc}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
+
+    try {
+      if (!await canStillOperate(env, app.tenant_id)) { skipped++; continue; }
+      const sentId = await sendText(env, sendingAccount, token, contactPhone, msgText);
+      await saveOutbound(env.DB, app.tenant_id, contactPhone, msgText, sentId, sendingAccount);
+      sent++;
+    } catch (e) {
+      console.error(`[CRON] Falha ao enviar confirmação para ${contactPhone} (tenant=${app.tenant_id}):`, String(e));
+      failed++;
+    }
+  }
+
+  return { total: list.length, sent, skipped, failed };
+}
+

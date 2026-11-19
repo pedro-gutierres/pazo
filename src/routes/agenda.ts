@@ -1,0 +1,354 @@
+import type { Env } from '../types';
+import { getTenantById, getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
+  createAppointment, createAppointmentFromConversation, updateAppointmentDetails, deleteAppointment,
+  listProfessionals, getProfessionalById, createProfessional, updateProfessional, deleteProfessional } from '../db';
+import { requireSession } from '../api-auth';
+import { refreshAgendaReadiness } from '../agenda-readiness';
+import { runDayBeforeConfirmations } from '../confirmations';
+import { jsonResponse } from '../http';
+
+export async function handleAgendaRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
+    // -------------------------------------------------------------------------
+    // APIS DE PROFISSIONAIS (DENTISTAS / ESTETICISTAS DA CLÍNICA LOGADA)
+    // -------------------------------------------------------------------------
+    if (url.pathname === "/api/professionals") {
+      const auth = await requireSession(request, env);
+      if ("response" in auth) return auth.response;
+      const tenantId = auth.session.tenantId;
+
+      const previousTenant = await getTenantById(env.DB, tenantId);
+
+      if (request.method === "GET") {
+        const activeOnly = url.searchParams.get("active_only") === "1";
+        const professionals = await listProfessionals(env.DB, tenantId, activeOnly);
+        return jsonResponse({ professionals });
+      }
+
+      if (request.method === "POST") {
+        try {
+          const body = (await request.json()) as {
+            name?: string;
+            specialty?: string;
+            croCrm?: string;
+            workingDays?: number[];
+            startHour?: string;
+            endHour?: string;
+            breakStart?: string | null;
+            breakEnd?: string | null;
+            procedures?: string[];
+            color?: string;
+            active?: boolean;
+          };
+
+          const name = body.name?.trim();
+          if (!name) {
+            return jsonResponse({ error: "Nome do profissional é obrigatório." }, 400);
+          }
+
+          const startHour = body.startHour?.trim() || "08:00";
+          const endHour = body.endHour?.trim() || "18:00";
+          if (!/^\d{2}:\d{2}$/.test(startHour) || !/^\d{2}:\d{2}$/.test(endHour) || startHour >= endHour) {
+            return jsonResponse({ error: "Horário de expediente inválido (início deve ser menor que fim)." }, 400);
+          }
+
+          const breakStart = body.breakStart?.trim() || null;
+          const breakEnd = body.breakEnd?.trim() || null;
+          if ((breakStart && !breakEnd) || (!breakStart && breakEnd)) {
+            return jsonResponse({ error: "Informe início e fim do intervalo de almoço ou deixe ambos vazios." }, 400);
+          }
+          if (breakStart && breakEnd && (!/^\d{2}:\d{2}$/.test(breakStart) || !/^\d{2}:\d{2}$/.test(breakEnd) || breakStart >= breakEnd)) {
+            return jsonResponse({ error: "Horário de intervalo inválido." }, 400);
+          }
+
+          const workingDays = Array.isArray(body.workingDays)
+            ? body.workingDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+            : [1, 2, 3, 4, 5];
+          if (workingDays.length === 0) {
+            return jsonResponse({ error: "Selecione pelo menos 1 dia de atendimento." }, 400);
+          }
+
+          const id = await createProfessional(env.DB, tenantId, {
+            name,
+            specialty: body.specialty,
+            croCrm: body.croCrm,
+            workingDays,
+            startHour,
+            endHour,
+            breakStart,
+            breakEnd,
+            procedures: Array.isArray(body.procedures) ? body.procedures : [],
+            color: body.color,
+            active: body.active,
+          });
+          await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
+          return jsonResponse({ success: true, id });
+        } catch (err) {
+          console.error("Erro em POST /api/professionals:", String(err));
+          return jsonResponse({ error: "Erro ao cadastrar profissional." }, 500);
+        }
+      }
+
+      if (request.method === "PATCH") {
+        try {
+          const body = (await request.json()) as {
+            id?: number;
+            name?: string;
+            specialty?: string | null;
+            croCrm?: string | null;
+            workingDays?: number[];
+            startHour?: string;
+            endHour?: string;
+            breakStart?: string | null;
+            breakEnd?: string | null;
+            procedures?: string[];
+            color?: string;
+            active?: boolean;
+          };
+          if (!body.id) {
+            return jsonResponse({ error: "id obrigatório" }, 400);
+          }
+
+          if (body.startHour && body.endHour && body.startHour >= body.endHour) {
+            return jsonResponse({ error: "Horário de início deve ser menor que fim." }, 400);
+          }
+          if (body.breakStart && body.breakEnd && body.breakStart >= body.breakEnd) {
+            return jsonResponse({ error: "Intervalo inválido." }, 400);
+          }
+          if (Array.isArray(body.workingDays) && body.workingDays.length === 0) {
+            return jsonResponse({ error: "Selecione pelo menos 1 dia de atendimento." }, 400);
+          }
+
+          const updated = await updateProfessional(env.DB, tenantId, body.id, body);
+          if (!updated) {
+            return jsonResponse({ error: "Profissional não encontrado." }, 404);
+          }
+          await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
+          return jsonResponse({ success: true });
+        } catch (err) {
+          console.error("Erro em PATCH /api/professionals:", String(err));
+          return jsonResponse({ error: "Erro ao atualizar profissional." }, 500);
+        }
+      }
+
+      if (request.method === "DELETE") {
+        try {
+          const body = (await request.json().catch(() => ({}))) as { id?: number };
+          const id = body.id || parseInt(url.searchParams.get("id") || "0", 10);
+          if (!id) {
+            return jsonResponse({ error: "id obrigatório" }, 400);
+          }
+          await deleteProfessional(env.DB, tenantId, id);
+          await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
+          return jsonResponse({ success: true });
+        } catch (err) {
+          if (String(err).includes('PROFESSIONAL_IN_USE')) return jsonResponse({error:'Este profissional possui consultas ou bloqueios. Reorganize os horários antes de remover; você também pode pausá-lo.'},409);
+          console.error("Erro em DELETE /api/professionals:", String(err));
+          return jsonResponse({ error: "Erro ao excluir profissional." }, 500);
+        }
+      }
+
+      return jsonResponse({ error: "Método não permitido" }, 405);
+    }
+
+    // -------------------------------------------------------------------------
+    // APIS DO CRM DE AGENDAMENTOS E PRÉ-AGENDAMENTOS (AUTENTICADAS)
+    // -------------------------------------------------------------------------
+    if (url.pathname === "/api/appointments") {
+      const auth = await requireSession(request, env);
+      if ("response" in auth) return auth.response;
+      const tenantId = auth.session.tenantId;
+
+      if (request.method === "GET") {
+        const appointments = await listAppointments(env.DB, tenantId);
+        return jsonResponse({ appointments });
+      }
+
+      if (request.method === "POST") {
+        try {
+          const body = (await request.json()) as {
+            patientName?: string;
+            patient_name?: string;
+            contactWaId?: string;
+            contact_wa_id?: string;
+            phone?: string;
+            name?: string;
+            procedure?: string;
+            scheduledAt?: string;
+            scheduled_at?: string;
+            status?: string;
+            notes?: string;
+            duration?: string;
+            professionalId?: number | string | null;
+            professional_id?: number | string | null;
+            conversationId?: string;
+            conversation_id?: string;
+          };
+
+          const pName = body.patientName || body.patient_name || body.name || "Paciente sem nome";
+          const pPhone = body.contactWaId || body.contact_wa_id || body.phone || "";
+          const pProc = body.procedure || "Avaliação Geral";
+          const pSched = body.scheduledAt || body.scheduled_at || "A combinar";
+          const pStatus = body.status || "pre_agendado";
+          const pNotes = body.notes || "";
+          const pDuration = body.duration || "30 min";
+
+          const rawProfId = body.professionalId ?? body.professional_id;
+          let profId: number | null = null;
+          let profName: string | null = null;
+          if (rawProfId !== null && rawProfId !== undefined && String(rawProfId).trim() !== "") {
+            const parsedId = Number(rawProfId);
+            if (!Number.isInteger(parsedId) || parsedId <= 0) {
+              return jsonResponse({ error: "Profissional inválido." }, 400);
+            }
+            const prof = await getProfessionalById(env.DB, tenantId, parsedId);
+            if (!prof) {
+              return jsonResponse({ error: "Profissional não encontrado para esta clínica." }, 404);
+            }
+            profId = prof.id;
+            profName = prof.name;
+          }
+
+          const originConversationId = body.conversationId || body.conversation_id;
+          const res = originConversationId ? await createAppointmentFromConversation(
+            env.DB,tenantId,originConversationId,pName,pProc,pSched,pStatus,pNotes,pDuration,
+            profId,profName,(await getUserById(env.DB, auth.session.userId))?.name || null
+          ) : await createAppointment(
+            env.DB,
+            tenantId,
+            pPhone,
+            pName,
+            pProc,
+            pSched,
+            pStatus,
+            pNotes,
+            pDuration,
+            profId,
+            profName,
+            (await getUserById(env.DB, auth.session.userId))?.name || null
+          );
+
+          if (!res.success && res.conflict) {
+            return jsonResponse({ error: res.message, conflict: true }, 409);
+          }
+
+          return jsonResponse({ success: true, id: res.id });
+        } catch (err) {
+          console.error("Erro em POST /api/appointments:", String(err));
+          return jsonResponse({ error: "Erro ao criar agendamento." }, 500);
+        }
+      }
+
+      if (request.method === "PATCH") {
+        try {
+          const body = (await request.json()) as {
+            id: number;
+            status?: string;
+            notes?: string;
+            procedure?: string;
+            scheduledAt?: string;
+            duration?: string;
+            professionalId?: number | string | null;
+          };
+          if (!body.id) {
+            return jsonResponse({ error: "id obrigatório" }, 400);
+          }
+
+          const existing = await getAppointmentById(env.DB, tenantId, body.id);
+          if (!existing) {
+            return jsonResponse({ error: "Agendamento não encontrado." }, 404);
+          }
+
+          let nextProfId: number | null | undefined = undefined;
+          let nextProfName: string | null | undefined = undefined;
+          if (typeof body.professionalId !== "undefined") {
+            if (body.professionalId === null || String(body.professionalId).trim() === "") {
+              nextProfId = null;
+              nextProfName = null;
+            } else {
+              const parsedId = Number(body.professionalId);
+              if (!Number.isInteger(parsedId) || parsedId <= 0) {
+                return jsonResponse({ error: "Profissional inválido." }, 400);
+              }
+              const prof = await getProfessionalById(env.DB, tenantId, parsedId);
+              if (!prof) {
+                return jsonResponse({ error: "Profissional não encontrado para esta clínica." }, 404);
+              }
+              nextProfId = prof.id;
+              nextProfName = prof.name;
+            }
+          }
+
+          const targetStatus = body.status ?? existing.status;
+          const targetSched = body.scheduledAt ?? existing.scheduled_at;
+          const targetDur = body.duration ?? existing.duration;
+          const targetProfId = typeof nextProfId !== "undefined" ? nextProfId : (existing.professional_id ?? null);
+
+          if (
+            targetStatus !== "cancelado" &&
+            (typeof body.scheduledAt !== "undefined" ||
+              typeof body.duration !== "undefined" ||
+              typeof body.professionalId !== "undefined" ||
+              (existing.status === "cancelado" && targetStatus !== "cancelado"))
+          ) {
+            const conflictCheck = await checkAppointmentConflict(env.DB, tenantId, targetSched, targetDur, body.id, targetProfId);
+            if (conflictCheck.conflict) {
+              const msg =
+                conflictCheck.reason ||
+                (conflictCheck.conflictWith
+                  ? `Conflito de horário com ${conflictCheck.conflictWith.patient_name} em ${conflictCheck.conflictWith.scheduled_at}.`
+                  : "Conflito de horário na grade.");
+              return jsonResponse({ error: msg, conflict: true }, 409);
+            }
+          }
+
+          await updateAppointmentDetails(env.DB, tenantId, body.id, {
+            status: body.status,
+            notes: body.notes,
+            procedure: body.procedure,
+            scheduledAt: body.scheduledAt,
+            duration: body.duration,
+            professionalId: nextProfId,
+            professionalName: nextProfName,
+          });
+          return jsonResponse({ success: true });
+        } catch (err) {
+          if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(err))) return jsonResponse({error:"Horário indisponível ou profissional inválido."},409);
+          console.error("Erro em PATCH /api/appointments:", String(err));
+          return jsonResponse({ error: "Erro ao atualizar agendamento." }, 500);
+        }
+      }
+
+      if (request.method === "DELETE") {
+        try {
+          const body = (await request.json().catch(() => ({}))) as { id?: number };
+          const id = body.id || parseInt(url.searchParams.get("id") || "0", 10);
+          if (!id) {
+            return jsonResponse({ error: "id obrigatório" }, 400);
+          }
+          await deleteAppointment(env.DB, tenantId, id);
+          return jsonResponse({ success: true });
+        } catch (err) {
+          console.error("Erro em DELETE /api/appointments:", String(err));
+          return jsonResponse({ error: "Erro ao excluir agendamento." }, 500);
+        }
+      }
+
+      return jsonResponse({ error: "Método não permitido" }, 405);
+    }
+
+    // DISPARO MANUAL DAS CONFIRMAÇÕES DE VÉSPERA (RESTRITO À CLÍNICA LOGADA)
+    if (url.pathname === "/api/appointments/run-confirmations" && request.method === "POST") {
+      const auth = await requireSession(request, env);
+      if ("response" in auth) return auth.response;
+
+      try {
+        const result = await runDayBeforeConfirmations(env, auth.session.tenantId);
+        return jsonResponse({ success: true, ...result });
+      } catch (err) {
+        console.error("Erro em /api/appointments/run-confirmations:", String(err));
+        return jsonResponse({ error: "Erro ao disparar confirmações." }, 500);
+      }
+    }
+
+  return null;
+}

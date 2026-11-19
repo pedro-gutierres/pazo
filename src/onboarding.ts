@@ -71,7 +71,7 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
     return response();
   }
   if (path === '/api/onboarding/review-training') {
-    if (!isCrucialConfigComplete(tenantConfig(tenant))) return jsonResponse({ error: 'Salve os campos obrigatórios do treinamento antes de revisar.' }, 409);
+    if (!isCrucialConfigComplete(tenantConfig(tenant))) return jsonResponse({ error: 'Salve os dados essenciais em Configurações do Negócio antes de revisar.' }, 409);
     await env.DB.prepare('UPDATE tenants SET training_reviewed_at=?2 WHERE id=?1').bind(tenant.id, new Date().toISOString()).run();
     return response();
   }
@@ -129,7 +129,7 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
     if (tenant.plan_tier) return jsonResponse({ error: 'Ative o atendimento do seu plano na preparação.' }, 409);
     if (env.OPERATIONAL_TRIAL_ENABLED !== 'true') return jsonResponse({ error: 'Ativação do teste ainda não disponível.' }, 503);
     if (tenant.commercial_status !== 'preparing' || !Object.values(access.readiness).every(Boolean)) {
-      return jsonResponse({ error: 'Conclua treinamento, diagnóstico do WhatsApp e preparação da agenda.', access }, 409);
+      return jsonResponse({ error: 'Conclua os dados do negócio, diagnóstico do WhatsApp e preparação da agenda.', access }, 409);
     }
     const now = new Date();
     const end = new Date(now.getTime() + 168 * 60 * 60 * 1000);

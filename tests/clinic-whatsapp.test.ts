@@ -189,7 +189,7 @@ test("Staff access is restricted and appointments retain their creator", async (
   await seedClinicAndUsers(db); const env = createTestEnv(db);
   const staff = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123");
   const admin = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
-  for (const url of ["/api/config", "/api/clinic/users", "/api/clinic/profile", "/api/billing"]) {
+  for (const url of ["/api/business/config", "/api/clinic/users", "/api/clinic/profile", "/api/billing"]) {
     assert.equal((await worker.fetch(new Request("https://pazo.test" + url, {headers:{cookie:staff}}), env)).status, 403);
   }
   const forbidden = await worker.fetch(new Request("https://pazo.test/api/clinic/users", {method:"POST",headers:{cookie:admin,"content-type":"application/json"},body:JSON.stringify({name:"Novo",email:"new@example.com",password:"password",role:"admin"})}),env);

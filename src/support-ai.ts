@@ -1,6 +1,7 @@
 import { tenantConfig } from "./access";
 import { askSupportClaude, type ChatTurn } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
+import { channelConfig } from './channel-config';
 import type { BotConfig, Env, Tenant } from "./types";
 
 const SUPPORT_PROMPT = `Você responde em português brasileiro a dúvidas gerais sobre o Pazo.
@@ -48,6 +49,7 @@ function withoutActionTags(text: string): string {
 
 function simulationConfig(tenant: Tenant): BotConfig {
   const config = (tenantConfig(tenant) || {}) as Partial<BotConfig>;
+  const attendance = channelConfig(config as BotConfig, 'whatsapp');
   const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
   const custom = Array.isArray(config.custom_procedures) ? config.custom_procedures.slice(0, 100) : [];
   return {
@@ -55,7 +57,6 @@ function simulationConfig(tenant: Tenant): BotConfig {
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
     specialties: Array.isArray(config.specialties) ? config.specialties.slice(0, 30).flatMap(value => shorten(value, 120) || []) : [],
-    tone: shorten(config.tone),
     procedures: Array.isArray(config.procedures) ? config.procedures.slice(0, 100).flatMap(value => shorten(value, 120) || []) : [],
     procedure_items: procedures.flatMap(item => {
       const name = shorten(item?.name, 160);
@@ -72,8 +73,6 @@ function simulationConfig(tenant: Tenant): BotConfig {
       price: shorten(config.initial_consultation?.price, 120),
       details: shorten(config.initial_consultation?.details, 500),
     },
-    price_strategy: shorten(config.price_strategy),
-    prices_note: shorten(config.prices_note, 500),
     payment_methods: shorten(config.payment_methods),
     insurance: shorten(config.insurance),
     address: shorten(config.address),
@@ -83,8 +82,11 @@ function simulationConfig(tenant: Tenant): BotConfig {
     delay_tolerance: shorten(config.delay_tolerance),
     emergency_contact: typeof config.emergency_contact === "string" ? redactSecrets(config.emergency_contact).slice(0, 240) : undefined,
     clinical_rules: shorten(config.clinical_rules, 700),
-    unfilled_fallback: shorten(config.unfilled_fallback),
-    send_secondary_contact_on_finish: config.send_secondary_contact_on_finish === true,
+    channels: { whatsapp: {
+      voice_replies: attendance.voice_replies === true,
+      message_style: shorten(attendance.message_style, 500), emoji_style: shorten(attendance.emoji_style, 500),
+      booking_guidance: shorten(attendance.booking_guidance, 500), custom_instructions: shorten(attendance.custom_instructions, 700),
+    } },
     extra: shorten(config.extra, 700),
   };
 }

@@ -1,0 +1,83 @@
+import type { Env } from '../types';
+import { jsonResponse } from '../http';
+import { sendChannelText } from '../channel-conversations';
+import {
+  conversationForTenant,
+  channelMessages,
+  listChannelConversations,
+  channelSyncState,
+  setChannelAiPaused,
+  clearChannelConversation,
+} from '../repositories/channel-conversations';
+
+export async function handleChannelConversationApi(
+  request: Request,
+  env: Env,
+  tenantId: string,
+  channel: string,
+  path: string[]
+): Promise<Response> {
+  const method = request.method;
+  const id = path[0];
+
+  if (id === 'sync' && method === 'GET') {
+    const params = new URL(request.url).searchParams;
+    const activeId = params.get('active_conversation_id') || undefined;
+    const result = await channelSyncState(env.DB, tenantId, channel, activeId);
+    if (!result) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
+    const active = activeId ? await conversationForTenant(env.DB, tenantId, channel, activeId) : null;
+    return jsonResponse({
+      ...result,
+      has_new_global: result.latest_id > Number(params.get('last_id') || 0),
+      has_new_active: Boolean(activeId && result.active_latest_id > Number(params.get('active_msg_id') || 0)),
+      active_ai_paused: active?.ai_paused === 1,
+      server_time: new Date().toISOString(),
+    });
+  }
+
+  if (!id && method === 'GET') {
+    return jsonResponse({ conversations: await listChannelConversations(env.DB, tenantId, channel) });
+  }
+  if (!id) return jsonResponse({ error: 'Conversa obrigatória.' }, 400);
+
+  const conversation = await conversationForTenant(env.DB, tenantId, channel, id);
+  if (!conversation) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
+
+  if (method === 'GET' && path[1] === 'messages') {
+    const result = await channelMessages(env.DB, tenantId, channel, id);
+    return jsonResponse(result);
+  }
+
+  if (method === 'GET' && path[1] === 'sync') {
+    const result = await channelSyncState(env.DB, tenantId, channel, id);
+    return jsonResponse({ ...result, ai_paused: conversation.ai_paused });
+  }
+
+  if (method === 'POST' && path[1] === 'pause') {
+    const body = await request.json() as { paused?: unknown };
+    if (typeof body.paused !== 'boolean') return jsonResponse({ error: 'paused deve ser booleano.' }, 400);
+    await setChannelAiPaused(env.DB, tenantId, channel, id, body.paused);
+    return jsonResponse({ success: true, ai_paused: body.paused });
+  }
+
+  if (method === 'POST' && path[1] === 'clear') {
+    const mediaKeys = await clearChannelConversation(env.DB, tenantId, channel, id);
+    if (env.MEDIA_BUCKET && mediaKeys?.length) {
+      await Promise.allSettled(mediaKeys.map(k => env.MEDIA_BUCKET!.delete(k)));
+    }
+    return jsonResponse({ success: true });
+  }
+
+  if (method === 'POST' && path[1] === 'send') {
+    const body = await request.json() as { text?: unknown };
+    if (typeof body.text !== 'string' || !body.text.trim()) return jsonResponse({ error: 'Texto obrigatório.' }, 400);
+    if (channel !== 'whatsapp') return jsonResponse({ error: 'Transporte deste canal ainda indisponível.' }, 501);
+    try {
+      return jsonResponse(await sendChannelText(env, tenantId, channel, id, body.text.trim()));
+    } catch (err) {
+      return jsonResponse({ error: String(err) }, 409);
+    }
+  }
+
+  return jsonResponse({ error: 'Operação não encontrada.' }, 404);
+}

@@ -103,7 +103,7 @@ test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pe
 });
 test('Conta em preparação recusa operações reais mesmo por chamada direta',async()=>{
   const {db,env}=setup();const user=await account(env);
-  for(const url of ['/api/send','/api/toggle-ai','/api/clear-chat','/api/appointments','/api/appointments/run-confirmations'])
+  for(const url of ['/api/channels/whatsapp/conversations/missing/send','/api/channels/whatsapp/conversations/missing/pause','/api/channels/whatsapp/conversations/missing/clear','/api/appointments','/api/appointments/run-confirmations'])
     assert.equal((await api(env,url,user.cookie,{phone:'5511999999999',text:'oi'})).status,403,url);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM messages').first<any>()).n,0);
 });
@@ -214,12 +214,12 @@ test('Suporte e simulação exigem autenticação e uma mensagem válida',async(
 });
 test('Usuário pausado não consegue usar endpoints com cookie antigo',async()=>{
   const {db,env}=setup();const user=await account(env);await db.prepare('UPDATE users SET active=0 WHERE tenant_id=?1').bind(user.id).run();
-  assert.equal((await api(env,'/api/config',user.cookie)).status,401);assert.equal((await api(env,'/api/onboarding/activate',user.cookie,{})).status,401);
+  assert.equal((await api(env,'/api/business/config',user.cookie)).status,401);assert.equal((await api(env,'/api/onboarding/activate',user.cookie,{})).status,401);
 });
 test('Equipe não ativa teste nem altera treinamento',async()=>{
   const {db,env}=setup();const user=await account(env);const row=await db.prepare('SELECT * FROM users WHERE tenant_id=?1').bind(user.id).first<any>();
   await db.prepare("UPDATE users SET role='staff' WHERE id=?1").bind(row.id).run();const token=await createSessionToken({userId:row.id,tenantId:user.id,email:row.email,name:row.name,role:'admin'},env.AUTH_SECRET);
-  const cookie='auth_session='+token;assert.equal((await api(env,'/api/onboarding/activate',cookie,{})).status,403);assert.equal((await api(env,'/api/config',cookie,{config})).status,403);
+  const cookie='auth_session='+token;assert.equal((await api(env,'/api/onboarding/activate',cookie,{})).status,403);assert.equal((await api(env,'/api/business/config',cookie,config,'PATCH')).status,403);
 });
 test('Reservas e alterações da agenda ficam isoladas por negócio',async()=>{
   const {db,env}=setup();const a=await account(env),b=await account(env);await ready(db,a.id,'trial');await reserveUsage(env,a.id,'trial','request-12345');
@@ -242,8 +242,8 @@ test('Atualização do onboarding usa o workspace autenticado sem repetir a cons
 test('Prazo ou cota encerram operação; histórico e configuração continuam acessíveis',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');await db.prepare('UPDATE tenants SET trial_ends_at=?2 WHERE id=?1').bind(user.id,new Date(Date.now()-1000).toISOString()).run();
   assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).status,'ended');
-  for(const url of ['/api/appointments','/api/config','/api/clinic/profile','/api/conversations'])assert.equal((await api(env,url,user.cookie)).status,200);
-  assert.equal((await api(env,'/api/send',user.cookie,{phone:'5511999999999',text:'oi'})).status,403);
+  for(const url of ['/api/appointments','/api/business/config','/api/clinic/profile','/api/channels/whatsapp/conversations'])assert.equal((await api(env,url,user.cookie)).status,200);
+  assert.equal((await api(env,'/api/channels/whatsapp/conversations/missing/send',user.cookie,{phone:'5511999999999',text:'oi'})).status,403);
   const first=(await getTenantById(env.DB,user.id))!.trial_ends_at;await api(env,'/api/onboarding/activate',user.cookie,{});assert.equal((await getTenantById(env.DB,user.id))!.trial_ends_at,first);
 });
 test('Pagamento sem preparação não ativa operação e vigência vencida encerra acesso',async()=>{
@@ -287,8 +287,8 @@ test('Fila e cron não chamam IA nem enviam mensagens após vencimento',async()=
   try{await inbound(env,user.id);const cron=await runDayBeforeConfirmations(env,user.id);assert.equal(cron.sent,0);assert.equal(network.calls.length,0);}finally{network.restore();}
 });
 test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia operação',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');assert.equal((await api(env,'/api/config',user.cookie,{config})).status,200);assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,true);
-  assert.equal((await api(env,'/api/config',user.cookie,{config:{...config,hours:''}})).status,200);
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');assert.equal((await api(env,'/api/business/config',user.cookie,config,'PATCH')).status,200);assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,true);
+  assert.equal((await api(env,'/api/business/config',user.cookie,{...config,hours:''},'PATCH')).status,200);
   assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,false);
   assert.equal((await getTenantById(env.DB,user.id))!.training_reviewed_at,null);
 });
@@ -367,7 +367,7 @@ test('Worker sandbox exige ambiente de testes e recusa atendimento, Meta e admin
   configureBilling(env);
   const health=await sandboxWorker.fetch(new Request('https://sandbox.test/health'),env);
   assert.equal(health.status,200);assert.equal(health.headers.get('x-robots-tag'),'noindex, nofollow');
-  for(const path of ['/webhook','/api/send','/api/toggle-ai','/api/appointments','/api/clinic/whatsapp/manual','/api/admin/overview','/api/support/simulation','/api/support','/api/support/chat']){
+  for(const path of ['/webhook','/api/channels/whatsapp/conversations/missing/send','/api/channels/whatsapp/conversations/missing/pause','/api/appointments','/api/clinic/whatsapp/manual','/api/admin/overview','/api/support/simulation','/api/support','/api/support/chat']){
     assert.equal((await sandboxWorker.fetch(new Request('https://sandbox.test'+path,{method:'POST'}),env)).status,403,path);
   }
   const html=await sandboxWorker.fetch(new Request('https://sandbox.test/checkout'),env);
@@ -608,7 +608,7 @@ test('Owner login is isolated to read-only reports',async()=>{
  const cookie=login.headers.get('set-cookie')!.split(';')[0];
  for(const path of ['/inbox','/painel']){const r=await api(env,path,cookie);assert.equal(r.status,302);assert.ok(r.headers.get('location')!.endsWith('/admin'));}
  for(const [path,method] of [['/api/admin/tenants','POST'],['/api/admin/tenants','PATCH'],['/api/admin/users','POST'],['/api/admin/users/password','PATCH']])assert.equal((await api(env,path,cookie,{},method)).status,405);
- assert.equal((await api(env,'/api/conversations',cookie)).status,403);
+ assert.equal((await api(env,'/api/channels/whatsapp/conversations',cookie)).status,403);
  const report=await api(env,'/api/admin/overview',cookie);assert.equal(report.status,200);const data=await report.json() as any;
  assert.equal(data.stats.tenants_total,1);assert.equal(data.tenants.length,1);
  assert.equal(data.tenants[0].id,customer.id);
@@ -632,11 +632,11 @@ test('Training persists quiz profile and canonical schedule within the authentic
  const {db,env}=setup();const a=await account(env),b=await account(env);
  const schedule_days=[1,2,3,4,5,6,0].map(day=>({day,enabled:day>0&&day<6,startHour:'08',startMinute:'00',endHour:'18',endMinute:'00'}));
  const payload={...config,business_kind:'clinic',business_sector:'both',schedule_days};
- assert.equal((await api(env,'/api/config',a.cookie,{config:payload,tenantId:b.id})).status,200);
+ assert.equal((await api(env,'/api/business/config',a.cookie,payload,'PATCH')).status,200);
  const tenant=(await getTenantById(env.DB,a.id))!;assert.equal(tenant.business_kind,'clinic');assert.equal(tenant.business_sector,'dentistry');assert.equal(tenant.business_sectors,'both');assert.ok(tenant.training_reviewed_at);
  const saved=JSON.parse(tenant.bot_config);assert.ok(saved.hours.includes('Segunda-feira: 08:00 às 18:00'));assert.deepEqual(saved.schedule_days,schedule_days);
  assert.equal((await getTenantById(env.DB,b.id))!.business_kind,'solo');
- for(const change of [{business_kind:'invalid'},{business_sector:'invalid'},{schedule_days:[{day:1}]},{schedule_days:schedule_days.map(d=>({...d,endHour:'07'}))}])assert.equal((await api(env,'/api/config',a.cookie,{config:{...payload,...change}})).status,400);
+ for(const change of [{business_kind:'invalid'},{business_sector:'invalid'},{schedule_days:[{day:1}]},{schedule_days:schedule_days.map(d=>({...d,endHour:'07'}))}])assert.equal((await api(env,'/api/business/config',a.cookie,{...payload,...change},'PATCH')).status,400);
  assert.deepEqual(JSON.parse((await getTenantById(env.DB,a.id))!.bot_config),saved);
 });
 
@@ -869,7 +869,8 @@ test('Fila real respeita a quinquagésima resposta e mantém o atendimento human
     await inbound(env,user.id,'50');await inbound(env,user.id,'51');await inbound(env,user.id,'50');
     assert.equal(network.calls.filter(c=>c.url.includes('anthropic')).length,1);
     assert.equal(network.calls.filter(c=>c.url.endsWith('/messages')&&c.body?.type==='text').length,1);
-    assert.equal((await api(env,'/api/send',user.cookie,{phone:'5511999999999',text:'Recepção humana'})).status,200);
+    const conversationId=(await db.prepare("SELECT id FROM conversations WHERE tenant_id=?1 AND external_contact_id='5511999999999'").bind(user.id).first<any>()).id;
+    assert.equal((await api(env,'/api/channels/whatsapp/conversations/'+conversationId+'/send',user.cookie,{text:'Recepção humana'})).status,200);
   }finally{network.restore();}
 });
 
