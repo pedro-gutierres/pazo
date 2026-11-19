@@ -15,6 +15,7 @@ export default {
     }
     const path = new URL(request.url).pathname;
     const attendance = path === '/webhook' || path === '/api/workspace/operational' || path.startsWith('/api/admin/')
+      || path.startsWith('/api/workspace/followup/')
       || path === '/api/support' || path.startsWith('/api/support/')
       || (path.startsWith('/api/channels/') && path.includes('/conversations/') && request.method !== 'GET')
       || path.startsWith('/api/clinic/whatsapp/')

@@ -40,6 +40,7 @@ interface ClaudeOptions {
   apiVersion: string;
   channel: "whatsapp" | "support" | "simulation";
   signal: AbortSignal;
+  request?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 const SUPPORT_API_VERSION = "2026-10-21";
@@ -68,7 +69,7 @@ async function createMessage(
   const startedAt = Date.now();
   let response: Response;
   try {
-    response = await fetch("https://api.anthropic.com/v1/messages", {
+    response = await (options.request ?? fetch)("https://api.anthropic.com/v1/messages", {
       method: "POST",
       signal: options.signal,
       headers: {
@@ -121,6 +122,7 @@ export async function askClaude(
   system: string | SystemPromptParts,
   history: ChatTurn[],
   latestImage?: ImageAttachment | null,
+  request?: ClaudeOptions['request'],
 ): Promise<string | null> {
   const messages: ClaudeMessage[] = [...history];
   const latest = history.at(-1);
@@ -140,7 +142,8 @@ export async function askClaude(
     effort: env.CLAUDE_EFFORT,
     apiVersion: "2023-06-01",
     channel: "whatsapp",
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(request ? 15_000 : 25_000),
+    request,
   }, system, messages);
   return getTextBlocks(result.content ?? []).map(block => block.text).join("").trim() || null;
 }

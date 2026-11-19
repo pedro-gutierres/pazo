@@ -10,6 +10,8 @@ import {
   clearChannelConversation,
 } from '../repositories/channel-conversations';
 import { conversationTracking, recordConversion } from '../repositories/tracking';
+import { conversationCrm } from '../repositories/crm';
+import { patchConversationCrm } from './crm';
 
 export async function handleChannelConversationApi(
   request: Request,
@@ -17,7 +19,7 @@ export async function handleChannelConversationApi(
   tenantId: string,
   channel: string,
   path: string[],
-  access?: { tracking: boolean; actor: { id: number; name: string }; ctx?: ExecutionContext },
+  access?: { tracking: boolean; crm: boolean; followup: boolean; actor: { id: number; name: string }; ctx?: ExecutionContext },
 ): Promise<Response> {
   const method = request.method;
   const id = path[0];
@@ -49,12 +51,20 @@ export async function handleChannelConversationApi(
 
   if (method === 'GET' && path[1] === 'messages') {
     const result = await channelMessages(env.DB, tenantId, channel, id);
-    const tracking = result && access?.tracking ? await conversationTracking(env.DB, tenantId, id) : null;
-    return jsonResponse(tracking ? { ...result, ...tracking } : result);
+    if (!result) return jsonResponse(null);
+    const [tracking, crm] = await Promise.all([
+      access && (access.tracking || access.crm) ? conversationTracking(env.DB,tenantId,id,access.tracking) : null,
+      access && (access.crm || access.followup) ? conversationCrm(env.DB,tenantId,id,access) : null,
+    ]);
+    return jsonResponse({ ...result,...tracking,...crm });
+  }
+
+  if (method==='PATCH' && path[1]==='crm' && path.length===2 && access) {
+    return patchConversationCrm(request,env,tenantId,id,channel,access.actor,access,access.ctx);
   }
 
   if (method === 'POST' && path[1] === 'conversion' && path.length === 2) {
-    if (!access?.tracking) return jsonResponse({ error: 'O módulo de tráfego está desativado.', code: 'MODULE_DISABLED' }, 403);
+    if (!access || (!access.tracking && !access.crm)) return jsonResponse({ error: 'Os módulos de CRM e tráfego estão desativados.', code: 'MODULE_DISABLED' }, 403);
     return recordConversion(request, env, tenantId, channel, id, access.actor, access.ctx);
   }
 

@@ -1,6 +1,8 @@
 import type { InboundJob, WhatsAppReplyJob } from '../types';
 import type { ChannelConversation } from './channel-conversations';
 import type { TextTrackingRule } from '../tracking-contract';
+import { explicitFollowupOptOut, normalizedTag } from '../followup-contract';
+import { enqueueFollowup, planFollowup } from './followup';
 
 const LEASE_MS = 120_000;
 
@@ -28,15 +30,18 @@ export async function recordWhatsAppInbound(db: D1Database, conversation: Channe
   }
   const now = Date.now();
   const occurredAt = new Date(job.timestamp ? Math.min(job.timestamp * 1000, now) : now).toISOString();
+  const providerAt = job.timestamp && Number.isSafeInteger(job.timestamp) && job.timestamp>0 && job.timestamp*1000<=now
+    ? new Date(job.timestamp*1000).toISOString() : null;
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,
-        direction,external_message_id,wa_message_id,body,status,media_prepared)
+        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,c.external_contact_id,?2,
-        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.operational_enabled=1 THEN 'received' ELSE 'answered' END,?6
+        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.operational_enabled=1 THEN 'received' ELSE 'answered' END,?6,?8,?9
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
-      .bind(conversation.id, job.contactName ?? null, job.waMessageId, body, eligible ? 1 : 0, job.mediaId ? 0 : 1, job.phoneNumberId),
+      .bind(conversation.id, job.contactName ?? null, job.waMessageId, body, eligible ? 1 : 0, job.mediaId ? 0 : 1, job.phoneNumberId,
+        providerAt, explicitFollowupOptOut(job.text) ? 1 : 0),
     db.prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
       SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
       .bind(crypto.randomUUID(), conversation.tenant_id, conversation.id, job.waMessageId, occurredAt, isText ? 1 : 0,
@@ -140,7 +145,7 @@ export async function confirmReplyPart(db: D1Database, job: WhatsAppReplyJob, ru
         ?6,CASE WHEN ?6 IS NOT NULL THEN 'audio/mpeg' END,CASE WHEN ?6 IS NOT NULL THEN 'audio' END
       FROM conversations WHERE id=?1 AND ${ownsRun()}`)
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,externalId,body,voiceKey ?? null),
-    db.prepare(`UPDATE whatsapp_reply_runs SET sending_part=NULL,confirmed_parts=?4,updated_at=?5
+    db.prepare(`UPDATE whatsapp_reply_runs SET sending_part=NULL,confirmed_parts=?4,last_confirmed_at=?5,updated_at=?5
       WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3 AND terminal=0`)
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,part+1,Date.now()),
     db.prepare(`UPDATE plan_usage SET status='completed' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved'
@@ -158,9 +163,14 @@ export async function retryReply(db: D1Database, job: WhatsAppReplyJob, run: Rep
 }
 
 export async function finishReply(db: D1Database, job: WhatsAppReplyJob, run: ReplyRun,
-  options: { throughTrigger: boolean; handoff?: string }) {
+  options: { throughTrigger: boolean; handoff?: string; confirmed?: boolean; tags?: string[]; followup?: boolean }) {
   const now = Date.now();
   const statements = [];
+  const confirmedAt = options.confirmed && options.followup && !options.handoff
+    ? await db.prepare(`SELECT last_confirmed_at FROM whatsapp_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3`)
+      .bind(job.conversationId,job.triggerMessageId,run.lease_token).first<number>('last_confirmed_at') : null;
+  const planned = confirmedAt !== null
+    ? await planFollowup(db,job.tenantId,job.conversationId,job.triggerMessageId,confirmedAt) : [];
   if (options.handoff) {
     const occurredAt = new Date(now).toISOString();
     const handoffGuard = `id=?1 AND tenant_id=?4 AND ai_paused=0 AND reply_epoch=?5 AND ${ownsRun()}`;
@@ -180,9 +190,35 @@ export async function finishReply(db: D1Database, job: WhatsAppReplyJob, run: Re
         AND ${ownsRun()}`)
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,new Date(now).toISOString()));
   }
+  statements.push(db.prepare(`UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${ownsRun()}`)
+    .bind(job.conversationId,job.triggerMessageId,run.lease_token));
+  if (options.confirmed) {
+    statements.push(db.prepare(`WITH next_stage AS MATERIALIZED (SELECT candidate.id FROM crm_stages candidate
+      JOIN crm_effective_stages current ON current.conversation_id=?1 AND current.is_default_initial=1
+      JOIN crm_stages initial ON initial.id=current.stage_id
+      WHERE candidate.tenant_id=?4 AND candidate.kind='open' AND candidate.position>initial.position
+        AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?4)
+      ORDER BY candidate.position,candidate.id LIMIT 1)
+      UPDATE conversations SET crm_stage_id=coalesce((SELECT id FROM next_stage),crm_stage_id),crm_ai_replied=1,
+        stage_updated_at=CASE WHEN EXISTS(SELECT 1 FROM next_stage) THEN datetime('now') ELSE stage_updated_at END
+      WHERE id=?1 AND tenant_id=?4 AND crm_ai_replied=0 AND reply_epoch=?5 AND ${ownsRun()}
+        AND EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2 AND confirmed_parts>0)`)
+      .bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,run.reply_epoch));
+    const tags = [...new Set(options.tags?.map(normalizedTag).filter((tag): tag is string => Boolean(tag)) ?? [])].slice(0,3);
+    if (tags.length) statements.push(
+      db.prepare(`INSERT INTO crm_tags(id,tenant_id,name,source)
+        SELECT lower(hex(randomblob(16))),?4,value,'ai' FROM json_each(?5)
+        WHERE ${ownsRun()} AND EXISTS(SELECT 1 FROM crm_workspaces WHERE id=?4)
+        ON CONFLICT(tenant_id,name) DO NOTHING`).bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,JSON.stringify(tags)),
+      db.prepare(`INSERT INTO conversation_tags(tenant_id,conversation_id,tag_id,applied_by)
+        SELECT ?4,?1,id,'ai' FROM crm_tags WHERE tenant_id=?4 AND name IN (SELECT value FROM json_each(?5))
+          AND ${ownsRun()} AND EXISTS(SELECT 1 FROM crm_workspaces WHERE id=?4)
+        ON CONFLICT(conversation_id,tag_id) DO NOTHING`).bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,JSON.stringify(tags)),
+    );
+    if (planned.length) statements.push(enqueueFollowup(db,job.tenantId,job.conversationId,job.triggerMessageId,planned,now,
+      { after:-1,replyLease:run.lease_token }));
+  }
   statements.push(
-    db.prepare(`UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${ownsRun()}`)
-      .bind(job.conversationId,job.triggerMessageId,run.lease_token),
     db.prepare(`UPDATE plan_usage SET status='released' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved' AND ${ownsRun()}`)
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,replyKey(job)),
     db.prepare(`UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,
@@ -190,4 +226,10 @@ export async function finishReply(db: D1Database, job: WhatsAppReplyJob, run: Re
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,now),
   );
   await db.batch(statements);
+}
+
+export async function recordReplyOptOut(db: D1Database, job: WhatsAppReplyJob, run: ReplyRun) {
+  await db.prepare(`UPDATE conversations SET followup_opt_out=1
+    WHERE id=?1 AND tenant_id=?4 AND last_inbound_msg_id=?2 AND reply_epoch=?5 AND ${ownsRun()}`)
+    .bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,run.reply_epoch).run();
 }

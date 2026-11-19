@@ -16,6 +16,8 @@ import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
 import { DeferredWhatsAppReply, processJob } from './whatsapp-processing';
 import { runDayBeforeConfirmations } from './confirmations';
 import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './integration-deliveries';
+import { processFollowups, purgeFollowups } from './followup-processing';
+import { createRequestLimiter } from './limited-fetch';
 export { runDayBeforeConfirmations } from './confirmations';
 
 export default {
@@ -91,13 +93,18 @@ export default {
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     if (_controller.cron === '* * * * *') {
+      const limiter = createRequestLimiter();
+      const hourly = new Date(_controller.scheduledTime).getUTCMinutes() === 0;
       const results = await Promise.allSettled([processPaddleInbox(env), purgeExpiredSupportData(env.DB),
-        processIntegrationDeliveries(env),
-        new Date(_controller.scheduledTime).getUTCMinutes() === 0 ? purgeIntegrationDeliveries(env.DB) : undefined]);
+        processIntegrationDeliveries(env,{ request:limiter.request }),
+        hourly ? purgeIntegrationDeliveries(env.DB) : undefined,
+        processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined]);
       if (results[1].status === 'rejected') console.error('[SUPPORT] maintenance failed');
       if (results[3].status === 'rejected') console.error('[INTEGRATION_DELIVERIES] Falha na limpeza do histórico.');
+      if (results[5].status === 'rejected') console.error('[FOLLOWUP] Falha na limpeza do histórico.');
       if (results[0].status === 'rejected') throw results[0].reason;
       if (results[2].status === 'rejected') throw results[2].reason;
+      if (results[4].status === 'rejected') throw results[4].reason;
       return;
     }
     console.log("[CRON] Executando rotina de confirmações automáticas de véspera às 20h...");

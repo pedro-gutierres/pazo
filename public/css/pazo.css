@@ -421,3 +421,11 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 @media (min-width: 1280px) {
   #openChatTracking { display: none; }
 }
+
+.crm-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;align-items:end}
+.crm-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);align-items:start;gap:12px;overflow-x:auto;padding-bottom:12px}
+.crm-column{min-width:0;display:grid;gap:10px;padding:12px;background:var(--pazo-soft);border-radius:12px}
+.crm-column-heading{border-left:4px solid;padding-left:10px}
+.crm-card{display:grid;gap:8px;border:1px solid var(--pazo-line);border-radius:12px;padding:12px;background:var(--pazo-panel);overflow-wrap:anywhere}
+.crm-chip{display:inline-flex;gap:5px;align-items:center;width:fit-content;border-radius:999px;background:var(--pazo-soft);padding:3px 8px;font-size:11px}
+#viewCrm [hidden],#viewFollowup [hidden],#chatTrackingCard [hidden]{display:none!important}

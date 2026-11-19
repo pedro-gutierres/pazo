@@ -10,9 +10,9 @@ export interface ChatSyncParams {
 export const chatApi = {
   list: (): Promise<Response> => fetch(base),
   messages: (id: string): Promise<Response> => fetch(`${conversationPath(id)}/messages`),
-  conversion: (id: string, value: number, notes: string, key: string): Promise<Response> => fetch(`${conversationPath(id)}/conversion`, {
+  conversion: (id: string, value: number, notes: string, key: string, expectedCount?: number): Promise<Response> => fetch(`${conversationPath(id)}/conversion`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': key },
-    body: JSON.stringify({ value, notes }),
+    body: JSON.stringify({ value, notes, expected_count:expectedCount }),
   }),
   sync: ({ conversationId, lastId = 0, activeMessageId = 0 }: ChatSyncParams): Promise<Response> => {
     const query = new URLSearchParams({

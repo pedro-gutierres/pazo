@@ -64,8 +64,8 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
 
         <!-- LADO DIREITO: RELÓGIO BRASÍLIA EM TEMPO REAL + BOTÃO DE IA -->
         <div class="flex items-center gap-2 sm:gap-3">
-          <button id="openChatTracking" type="button" hidden class="pazo-secondary xl:hidden" aria-label="Origem do tráfego e vendas">
-            <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span class="hidden sm:inline">Origem e vendas</span>
+          <button id="openChatTracking" type="button" hidden class="pazo-secondary xl:hidden" aria-label="Oportunidade, vendas e follow-up">
+            <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span class="hidden sm:inline">Oportunidade</span>
           </button>
           <!-- WIDGET DE DATA E HORA SINCRONIZADA EM TEMPO REAL (BRASÍLIA 24H) -->
           <div id="brasiliaTimeWidget" title="Horário de Brasília em tempo real (24h) sincronizado com o servidor"
@@ -178,7 +178,9 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           <section id="chatTrackingCard" hidden class="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="chatTrackingHeading">
             <h3 id="chatTrackingHeading" class="text-sm font-bold">Origem do tráfego</h3>
             <dl id="chatAttributionDetails" class="space-y-1 break-words"></dl>
-            <div class="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+            <div id="chatCrmDetail" hidden class="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800"></div>
+            <div id="chatFollowupDetail" hidden class="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800"></div>
+            <div id="chatSales" class="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
               <h4 class="font-bold">Vendas registradas</h4>
               <p id="chatConversionTotal"></p>
               <ul id="chatConversionList" class="space-y-2"></ul>

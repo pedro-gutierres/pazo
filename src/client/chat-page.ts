@@ -1,3 +1,4 @@
+import { renderChatCrm } from './chat-crm';
 import { chatApi } from './chat-api';
 import { dashboardState } from './state';
 import type { ConversationAttribution, ConversationConversions } from '../tracking-contract';
@@ -170,7 +171,10 @@ import type { ConversationAttribution, ConversationConversions } from '../tracki
 
         renderMessages(msgs);
         detectProcedureFromChat(msgs);
-        renderChatTracking(data.attribution, data.conversions);
+        renderChatTracking(data.attribution,data.conversions,Boolean(data.followup || data.crm));
+        renderChatCrm(conversationId,data.crm,data.followup,async()=>{
+          if (conversationId===dashboardState.activeConversationId) await loadActiveMessages();
+        });
       } catch (err) {
         console.error("Erro ao carregar mensagens:", err);
       }
@@ -181,22 +185,29 @@ import type { ConversationAttribution, ConversationConversions } from '../tracki
     const trackingDialog = document.getElementById('chatTrackingDialog') as HTMLDialogElement | null;
     const amountFormat = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
     const saleDateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-    let conversionDraft: { conversationId: string; value: number; notes: string; key: string } | undefined;
+    let conversionDraft: { conversationId: string; value: number; notes: string; key: string; expectedCount: number } | undefined;
     let trackingConversation: string | null = null;
+    let currentSaleCount=0;
 
     function syncChatTrackingView() {
-      const enabled = currentAccess?.modules?.tracking === true && Boolean(dashboardState.activeConversationId);
+      const modules=currentAccess?.modules;
+      const enabled=Boolean(dashboardState.activeConversationId && (modules?.tracking || modules?.crm || modules?.followup));
       const card = document.getElementById('chatTrackingCard');
       const mobileButton = document.getElementById('openChatTracking');
       const visible = enabled && trackingConversation === dashboardState.activeConversationId;
       if (card) card.hidden = !visible;
       if (mobileButton) mobileButton.hidden = !visible;
+      for (const [id,allowed] of [['chatCrmDetail',modules?.crm],['chatFollowupDetail',modules?.followup],['chatAttributionDetails',modules?.tracking]] as const) {
+        if (!allowed) document.getElementById(id)?.setAttribute('hidden','');
+      }
       if (!enabled && trackingDialog?.open) trackingDialog.close();
     }
 
     function resetChatTracking() {
       trackingConversation = null;
       conversionDraft = undefined;
+      currentSaleCount=0;
+      renderChatCrm(null,null,null,loadActiveMessages);
       if (conversionForm) { conversionForm.reset(); conversionForm.hidden = true; }
       conversionToggle?.setAttribute('aria-expanded', 'false');
       const status = document.getElementById('chatConversionStatus');
@@ -204,12 +215,16 @@ import type { ConversationAttribution, ConversationConversions } from '../tracki
       syncChatTrackingView();
     }
 
-    function renderChatTracking(attribution?: ConversationAttribution | null, conversions?: ConversationConversions) {
+    function renderChatTracking(attribution?: ConversationAttribution | null, conversions?: ConversationConversions, hasCrmDetails=false) {
       const details = document.getElementById('chatAttributionDetails');
       const total = document.getElementById('chatConversionTotal');
       const history = document.getElementById('chatConversionList');
       if (!details || !total || !history) return;
-      trackingConversation = conversions ? dashboardState.activeConversationId : null;
+      trackingConversation = conversions || hasCrmDetails ? dashboardState.activeConversationId : null;
+      currentSaleCount=conversions?.count??0;
+      details.hidden=currentAccess?.modules?.tracking!==true;
+      document.getElementById('chatTrackingHeading')!.textContent=details.hidden?'Oportunidade e follow-up':'Origem do tráfego';
+      document.getElementById('chatSales')!.hidden=!conversions;
       syncChatTrackingView();
       if (!conversions) return;
       details.replaceChildren();
@@ -265,20 +280,26 @@ import type { ConversationAttribution, ConversationConversions } from '../tracki
       const conversationId = dashboardState.activeConversationId;
       const status = document.getElementById('chatConversionStatus');
       const submit = (event as SubmitEvent).submitter as HTMLButtonElement | null;
-      if (!conversationId || !status || submit?.disabled || currentAccess?.modules?.tracking !== true) return;
+      if (!conversationId || !status || submit?.disabled || (!currentAccess?.modules?.tracking && !currentAccess?.modules?.crm)) return;
       const fields = new FormData(conversionForm);
       const value = Number(fields.get('value'));
       const notes = String(fields.get('notes') || '').trim();
       if (conversionDraft?.conversationId !== conversationId || conversionDraft.value !== value || conversionDraft.notes !== notes) {
-        conversionDraft = { conversationId, value, notes, key: crypto.randomUUID() };
+        conversionDraft = { conversationId, value, notes, key: crypto.randomUUID(),expectedCount:currentSaleCount };
       }
       if (submit) submit.disabled = true;
       status.textContent = 'Salvando venda…';
       try {
-        const response = await chatApi.conversion(conversationId, value, notes, conversionDraft.key);
+        const response = await chatApi.conversion(conversationId,value,notes,conversionDraft.key,conversionDraft.expectedCount);
         const data = await response.json();
         if (conversationId !== dashboardState.activeConversationId) return;
-        if (!response.ok) throw new Error(data.error || 'Não foi possível salvar a venda.');
+        if (!response.ok) {
+          if (response.status===409) {
+            conversionDraft=undefined;
+            await loadActiveMessages();
+          }
+          throw new Error(data.error || 'Não foi possível salvar a venda.');
+        }
         conversionDraft = undefined;
         conversionForm.reset();
         conversionForm.hidden = true;
@@ -778,4 +799,10 @@ import type { ConversationAttribution, ConversationConversions } from '../tracki
       if (action === 'simulation') selectNavigationTab('support-simular');
     });
 
-Object.assign(window, { loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
+async function openCrmChat(id:string) {
+  window.selectNavigationTab?.('chat');
+  await loadConversations(true);
+  await selectChat(id);
+}
+
+Object.assign(window, { openCrmChat, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });

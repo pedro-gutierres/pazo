@@ -26,6 +26,8 @@ async function loadWorkspaceSettingsView() {
     document.getElementById('wsEditNiche').value = ws.businessNiche || 'general';
     document.getElementById('wsEditAgenda').checked = ws.modules?.agenda === true;
     document.getElementById('wsEditTracking').checked = ws.modules?.tracking === true;
+    document.getElementById('wsEditCrm').checked = ws.modules?.crm === true;
+    document.getElementById('wsEditFollowup').checked = ws.modules?.followup === true;
     const statOwner = document.getElementById('wsStatOwner');
     if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || 'Você');
     const statOwnerEmail = document.getElementById('wsStatOwnerEmail');
@@ -126,7 +128,8 @@ async function handleUpdateWorkspaceName(event) {
       body: JSON.stringify({
         name: nameInput.value.trim(),
         businessNiche: document.getElementById('wsEditNiche').value,
-        modules: { agenda: document.getElementById('wsEditAgenda').checked, tracking: document.getElementById('wsEditTracking').checked },
+        modules: { agenda: document.getElementById('wsEditAgenda').checked, tracking: document.getElementById('wsEditTracking').checked,
+          crm:document.getElementById('wsEditCrm').checked,followup:document.getElementById('wsEditFollowup').checked },
       })
     });
     const data = await res.json();

@@ -1,15 +1,215 @@
 "use strict";
 (() => {
+  // src/client/crm-widgets.ts
+  var money = (cents) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
+  var localDate = (epoch) => new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "short",
+    timeStyle: "short"
+  }).format(epoch);
+  function el(name, text, classes) {
+    const element = document.createElement(name);
+    if (text !== void 0) element.textContent = text;
+    if (classes) element.className = classes;
+    return element;
+  }
+  function field(label, control) {
+    const element = el("label", label, "pazo-field");
+    element.appendChild(control);
+    return element;
+  }
+  function button(text, action, primary = false) {
+    const element = el("button", text, primary ? "pazo-primary" : "pazo-secondary");
+    element.type = "button";
+    element.addEventListener("click", action);
+    return element;
+  }
+  function select(options, initial = "") {
+    const element = el("select");
+    for (const item of options) element.add(option(item.label, item.value));
+    element.value = initial;
+    return element;
+  }
+  function option(label, value) {
+    const element = el("option", label);
+    element.value = value;
+    return element;
+  }
+  async function workspaceApi(path, method = "GET", data, key) {
+    const result = await fetch(path, {
+      method,
+      headers: { ...data ? { "content-type": "application/json" } : {}, ...key ? { "Idempotency-Key": key } : {} },
+      ...data ? { body: JSON.stringify(data) } : {}
+    });
+    const value = await result.json();
+    if (!result.ok) throw new Error(value.error || "A opera\xE7\xE3o n\xE3o foi conclu\xEDda.");
+    return value;
+  }
+  function editOpportunity(card, stages, reasons, save, destination = card.stage_id) {
+    const form = el("form", void 0, "space-y-3");
+    const stage = select(stages.map((item) => ({ value: item.id, label: item.name })), destination);
+    const estimate = el("input");
+    estimate.type = "number";
+    estimate.min = "0";
+    estimate.step = "0.01";
+    estimate.value = card.deal_value_cents === null ? "" : String(card.deal_value_cents / 100);
+    const choices = [.../* @__PURE__ */ new Set([...reasons, ...card.lost_reason ? [card.lost_reason] : []])];
+    const reason = select([{ value: "", label: "Selecione um motivo" }, ...choices.map((item) => ({ value: item, label: item }))], card.lost_reason ?? "");
+    const lossNotes = el("textarea");
+    lossNotes.maxLength = 500;
+    lossNotes.rows = 2;
+    lossNotes.value = card.lost_notes ?? "";
+    const tags = el("input");
+    tags.value = card.tags.map((tag) => tag.name).join(", ");
+    tags.maxLength = 1300;
+    const record = el("input");
+    record.type = "checkbox";
+    const value = el("input");
+    value.type = "number";
+    value.min = "0.01";
+    value.step = "0.01";
+    value.value = estimate.value;
+    const gain = el("section", void 0, "space-y-2");
+    const estimateField = field("Valor estimado em R$", estimate);
+    const lostFields = el("div", void 0, "space-y-2");
+    lostFields.append(field("Motivo da perda", reason), field("Observa\xE7\xE3o da perda", lossNotes));
+    let saleValue;
+    if (card.sale_count) gain.append(el("p", "Vendas registradas \xB7 " + money(card.sales_total_cents), "pazo-field-hint"));
+    else {
+      saleValue = field("Valor da venda em R$", value);
+      gain.append(field("Registrar esta venda ao fechar", record), saleValue);
+    }
+    const update = () => {
+      const kind = stages.find((item) => item.id === stage.value)?.kind;
+      estimateField.hidden = kind !== "open";
+      lostFields.hidden = kind !== "lost";
+      gain.hidden = kind !== "won";
+      reason.required = kind === "lost";
+      value.required = kind === "won" && record.checked;
+      if (saleValue) saleValue.hidden = !value.required;
+    };
+    stage.addEventListener("change", update);
+    record.addEventListener("change", update);
+    update();
+    const submit = el("button", "Salvar altera\xE7\xF5es", "pazo-primary");
+    submit.type = "submit";
+    const status = el("p", "", "pazo-field-hint");
+    status.setAttribute("role", "status");
+    form.append(field("Est\xE1gio", stage), estimateField, lostFields, gain, field("Tags separadas por v\xEDrgulas", tags), submit, status);
+    let saleRequest;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const kind = stages.find((item) => item.id === stage.value)?.kind;
+      const body = {
+        stage_id: stage.value,
+        tags: tags.value.split(",").map((name) => name.trim()).filter(Boolean),
+        ...kind === "open" ? { deal_value_cents: estimate.value === "" ? null : Math.round(Number(estimate.value) * 100) } : {},
+        ...kind === "lost" ? { lost_reason: reason.value, lost_notes: lossNotes.value } : {},
+        ...kind === "won" && record.checked && !card.sale_count ? { record_sale: true, sale_value: Number(value.value) } : {}
+      };
+      if ("sale_value" in body && (!saleRequest || saleRequest.amount !== body.sale_value)) saleRequest = { amount: body.sale_value, key: crypto.randomUUID() };
+      submit.disabled = true;
+      status.textContent = "";
+      try {
+        await save(body, "record_sale" in body ? saleRequest?.key : void 0);
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : "Falha ao salvar.";
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return form;
+  }
+
+  // src/client/chat-crm.ts
+  function renderChatCrm(id, crm, followup, refresh) {
+    const panel = document.getElementById("chatCrmDetail");
+    const cadence = document.getElementById("chatFollowupDetail");
+    if (!panel || !cadence) return;
+    panel.hidden = !id || !crm || currentAccess?.modules?.crm !== true;
+    cadence.hidden = !id || !followup || currentAccess?.modules?.followup !== true;
+    panel.replaceChildren();
+    cadence.replaceChildren();
+    if (!id) return;
+    const save = async (data, key) => {
+      await workspaceApi("/api/channels/whatsapp/conversations/" + encodeURIComponent(id) + "/crm", "PATCH", data, key);
+      await refresh();
+    };
+    if (crm && !panel.hidden) {
+      const stage = crm.stages.find((item) => item.id === crm.stage_id);
+      panel.append(el("h4", "Oportunidade", "font-bold"));
+      panel.append(el("p", stage?.name ?? "\u2014", "crm-chip"));
+      if (crm.stage_kind === "won") panel.append(el("p", crm.sale_count ? money(crm.sales_total_cents) : "Sem venda registrada", "pazo-field-hint"));
+      if (crm.tags.length) {
+        const tags = el("div", void 0, "flex flex-wrap gap-1");
+        for (const tag of crm.tags) tags.append(el("span", tag.name + (tag.applied_by === "ai" ? " \xB7 IA" : ""), "crm-chip"));
+        panel.append(tags);
+      }
+      const editor = editOpportunity(crm, crm.stages, crm.lost_reasons, save);
+      editor.hidden = true;
+      const edit = button("Editar est\xE1gio e tags", () => {
+        editor.hidden = !editor.hidden;
+        edit.setAttribute("aria-expanded", String(!editor.hidden));
+      });
+      edit.setAttribute("aria-expanded", "false");
+      panel.append(edit, editor);
+    }
+    if (followup && !cadence.hidden) {
+      cadence.append(el("h4", "Follow-up", "font-bold"));
+      const status = el("p", "", "pazo-field-hint");
+      status.setAttribute("role", "status");
+      if (followup.next_scheduled_at) cadence.append(el("p", "Pr\xF3ximo envio \xB7 " + localDate(followup.next_scheduled_at), "pazo-field-hint"));
+      const consent = followup.followup_opt_out ? "Contato descadastrado" : followup.consent_active ? "Autoriza\xE7\xE3o ativa" : "Aguardando autoriza\xE7\xE3o";
+      cadence.append(el("p", consent, "pazo-field-hint"));
+      if (followup.consent_active && followup.followup_consent_source) cadence.append(el("p", followup.followup_consent_source, "pazo-field-hint"));
+      const act = async (control, data) => {
+        if (control.disabled) return;
+        control.disabled = true;
+        status.textContent = "";
+        try {
+          await save(data);
+        } catch (error) {
+          status.textContent = error instanceof Error ? error.message : "Falha ao salvar.";
+        } finally {
+          control.disabled = false;
+        }
+      };
+      const toggle = button(followup.followup_paused ? "Retomar follow-up" : "Pausar follow-up", () => void act(toggle, { followup_paused: !followup.followup_paused }));
+      cadence.append(toggle);
+      if (followup.followup_paused) cadence.append(el("p", "Ao retomar, a cad\xEAncia aguarda uma nova intera\xE7\xE3o eleg\xEDvel.", "pazo-field-hint"));
+      if (followup.consent_active) {
+        const revoke = button("Registrar descadastro", () => void act(revoke, { followup_opt_out: true }));
+        cadence.append(revoke);
+      } else {
+        const form = el("form", void 0, "space-y-2");
+        const source = el("input");
+        source.required = true;
+        source.maxLength = 160;
+        source.placeholder = "Ex. autoriza\xE7\xE3o na conversa";
+        const submit = el("button", "Registrar autoriza\xE7\xE3o", "pazo-primary");
+        submit.type = "submit";
+        form.append(field("Origem da autoriza\xE7\xE3o do contato", source), submit);
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          void act(submit, { followup_consent_source: source.value.trim() });
+        });
+        cadence.append(form);
+      }
+      cadence.append(status);
+    }
+  }
+
   // src/client/chat-api.ts
   var base = "/api/channels/whatsapp/conversations";
   var conversationPath = (id) => `${base}/${encodeURIComponent(id)}`;
   var chatApi = {
     list: () => fetch(base),
     messages: (id) => fetch(`${conversationPath(id)}/messages`),
-    conversion: (id, value, notes, key) => fetch(`${conversationPath(id)}/conversion`, {
+    conversion: (id, value, notes, key, expectedCount) => fetch(`${conversationPath(id)}/conversion`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ value, notes })
+      body: JSON.stringify({ value, notes, expected_count: expectedCount })
     }),
     sync: ({ conversationId, lastId = 0, activeMessageId = 0 }) => {
       const query = new URLSearchParams({
@@ -197,7 +397,10 @@
       }
       renderMessages(msgs);
       detectProcedureFromChat(msgs);
-      renderChatTracking(data.attribution, data.conversions);
+      renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
+      renderChatCrm(conversationId, data.crm, data.followup, async () => {
+        if (conversationId === dashboardState.activeConversationId) await loadActiveMessages();
+      });
     } catch (err) {
       console.error("Erro ao carregar mensagens:", err);
     }
@@ -209,18 +412,25 @@
   var saleDateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
   var conversionDraft;
   var trackingConversation = null;
+  var currentSaleCount = 0;
   function syncChatTrackingView() {
-    const enabled = currentAccess?.modules?.tracking === true && Boolean(dashboardState.activeConversationId);
+    const modules = currentAccess?.modules;
+    const enabled = Boolean(dashboardState.activeConversationId && (modules?.tracking || modules?.crm || modules?.followup));
     const card = document.getElementById("chatTrackingCard");
     const mobileButton = document.getElementById("openChatTracking");
     const visible = enabled && trackingConversation === dashboardState.activeConversationId;
     if (card) card.hidden = !visible;
     if (mobileButton) mobileButton.hidden = !visible;
+    for (const [id, allowed] of [["chatCrmDetail", modules?.crm], ["chatFollowupDetail", modules?.followup], ["chatAttributionDetails", modules?.tracking]]) {
+      if (!allowed) document.getElementById(id)?.setAttribute("hidden", "");
+    }
     if (!enabled && trackingDialog?.open) trackingDialog.close();
   }
   function resetChatTracking() {
     trackingConversation = null;
     conversionDraft = void 0;
+    currentSaleCount = 0;
+    renderChatCrm(null, null, null, loadActiveMessages);
     if (conversionForm) {
       conversionForm.reset();
       conversionForm.hidden = true;
@@ -230,12 +440,16 @@
     if (status) status.textContent = "";
     syncChatTrackingView();
   }
-  function renderChatTracking(attribution, conversions) {
+  function renderChatTracking(attribution, conversions, hasCrmDetails = false) {
     const details = document.getElementById("chatAttributionDetails");
     const total = document.getElementById("chatConversionTotal");
     const history = document.getElementById("chatConversionList");
     if (!details || !total || !history) return;
-    trackingConversation = conversions ? dashboardState.activeConversationId : null;
+    trackingConversation = conversions || hasCrmDetails ? dashboardState.activeConversationId : null;
+    currentSaleCount = conversions?.count ?? 0;
+    details.hidden = currentAccess?.modules?.tracking !== true;
+    document.getElementById("chatTrackingHeading").textContent = details.hidden ? "Oportunidade e follow-up" : "Origem do tr\xE1fego";
+    document.getElementById("chatSales").hidden = !conversions;
     syncChatTrackingView();
     if (!conversions) return;
     details.replaceChildren();
@@ -288,20 +502,26 @@
     const conversationId = dashboardState.activeConversationId;
     const status = document.getElementById("chatConversionStatus");
     const submit = event.submitter;
-    if (!conversationId || !status || submit?.disabled || currentAccess?.modules?.tracking !== true) return;
+    if (!conversationId || !status || submit?.disabled || !currentAccess?.modules?.tracking && !currentAccess?.modules?.crm) return;
     const fields = new FormData(conversionForm);
     const value = Number(fields.get("value"));
     const notes = String(fields.get("notes") || "").trim();
     if (conversionDraft?.conversationId !== conversationId || conversionDraft.value !== value || conversionDraft.notes !== notes) {
-      conversionDraft = { conversationId, value, notes, key: crypto.randomUUID() };
+      conversionDraft = { conversationId, value, notes, key: crypto.randomUUID(), expectedCount: currentSaleCount };
     }
     if (submit) submit.disabled = true;
     status.textContent = "Salvando venda\u2026";
     try {
-      const response = await chatApi.conversion(conversationId, value, notes, conversionDraft.key);
+      const response = await chatApi.conversion(conversationId, value, notes, conversionDraft.key, conversionDraft.expectedCount);
       const data = await response.json();
       if (conversationId !== dashboardState.activeConversationId) return;
-      if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar a venda.");
+      if (!response.ok) {
+        if (response.status === 409) {
+          conversionDraft = void 0;
+          await loadActiveMessages();
+        }
+        throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar a venda.");
+      }
       conversionDraft = void 0;
       conversionForm.reset();
       conversionForm.hidden = true;
@@ -713,5 +933,10 @@
     if (action === "business-config") goToTrainingAndHighlightMissing();
     if (action === "simulation") selectNavigationTab("support-simular");
   });
-  Object.assign(window, { loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
+  async function openCrmChat(id) {
+    window.selectNavigationTab?.("chat");
+    await loadConversations(true);
+    await selectChat(id);
+  }
+  Object.assign(window, { openCrmChat, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
 })();

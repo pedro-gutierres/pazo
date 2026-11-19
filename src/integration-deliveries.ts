@@ -1,3 +1,4 @@
+import { createRequestLimiter } from './limited-fetch';
 import { decryptEncryptedTenantTokenForEnv } from './auth';
 import type { WorkspaceTrackingConfig, WorkspaceWebhook } from './tracking-contract';
 import type { Env } from './types';
@@ -40,6 +41,7 @@ interface DrainOptions {
   deliveryId?: string;
   limit?: number;
   now?: number;
+  request?: IntegrationFetch;
 }
 
 function failure(errorCode: string, excerpt: string, retry = false): Outcome {
@@ -104,24 +106,6 @@ export async function buildMetaPayload(
 export async function webhookSignature(secret: string, body: string) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return 'sha256=' + hex(await crypto.subtle.sign('HMAC', key, encoder.encode(body)));
-}
-
-// Workers allow six simultaneous outgoing connections across the invocation.
-function limitedFetch(): IntegrationFetch {
-  const waiters: (() => void)[] = [];
-  let available = 5;
-  return async (url, init) => {
-    if (available > 0) available--;
-    else await new Promise<void>(resolve => waiters.push(resolve));
-    try {
-      init.signal?.throwIfAborted();
-      return await fetch(url, init);
-    } finally {
-      const next = waiters.shift();
-      if (next) next();
-      else available++;
-    }
-  };
 }
 
 async function responseText(response: Response) {
@@ -268,7 +252,7 @@ async function processDelivery(env: Env, id: string, request: IntegrationFetch, 
 export async function processIntegrationDeliveries(env: Env, options: DrainOptions = {}) {
   const now = options.now ?? Date.now();
   const limit = Math.min(options.limit ?? 15, 15);
-  const request = limitedFetch();
+  const request = options.request ?? createRequestLimiter().request;
   if (options.deliveryId) {
     await processDelivery(env, options.deliveryId, request, options);
     return;

@@ -59,6 +59,8 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
       <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="chat"${chatAriaCurrent} aria-label="Conversas do WhatsApp" title="Conversas do WhatsApp" onclick="selectNavigationTab('chat')"><span>Conversas</span></button>
     </div>
     <button class="pazo-nav-item" data-nav-tab="agenda" hidden aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
+    <button class="pazo-nav-item" data-nav-tab="crm" hidden aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
+    <button class="pazo-nav-item" data-nav-tab="followup" hidden aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Follow-up</span></button>
     <button class="pazo-nav-item" data-nav-tab="tracking" hidden aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>

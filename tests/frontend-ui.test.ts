@@ -106,13 +106,13 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking',
+    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup',
       'readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','workspaceOperationalButton',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','saveAgendaReadinessBtn',
       'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 9);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 11);
   }finally{await window.happyDOM.close();}
 });
 
@@ -453,7 +453,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,9);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,11);
  }finally{await window.happyDOM.close();}
 });
 
@@ -890,4 +890,40 @@ test('Chat mostra o histórico da venda, reutiliza a chave em retry e passa o ID
     assert.match(window.document.getElementById('chatConversionTotal')!.textContent, /125,00/);
     assert.match(window.document.getElementById('chatConversionList')!.textContent, /Venda pelo chat/);
   } finally { await window.happyDOM.close(); }
+});
+
+test('Funil fica acessível a member e Follow-up depende de módulo e administração', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js','public/js/inbox/crm.js','public/js/inbox/followup.js']);
+  try {
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'ws_test'};
+    window.currentAccess={modules:{crm:true,followup:true}};
+    window.pazoState.currentUser={canManageWorkspace:false};
+    window.fetch=(async (raw:string)=>{
+      if (raw.includes('/pipeline')) return window.Response.json({
+        stages:[{id:'open',name:'Novo',color:'#64748b',kind:'open'}],revision:'',lost_reasons:['Preço'],cards:[],tags:[],totals:[],page_size:50,
+      });
+      return window.Response.json(raw.endsWith('/jobs')?{upcoming:[],recent:[]}:{steps:[],stages:[]});
+    }) as any;
+    const nav=(tab:string)=>window.document.querySelector('[data-nav-tab="'+tab+'"]') as any;
+    window.selectNavigationTab('crm');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.document.body.dataset.view,'crm');
+    assert.match(window.document.getElementById('crmBoard')!.textContent,/Novo/);
+    assert.equal(nav('crm').hidden,false);
+    assert.equal(nav('followup').hidden,true);
+    assert.ok(window.document.getElementById('crmManageStages')!.classList.contains('hidden'));
+    window.selectNavigationTab('followup');
+    assert.equal(window.document.body.dataset.view,'chat');
+    window.pazoState.currentUser={canManageWorkspace:true};
+    window.selectNavigationTab('followup');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.document.body.dataset.view,'followup');
+    assert.equal(nav('followup').hidden,false);
+    window.document.getElementById('followupAddStep')!.click();
+    assert.match(window.document.getElementById('followupSteps')!.textContent,/Passo 1/);
+    window.currentAccess.modules.followup=false;
+    window.syncWorkspaceGatingUI();
+    assert.equal(window.document.body.dataset.view,'chat');
+    assert.equal(nav('followup').hidden,true);
+  } finally {await window.happyDOM.close();}
 });

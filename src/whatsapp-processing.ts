@@ -13,7 +13,7 @@ import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, cre
 import { resolveTenantAccessToken } from './auth';
 import { mimeToExtension } from './media';
 import { channelAccountExternalId, conversationForTenant, ensureConversation } from './repositories/channel-conversations';
-import { beginReplyPart, claimMedia, claimReply, completeMedia, confirmReplyPart, releaseMedia,
+import { beginReplyPart, claimMedia, claimReply, completeMedia, confirmReplyPart, releaseMedia, recordReplyOptOut,
   finishReply, pendingReplyMessages, recordWhatsAppInbound, replyKey, retryReply, saveReplyDelivery,
   type InboundRow, type ReplyRun } from './repositories/whatsapp-replies';
 
@@ -28,6 +28,7 @@ type Delivery = {
   parts?: string[];
   voiceKey?: string;
   handoff?: string;
+  tags?: string[];
 };
 
 export class DeferredWhatsAppReply extends Error {
@@ -180,12 +181,17 @@ async function draftReply(env: Env, job: WhatsAppReplyJob, tenant: Tenant, rows:
     })),
     professionals,
   });
+  if (access.modules.crm || access.modules.followup) {
+    prompt.dynamicContext += '\nSe a mensagem nova trouxer um pedido explícito de parar de receber mensagens, sinalize opt_out. ' +
+      'Opcionalmente classifique o assunto comercial em até três tags curtas, sem nomes, telefone ou dados sensíveis. ' +
+      'Use apenas metadados que você inferiu das mensagens novas. Ao final use <<<CRM: {"tags":["interesse"],"opt_out":false}>>>. Nunca exponha esses metadados na resposta.';
+  }
   const text = await askClaude(env, prompt, await replyHistory(env, job, rows), image);
   if (image) await finishPlanUsage(env, tenant.id, 'images', replyKey(job), !text);
   return text || waitForTeam;
 }
 
-function action(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 'CONFIRMAR') {
+function action(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 'CONFIRMAR' | 'CRM') {
   const match = new RegExp(`<<<${name}:\\s*([\\s\\S]*?)>>>`, 'i').exec(text);
   if (!match) return null;
   try {
@@ -214,6 +220,9 @@ async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, t
   const hasHandoffTag = /<<<TRANSFERIR\b/i.test(draft.text);
   const book = action(draft.text, 'AGENDAR');
   const confirm = action(draft.text, 'CONFIRMAR');
+  const crm = access.modules.crm || access.modules.followup ? action(draft.text, 'CRM') : null;
+  if (crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
+  const tags = access.modules.crm && Array.isArray(crm?.tags) ? crm.tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
   let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
   if (reason) text ||= waitForTeam;
   else if (hasHandoffTag) text = 'A equipe pode ajudar com essa solicitação.';
@@ -245,7 +254,7 @@ async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, t
   }
   const paragraphs = attendance.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];
   const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
-  return { signature: draft.signature, text, parts, voiceKey, handoff: reason || undefined };
+  return { signature: draft.signature, text, parts, voiceKey, handoff: reason || undefined, tags };
 }
 
 async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
@@ -271,7 +280,8 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
       return;
     }
     if (delivery?.parts && confirmed === delivery.parts.length) {
-      await finishReply(env.DB, job, run, { throughTrigger:true, handoff:delivery.handoff });
+      await finishReply(env.DB, job, run, { throughTrigger:true, handoff:delivery.handoff, tags:delivery.tags,
+        confirmed:true, followup:commercialAccess(initial.tenant).modules.followup });
       return;
     }
     const expected = signature(initial.tenant);
@@ -344,7 +354,8 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
       if (!await confirmReplyPart(env.DB, job, run, index, sent, parts[index], voiceBytes ? delivery.voiceKey : undefined)) return;
       confirmed++;
     }
-    await finishReply(env.DB, job, run, { throughTrigger:true, handoff:delivery.handoff });
+    await finishReply(env.DB, job, run, { throughTrigger:true, handoff:delivery.handoff, tags:delivery.tags,
+      confirmed:true, followup:commercialAccess(context.tenant).modules.followup });
   } catch (error) {
     if (attempt >= 5) {
       await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });

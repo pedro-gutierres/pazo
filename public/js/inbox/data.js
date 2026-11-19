@@ -6,10 +6,10 @@
   var chatApi = {
     list: () => fetch(base),
     messages: (id) => fetch(`${conversationPath(id)}/messages`),
-    conversion: (id, value, notes, key) => fetch(`${conversationPath(id)}/conversion`, {
+    conversion: (id, value, notes, key, expectedCount) => fetch(`${conversationPath(id)}/conversion`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ value, notes })
+      body: JSON.stringify({ value, notes, expected_count: expectedCount })
     }),
     sync: ({ conversationId, lastId = 0, activeMessageId = 0 }) => {
       const query = new URLSearchParams({

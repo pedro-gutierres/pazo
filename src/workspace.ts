@@ -10,6 +10,7 @@ import { defaultWorkspaceModules, isBusinessNiche, parseWorkspaceModules, validM
 
 import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
 import { handleTrackingRoutes } from './routes/tracking';
+import { workspaceCrmRoutes } from './routes/crm';
 
 class WorkspaceTemplateError extends Error {}
 
@@ -318,6 +319,8 @@ export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL
 
     const context = await requireSession(request, env);
     if ('response' in context) return context.response;
+    const crm = await workspaceCrmRoutes(request,env,url,context.tenant,context.canManageWorkspace);
+    if (crm) return crm;
     if (!context.canManageWorkspace) {
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     }

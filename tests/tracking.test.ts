@@ -80,7 +80,9 @@ test('captures only the first text, suppresses leads from existing and cleared c
   const { db, env } = setup(false);
   db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','${phoneId}');
     INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id) VALUES('old','a','whatsapp',1,'${phone}')`);
-  db.sqlite.exec(readFileSync('migrations/' + migration, 'utf8'));
+  for (const file of readdirSync('migrations').filter(file => file.endsWith('.sql') && file >= migration).sort()) {
+    db.sqlite.exec(readFileSync('migrations/' + file, 'utf8'));
+  }
   addHook(db);
   db.sqlite.prepare("INSERT INTO workspace_tracking_configs(tenant_id,text_rules_json) VALUES('a',?)").run(JSON.stringify(rules));
   await inbound(env, 'old-new', { text: 'Código 42' });

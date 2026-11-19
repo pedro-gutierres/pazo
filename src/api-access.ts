@@ -51,7 +51,7 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   }
   if (conversations) {
     return handleChannelConversationApi(request, env, tenant.id, conversations[1],
-      conversations[2]?.split('/').filter(Boolean) || [], { actor: business.user, tracking: access.modules.tracking, ctx });
+      conversations[2]?.split('/').filter(Boolean) || [], { actor: business.user, ...access.modules, ctx });
   }
   return null;
 }
