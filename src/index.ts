@@ -13,6 +13,9 @@ import { handleWhatsAppConnectRoutes } from './routes/whatsapp-connect';
 import { handleAgendaRoutes } from './routes/agenda';
 import { handleConfigRoutes } from './routes/config';
 import { handleMediaRoutes } from './routes/media';
+import { handleInstagramConnect } from './routes/instagram-connect';
+import { handleInstagramWebhook } from './routes/instagram-webhook';
+import { serveInstagramMedia } from './instagram';
 import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
 import { DeferredWhatsAppReply, processJob } from './whatsapp-processing';
 import { runDayBeforeConfirmations } from './confirmations';
@@ -27,6 +30,12 @@ export default {
     const url = new URL(request.url);
     const isSecure = url.protocol === "https:";
     if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request, env, ctx);
+    const instagramWebhook = await handleInstagramWebhook(request,env,url);
+    if (instagramWebhook) return instagramWebhook;
+    const instagramMedia = await serveInstagramMedia(request,env,url);
+    if (instagramMedia) return instagramMedia;
+    const instagramConnect = await handleInstagramConnect(request,env,url);
+    if (instagramConnect) return instagramConnect;
     const agency = await handleAgencyRoutes(request,env,url);
     if (agency) return agency;
     // APIs de Workspace (/api/workspaces, /api/workspace/*)
@@ -84,7 +93,8 @@ export default {
           msg.retry({ delaySeconds: err.delaySeconds });
           continue;
         }
-        console.error('[WHATSAPP_JOB_FAILED]', {
+        console.error('[CHANNEL_JOB_FAILED]', {
+          channel: msg.body.channel ?? 'whatsapp',
           kind: 'kind' in msg.body ? 'reply' : 'inbound',
           retry: msg.attempts,
           code: err instanceof Error ? err.name : 'UnknownError',

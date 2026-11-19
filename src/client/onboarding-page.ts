@@ -78,13 +78,16 @@ function renderOnboarding() {
   lastAgendaReadiness = access.readiness.agenda;
   updateScheduleExplanation();
 
-  const ready = Object.values(access.readiness).every(value => value !== false);
+  const ready = access.can_activate ?? Object.values(access.readiness).every(value => value !== false);
   const status = access.can_operate ? 'IA ativa' : access.operational_enabled && !ready ? 'Com pendências' : 'IA pausada';
   document.getElementById('operationalStatus').textContent = status;
-  document.getElementById('onboardingStatus').textContent = access.can_operate ? 'Atendimento automático ativo no WhatsApp.' : '';
+  const activeChannels = [access.channels?.whatsapp.can_operate && 'WhatsApp',access.channels?.instagram.can_operate && 'Instagram'].filter(Boolean);
+  document.getElementById('onboardingStatus').textContent = access.can_operate
+    ? 'Atendimento automático ativo em ' + (activeChannels.join(' e ') || 'WhatsApp') + '.' : '';
   document.getElementById('conversionReadinessItem')?.classList.toggle('hidden', access.readiness.conversion === undefined);
-  for (const [id, value] of [['readyConversion',access.readiness.conversion],['readyTraining',access.readiness.training],['readyWhatsapp',access.readiness.whatsapp],['readyAgenda',access.readiness.agenda]]) {
+  for (const [id, value] of [['readyConversion',access.readiness.conversion],['readyTraining',access.readiness.training],['readyWhatsapp',access.channels?.whatsapp.ready ?? access.readiness.whatsapp],['readyInstagram',access.channels?.instagram.ready],['readyAgenda',access.readiness.agenda]]) {
     const badge = document.getElementById(id);
+    if (!badge) continue;
     badge.textContent = value ? 'Pronto' : 'Pendente';
     badge.classList.toggle('is-ready', Boolean(value));
     badge.classList.toggle('is-pending', !value);
@@ -111,10 +114,9 @@ function applyCommercialLocks() {
     const button = document.getElementById(id);
     if (button) button.disabled = !agenda;
   }
-  for (const id of ['messageInput','sendBtn','toggleAiBtn']) {
-    const element = document.getElementById(id);
-    if (element) element.disabled = !window.pazoState?.activePhone;
-  }
+  window.updateChatComposer?.();
+  const aiToggle = document.getElementById('toggleAiBtn');
+  if (aiToggle) aiToggle.disabled = !window.pazoState?.activePhone;
   const form = document.getElementById('agendaBlockForm');
   if (form) for (const control of form.elements) control.disabled = !agenda || !canManage;
   for (const element of document.querySelectorAll('#professionalsModal input,#professionalsModal select,#btnSaveProfessional')) {

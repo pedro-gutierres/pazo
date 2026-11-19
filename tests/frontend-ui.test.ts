@@ -436,7 +436,7 @@ test('Client sidebar separates operation and account controls without an adminis
  const whatsappToggle=window.document.getElementById('whatsappMenuToggle')!;
  const whatsappSubmenu=window.document.getElementById('whatsappSubmenu')!;
  assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
- assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Seu número','Parâmetros','Conversas']);
+ assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Canais','Estúdio de IA','Conversas']);
  assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
  assert.equal(whatsappToggle.getAttribute('aria-expanded'),'true');
  window.toggleWhatsappMenu();
@@ -966,5 +966,95 @@ test('Torre de Controle abre sem workspace e protege edição de teto e relatór
     assert.equal(window.document.body.dataset.view,'reports');
     assert.equal(window.document.querySelector('[data-report-module="crm"]')?.getAttribute('hidden'),'');
     assert.match(window.document.getElementById('workspaceReportLinks')!.textContent,/Nenhum link criado/);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depois da troca', async () => {
+  const window = await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/chat.js']);
+  try {
+    window.currentAccess = { can_read_history:true,can_operate:true,modules:{ agenda:true },
+      channels:{ whatsapp:{ can_operate:true }, instagram:{ can_operate:true } } };
+    window.applyCommercialLocks = () => {};
+    const requests:string[] = [];
+    let completeOldPoll!: (response: unknown) => void;
+    window.fetch = (async (url:string, init?:RequestInit) => {
+      requests.push(url);
+      if (url.includes('/whatsapp/conversations/sync')) return new Promise(resolve=>{ completeOldPoll=resolve; });
+      if (url.includes('/instagram/conversations/sync')) {
+        return window.Response.json({ active_can_send:false,active_ai_paused:false });
+      }
+      if (url.endsWith('/instagram/conversations')) {
+        return window.Response.json({ conversations:[{
+          id:'ig-convo',external_contact_id:'900',contact_name:'Nome Instagram',contact_username:'pazo.ig',ai_paused:0,can_send:1,
+        }] });
+      }
+      if (url.endsWith('/ig-convo/messages')) {
+        return window.Response.json({ conversation:{ ai_paused:0 },messages:[{
+          id:8,channel:'instagram',direction:'in',body:'Minha foto',created_at:'2026-11-19 15:00:00',
+          media_type:'image',media_key:'private',attachments:[{ position:1,media_type:'audio' }],
+        }] });
+      }
+      if (url.endsWith('/ig-convo/send')) {
+        assert.equal(init?.method,'POST');
+        assert.equal(JSON.parse(String(init?.body)).text,'Olá pelo Insta');
+        return window.Response.json({ success:true,ai_paused:true,sent_parts:1 });
+      }
+      throw new Error('Unexpected request: '+url);
+    }) as any;
+    const poll = window.checkSync();
+    assert.ok(completeOldPoll);
+    window.document.querySelector('[data-inbox-channel="instagram"]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    completeOldPoll(window.Response.json({ has_new_global:true,latest_id:999,active_ai_paused:true }));
+    await poll;
+    assert.equal(window.pazoState.activeChannel,'instagram');
+    assert.equal(window.pazoState.activeConversationId,'ig-convo');
+    assert.notEqual(window.pazoState.highestKnownMsgId,999);
+    assert.equal(window.document.getElementById('activeContactPhone')!.innerText,'@pazo.ig');
+    assert.equal(window.document.getElementById('chatAttachButton')!.hidden,false);
+    assert.ok(window.document.querySelector('#messagesArea audio[src*="attachment=1"]'));
+
+    const input = window.document.getElementById('messageInput') as any;
+    input.value = 'Olá pelo Insta';
+    await window.handleSendMessage(new window.Event('submit',{ cancelable:true }));
+    assert.ok(requests.includes('/api/channels/instagram/conversations/ig-convo/send'));
+    await window.checkSync();
+    assert.equal(input.disabled,true);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados editados do negócio', async () => {
+  const window = await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/training.js']);
+  try {
+    window.currentAccess = { modules:{ agenda:false } };
+    window.loadOnboarding = async () => true;
+    const calls:string[] = [];
+    window.fetch = (async (url:string,init?:RequestInit) => {
+      calls.push(url);
+      if (init?.method === 'PATCH') {
+        const patch = JSON.parse(String(init.body));
+        assert.equal(url,'/api/channels/instagram/config');
+        assert.equal(patch.tone,'clinico');
+        assert.equal(patch.response_delay_seconds,15);
+        assert.equal('voice_replies' in patch,false);
+        assert.equal('voice_id' in patch,false);
+        return window.Response.json({ config:patch });
+      }
+      if (url === '/api/business/config') return window.Response.json({ config:{ clinic_name:'Negócio' } });
+      return window.Response.json({ config:url.includes('/instagram/') ? { tone:'clinico',response_delay_seconds:15 }
+        : { tone:'acolhedor',voice_replies:true,voice_id:'voz-test' } });
+    }) as any;
+    await window.loadClinicConfig();
+    const field = (id:string) => window.document.getElementById(id) as any;
+    field('cfgClinicName').value='Edição em andamento';
+    field('studioChannel').value='instagram';
+    field('studioChannel').dispatchEvent(new window.Event('change'));
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(field('cfgClinicName').value,'Edição em andamento');
+    assert.equal(field('studioVoiceOptions').hidden,true);
+    assert.equal(field('cfgTone').value,'clinico');
+    await window.saveClinicConfig();
+    assert.equal(calls.filter(url=>url==='/api/business/config').length,1);
+    assert.equal(calls.filter(url=>url==='/api/channels/instagram/config').length,2);
   } finally { await window.happyDOM.close(); }
 });

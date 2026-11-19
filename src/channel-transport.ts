@@ -1,8 +1,11 @@
-import type { Env, InboundJob } from './types';
+import type { SupportedChannel } from './channels';
+import type { Env, InboundJob, InstagramMessage } from './types';
 import { downloadWhatsAppMedia, extractJobs, sendAudio, sendText, verifySignature } from './whatsapp';
 
+import { downloadInstagramMedia, extractInstagramJobs, sendInstagramMedia, sendInstagramText } from './instagram';
+
 export interface ChannelInboundEnvelope<Job = unknown> {
-  channel: string;
+  channel: SupportedChannel;
   externalAccountId: string;
   externalContactId: string;
   externalMessageId: string;
@@ -10,13 +13,11 @@ export interface ChannelInboundEnvelope<Job = unknown> {
 }
 
 export interface ChannelAdapter<Job> {
-  channel: string;
+  channel: SupportedChannel;
   extractJobs(payload: unknown): Job[];
   identify(job: Job): ChannelInboundEnvelope<Job>;
   sendText(env: Env, accountId: string, credential: string, contactId: string, text: string): Promise<string | null>;
   verifySignature?(raw: ArrayBuffer, header: string | null, secrets: string): Promise<boolean>;
-  downloadMedia?: typeof downloadWhatsAppMedia;
-  sendAudio?: typeof sendAudio;
 }
 
 export function whatsappEnvelope(job: InboundJob): ChannelInboundEnvelope<InboundJob> {
@@ -34,4 +35,23 @@ export const whatsappTransport = {
   downloadMedia: downloadWhatsAppMedia,
   sendText,
   sendAudio,
-} satisfies ChannelAdapter<InboundJob>;
+} satisfies ChannelAdapter<InboundJob> & {
+  downloadMedia: typeof downloadWhatsAppMedia;
+  sendAudio: typeof sendAudio;
+};
+
+export const instagramTransport = {
+  channel: 'instagram' as const,
+  identify: (job: InstagramMessage) => ({
+    channel: job.channel, externalAccountId: job.externalAccountId, externalContactId: job.externalContactId,
+    externalMessageId: job.externalMessageId, job,
+  }),
+  extractJobs: extractInstagramJobs,
+  verifySignature,
+  sendText: sendInstagramText,
+  downloadMedia: downloadInstagramMedia,
+  sendMedia: sendInstagramMedia,
+} satisfies ChannelAdapter<InstagramMessage> & {
+  downloadMedia: typeof downloadInstagramMedia;
+  sendMedia: typeof sendInstagramMedia;
+};

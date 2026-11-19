@@ -283,10 +283,7 @@
         '<i class="fa-solid fa-file-lines text-[var(--pazo-accent)] dark:text-neutral-400"></i>',
         "<span>Ver mais</span>",
         "</button>",
-        '<button onclick="goToChatWithPatient(&quot;' + escapeHtml(a.contact_wa_id) + '&quot;)" class="px-2 py-1 rounded-lg bg-neutral-50 dark:bg-neutral-950/60 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 text-[10px] font-bold transition flex items-center gap-1" title="Abrir conversa no WhatsApp">',
-        '<i class="fa-brands fa-whatsapp"></i>',
-        "<span>WhatsApp</span>",
-        "</button>",
+        a.origin_conversation_id || a.contact_wa_id ? '<button type="button" onclick="openAppointmentConversation(' + a.id + ')" class="pazo-secondary" title="Abrir conversa"><i class="fa-brands fa-' + (a.origin_channel === "instagram" ? "instagram" : "whatsapp") + '"></i> ' + (a.origin_channel === "instagram" ? "Instagram" : "WhatsApp") + "</button>" : "",
         conclBtn,
         '<button onclick="handleDeleteAppointment(' + a.id + ')" class="p-1 rounded-lg text-neutral-400 hover:text-rose-500 transition" title="Excluir agendamento">',
         '<i class="fa-regular fa-trash-can text-xs"></i>',
@@ -585,9 +582,17 @@
     }
   }
   var appointmentConversationId;
-  function openAppointmentModal(defaultProc = "", defaultDate = "", defaultTime = "09:00", conversationId) {
+  var appointmentFromInstagram = false;
+  function openAppointmentModal(defaultProc = "", defaultDate = "", defaultTime = "09:00", conversationId, channel) {
     if (currentAccess?.modules?.agenda === false) return showToast("A Agenda est\xE1 desativada.", "amber");
     appointmentConversationId = conversationId;
+    appointmentFromInstagram = Boolean(conversationId && channel === "instagram");
+    const phone = document.getElementById("appPatientPhone");
+    if (phone) {
+      phone.required = !appointmentFromInstagram;
+      const label = phone.parentElement;
+      if (label) label.hidden = appointmentFromInstagram;
+    }
     populateProcedureSelect(defaultProc);
     const preferredProfId = selectedAgendaProfId !== "all" && selectedAgendaProfId !== "unassigned" ? selectedAgendaProfId : "";
     populateAppointmentProfessionalSelects(preferredProfId);
@@ -628,7 +633,7 @@
     const minVal = document.getElementById("appMinuteSelect")?.value || "00";
     const status = document.getElementById("appStatus").value;
     const notes = document.getElementById("appNotes").value.trim();
-    if (!patientName || !contactWaId || !dateVal) return;
+    if (!patientName || !appointmentFromInstagram && !contactWaId || !dateVal) return;
     const duration = getProcedureDuration(procedure);
     const scheduledAt = dateVal + " " + hourVal + ":" + minVal;
     const saveBtn = document.getElementById("btnSaveAppointmentModal");
@@ -707,9 +712,16 @@
   }
   function handleDetailOpenChat() {
     const app = appointments.find((a) => a.id === activeDetailAppointmentId);
-    if (!app || !app.contact_wa_id) return;
+    if (!app || !app.contact_wa_id && !app.origin_conversation_id) return;
     closeAppointmentDetailsModal();
-    goToChatWithPatient(app.contact_wa_id);
+    openAppointmentConversation(app.id);
+  }
+  function openAppointmentConversation(id) {
+    const app = appointments.find((a) => a.id === id);
+    if (!app) return;
+    if (app.origin_conversation_id && (app.origin_channel === "instagram" || app.origin_channel === "whatsapp")) {
+      void window.openCrmChat?.(app.origin_conversation_id, app.origin_channel);
+    } else if (app.contact_wa_id) goToChatWithPatient(app.contact_wa_id);
   }
   async function handleSaveAppointmentDetails() {
     if (!activeDetailAppointmentId) return;
@@ -819,6 +831,7 @@
     handleUpdateAppointmentStatus,
     handleDeleteAppointment,
     goToChatWithPatient,
+    openAppointmentConversation,
     parseDurationMinutes,
     getProcedureDuration,
     populateHourSelect,

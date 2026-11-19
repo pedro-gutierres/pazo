@@ -8,9 +8,11 @@ import { channelConfig } from '../src/channel-config';
 import { ensureConversation, claimChannelInbound, channelMessages, listChannelConversations,
   channelSyncState, setChannelAiPaused, conversationForTenant } from '../src/channel-conversations';
 import { buildSystemPromptParts } from '../src/prompt';
-import worker from '../src/index';
-import { createSessionToken } from '../src/auth';
-import type { Env } from '../src/types';
+import worker, { runDayBeforeConfirmations } from '../src/index';
+import { createSessionToken, decryptEncryptedTenantTokenForEnv, encryptTenantTokenForEnv } from '../src/auth';
+import type { Env, QueueJob } from '../src/types';
+
+import { extractInstagramJobs, hexBytes, instagramWindowMs, splitInstagramText } from '../src/instagram';
 
 const migrations = path.resolve('migrations');
 function setup() { const db=new MockD1Database(); db.applyMigrations(migrations); return db; }
@@ -196,5 +198,312 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
     assert.equal((await call(current.id,'clear',{})).status,200);
     assert.equal((await channelMessages(db as any,'a','whatsapp',current.id))?.messages.length,0);
     assert.equal((await channelMessages(db as any,'a','whatsapp',previous.id))?.messages.length,2);
+  } finally { globalThis.fetch=original; }
+});
+
+function instagramPayload(now: number, ...events: Record<string,unknown>[]) {
+  return { object:'instagram',entry:[{ id:'1001',messaging:events.map(event => ({
+    sender:{ id:'2001' },recipient:{ id:'1001' },timestamp:now,...event,
+  })) }] };
+}
+
+test('Instagram normalizes DMs, rejects non-inbound events and splits text by UTF-8 bytes',()=>{
+  const events = extractInstagramJobs(instagramPayload(Date.now(),
+    { message:{ mid:'text',text:'Olá' } },
+    { message:{ mid:'media',attachments:[
+      { type:'image',payload:{ url:'https://scontent.cdninstagram.com/photo.jpg' } },
+      { type:'audio',payload:{ url:'https://cdn.fbsbx.com/audio.m4a' } },
+      { type:'image',payload:{ url:'https://cdninstagram.com.example.test/private' } },
+    ] } },
+    { message:{ mid:'echo',is_echo:true,text:'Oi' } },
+    { message:{ mid:'delete',is_deleted:true,text:'Oi' } },
+    { message:{ mid:'self',text:'Oi' },sender:{ id:'1001' } },
+    { message:{ mid:'recipient',text:'Oi' },recipient:{ id:'9999' } },
+    { message:{ mid:'story',attachments:[{ type:'story_mention',payload:{ url:'https://scontent.cdninstagram.com/story.jpg' } }] } },
+    { read:{ mid:'read' } },{ delivery:{ mids:['delivery'] } },
+  ));
+  assert.deepEqual(events.map(event=>event.externalMessageId),['text','media']);
+  assert.deepEqual(events[1].attachments.map(file=>file.type),['image','audio']);
+  const original = 'ç🙂'.repeat(500);
+  const parts = splitInstagramText(original);
+  assert.equal(parts.join(''),original);
+  assert.ok(parts.every(part=>new TextEncoder().encode(part).byteLength<=1000));
+});
+
+test('migration 0034 preserves WhatsApp account aliases and enforces ownership of connected Instagram accounts',()=>{
+  const db = new MockD1Database();
+  for (const file of fs.readdirSync(migrations).filter(file=>file.endsWith('.sql') && file<'0034_').sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join(migrations,file),'utf8'));
+  }
+  db.sqlite.exec(`INSERT INTO tenants(id,name,phone_number_id,access_token_enc) VALUES ('a','A','wa-a','old-token'),('b','B','wa-b',NULL);
+    INSERT INTO channel_accounts(tenant_id,channel,external_account_id)
+    VALUES ('a','whatsapp','historical'),('b','whatsapp','historical');`);
+  db.sqlite.exec(fs.readFileSync(path.join(migrations,'0034_instagram_multichannel_base.sql'),'utf8'));
+  assert.equal(db.sqlite.prepare("SELECT access_token_enc FROM tenants WHERE id='a'").get()!.access_token_enc,'old-token');
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM channel_accounts WHERE external_account_id='historical'").get()!.n,2);
+  const connect = db.sqlite.prepare("INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status) VALUES (?,'instagram',?,?)");
+  connect.run('a','1001','connected');
+  assert.throws(()=>connect.run('b','1001','connected'),/UNIQUE/);
+  assert.throws(()=>connect.run('a','1002','connected'),/UNIQUE/);
+  connect.run('b','1001','disconnected');
+  db.sqlite.exec("UPDATE channel_accounts SET status='disconnected' WHERE tenant_id='a' AND channel='instagram'");
+  db.sqlite.exec("UPDATE channel_accounts SET status='connected' WHERE tenant_id='b' AND channel='instagram'");
+});
+
+test('Unified Login protects state, binds the initiating workspace and stores only an encrypted token',async()=>{
+  const db = setup();
+  db.sqlite.exec(`INSERT INTO tenants(id,name,slug,phone_number_id) VALUES ('a','A','a','wa-a'),('b','B','b','wa-b');
+    INSERT INTO users(id,tenant_id,email,password_hash,name,role,slug)
+      VALUES (1,'a','owner@example.test','hash','Owner','user','account'),
+        (2,'a','member@example.test','hash','Member','user','member');
+    UPDATE tenants SET owner_user_id=1;
+    INSERT INTO workspace_members(workspace_id,user_id,role) VALUES ('a',2,'member');`);
+  const env = {
+    DB: db, AUTH_SECRET:'instagram-test-secret', META_APP_ID:'100',META_IG_CONFIG_ID:'500',
+    META_APP_SECRETS:'meta-secret',IG_VERIFY_TOKEN:'verify',
+    META_IG_REDIRECT_URI:'https://pazo.test/api/channels/instagram/callback',
+  } as unknown as Env;
+  const cookie = async (id:number) => 'auth_session=' + await createSessionToken({
+    userId:id,tenantId:'b',email:id===1?'owner@example.test':'member@example.test',name:'Test',role:'user',
+  },env.AUTH_SECRET);
+  const owner = await cookie(1), member = await cookie(2);
+  const call = (part:string, session=owner, method='GET', workspace='a') => worker.fetch(new Request(
+    'https://pazo.test/api/channels/instagram'+part,{ method, headers:{ cookie:session,'X-Workspace-Slug':workspace } }),env);
+  assert.equal((await call('/connect/start',member)).status,403);
+  assert.equal((await call('/disconnect',member,'POST')).status,403);
+  const start = await call('/connect/start');
+  const { url } = await start.json() as { url:string };
+  const loginUrl = new URL(url);
+  assert.equal(loginUrl.searchParams.get('config_id'),'500');
+  const state = loginUrl.searchParams.get('state')!;
+  assert.ok(state && !db.sqlite.prepare('SELECT * FROM oauth_states WHERE state_hash=?').get(state));
+  const original = globalThis.fetch;
+  const calls:string[] = [];
+  let disconnectDuringSubscription = false;
+  globalThis.fetch = async (input,init) => {
+    const target = new URL(String(input));
+    calls.push(target.pathname);
+    if (target.pathname.endsWith('/oauth/access_token')) {
+      assert.equal(target.searchParams.get('client_secret'),'meta-secret');
+      return Response.json({ access_token:'portfolio-secret' });
+    }
+    assert.equal(new Headers(init?.headers).get('authorization'),'Bearer portfolio-secret');
+    if (target.pathname.endsWith('/me')) return Response.json({ client_business_id:'77' });
+    if (target.pathname.endsWith('/assigned_instagram_accounts')) return Response.json({ data:[{ id:'1001',username:'pazo' }] });
+    if (target.pathname.endsWith('/subscribed_apps')) {
+      assert.equal(String(init?.body),'subscribed_fields=messages');
+      if (disconnectDuringSubscription) await call('/disconnect',owner,'POST');
+      return Response.json({ success:true });
+    }
+    assert.ok(target.pathname.endsWith('/1001'));
+    return Response.json({ name:'Pazo',username:'pazo' });
+  };
+  try {
+    assert.equal((await call('/callback?state=invalid&code=123')).status,400);
+    assert.equal((await call('/callback?state='+state+'&code=123',member)).status,400);
+    assert.equal(calls.length,0);
+    const result = await call('/callback?state='+state+'&code=123',owner,'GET','b');
+    assert.match(result.headers.get('location')!,/\/account\/a\?instagram_connection=connected#settings$/);
+    const account = db.sqlite.prepare("SELECT * FROM channel_accounts WHERE channel='instagram'").get()!;
+    assert.equal(account.tenant_id,'a');
+    assert.equal(account.business_portfolio_id,'77');
+    assert.notEqual(account.access_token_enc,'portfolio-secret');
+    assert.equal(await decryptEncryptedTenantTokenForEnv(String(account.access_token_enc),env),'portfolio-secret');
+    assert.equal((await call('/callback?state='+state+'&code=123')).status,400);
+    assert.equal(calls.filter(path=>path.endsWith('/oauth/access_token')).length,1);
+    const other = await call('/connect/start',owner,'GET','b');
+    const otherState = new URL((await other.json() as {url:string}).url).searchParams.get('state');
+    assert.match((await call('/callback?state='+otherState+'&code=other')).headers.get('location')!,/instagram_connection=conflict/);
+    const stopped = await call('/disconnect',owner,'POST');
+    assert.equal(stopped.status,200);
+    assert.equal(db.sqlite.prepare('SELECT access_token_enc FROM channel_accounts WHERE id=?').get(account.id)?.access_token_enc,null);
+    const reconnect = await call('/connect/start');
+    const reconnectState = new URL((await reconnect.json() as {url:string}).url).searchParams.get('state')!;
+    disconnectDuringSubscription = true;
+    const interrupted = await call('/callback?state='+reconnectState+'&code=valid');
+    assert.match(interrupted.headers.get('location')!,/instagram_connection=failed/);
+    assert.equal(db.sqlite.prepare('SELECT status FROM channel_accounts WHERE id=?').get(account.id)?.status,'disconnected');
+  } finally { globalThis.fetch=original; }
+});
+
+test('Instagram webhook feeds the shared queue, agenda, manual media and disconnect without crossing channels',async()=>{
+  const db = setup();
+  const config = {
+    clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
+    initial_consultation:{ duration:'30 min' },procedure_items:[{ name:'Consulta',duration:'30 min' }],
+    channels:{ whatsapp:{ custom_instructions:'MARCADOR_WHATSAPP' },
+      instagram:{ custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } },
+  };
+  db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
+    VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
+    .run(JSON.stringify(config),JSON.stringify(config));
+  db.sqlite.exec(`INSERT INTO users(id,tenant_id,email,password_hash,name,role)
+    VALUES (1,'a','integration@example.test','hash','Owner','user');
+    UPDATE tenants SET owner_user_id=1;
+    INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
+      VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
+    UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
+  const queue: QueueJob[] = [];
+  const objects = new Map<string,{ bytes:ArrayBuffer; contentType:string }>();
+  const env = {
+    DB:db, AUTH_SECRET:'instagram-test-secret', META_APP_SECRETS:'meta-secret', IG_VERIFY_TOKEN:'verify',
+    META_IG_REDIRECT_URI:'https://pazo.test/api/channels/instagram/callback',
+    ANTHROPIC_API_KEY:'ai-secret',
+    INBOX:{
+      send:async (body:QueueJob)=>{ queue.push(body); },
+      sendBatch:async (batch: { body:QueueJob }[])=>{ queue.push(...batch.map(item=>item.body)); },
+    },
+    MEDIA_BUCKET:{
+      put:async (key:string, bytes:ArrayBuffer, info:{ httpMetadata:{ contentType:string } })=>{
+        objects.set(key,{ bytes,contentType:info.httpMetadata.contentType });
+      },
+      delete:async (key:string)=>{ objects.delete(key); },
+      get:async (key:string)=>{
+        const item = objects.get(key);
+        return item ? { body:new Response(item.bytes).body, size:item.bytes.byteLength,
+          httpMetadata:{ contentType:item.contentType }, arrayBuffer:async()=>item.bytes } : null;
+      },
+    },
+  } as unknown as Env;
+  db.sqlite.prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
+    VALUES ('a','instagram','1001',?,?,1)`).run(await encryptTenantTokenForEnv('portfolio-secret',env),new Date(Date.now()-instagramWindowMs*2).toISOString());
+  const token = await createSessionToken({userId:1,tenantId:'a',email:'integration@example.test',name:'Owner',role:'user'},env.AUTH_SECRET);
+  const call = (path:string,init?:RequestInit,workspace='a') => worker.fetch(new Request('https://pazo.test'+path,{
+    ...init, headers:{ cookie:'auth_session='+token,'X-Workspace-Slug':workspace,...init?.headers },
+  }),env);
+  const hook = async (payload:unknown,key='meta-secret') => {
+    const body = JSON.stringify(payload);
+    const encoder = new TextEncoder();
+    const hmac = await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const signature = hexBytes(await crypto.subtle.sign('HMAC',hmac,encoder.encode(body)));
+    return call('/webhook/instagram',{method:'POST',headers:{'x-hub-signature-256':'sha256='+signature},body});
+  };
+  const drain = async () => {
+    while (queue.length) {
+      const body = queue.shift()!;
+      let acked = false;
+      await worker.queue({ messages:[{ body, attempts:1, ack:()=>{ acked=true; }, retry:()=>{} }] } as unknown as MessageBatch<QueueJob>,env);
+      assert.ok(acked);
+    }
+  };
+  assert.equal(await (await call('/webhook/instagram?hub.mode=subscribe&hub.verify_token=verify&hub.challenge=sample')).text(),'sample');
+  const activate = await call('/api/workspace/operational',{method:'POST',headers:{'content-type':'application/json'},body:'{"enabled":true}'});
+  const activation = await activate.json() as any;
+  assert.equal(activate.status,200,JSON.stringify(activation));
+  assert.equal(activation.access.channels.instagram.can_operate,true);
+  const original = globalThis.fetch;
+  let aiCalls = 0;
+  let profileCalls = 0;
+  const sentTypes:string[] = [];
+  let failNext = 0;
+  let rejectSecond = false;
+  globalThis.fetch = async (input,init) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'api.anthropic.com') {
+      aiCalls++;
+      const prompt = JSON.stringify(JSON.parse(String(init?.body)).system);
+      assert.match(prompt,/MARCADOR_INSTAGRAM/);
+      assert.match(prompt,/Instagram Direct/);
+      assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP/);
+      return Response.json({content:[{type:'text',
+        text:'Agendamento anotado. <<<AGENDAR: {"patient_name":"Contato","scheduled_at":"2030-01-02 09:00","professional_id":1}>>>'}]});
+    }
+    if (url.hostname === 'scontent.cdninstagram.com') return new Response(new Uint8Array([255,216,255,0]),{ headers:{'content-type':'image/jpeg'} });
+    if (url.hostname === 'cdn.fbsbx.com') return new Response('audio',{ headers:{'content-type':'audio/mp4'} });
+    assert.equal(url.hostname,'graph.facebook.com');
+    assert.equal(new Headers(init?.headers).get('authorization'),'Bearer portfolio-secret');
+    if (url.pathname.endsWith('/2001')) {
+      profileCalls++;
+      return Response.json({ name:'Contato',username:'contato.ig' });
+    }
+    assert.equal(url.pathname,'/v27.0/1001/messages');
+    const { recipient,message } = JSON.parse(String(init?.body));
+    assert.equal(recipient.id,'2001');
+    if (rejectSecond && ++failNext === 2) return Response.json({ error:{ code:100 } },{ status:400 });
+    if (message.attachment) {
+      const media = await worker.fetch(new Request(message.attachment.payload.url),env);
+      assert.equal(media.status,200);
+      assert.ok((await media.arrayBuffer()).byteLength);
+      sentTypes.push(message.attachment.type);
+    } else {
+      assert.ok(new TextEncoder().encode(message.text).byteLength<=1000);
+      sentTypes.push('text');
+    }
+    return Response.json({ message_id:'sent-'+sentTypes.length });
+  };
+  try {
+    const payload = instagramPayload(Date.now(),{ message:{ mid:'inbound',text:'Quero agendar',attachments:[
+      { type:'image',payload:{ url:'https://scontent.cdninstagram.com/photo.jpg' } },
+      { type:'audio',payload:{ url:'https://cdn.fbsbx.com/audio.m4a' } },
+    ] } }, { message:{ mid:'echo',text:'oi',is_echo:true } });
+    assert.equal((await hook(payload,'wrong-key')).status,401);
+    assert.equal(queue.length,0);
+    assert.equal((await hook(payload)).status,200);
+    assert.equal((await hook(payload)).status,200);
+    await drain();
+    assert.equal(aiCalls,1);
+    assert.equal(profileCalls,1);
+    assert.deepEqual(sentTypes,['text']);
+    const convo = db.sqlite.prepare("SELECT id,contact_username FROM conversations WHERE channel='instagram'").get()!;
+    const id = String(convo.id);
+    const base = '/api/channels/instagram/conversations/'+id;
+    assert.equal(convo.contact_username,'contato.ig');
+    const appointment = db.sqlite.prepare('SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments').get()!;
+    assert.equal(appointment.origin_channel,'instagram');
+    assert.equal(appointment.contact_wa_id,null);
+    assert.equal(appointment.origin_conversation_id,id);
+    const tomorrow = new Intl.DateTimeFormat('en-CA',{ timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit' })
+      .format(new Date(Date.now()+instagramWindowMs));
+    const manualAppointment = await call('/api/appointments',{ method:'POST',
+      body:JSON.stringify({ patientName:'Outro contato',conversationId:id,scheduledAt:tomorrow+' 10:00',professionalId:1 }) });
+    assert.equal(manualAppointment.status,200);
+    const manual = db.sqlite.prepare("SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE patient_name='Outro contato'").get()!;
+    assert.equal(manual.origin_channel,'instagram');
+    assert.equal(manual.contact_wa_id,null);
+    assert.equal(manual.origin_conversation_id,id);
+    assert.deepEqual(await runDayBeforeConfirmations(env,'a'),{ total:1,sent:0,skipped:1,failed:0 });
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE channel='instagram' AND wa_message_id IS NULL").get()!.n,2);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM followup_jobs').get()!.n,0);
+    const messages = await call(base+'/messages');
+    const [inbound] = (await messages.json() as any).messages;
+    assert.equal(inbound.media_type,'image');
+    assert.equal(inbound.attachments[0].media_type,'audio');
+    const attachment = '/api/media?msg_id='+inbound.id+'&attachment='+inbound.attachments[0].position;
+    assert.equal(await (await call(attachment)).text(),'audio');
+    assert.equal((await call(attachment,{},'b')).status,404);
+    assert.equal((await call(base+'/messages',{},'b')).status,404);
+    assert.equal((await call('/api/channels/whatsapp/conversations/'+id+'/messages')).status,404);
+
+    for (const [name,body,type] of [
+      ['photo.jpg',new Uint8Array([255,216,255,0]),'image/jpeg'],
+      ['audio.wav','RIFF0000WAVE','audio/wav'],
+    ] as const) {
+      const form = new FormData();
+      form.set('file',new File([body],name,{ type }));
+      assert.equal((await call(base+'/send',{ method:'POST',body:form })).status,200);
+    }
+    assert.deepEqual(sentTypes,['text','image','audio']);
+    rejectSecond = true;
+    const partial = await call(base+'/send',{method:'POST',body:JSON.stringify({text:'🙂'.repeat(300)})});
+    assert.equal(partial.status,200);
+    assert.equal((await partial.json() as {sent_parts:number}).sent_parts,1);
+    db.sqlite.prepare("UPDATE messages SET provider_received_at=? WHERE direction='in'").run(new Date(Date.now()-instagramWindowMs-1000).toISOString());
+    assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"tarde"}'})).status,409);
+    await call(base+'/pause',{method:'POST',body:'{"paused":false}'});
+    await call('/api/channels/instagram/config',{method:'PATCH',body:'{"response_delay_seconds":90}'});
+    await hook(instagramPayload(Date.now(),{ message:{ mid:'scheduled',text:'mensagem antes de sair' } }));
+    const scheduled = queue.shift()!;
+    await worker.queue({ messages:[{ body:scheduled,attempts:1,ack:()=>{},retry:()=>assert.fail('Inbound retry') }] } as unknown as MessageBatch<QueueJob>,env);
+    assert.equal(queue.length,1);
+    assert.equal('kind' in queue[0] && queue[0].kind,'reply');
+    await hook(instagramPayload(Date.now(),{ message:{ mid:'queued',text:'mensagem em trânsito' } }));
+    assert.equal(queue.length,2);
+    assert.equal((await call('/api/channels/instagram/disconnect',{method:'POST'})).status,200);
+    await drain();
+    assert.equal(aiCalls,1);
+    assert.equal(db.sqlite.prepare("SELECT status FROM messages WHERE external_message_id='scheduled'").get()!.status,'answered');
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE external_message_id='queued'").get()!.n,0);
+    assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"off"}'})).status,409);
+    assert.ok((await call(base+'/messages')).ok);
   } finally { globalThis.fetch=original; }
 });

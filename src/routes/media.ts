@@ -31,7 +31,12 @@ export async function handleMediaRoutes(request: Request, env: Env, url: URL): P
         return jsonResponse({ error: "msg_id obrigatório" }, 400);
       }
 
-      const record = await getMessageMediaForTenant(env.DB, auth.session.tenantId, msgId);
+      const attachment = url.searchParams.get('attachment');
+      if (attachment !== null && !/^[0-9]$/.test(attachment)) return jsonResponse({ error: 'Anexo inválido.' },400);
+      const record = attachment === null ? await getMessageMediaForTenant(env.DB, auth.session.tenantId, msgId)
+        : await env.DB.prepare(`SELECT a.media_key,a.media_mime FROM message_attachments a JOIN messages m ON m.id=a.message_id
+          WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3`)
+          .bind(auth.session.tenantId,msgId,Number(attachment)).first<{ media_key: string; media_mime: string }>();
       if (!record || !record.media_key) {
         return jsonResponse({ error: "Mídia não encontrada." }, 404);
       }

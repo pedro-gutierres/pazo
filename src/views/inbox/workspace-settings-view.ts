@@ -299,7 +299,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               </div>
               <div>
                 <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Descrição e diferenciais do negócio</label>
-                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Equipamentos e comodidades. Revise este campo se foi preenchido antes da separação: instruções de conversa devem ir para Parâmetros do WhatsApp.</p>
+                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Equipamentos e comodidades. Revise este campo se foi preenchido antes da separação: instruções de conversa devem ir para Estúdio de IA.</p>
                 <textarea id="cfgExtra" rows="3" placeholder="Outras informações relevantes para quem procura seu atendimento."
                   class="w-full px-3.5 py-3 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
               </div>

@@ -3,19 +3,22 @@ import { commercialAccess, tenantConfig } from './access';
 import { reservePlanUsage, finishPlanUsage, effectivePlan, graceUntil } from './plans';
 import { audioSeconds } from './audio-duration';
 import { prepareVoice } from './voice';
-import type { Env, InboundJob, ProfessionalRecord, QueueJob, Tenant, WhatsAppReplyJob } from './types';
+import type { ChannelInboundJob, ChannelReplyJob, Env, InstagramInboundJob, ProfessionalRecord, QueueJob, Tenant } from './types';
 import { arrayBufferToBase64, WhatsAppSendError } from './whatsapp';
-import { whatsappTransport } from './channel-transport';
+import { instagramTransport, whatsappTransport } from './channel-transport';
+import { getInstagramContact, InstagramSendError, instagramWindowMs, splitInstagramText } from './instagram';
+import { connectedInstagramForConversation, instagramConnectionMatches, invalidateInstagramCredential } from './repositories/instagram-accounts';
 import { askClaude, type ChatTurn, type ImageAttachment } from './claude';
 import { buildSystemPromptParts } from './prompt';
 import { resolveAttendance } from './channel-config';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, createAppointment,
   getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
-import { resolveTenantAccessToken } from './auth';
+import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from './auth';
 import { mimeToExtension } from './media';
-import { channelAccountExternalId, conversationForTenant, ensureConversation } from './repositories/channel-conversations';
+import { channelAccountExternalId, conversationForTenant, ensureConversation, ensureInstagramConversation,
+  lastInstagramInboundMs, setInstagramContact, type StoredMedia } from './repositories/channel-conversations';
 import { beginReplyPart, claimMedia, claimReply, completeMedia, confirmReplyPart, releaseMedia, recordReplyOptOut,
-  finishReply, pendingReplyMessages, recordWhatsAppInbound, replyKey, retryReply, saveReplyDelivery,
+  finishReply, pendingReplyMessages, recordInstagramInbound, recordWhatsAppInbound, replyKey, retryReply, saveReplyDelivery,
   type InboundRow, type ReplyRun } from './repositories/whatsapp-replies';
 
 const { downloadMedia, sendText, sendAudio } = whatsappTransport;
@@ -34,12 +37,14 @@ type Delivery = {
 
 export class DeferredWhatsAppReply extends Error {
   constructor(readonly delaySeconds: number) {
-    super('Processamento de WhatsApp adiado.');
+    super('Processamento da mensagem adiado.');
   }
 }
 
-function signature(tenant: Tenant) {
-  return JSON.stringify([tenant.bot_config, tenant.modules_json, tenant.schedule_mode, effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
+function signature(tenant: Tenant, channel: ChannelReplyJob['channel']) {
+  const { channels, ...business } = tenantConfig(tenant);
+  const config = { ...business, channels: { [channel ?? 'whatsapp']: channels?.[channel ?? 'whatsapp'] } };
+  return JSON.stringify([config, tenant.modules_json, tenant.schedule_mode, effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
 }
 
 export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<void> {
@@ -47,100 +52,156 @@ export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<
   return ingest(env, job, attempt);
 }
 
-async function ingest(env: Env, job: InboundJob, attempt: number) {
-  const tenant = await getTenantByPhoneNumberId(env.DB, job.phoneNumberId);
-  if (!tenant || tenant.active !== 1 || !isConfiguredPhoneNumberId(tenant.phone_number_id)) return;
-  const conversation = await ensureConversation(env.DB, tenant.id, 'whatsapp', job.phoneNumberId, job.from, job.contactName);
-  const access = commercialAccess(tenant);
-  const delay = resolveAttendance(tenantConfig(tenant), 'whatsapp', access.modules.agenda).response_delay_seconds;
-  const body = job.text?.trim() || (job.type === 'audio' || job.type === 'voice' ? '[Mensagem de áudio recebida]' : job.type === 'image' ? '[Imagem recebida]' : null);
-  const message = await recordWhatsAppInbound(env.DB, conversation, job, body, Date.now() + delay * 1000, access.can_operate);
+async function ingest(env: Env, job: ChannelInboundJob, attempt: number) {
+  const instagram = job.channel === 'instagram';
+  const channel = job.channel ?? 'whatsapp';
+  const tenant = instagram ? await getTenantById(env.DB,job.tenantId) : await getTenantByPhoneNumberId(env.DB,job.phoneNumberId);
+  if (!tenant || tenant.active !== 1 || (!instagram && !isConfiguredPhoneNumberId(tenant.phone_number_id))) return;
+  const account = instagram ? await connectedInstagramForConversation(env.DB,job.tenantId,job.channelAccountId) : null;
+  if (instagram && !instagramConnectionMatches(account,job,job.externalAccountId)) return;
+  const conversation = instagram ? await ensureInstagramConversation(env.DB,job)
+    : await ensureConversation(env.DB,tenant.id,channel,job.phoneNumberId,job.from,job.contactName);
+  if (!conversation) return;
+  if (instagram && account && !conversation.contact_name) {
+    const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc,env);
+    const contact = token ? await getInstagramContact(token,job.externalContactId) : null;
+    await setInstagramContact(env.DB,conversation,contact?.name ?? null,contact?.username ?? null);
+  }
+
+  const access = commercialAccess(tenant,Date.now(),channel,Boolean(account));
+  const delay = resolveAttendance(tenantConfig(tenant),channel,access.modules.agenda).response_delay_seconds;
+  const type = instagram ? job.attachments[0]?.type : job.type;
+  const body = job.text?.trim() || (type === 'audio' || type === 'voice' ? '[Mensagem de áudio recebida]' : type === 'image' ? '[Imagem recebida]' : null);
+  const scheduledFor = Date.now() + delay * 1000;
+  const message = instagram
+    ? await recordInstagramInbound(env.DB,conversation,job,body,scheduledFor,access.can_operate && Date.now() - job.timestampMs < instagramWindowMs)
+    : await recordWhatsAppInbound(env.DB,conversation,job,body,scheduledFor,access.can_operate);
   if (!message) return;
-  if (tenant.wa_health_status === 'unknown') await recordWhatsAppHealth(env,tenant,'inbound');
+  if (!instagram && tenant.wa_health_status === 'unknown') await recordWhatsAppHealth(env,tenant,'inbound');
 
   if (!message.media_prepared) {
-    const lease = await claimMedia(env.DB, message.id);
+    const lease = await claimMedia(env.DB,message.id);
     if (!lease) throw new DeferredWhatsAppReply(15);
     try {
-      const media = await prepareInboundMedia(env, tenant, job, message.id, body);
-      await completeMedia(env.DB, message.id, lease, media);
+      await completeMedia(env.DB,message.id,lease,await prepareInboundMedia(env,tenant,job,message.id,body));
     } catch (error) {
-      await releaseMedia(env.DB, message.id, lease);
+      await releaseMedia(env.DB,message.id,lease);
       throw error;
     }
   }
 
-  const latest = await conversationForTenant(env.DB, tenant.id, 'whatsapp', conversation.id);
+  const latest = await conversationForTenant(env.DB,tenant.id,channel,conversation.id);
   if (message.status !== 'received' || latest?.last_inbound_msg_id !== message.id || latest.reply_scheduled_for == null) return;
-  const reply: WhatsAppReplyJob = {
-    kind: 'reply', tenantId: tenant.id, conversationId: conversation.id, triggerMessageId: message.id,
-    phoneNumberId: job.phoneNumberId, from: job.from, contactName: job.contactName,
-  };
-  const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
-  if (delay === 0 && remaining === 0) await processReply(env, reply, attempt);
-  else await env.INBOX.send(reply, { delaySeconds: remaining });
+  const source = { kind: 'reply' as const, tenantId: tenant.id, conversationId: conversation.id, triggerMessageId: message.id };
+  const reply: ChannelReplyJob = instagram ? {
+    ...source, channel: 'instagram', externalAccountId: job.externalAccountId, externalContactId: job.externalContactId,
+    channelAccountId: job.channelAccountId, connectionVersion: job.connectionVersion,
+  } : { ...source, channel: 'whatsapp', phoneNumberId: job.phoneNumberId, from: job.from, contactName: job.contactName };
+  const remaining = Math.max(0,Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
+  if (delay === 0 && remaining === 0) await processReply(env,reply,attempt);
+  else await env.INBOX.send(reply,{ delaySeconds: remaining });
 }
 
-async function prepareInboundMedia(env: Env, tenant: Tenant, job: InboundJob, messageId: number, body: string | null) {
-  const audio = job.type === 'audio' || job.type === 'voice';
-  const image = job.type === 'image';
-  const token = await resolveTenantAccessToken(tenant, env);
-  if ((!audio && !image) || !job.mediaId || !token) return { body };
+async function transcribeAudio(env: Env, tenant: Tenant, key: string, messageId: number,
+  media: { bytes: ArrayBuffer; mimeType: string }) {
+  if (!env.AI) return '';
   try {
-    const media = await downloadMedia(env, token, job.mediaId, (image ? 5 : 10) * 1024 * 1024);
-    const key = env.MEDIA_BUCKET
-      ? `tenants/${tenant.id}/${new Date().toISOString().slice(0, 7)}/in-${messageId}.${mimeToExtension(media.mimeType)}`
-      : undefined;
-    if (key) await env.MEDIA_BUCKET!.put(key, media.bytes, { httpMetadata: { contentType: media.mimeType } });
-
-    const stored = { body, key, mime: media.mimeType, type: audio ? 'audio' : 'image' };
-    if (!audio || !env.AI) return stored;
-
+    const duration = audioSeconds(media.bytes,media.mimeType);
+    const quota = duration === null ? 'limit' : await reservePlanUsage(env,tenant,'transcription',key,duration);
+    if (quota !== 'pending' && quota !== 'reserved') return '';
+    let transcript = '';
     try {
-      const duration = audioSeconds(media.bytes, media.mimeType);
-      const quota = duration === null ? 'limit' : await reservePlanUsage(env, tenant, 'transcription', job.waMessageId, duration);
-      if (quota !== 'pending' && quota !== 'reserved') return stored;
+      const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+        audio: arrayBufferToBase64(media.bytes), language: 'pt', vad_filter: true,
+      }) as { text?: string };
+      transcript = result.text?.trim() || '';
+      return transcript;
+    } finally {
+      await finishPlanUsage(env,tenant.id,'transcription',key,!transcript);
+    }
+  } catch {
+    console.warn('[WHISPER_ERR]',{ tenantId: tenant.id,messageId });
+    return '';
+  }
+}
 
-      let transcript = '';
-      try {
-        const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
-          audio: arrayBufferToBase64(media.bytes), language: 'pt', vad_filter: true,
-        }) as { text?: string };
-        transcript = result.text?.trim() || '';
-        if (transcript) stored.body = '[Áudio transcrito]: ' + transcript;
-      } finally {
-        await finishPlanUsage(env, tenant.id, 'transcription', job.waMessageId, !transcript);
+async function prepareInstagramMedia(env: Env, tenant: Tenant, job: InstagramInboundJob, messageId: number, body: string | null) {
+  const files: StoredMedia[] = [];
+  const transcripts: string[] = [];
+  const month = new Date(Math.min(job.timestampMs,Date.now())).toISOString().slice(0,7);
+  for (const [position, attachment] of job.attachments.entries()) {
+    try {
+      const media = await instagramTransport.downloadMedia(attachment);
+      if (env.MEDIA_BUCKET) {
+        const key = `tenants/${tenant.id}/${month}/ig-in-${messageId}-${position}.${mimeToExtension(media.mimeType)}`;
+        await env.MEDIA_BUCKET.put(key,media.bytes,{ httpMetadata: { contentType: media.mimeType } });
+        files.push({ key,mime:media.mimeType,type:attachment.type,position });
+      }
+      if (attachment.type === 'audio') {
+        const transcript = await transcribeAudio(env,tenant,`instagram:${job.channelAccountId}:${job.externalMessageId}:${position}`,messageId,media);
+        if (transcript) transcripts.push('[Áudio transcrito]: ' + transcript);
       }
     } catch {
-      console.warn('[WHISPER_ERR]', { tenantId: tenant.id, messageId });
+      console.warn('[INSTAGRAM_MEDIA_UNAVAILABLE]',{ tenantId:tenant.id,messageId,position });
     }
-    return stored;
+  }
+
+  const primaryIndex = files.findIndex(file => file.type === 'image');
+  const [primary] = files.splice(Math.max(primaryIndex,0),1);
+  return { ...primary, body: [job.text?.trim(),...transcripts].filter(Boolean).join('\n\n') || body, extras: files };
+}
+
+async function prepareInboundMedia(env: Env, tenant: Tenant, job: ChannelInboundJob, messageId: number, body: string | null) {
+  if (job.channel === 'instagram') return prepareInstagramMedia(env,tenant,job,messageId,body);
+  const audio = job.type === 'audio' || job.type === 'voice';
+  const image = job.type === 'image';
+  const token = await resolveTenantAccessToken(tenant,env);
+  if ((!audio && !image) || !job.mediaId || !token) return { body };
+
+  try {
+    const media = await downloadMedia(env,token,job.mediaId,(image ? 5 : 10) * 1024 * 1024);
+    const key = env.MEDIA_BUCKET
+      ? `tenants/${tenant.id}/${new Date().toISOString().slice(0,7)}/in-${messageId}.${mimeToExtension(media.mimeType)}`
+      : undefined;
+    if (key) await env.MEDIA_BUCKET!.put(key,media.bytes,{ httpMetadata: { contentType: media.mimeType } });
+    const transcript = audio ? await transcribeAudio(env,tenant,job.waMessageId,messageId,media) : '';
+    return { body: transcript ? '[Áudio transcrito]: ' + transcript : body, key, mime: media.mimeType, type: audio ? 'audio' : 'image' };
   } catch {
-    console.warn('[WHATSAPP_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId });
+    console.warn('[WHATSAPP_MEDIA_UNAVAILABLE]',{ tenantId:tenant.id,messageId });
     return { body };
   }
 }
 
-async function getReplyContext(env: Env, job: WhatsAppReplyJob) {
-  const conversation = await conversationForTenant(env.DB, job.tenantId, 'whatsapp', job.conversationId);
-  if (!conversation || conversation.external_contact_id !== job.from) return null;
-  const account = await channelAccountExternalId(env.DB, job.tenantId, conversation.channel_account_id);
-  const tenant = await getTenantById(env.DB, job.tenantId);
-  if (!tenant || account !== job.phoneNumberId) return null;
-  return { conversation, tenant };
+async function getReplyContext(env: Env, job: ChannelReplyJob) {
+  const channel = job.channel ?? 'whatsapp';
+  const [conversation,tenant] = await Promise.all([
+    conversationForTenant(env.DB,job.tenantId,channel,job.conversationId), getTenantById(env.DB,job.tenantId),
+  ]);
+  const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
+  if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
+  if (job.channel === 'instagram') {
+    const account = await connectedInstagramForConversation(env.DB,job.tenantId,conversation.channel_account_id);
+    if (!instagramConnectionMatches(account,job,job.externalAccountId)) return null;
+    return { conversation,tenant,account };
+  }
+  const accountId = await channelAccountExternalId(env.DB,job.tenantId,conversation.channel_account_id);
+  if (accountId !== job.phoneNumberId) return null;
+  return { conversation,tenant,account: null };
 }
 
-async function currentReply(env: Env, job: WhatsAppReplyJob, run: ReplyRun, expected: string) {
-  const context = await getReplyContext(env, job);
-  if (!context || context.tenant.phone_number_id !== job.phoneNumberId
+async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expected: string) {
+  const context = await getReplyContext(env,job);
+  if (!context || (job.channel !== 'instagram' && context.tenant.phone_number_id !== job.phoneNumberId)
     || context.conversation.last_inbound_msg_id !== job.triggerMessageId
     || context.conversation.reply_epoch !== run.reply_epoch || context.conversation.reply_scheduled_for == null
-    || context.conversation.ai_paused || !commercialAccess(context.tenant).can_operate) return null;
-  if (signature(context.tenant) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
+    || context.conversation.ai_paused
+    || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',Boolean(context.account)).can_operate) return null;
+  if (job.channel === 'instagram' && Date.now() - await lastInstagramInboundMs(env.DB,job.conversationId,job.tenantId) >= instagramWindowMs) return null;
+  if (signature(context.tenant,job.channel) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
   return context;
 }
 
-async function replyHistory(env: Env, job: WhatsAppReplyJob, rows: InboundRow[]) {
+async function replyHistory(env: Env, job: ChannelReplyJob, rows: InboundRow[]) {
   const { results } = await env.DB.prepare(`SELECT body,direction FROM messages WHERE tenant_id=?1 AND conversation_id=?2
     AND id<?3 AND body IS NOT NULL ORDER BY id DESC LIMIT 20`)
     .bind(job.tenantId, job.conversationId, rows[0].id).all<{ body: string; direction: 'in' | 'out' }>();
@@ -153,7 +214,7 @@ async function replyHistory(env: Env, job: WhatsAppReplyJob, rows: InboundRow[])
   return history;
 }
 
-async function draftReply(env: Env, job: WhatsAppReplyJob, tenant: Tenant, rows: InboundRow[]) {
+async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: InboundRow[]) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
   let image: ImageAttachment | undefined;
   const newestImage = rows.filter(row => row.media_type === 'image' && row.media_key).at(-1);
@@ -169,7 +230,7 @@ async function draftReply(env: Env, job: WhatsAppReplyJob, tenant: Tenant, rows:
   const usefulText = rows.some(row => row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
   if (!image && !usefulText) return unsupportedMessage;
 
-  const attendance = resolveAttendance(config, 'whatsapp', access.modules.agenda);
+  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda);
   const [appointments, professionals] = attendance.canSchedule ? await Promise.all([
     getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
   ]) : [[], []];
@@ -182,13 +243,13 @@ async function draftReply(env: Env, job: WhatsAppReplyJob, tenant: Tenant, rows:
       professional_id: item.professional_id, professional_name: item.professional_name,
     })),
     professionals,
-  });
+  }, job.channel ?? 'whatsapp');
   if (access.modules.crm || access.modules.followup) {
     prompt.dynamicContext += '\nSe a mensagem nova trouxer um pedido explícito de parar de receber mensagens, sinalize opt_out. ' +
       'Opcionalmente classifique o assunto comercial em até três tags curtas, sem nomes, telefone ou dados sensíveis. ' +
       'Use apenas metadados que você inferiu das mensagens novas. Ao final use <<<CRM: {"tags":["interesse"],"opt_out":false}>>>. Nunca exponha esses metadados na resposta.';
   }
-  const text = await askClaude(env, prompt, await replyHistory(env, job, rows), image);
+  const text = await askClaude(env, prompt, await replyHistory(env, job, rows), image, undefined, job.channel);
   if (image) await finishPlanUsage(env, tenant.id, 'images', replyKey(job), !text);
   return text || waitForTeam;
 }
@@ -213,9 +274,9 @@ function findProfessional(professionals: ProfessionalRecord[], input: Record<str
     || (professionals.length === 1 ? professionals[0] : undefined);
 }
 
-async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, tenant: Tenant, draft: Delivery, rows: InboundRow[]) {
+async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, draft: Delivery, rows: InboundRow[]) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
-  const attendance = resolveAttendance(config, 'whatsapp', access.modules.agenda);
+  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda);
   const transition = action(draft.text, 'TRANSFERIR');
   const reason = attendance.canHandoff ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
   const hasBookingTag = /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
@@ -223,7 +284,7 @@ async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, t
   const book = action(draft.text, 'AGENDAR');
   const confirm = action(draft.text, 'CONFIRMAR');
   const crm = access.modules.crm || access.modules.followup ? action(draft.text, 'CRM') : null;
-  if (crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
+  if (job.channel !== 'instagram' && crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
   const tags = access.modules.crm && Array.isArray(crm?.tags) ? crm.tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
   let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
   if (reason) text ||= waitForTeam;
@@ -232,17 +293,20 @@ async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, t
     if (!attendance.canSchedule || tenant.schedule_mode === 'request' || (!book && !confirm)) {
       text = schedulingUnavailable;
     } else {
-      const source = { key:replyKey(job), conversationId:job.conversationId, triggerMessageId:job.triggerMessageId, lease:run.lease_token };
+      const source = { key:replyKey(job), conversationId:job.conversationId, triggerMessageId:job.triggerMessageId,
+        lease:run.lease_token, channel:job.channel ?? 'whatsapp' };
+      const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
+      const contactWaId = job.channel === 'instagram' ? null : job.from;
       if (book) {
         const professional = findProfessional(await listProfessionals(env.DB, tenant.id, true), book);
         const context = await currentReply(env, job, run, draft.signature);
         if (!context) return null;
-        const created = await createAppointment(env.DB, tenant.id, job.from,
+        const created = await createAppointment(env.DB, tenant.id, contactWaId,
           field(book.patient_name, context.conversation.contact_name || 'Contato'), field(book.procedure, 'Atendimento'),
-          field(book.scheduled_at), 'agendado', field(book.notes, 'Agendado via IA WhatsApp', 500),
-          field(book.duration, '30 min', 40), professional?.id, professional?.name, 'IA', job.phoneNumberId, source);
+          field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
+          field(book.duration, '30 min', 40), professional?.id, professional?.name, 'IA', phoneId, source);
         if (!created.success) text = 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
-      } else if (!await confirmUpcomingAppointmentForContact(env.DB, tenant.id, job.from, job.phoneNumberId, source)) {
+      } else if (!await confirmUpcomingAppointmentForContact(env.DB, tenant.id, contactWaId ?? '', phoneId, source)) {
         text = 'A equipe pode ajudar a verificar o agendamento.';
       }
     }
@@ -250,16 +314,16 @@ async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, t
 
   text = text.trim().slice(0,4000) || waitForTeam;
   let voiceKey: string | undefined;
-  if (attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
+  if (job.channel !== 'instagram' && attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
     try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, config))?.key; }
     catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
   }
   const paragraphs = attendance.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];
   const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
-  return { signature: draft.signature, text, parts, voiceKey, handoff: reason || undefined, tags };
+  return { signature: draft.signature, text, parts: job.channel === 'instagram' ? parts.flatMap(splitInstagramText) : parts, voiceKey, handoff: reason || undefined, tags };
 }
 
-async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
+async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
   const initial = await getReplyContext(env, job);
   if (!initial) return;
   const conversation = initial.conversation;
@@ -277,7 +341,7 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
   try {
     let delivery: Delivery | null = run.delivery_json ? JSON.parse(run.delivery_json) : null;
     if (run.sending_part != null) {
-      console.warn('[WHATSAPP_SEND_UNCERTAIN]', { conversationId:job.conversationId, messageId:job.triggerMessageId, part:run.sending_part });
+      console.warn('[CHANNEL_SEND_UNCERTAIN]', { channel:job.channel ?? 'whatsapp', conversationId:job.conversationId, messageId:job.triggerMessageId, part:run.sending_part });
       await finishReply(env.DB, job, run, { throughTrigger:true });
       return;
     }
@@ -286,13 +350,15 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
         confirmed:true, followup:commercialAccess(initial.tenant).modules.followup });
       return;
     }
-    const expected = signature(initial.tenant);
+    const expected = signature(initial.tenant,job.channel);
     const context = await currentReply(env, job, run, expected);
     if (!context) {
       await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });
       return;
     }
-    const token = await resolveTenantAccessToken(context.tenant, env);
+    const token = context.account ? await decryptEncryptedTenantTokenForEnv(context.account.access_token_enc,env)
+      : await resolveTenantAccessToken(context.tenant,env);
+    if (context.account && !token) await invalidateInstagramCredential(env.DB,context.account);
     const rows = await pendingReplyMessages(env.DB, job);
     if (!token || !rows.length) {
       await finishReply(env.DB, job, run, { throughTrigger:true });
@@ -339,18 +405,24 @@ async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
       }
       let sent: string | null;
       try {
-        sent = await observeWhatsAppSend(env,context.tenant,() => voiceBytes
-          ? sendAudio(env, job.phoneNumberId, token, job.from, voiceBytes)
-          : sendText(env, job.phoneNumberId, token, job.from, parts[index]));
-        if (!sent) throw new Error('WHATSAPP_SEND_NOT_CONFIRMED');
+        sent = job.channel === 'instagram'
+          ? await instagramTransport.sendText(env,job.externalAccountId,token,job.externalContactId,parts[index])
+          : await observeWhatsAppSend(env,context.tenant,() => voiceBytes
+            ? sendAudio(env,job.phoneNumberId,token,job.from,voiceBytes)
+            : sendText(env,job.phoneNumberId,token,job.from,parts[index]));
+        if (!sent) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');
       } catch (error) {
-        if (error instanceof WhatsAppSendError && error.definitelyUnsent && error.retryable && attempt < 5) {
+        if (error instanceof InstagramSendError && error.accountError && context.account) {
+          await invalidateInstagramCredential(env.DB,context.account);
+        }
+        const providerError = error instanceof WhatsAppSendError || error instanceof InstagramSendError;
+        if (providerError && error.definitelyUnsent && error.retryable && attempt < 5) {
           await retryReply(env.DB, job, run, true);
           throw error;
         }
-        const uncertain = !(error instanceof WhatsAppSendError && error.definitelyUnsent);
-        console.warn(uncertain ? '[WHATSAPP_SEND_UNCERTAIN]' : '[WHATSAPP_SEND_REJECTED]',
-          { conversationId:job.conversationId, messageId:job.triggerMessageId, part:index });
+        const uncertain = !(providerError && error.definitelyUnsent);
+        console.warn(uncertain ? '[CHANNEL_SEND_UNCERTAIN]' : '[CHANNEL_SEND_REJECTED]',
+          { channel:job.channel ?? 'whatsapp', conversationId:job.conversationId, messageId:job.triggerMessageId, part:index });
         await finishReply(env.DB, job, run, { throughTrigger:true });
         return;
       }

@@ -1,3 +1,4 @@
+import { isSupportedChannel, type SupportedChannel } from '../channels';
 import { isCrucialConfigComplete } from '../business-rules';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
@@ -452,18 +453,72 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       updateTrainingValidationHighlights();
     }
 
+    let studioChannel: SupportedChannel = 'whatsapp';
+    let studioLoad = 0;
+
+    function renderStudioAttendance(attendance, savedObjective) {
+      loadStudioChannel(attendance,currentAccess?.modules?.agenda !== false,savedObjective);
+      document.getElementById('cfgTone').value = attendance.tone || 'acolhedor';
+      document.getElementById('cfgPricesNote').value = attendance.prices_note || '';
+      document.getElementById('cfgVoiceReplies').checked = Boolean(attendance.voice_replies);
+      document.getElementById('cfgSendSecondaryContact').checked = Boolean(attendance.send_secondary_contact_on_finish);
+      const voice = document.getElementById('studioVoiceOptions');
+      if (voice) voice.hidden = studioChannel === 'instagram';
+      const toneHeading = document.getElementById('studioToneHeading');
+      if (toneHeading) toneHeading.textContent = studioChannel === 'instagram' ? 'Tom da conversa' : 'Tom e resposta por voz';
+      for (const [id,key] of [['cfgMessageStyle','message_style'],['cfgEmojiStyle','emoji_style'],['cfgBookingGuidance','booking_guidance'],['cfgChannelInstructions','custom_instructions']]) {
+        const el = document.getElementById(id);
+        if (el) el.value = attendance[key] || '';
+      }
+      for (const [name,value] of [['unfilledFallbackRadio',attendance.unfilled_fallback],['priceStrategyRadio',attendance.price_strategy]]) {
+        for (const radio of document.getElementsByName(name)) radio.checked = radio.value === (value || 'avaliacao');
+      }
+    }
+
+    async function switchStudioChannel(channel: SupportedChannel) {
+      const revision = ++studioLoad;
+      const select = document.getElementById('studioChannel');
+      const button = document.getElementById('btnSaveConfig');
+      const status = document.getElementById('studioChannelStatus');
+      button.disabled = true;
+      status.hidden = false;
+      status.textContent = 'Carregando atendimento…';
+      try {
+        const response = await configApi.channel(channel);
+        const data = await response.json();
+        if (revision !== studioLoad) return;
+        if (!response.ok) throw new Error(data.error || 'Não foi possível carregar o canal.');
+        studioChannel = channel;
+        dashboardState.currentConfig = { ...dashboardState.currentConfig,
+          channels: { ...dashboardState.currentConfig?.channels,[channel]:data.config } };
+        renderStudioAttendance(data.config,data.savedObjective);
+        status.hidden = true;
+      } catch {
+        if (revision !== studioLoad) return;
+        select.value = studioChannel;
+        status.textContent = 'Não foi possível carregar o canal. Tente novamente.';
+      } finally {
+        if (revision === studioLoad) button.disabled = false;
+      }
+    }
+
     async function loadClinicConfig() {
+      const channel = studioChannel;
+      const revision = studioLoad;
       try {
         const [businessRes, channelRes] = await Promise.all([
-          configApi.business(), configApi.whatsapp()
+          configApi.business(), configApi.channel(channel)
         ]);
         if (!businessRes.ok || !channelRes.ok) throw new Error('Não foi possível carregar as configurações.');
         const [businessData, channelData] = await Promise.all([businessRes.json(), channelRes.json()]);
         const attendance = channelData.config || {};
-        dashboardState.currentConfig = { ...(businessData.config || {}), channels: { ...(businessData.config?.channels || {}), whatsapp: attendance } };
+        const sameChannel = revision === studioLoad;
+        dashboardState.currentConfig = { ...(businessData.config || {}), channels: {
+          ...(businessData.config?.channels || {}), ...(sameChannel ? { [channel]:attendance } : dashboardState.currentConfig?.channels),
+        } };
 
         loadPlaybook(dashboardState.currentConfig);
-        loadStudioChannel(attendance, currentAccess?.modules?.agenda !== false, channelData.savedObjective);
+        if (sameChannel) renderStudioAttendance(attendance,channelData.savedObjective);
         for (const [id, value] of Object.entries({
           cfgDoctorName: dashboardState.currentConfig.doctor_name,
           cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
@@ -475,7 +530,6 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
           cfgClinicalRules: dashboardState.currentConfig.clinical_rules,
           cfgEmergencyContact: dashboardState.currentConfig.emergency_contact,
           cfgExtra: dashboardState.currentConfig.extra,
-          cfgPricesNote: attendance.prices_note,
         })) {
           const field = document.getElementById(id);
           if (field) field.value = value || '';
@@ -487,35 +541,9 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
           document.getElementById('topClinicNameBadge').innerText = dashboardState.currentConfig.clinic_name;
         }
         document.getElementById('cfgSpecialties').value = (dashboardState.currentConfig.specialties||[]).join(', ');
-        document.getElementById('cfgTone').value = attendance.tone || 'acolhedor';
-        for (const [id,key] of [['cfgMessageStyle','message_style'],['cfgEmojiStyle','emoji_style'],['cfgBookingGuidance','booking_guidance'],['cfgChannelInstructions','custom_instructions']]) {
-          const el=document.getElementById(id); if(el) el.value=attendance[key] || '';
-        }
         document.getElementById('cfgHours').value = dashboardState.currentConfig.hours || '';
         if (document.getElementById('cfgHolidayService')) {
           document.getElementById('cfgHolidayService').checked = !!dashboardState.currentConfig.holiday_service;
-        }
-
-        // Fallback para dúvidas não cadastradas (campos vazios)
-        const fallbackRadios = document.getElementsByName('unfilledFallbackRadio');
-        for (const r of fallbackRadios) {
-          if (r.value === (attendance.unfilled_fallback || 'avaliacao')) {
-            r.checked = true;
-          }
-        }
-
-        // Toggle pós-agendamento de envio de contato secundário
-        const sendSecEl = document.getElementById('cfgSendSecondaryContact');
-        if (sendSecEl) {
-          sendSecEl.checked = !!attendance.send_secondary_contact_on_finish;
-        }
-
-        // Estratégia de preço (radios)
-        const radios = document.getElementsByName('priceStrategyRadio');
-        for (const r of radios) {
-          if (r.value === (attendance.price_strategy || 'avaliacao')) {
-            r.checked = true;
-          }
         }
 
         // Avaliação Inicial / Consulta
@@ -642,12 +670,16 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
 
     async function saveClinicConfig() {
       const btn=document.getElementById('btnSaveConfig');
+      const picker=document.getElementById('studioChannel');
+      if (btn?.disabled) return;
+      const channel = studioChannel;
       if(btn)btn.disabled=true;
+      if(picker)picker.disabled=true;
       const selected=name=>[...document.getElementsByName(name)].find(r=>r.checked)?.value;
-      const patch={
+      const patch: Record<string,unknown> = {
         ...readStudioChannel(),
         tone:document.getElementById('cfgTone').value,
-        voice_replies:document.getElementById('cfgVoiceReplies').checked,
+        ...(channel === 'whatsapp' ? { voice_replies:document.getElementById('cfgVoiceReplies').checked } : {}),
         price_strategy:selected('priceStrategyRadio')||'avaliacao',
         prices_note:document.getElementById('cfgPricesNote').value.trim(),
         unfilled_fallback:selected('unfilledFallbackRadio')||'avaliacao',
@@ -658,14 +690,15 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         custom_instructions:document.getElementById('cfgChannelInstructions').value.trim(),
       };
       try {
-        const res=await configApi.saveWhatsapp(patch);
+        if (channel === 'instagram') delete patch.voice_id;
+        const res=await configApi.saveChannel(channel,patch);
         const data=await res.json();
         if(!res.ok)throw new Error(data.error||'Não foi possível salvar os parâmetros.');
-        dashboardState.currentConfig={...dashboardState.currentConfig,channels:{...dashboardState.currentConfig?.channels,whatsapp:data.config}};
+        dashboardState.currentConfig={...dashboardState.currentConfig,channels:{...dashboardState.currentConfig?.channels,[channel]:data.config}};
         await loadOnboarding();
-        showToast('Parâmetros do WhatsApp salvos.','emerald');
+        showToast('Parâmetros do canal salvos.','emerald');
       } catch(err) { showToast(err.message,'rose'); }
-      finally { if(btn)btn.disabled=false; }
+      finally { if(btn)btn.disabled=false; if(picker)picker.disabled=false; }
     }
 
 // Structured training controls keep the textual BotConfig contract used by prompt.ts.
@@ -711,7 +744,6 @@ function renderTrainingChecks(container,options,current,target){
 }
 function loadStructuredTraining(config){
   document.getElementById('cfgPaymentMethods').value=config.payment_methods||'';
-  document.getElementById('cfgVoiceReplies').checked=Boolean(config.channels?.whatsapp?.voice_replies);
   document.getElementById('cfgParking').value=config.parking||'';
   document.getElementById('cfgInitEvalDuration').innerHTML=trainingOptions(TRAINING_DURATIONS,config.initial_consultation?.duration||'','Selecione a duração');
   document.getElementById('cfgDelayTolerance').innerHTML=trainingOptions(['Tolerância de 10 minutos','Tolerância de 15 minutos','Tolerância de 20 minutos','Tolerância de 30 minutos','Sem tolerância para atrasos (sujeito a reagendamento)'],config.delay_tolerance||'');
@@ -746,6 +778,10 @@ function loadStructuredTraining(config){
 
 function syncTrainingDurations(){for(const select of document.querySelectorAll('.proc-duration'))if(!select.dataset.initialized){select.value=select.dataset.duration||'';select.dataset.initialized='1';}}
 
+document.getElementById('studioChannel')?.addEventListener('change', event => {
+  const channel = (event.target as HTMLSelectElement).value;
+  if (isSupportedChannel(channel)) void switchStudioChannel(channel);
+});
 document.getElementById('clinicConfigForm')?.addEventListener('submit', event => {
   event.preventDefault();
   saveClinicConfig();

@@ -27,7 +27,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const simulation = context?.simulation === true;
   const attendance = resolveAttendance(cfg, channel, context?.agendaEnabled !== false);
   const agenda = attendance.canSchedule;
-  const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel;
+  const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.clinic_name || "nosso negócio";
   const doctorInfo = health && cfg.doctor_name
     ? ` sob responsabilidade de ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ""}`
@@ -58,7 +58,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   }
 
   linhas.push(
-    "- Formato de mensagem: Curto, direto ao ponto e natural, exatamente como uma excelente recepcionista digita no WhatsApp.",
+    `- Formato de mensagem: Curto, direto ao ponto e natural, exatamente como uma excelente recepcionista digita no ${channelLabel}.`,
     "- NUNCA use formatação pesada (sem negrito exagerado, sem hashtags, sem listas de texto quilométricas).",
     "- No máximo 1 ou 2 emojis elegantes por mensagem. Evite poluição visual.",
     "- Faça no máximo uma pergunta por vez e aproveite as respostas já informadas pelo contato.",
@@ -92,7 +92,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   }
 
   if (agenda && attendance.send_secondary_contact_on_finish) {
-    linhas.push(`- Ao concluir o agendamento, compartilhe o contato secundário da equipe: ${cfg.emergency_contact || "WhatsApp da equipe de atendimento"}.`);
+    linhas.push(`- Ao concluir o agendamento, compartilhe o contato secundário da equipe: ${cfg.emergency_contact || (channel === 'whatsapp' ? 'WhatsApp da equipe de atendimento' : 'contato da equipe de atendimento')}.`);
   }
 
   linhas.push(

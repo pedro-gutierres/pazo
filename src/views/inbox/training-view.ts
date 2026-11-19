@@ -2,7 +2,9 @@ export const INBOX_TRAINING_VIEW_HTML = `
 <main id="viewConfig" class="flex-1 overflow-y-auto custom-scroll p-4 lg:p-8 hidden bg-neutral-50 dark:bg-[#101010] relative">
   <div id="viewConfigNoWsGate" class="pazo-no-ws-gate hidden"><div class="max-w-md w-full text-center"><h2>Selecione um negócio para começar</h2></div></div>
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    <div class="pazo-page-heading"><div><h2>Parâmetros do WhatsApp</h2><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
+    <div class="pazo-page-heading"><div><h2>Estúdio de IA</h2><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
+    <label class="pazo-field max-w-xs">Canal de atendimento <select id="studioChannel"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option></select></label>
+    <p id="studioChannelStatus" class="pazo-field-hint" role="status" hidden></p>
     <form id="clinicConfigForm"  class="space-y-6">
         <details class="pazo-training-section" open><summary>Objetivo e transferência</summary><div class="pazo-training-body space-y-4">
           <label class="pazo-field">Objetivo da IA
@@ -55,14 +57,14 @@ export const INBOX_TRAINING_VIEW_HTML = `
                 <input type="radio" name="unfilledFallbackRadio" value="aguardar_humano" class="mt-0.5 text-[var(--pazo-accent)] focus:ring-0">
                 <div class="text-[11px] leading-snug">
                   <span class="font-bold text-neutral-900 dark:text-white block mb-0.5">Chamar a equipe</span>
-                  <span class="text-neutral-500 dark:text-neutral-400">Pede para aguardar atendimento humano neste número.</span>
+                  <span class="text-neutral-500 dark:text-neutral-400">Pede para aguardar atendimento humano nesta conversa.</span>
                 </div>
               </label>
             </div>
           </div>
         </div>
 
-        <details class="pazo-training-section" open><summary>Tom e resposta por voz</summary><div class="pazo-training-body">            <div>
+        <details class="pazo-training-section" open><summary id="studioToneHeading">Tom e resposta por voz</summary><div class="pazo-training-body">            <div>
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Tom de Voz da Secretária IA</label>
               <select id="cfgTone"
                 class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] font-medium">
@@ -70,15 +72,15 @@ export const INBOX_TRAINING_VIEW_HTML = `
                 <option value="sofisticado">✨ Sofisticado & Exclusivo (Boutique, foco em estética de alto padrão)</option>
                 <option value="clinico">🩺 Clínico & Técnico (Objetivo, seguro, rigor científico e formal)</option>
               </select>
-              <label class="pazo-checkbox-line mt-3"><input id="cfgVoiceReplies" type="checkbox">Responder áudios com voz de IA</label>
+              <div id="studioVoiceOptions"><label class="pazo-checkbox-line mt-3"><input id="cfgVoiceReplies" type="checkbox">Responder áudios com voz de IA</label>
               <label class="pazo-field mt-3">ID da voz (ElevenLabs)<input id="cfgVoiceId" type="text" maxlength="128" autocomplete="off"></label>
-              <p class="pazo-field-hint">Deixe o ID em branco para usar a voz padrão. Disponível nos planos Pro e Ultra, dentro do limite mensal. Ao atingir o limite, a IA responde em texto.</p>
+              <p class="pazo-field-hint">Deixe o ID em branco para usar a voz padrão. Disponível nos planos Pro e Ultra, dentro do limite mensal. Ao atingir o limite, a IA responde em texto.</p></div>
             </div></div></details>
         <details class="pazo-training-section"><summary>Formato e condução da conversa</summary><div class="pazo-training-body grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <label class="pazo-field">Tamanho e formato das mensagens<textarea id="cfgMessageStyle" rows="2" placeholder="Ex: mensagens curtas, uma pergunta por vez"></textarea></label>
           <label class="pazo-field">Uso de emojis<textarea id="cfgEmojiStyle" rows="2" placeholder="Ex: poucos emojis, somente quando fizer sentido"></textarea></label>
           <label data-agenda-only class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Ex: oferecer opções de horário depois de responder à dúvida"></textarea></label>
-          <label class="pazo-field">Instruções adicionais do WhatsApp<textarea id="cfgChannelInstructions" rows="2" placeholder="Orientações específicas deste canal"></textarea></label>
+          <label class="pazo-field">Instruções adicionais do canal<textarea id="cfgChannelInstructions" rows="2" placeholder="Orientações específicas deste canal"></textarea></label>
         </div></details>
         <!-- CARD 3: ESTRATÉGIA COMERCIAL DE PREÇOS & AVALIAÇÃO -->
         <details class="pazo-training-section"><summary>Como falar sobre preços</summary><div class="pazo-training-body">
@@ -88,7 +90,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
               <input type="radio" name="priceStrategyRadio" value="avaliacao" checked class="mt-0.5 text-[var(--pazo-accent)] focus:ring-0">
               <div>
                 <span class="font-bold text-neutral-900 dark:text-white block">🔒 Apenas Avaliação Presencial (Padrão Ouro Recomendado)</span>
-                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">A IA nunca dá preços no WhatsApp. Explica com elegância que cada anatomia é única e induz o agendamento da consulta.</span>
+                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">A IA nunca dá preços na conversa. Explica com elegância que cada anatomia é única e induz o agendamento da consulta.</span>
               </div>
             </label>
 

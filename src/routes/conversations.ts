@@ -1,3 +1,6 @@
+import { isSupportedChannel } from '../channels';
+import { InstagramManualError, sendInstagramFromChat } from '../instagram-outbound';
+import { instagramMediaLimit, readBounded } from '../instagram';
 import type { Env } from '../types';
 import { jsonResponse } from '../http';
 import { sendChannelText } from '../channel-conversations';
@@ -9,6 +12,7 @@ import {
   setChannelAiPaused,
   clearChannelConversation,
 } from '../repositories/channel-conversations';
+import { connectedInstagramForConversation } from '../repositories/instagram-accounts';
 import { conversationTracking, recordConversion } from '../repositories/tracking';
 import { conversationCrm } from '../repositories/crm';
 import { patchConversationCrm } from './crm';
@@ -21,6 +25,7 @@ export async function handleChannelConversationApi(
   path: string[],
   access?: { tracking: boolean; crm: boolean; followup: boolean; actor: { id: number; name: string }; ctx?: ExecutionContext },
 ): Promise<Response> {
+  if (!isSupportedChannel(channel)) return jsonResponse({ error: 'Canal indisponível.' },404);
   const method = request.method;
   const id = path[0];
 
@@ -35,6 +40,9 @@ export async function handleChannelConversationApi(
       has_new_global: result.latest_id > Number(params.get('last_id') || 0),
       has_new_active: Boolean(activeId && result.active_latest_id > Number(params.get('active_msg_id') || 0)),
       active_ai_paused: active?.ai_paused === 1,
+      ...(channel === 'instagram' && active ? {
+        active_can_send: Boolean(await connectedInstagramForConversation(env.DB,tenantId,active.channel_account_id)),
+      } : {}),
       active_handoff_reason: active?.handoff_reason ?? null,
       active_handoff_at: active?.handoff_at ?? null,
       server_time: new Date().toISOString(),
@@ -54,7 +62,7 @@ export async function handleChannelConversationApi(
     if (!result) return jsonResponse(null);
     const [tracking, crm] = await Promise.all([
       access && (access.tracking || access.crm) ? conversationTracking(env.DB,tenantId,id,access.tracking) : null,
-      access && (access.crm || access.followup) ? conversationCrm(env.DB,tenantId,id,access) : null,
+      access && (access.crm || access.followup) ? conversationCrm(env.DB,tenantId,id,{ ...access,followup:channel === 'whatsapp' && access.followup }) : null,
     ]);
     return jsonResponse({ ...result,...tracking,...crm });
   }
@@ -90,9 +98,37 @@ export async function handleChannelConversationApi(
   }
 
   if (method === 'POST' && path[1] === 'send') {
+    if (channel === 'instagram') {
+      try {
+        const contentType = request.headers.get('content-type') || '';
+        let input: string | File;
+        if (contentType.startsWith('multipart/form-data;')) {
+          const bytes = await readBounded(request.body,instagramMediaLimit('audio') + 64 * 1024);
+          const form = await new Response(bytes,{ headers: { 'content-type': contentType } }).formData();
+          const file = form.get('file');
+          if (!file || typeof file === 'string' || form.getAll('file').length !== 1) {
+            return jsonResponse({ error: 'Selecione um arquivo por envio.' },400);
+          }
+          input = file;
+        } else {
+          const bytes = await readBounded(request.body,64 * 1024);
+          const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
+          const text = body && typeof body === 'object' && 'text' in body && typeof body.text === 'string' ? body.text.trim() : '';
+          if (!text || text.length > 10_000) return jsonResponse({ error: 'Informe um texto de até 10.000 caracteres.' },400);
+          input = text;
+        }
+        const result = await sendInstagramFromChat(env,conversation,input);
+        return jsonResponse(result,result.success || result.sent_parts || result.uncertain ? 200 : 409);
+      } catch (error) {
+        if (error instanceof InstagramManualError) return jsonResponse({ error:error.message },error.status);
+        if (error instanceof RangeError) return jsonResponse({ error:'Conteúdo maior que o limite permitido.' },413);
+        if (error instanceof SyntaxError || error instanceof TypeError) return jsonResponse({ error:'Conteúdo inválido.' },400);
+        console.warn('[INSTAGRAM_MANUAL_SEND_FAILED]',{ tenantId,conversationId:conversation.id });
+        return jsonResponse({ error:'Envio pelo Instagram indisponível.' },503);
+      }
+    }
     const body = await request.json() as { text?: unknown };
     if (typeof body.text !== 'string' || !body.text.trim()) return jsonResponse({ error: 'Texto obrigatório.' }, 400);
-    if (channel !== 'whatsapp') return jsonResponse({ error: 'Transporte deste canal ainda indisponível.' }, 501);
     try {
       return jsonResponse(await sendChannelText(env, tenantId, channel, id, body.text.trim()));
     } catch (err) {

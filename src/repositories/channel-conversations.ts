@@ -1,3 +1,12 @@
+import type { InstagramInboundJob } from '../types';
+
+export interface StoredMedia {
+  key: string;
+  mime: string;
+  type: string;
+  position?: number;
+}
+
 export interface ChannelConversation {
   id: string;
   tenant_id: string;
@@ -5,6 +14,7 @@ export interface ChannelConversation {
   channel_account_id: number;
   external_contact_id: string;
   contact_name: string | null;
+  contact_username: string | null;
   ai_paused: number;
   last_inbound_msg_id: number | null;
   reply_scheduled_for: number | null;
@@ -16,8 +26,8 @@ export interface ChannelConversation {
 
 export async function ensureChannelAccount(db: D1Database, tenantId: string, channel: string, externalAccountId: string): Promise<number> {
   if (!channel || !externalAccountId) throw new Error('Conta de canal inválida.');
-  await db.prepare(`INSERT OR IGNORE INTO channel_accounts(tenant_id,channel,external_account_id)
-    VALUES(?1,?2,?3)`).bind(tenantId,channel,externalAccountId).run();
+  await db.prepare(`INSERT OR IGNORE INTO channel_accounts(tenant_id,channel,external_account_id,status)
+    VALUES(?1,?2,?3,CASE WHEN ?2='whatsapp' THEN 'connected' ELSE 'disconnected' END)`).bind(tenantId,channel,externalAccountId).run();
   const row = await db.prepare('SELECT id FROM channel_accounts WHERE tenant_id=?1 AND channel=?2 AND external_account_id=?3')
     .bind(tenantId,channel,externalAccountId).first<{id:number}>();
   if (!row) throw new Error('Conta de canal indisponível.');
@@ -29,15 +39,41 @@ export async function ensureConversation(db: D1Database, tenantId: string, chann
   const accountId = await ensureChannelAccount(db,tenantId,channel,externalAccountId);
   await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,tracking_inbound_seen,tracking_text_seen)
     VALUES(?1,?2,?3,?4,?5,?6,0,0)`).bind(crypto.randomUUID(),tenantId,channel,accountId,contactId,contactName ?? null).run();
-  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
+  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
     FROM conversations WHERE tenant_id=?1 AND channel=?2 AND channel_account_id=?3 AND external_contact_id=?4`)
     .bind(tenantId,channel,accountId,contactId).first<ChannelConversation>();
   if (!row) throw new Error('Conversa indisponível.');
   return row;
 }
 
+export async function ensureInstagramConversation(db: D1Database, job: InstagramInboundJob) {
+  await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id)
+    SELECT ?1,a.tenant_id,a.channel,a.id,?2 FROM channel_accounts a JOIN tenants t ON t.id=a.tenant_id
+    WHERE a.id=?3 AND a.tenant_id=?4 AND a.channel='instagram' AND a.status='connected'
+      AND a.connection_version=?5 AND a.external_account_id=?6 AND t.active=1`)
+    .bind(crypto.randomUUID(),job.externalContactId,job.channelAccountId,job.tenantId,job.connectionVersion,job.externalAccountId).run();
+  return db.prepare(`SELECT c.* FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id
+    WHERE c.channel='instagram' AND c.tenant_id=?1 AND c.channel_account_id=?2 AND c.external_contact_id=?3
+      AND a.status='connected' AND a.connection_version=?4`)
+    .bind(job.tenantId,job.channelAccountId,job.externalContactId,job.connectionVersion).first<ChannelConversation>();
+}
+
+export async function setInstagramContact(db: D1Database, conversation: ChannelConversation, name: string | null, username: string | null) {
+  await db.prepare(`UPDATE conversations SET contact_name=?1,contact_username=?2
+    WHERE id=?3 AND tenant_id=?4 AND channel='instagram' AND contact_name IS NULL`)
+    .bind(name || username || conversation.external_contact_id,username,conversation.id,conversation.tenant_id).run();
+}
+
+export async function lastInstagramInboundMs(db: D1Database, conversationId: string, tenantId: string) {
+  const timestamp = await db.prepare(`SELECT provider_received_at FROM messages
+    WHERE tenant_id=?1 AND conversation_id=?2 AND channel='instagram' AND direction='in'
+      AND provider_received_at IS NOT NULL ORDER BY provider_received_at DESC LIMIT 1`)
+    .bind(tenantId,conversationId).first<string>('provider_received_at');
+  return timestamp ? Date.parse(timestamp) : 0;
+}
+
 export async function conversationForTenant(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<ChannelConversation | null> {
-  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
+  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
     FROM conversations WHERE id=?1 AND tenant_id=?2 AND channel=?3`).bind(conversationId,tenantId,channel).first<ChannelConversation>();
 }
 
@@ -62,14 +98,30 @@ export async function channelMessages(db: D1Database, tenantId: string, channel:
   if (!conversation) return null;
   const { results } = await db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
-    .bind(tenantId,channel,conversationId).all();
+    .bind(tenantId,channel,conversationId).all<{ id: number }>();
   const { tracking_text_seen: _, ...publicConversation } = conversation;
-  return { conversation: publicConversation, messages: results.reverse() };
+  if (channel !== 'instagram') return { conversation: publicConversation, messages: results.reverse() };
+  const { results: files } = await db.prepare(`SELECT a.message_id,a.position,a.media_mime,a.media_type
+    FROM message_attachments a JOIN messages m ON m.id=a.message_id
+    WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.conversation_id=?2
+      AND m.id>=(SELECT COALESCE(MIN(id),0) FROM (SELECT id FROM messages
+        WHERE tenant_id=?1 AND channel='instagram' AND conversation_id=?2 ORDER BY id DESC LIMIT 100))
+    ORDER BY a.position`).bind(tenantId,conversationId).all<{ message_id: number; position: number; media_mime: string; media_type: string }>();
+  const attachments = new Map<number, typeof files>();
+  for (const file of files) {
+    const current = attachments.get(file.message_id) || [];
+    current.push(file);
+    attachments.set(file.message_id,current);
+  }
+  return { conversation: publicConversation, messages: results.reverse().map(message => ({
+    ...message, attachments: attachments.get(message.id) || [],
+  })) };
 }
 
 export async function listChannelConversations(db: D1Database, tenantId: string, channel: string, tracking = false) {
   const trackingFields = tracking ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid' : '';
-  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.ai_paused,c.handoff_reason,c.handoff_at,
+  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.contact_username,c.ai_paused,c.handoff_reason,c.handoff_at,
+    CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL ELSE 1 END AS can_send,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
     (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count${trackingFields}
     FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id
@@ -106,9 +158,10 @@ export async function setChannelAiPaused(db: D1Database, tenantId: string, chann
 
 export async function clearChannelConversation(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<string[] | null> {
   if (!await conversationForTenant(db,tenantId,channel,conversationId)) return null;
-  const { results } = await db.prepare('SELECT media_key FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 AND media_key IS NOT NULL')
-    .bind(tenantId,channel,conversationId).all<{media_key:string}>();
-  await db.batch([
+  const [media] = await db.batch<{ media_key: string }>([
+    db.prepare(`SELECT media_key FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 AND media_key IS NOT NULL
+      UNION SELECT a.media_key FROM message_attachments a JOIN messages m ON m.id=a.message_id
+        WHERE m.tenant_id=?1 AND m.channel=?2 AND m.conversation_id=?3`).bind(tenantId,channel,conversationId),
     db.prepare('UPDATE conversations SET reply_scheduled_for=NULL,last_inbound_msg_id=NULL,followup_anchor_msg_id=NULL,reply_epoch=reply_epoch+1 WHERE id=?1 AND tenant_id=?2 AND channel=?3')
       .bind(conversationId,tenantId,channel),
     db.prepare(`UPDATE followup_jobs SET status='canceled',cancel_reason='history_cleared',updated_at=?3,lease_token=NULL,lease_until=0
@@ -116,7 +169,7 @@ export async function clearChannelConversation(db: D1Database, tenantId: string,
       .bind(tenantId,conversationId,Date.now()),
     db.prepare('DELETE FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3').bind(tenantId,channel,conversationId),
   ]);
-  return results.map(x=>x.media_key);
+  return media.results.map(x=>x.media_key);
 }
 
 export async function channelAccountExternalId(db: D1Database, tenantId: string, accountId: number): Promise<string | null> {
@@ -125,11 +178,13 @@ export async function channelAccountExternalId(db: D1Database, tenantId: string,
   return row?.external_account_id ?? null;
 }
 
-export async function saveHumanChannelOutbound(db: D1Database, conversation: ChannelConversation, text: string, externalMessageId: string): Promise<void> {
+export async function saveHumanChannelOutbound(db: D1Database, conversation: ChannelConversation, text: string | null,
+  externalMessageId: string, media?: StoredMedia): Promise<void> {
   await db.prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,direction,
-    wa_message_id,external_message_id,body,status) VALUES(?1,?2,?3,?4,?5,?6,'out',?7,?7,?8,'human')`)
+    wa_message_id,external_message_id,body,status,media_key,media_mime,media_type,media_prepared)
+    VALUES(?1,?2,?3,?4,?5,?6,'out',?7,?8,?9,'human',?10,?11,?12,1)`)
     .bind(conversation.tenant_id, conversation.channel, conversation.channel_account_id, conversation.id,
       conversation.external_contact_id, conversation.channel === 'whatsapp' ? conversation.external_contact_id : null,
-      externalMessageId, text).run();
+      conversation.channel === 'whatsapp' ? externalMessageId : null, externalMessageId, text,
+      media?.key ?? null, media?.mime ?? null, media?.type ?? null).run();
 }
-

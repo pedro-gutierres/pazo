@@ -23,6 +23,10 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
       
       <!-- BUSCA E FILTRO -->
       <div class="p-3 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/50 dark:bg-neutral-900/40">
+        <div class="flex gap-2 mb-2" role="group" aria-label="Canal de atendimento">
+          <button type="button" class="pazo-secondary" data-inbox-channel="whatsapp" aria-pressed="true">WhatsApp</button>
+          <button type="button" class="pazo-secondary" data-inbox-channel="instagram" aria-pressed="false">Instagram</button>
+        </div>
         <div class="relative">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-neutral-400 text-xs"></i>
           <input type="text" id="searchInput" placeholder="Pesquisar conversa ou telefone..."
@@ -135,12 +139,15 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
         <form id="chatSendForm" class="flex items-center gap-2">
           <input type="text" id="messageInput" disabled placeholder="Escreva sua mensagem" 
             class="flex-1 px-4 py-2.5 text-xs rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] disabled:opacity-50 transition">
+          <button type="button" id="chatAttachButton" hidden disabled class="pazo-secondary" aria-label="Anexar foto ou áudio"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button>
+          <input type="file" id="chatAttachInput" hidden accept=".jpg,.jpeg,.png,.aac,.m4a,.wav,image/jpeg,image/png,audio/aac,audio/mp4,audio/wav">
           <button type="submit" id="sendBtn" disabled 
             class="px-4 py-2.5 rounded-xl pazo-filled disabled:opacity-40 font-semibold text-xs flex items-center gap-1.5 transition shadow-sm">
             <span>Enviar</span>
             <i class="fa-solid fa-paper-plane text-[10px]"></i>
           </button>
         </form>
+        <p id="chatAttachmentStatus" class="pazo-field-hint" role="status" hidden></p>
         <p class="text-[10px] text-neutral-400 dark:text-neutral-500 px-1">
           💡 Sempre que você enviar uma mensagem manual, a IA será pausada para que você assuma o controle e só responderá novamente caso você a reative.
         </p>

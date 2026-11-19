@@ -68,6 +68,7 @@ declare global {
     Paddle?: any;
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (str: string | null | undefined) => string;
+    updateChatComposer?: () => void;
     selectNavigationTab?: (tab: string, ...rest: any[]) => void;
     currentUser?: any;
     currentConfig?: any;
@@ -76,6 +77,8 @@ declare global {
     currentWorkspace?: any;
     currentActiveWorkspace?: any;
     activeConversationId?: string | null;
+    activeChannel?: import('../channels').SupportedChannel;
+    readonly channelRevision?: number;
     activePhone?: string | null;
     selectedAgendaProfId?: string;
     conversations?: any[];
@@ -92,7 +95,7 @@ declare global {
     loadReportsView?: () => Promise<void>;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
-    openCrmChat?: (id:string) => Promise<void>;
+    openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;
     syncChatTrackingView?: () => void;
     initSupportView?: (mode: string) => void;
     loadAppointments?: () => Promise<void>;

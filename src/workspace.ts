@@ -1,3 +1,4 @@
+import { instagramAccountForWorkspace } from './repositories/instagram-accounts';
 import type { Env, Tenant, WorkspaceMemberItem, WorkspaceRole, WorkspaceSummary } from "./types";
 import { generateWorkspaceSlug } from "./slug";
 import { getTenantById, getUserByEmail, getUserById } from "./db";
@@ -5,7 +6,7 @@ import { authenticateAccount, requireSession } from "./api-auth";
 import { isSuperAdminAuthorized } from "./auth";
 import { jsonResponse } from "./http";
 import { accountOffer, effectiveAccountOfferId } from "./plans";
-import { publicWorkspaceAccess } from "./onboarding";
+import { loadWorkspaceAccess, publicWorkspaceAccess } from "./onboarding";
 import { defaultWorkspaceModules, isBusinessNiche, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
 
 import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
@@ -272,19 +273,24 @@ async function revokeWorkspaceMember(db: D1Database, tenant: Tenant, userId: num
 async function updateOperational(request: Request, env: Env, tenant: Tenant) {
   const body = await request.json() as { enabled?: unknown } | null;
   if (typeof body?.enabled !== 'boolean') return jsonResponse({ error: 'enabled deve ser booleano.' }, 400);
-  const access = publicWorkspaceAccess(tenant);
-  if (body.enabled && !Object.values(access.readiness).every(value => value !== false)) {
+  const instagram = body.enabled ? await instagramAccountForWorkspace(env.DB,tenant.id) : null;
+  const access = publicWorkspaceAccess(tenant,instagram?.status === 'connected' && Boolean(instagram.access_token_enc));
+  if (body.enabled && !access.can_activate) {
     return jsonResponse({ error: 'Conclua os itens pendentes antes de ativar a IA.', access }, 409);
   }
   const result = body.enabled
     ? await env.DB.prepare(`UPDATE tenants SET operational_enabled=1 WHERE id=?1 AND active=1
         AND bot_config IS ?2 AND modules_json IS ?3 AND agenda_ready_at IS ?4 AND schedule_mode IS ?5
-        AND phone_number_id IS ?6 AND access_token_enc IS ?7 AND whatsapp_diagnosed_at IS ?8`)
+        AND ( (?9=1 AND phone_number_id IS ?6 AND access_token_enc IS ?7 AND whatsapp_diagnosed_at IS ?8)
+          OR (?10=1 AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=?11 AND a.tenant_id=tenants.id
+            AND a.channel='instagram' AND a.status='connected' AND a.connection_version=?12 AND a.access_token_enc IS NOT NULL)))`)
         .bind(tenant.id, tenant.bot_config, tenant.modules_json ?? null, tenant.agenda_ready_at ?? null,
-          tenant.schedule_mode ?? null, tenant.phone_number_id, tenant.access_token_enc ?? null, tenant.whatsapp_diagnosed_at ?? null).run()
+          tenant.schedule_mode ?? null, tenant.phone_number_id, tenant.access_token_enc ?? null, tenant.whatsapp_diagnosed_at ?? null,
+          Number(access.channels.whatsapp.ready), Number(access.channels.instagram.ready), instagram?.id ?? null,
+          instagram?.connection_version ?? null).run()
     : await env.DB.prepare('UPDATE tenants SET operational_enabled=0 WHERE id=?1 AND active=1').bind(tenant.id).run();
   const updated = await getTenantById(env.DB, tenant.id);
-  const updatedAccess = publicWorkspaceAccess(updated ?? tenant);
+  const updatedAccess = await loadWorkspaceAccess(env.DB,updated ?? tenant);
   if (!result.meta.changes) return jsonResponse({ error: 'O negócio mudou. Confira os dados e tente novamente.', access: updatedAccess }, 409);
   return jsonResponse({ success: true, access: updatedAccess });
 }

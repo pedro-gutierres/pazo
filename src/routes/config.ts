@@ -1,3 +1,4 @@
+import { isSupportedChannel } from '../channels';
 import type { Env } from '../types';
 import { requireSession } from '../api-auth';
 import { getTenantConfig, patchTenantConfig } from '../db';
@@ -21,6 +22,7 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
       const tenantId = auth.session.tenantId;
       const area = url.pathname === '/api/business/config' ? 'business' : 'channel';
       const channel = channelConfigMatch?.[1] || 'whatsapp';
+      if (!isSupportedChannel(channel)) return jsonResponse({ error: 'Canal indisponível.' }, 404);
       if (request.method === 'GET') {
         const cfg = await getTenantConfig(env.DB, tenantId) || { clinic_name: '' };
         return area === 'business'

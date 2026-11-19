@@ -1,5 +1,10 @@
 "use strict";
 (() => {
+  // src/channels.ts
+  function isSupportedChannel(value) {
+    return value === "whatsapp" || value === "instagram";
+  }
+
   // src/client/crm-widgets.ts
   var money = (cents) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
   var localDate = (epoch) => new Intl.DateTimeFormat("pt-BR", {
@@ -123,7 +128,7 @@
   }
 
   // src/client/chat-crm.ts
-  function renderChatCrm(id, crm, followup, refresh) {
+  function renderChatCrm(id, crm, followup, refresh, channel = "whatsapp") {
     const panel = document.getElementById("chatCrmDetail");
     const cadence = document.getElementById("chatFollowupDetail");
     if (!panel || !cadence) return;
@@ -133,7 +138,7 @@
     cadence.replaceChildren();
     if (!id) return;
     const save = async (data, key) => {
-      await workspaceApi("/api/channels/whatsapp/conversations/" + encodeURIComponent(id) + "/crm", "PATCH", data, key);
+      await workspaceApi("/api/channels/" + channel + "/conversations/" + encodeURIComponent(id) + "/crm", "PATCH", data, key);
       await refresh();
     };
     if (crm && !panel.hidden) {
@@ -201,35 +206,42 @@
   }
 
   // src/client/chat-api.ts
-  var base = "/api/channels/whatsapp/conversations";
-  var conversationPath = (id) => `${base}/${encodeURIComponent(id)}`;
+  var base = (channel) => `/api/channels/${channel}/conversations`;
+  var conversationPath = (channel, id) => `${base(channel)}/${encodeURIComponent(id)}`;
   var chatApi = {
-    list: () => fetch(base),
-    messages: (id) => fetch(`${conversationPath(id)}/messages`),
-    conversion: (id, value, notes, key, expectedCount) => fetch(`${conversationPath(id)}/conversion`, {
+    list: (channel = "whatsapp") => fetch(base(channel)),
+    messages: (id, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/messages`),
+    conversion: (id, value, notes, key, expectedCount, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/conversion`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": key },
       body: JSON.stringify({ value, notes, expected_count: expectedCount })
     }),
-    sync: ({ conversationId, lastId = 0, activeMessageId = 0 }) => {
+    sync: ({ conversationId, lastId = 0, activeMessageId = 0 }, channel = "whatsapp") => {
       const query = new URLSearchParams({
         active_conversation_id: conversationId || "",
         last_id: String(lastId),
         active_msg_id: String(activeMessageId)
       });
-      return fetch(`${base}/sync?${query}`);
+      return fetch(`${base(channel)}/sync?${query}`);
     },
-    send: (id, text) => fetch(`${conversationPath(id)}/send`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text })
-    }),
-    pause: (id, paused) => fetch(`${conversationPath(id)}/pause`, {
+    send: (id, input, channel = "whatsapp") => {
+      if (typeof input !== "string") {
+        const body = new FormData();
+        body.set("file", input);
+        return fetch(`${conversationPath(channel, id)}/send`, { method: "POST", body });
+      }
+      return fetch(`${conversationPath(channel, id)}/send`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: input })
+      });
+    },
+    pause: (id, paused, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/pause`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ paused })
     }),
-    clear: (id) => fetch(`${conversationPath(id)}/clear`, {
+    clear: (id, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/clear`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({})
@@ -265,15 +277,87 @@
   });
 
   // src/client/chat-page.ts
+  var listRequest = 0;
+  var sending = false;
+  var activeChatChannel = () => dashboardState.activeChannel ?? "whatsapp";
+  var attachmentInput = () => document.getElementById("chatAttachInput");
+  function chatAiAvailable() {
+    return currentAccess?.channels?.[activeChatChannel()]?.can_operate ?? currentAccess?.can_operate === true;
+  }
+  function updateChatComposer() {
+    const selected = dashboardState.conversations?.find((c) => c.id === dashboardState.activeConversationId);
+    const instagram = activeChatChannel() === "instagram";
+    const available = Boolean(selected && (!instagram || selected.can_send));
+    const input = document.getElementById("messageInput");
+    if (input) {
+      input.disabled = !available || sending || Boolean(attachmentInput()?.files?.length);
+      input.placeholder = selected && !available ? "Conta do Instagram desconectada" : "Escreva sua mensagem";
+    }
+    const button2 = document.getElementById("sendBtn");
+    if (button2) button2.disabled = !available || sending;
+    const attach = document.getElementById("chatAttachButton");
+    if (attach) {
+      attach.hidden = !instagram;
+      attach.disabled = !available || sending;
+    }
+  }
+  function resetAttachment() {
+    const input = attachmentInput();
+    if (input) input.value = "";
+    const button2 = document.getElementById("chatAttachButton");
+    button2?.setAttribute("aria-label", "Anexar foto ou \xE1udio");
+    const status = document.getElementById("chatAttachmentStatus");
+    if (status) {
+      status.textContent = "";
+      status.hidden = true;
+    }
+  }
+  async function selectChatChannel(channel, autoSelect = true) {
+    if (activeChatChannel() === channel) return;
+    dashboardState.activeChannel = channel;
+    dashboardState.conversations = [];
+    dashboardState.activeConversationId = null;
+    dashboardState.activePhone = null;
+    dashboardState.activeAiPaused = false;
+    dashboardState.highestKnownMsgId = 0;
+    dashboardState.highestActiveMsgId = 0;
+    resetAttachment();
+    closeImageLightbox();
+    resetChatTracking();
+    for (const toggle of document.querySelectorAll("[data-inbox-channel]")) {
+      toggle.setAttribute("aria-pressed", String(toggle.getAttribute("data-inbox-channel") === channel));
+    }
+    document.getElementById("searchInput").placeholder = channel === "instagram" ? "Pesquisar conversa ou @usu\xE1rio\u2026" : "Pesquisar conversa ou telefone\u2026";
+    document.getElementById("messageInput").value = "";
+    document.getElementById("activeContactName").textContent = "Nenhuma conversa selecionada";
+    document.getElementById("sideContactName").textContent = "Nenhuma conversa selecionada";
+    for (const id of ["activeContactPhone", "sideContactPhone", "activeAvatar", "sideAvatar"]) document.getElementById(id).textContent = "\u2014";
+    for (const id of ["activeAiBadge", "toggleAiBtn", "sideToggleAiBtn", "chatHandoffNotice", "sideHandoffNotice"]) {
+      document.getElementById(id)?.classList.add("hidden");
+    }
+    for (const id of ["btnClearChat", "btnScheduleThisPatient"]) document.getElementById(id).disabled = true;
+    document.getElementById("sideAiStatusText").textContent = "Aguardando sele\xE7\xE3o";
+    document.getElementById("sideProcedureDetected").replaceChildren();
+    document.getElementById("messagesArea").replaceChildren();
+    updateChatComposer();
+    renderConversationList();
+    await loadConversations(!autoSelect);
+  }
   async function loadConversations(isAutoRefresh = false) {
+    const request = ++listRequest;
+    const channel = activeChatChannel();
+    const revision = dashboardState.channelRevision;
     try {
-      const res = await chatApi.list();
+      const res = await chatApi.list(channel);
       const data = await res.json();
+      if (request !== listRequest || revision !== dashboardState.channelRevision) return;
+      if (!res.ok) throw new Error(data.error || "Conversas indispon\xEDveis.");
       if (data.server_time) syncServerTime(data.server_time);
       dashboardState.conversations = (data.conversations || []).map((c) => ({ ...c, contact_wa_id: c.external_contact_id, last_status: c.last_status || "received" }));
       const countSpan = document.getElementById("chatCount");
       if (countSpan) countSpan.innerText = `${dashboardState.conversations.length} conversas ativas`;
       renderConversationList();
+      updateChatComposer();
       if (dashboardState.activeConversationId) {
         const current = dashboardState.conversations.find((c) => c.id === dashboardState.activeConversationId);
         if (current && typeof current.ai_paused !== "undefined") {
@@ -285,6 +369,7 @@
         selectChat(dashboardState.conversations[0].id);
       }
     } catch (err) {
+      if (request !== listRequest || revision !== dashboardState.channelRevision) return;
       console.error("Erro ao carregar conversas:", err);
       const list = dashboardState.conversations || [];
       const container = document.getElementById("conversationList");
@@ -298,14 +383,16 @@
     const search = (document.getElementById("searchInput")?.value || "").toLowerCase().trim();
     const list = dashboardState.conversations || [];
     const filtered = list.filter(
-      (c) => (c.contact_name || "").toLowerCase().includes(search) || (c.contact_wa_id || "").includes(search) || (c.last_body || "").toLowerCase().includes(search)
+      (c) => (c.contact_name || "").toLowerCase().includes(search) || ("@" + (c.contact_username || "")).toLowerCase().includes(search) || (c.contact_wa_id || "").includes(search) || (c.last_body || "").toLowerCase().includes(search)
     );
     if (filtered.length === 0) {
-      container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Nenhum paciente encontrado.</div>';
+      container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Nenhuma conversa encontrada.</div>';
       return;
     }
-    const trainingComplete = currentAccess?.can_operate === true;
+    const channelAvailable = chatAiAvailable();
+    const instagram = activeChatChannel() === "instagram";
     container.innerHTML = filtered.map((c) => {
+      const trainingComplete = channelAvailable && (!instagram || Boolean(c.can_send));
       const isSelected = c.id === dashboardState.activeConversationId;
       const initial = (c.contact_name || c.contact_wa_id)[0].toUpperCase();
       const timeStr = formatConversationItemTime(c.last_created_at);
@@ -319,7 +406,7 @@
             class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${isSelected ? "bg-neutral-100 dark:bg-neutral-800/90 border-l-4 border-[var(--pazo-accent)]" : "hover:bg-neutral-50 dark:hover:bg-neutral-800/40"}">
             <div class="relative">
               <div class="w-10 h-10 rounded-full bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200 flex items-center justify-center font-bold text-sm uppercase">
-                ${initial}
+                ${escapeHtml(initial)}
               </div>
               <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#171717] ${statusDotClass}"></span>
             </div>
@@ -347,10 +434,12 @@
     const target = dashboardState.conversations.find((c) => c.id === conversationId);
     if (!target) return;
     dashboardState.activeConversationId = conversationId;
-    dashboardState.activePhone = target.contact_wa_id;
+    dashboardState.activePhone = target.external_contact_id || target.contact_wa_id;
+    resetAttachment();
+    document.getElementById("messageInput").value = "";
     dashboardState.highestActiveMsgId = 0;
     resetChatTracking();
-    const phone = dashboardState.activePhone;
+    const phone = activeChatChannel() === "instagram" && target.contact_username ? "@" + target.contact_username : dashboardState.activePhone;
     const name = target.contact_name || phone;
     const initial = name[0].toUpperCase();
     document.getElementById("activeContactName").innerText = name;
@@ -359,10 +448,8 @@
     document.getElementById("sideContactName").innerText = name;
     document.getElementById("sideContactPhone").innerText = phone;
     document.getElementById("sideAvatar").innerText = initial;
-    document.getElementById("messageInput").disabled = false;
-    document.getElementById("messageInput").placeholder = "Escreva sua mensagem";
-    document.getElementById("sendBtn").disabled = false;
     applyCommercialLocks();
+    updateChatComposer();
     document.getElementById("btnScheduleThisPatient").disabled = currentAccess?.modules?.agenda !== true;
     document.getElementById("btnClearChat").disabled = false;
     dashboardState.activeAiPaused = target ? target.ai_paused === 1 : false;
@@ -378,10 +465,12 @@
   async function loadActiveMessages() {
     const conversationId = dashboardState.activeConversationId;
     if (!conversationId) return;
+    const channel = activeChatChannel();
+    const revision = dashboardState.channelRevision;
     try {
-      const res = await chatApi.messages(conversationId);
+      const res = await chatApi.messages(conversationId, channel);
       const data = await res.json();
-      if (!res.ok || conversationId !== dashboardState.activeConversationId) return;
+      if (!res.ok || revision !== dashboardState.channelRevision || conversationId !== dashboardState.activeConversationId) return;
       if (data.server_time) syncServerTime(data.server_time);
       const msgs = data.messages || [];
       dashboardState.activeAiPaused = data.conversation?.ai_paused === 1;
@@ -399,8 +488,8 @@
       detectProcedureFromChat(msgs);
       renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
       renderChatCrm(conversationId, data.crm, data.followup, async () => {
-        if (conversationId === dashboardState.activeConversationId) await loadActiveMessages();
-      });
+        if (revision === dashboardState.channelRevision && conversationId === dashboardState.activeConversationId) await loadActiveMessages();
+      }, channel);
     } catch (err) {
       console.error("Erro ao carregar mensagens:", err);
     }
@@ -512,7 +601,7 @@
     if (submit) submit.disabled = true;
     status.textContent = "Salvando venda\u2026";
     try {
-      const response = await chatApi.conversion(conversationId, value, notes, conversionDraft.key, conversionDraft.expectedCount);
+      const response = await chatApi.conversion(conversationId, value, notes, conversionDraft.key, conversionDraft.expectedCount, activeChatChannel());
       const data = await response.json();
       if (conversationId !== dashboardState.activeConversationId) return;
       if (!response.ok) {
@@ -590,13 +679,21 @@
       lbl.innerText = "Exibir transcri\xE7\xE3o";
     }
   }
-  function openImageLightbox(msgId) {
+  function mediaUrl(id, attachment, download = false) {
+    const query = new URLSearchParams({ msg_id: String(id) });
+    const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
+    if (workspace) query.set("w", workspace);
+    if (attachment !== void 0) query.set("attachment", String(attachment));
+    if (download) query.set("download", "1");
+    return "/api/media?" + query.toString();
+  }
+  function openImageLightbox(msgId, attachment) {
     const modal = document.getElementById("imageLightboxModal");
     const img = document.getElementById("lightboxImg");
     const dl = document.getElementById("lightboxDownloadBtn");
     if (!modal || !img || !dl) return;
-    img.src = "/api/media?msg_id=" + encodeURIComponent(msgId);
-    dl.href = "/api/media?msg_id=" + encodeURIComponent(msgId) + "&download=1";
+    img.src = mediaUrl(msgId, attachment);
+    dl.href = mediaUrl(msgId, attachment, true);
     modal.classList.remove("hidden");
   }
   function closeImageLightbox() {
@@ -657,12 +754,14 @@
       const hasMedia = !!m.media_key;
       let html = '<div class="w-60 sm:w-72 max-w-full space-y-2">';
       if (hasMedia) {
-        html += '<div id="audioControls_' + m.id + '" class="flex items-center gap-2.5 py-1"><button type="button" data-chat-action="play" data-msg-id="' + m.id + '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir \xE1udio"><i id="audioIcon_' + m.id + '" class="fa-solid fa-play text-[11px] ml-0.5"></i></button><div class="flex-1 min-w-0"><input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-neutral-200 dark:bg-neutral-600 rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]"><div class="flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-300 mt-1"><span id="audioTime_' + m.id + '" class="font-mono">0:00</span><span class="flex items-center gap-1.5"><i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i><a href="/api/media?msg_id=' + m.id + '&download=1" download title="Baixar \xE1udio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a></span></div></div><audio id="audioEl_' + m.id + '" data-msg-id="' + m.id + '" preload="metadata" src="/api/media?msg_id=' + m.id + '"></audio></div><div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-neutral-400 italic py-1"><i class="fa-regular fa-clock mr-1"></i>\xC1udio expirado (reten\xE7\xE3o de 30 dias)</div>';
+        html += '<div id="audioControls_' + m.id + '" class="flex items-center gap-2.5 py-1"><button type="button" data-chat-action="play" data-msg-id="' + m.id + '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir \xE1udio"><i id="audioIcon_' + m.id + '" class="fa-solid fa-play text-[11px] ml-0.5"></i></button><div class="flex-1 min-w-0"><input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-neutral-200 dark:bg-neutral-600 rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]"><div class="flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-300 mt-1"><span id="audioTime_' + m.id + '" class="font-mono">0:00</span><span class="flex items-center gap-1.5"><i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i><a href="' + mediaUrl(m.id, void 0, true) + '" download title="Baixar \xE1udio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a></span></div></div><audio id="audioEl_' + m.id + '" data-msg-id="' + m.id + '" preload="metadata" src="' + mediaUrl(m.id) + '"></audio></div><div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-neutral-400 italic py-1"><i class="fa-regular fa-clock mr-1"></i>\xC1udio expirado (reten\xE7\xE3o de 30 dias)</div>';
       } else {
         html += '<div class="text-[11px] text-neutral-400 italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>\xC1udio indispon\xEDvel</div>';
       }
       if (hasTranscript) {
         html += '<button type="button" data-chat-action="transcript" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 transition"><i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i><span id="btnTranscriptText_' + m.id + '">Exibir transcri\xE7\xE3o</span></button><div id="transcriptBox_' + m.id + '" class="hidden p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200/70 dark:border-neutral-700/60 text-[11px] text-neutral-700 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap break-words">' + escapeHtml(transcript) + "</div>";
+      } else if (m.channel === "instagram" && rawBody && !rawBody.startsWith("[Mensagem de \xE1udio recebida]")) {
+        html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(rawBody) + "</div>";
       }
       html += "</div>";
       return html;
@@ -672,7 +771,7 @@
       const showCaption = caption && caption !== "[Imagem enviada pelo paciente]";
       let html = '<div class="space-y-2 max-w-[260px] sm:max-w-[300px]">';
       if (m.media_key) {
-        html += '<div class="relative group"><img src="/api/media?msg_id=' + m.id + '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' + m.id + '" class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-neutral-200/60 dark:border-neutral-700/50 bg-neutral-100 dark:bg-neutral-900"><div class="hidden px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/70 text-[11px] text-neutral-400 italic"><i class="fa-regular fa-clock mr-1"></i>Foto expirada (reten\xE7\xE3o de 30 dias)</div></div><div class="flex items-center justify-between gap-2 text-[11px]"><button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-300 hover:text-[var(--pazo-accent)] dark:hover:text-[var(--pazo-accent)] font-semibold transition"><i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span></button><a href="/api/media?msg_id=' + m.id + '&download=1" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-semibold transition"><i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span></a></div>';
+        html += '<div class="relative group"><img src="' + mediaUrl(m.id) + '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' + m.id + '" class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-neutral-200/60 dark:border-neutral-700/50 bg-neutral-100 dark:bg-neutral-900"><div class="hidden px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/70 text-[11px] text-neutral-400 italic"><i class="fa-regular fa-clock mr-1"></i>Foto expirada (reten\xE7\xE3o de 30 dias)</div></div><div class="flex items-center justify-between gap-2 text-[11px]"><button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-300 hover:text-[var(--pazo-accent)] dark:hover:text-[var(--pazo-accent)] font-semibold transition"><i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span></button><a href="' + mediaUrl(m.id, void 0, true) + '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-semibold transition"><i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span></a></div>';
       } else {
         html += '<div class="text-[11px] text-neutral-400 italic">[Imagem indispon\xEDvel]</div>';
       }
@@ -709,7 +808,12 @@
       const isPatient = m.direction === "in";
       const isHumanAgent = m.status === "human";
       const timeStr = formatMessageTime(m.created_at);
-      const bodyHtml = renderMessageBodyHtml(m);
+      const extras = (m.attachments || []).map((file) => {
+        const position = Number(file.position);
+        const url = mediaUrl(m.id, position);
+        return file.media_type === "image" ? `<img loading="lazy" src="${url}" alt="Foto da conversa" data-chat-action="image" data-msg-id="${m.id}" data-attachment="${position}" class="max-w-full max-h-64 rounded-xl cursor-zoom-in"><span class="hidden">Foto indispon\xEDvel</span>` : `<audio controls preload="metadata" src="${url}" class="max-w-full" aria-label="\xC1udio da conversa"></audio>`;
+      }).join("");
+      const bodyHtml = renderMessageBodyHtml(m) + extras;
       if (isPatient) {
         htmlParts.push(`
             <div class="flex flex-col items-start max-w-[85%] md:max-w-[70%]">
@@ -729,7 +833,7 @@
                 ${bodyHtml}
                 <div class="text-[9px] opacity-75 text-right mt-1 font-mono flex items-center justify-end gap-1">
                   <span>${timeStr}</span>
-                  <i class="fa-solid fa-check-double text-[9px] text-[var(--pazo-accent)]" title="Entregue e sincronizado"></i>
+                  <i class="fa-solid fa-check-double text-[9px] text-[var(--pazo-accent)]" title="${m.channel === "instagram" ? "Envio confirmado pela Meta" : "Entregue e sincronizado"}"></i>
                 </div>
               </div>
             </div>
@@ -757,11 +861,11 @@
     }
     badge.classList.remove("hidden");
     toggleBtn.classList.remove("hidden");
-    if (currentAccess && !currentAccess.can_operate) {
+    if (currentAccess && !chatAiAvailable() || activeChatChannel() === "instagram" && !target?.can_send) {
       badge.className = "text-xs text-neutral-500";
-      badge.textContent = "IA do neg\xF3cio pausada";
+      badge.textContent = "IA indispon\xEDvel neste canal";
       toggleBtn.classList.add("hidden");
-      sideText.textContent = "IA do neg\xF3cio pausada";
+      sideText.textContent = "IA indispon\xEDvel neste canal";
       sideBtn.classList.add("hidden");
       return;
     }
@@ -798,31 +902,42 @@
   async function handleSendMessage(e) {
     e.preventDefault();
     const input = document.getElementById("messageInput");
-    const text = input.value.trim();
-    if (!text || !dashboardState.activeConversationId) return;
-    input.value = "";
+    const conversationId = dashboardState.activeConversationId;
+    const revision = dashboardState.channelRevision;
+    const channel = activeChatChannel();
+    const message = channel === "instagram" && attachmentInput()?.files?.[0] || input.value.trim();
+    if (sending || !message || !conversationId) return;
+    const isCurrent = () => revision === dashboardState.channelRevision && conversationId === dashboardState.activeConversationId;
+    sending = true;
+    updateChatComposer();
     try {
-      const res = await chatApi.send(dashboardState.activeConversationId, text);
+      const res = await chatApi.send(conversationId, message, channel);
       if (res.status === 401) {
         window.location.href = "/login";
         return;
       }
       const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Erro ao enviar mensagem");
+      if (!isCurrent()) return;
+      if (data.success || data.sent_parts || data.uncertain) {
+        if (typeof message === "string") input.value = "";
+        resetAttachment();
       }
-      if (data.warning) {
-        showToast(data.warning, "amber");
+      if (data.ai_paused) {
+        dashboardState.activeAiPaused = true;
+        const target = dashboardState.conversations.find((c) => c.id === conversationId);
+        if (target) target.ai_paused = 1;
+        updateAiStatusUI();
+        renderConversationList();
       }
-      dashboardState.activeAiPaused = true;
-      const target = dashboardState.conversations.find((c) => c.id === dashboardState.activeConversationId);
-      if (target) target.ai_paused = 1;
-      updateAiStatusUI();
-      renderConversationList();
-      await loadActiveMessages();
-      await loadConversations(true);
+      if (data.warning) showToast(data.warning, "amber");
+      else if (!res.ok || !data.success) throw new Error(data.error || "Erro ao enviar mensagem");
+      if (data.success || data.sent_parts) await loadActiveMessages();
+      if (isCurrent()) await loadConversations(true);
     } catch (err) {
-      alert("Erro ao enviar mensagem");
+      if (isCurrent()) showToast(err instanceof Error ? err.message : "Erro ao enviar mensagem", "rose");
+    } finally {
+      sending = false;
+      updateChatComposer();
     }
   }
   async function handleToggleAi() {
@@ -833,11 +948,12 @@
       return;
     }
     const targetState = !dashboardState.activeAiPaused;
+    const revision = dashboardState.channelRevision;
     try {
-      const res = await chatApi.pause(conversationId, targetState);
+      const res = await chatApi.pause(conversationId, targetState, activeChatChannel());
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      if (conversationId !== dashboardState.activeConversationId) return;
+      if (revision !== dashboardState.channelRevision || conversationId !== dashboardState.activeConversationId) return;
       dashboardState.activeAiPaused = data.ai_paused ?? targetState;
       const target = dashboardState.conversations.find((c) => c.id === conversationId);
       if (target) {
@@ -884,14 +1000,20 @@
     const target = dashboardState.conversations.find((c) => c.id === dashboardState.activeConversationId);
     const name = target?.contact_name || "";
     document.getElementById("appPatientName").value = name;
-    document.getElementById("appPatientPhone").value = dashboardState.activePhone;
-    openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta", "", "09:00", dashboardState.activeConversationId);
+    document.getElementById("appPatientPhone").value = activeChatChannel() === "instagram" ? "" : dashboardState.activePhone;
+    if (activeChatChannel() === "instagram") {
+      openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta", "", "09:00", dashboardState.activeConversationId, "instagram");
+    } else openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta", "", "09:00", dashboardState.activeConversationId);
   }
   async function handleClearCurrentChat() {
-    if (!dashboardState.activeConversationId) return;
+    const conversationId = dashboardState.activeConversationId;
+    const revision = dashboardState.channelRevision;
+    if (!conversationId) return;
     if (confirm("Tem certeza que deseja apagar o hist\xF3rico de mensagens deste paciente?")) {
       try {
-        await chatApi.clear(dashboardState.activeConversationId);
+        const res = await chatApi.clear(conversationId, activeChatChannel());
+        if (!res.ok) throw new Error("N\xE3o foi poss\xEDvel limpar o hist\xF3rico.");
+        if (revision !== dashboardState.channelRevision || conversationId !== dashboardState.activeConversationId) return;
         await loadActiveMessages();
         await loadConversations(true);
       } catch (err) {
@@ -902,6 +1024,28 @@
   function filterChats() {
     renderConversationList();
   }
+  for (const button2 of document.querySelectorAll("[data-inbox-channel]")) {
+    button2.addEventListener("click", () => {
+      const channel = button2.getAttribute("data-inbox-channel") || "";
+      if (isSupportedChannel(channel)) void selectChatChannel(channel);
+    });
+  }
+  document.getElementById("chatAttachButton")?.addEventListener("click", () => {
+    if (attachmentInput()?.files?.length) {
+      resetAttachment();
+      updateChatComposer();
+    } else attachmentInput()?.click();
+  });
+  attachmentInput()?.addEventListener("change", () => {
+    const file = attachmentInput()?.files?.[0];
+    const status = document.getElementById("chatAttachmentStatus");
+    if (status && file) {
+      status.textContent = file.name + " \xB7 Clique no clipe para remover.";
+      status.hidden = false;
+      document.getElementById("chatAttachButton")?.setAttribute("aria-label", "Remover anexo");
+    } else resetAttachment();
+    updateChatComposer();
+  });
   document.getElementById("searchInput")?.addEventListener("input", filterChats);
   document.getElementById("chatSendForm")?.addEventListener("submit", handleSendMessage);
   for (const id of ["toggleAiBtn", "sideToggleAiBtn"])
@@ -918,7 +1062,7 @@
     const id = Number(control.dataset.msgId);
     if (control.dataset.chatAction === "play") toggleAudioPlayback(id);
     if (control.dataset.chatAction === "transcript") toggleAudioTranscript(id);
-    if (control.dataset.chatAction === "image") openImageLightbox(id);
+    if (control.dataset.chatAction === "image") openImageLightbox(id, control.dataset.attachment === void 0 ? void 0 : Number(control.dataset.attachment));
   });
   document.getElementById("messagesArea")?.addEventListener("error", (event) => {
     if (event.target.matches('img[data-chat-action="image"]')) {
@@ -933,10 +1077,11 @@
     if (action === "business-config") goToTrainingAndHighlightMissing();
     if (action === "simulation") selectNavigationTab("support-simular");
   });
-  async function openCrmChat(id) {
+  async function openCrmChat(id, channel = "whatsapp") {
     window.selectNavigationTab?.("chat");
-    await loadConversations(true);
+    if (activeChatChannel() !== channel) await selectChatChannel(channel, false);
+    else await loadConversations(true);
     await selectChat(id);
   }
-  Object.assign(window, { openCrmChat, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
+  Object.assign(window, { openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
 })();

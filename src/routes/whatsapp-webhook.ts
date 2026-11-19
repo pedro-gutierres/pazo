@@ -38,7 +38,7 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, url: URL
 
       const jobs = extractJobs(payload);
       if (jobs.length) {
-        await env.INBOX.sendBatch(jobs.map((body) => ({ body })));
+        await env.INBOX.sendBatch(jobs.map((job) => ({ body: { ...job, channel: 'whatsapp' as const } })));
       }
       return new Response("ok", { status: 200, headers: SECURITY_HEADERS });
     }

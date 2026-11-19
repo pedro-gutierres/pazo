@@ -5,7 +5,7 @@ import { authorizeWorkspace, selectedWorkspace } from '../api-auth';
 //   queue     -> Processa cada mensagem recebida (busca clínica, checa pausa da IA, chama Claude, responde no WhatsApp)
 //   scheduled -> Cron diário (23:00 UTC / 20h Brasília) para confirmações de véspera multi-tenant
 
-import { publicWorkspaceAccess, registerAccount } from "../onboarding";
+import { loadWorkspaceAccess, registerAccount } from "../onboarding";
 import { handleRegistrationVerification } from "../registration-verification";
 
 import type { Env } from "../types";
@@ -214,7 +214,7 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
           canManageWorkspace: workspace?.canManageWorkspace ?? false,
           canManageBilling: workspace?.canManageBilling ?? false,
         },
-        access: workspace ? publicWorkspaceAccess(workspace.tenant) : null,
+        access: workspace ? await loadWorkspaceAccess(env.DB,workspace.tenant) : null,
       }, 200, { 'Cache-Control': 'no-store' });
     }
 

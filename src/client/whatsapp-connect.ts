@@ -1,3 +1,4 @@
+import { loadInstagramStatus } from './instagram-connect';
 // WhatsApp & Meta Embedded Signup & Clinic Settings Module
     // =========================================================================
     // MÓDULO 4: CONFIGURAÇÕES DA CLÍNICA, EQUIPE & CONEXÃO WHATSAPP (META)
@@ -67,11 +68,11 @@
         dot.className = 'w-2.5 h-2.5 rounded-full ml-auto bg-red-500';
         dot.title = 'WhatsApp ainda não conectado';
       }
-      dot.closest('button')?.setAttribute('aria-label', 'WhatsApp — ' + dot.title);
+      dot.closest('button')?.setAttribute('aria-label', 'Atendimento — ' + dot.title);
     }
 
     async function loadClinicSettingsView() {
-      await loadClinicProfileAndWhatsapp();
+      await Promise.all([loadClinicProfileAndWhatsapp(),loadInstagramStatus()]);
     }
 
     async function loadClinicProfileAndWhatsapp() {

@@ -45,6 +45,95 @@
     updateWhatsappHeaderDot: () => updateWhatsappHeaderDot,
     verifyNumberScenario: () => verifyNumberScenario
   });
+
+  // src/client/instagram-connect.ts
+  var instagramBase = "/api/channels/instagram";
+  var connectionMessages = {
+    connected: "Instagram conectado.",
+    canceled: "Conex\xE3o cancelada.",
+    unavailable: "A conex\xE3o com Instagram est\xE1 indispon\xEDvel neste ambiente.",
+    select_one: "Inicie novamente e compartilhe exatamente uma conta profissional do Instagram.",
+    conflict: "Este perfil j\xE1 est\xE1 vinculado ou o neg\xF3cio j\xE1 possui outra conta Instagram ativa.",
+    webhook_failed: "A Meta n\xE3o confirmou o recebimento de mensagens. Tente conectar novamente.",
+    failed: "N\xE3o foi poss\xEDvel conectar a conta. Tente novamente."
+  };
+  var connect = () => document.getElementById("settingsInstagramConnect");
+  var disconnect = () => document.getElementById("settingsInstagramDisconnect");
+  var notice = () => document.getElementById("settingsInstagramNotice");
+  var busy = false;
+  function showStatus(account) {
+    const label = document.getElementById("settingsInstagramStatus");
+    const start = connect(), stop = disconnect();
+    if (!label || !start || !stop) return;
+    const profile = account.username ? "@" + account.username.replace(/^@/, "") : account.display_name;
+    label.textContent = account.status === "connected" ? profile ? "Conectado \xB7 " + profile : "Conectado" : account.status === "error" ? "Reconex\xE3o necess\xE1ria" : "Desconectado";
+    start.textContent = account.status === "error" ? "Reconectar com Instagram ou Facebook" : "Conectar com Instagram ou Facebook";
+    start.hidden = account.status === "connected";
+    start.disabled = busy || !account.configured;
+    stop.hidden = account.status !== "connected";
+    stop.disabled = busy;
+  }
+  async function loadInstagramStatus() {
+    const message = notice();
+    if (!message || busy) return;
+    try {
+      const response = await fetch(instagramBase + "/status");
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      showStatus(data.instagram);
+      const url = new URL(window.location.href);
+      const result = url.searchParams.get("instagram_connection");
+      if (result) {
+        message.textContent = Object.hasOwn(connectionMessages, result) ? connectionMessages[result] : connectionMessages.failed;
+        url.searchParams.delete("instagram_connection");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      } else if (!data.instagram.configured) message.textContent = connectionMessages.unavailable;
+      else if (data.instagram.status === "error") message.textContent = "Reconecte a conta para voltar a receber e enviar mensagens.";
+    } catch {
+      message.textContent = "N\xE3o foi poss\xEDvel consultar o Instagram.";
+      const start = connect();
+      if (start) start.disabled = true;
+    }
+  }
+  connect()?.addEventListener("click", async () => {
+    const start = connect(), message = notice();
+    if (!start || !message || busy) return;
+    busy = true;
+    start.disabled = true;
+    message.textContent = "";
+    try {
+      const response = await fetch(instagramBase + "/connect/start");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || connectionMessages.failed);
+      window.location.assign(data.url);
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : connectionMessages.failed;
+      start.disabled = false;
+      busy = false;
+    }
+  });
+  disconnect()?.addEventListener("click", async () => {
+    const stop = disconnect(), message = notice();
+    if (!stop || !message || busy || !window.confirm("Desconectar o Instagram deste neg\xF3cio?")) return;
+    busy = true;
+    stop.disabled = true;
+    try {
+      const response = await fetch(instagramBase + "/disconnect", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel desconectar o Instagram.");
+      busy = false;
+      showStatus(data.instagram);
+      message.textContent = "Instagram desconectado.";
+      await loadOnboarding();
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel desconectar o Instagram.";
+    } finally {
+      busy = false;
+      stop.disabled = false;
+    }
+  });
+
+  // src/client/whatsapp-connect.ts
   var clinicProfileState = null;
   var clinicWhatsappState = null;
   var canManageWorkspaceState = false;
@@ -103,10 +192,10 @@
       dot.className = "w-2.5 h-2.5 rounded-full ml-auto bg-red-500";
       dot.title = "WhatsApp ainda n\xE3o conectado";
     }
-    dot.closest("button")?.setAttribute("aria-label", "WhatsApp \u2014 " + dot.title);
+    dot.closest("button")?.setAttribute("aria-label", "Atendimento \u2014 " + dot.title);
   }
   async function loadClinicSettingsView() {
-    await loadClinicProfileAndWhatsapp();
+    await Promise.all([loadClinicProfileAndWhatsapp(), loadInstagramStatus()]);
   }
   async function loadClinicProfileAndWhatsapp() {
     try {

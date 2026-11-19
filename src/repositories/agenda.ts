@@ -372,6 +372,7 @@ export interface AiAgendaAction {
   conversationId: string;
   triggerMessageId: number;
   lease: string;
+  channel?: 'whatsapp' | 'instagram';
 }
 
 const currentAiWindow = (conversation: string, trigger: string, token: string) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
@@ -381,12 +382,12 @@ const currentAiWindow = (conversation: string, trigger: string, token: string) =
     AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.operational_enabled=1
       AND t.schedule_mode IS NOT 'request'
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
-      AND COALESCE(json_extract(t.bot_config,'$.channels.whatsapp.objective'),'schedule')='schedule'))`;
+      AND COALESCE(json_extract(t.bot_config,'$.channels.' || c.channel || '.objective'),'schedule')='schedule'))`;
 
 export async function createAppointment(
   db: D1Database,
   tenantId: string,
-  contactWaId: string,
+  contactWaId: string | null,
   patientName: string,
   procedure: string,
   scheduledAt: string,
@@ -424,7 +425,7 @@ export async function createAppointment(
   }
 
   try {
-  const phone = /^[+\d(). -]+$/.test(contactWaId) ? contactWaId.replace(/\D/g, '') : '';
+  const phone = contactWaId && /^[+\d(). -]+$/.test(contactWaId) ? contactWaId.replace(/\D/g, '') : '';
   const origin = !aiAction && phone ? await db.prepare(`SELECT c.id FROM conversations c
     JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id
     WHERE c.tenant_id=?1 AND c.channel='whatsapp' AND c.external_contact_id=?2
@@ -433,7 +434,7 @@ export async function createAppointment(
   const result = await db
     .prepare(
       `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'whatsapp', ?14,
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
          CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END
        WHERE ?15 IS NULL OR ${currentAiWindow('?13','?15','?16')}`
     )
@@ -451,7 +452,7 @@ export async function createAppointment(
       appointmentEnd(scheduledAt,duration),
       createdByName,
       aiAction?.conversationId ?? origin,
-      aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null,
+      aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null, aiAction?.channel ?? 'whatsapp',
     )
     .run();
   if (!result.meta.changes) return { success:false, conflict:true, message:'A conversa mudou.' };
@@ -591,11 +592,14 @@ export async function confirmUpcomingAppointmentForContact(
     const result = await db.prepare(`UPDATE appointments SET status='confirmado',confirmed_at=coalesce(confirmed_at,datetime('now')),
         confirmed_by=CASE WHEN confirmed_at IS NULL THEN 'ai' ELSE confirmed_by END,ai_confirmation_key=?4
       WHERE tenant_id=?1 AND id=(SELECT id FROM appointments
-        WHERE tenant_id=?1 AND contact_wa_id=?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)
-        AND status IN ('agendado','pre_agendado') AND date(scheduled_at)=date('now','-3 hours','+1 day')
+        WHERE tenant_id=?1 AND origin_channel=?7
+        AND ((?7='instagram' AND origin_conversation_id=?3)
+          OR (?7='whatsapp' AND contact_wa_id=?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)))
+        AND status IN ('agendado','pre_agendado') AND (?7='instagram' OR date(scheduled_at)=date('now','-3 hours','+1 day'))
+        AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
         ORDER BY scheduled_at,id LIMIT 1)
       AND ${currentAiWindow('?3','?5','?6')}`).bind(tenantId,contactWaId,aiAction.conversationId,
-        aiAction.key,aiAction.triggerMessageId,aiAction.lease).run();
+        aiAction.key,aiAction.triggerMessageId,aiAction.lease,aiAction.channel ?? 'whatsapp').run();
     return result.meta.changes > 0;
   }
   const origin = await whatsappConversation(db,tenantId,contactWaId,phoneNumberId);

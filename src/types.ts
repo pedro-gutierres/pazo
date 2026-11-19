@@ -31,6 +31,9 @@ export interface Env {
   ELEVENLABS_MODEL_ID?: string;
   SUPERADMIN_EMAILS?: string; // lista separada por vírgula de e-mails autorizados no /admin
   META_APP_ID?: string;       // App ID público da Meta para inicializar o SDK JS (Embedded Signup)
+  META_IG_CONFIG_ID?: string;
+  META_IG_REDIRECT_URI?: string;
+  IG_VERIFY_TOKEN?: string;
   META_EMBEDDED_CONFIG_ID?: string; // Configuration ID do Facebook Login for Business (WhatsApp Embedded Signup)
   PADDLE_ENABLED?: string;
   PADDLE_ENVIRONMENT?: string;
@@ -50,6 +53,7 @@ export interface Env {
 
 // Uma mensagem recebida do paciente, já "limpa", que viaja pela fila.
 export interface InboundJob {
+  channel?: 'whatsapp';
   phoneNumberId: string; // número da clínica que recebeu (chave de roteamento)
   from: string;          // número do paciente
   contactName?: string;
@@ -73,6 +77,7 @@ export interface WhatsAppReferral {
 }
 
 export interface WhatsAppReplyJob {
+  channel?: 'whatsapp';
   kind: 'reply';
   tenantId: string;
   conversationId: string;
@@ -82,7 +87,41 @@ export interface WhatsAppReplyJob {
   contactName?: string;
 }
 
-export type QueueJob = InboundJob | WhatsAppReplyJob;
+export interface InstagramAttachment {
+  type: 'image' | 'audio';
+  url: string;
+}
+
+export interface InstagramMessage {
+  channel: 'instagram';
+  externalAccountId: string;
+  externalContactId: string;
+  externalMessageId: string;
+  timestampMs: number;
+  text: string | null;
+  attachments: InstagramAttachment[];
+}
+
+export interface InstagramConnectionRef {
+  tenantId: string;
+  channelAccountId: number;
+  connectionVersion: number;
+}
+
+export type InstagramInboundJob = InstagramMessage & InstagramConnectionRef;
+
+export interface InstagramReplyJob extends InstagramConnectionRef {
+  channel: 'instagram';
+  kind: 'reply';
+  conversationId: string;
+  triggerMessageId: number;
+  externalAccountId: string;
+  externalContactId: string;
+}
+
+export type ChannelInboundJob = InboundJob | InstagramInboundJob;
+export type ChannelReplyJob = WhatsAppReplyJob | InstagramReplyJob;
+export type QueueJob = ChannelInboundJob | ChannelReplyJob;
 
 export interface Tenant {
   slug?: string | null;

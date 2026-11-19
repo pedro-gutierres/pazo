@@ -129,7 +129,13 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
       }
 
       if (targetWs && targetWs.active === 1) {
-        return Response.redirect(`${url.origin}/${userSlug}/${targetWs.slug || targetWs.id}`, 302);
+        const target = new URL(`/${userSlug}/${targetWs.slug || targetWs.id}`,url.origin);
+        const instagramResult = url.searchParams.get('instagram_connection');
+        if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
+          target.searchParams.set('instagram_connection',instagramResult);
+          target.hash = 'settings';
+        }
+        return Response.redirect(target.toString(),302);
       }
       return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
     }

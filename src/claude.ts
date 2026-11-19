@@ -1,3 +1,4 @@
+import type { SupportedChannel } from './channels';
 import type { Env } from "./types";
 import type { SystemPromptParts } from "./prompt";
 
@@ -38,7 +39,7 @@ interface ClaudeOptions {
   model: string;
   effort: string;
   apiVersion: string;
-  channel: "whatsapp" | "support" | "simulation";
+  channel: SupportedChannel | "support" | "simulation";
   signal: AbortSignal;
   request?: (url: string, init: RequestInit) => Promise<Response>;
 }
@@ -116,13 +117,14 @@ function getTextBlocks(content: TextBlock[]): TextBlock[] {
   return content.filter((block): block is TextBlock => block?.type === "text" && typeof block.text === "string");
 }
 
-// Mantém o fluxo de texto e visão que processa as mensagens reais do WhatsApp.
+// Fluxo de texto e visão para mensagens reais de atendimento.
 export async function askClaude(
   env: Env,
   system: string | SystemPromptParts,
   history: ChatTurn[],
   latestImage?: ImageAttachment | null,
   request?: ClaudeOptions['request'],
+  channel: SupportedChannel = 'whatsapp',
 ): Promise<string | null> {
   const messages: ClaudeMessage[] = [...history];
   const latest = history.at(-1);
@@ -141,7 +143,7 @@ export async function askClaude(
     model: env.CLAUDE_MODEL,
     effort: env.CLAUDE_EFFORT,
     apiVersion: "2023-06-01",
-    channel: "whatsapp",
+    channel,
     signal: AbortSignal.timeout(request ? 15_000 : 25_000),
     request,
   }, system, messages);

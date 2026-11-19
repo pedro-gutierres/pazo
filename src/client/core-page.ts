@@ -1,3 +1,4 @@
+type ChatChannel = import('../channels').SupportedChannel;
     // Interceptor para injetar X-Workspace-Slug dinamicamente sempre que houver um workspaceSlug ativo
     if (typeof window !== 'undefined' && window.fetch) {
       const _pazoOrigFetch = window.fetch;
@@ -19,6 +20,8 @@
     let conversations = [];
     let activePhone = null;
     let activeConversationId = null;
+    let activeChannel: ChatChannel = 'whatsapp';
+    let channelRevision = 0;
     let activeAiPaused = false;
     let appointments = [];
     let professionals = [];
@@ -34,6 +37,9 @@
       set activePhone(v) { activePhone = v; },
       get activeConversationId() { return activeConversationId; },
       set activeConversationId(v) { activeConversationId = v; },
+      get activeChannel() { return activeChannel; },
+      set activeChannel(v: ChatChannel) { if (v !== activeChannel) channelRevision++; activeChannel = v; },
+      get channelRevision() { return channelRevision; },
       get activeAiPaused() { return activeAiPaused; },
       set activeAiPaused(v) { activeAiPaused = v; },
       get appointments() { return appointments; },
@@ -119,7 +125,7 @@
       crm: { title:'Funil', view:'viewCrm' },
       followup: { title:'Follow-up', view:'viewFollowup' },
       tracking: { title:'Tráfego & Integrações', view:'viewTracking' },
-      config: { title:'Parâmetros do WhatsApp', view:'viewConfig' },
+      config: { title:'Estúdio de IA', view:'viewConfig' },
       settings: { title:'Seu WhatsApp de atendimento', view:'viewSettings' },
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
@@ -330,18 +336,27 @@
       isPollingBusy = true;
       try {
         const conversationId = activeConversationId;
-        const res = await window.pazoData.chat.sync({ conversationId, lastId: highestKnownMsgId, activeMessageId: highestActiveMsgId });
+        const channel = activeChannel;
+        const revision = channelRevision;
+        const res = await window.pazoData.chat.sync({ conversationId, lastId: highestKnownMsgId, activeMessageId: highestActiveMsgId },channel);
         if (!res.ok) return;
         const data = await res.json();
+        if (revision !== channelRevision) return;
         if (data.server_time) syncServerTime(data.server_time);
 
         if (data.has_new_global) {
           highestKnownMsgId = data.latest_id;
           await loadConversations(true);
         }
-        if (!conversationId || conversationId !== activeConversationId) return;
+        if (revision !== channelRevision || !conversationId || conversationId !== activeConversationId) return;
 
         const target = conversations.find(c => c.id === conversationId);
+        if (target && channel === 'instagram' && typeof data.active_can_send === 'boolean' && Boolean(target.can_send) !== data.active_can_send) {
+          target.can_send = data.active_can_send;
+          window.updateChatComposer?.();
+          updateAiStatusUI();
+          renderConversationList();
+        }
         const reason = data.active_handoff_reason ?? null;
         if (typeof data.active_ai_paused === 'boolean' &&
             (activeAiPaused !== data.active_ai_paused || (target?.handoff_reason ?? null) !== reason)) {

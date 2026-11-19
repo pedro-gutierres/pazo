@@ -47,7 +47,8 @@ function cardElement(card:Card) {
   }
   const actions=el('div',undefined,'flex flex-wrap gap-2');
   actions.append(button('Editar',()=>edit(card)));
-  if (card.channel==='whatsapp') actions.append(button('Abrir chat',()=>void window.openCrmChat?.(card.id!)));
+  const channel = card.channel;
+  if (channel==='whatsapp' || channel==='instagram') actions.append(button('Abrir chat',()=>void window.openCrmChat?.(card.id!,channel)));
   item.append(actions);
   return item;
 }

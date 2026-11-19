@@ -2,6 +2,7 @@ import type { BotConfig, Env, Tenant } from './types';
 import { getTenantById, isConfiguredPhoneNumberId, isCrucialConfigComplete } from './db';
 import { effectivePlan } from './plans';
 import { resolveAttendance } from './channel-config';
+import type { SupportedChannel } from './channels';
 import { parseWorkspaceModules } from './workspace-modules';
 
 export function tenantConfig(tenant: Tenant): BotConfig {
@@ -12,10 +13,10 @@ export function tenantConfig(tenant: Tenant): BotConfig {
   return { clinic_name: '' };
 }
 
-export function commercialAccess(tenant: Tenant, now = Date.now()) {
+export function commercialAccess(tenant: Tenant, now = Date.now(), channel: SupportedChannel = 'whatsapp', instagramConnected = false) {
   const modules = parseWorkspaceModules(tenant);
   const config = tenantConfig(tenant);
-  const attendance = resolveAttendance(config, 'whatsapp', modules.agenda);
+  const attendance = resolveAttendance(config, channel, modules.agenda);
   const readiness = {
     training: isCrucialConfigComplete(config, modules),
     conversion: attendance.objective === 'sell_link' ? Boolean(attendance.conversion_url) : undefined,
@@ -23,6 +24,8 @@ export function commercialAccess(tenant: Tenant, now = Date.now()) {
       && Boolean(tenant.access_token_enc && tenant.whatsapp_diagnosed_at),
     agenda: !modules.agenda || Boolean(tenant.agenda_ready_at && tenant.schedule_mode),
   };
+  const ready = readiness.training && readiness.agenda && readiness.conversion !== false
+    && (channel === 'instagram' ? instagramConnected : readiness.whatsapp);
   const active = tenant.active === 1;
   const enabled = tenant.operational_enabled === 1;
   const plan = effectivePlan(tenant, now);
@@ -30,7 +33,8 @@ export function commercialAccess(tenant: Tenant, now = Date.now()) {
     plan,
     status: plan === 'free' ? 'free' : 'active',
     operational_enabled: enabled,
-    can_operate: active && enabled && Object.values(readiness).every(value => value !== false),
+    can_operate: active && enabled && ready,
+    ready,
     can_prepare: active,
     can_read_history: active,
     readiness,

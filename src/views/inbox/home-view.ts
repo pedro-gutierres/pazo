@@ -77,7 +77,8 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
       <ul class="space-y-2 text-sm">
         <li id="conversionReadinessItem" class="hidden">Link de conversão <span id="readyConversion" class="pazo-readiness-badge"></span></li>
         <li>Dados do negócio <span id="readyTraining" class="pazo-readiness-badge"></span></li>
-        <li>WhatsApp conectado e diagnosticado <span id="readyWhatsapp" class="pazo-readiness-badge"></span></li>
+        <li>WhatsApp <span id="readyWhatsapp" class="pazo-readiness-badge"></span></li>
+        <li>Instagram <span id="readyInstagram" class="pazo-readiness-badge"></span></li>
         <li id="agendaReadinessItem">Agenda e profissionais <span id="readyAgenda" class="pazo-readiness-badge"></span></li>
       </ul>
       <details id="agendaModeDetails">

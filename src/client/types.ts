@@ -1,3 +1,4 @@
+import type { SupportedChannel } from '../channels';
 import type {
   BotConfig,
   ClinicWhatsAppStatus,
@@ -40,6 +41,8 @@ export interface ClientConversationSummary {
   patient_phone?: string;
   patient_name?: string | null;
   contact_name?: string | null;
+  contact_username?: string | null;
+  can_send?: boolean | number;
   contact_wa_id?: string;
   external_contact_id?: string;
   last_body?: string | null;
@@ -125,6 +128,8 @@ export interface ClientDashboardState {
   currentWorkspaces?: WorkspaceSummary[];
   currentWorkspace?: WorkspaceSummary | null;
   activeConversationId?: string | null;
+  activeChannel?: SupportedChannel;
+  channelRevision?: number;
   activeAiPaused?: boolean;
   conversations?: ClientConversationSummary[];
   professionals?: ProfessionalRecord[];

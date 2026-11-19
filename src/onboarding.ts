@@ -1,3 +1,4 @@
+import { instagramAccountForWorkspace } from './repositories/instagram-accounts';
 import type { Env, Tenant } from './types';
 import { commercialAccess } from './access';
 import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
@@ -54,7 +55,7 @@ export async function registerAccount(request: Request, env: Env) {
 export async function handleOnboarding(request: Request, env: Env, tenant: Tenant, canManage: boolean) {
   const path = new URL(request.url).pathname;
   if (path === '/api/onboarding' && request.method === 'GET') {
-    return jsonResponse({ access: publicWorkspaceAccess(tenant) });
+    return jsonResponse({ access: await loadWorkspaceAccess(env.DB,tenant) });
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
   if (!canManage) return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
@@ -100,14 +101,30 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
     }
     await env.DB.prepare('UPDATE tenants SET schedule_mode=?2,agenda_ready_at=?3 WHERE id=?1').bind(tenant.id, body.mode, new Date().toISOString()).run();
     const updated = await getTenantById(env.DB, tenant.id);
-    return jsonResponse({ access: publicWorkspaceAccess(updated ?? tenant) });
+    return jsonResponse({ access: await loadWorkspaceAccess(env.DB,updated ?? tenant) });
   }
   return jsonResponse({ error: 'Rota não encontrada.' }, 404);
 }
 
-export function publicWorkspaceAccess(tenant: Tenant) {
-  const { plan, status, ...access } = commercialAccess(tenant);
-  return access;
+export function publicWorkspaceAccess(tenant: Tenant, instagramConnected = false) {
+  const now = Date.now();
+  const { plan, status, ready, ...access } = commercialAccess(tenant,now);
+  const instagram = commercialAccess(tenant,now,'instagram',instagramConnected);
+  return {
+    ...access,
+    can_activate: ready || instagram.ready,
+    can_operate: access.can_operate || instagram.can_operate,
+    channels: {
+      whatsapp: { ready, can_operate: access.can_operate, connected: access.readiness.whatsapp },
+      instagram: { ready: instagram.ready, can_operate: instagram.can_operate, connected: instagramConnected,
+        conversion: instagram.readiness.conversion },
+    },
+  };
+}
+
+export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
+  const instagram = await instagramAccountForWorkspace(db,tenant.id);
+  return publicWorkspaceAccess(tenant,instagram?.status === 'connected' && Boolean(instagram.access_token_enc));
 }
 
 export async function authenticatedBusiness(request: Request, env: Env) {

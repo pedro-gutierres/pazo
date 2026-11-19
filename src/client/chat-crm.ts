@@ -1,7 +1,8 @@
+import type { SupportedChannel } from '../channels';
 import { button, editOpportunity, el, field, localDate, money, workspaceApi, type CrmDetail, type FollowupDetail } from './crm-widgets';
 
 export function renderChatCrm(
-  id: string|null, crm: CrmDetail|null|undefined, followup: FollowupDetail|null|undefined, refresh:()=>Promise<void>,
+  id: string|null, crm: CrmDetail|null|undefined, followup: FollowupDetail|null|undefined, refresh:()=>Promise<void>, channel: SupportedChannel = 'whatsapp',
 ) {
   const panel=document.getElementById('chatCrmDetail');
   const cadence=document.getElementById('chatFollowupDetail');
@@ -11,7 +12,7 @@ export function renderChatCrm(
   panel.replaceChildren();cadence.replaceChildren();
   if (!id) return;
   const save=async (data:object,key?:string)=>{
-    await workspaceApi('/api/channels/whatsapp/conversations/'+encodeURIComponent(id)+'/crm','PATCH',data,key);
+    await workspaceApi('/api/channels/'+channel+'/conversations/'+encodeURIComponent(id)+'/crm','PATCH',data,key);
     await refresh();
   };
   if (crm && !panel.hidden) {
