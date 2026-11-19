@@ -1,12 +1,13 @@
-    // Interceptor para injetar X-Workspace-Slug quando disponível no contexto da URL
-    if (window.__PAZO_CONTEXT__ && window.__PAZO_CONTEXT__.workspaceSlug) {
+    // Interceptor para injetar X-Workspace-Slug dinamicamente sempre que houver um workspaceSlug ativo
+    if (typeof window !== 'undefined' && window.fetch) {
       const _pazoOrigFetch = window.fetch;
       window.fetch = function(input, init) {
-        if (typeof input === 'string' && input.startsWith('/api/')) {
+        const activeSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
+        if (activeSlug && typeof input === 'string' && input.startsWith('/api/')) {
           init = init || {};
           const headers = new Headers(init.headers || {});
           if (!headers.has('X-Workspace-Slug')) {
-            headers.set('X-Workspace-Slug', window.__PAZO_CONTEXT__.workspaceSlug);
+            headers.set('X-Workspace-Slug', activeSlug);
           }
           init.headers = headers;
         }
@@ -987,4 +988,14 @@ Object.assign(window, {
   closeCreateWorkspaceModal,
   handleCreateWorkspaceSubmit,
 });
+
+if (typeof window !== 'undefined') {
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', () => {
+      void init();
+    });
+  } else if (!(window as any).happyDOM) {
+    void init();
+  }
+}
 

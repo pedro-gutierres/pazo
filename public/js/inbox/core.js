@@ -1,14 +1,15 @@
 "use strict";
 (() => {
   // src/client/core-page.ts
-  if (window.__PAZO_CONTEXT__ && window.__PAZO_CONTEXT__.workspaceSlug) {
+  if (typeof window !== "undefined" && window.fetch) {
     const _pazoOrigFetch = window.fetch;
     window.fetch = function(input, init2) {
-      if (typeof input === "string" && input.startsWith("/api/")) {
+      const activeSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
+      if (activeSlug && typeof input === "string" && input.startsWith("/api/")) {
         init2 = init2 || {};
         const headers = new Headers(init2.headers || {});
         if (!headers.has("X-Workspace-Slug")) {
-          headers.set("X-Workspace-Slug", window.__PAZO_CONTEXT__.workspaceSlug);
+          headers.set("X-Workspace-Slug", activeSlug);
         }
         init2.headers = headers;
       }
@@ -1047,4 +1048,13 @@
     closeCreateWorkspaceModal,
     handleCreateWorkspaceSubmit
   });
+  if (typeof window !== "undefined") {
+    if (document.readyState === "loading") {
+      window.addEventListener("DOMContentLoaded", () => {
+        void init();
+      });
+    } else if (!window.happyDOM) {
+      void init();
+    }
+  }
 })();
