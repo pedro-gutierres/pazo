@@ -1,5 +1,3 @@
-import type { ClinicUserSummary } from '../types';
-
 export interface UserRecord {
   id: number;
   slug?: string;
@@ -22,7 +20,7 @@ export interface UserRecord {
   quota_anchor_at?: string | null;
   quota_bridge_at?: string | null;
   plan_price_id?: string | null;
-  plan_status?: "trial" | "active" | "past_due" | "canceled" | string;
+  plan_status?: "active" | "past_due" | "canceled" | string;
   billing_status?: string | null;
   billing_event_at?: string | null;
   billing_next_at?: string | null;
@@ -44,27 +42,6 @@ export async function getUserById(db: D1Database, id: number): Promise<UserRecor
   return db.prepare("SELECT * FROM users WHERE id = ?1").bind(id).first<UserRecord>();
 }
 
-export async function createClinicUser(
-  db: D1Database,
-  input: {
-    tenantId: string;
-    name: string;
-    email: string;
-    passwordHash: string;
-    role?: "admin" | "staff";
-  }
-): Promise<number> {
-  const role = input.role === "staff" ? "staff" : "admin";
-  const res = await db
-    .prepare(
-      `INSERT INTO users (tenant_id, email, password_hash, name, role)
-       VALUES (?1, ?2, ?3, ?4, ?5)`
-    )
-    .bind(input.tenantId, input.email.toLowerCase().trim(), input.passwordHash, input.name.trim(), role)
-    .run();
-  return res.meta?.last_row_id ?? 0;
-}
-
 export async function resetUserPassword(db: D1Database, userId: number, passwordHash: string): Promise<boolean> {
   const res = await db
     .prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
@@ -73,122 +50,6 @@ export async function resetUserPassword(db: D1Database, userId: number, password
   return (res.meta?.changes ?? 0) > 0;
 }
 
-export async function listClinicUsers(db: D1Database, tenantId: string): Promise<ClinicUserSummary[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT id, tenant_id, email, name, role, COALESCE(active, 1) AS active, created_at
-       FROM users
-       WHERE tenant_id = ?1
-       ORDER BY id ASC`
-    )
-    .bind(tenantId)
-    .all<ClinicUserSummary>();
-  return results || [];
-}
-
-export async function getClinicUserById(
-  db: D1Database,
-  tenantId: string,
-  userId: number
-): Promise<ClinicUserSummary | null> {
-  return db
-    .prepare(
-      `SELECT id, tenant_id, email, name, role, COALESCE(active, 1) AS active, created_at
-       FROM users
-       WHERE id = ?1 AND tenant_id = ?2`
-    )
-    .bind(userId, tenantId)
-    .first<ClinicUserSummary>();
-}
-
-export async function countActiveClinicAdmins(db: D1Database, tenantId: string): Promise<number> {
-  const row = await db
-    .prepare(
-      `SELECT COUNT(*) AS cnt
-       FROM users
-       WHERE tenant_id = ?1
-         AND role IN ('admin', 'superadmin')
-         AND COALESCE(active, 1) = 1`
-    )
-    .bind(tenantId)
-    .first<{ cnt: number }>();
-  return row?.cnt ?? 0;
-}
-
-export async function updateClinicUser(
-  db: D1Database,
-  tenantId: string,
-  userId: number,
-  updates: {
-    name?: string;
-    role?: "admin" | "staff";
-    active?: boolean;
-    passwordHash?: string;
-  }
-): Promise<boolean> {
-  const sets: string[] = [];
-  const bindings: (string | number | null)[] = [];
-  let idx = 1;
-
-  if (typeof updates.name === "string" && updates.name.trim()) {
-    sets.push(`name = ?${idx++}`);
-    bindings.push(updates.name.trim());
-  }
-  if (updates.role === "admin" || updates.role === "staff") {
-    sets.push(`role = ?${idx++}`);
-    bindings.push(updates.role);
-  }
-  if (typeof updates.active === "boolean") {
-    sets.push(`active = ?${idx++}`);
-    bindings.push(updates.active ? 1 : 0);
-  }
-  if (typeof updates.passwordHash === "string" && updates.passwordHash.trim()) {
-    sets.push(`password_hash = ?${idx++}`);
-    bindings.push(updates.passwordHash.trim());
-  }
-
-  if (sets.length === 0) return false;
-
-  bindings.push(userId, tenantId);
-  const res = await db
-    .prepare(
-      `UPDATE users
-       SET ${sets.join(", ")}
-       WHERE id = ?${idx++} AND tenant_id = ?${idx} AND role != 'superadmin'`
-    )
-    .bind(...bindings)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
-}
-
-export async function deleteClinicUser(db: D1Database, tenantId: string, userId: number): Promise<boolean> {
-  const res = await db
-    .prepare("DELETE FROM users WHERE id = ?1 AND tenant_id = ?2 AND role != 'superadmin'")
-    .bind(userId, tenantId)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
-}
-
-export async function updateOwnPassword(
-  db: D1Database,
-  tenantId: string,
-  userId: number,
-  passwordHash: string
-): Promise<boolean> {
-  const res = await db
-    .prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2 AND tenant_id = ?3")
-    .bind(passwordHash, userId, tenantId)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
-}
-
-/**
- * Normaliza e analisa timestamps de expiração de trial do SQLite ('YYYY-MM-DD HH:MM:SS')
- * ou ISO 8601 em UTC determinístico.
- */
-// -----------------------------------------------------------------------------
-// RECUPERAÇÃO DE SENHA E CÓDIGOS DE VERIFICAÇÃO
-// -----------------------------------------------------------------------------
 export interface PasswordResetRecord {
   id: number;
   email: string;

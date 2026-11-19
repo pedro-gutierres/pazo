@@ -9,7 +9,7 @@ import { REGISTER_HTML } from '../views/register';
 import { inboxHtml } from '../views/inbox';
 import { ADMIN_HTML } from '../views/admin';
 import { checkoutHtml } from '../views/checkout';
-import { resolveWorkspace } from '../workspace';
+import { authorizeWorkspace } from '../api-auth';
 import { generateUserSlug } from '../slug';
 import { requireSuperAdmin } from '../api-auth';
 
@@ -119,7 +119,8 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
       const targetWsIdentifier = queryWs || session.activeWorkspaceSlug || session.tenantId;
       let targetWs: Tenant | null = null;
       if (targetWsIdentifier) {
-        targetWs = await resolveWorkspace(env.DB, targetWsIdentifier);
+        const context = await authorizeWorkspace(env.DB, targetWsIdentifier, dbUser.id);
+        if (!("response" in context)) targetWs = context.tenant;
       }
       if (!targetWs || targetWs.active !== 1) {
         targetWs = await env.DB.prepare(
@@ -168,7 +169,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         {
           userId: dbUser.id,
           userSlug: userSlug,
-          tenantId: dbUser.tenant_id,
+          tenantId: "",
           activeWorkspaceSlug: "",
           email: dbUser.email,
           name: dbUser.name,
@@ -209,26 +210,13 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
           dbUser.slug = userSlug;
         }
 
-        const workspace = await resolveWorkspace(env.DB, routeWsSlug);
-        if (!workspace || workspace.active !== 1) {
-          return htmlResponse(
-            `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Workspace não encontrado</h2><p style="color:#94a3b8">O workspace solicitado não existe ou está inativo.</p><a href="/${userSlug}/home" style="color:#34d399">Ir para a Home</a></div></body></html>`,
-            404
-          );
+        const context = await authorizeWorkspace(env.DB, routeWsSlug, dbUser.id);
+        if ('response' in context) {
+          const message = context.response.status === 404 ? 'Negócio não encontrado ou inativo' : 'Acesso não autorizado';
+          return htmlResponse(`<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2>
+            <a href="/${userSlug}/home">Ir para a Home</a></body></html>`, context.response.status);
         }
-
-        const member = await env.DB.prepare(
-          "SELECT role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
-        ).bind(workspace.id, dbUser.id).first<{ role: string }>();
-        const isOwner = workspace.owner_user_id === dbUser.id || member?.role === "owner";
-        const hasAccess = Boolean(isOwner || member || dbUser.tenant_id === workspace.id);
-
-        if (!hasAccess) {
-          return htmlResponse(
-            `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Acesso não autorizado</h2><p style="color:#94a3b8">Você não tem permissão para acessar este workspace.</p><a href="/${userSlug}/home" style="color:#34d399">Ir para a Home</a></div></body></html>`,
-            403
-          );
-        }
+        const { tenant: workspace } = context;
 
         if (routeUserSlug !== userSlug || url.pathname.endsWith('/inbox') || url.pathname.endsWith('/inbox/')) {
           return Response.redirect(`${url.origin}/${userSlug}/${workspace.slug || workspace.id}`, 302);

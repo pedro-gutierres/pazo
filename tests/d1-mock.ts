@@ -33,13 +33,13 @@ class MockPreparedStatement {
     return row as T;
   }
 
-  async all<T = Record<string, unknown>>(): Promise<{ results: T[]; success: boolean; meta: Record<string, unknown> }> {
+  allSync<T = Record<string, unknown>>(): { results: T[]; success: boolean; meta: Record<string, unknown> } {
     const stmt = this.db.prepare(this.sql);
     const rows = stmt.all(...this.normalizeParams()) as T[];
     return { results: rows, success: true, meta: {} };
   }
 
-  async run(): Promise<{ success: boolean; meta: { changes: number; last_row_id: number } }> {
+  runSync(): { success: boolean; meta: { changes: number; last_row_id: number } } {
     const stmt = this.db.prepare(this.sql);
     const info = stmt.run(...this.normalizeParams());
     return {
@@ -50,6 +50,9 @@ class MockPreparedStatement {
       },
     };
   }
+  async all<T = Record<string, unknown>>() { return this.allSync<T>(); }
+  async run() { return this.runSync(); }
+
 }
 
 export class MockD1Database {
@@ -70,9 +73,9 @@ export class MockD1Database {
       for (const s of statements) {
         const trimmed = (s as unknown as { sql: string }).sql.trim().toUpperCase();
         if (trimmed.startsWith("SELECT") || trimmed.startsWith("PRAGMA")) {
-          out.push(await s.all());
+          out.push(s.allSync());
         } else {
-          out.push(await s.run());
+          out.push(s.runSync());
         }
       }
       this.sqlite.exec("COMMIT");

@@ -1,6 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 declare global {
+  var currentAccess: ReturnType<typeof import('../onboarding').publicWorkspaceAccess> | null;
+  const loadOnboarding: (options?: { background?: boolean }) => Promise<boolean>;
+  const loadAgendaBlocks: () => Promise<void>;
+  const applyCommercialLocks: () => void;
+
   interface HTMLElement {
     value?: any;
     disabled?: boolean;

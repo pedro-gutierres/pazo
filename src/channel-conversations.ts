@@ -1,6 +1,5 @@
 import type { Env } from './types';
 import { whatsappTransport } from './channel-transport';
-import { canStillOperate } from './access';
 import { getTenantById, isConfiguredPhoneNumberId } from './db';
 import { resolveTenantAccessToken } from './auth';
 import { jsonResponse } from './http';
@@ -18,11 +17,12 @@ export async function sendChannelText(env: Env, tenantId: string, channel: strin
   if (!conversation) throw new Error('Conversa não encontrada.');
   if (channel !== 'whatsapp') throw new Error('Transporte deste canal ainda indisponível.');
   const tenant = await getTenantById(env.DB,tenantId);
-  if (!tenant || !await canStillOperate(env,tenantId)) throw new Error('Atendimento indisponível.');
+  if (!tenant || tenant.active !== 1) throw new Error('Atendimento indisponível.');
   const accountId = await channelAccountExternalId(env.DB, tenantId, conversation.channel_account_id);
   const connected = Boolean(accountId && isConfiguredPhoneNumberId(accountId)
     && accountId === tenant.phone_number_id);
   const token = connected ? await resolveTenantAccessToken(tenant,env) : null;
+  await setChannelAiPaused(env.DB,tenantId,channel,conversationId,true);
   let sentId: string | null = null;
   let warning: string | undefined;
   if (connected && token) {
@@ -32,7 +32,6 @@ export async function sendChannelText(env: Env, tenantId: string, channel: strin
   } else warning = 'Mensagem salva no painel; esta conta do WhatsApp não está conectada.';
   const messageId = sentId || `human_${crypto.randomUUID()}`;
   await saveHumanChannelOutbound(env.DB, conversation, text, messageId);
-  await setChannelAiPaused(env.DB,tenantId,channel,conversationId,true);
   return { success:true, ai_paused:true, whatsapp_sent:Boolean(sentId),...(warning?{warning}:{}) };
 }
 

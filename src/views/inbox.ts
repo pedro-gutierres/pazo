@@ -12,7 +12,7 @@ import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-v
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
 
-const ASSET_VERSION = "54";
+const ASSET_VERSION = "56";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const isMultiWorkspace = Boolean(userSlug);
@@ -41,24 +41,6 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
 <body class="pazo-dashboard h-screen flex flex-col overflow-hidden">
 ${inboxHeaderHtml(userName, userSlug, workspaceSlug)}
   <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName)}</header>
-
-  <!-- BANNER GLOBAL DE TRIAL EXPIRADO OU LIMITE ATINGIDO -->
-  <div id="globalTrialExpiredBanner" class="hidden px-4 py-2.5 text-xs shadow-md shrink-0 flex items-center justify-between z-20 transition-all">
-    <div class="flex items-center gap-2.5 max-w-4xl">
-      <i class="fa-solid fa-triangle-exclamation text-base animate-pulse"></i>
-      <div>
-        <span class="font-extrabold" id="trialExpiredTitle">Período de testes ou cota de 100 mensagens atingida!</span>
-        <span class="opacity-90 block sm:inline sm:ml-1" id="trialExpiredSubtitle">
-          O atendimento real está pausado. Seu histórico continua disponível.
-        </span>
-      </div>
-    </div>
-    <a href="#plano" onclick="selectNavigationTab('plan');return false" id="btnTrialUpgrade"
-       class="px-3.5 py-1.5 rounded-xl bg-white text-rose-700 hover:bg-neutral-100 font-bold text-xs shadow-sm transition whitespace-nowrap flex items-center gap-1.5 ml-3">
-      <i class="fa-solid fa-crown text-amber-500"></i>
-      <span>Ver plano</span>
-    </a>
-  </div>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
 ${inboxHomeViewHtml(!isMultiWorkspace, Boolean(workspaceSlug))}

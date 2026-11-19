@@ -4,7 +4,6 @@ import type {
   WorkspaceSummary,
   WorkspaceMemberItem,
   ProfessionalRecord,
-  TenantTrialInfo,
   ProcedureItem,
   CustomProcedure,
   InitialConsultationConfig,
@@ -17,7 +16,6 @@ export type {
   WorkspaceSummary,
   WorkspaceMemberItem,
   ProfessionalRecord,
-  TenantTrialInfo,
   ProcedureItem,
   CustomProcedure,
   InitialConsultationConfig,
@@ -31,7 +29,9 @@ export interface ClientCurrentUser {
   email?: string;
   name?: string;
   role?: string;
-  canManageClinic?: boolean;
+  canManageWorkspace?: boolean;
+  canManageBilling?: boolean;
+  workspaceRole?: "owner" | "admin" | "member" | null;
   isOwner?: boolean;
 }
 
@@ -51,6 +51,8 @@ export interface ClientConversationSummary {
   unread_count?: number;
   is_paused?: number | boolean;
   ai_paused?: number | boolean;
+  handoff_reason?: string | null;
+  handoff_at?: string | null;
   channel?: string;
   [key: string]: unknown;
 }
@@ -106,16 +108,12 @@ export interface ClientAccountInfo {
     responsible_name?: string | null;
     contact_email?: string | null;
     commercial_status?: string;
-    business_kind?: 'solo' | 'clinic' | null;
-    business_sector?: 'dentistry' | 'aesthetics' | 'both' | null;
     plan_tier?: 'free' | 'pro' | 'ultra' | null;
     plan_status?: string;
-    trial_ends_at?: string | null;
     subscription_ends_at?: string | null;
     [key: string]: unknown;
   };
   user: ClientCurrentUser;
-  trial?: TenantTrialInfo;
   workspaces?: WorkspaceSummary[];
 }
 

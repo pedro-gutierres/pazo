@@ -43,7 +43,7 @@ function initSupportView(mode) {
 
 function canUseSupportSimulation() {
   const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
-  return supportState?.canSimulate ?? (user?.canManageClinic === true);
+  return supportState?.canSimulate ?? (user?.canManageWorkspace === true);
 }
 
 function switchToPazoSupport() {
@@ -72,7 +72,7 @@ function renderSupportView() {
   reset.disabled = supportBusy;
 
   input.disabled = supportBusy || (simulating ? needsTraining : !supportState);
-  input.placeholder = simulating ? 'Escreva como um paciente...' : 'Escreva sua dúvida...';
+  input.placeholder = simulating ? 'Escreva como um contato...' : 'Escreva sua dúvida...';
   input.setAttribute('aria-label', simulating ? 'Mensagem da simulação' : 'Mensagem de suporte');
   document.getElementById('supportSendButton').disabled = input.disabled;
   const notice = document.getElementById('supportNotice');

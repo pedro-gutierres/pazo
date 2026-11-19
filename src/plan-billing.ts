@@ -204,7 +204,8 @@ export async function applyPlanChange(env:Env,change:PlanChange,tenant:Tenant) {
     ] : []),
   ]);
 }
-export async function handleBilling(request:Request,env:Env,tenant:Tenant,canManage:boolean,userId?:number) {
+export async function handleBilling(request:Request,env:Env,tenant:Tenant,canManageBilling:boolean,userId?:number) {
+  if (!canManageBilling) return jsonResponse({error:'Apenas o titular pode acessar o Plano.'},403);
   const path = new URL(request.url).pathname;
   if (path === '/api/billing' && request.method === 'GET') {
     const change = await openChange(env,tenant.id,userId);
@@ -218,7 +219,7 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
       env.DB.prepare('SELECT 1 FROM billing_reviews WHERE tenant_id=?1 AND resolved_at IS NULL LIMIT 1').bind(tenant.id).first(),
     ]);
     const cancelingChange = Boolean(tenant.renewal_canceled_at && pending && isPaidPlan(pending.plan_tier));
-    return jsonResponse({enabled:await billingEnabled(env,plans),can_open_portal:canManage && paddleCheckoutAvailable(env) && Boolean(tenant.paddle_customer_id),environment:env.PADDLE_ENVIRONMENT==='sandbox'?'sandbox':'live',
+    return jsonResponse({enabled:await billingEnabled(env,plans),can_open_portal:paddleCheckoutAvailable(env) && Boolean(tenant.paddle_customer_id),environment:env.PADDLE_ENVIRONMENT==='sandbox'?'sandbox':'live',
       plans,plan:effectivePlan(tenant),current_offer:current,paid_plan:tenant.plan_tier,status:tenant.billing_status ?? null,usage,
       billing_cycle:tenant.billing_cycle ?? null, migration, review:Boolean(review),
       next_charge_at:tenant.billing_next_at ?? tenant.subscription_ends_at ?? null,
@@ -231,7 +232,6 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
         cycle:pending.billing_cycle,effective_at:pending.effective_at,status:pending.undo_requested?'undoing':pending.status,amount:pending.expected_amount ?? null}:null},200,{'Cache-Control':'no-store'});
   }
   if (request.method !== 'POST') return jsonResponse({error:'Método não permitido.'},405);
-  if (!canManage) return jsonResponse({error:'Somente o responsável pode gerenciar o plano.'},403);
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return jsonResponse({error:'Envie os dados em JSON.'},415);
   let body:any;try{body=await request.json();}catch{return jsonResponse({error:'JSON inválido.'},400);}
   if (!body || typeof body !== 'object') return jsonResponse({error:'Dados inválidos.'},400);
@@ -257,7 +257,7 @@ export async function handleBilling(request:Request,env:Env,tenant:Tenant,canMan
     if (!canSelectFree(tenant)) return unavailable();
     try {return await withBillingLock(env,tenant.id,async()=>{
       const targetUserId = userId || tenant.owner_user_id || (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1').bind(tenant.id).first<number>('owner_user_id'));
-      const updated=await env.DB.prepare(`UPDATE tenants SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1
+      const updated=await env.DB.prepare(`UPDATE tenants SET plan_tier='free',plan_offer_id=NULL,auto_renew=0 WHERE id=?1
         AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
         AND (paddle_subscription_id IS NULL OR billing_status='canceled')`).bind(tenant.id).run();
       if (targetUserId) {

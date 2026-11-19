@@ -4,9 +4,7 @@
     // =========================================================================
     let clinicProfileState = null;
     let clinicWhatsappState = null;
-    let clinicUsersState = [];
-    let clinicUsersCurrentId = null;
-    let canManageClinicState = false;
+    let canManageWorkspaceState = false;
     let activeSettingsSubTab = 'whatsapp';
 
     // Estado do Meta Embedded Signup
@@ -43,9 +41,6 @@
         }
       });
 
-      if (tab === 'users') {
-        loadClinicUsers();
-      }
     }
 
     async function refreshWhatsappStatusIndicator() {
@@ -55,7 +50,7 @@
         const data = await res.json();
         if (data.whatsapp) {
           clinicWhatsappState = data.whatsapp;
-          canManageClinicState = !!data.canManageClinic;
+          canManageWorkspaceState = !!data.canManageWorkspace;
           updateWhatsappHeaderDot(data.whatsapp);
         }
       } catch {}
@@ -76,7 +71,7 @@
     }
 
     async function loadClinicSettingsView() {
-      await Promise.all([loadClinicProfileAndWhatsapp(), loadClinicUsers(), loadAccountWorkspaces()]);
+      await loadClinicProfileAndWhatsapp();
     }
 
     async function loadClinicProfileAndWhatsapp() {
@@ -94,7 +89,7 @@
 
         clinicProfileState = data.clinic;
         clinicWhatsappState = data.whatsapp;
-        canManageClinicState = !!data.canManageClinic;
+        canManageWorkspaceState = !!data.canManageWorkspace;
 
         renderClinicProfileCard();
         renderWhatsappSettingsCard();
@@ -131,7 +126,7 @@
       if (topClinicBadge && c.name) topClinicBadge.innerText = c.name;
 
       if (roleBadge) {
-        if (canManageClinicState) {
+        if (canManageWorkspaceState) {
           roleBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-neutral-500/10 text-neutral-700 dark:text-neutral-300 font-bold border border-neutral-500/20';
           roleBadge.innerText = 'Responsável pela operação';
         } else {
@@ -144,7 +139,7 @@
         const el = document.getElementById(id);
         if (el) {
           el.value = val || '';
-          el.disabled = !canManageClinicState;
+          el.disabled = !canManageWorkspaceState;
         }
       };
 
@@ -156,9 +151,9 @@
       setVal('spContactEmail', c.contact_email);
 
       const saveBtn = document.getElementById('btnSaveClinicProfile');
-      if (saveBtn) saveBtn.disabled = !canManageClinicState;
+      if (saveBtn) saveBtn.disabled = !canManageWorkspaceState;
       const roNotice = document.getElementById('profileStaffReadOnlyNotice');
-      if (roNotice) roNotice.classList.toggle('hidden', canManageClinicState);
+      if (roNotice) roNotice.classList.toggle('hidden', canManageWorkspaceState);
     }
 
     function renderWhatsappSettingsCard() {
@@ -226,8 +221,8 @@
 
       const btnDiscTop = document.getElementById('btnDisconnectWaTop');
       const btnDiscManual = document.getElementById('btnDisconnectWaManual');
-      if (btnDiscTop) btnDiscTop.classList.toggle('hidden', !(wa.configured && canManageClinicState));
-      if (btnDiscManual) btnDiscManual.classList.toggle('hidden', !(wa.configured && canManageClinicState));
+      if (btnDiscTop) btnDiscTop.classList.toggle('hidden', !(wa.configured && canManageWorkspaceState));
+      if (btnDiscManual) btnDiscManual.classList.toggle('hidden', !(wa.configured && canManageWorkspaceState));
 
       if (webhookUrlEl) webhookUrlEl.innerText = wa.webhook_url || (window.location.origin + '/webhook');
 
@@ -238,17 +233,17 @@
       const manualSaveBtn = document.getElementById('btnSaveManualWa');
       if (manualPhoneEl) {
         manualPhoneEl.value = wa.configured ? (wa.phone_number_id || '') : '';
-        manualPhoneEl.disabled = !canManageClinicState;
+        manualPhoneEl.disabled = !canManageWorkspaceState;
       }
       if (manualWabaEl) {
         manualWabaEl.value = wa.waba_id || '';
-        manualWabaEl.disabled = !canManageClinicState;
+        manualWabaEl.disabled = !canManageWorkspaceState;
       }
       if (manualTokenEl) {
         manualTokenEl.value = '';
-        manualTokenEl.disabled = !canManageClinicState;
+        manualTokenEl.disabled = !canManageWorkspaceState;
       }
-      if (manualSaveBtn) manualSaveBtn.disabled = !canManageClinicState;
+      if (manualSaveBtn) manualSaveBtn.disabled = !canManageWorkspaceState;
 
       // Status do Meta Embedded Signup
       const es = wa.embedded_signup || {};
@@ -278,9 +273,9 @@
         }
       }
 
-      if (esStaffAlert) esStaffAlert.classList.toggle('hidden', canManageClinicState);
-      if (esPinEl) esPinEl.disabled = !canManageClinicState || !es.enabled;
-      if (esBtn) esBtn.disabled = !canManageClinicState || !es.enabled;
+      if (esStaffAlert) esStaffAlert.classList.toggle('hidden', canManageWorkspaceState);
+      if (esPinEl) esPinEl.disabled = !canManageWorkspaceState || !es.enabled;
+      if (esBtn) esBtn.disabled = !canManageWorkspaceState || !es.enabled;
     }
 
     // -------------------------------------------------------------------------
@@ -288,7 +283,7 @@
     // -------------------------------------------------------------------------
     async function handleSaveClinicProfile(e) {
       e.preventDefault();
-      if (!canManageClinicState) return;
+      if (!canManageWorkspaceState) return;
 
       const btn = document.getElementById('btnSaveClinicProfile');
       if (btn) btn.disabled = true;
@@ -325,7 +320,7 @@
       } catch {
         showToast('Erro de conexão ao salvar dados cadastrais', 'rose');
       } finally {
-        if (btn) btn.disabled = !canManageClinicState;
+        if (btn) btn.disabled = !canManageWorkspaceState;
       }
     }
 
@@ -397,226 +392,6 @@
 
     // -------------------------------------------------------------------------
     // GESTÃO DE EQUIPE / USUÁRIOS DA CLÍNICA
-    // -------------------------------------------------------------------------
-    async function loadClinicUsers() {
-      try {
-        const res = await fetch('/api/clinic/users');
-        if (!res.ok) return;
-        const data = await res.json();
-        clinicUsersState = Array.isArray(data.users) ? data.users : [];
-        clinicUsersCurrentId = data.currentUserId || null;
-        if (typeof data.canManageClinic === 'boolean') {
-          canManageClinicState = data.canManageClinic;
-        }
-        renderClinicUsersTable();
-      } catch (err) {
-        console.error('Erro ao carregar usuários da clínica:', err);
-      }
-    }
-
-    function formatClinicUserCreatedAt(value) {
-      if (!value) return '-';
-      const date = new Date(String(value).includes('T') ? value : String(value).replace(' ', 'T') + 'Z');
-      if (Number.isNaN(date.getTime())) return '-';
-      const parts = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date);
-      const part = type => parts.find(item => item.type === type)?.value || '';
-      return part('hour') + ':' + part('minute') + ' — ' + part('day') + '/' + part('month') + '/' + part('year');
-    }
-
-    function renderClinicUsersTable() {
-      const tbody = document.getElementById('clinicUsersTableBody');
-      const countBadge = document.getElementById('settingsUsersCountBadge');
-      const newBtn = document.getElementById('btnOpenNewClinicUser');
-
-      if (countBadge) countBadge.innerText = String(clinicUsersState.length);
-      if (newBtn) newBtn.disabled = !canManageClinicState;
-      if (!tbody) return;
-
-      if (clinicUsersState.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-neutral-400">Nenhum usuário cadastrado nesta clínica.</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = clinicUsersState.map((u) => {
-        const isSelf = Number(u.id) === Number(clinicUsersCurrentId);
-        const protectedAccess = !['admin','staff'].includes(u.role);
-        const isActive = Number(u.active) !== 0;
-
-        let roleBadge = '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-[10px]">Atendente</span>';
-        if (u.role === 'admin') {
-          roleBadge = '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-700 dark:text-neutral-300 font-bold text-[10px]">Administrador</span>';
-        }
-
-        const statusBadge = isActive
-          ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 font-bold text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-neutral-500"></span> Ativo</span>'
-          : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Pausado</span>';
-
-        let actionsHtml = '<span class="text-[11px] text-neutral-400">Somente leitura</span>';
-        if (canManageClinicState) {
-          if (protectedAccess) {
-            actionsHtml = '<span class="text-[11px] text-neutral-400 italic">Protegido</span>';
-          } else {
-            const btns = [];
-            btns.push('<button type="button" onclick="openClinicUserModal(' + Number(u.id) + ')" class="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-semibold text-[11px] transition">Editar</button>');
-            if (!isSelf) {
-              btns.push('<button type="button" onclick="toggleClinicUserActive(' + Number(u.id) + ', ' + (!isActive) + ')" class="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-600 dark:text-amber-400 font-semibold text-[11px] transition">' + (isActive ? 'Pausar' : 'Ativar') + '</button>');
-              btns.push('<button type="button" onclick="deleteClinicUserRow(' + Number(u.id) + ')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold text-[11px] transition">Remover</button>');
-            }
-            actionsHtml = '<div class="inline-flex items-center gap-1.5">' + btns.join('') + '</div>';
-          }
-        }
-
-        return '<tr class="hover:bg-neutral-50 dark:hover:bg-neutral-900/40 transition">' +
-          '<td class="py-3.5 px-4 font-bold text-neutral-900 dark:text-white">' + escapeHtml(u.name) + (isSelf ? ' <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 font-bold">Você</span>' : '') + '</td>' +
-          '<td class="py-3.5 px-4 font-mono text-neutral-600 dark:text-neutral-300">' + escapeHtml(u.email) + '</td>' +
-          '<td class="py-3.5 px-4">' + roleBadge + '</td>' +
-          '<td class="py-3.5 px-4" aria-label="Senha protegida">••••••••</td>' +
-          '<td class="py-3.5 px-4 text-neutral-400">' + escapeHtml(formatClinicUserCreatedAt(u.created_at)) + '</td>' +
-          '<td class="py-3.5 px-4 text-right whitespace-nowrap">' + actionsHtml + '</td>' +
-        '</tr>';
-      }).join('');
-    }
-
-    function openClinicUserModal(userId) {
-      if (!canManageClinicState) return;
-      const modal = document.getElementById('clinicUserModal');
-      const editIdEl = document.getElementById('cuEditId');
-      const titleEl = document.getElementById('cuModalTitle');
-      const nameEl = document.getElementById('cuName');
-      const emailEl = document.getElementById('cuEmail');
-      const roleEl = document.getElementById('cuRole');
-      const passEl = document.getElementById('cuPassword');
-      const passLbl = document.getElementById('cuPasswordLabel');
-
-      if (userId) {
-        const user = clinicUsersState.find((u) => Number(u.id) === Number(userId));
-        if (!user) return;
-        editIdEl.value = String(user.id);
-        titleEl.innerText = 'Editar Usuário da Clínica';
-        nameEl.value = user.name || '';
-        emailEl.value = user.email || '';
-        emailEl.readOnly = true;
-        emailEl.classList.add('opacity-70');
-        roleEl.value = user.role === 'admin' ? 'admin' : 'staff';
-        passEl.value = '';
-        passEl.required = false;
-        passEl.placeholder = 'Deixe vazio para manter atual';
-        passLbl.innerText = 'Nova Senha (opcional)';
-      } else {
-        editIdEl.value = '';
-        titleEl.innerText = 'Novo Usuário da Equipe';
-        nameEl.value = '';
-        emailEl.value = '';
-        emailEl.readOnly = false;
-        emailEl.classList.remove('opacity-70');
-        roleEl.value = 'staff';
-        passEl.value = '';
-        passEl.required = true;
-        passEl.placeholder = 'Mín. 6 caracteres';
-        passLbl.innerText = 'Senha Inicial *';
-      }
-
-      if (modal) modal.classList.remove('hidden');
-    }
-
-    function closeClinicUserModal() {
-      const modal = document.getElementById('clinicUserModal');
-      if (modal) modal.classList.add('hidden');
-    }
-
-    async function handleSaveClinicUser(e) {
-      e.preventDefault();
-      if (!canManageClinicState) return;
-
-      const editId = document.getElementById('cuEditId')?.value.trim();
-      const name = document.getElementById('cuName')?.value.trim();
-      const email = document.getElementById('cuEmail')?.value.trim();
-      const role = document.getElementById('cuRole')?.value || 'staff';
-      const password = document.getElementById('cuPassword')?.value || '';
-
-      const btn = document.getElementById('btnSaveClinicUser');
-      if (btn) btn.disabled = true;
-
-      try {
-        let res;
-        if (editId) {
-          const payload: any = { id: Number(editId), name, role };
-          if (password) payload.newPassword = password;
-          res = await fetch('/api/clinic/users', {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-        } else {
-          res = await fetch('/api/clinic/users', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ name, email, role, password }),
-          });
-        }
-
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'Erro ao salvar usuário', 'rose');
-          return;
-        }
-
-        closeClinicUserModal();
-        showToast(editId ? 'Usuário atualizado!' : 'Usuário adicionado à equipe!', 'emerald');
-        await loadClinicUsers();
-      } catch {
-        showToast('Erro de conexão ao salvar usuário', 'rose');
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }
-
-    async function toggleClinicUserActive(userId, nextActive) {
-      if (!canManageClinicState) return;
-      try {
-        const res = await fetch('/api/clinic/users', {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: Number(userId), active: !!nextActive }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'Erro ao alterar status do usuário', 'rose');
-          return;
-        }
-        showToast(nextActive ? 'Usuário reativado!' : 'Usuário pausado!', 'emerald');
-        await loadClinicUsers();
-      } catch {
-        showToast('Erro ao alterar status do usuário', 'rose');
-      }
-    }
-
-    async function deleteClinicUserRow(userId) {
-      if (!canManageClinicState) return;
-      const user = clinicUsersState.find((u) => Number(u.id) === Number(userId));
-      if (!confirm('Remover o acesso de ' + (user?.name || 'este usuário') + ' (' + (user?.email || '') + ')?')) {
-        return;
-      }
-      try {
-        const res = await fetch('/api/clinic/users', {
-          method: 'DELETE',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: Number(userId) }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'Erro ao remover usuário', 'rose');
-          return;
-        }
-        showToast('Usuário removido da clínica.', 'emerald');
-        await loadClinicUsers();
-      } catch {
-        showToast('Erro de conexão ao remover usuário', 'rose');
-      }
-    }
-
-    // -------------------------------------------------------------------------
-    // CONEXÃO WHATSAPP: META EMBEDDED SIGNUP + MANUAL + DIAGNÓSTICO
     // -------------------------------------------------------------------------
     function setEmbeddedSignupProgress(lines, tone = 'slate') {
       const box = document.getElementById('esProgressBox');
@@ -722,7 +497,7 @@
     function resetEmbeddedSignupBtn() {
       const btn = document.getElementById('btnLaunchEmbeddedSignup');
       const txt = document.getElementById('btnLaunchEmbeddedSignupText');
-      if (btn) btn.disabled = !canManageClinicState || !clinicWhatsappState?.embedded_signup?.enabled;
+      if (btn) btn.disabled = !canManageWorkspaceState || !clinicWhatsappState?.embedded_signup?.enabled;
       if (txt) txt.innerText = 'Conectar com a Meta';
     }
 
@@ -790,7 +565,7 @@
 
     async function launchMetaEmbeddedSignup() {
       if (!verifyNumberScenario()) return;
-      if (!canManageClinicState) return;
+      if (!canManageWorkspaceState) return;
       const es = clinicWhatsappState?.embedded_signup;
       if (!es || !es.enabled || !es.app_id || !es.config_id) {
         showToast('Meta Embedded Signup ainda não configurado no servidor.', 'amber');
@@ -862,7 +637,7 @@
     async function handleSaveManualWhatsApp(e) {
       e.preventDefault();
       if (!verifyNumberScenario()) return;
-      if (!canManageClinicState) return;
+      if (!canManageWorkspaceState) return;
 
       const phoneNumberId = document.getElementById('manualPhoneNumberId')?.value.trim() || '';
       const wabaId = document.getElementById('manualWabaId')?.value.trim() || '';
@@ -900,12 +675,12 @@
       } catch {
         showToast('Erro de conexão ao salvar credenciais', 'rose');
       } finally {
-        if (btn) btn.disabled = !canManageClinicState;
+        if (btn) btn.disabled = !canManageWorkspaceState;
       }
     }
 
     async function handleDisconnectWhatsApp() {
-      if (!canManageClinicState) return;
+      if (!canManageWorkspaceState) return;
       if (!confirm('Desconectar o número WhatsApp desta clínica? O atendimento automático será interrompido até reconectar.')) {
         return;
       }
@@ -961,7 +736,7 @@
         }
 
         if (subBtn) {
-          subBtn.classList.toggle('hidden', !(data.canSubscribeWebhook && canManageClinicState));
+          subBtn.classList.toggle('hidden', !(data.canSubscribeWebhook && canManageWorkspaceState));
         }
 
         const checks = Array.isArray(data.checks) ? data.checks : [];
@@ -995,7 +770,7 @@
     }
 
     async function handleSubscribeWebhook() {
-      if (!canManageClinicState) return;
+      if (!canManageWorkspaceState) return;
       const btn = document.getElementById('btnSubscribeWebhook');
       if (btn) btn.disabled = true;
       try {
@@ -1026,7 +801,6 @@
     }
 
 function verifyNumberScenario() {
-  if (!currentAccess || currentAccess.legacy_review_required) return true;
   if (document.getElementById('waNumberScenario').value === 'new_dedicated') return true;
   showToast('Escolha um número novo e dedicado. Números existentes aguardam validação do procedimento.','amber');return false;
 }
@@ -1038,4 +812,4 @@ function updateNumberScenarioHint() {
 
 
 
-export { switchSettingsSubTab, refreshWhatsappStatusIndicator, updateWhatsappHeaderDot, loadClinicSettingsView, loadClinicProfileAndWhatsapp, renderClinicProfileCard, renderWhatsappSettingsCard, handleSaveClinicProfile, togglePasswordFields, editAccountEmail, handleChangeOwnPassword, loadClinicUsers, formatClinicUserCreatedAt, renderClinicUsersTable, openClinicUserModal, closeClinicUserModal, handleSaveClinicUser, toggleClinicUserActive, deleteClinicUserRow, setEmbeddedSignupProgress, ensureMetaSdkLoaded, handleMetaEmbeddedMessage, resetEmbeddedSignupBtn, completeEmbeddedSignupExchange, launchMetaEmbeddedSignup, handleSaveManualWhatsApp, handleDisconnectWhatsApp, runWhatsAppDiagnostics, handleSubscribeWebhook, copyWebhookUrl, verifyNumberScenario, updateNumberScenarioHint, clinicProfileState, clinicWhatsappState, clinicUsersState, clinicUsersCurrentId, canManageClinicState, activeSettingsSubTab, esMetaSdkPromise, esInitializedAppId, esListenerAttached, esSessionPayload, esPendingAuthCode, esExchangeStarted, esGraceTimer };
+export { switchSettingsSubTab, refreshWhatsappStatusIndicator, updateWhatsappHeaderDot, loadClinicSettingsView, loadClinicProfileAndWhatsapp, renderClinicProfileCard, renderWhatsappSettingsCard, handleSaveClinicProfile, togglePasswordFields, editAccountEmail, handleChangeOwnPassword, setEmbeddedSignupProgress, ensureMetaSdkLoaded, handleMetaEmbeddedMessage, resetEmbeddedSignupBtn, completeEmbeddedSignupExchange, launchMetaEmbeddedSignup, handleSaveManualWhatsApp, handleDisconnectWhatsApp, runWhatsAppDiagnostics, handleSubscribeWebhook, copyWebhookUrl, verifyNumberScenario, updateNumberScenarioHint, clinicProfileState, clinicWhatsappState, canManageWorkspaceState, activeSettingsSubTab, esMetaSdkPromise, esInitializedAppId, esListenerAttached, esSessionPayload, esPendingAuthCode, esExchangeStarted, esGraceTimer };

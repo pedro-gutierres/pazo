@@ -1,386 +1,356 @@
-// Ponto de entrada do Cloudflare Worker.
-// Portas de entrada:
-//   fetch     -> Landing Page (/), Login (/login), Painel (/inbox), Webhooks da Meta e APIs REST autenticadas
-//   queue     -> Processa cada mensagem recebida (busca clínica, checa pausa da IA, chama Claude, responde no WhatsApp)
-//   scheduled -> Cron diário (23:00 UTC / 20h Brasília) para confirmações de véspera multi-tenant
-import { commercialAccess, canStillOperate, reserveUsage, finishUsage } from "./access";
+import { commercialAccess, tenantConfig } from './access';
 import { reservePlanUsage, finishPlanUsage, effectivePlan, graceUntil } from './plans';
 import { audioSeconds } from './audio-duration';
 import { prepareVoice } from './voice';
-
-import type { BotConfig, Env, InboundJob, ProfessionalRecord } from "./types";
-import { arrayBufferToBase64 } from "./whatsapp";
+import type { Env, InboundJob, ProfessionalRecord, QueueJob, Tenant, WhatsAppReplyJob } from './types';
+import { arrayBufferToBase64, WhatsAppSendError } from './whatsapp';
 import { whatsappTransport } from './channel-transport';
-import { askClaude, type ImageAttachment } from "./claude";
-import { buildSystemPromptParts } from "./prompt";
-import { channelConfig } from './channel-config';
+import { askClaude, type ChatTurn, type ImageAttachment } from './claude';
+import { buildSystemPromptParts } from './prompt';
+import { resolveAttendance } from './channel-config';
+import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, createAppointment,
+  getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
+import { resolveTenantAccessToken } from './auth';
+import { mimeToExtension } from './media';
+import { channelAccountExternalId, conversationForTenant, ensureConversation } from './repositories/channel-conversations';
+import { beginReplyPart, claimMedia, claimReply, completeMedia, confirmReplyPart, releaseMedia,
+  finishReply, pendingReplyMessages, recordWhatsAppInbound, replyKey, retryReply, saveReplyDelivery,
+  type InboundRow, type ReplyRun } from './repositories/whatsapp-replies';
 
-import { getInboundMessageByWaId, updateInboundMessageMediaAndBody, getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, loadHistory, markAnswered, saveOutbound, isAiPaused, createAppointment, getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals, isCrucialConfigComplete } from "./db";
+const { downloadMedia, sendText, sendAudio } = whatsappTransport;
+const unsupportedMessage = 'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
+const waitForTeam = 'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.';
+const schedulingUnavailable = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
 
-import { resolveTenantAccessToken } from "./auth";
+type Delivery = {
+  signature: string;
+  text: string;
+  parts?: string[];
+  voiceKey?: string;
+  handoff?: string;
+};
 
-import { mimeToExtension } from "./media";
-import { claimChannelInbound, ensureConversation } from "./repositories/channel-conversations";
-
-const { downloadMedia: downloadWhatsAppMedia, sendText, sendAudio } = whatsappTransport;
-const MSG_MIDIA_NAO_SUPORTADA = "Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida? 😊";
-const MSG_FALHA_IA = "Vou encaminhar sua mensagem para a nossa equipe, que responde assim que possível. Obrigada pela paciência!";
-
-export async function processJob(job: InboundJob, env: Env): Promise<void> {
-  const inbound = whatsappTransport.identify(job);
-  const tenant = await getTenantByPhoneNumberId(env.DB, inbound.externalAccountId);
-  if (!tenant || !tenant.active || !isConfiguredPhoneNumberId(tenant.phone_number_id)) {
-    console.warn("número sem clínica ativa:", job.phoneNumberId);
-    return;
-  }
-
-  const conversation = await ensureConversation(env.DB, tenant.id, inbound.channel,
-    inbound.externalAccountId, inbound.externalContactId, job.contactName);
-  const state = await claimChannelInbound(env.DB, conversation, inbound.externalMessageId,
-    job.text, job.contactName);
-  if (state === "done") return;
-  if (!commercialAccess(tenant).can_operate) {
-    await markAnswered(env.DB, job.waMessageId);
-    return;
-  }
-
-  const token = await resolveTenantAccessToken(tenant, env);
-
-  const isAudioJob = job.type === "audio" || job.type === "voice";
-  const isImageJob = job.type === "image";
-
-  let imageAttachment: ImageAttachment | null = null;
-  let audioTranscriptReady = false;
-
-  if ((isAudioJob || isImageJob) && job.mediaId) {
-    const existing = state === "retry" ? await getInboundMessageByWaId(env.DB, job.waMessageId) : null;
-
-    if (existing?.media_key || isAudioJob && existing?.body?.startsWith('[Áudio transcrito]:')) {
-      // Retry: reaproveita mídia já salva no R2 e transcrição já gravada no D1
-      if (isAudioJob) {
-        audioTranscriptReady = Boolean(existing.body && existing.body.startsWith("[Áudio transcrito]:"));
-      } else if (isImageJob && env.MEDIA_BUCKET && existing.media_key) {
-        try {
-          const obj = await env.MEDIA_BUCKET.get(existing.media_key);
-          if (obj) {
-            const bytes = await obj.arrayBuffer();
-            imageAttachment = {
-              mimeType: existing.media_mime || job.mimeType || "image/jpeg",
-              base64Data: arrayBufferToBase64(bytes),
-            };
-          }
-        } catch (err) {
-          console.warn("Aviso ao reler imagem do R2 em retry:", String(err));
-        }
-      }
-    } else if (token) {
-      try {
-        const maxBytes = isImageJob ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
-        const media = await downloadWhatsAppMedia(env, token, job.mediaId, maxBytes);
-        const ext = mimeToExtension(media.mimeType);
-        const yyyyMm = new Date().toISOString().slice(0, 7);
-        const r2Key = `tenants/${tenant.id}/${yyyyMm}/${crypto.randomUUID()}.${ext}`;
-
-        let savedMediaKey: string | null = null;
-        if (env.MEDIA_BUCKET) {
-          await env.MEDIA_BUCKET.put(r2Key, media.bytes, {
-            httpMetadata: { contentType: media.mimeType },
-          });
-          savedMediaKey = r2Key;
-        }
-
-        if (isAudioJob) {
-          let transcript = "";
-          if (env.AI) {
-            const duration = audioSeconds(media.bytes,media.mimeType);
-            const quota = duration===null ? 'limit' : await reservePlanUsage(env,tenant,'transcription',job.waMessageId,duration);
-            if (quota === 'pending') throw new Error('TRANSCRIPTION_PENDING');
-            if (quota === 'reserved') {
-            try {
-              const aiRes = (await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
-                audio: arrayBufferToBase64(media.bytes),
-                language: "pt",
-                vad_filter: true,
-              })) as { text?: string };
-              transcript = aiRes?.text?.trim() || "";
-              await finishPlanUsage(env,tenant.id,'transcription',job.waMessageId,!transcript);
-            } catch (aiErr) {
-              await finishPlanUsage(env,tenant.id,'transcription',job.waMessageId,true);
-              console.warn(`[WHISPER_ERR] Falha ao transcrever áudio (tenant=${tenant.id}):`, String(aiErr));
-            }
-            }
-          }
-          audioTranscriptReady = Boolean(transcript);
-          const storedBody = transcript ? `[Áudio transcrito]: ${transcript}` : "[Mensagem de áudio recebida]";
-          await updateInboundMessageMediaAndBody(env.DB, job.waMessageId, storedBody, savedMediaKey, media.mimeType, "audio");
-        } else if (isImageJob) {
-          imageAttachment = {
-            mimeType: media.mimeType,
-            base64Data: arrayBufferToBase64(media.bytes),
-          };
-          const storedBody = job.text?.trim() ? job.text.trim() : "[Imagem enviada pelo paciente]";
-          await updateInboundMessageMediaAndBody(env.DB, job.waMessageId, storedBody, savedMediaKey, media.mimeType, "image");
-        }
-      } catch (mediaErr) {
-        console.warn(`[MEDIA_ERR] Erro ao processar mídia (${job.type}, tenant=${tenant.id}):`, String(mediaErr));
-      }
-    }
-  }
-
-  // VERIFICAÇÃO DE INTERVENÇÃO HUMANA:
-  // Áudios já foram transcritos e fotos já foram salvas no R2 acima para que a recepcionista veja no painel.
-  const paused = await isAiPaused(env.DB, tenant.id, job.from, job.phoneNumberId);
-  if (paused) {
-    console.log(`[HUMAN_TAKEOVER] IA pausada para o contato ${job.from} (tenant=${tenant.id}).`);
-    await markAnswered(env.DB, job.waMessageId);
-    return;
-  }
-
-  let parsedCfg: BotConfig | null = null;
-  try {
-    parsedCfg = JSON.parse(tenant.bot_config) as BotConfig;
-  } catch {
-    parsedCfg = null;
-  }
-
-  if (!isCrucialConfigComplete(parsedCfg)) {
-    console.log(`[TRAINING_INCOMPLETE] Treinamento crucial incompleto para tenant ${tenant.id}. IA desligada até completar os dados.`);
-    await markAnswered(env.DB, job.waMessageId);
-    return;
-  }
-
-  if (!token) {
-    throw new Error(`Token WhatsApp não configurado para a clínica ${tenant.id}`);
-  }
-
-  const trialRequest = tenant.commercial_status === 'trial';
-  const planAtStart=JSON.stringify([effectivePlan(tenant),tenant.plan_offer_id,graceUntil(tenant)]);
-  const planReservation = await reservePlanUsage(env,tenant,'responses',job.waMessageId);
-  if (planReservation==='replay' || planReservation==='limit') {await markAnswered(env.DB,job.waMessageId);return;}
-  if (planReservation!=='reserved') throw new Error('RESPONSE_PENDING');
-  if (trialRequest) {
-    const reservation = await reserveUsage(env, tenant.id, 'trial', job.waMessageId);
-    if (reservation.kind === 'replay' || reservation.kind === 'limit') { await finishPlanUsage(env,tenant.id,'responses',job.waMessageId,true);await markAnswered(env.DB, job.waMessageId); return; }
-    if (reservation.kind !== 'reserved') { await finishPlanUsage(env,tenant.id,'responses',job.waMessageId,true);throw new Error('RESPONSE_PENDING'); }
-  }
-  let sendAccepted=false;
-  try {
-  if (imageAttachment) {
-    const imageQuota = await reservePlanUsage(env,tenant,'images',job.waMessageId);
-    if(imageQuota==='pending')throw new Error('IMAGE_ANALYSIS_PENDING');
-    if(imageQuota==='limit')imageAttachment=null;
-  }
-  let reply: string;
-  let freshHistory: { role: "user" | "assistant"; content: string }[] = [];
-  let activeProfessionals: ProfessionalRecord[] = [];
-  const hasUsableContent =
-    (job.type === "text" && Boolean(job.text?.trim())) ||
-    (isAudioJob && audioTranscriptReady) ||
-    (isImageJob && Boolean(imageAttachment));
-
-  if (!hasUsableContent) {
-    reply = MSG_MIDIA_NAO_SUPORTADA;
-  } else {
-    const cfg = parsedCfg as BotConfig;
-    freshHistory = await loadHistory(env.DB, tenant.id, job.from, 20, job.phoneNumberId);
-
-    // Obtém data/hora atual no fuso oficial de Brasília
-    const nowBrasiliaStr = new Intl.DateTimeFormat("pt-BR", {
-      timeZone: "America/Sao_Paulo",
-      dateStyle: "full",
-      timeStyle: "short",
-    }).format(new Date());
-
-    // Obtém profissionais ativos e agendamentos futuros para a IA respeitar a grade por profissional
-    const [upcoming, profs] = await Promise.all([
-      getUpcomingAppointments(env.DB, tenant.id),
-      listProfessionals(env.DB, tenant.id, true),
-    ]);
-    activeProfessionals = profs;
-
-    const existingAppointments = upcoming.map((a) => ({
-      scheduled_at: a.scheduled_at,
-      duration: a.duration || "30 min",
-      professional_id: a.professional_id ?? null,
-      professional_name: a.professional_name ?? null,
-    }));
-
-    const systemParts = buildSystemPromptParts(cfg, {
-      nowBrasiliaStr,
-      existingAppointments,
-      professionals: activeProfessionals,
-    }, inbound.channel);
-
-    reply = (await askClaude(env, systemParts, freshHistory, imageAttachment)) ?? MSG_FALHA_IA;
-    if(imageAttachment) await finishPlanUsage(env,tenant.id,'images',job.waMessageId,reply===MSG_FALHA_IA);
-  }
-
-  const refreshedPlan=await getTenantById(env.DB,tenant.id);
-  if(!refreshedPlan || JSON.stringify([effectivePlan(refreshedPlan),refreshedPlan.plan_offer_id,graceUntil(refreshedPlan)])!==planAtStart)throw new Error('PLAN_CHANGED');
-  if (!await canStillOperate(env, tenant.id, trialRequest)) throw new Error('OPERATION_ENDED');
-  // In request mode the reception confirms; no definite slot is created by AI.
-  if (tenant.schedule_mode === 'request') {
-    reply = reply.replace(/<<<AGENDAR:[\s\S]*?>>>/gi, '').replace(/<<<CONFIRMAR:[\s\S]*?>>>/gi, '').trim();
-    reply += '\n\nSeu pedido depende da confirmação da recepção; nenhum horário está confirmado.';
-  }
-  // 1. Processa comando de agendamento automático feito pela IA durante a conversa
-  const agendarRegex = /<<<AGENDAR:\s*({[\s\S]*?})\s*>>>/gi;
-  const confirmarRegex = /<<<CONFIRMAR:\s*({[\s\S]*?})\s*>>>/gi;
-  const matchAgendar = /<<<AGENDAR:\s*({[\s\S]*?})\s*>>>/i.exec(reply);
-
-  if (matchAgendar) {
-    let scheduledAt = "o horário escolhido";
-    let procedure = "sua consulta";
-    let bookingSucceeded = false;
-    let conflictReason = "";
-
-    try {
-      const data = JSON.parse(matchAgendar[1]);
-      const patientName = data.patient_name || job.contactName || "Paciente";
-      procedure = data.procedure || "Consulta / Avaliação";
-      scheduledAt = data.scheduled_at || "A combinar";
-      const duration = data.duration || "30 min";
-      const notes = data.notes || "Agendado via IA WhatsApp";
-
-      let matchedProf: ProfessionalRecord | undefined;
-      if (activeProfessionals.length > 0) {
-        if (data.professional_id) {
-          matchedProf = activeProfessionals.find((p) => p.id === Number(data.professional_id));
-        }
-        if (!matchedProf && data.professional_name) {
-          const targetName = String(data.professional_name).toLowerCase().trim();
-          matchedProf = activeProfessionals.find(
-            (p) => p.name.toLowerCase().includes(targetName) || targetName.includes(p.name.toLowerCase())
-          );
-        }
-        if (!matchedProf && activeProfessionals.length === 1) {
-          matchedProf = activeProfessionals[0];
-        }
-      }
-
-      const res = await createAppointment(
-        env.DB,
-        tenant.id,
-        job.from,
-        patientName,
-        procedure,
-        scheduledAt,
-        "agendado",
-        notes,
-        duration,
-        matchedProf?.id ?? null,
-        matchedProf?.name ?? null,
-        "IA",
-        job.phoneNumberId
-      );
-      if (res.success) {
-        bookingSucceeded = true;
-        console.log('[AGENDAMENTO_IA] criado');
-      } else {
-        conflictReason = 'O horário ficou indisponível ou exige ajuste na agenda.';
-        console.warn('[AGENDAMENTO_IA_CONFLITO] horário indisponível');
-      }
-    } catch {
-      conflictReason = "Não foi possível validar os dados do horário solicitado.";
-      console.warn('[AGENDAMENTO_IA] dados de agendamento inválidos');
-    }
-
-    reply = reply.replace(agendarRegex, "").trim();
-
-    // Se houve conflito ou erro ao gravar na agenda, NUNCA envia falso positivo ("Agendei!").
-    // Recalcula a grade atualizada e pede à IA uma resposta natural oferecendo alternativas livres.
-    if (!bookingSucceeded) {
-      const fallbackConflictMsg = `Desculpe! O horário de ${scheduledAt} para ${procedure} acabou de ser preenchido na nossa agenda. 😕\n\nQual outro dia ou horário ficaria melhor para você?`;
-      let correctedReply: string | null = null;
-
-      if (hasUsableContent && parsedCfg && freshHistory.length > 0) {
-        try {
-          const latestUpcoming = await getUpcomingAppointments(env.DB, tenant.id);
-          const nowBrasiliaStr = new Intl.DateTimeFormat("pt-BR", {
-            timeZone: "America/Sao_Paulo",
-            dateStyle: "full",
-            timeStyle: "short",
-          }).format(new Date());
-
-          const retryParts = buildSystemPromptParts(parsedCfg, {
-            nowBrasiliaStr,
-            existingAppointments: latestUpcoming.map((a) => ({
-              scheduled_at: a.scheduled_at,
-              duration: a.duration || "30 min",
-              professional_id: a.professional_id ?? null,
-              professional_name: a.professional_name ?? null,
-            })),
-            professionals: activeProfessionals,
-          }, inbound.channel);
-          retryParts.dynamicContext +=
-            `\n\nATENÇÃO CRÍTICA DO SISTEMA:\n` +
-            `- A tentativa de registrar o agendamento em "${scheduledAt}" (${procedure}) FALHOU por conflito na grade (${conflictReason}).\n` +
-            `- NÃO diga que o horário foi agendado ou reservado.\n` +
-            `- NÃO inclua a tag <<<AGENDAR>>> nem <<<CONFIRMAR>>> nesta resposta.\n` +
-            `- Peça desculpas com naturalidade, avise que esse horário acabou de ser preenchido e sugira opções livres respeitando a grade atualizada acima.`;
-
-          correctedReply = await askClaude(env, retryParts, freshHistory);
-          if (correctedReply) {
-            correctedReply = correctedReply
-              .replace(agendarRegex, "")
-              .replace(confirmarRegex, "")
-              .trim();
-          }
-        } catch (retryErr) {
-          console.warn("Aviso: falha ao regenerar resposta de conflito via Claude, usando fallback padrão:", String(retryErr));
-        }
-      }
-
-      reply = correctedReply || fallbackConflictMsg;
-    }
-  }
-
-  // 2. Processa confirmação de consulta pelo paciente via IA
-  const matchConfirmar = /<<<CONFIRMAR:\s*({[\s\S]*?})\s*>>>/i.exec(reply);
-  if (matchConfirmar) {
-    try {
-      const confirmed = await confirmUpcomingAppointmentForContact(env.DB, tenant.id, job.from, job.phoneNumberId);
-      if (confirmed) {
-        console.log('[CONFIRMACAO_IA] confirmada');
-      } else {
-        console.warn('[CONFIRMACAO_IA] sem agendamento pendente');
-      }
-    } catch (e) {
-      console.error("Erro ao processar tag <<<CONFIRMAR>>>:", e);
-    }
-    reply = reply.replace(confirmarRegex, "").trim();
-  }
-
-  reply = reply.slice(0, 4000);
-
-  if (!await canStillOperate(env, tenant.id, trialRequest)) throw new Error('OPERATION_ENDED');
-  let voice:Awaited<ReturnType<typeof prepareVoice>>=null;
-  if (isAudioJob && audioTranscriptReady && parsedCfg && channelConfig(parsedCfg, 'whatsapp').voice_replies===true) {
-    try {voice=await prepareVoice(env,tenant,job.waMessageId,reply);}catch {console.warn('[VOICE_UNAVAILABLE]',JSON.stringify({tenantId:tenant.id}));}
-  }
-  if(voice){
-    const latest=await getTenantById(env.DB,tenant.id);
-    if(!latest || JSON.stringify([effectivePlan(latest),latest.plan_offer_id,graceUntil(latest)])!==planAtStart)throw new Error('PLAN_CHANGED');
-    if (!await canStillOperate(env,tenant.id,trialRequest)) throw new Error('OPERATION_ENDED');
-  }
-  const sentId = voice ? await sendAudio(env,tenant.phone_number_id,token,job.from,voice.bytes)
-    : await sendText(env, tenant.phone_number_id, token, job.from, reply);
-  if (!sentId) throw new Error('WHATSAPP_SEND_NOT_CONFIRMED');
-  sendAccepted=true;
-  // Persist the accepted send before other local writes, so a retry cannot resend it.
-  if (trialRequest) await finishUsage(env, tenant.id, 'trial', job.waMessageId, { sentId });
-  await finishPlanUsage(env,tenant.id,'responses',job.waMessageId);
-  if(voice)await finishPlanUsage(env,tenant.id,'voice',job.waMessageId);
-  await saveOutbound(env.DB, tenant.id, job.from, reply, sentId, job.phoneNumberId);
-  if(voice)await updateInboundMessageMediaAndBody(env.DB,sentId,reply,voice.key,voice.mime,'audio');
-  await markAnswered(env.DB, job.waMessageId);
-  } catch (error) {
-    if(sendAccepted)throw error;
-    await finishPlanUsage(env,tenant.id,'responses',job.waMessageId,true);
-    await finishPlanUsage(env,tenant.id,'images',job.waMessageId,true);
-    await finishPlanUsage(env,tenant.id,'voice',job.waMessageId,true);
-    if (trialRequest) await finishUsage(env, tenant.id, 'trial', job.waMessageId, null, true);
-    throw error;
+export class DeferredWhatsAppReply extends Error {
+  constructor(readonly delaySeconds: number) {
+    super('Processamento de WhatsApp adiado.');
   }
 }
 
+function signature(tenant: Tenant) {
+  return JSON.stringify([tenant.bot_config, tenant.modules_json, tenant.schedule_mode, effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
+}
+
+export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<void> {
+  if ('kind' in job) return processReply(env, job, attempt);
+  return ingest(env, job, attempt);
+}
+
+async function ingest(env: Env, job: InboundJob, attempt: number) {
+  const tenant = await getTenantByPhoneNumberId(env.DB, job.phoneNumberId);
+  if (!tenant || tenant.active !== 1 || !isConfiguredPhoneNumberId(tenant.phone_number_id)) return;
+  const conversation = await ensureConversation(env.DB, tenant.id, 'whatsapp', job.phoneNumberId, job.from, job.contactName);
+  const access = commercialAccess(tenant);
+  const delay = resolveAttendance(tenantConfig(tenant), 'whatsapp', access.modules.agenda).response_delay_seconds;
+  const body = job.text?.trim() || (job.type === 'audio' || job.type === 'voice' ? '[Mensagem de áudio recebida]' : job.type === 'image' ? '[Imagem recebida]' : null);
+  const message = await recordWhatsAppInbound(env.DB, conversation, job, body, Date.now() + delay * 1000, access.can_operate);
+  if (!message) return;
+
+  if (!message.media_prepared) {
+    const lease = await claimMedia(env.DB, message.id);
+    if (!lease) throw new DeferredWhatsAppReply(15);
+    try {
+      const media = await prepareInboundMedia(env, tenant, job, message.id, body);
+      await completeMedia(env.DB, message.id, lease, media);
+    } catch (error) {
+      await releaseMedia(env.DB, message.id, lease);
+      throw error;
+    }
+  }
+
+  const latest = await conversationForTenant(env.DB, tenant.id, 'whatsapp', conversation.id);
+  if (message.status !== 'received' || latest?.last_inbound_msg_id !== message.id || latest.reply_scheduled_for == null) return;
+  const reply: WhatsAppReplyJob = {
+    kind: 'reply', tenantId: tenant.id, conversationId: conversation.id, triggerMessageId: message.id,
+    phoneNumberId: job.phoneNumberId, from: job.from, contactName: job.contactName,
+  };
+  const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
+  if (delay === 0 && remaining === 0) await processReply(env, reply, attempt);
+  else await env.INBOX.send(reply, { delaySeconds: remaining });
+}
+
+async function prepareInboundMedia(env: Env, tenant: Tenant, job: InboundJob, messageId: number, body: string | null) {
+  const audio = job.type === 'audio' || job.type === 'voice';
+  const image = job.type === 'image';
+  const token = await resolveTenantAccessToken(tenant, env);
+  if ((!audio && !image) || !job.mediaId || !token) return { body };
+  try {
+    const media = await downloadMedia(env, token, job.mediaId, (image ? 5 : 10) * 1024 * 1024);
+    const key = env.MEDIA_BUCKET
+      ? `tenants/${tenant.id}/${new Date().toISOString().slice(0, 7)}/in-${messageId}.${mimeToExtension(media.mimeType)}`
+      : undefined;
+    if (key) await env.MEDIA_BUCKET!.put(key, media.bytes, { httpMetadata: { contentType: media.mimeType } });
+
+    const stored = { body, key, mime: media.mimeType, type: audio ? 'audio' : 'image' };
+    if (!audio || !env.AI) return stored;
+
+    try {
+      const duration = audioSeconds(media.bytes, media.mimeType);
+      const quota = duration === null ? 'limit' : await reservePlanUsage(env, tenant, 'transcription', job.waMessageId, duration);
+      if (quota !== 'pending' && quota !== 'reserved') return stored;
+
+      let transcript = '';
+      try {
+        const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+          audio: arrayBufferToBase64(media.bytes), language: 'pt', vad_filter: true,
+        }) as { text?: string };
+        transcript = result.text?.trim() || '';
+        if (transcript) stored.body = '[Áudio transcrito]: ' + transcript;
+      } finally {
+        await finishPlanUsage(env, tenant.id, 'transcription', job.waMessageId, !transcript);
+      }
+    } catch {
+      console.warn('[WHISPER_ERR]', { tenantId: tenant.id, messageId });
+    }
+    return stored;
+  } catch {
+    console.warn('[WHATSAPP_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId });
+    return { body };
+  }
+}
+
+async function getReplyContext(env: Env, job: WhatsAppReplyJob) {
+  const conversation = await conversationForTenant(env.DB, job.tenantId, 'whatsapp', job.conversationId);
+  if (!conversation || conversation.external_contact_id !== job.from) return null;
+  const account = await channelAccountExternalId(env.DB, job.tenantId, conversation.channel_account_id);
+  const tenant = await getTenantById(env.DB, job.tenantId);
+  if (!tenant || account !== job.phoneNumberId) return null;
+  return { conversation, tenant };
+}
+
+async function currentReply(env: Env, job: WhatsAppReplyJob, run: ReplyRun, expected: string) {
+  const context = await getReplyContext(env, job);
+  if (!context || context.tenant.phone_number_id !== job.phoneNumberId
+    || context.conversation.last_inbound_msg_id !== job.triggerMessageId
+    || context.conversation.reply_epoch !== run.reply_epoch || context.conversation.reply_scheduled_for == null
+    || context.conversation.ai_paused || !commercialAccess(context.tenant).can_operate) return null;
+  if (signature(context.tenant) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
+  return context;
+}
+
+async function replyHistory(env: Env, job: WhatsAppReplyJob, rows: InboundRow[]) {
+  const { results } = await env.DB.prepare(`SELECT body,direction FROM messages WHERE tenant_id=?1 AND conversation_id=?2
+    AND id<?3 AND body IS NOT NULL ORDER BY id DESC LIMIT 20`)
+    .bind(job.tenantId, job.conversationId, rows[0].id).all<{ body: string; direction: 'in' | 'out' }>();
+  const history: ChatTurn[] = results.reverse().map(message => ({
+    role: message.direction === 'in' ? 'user' : 'assistant', content: message.body,
+  }));
+  while (history.length && history[0].role !== 'user') history.shift();
+  // Keep all messages in the new turn even when the earlier history hit its limit.
+  history.push({ role: 'user', content: rows.map(row => row.body).filter(Boolean).join('\n\n') || '[Mídia recebida]' });
+  return history;
+}
+
+async function draftReply(env: Env, job: WhatsAppReplyJob, tenant: Tenant, rows: InboundRow[]) {
+  const config = tenantConfig(tenant), access = commercialAccess(tenant);
+  let image: ImageAttachment | undefined;
+  const newestImage = rows.filter(row => row.media_type === 'image' && row.media_key).at(-1);
+  if (env.MEDIA_BUCKET && newestImage?.media_key) {
+    const object = await env.MEDIA_BUCKET.get(newestImage.media_key);
+    if (object) {
+      const quota = await reservePlanUsage(env, tenant, 'images', replyKey(job));
+      if (quota === 'pending' || quota === 'reserved') {
+        image = { base64Data: arrayBufferToBase64(await object.arrayBuffer()), mimeType: newestImage.media_mime || 'image/jpeg' };
+      }
+    }
+  }
+  const usefulText = rows.some(row => row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
+  if (!image && !usefulText) return unsupportedMessage;
+
+  const attendance = resolveAttendance(config, 'whatsapp', access.modules.agenda);
+  const [appointments, professionals] = attendance.canSchedule ? await Promise.all([
+    getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
+  ]) : [[], []];
+  const prompt = buildSystemPromptParts(config, {
+    businessNiche: access.businessNiche,
+    agendaEnabled: access.modules.agenda,
+    nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
+    existingAppointments: appointments.map(item => ({
+      scheduled_at: item.scheduled_at, duration: item.duration || '30 min',
+      professional_id: item.professional_id, professional_name: item.professional_name,
+    })),
+    professionals,
+  });
+  const text = await askClaude(env, prompt, await replyHistory(env, job, rows), image);
+  if (image) await finishPlanUsage(env, tenant.id, 'images', replyKey(job), !text);
+  return text || waitForTeam;
+}
+
+function action(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 'CONFIRMAR') {
+  const match = new RegExp(`<<<${name}:\\s*([\\s\\S]*?)>>>`, 'i').exec(text);
+  if (!match) return null;
+  try {
+    const value: unknown = JSON.parse(match[1]);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+function field(value: unknown, fallback = '', max = 160) {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0,max) : fallback;
+}
+
+function findProfessional(professionals: ProfessionalRecord[], input: Record<string, unknown>) {
+  const name = field(input.professional_name).toLowerCase();
+  return professionals.find(p => String(p.id) === String(input.professional_id))
+    || professionals.find(p => name && p.name.toLowerCase() === name)
+    || (professionals.length === 1 ? professionals[0] : undefined);
+}
+
+async function prepareDelivery(env: Env, job: WhatsAppReplyJob, run: ReplyRun, tenant: Tenant, draft: Delivery, rows: InboundRow[]) {
+  const config = tenantConfig(tenant), access = commercialAccess(tenant);
+  const attendance = resolveAttendance(config, 'whatsapp', access.modules.agenda);
+  const transition = action(draft.text, 'TRANSFERIR');
+  const reason = attendance.canHandoff ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
+  const hasBookingTag = /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
+  const hasHandoffTag = /<<<TRANSFERIR\b/i.test(draft.text);
+  const book = action(draft.text, 'AGENDAR');
+  const confirm = action(draft.text, 'CONFIRMAR');
+  let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
+  if (reason) text ||= waitForTeam;
+  else if (hasHandoffTag) text = 'A equipe pode ajudar com essa solicitação.';
+  else if (hasBookingTag) {
+    if (!attendance.canSchedule || tenant.schedule_mode === 'request' || (!book && !confirm)) {
+      text = schedulingUnavailable;
+    } else {
+      const source = { key:replyKey(job), conversationId:job.conversationId, triggerMessageId:job.triggerMessageId, lease:run.lease_token };
+      if (book) {
+        const professional = findProfessional(await listProfessionals(env.DB, tenant.id, true), book);
+        const context = await currentReply(env, job, run, draft.signature);
+        if (!context) return null;
+        const created = await createAppointment(env.DB, tenant.id, job.from,
+          field(book.patient_name, context.conversation.contact_name || 'Contato'), field(book.procedure, 'Atendimento'),
+          field(book.scheduled_at), 'agendado', field(book.notes, 'Agendado via IA WhatsApp', 500),
+          field(book.duration, '30 min', 40), professional?.id, professional?.name, 'IA', job.phoneNumberId, source);
+        if (!created.success) text = 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+      } else if (!await confirmUpcomingAppointmentForContact(env.DB, tenant.id, job.from, job.phoneNumberId, source)) {
+        text = 'A equipe pode ajudar a verificar o agendamento.';
+      }
+    }
+  }
+
+  text = text.trim().slice(0,4000) || waitForTeam;
+  let voiceKey: string | undefined;
+  if (attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
+    try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, config))?.key; }
+    catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
+  }
+  const paragraphs = attendance.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];
+  const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
+  return { signature: draft.signature, text, parts, voiceKey, handoff: reason || undefined };
+}
+
+async function processReply(env: Env, job: WhatsAppReplyJob, attempt: number) {
+  const initial = await getReplyContext(env, job);
+  if (!initial) return;
+  const conversation = initial.conversation;
+  const scheduled = conversation.last_inbound_msg_id === job.triggerMessageId && conversation.reply_scheduled_for != null;
+  if (scheduled && conversation.reply_scheduled_for! > Date.now()) {
+    throw new DeferredWhatsAppReply(Math.max(1, Math.ceil((conversation.reply_scheduled_for! - Date.now()) / 1000)));
+  }
+  const run = await claimReply(env.DB, job);
+  if (run === 'done') return;
+  if (!run) {
+    if (scheduled) throw new DeferredWhatsAppReply(15);
+    return;
+  }
+  let confirmed = run.confirmed_parts;
+  try {
+    let delivery: Delivery | null = run.delivery_json ? JSON.parse(run.delivery_json) : null;
+    if (run.sending_part != null) {
+      console.warn('[WHATSAPP_SEND_UNCERTAIN]', { conversationId:job.conversationId, messageId:job.triggerMessageId, part:run.sending_part });
+      await finishReply(env.DB, job, run, { throughTrigger:true });
+      return;
+    }
+    if (delivery?.parts && confirmed === delivery.parts.length) {
+      await finishReply(env.DB, job, run, { throughTrigger:true, handoff:delivery.handoff });
+      return;
+    }
+    const expected = signature(initial.tenant);
+    const context = await currentReply(env, job, run, expected);
+    if (!context) {
+      await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });
+      return;
+    }
+    const token = await resolveTenantAccessToken(context.tenant, env);
+    const rows = await pendingReplyMessages(env.DB, job);
+    if (!token || !rows.length) {
+      await finishReply(env.DB, job, run, { throughTrigger:true });
+      return;
+    }
+    if (rows.some(row => !row.media_prepared)) throw new DeferredWhatsAppReply(10);
+
+    if (delivery?.signature !== expected) {
+      if (confirmed) {
+        await finishReply(env.DB, job, run, { throughTrigger:true });
+        return;
+      }
+      if (delivery) await finishPlanUsage(env, job.tenantId, 'voice', replyKey(job), true);
+      delivery = null;
+    }
+    if (!delivery?.parts) {
+      const quota = await reservePlanUsage(env, context.tenant, 'responses', replyKey(job));
+      if (quota === 'limit' || quota === 'replay') {
+        await finishReply(env.DB, job, run, { throughTrigger:true });
+        return;
+      }
+      if (!delivery) {
+        delivery = { signature:expected, text:await draftReply(env, job, context.tenant, rows) };
+        if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) return;
+      }
+      if (!await currentReply(env, job, run, expected)) {
+        await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
+        return;
+      }
+      delivery = await prepareDelivery(env, job, run, context.tenant, delivery, rows);
+      if (!delivery) {
+        await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
+        return;
+      }
+      if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) return;
+    }
+    const parts = delivery.parts!;
+    const voice = delivery.voiceKey && env.MEDIA_BUCKET ? await env.MEDIA_BUCKET.get(delivery.voiceKey) : null;
+    const voiceBytes = voice ? new Uint8Array(await voice.arrayBuffer()) : null;
+    for (let index = confirmed; index < parts.length; index++) {
+      if (!await currentReply(env, job, run, expected) || !await beginReplyPart(env.DB, job, run, index)) {
+        await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
+        return;
+      }
+      let sent: string | null;
+      try {
+        sent = voiceBytes ? await sendAudio(env, job.phoneNumberId, token, job.from, voiceBytes)
+          : await sendText(env, job.phoneNumberId, token, job.from, parts[index]);
+        if (!sent) throw new Error('WHATSAPP_SEND_NOT_CONFIRMED');
+      } catch (error) {
+        if (error instanceof WhatsAppSendError && error.definitelyUnsent && error.retryable && attempt < 5) {
+          await retryReply(env.DB, job, run, true);
+          throw error;
+        }
+        const uncertain = !(error instanceof WhatsAppSendError && error.definitelyUnsent);
+        console.warn(uncertain ? '[WHATSAPP_SEND_UNCERTAIN]' : '[WHATSAPP_SEND_REJECTED]',
+          { conversationId:job.conversationId, messageId:job.triggerMessageId, part:index });
+        await finishReply(env.DB, job, run, { throughTrigger:true });
+        return;
+      }
+      if (!await confirmReplyPart(env.DB, job, run, index, sent, parts[index], voiceBytes ? delivery.voiceKey : undefined)) return;
+      confirmed++;
+    }
+    await finishReply(env.DB, job, run, { throughTrigger:true, handoff:delivery.handoff });
+  } catch (error) {
+    if (attempt >= 5) {
+      await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });
+    } else {
+      await retryReply(env.DB, job, run);
+    }
+    throw error;
+  }
+}

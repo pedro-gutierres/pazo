@@ -154,7 +154,7 @@ async function processPaddleEvent(event:any,env:Env) {
   if (tenant.paddle_subscription_id!==data.id && intent.plan_tier &&
     ((intent.offer_id ? selectedPrice.id!==intent.offer_id : storedTier(selectedPrice.plan_id)!==intent.plan_tier) || selectedPrice.cycle!==intent.billing_cycle))
     return jsonResponse({error:'Preço divergente do checkout.'},409);
-  const validStates=['active','past_due','paused','canceled','trialing'];
+  const validStates=['active','past_due','paused','canceled'];
   if (!validStates.includes(data.status)) return jsonResponse({error:'Condição de assinatura não reconhecida.'},400);
   const knownPriceId = data.items[0].price.id;
   // An active subscription alone is not proof of captured payment (Pix can be
@@ -192,7 +192,7 @@ async function processPaddleEvent(event:any,env:Env) {
           ORDER BY created_at DESC LIMIT 1`).bind(data.id,start).first<{price_id:string;expected_amount:number|null}>();
         const expectedPrice=initial ? intent.price_id : scheduled?.price_id || tenant.plan_price_id;
         const totals=payment.details?.totals;
-        const maximum=initial ? intent.expected_amount : scheduled?.expected_amount ?? (receiptPlan.legacy ? null : receiptPlan[receiptPlan.cycle]);
+        const maximum=initial ? intent.expected_amount : scheduled?.expected_amount ?? receiptPlan[receiptPlan.cycle];
         const amount=totals?.grand_total != null ? Number(totals.grand_total) : null;
         const original=await env.DB.prepare(`SELECT transaction_id FROM billing_payments WHERE subscription_id=?1
           AND starts_at<?3 AND ends_at>?2 ORDER BY starts_at DESC LIMIT 1`)
@@ -230,10 +230,10 @@ async function processPaddleEvent(event:any,env:Env) {
   }
   const active=paidEnd !== null && Date.parse(paidEnd)>Date.now();
   const pending = data.status==='active' && !active;
-  const status = active ? 'active' : pending && tenant.commercial_status!=='active' ? tenant.commercial_status : 'ended';
+  const status = active ? 'active' : pending && tenant.commercial_status!=='active' ? (tenant.commercial_status || 'free') : 'ended';
   const snapshotTime = paymentCompleted && Number.isFinite(Date.parse(data.updated_at)) ? Date.parse(data.updated_at) : 0;
   const occurred=new Date(Math.max(Date.parse(event.occurred_at),snapshotTime)).toISOString();
-  const targetUserId = intent?.user_id || custom?.user_id || tenant.owner_user_id || (await env.DB.prepare('SELECT id FROM users WHERE tenant_id=?1').bind(tenant.id).first<number>('id'));
+  const targetUserId = intent?.user_id || custom?.user_id || tenant.owner_user_id;
   try {
     await env.DB.batch([
       ...(transactionId && paidPlan ? [env.DB.prepare(`INSERT OR IGNORE INTO billing_payments(transaction_id,tenant_id,subscription_id,offer_id,price_id,starts_at,ends_at,amount,user_id)
@@ -244,7 +244,7 @@ async function processPaddleEvent(event:any,env:Env) {
       ...(transactionId && targetUserId ? [env.DB.prepare(`UPDATE users SET paid_transaction_id=?2
         WHERE id=?1 AND paddle_subscription_id=?3 AND paid_transaction_id IS NULL
           AND julianday(subscription_ends_at)=julianday(?4) AND plan_price_id=?5`).bind(targetUserId,transactionId,data.id,paidEnd,paidPriceId)] : []),
-      env.DB.prepare(`UPDATE tenants SET commercial_status=?2,plan_status=?3,paddle_customer_id=?4,paddle_subscription_id=?5,
+      env.DB.prepare(`UPDATE tenants SET paddle_customer_id=?4,paddle_subscription_id=?5,
         subscription_ends_at=?6,billing_cycle=?7,billing_status=?8,billing_event_at=?9,renewal_canceled_at=?10,
         plan_tier=COALESCE(?12,plan_tier),subscription_starts_at=COALESCE(?13,subscription_starts_at),plan_price_id=COALESCE(?15,plan_price_id),
         plan_offer_id=COALESCE(?16,plan_offer_id),paid_transaction_id=COALESCE(?17,paid_transaction_id),
@@ -257,7 +257,7 @@ async function processPaddleEvent(event:any,env:Env) {
         WHERE id=?1 AND (billing_event_at IS NULL OR billing_event_at<?9
           OR (billing_event_at=?9 AND paddle_subscription_id=?5 AND ?17 IS NOT NULL
             AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`)
-        .bind(tenant.id,status,active?'active':pending?tenant.plan_status:data.status==='past_due'?'past_due':'canceled',data.customer_id,data.id,paidEnd,paidPlan?.cycle || tenant.billing_cycle || intent.billing_cycle,data.status,occurred,data.scheduled_change?.action==='cancel'?data.scheduled_change.effective_at:null,paymentCompleted?1:0,paidPlan ? storedTier(paidPlan.plan_id) : null,paidStart,intent.auto_renew ?? 1,paidPriceId,paidPlan?.id ?? null,transactionId,data.next_billed_at ?? null),
+        .bind(tenant.id,null,null,data.customer_id,data.id,paidEnd,paidPlan?.cycle || tenant.billing_cycle || intent.billing_cycle,data.status,occurred,data.scheduled_change?.action==='cancel'?data.scheduled_change.effective_at:null,paymentCompleted?1:0,paidPlan ? storedTier(paidPlan.plan_id) : null,paidStart,intent.auto_renew ?? 1,paidPriceId,paidPlan?.id ?? null,transactionId,data.next_billed_at ?? null),
       ...(targetUserId ? [env.DB.prepare(`UPDATE users SET commercial_status=?2,plan_status=?3,paddle_customer_id=?4,paddle_subscription_id=?5,
         subscription_ends_at=?6,billing_cycle=?7,billing_status=?8,billing_event_at=?9,renewal_canceled_at=?10,
         plan_tier=COALESCE(?12,plan_tier),subscription_starts_at=COALESCE(?13,subscription_starts_at),plan_price_id=COALESCE(?15,plan_price_id),
@@ -271,7 +271,7 @@ async function processPaddleEvent(event:any,env:Env) {
         WHERE id=?1 AND (billing_event_at IS NULL OR billing_event_at<?9
           OR (billing_event_at=?9 AND paddle_subscription_id=?5 AND ?17 IS NOT NULL
             AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`)
-        .bind(targetUserId,status,active?'active':pending?tenant.plan_status:data.status==='past_due'?'past_due':'canceled',data.customer_id,data.id,paidEnd,paidPlan?.cycle || tenant.billing_cycle || intent.billing_cycle,data.status,occurred,data.scheduled_change?.action==='cancel'?data.scheduled_change.effective_at:null,paymentCompleted?1:0,paidPlan ? storedTier(paidPlan.plan_id) : null,paidStart,intent.auto_renew ?? 1,paidPriceId,paidPlan?.id ?? null,transactionId,data.next_billed_at ?? null)] : []),
+        .bind(targetUserId,status,active?'active':pending?(tenant.plan_status || 'active'):data.status==='past_due'?'past_due':'canceled',data.customer_id,data.id,paidEnd,paidPlan?.cycle || tenant.billing_cycle || intent.billing_cycle,data.status,occurred,data.scheduled_change?.action==='cancel'?data.scheduled_change.effective_at:null,paymentCompleted?1:0,paidPlan ? storedTier(paidPlan.plan_id) : null,paidStart,intent.auto_renew ?? 1,paidPriceId,paidPlan?.id ?? null,transactionId,data.next_billed_at ?? null)] : []),
       ...(transactionId ? [refreshRevocation(env,transactionId), refreshUserRevocation(env,transactionId)] : []),
       env.DB.prepare('INSERT INTO billing_events(event_id,tenant_id,occurred_at,event_type) VALUES (?1,?2,?3,?4)').bind(event.event_id,tenant.id,occurred,event.event_type),
       env.DB.prepare("UPDATE checkout_intents SET status='completed' WHERE id=?1 AND ?2 IS NOT NULL").bind(intent.id,transactionId),

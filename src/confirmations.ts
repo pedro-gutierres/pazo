@@ -67,7 +67,7 @@ export async function runDayBeforeConfirmations(
       continue;
     }
 
-    if (!await canStillOperate(env, app.tenant_id)) { skipped++; continue; }
+    if (!await canStillOperate(env, app.tenant_id, true)) { skipped++; continue; }
     const token = await resolveTenantAccessToken({ access_token_enc: app.access_token_enc }, env);
     if (!token) {
       console.warn(`[CRON] Clínica ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`);
@@ -75,14 +75,14 @@ export async function runDayBeforeConfirmations(
       continue;
     }
 
-    const patientName = app.patient_name || "Paciente";
-    const proc = app.procedure || "sua consulta";
+    const patientName = app.patient_name || "";
+    const proc = app.procedure || "seu atendimento";
     const timePart = app.scheduled_at.includes(" ") ? app.scheduled_at.split(" ")[1] : app.scheduled_at;
 
-    const msgText = `Olá, ${patientName}! 😊\nPassando para confirmar seu horário de *${proc}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
+    const msgText = `Olá${patientName ? `, ${patientName}` : ""}! 😊\nPassando para confirmar seu horário de *${proc}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
 
     try {
-      if (!await canStillOperate(env, app.tenant_id)) { skipped++; continue; }
+      if (!await canStillOperate(env, app.tenant_id, true)) { skipped++; continue; }
       const sentId = await sendText(env, sendingAccount, token, contactPhone, msgText);
       await saveOutbound(env.DB, app.tenant_id, contactPhone, msgText, sentId, sendingAccount);
       sent++;

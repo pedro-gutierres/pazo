@@ -38,7 +38,7 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
       <div id="conversationList" class="flex-1 overflow-y-auto custom-scroll divide-y divide-neutral-100 dark:divide-neutral-800/40">
         <div class="p-8 text-center text-neutral-400 text-xs">
           <i class="fa-solid fa-circle-notch fa-spin text-base mb-2 block"></i>
-          Sincronizando pacientes...
+          Sincronizando conversas...
         </div>
       </div>
 
@@ -105,17 +105,21 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
         </button>
       </div>
 
+      <div id="chatHandoffNotice" class="hidden mx-4 mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs break-words" role="status">
+        <strong class="block mb-1">Transferido para atendimento humano</strong>
+        <span data-handoff-reason></span>
+      </div>
       <!-- ÁREA DE MENSAGENS COM SCROLL -->
       <div id="messagesArea" class="flex-1 overflow-y-auto custom-scroll p-4 md:p-6 space-y-3 bg-[var(--pazo-bg)] transition-all">
         <div class="h-full flex flex-col items-center justify-center text-neutral-400 dark:text-neutral-500 text-xs p-6 text-center">
           <div class="w-16 h-16 rounded-2xl bg-white/60 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 flex items-center justify-center text-2xl text-neutral-300 dark:text-neutral-600 mb-3">
             <i class="fa-brands fa-whatsapp"></i>
           </div>
-          <p class="font-medium text-neutral-700 dark:text-neutral-300 mb-1">Selecione um paciente na lista ao lado para ver o histórico.</p>
+          <p class="font-medium text-neutral-700 dark:text-neutral-300 mb-1">Selecione um contato na lista ao lado para ver o histórico.</p>
           <p class="pazo-simulation-shortcut text-[11px] text-neutral-500 dark:text-neutral-400 max-w-sm mb-4">
             Você pode simular uma conversa antes de conectar seu número.
           </p>
-          <button type="button" data-chat-nav="simulation"
+          <button type="button" data-chat-nav="simulation" data-manage-workspace
             class="pazo-simulation-shortcut px-4 py-2 rounded-xl bg-neutral-600 hover:bg-neutral-700 text-white font-bold text-xs shadow-md shadow-neutral-500/20 flex items-center gap-2 transition">
             <i class="fa-solid fa-flask-vial"></i>
             <span>Simular atendimento</span>
@@ -162,6 +166,11 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           </div>
         </div>
 
+        <div id="sideHandoffNotice" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 break-words">
+          <strong class="block mb-1">Transferido para atendimento humano</strong>
+          <span data-handoff-reason></span>
+        </div>
+
         <!-- PROCEDIMENTO DE INTERESSE DETECTADO -->
         <div class="bg-neutral-50 dark:bg-neutral-900/60 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800">
           <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400 block mb-1">Procedimento de Interesse</span>
@@ -173,11 +182,11 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
         <!-- AÇÃO DIRETA: AGENDAR CONSULTA -->
         <div class="bg-gradient-to-br from-[var(--pazo-accent-soft)] to-neutral-500/5 p-3.5 rounded-xl border border-[var(--pazo-accent-line)]">
           <span class="text-[10px] uppercase font-bold tracking-wider text-[var(--pazo-accent)] block mb-1">Ação Comercial</span>
-          <p class="text-[11px] text-neutral-600 dark:text-neutral-300 mb-2.5">Transfira este paciente diretamente para a grade de agendamentos.</p>
-          <button  id="btnScheduleThisPatient" disabled
+          <p class="text-[11px] text-neutral-600 dark:text-neutral-300 mb-2.5">Transfira este contato diretamente para a grade de agendamentos.</p>
+          <button  id="btnScheduleThisPatient" data-agenda-only disabled
             class="w-full py-2 px-3 rounded-xl pazo-filled disabled:opacity-50 font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-sm">
             <i class="fa-regular fa-calendar-plus"></i>
-            <span>Agendar Consulta deste Paciente</span>
+            <span>Agendar Consulta deste Contato</span>
           </button>
         </div>
 

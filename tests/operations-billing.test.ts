@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker, { runDayBeforeConfirmations } from '../src/index';
 import { MockD1Database } from './d1-mock';
-import { commercialAccess, reserveUsage } from '../src/access';
+import { commercialAccess } from '../src/access';
 import { getTenantById, isCrucialConfigComplete, checkAppointmentConflict, createAppointment } from '../src/db';
 import { createSessionToken, verifyPassword, hashPassword } from '../src/auth';
-import type { Env } from '../src/types';
+import type { Env, QueueJob, WhatsAppReplyJob } from '../src/types';
 import { verifyPaddleSignature, inspectPaddleSignature, processPaddleInbox } from '../src/billing';
 import { PLANS, effectivePlan, reservePlanUsage, finishPlanUsage, usageMonth, usageWindow, planUsage } from '../src/plans';
 import { billingAdmin, reconcileOfferMigrations } from '../src/offer-migrations';
@@ -27,9 +27,11 @@ function catalogPrice(id:string) {
 }
 
 const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', initial_consultation:{duration:'30 min'}, procedure_items:[{name:'Avaliação',duration:'30 min',checked:true}] };
+const immediateConfig = { ...config, channels: { whatsapp: { response_delay_seconds: 0 } } };
+
 function setup() {
   const db = new MockD1Database(); db.applyMigrations(path.resolve('migrations'));
-  const env: Env = { DB:db as any, INBOX:{send:async()=>{}} as any, META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'verify', ANTHROPIC_API_KEY:'mock', AUTH_SECRET:'test-auth-secret', GRAPH_VERSION:'v26.0',CLAUDE_MODEL:'mock',CLAUDE_EFFORT:'low',OPERATIONAL_TRIAL_ENABLED:'true' };
+  const env: Env = { DB:db as any, INBOX:{send:async()=>{}} as any, META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'verify', ANTHROPIC_API_KEY:'mock', AUTH_SECRET:'test-auth-secret', GRAPH_VERSION:'v26.0',CLAUDE_MODEL:'mock',CLAUDE_EFFORT:'low' };
   return {db,env};
 }
 async function api(env:Env,url:string,cookie='',body?:unknown,method?:string) {
@@ -44,25 +46,24 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   const response=await api(env,'/api/auth/register','',{email,password:'segredo123',confirmPassword:'segredo123',verificationToken});
   assert.equal(response.status,201);const body:any=await response.json();
   const accountCookie=response.headers.get('set-cookie')!.split(';')[0];
-  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),businessKind:overrides.businessKind||'solo',businessSector:overrides.businessSector||'aesthetics'});
+  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),businessNiche:overrides.businessNiche||'aesthetics',modules:overrides.modules});
   assert.equal(create.status,201);const workspace=((await create.json()) as any).workspace;
   const enter=await api(env,`/${body.userSlug}/${workspace.slug}`,accountCookie);
   assert.equal(enter.status,200);const cookie=enter.headers.get('set-cookie')!.split(';')[0];
-  // Dados explícitos de fixture para testes operacionais antigos.
-  await env.DB.prepare('UPDATE users SET tenant_id=?2,name=?3 WHERE email=?1').bind(email,workspace.id,String(overrides.adminName||'Responsável')).run();
+  // Dados operacionais usados pelos testes de fila, Agenda e faturamento.
+  await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1').bind(email,String(overrides.adminName||'Responsável')).run();
   await env.DB.prepare("INSERT INTO professionals (tenant_id,name,specialty,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','Estética','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
-  await env.DB.prepare('UPDATE tenants SET bot_config=?2,training_reviewed_at=?3,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(config),new Date().toISOString()).run();
+  await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(immediateConfig),new Date().toISOString()).run();
   if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
-  return {id:workspace.id,cookie};
+  return {id:workspace.id,cookie,slug:workspace.slug,userId:(await env.DB.prepare("SELECT id FROM users WHERE email=?1").bind(email).first<number>("id"))!};
 }
-async function ready(db:MockD1Database,id:string,status='preparing') {
-  if(status==='trial'||status==='active')await db.prepare('UPDATE tenants SET plan_tier=NULL WHERE id=?1').bind(id).run();
-  const now=new Date().toISOString(), end=new Date(Date.now()+168*3600000).toISOString();
-  await db.prepare(`UPDATE tenants SET commercial_status=?2,bot_config=?3,training_reviewed_at=?4,agenda_ready_at=?4,
-    schedule_mode='pazo',phone_number_id=?5,access_token_enc='mock',whatsapp_diagnosed_at=?4,operational_enabled=1,
-    trial_started_at=?6,trial_ends_at=?7 WHERE id=?1`).bind(id,status,JSON.stringify(config),now,'phone-'+id,status==='trial'?now:null,status==='trial'?end:null).run();
-  await db.prepare("UPDATE professionals SET name='Profissional',working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1").bind(id).run();
-  await db.prepare('UPDATE tenants SET agenda_ready_at=?2 WHERE id=?1').bind(id,now).run();
+async function ready(db: MockD1Database, id: string, enabled = true) {
+  const now = new Date().toISOString();
+  await db.prepare("UPDATE professionals SET working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1")
+    .bind(id).run();
+  await db.prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo',
+    phone_number_id=?4,access_token_enc='mock',whatsapp_diagnosed_at=?3,operational_enabled=?5 WHERE id=?1`)
+    .bind(id, JSON.stringify(immediateConfig), now, 'phone-'+id, Number(enabled)).run();
 }
 function mockNetwork(reply='Resposta de demonstração',fail=false) {
   const original=globalThis.fetch; const calls:{url:string;body:any}[]=[];
@@ -74,58 +75,86 @@ function mockNetwork(reply='Resposta de demonstração',fail=false) {
   };
   return {calls,restore:()=>{globalThis.fetch=original;}};
 }
-async function inbound(env:Env,id:string,messageId=crypto.randomUUID()) {
-  let retried=false;
-  await worker.queue({messages:[{body:{phoneNumberId:'phone-'+id,from:'5511999999999',waMessageId:messageId,type:'text',text:'Olá'},ack(){},retry(){retried=true;}}]} as any,env);
-  return {retried};
+async function queueJob(env: Env, job: QueueJob, attempts = 1) {
+  let retried = false;
+  let acked = false;
+  await worker.queue({ messages: [{ body: job, attempts, ack() { acked = true; }, retry() { retried = true; } }] } as any, env);
+  return { retried, acked };
 }
 
-test('Cadastro cria preparação com template válido sem iniciar prazo ou cobrança',async()=>{
-  const {db,env}=setup();const user=await account(env);const tenant=(await getTenantById(env.DB,user.id))!;
-  assert.equal(tenant.commercial_status,'preparing');assert.equal(tenant.trial_started_at,null);assert.equal(tenant.trial_ends_at,null);assert.equal(tenant.billing_cycle,null);
-  assert.equal(tenant.business_kind,'solo');assert.equal(tenant.business_sector,'aesthetics');assert.equal(isCrucialConfigComplete(JSON.parse(tenant.bot_config)),true);
-  assert.ok(tenant.training_reviewed_at);assert.ok(tenant.agenda_ready_at);assert.equal(tenant.schedule_mode,'pazo');
-  assert.equal((await db.prepare('SELECT count(*) AS n FROM professionals WHERE tenant_id=?1 AND active=1').bind(user.id).first<any>()).n,1);
-  assert.equal(commercialAccess(tenant).can_operate,false);
-  assert.ok(!tenant.bot_config.includes('CRO'));const row=await db.prepare('SELECT password_hash FROM users WHERE tenant_id=?1').bind(user.id).first<any>();
-  assert.equal(await verifyPassword('segredo123',row.password_hash),true);assert.ok(row.password_hash.startsWith('pbkdf2_v1:'));
-});
-test('As quatro combinações de perfil são persistidas',async()=>{
-  const {env}=setup();for(const businessKind of ['solo','clinic'])for(const businessSector of ['dentistry','aesthetics']){
-    const user=await account(env,{businessKind,businessSector});const tenant=(await getTenantById(env.DB,user.id))!;
-    assert.equal(tenant.business_kind,businessKind);assert.equal(tenant.business_sector,businessSector);
+function inbound(env: Env, id: string, messageId = crypto.randomUUID(), text = 'Olá') {
+  return queueJob(env, {phoneNumberId:'phone-'+id,from:'5511999999999',waMessageId:messageId,type:'text',text});
+}
+
+test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
+  const { env } = setup();
+  for (const businessNiche of ['general', 'dentistry', 'aesthetics', 'health', 'local_service', 'sales_infoproduct', 'real_estate', 'law']) {
+    const workspace = await account(env, { businessNiche, modules: { agenda: false, tracking: false } });
+    const tenant = (await getTenantById(env.DB, workspace.id))!;
+    assert.equal(tenant.business_niche, businessNiche);
+    assert.deepEqual(JSON.parse(tenant.modules_json!), { agenda: false, crm: true, followup: false, tracking: false });
+    assert.equal(tenant.operational_enabled, 0);
   }
 });
+
 test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pela metade',async()=>{
   const {db,env}=setup();assert.equal((await api(env,'/api/auth/register','',{email:'incompleto@test.com'})).status,400);
   await account(env,{email:'unico@test.com'});assert.equal((await api(env,'/api/auth/register/code','',{email:'UNICO@test.com'})).status,409);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM tenants').first<any>()).n,1);
 });
-test('Conta em preparação recusa operações reais mesmo por chamada direta',async()=>{
-  const {db,env}=setup();const user=await account(env);
-  for(const url of ['/api/channels/whatsapp/conversations/missing/send','/api/channels/whatsapp/conversations/missing/pause','/api/channels/whatsapp/conversations/missing/clear','/api/appointments','/api/appointments/run-confirmations'])
-    assert.equal((await api(env,url,user.cookie,{phone:'5511999999999',text:'oi'})).status,403,url);
-  assert.equal((await db.prepare('SELECT count(*) AS n FROM messages').first<any>()).n,0);
+test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual durante a pausa', async () => {
+  const { db, env } = setup();
+  const workspace = await account(env, { businessNiche: 'general', modules: { agenda: false, crm: false } });
+  const operational = (enabled: boolean) => api(env, '/api/workspace/operational', workspace.cookie, { enabled });
+  const pending = await operational(true);
+  assert.equal(pending.status, 409);
+  assert.deepEqual((await pending.json() as any).access.readiness, { training: true, agenda: true, whatsapp: false });
+  await db.prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc='mock',whatsapp_diagnosed_at=?3
+    WHERE id=?1`).bind(workspace.id, 'phone-' + workspace.id, new Date().toISOString()).run();
+  const configSave = await api(env, '/api/business/config', workspace.cookie, {
+    hours: null, initial_consultation: null, procedure_items: null, extra: 'Orçamentos de serviços locais.',
+  }, 'PATCH');
+  assert.equal(configSave.status, 200);
+  assert.equal((await operational(true)).status, 200);
+  assert.equal((await getTenantById(env.DB, workspace.id))!.operational_enabled, 1);
+  for (const route of ['/api/appointments','/api/professionals','/api/agenda/blocks']) {
+    const blocked = await api(env, route, workspace.cookie);
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json() as any).code, 'MODULE_DISABLED');
+  }
+  const network = mockNetwork('Agendado <<<AGENDAR: {"patient_name":"Contato","scheduled_at":"2030-01-01 11:00"}>>>');
+  try {
+    await inbound(env, workspace.id);
+    assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments').first('n'), 0);
+    const model = network.calls.find(call => call.url.includes('anthropic'));
+    const automatic = network.calls.find(call => call.url.endsWith('/messages') && call.body?.type === 'text');
+    assert.ok(model);
+    assert.doesNotMatch(JSON.stringify(model.body), /Odontologia|<<<AGENDAR/);
+    assert.doesNotMatch(automatic?.body.text.body || '', /Agendado|<<<AGENDAR/);
+    assert.equal((await operational(false)).status, 200);
+    assert.equal((await getTenantById(env.DB, workspace.id))!.operational_enabled, 0);
+    const calls = network.calls.length;
+    await inbound(env, workspace.id);
+    assert.equal(network.calls.length, calls);
+    const response = await api(env, '/api/channels/whatsapp/conversations', workspace.cookie);
+    const { conversations } = await response.json() as any;
+    assert.equal(response.status, 200);
+    const sent = await api(env, `/api/channels/whatsapp/conversations/${conversations[0].id}/send`, workspace.cookie, { text: 'Atendimento manual' });
+    assert.equal(sent.status, 200);
+    assert.equal((await sent.json() as any).whatsapp_sent, true);
+  } finally { network.restore(); }
 });
-test('Preparação não inicia o relógio e libera profissionais sem consultas reais',async()=>{
-  const {env}=setup();const user=await account(env);assert.equal((await api(env,'/api/onboarding/prepare',user.cookie,{})).status,200);
-  const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'preparing');assert.equal(tenant.trial_ends_at,null);
-  assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Profissional',workingDays:[1,2,3,4,5],startHour:'08:00',endHour:'18:00'})).status,200);
-  assert.equal((await api(env,'/api/appointments',user.cookie,{patientName:'Pessoa',scheduledAt:'2030-01-01 10:00'})).status,403);
+
+test('PATCH de profissional atualiza o nome sem gravar configuração do negócio', async () => {
+  const { db, env } = setup();
+  const workspace = await account(env);
+  const id = await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(workspace.id).first('id');
+  const rename = await api(env, '/api/professionals', workspace.cookie, { id, name: 'Novo nome' }, 'PATCH');
+  assert.equal(rename.status, 200);
+  assert.equal(await db.prepare('SELECT name FROM professionals WHERE id=?1').bind(id).first('name'), 'Novo nome');
+  assert.equal(JSON.parse((await getTenantById(env.DB, workspace.id))!.bot_config).clinic_name, config.clinic_name);
 });
-test('Ativação exige preparação e libera exatamente 168 horas uma única vez',async()=>{
-  const {db,env}=setup();const user=await account(env);
-  await db.prepare('UPDATE tenants SET plan_tier=NULL WHERE id=?1').bind(user.id).run();
-  assert.equal((await api(env,'/api/onboarding/activate',user.cookie,{})).status,409);await ready(db,user.id);
-  assert.equal((await api(env,'/api/onboarding/activate',user.cookie,{})).status,200);
-  const first=(await getTenantById(env.DB,user.id))!;assert.equal(first.commercial_status,'trial');assert.equal(Date.parse(first.trial_ends_at!)-Date.parse(first.trial_started_at!),168*3600000);
-  await api(env,'/api/onboarding/activate',user.cookie,{});assert.equal((await getTenantById(env.DB,user.id))!.trial_ends_at,first.trial_ends_at);
-});
-test('Ativação pode ficar desabilitada sem impedir cadastro e preparação',async()=>{
-  const {db,env}=setup();env.OPERATIONAL_TRIAL_ENABLED='false';const user=await account(env);await ready(db,user.id);
-  await db.prepare('UPDATE tenants SET plan_tier=NULL WHERE id=?1').bind(user.id).run();
-  assert.equal((await api(env,'/api/onboarding/activate',user.cookie,{})).status,503);assert.equal((await getTenantById(env.DB,user.id))!.trial_started_at,null);
-});
+
 test('Cadastro libera Suporte e simulação imediatamente',async()=>{
   const {env}=setup();const user=await account(env);const network=mockNetwork();try{
     assert.equal((await api(env,'/api/support/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,200);
@@ -148,16 +177,16 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
     assert.equal((await db.prepare('SELECT count(*) AS n FROM messages').first<any>()).n,0);assert.equal(network.calls.length,2);assert.ok(!JSON.stringify(network.calls).includes('Dado sigiloso'));
   }finally{network.restore();}
 });
-test('Simulação ignora o contador antigo e repetir um pedido não chama a IA novamente',async()=>{
-  const {db,env}=setup();const user=await account(env);await db.prepare('UPDATE tenants SET demo_messages_used=30 WHERE id=?1').bind(user.id).run();const requestId=crypto.randomUUID();const network=mockNetwork();
+test('Suporte é idempotente e simulação usa uma conversa independente',async()=>{
+  const {db,env}=setup();const user=await account(env);const requestId=crypto.randomUUID();const network=mockNetwork();
   try{for(let i=0;i<2;i++)assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,200);
     assert.equal(network.calls.length,1);assert.equal((await api(env,'/api/support/simulation',user.cookie,{message:'mais',requestId:crypto.randomUUID()})).status,200);
-    const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.demo_messages_used,30);assert.equal(tenant.trial_messages_used,0);assert.equal(tenant.trial_started_at,null);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM plan_usage').first('n'),0);
   }finally{network.restore();}
 });
 test('Falha da IA permite repetir sem duplicar a mensagem no histórico',async()=>{
   const {env}=setup();const user=await account(env);const requestId=crypto.randomUUID();const network=mockNetwork('',true);
-  try{assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,502);assert.equal((await getTenantById(env.DB,user.id))!.demo_messages_used,0);
+  try{assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,502);
   }finally{network.restore();}
   const success=mockNetwork();try{assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,200);
     const body = await (await api(env,'/api/support',user.cookie)).json() as any;
@@ -179,7 +208,8 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
     const another = await account(env);
     assert.equal((await api(env,'/api/support/chat',another.cookie,{threadId,message:'Outro cadastro',requestId:crypto.randomUUID()})).status,409);
     assert.ok(!JSON.stringify(network.calls).includes('FORGED_CONTEXT'));
-    await db.prepare("UPDATE users SET role='staff' WHERE tenant_id=?1").bind(user.id).run();
+    await db.prepare('UPDATE tenants SET owner_user_id=NULL WHERE id=?1').bind(user.id).run();
+    await db.prepare("UPDATE workspace_members SET role='member' WHERE workspace_id=?1 AND user_id=?2").bind(user.id,user.userId).run();
     const state=await (await api(env,'/api/support',user.cookie)).json() as any;
     assert.deepEqual(state.messages,[]); assert.equal(state.canSimulate,false);
     assert.equal((await api(env,'/api/support/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,403);
@@ -213,48 +243,20 @@ test('Suporte e simulação exigem autenticação e uma mensagem válida',async(
   }
 });
 test('Usuário pausado não consegue usar endpoints com cookie antigo',async()=>{
-  const {db,env}=setup();const user=await account(env);await db.prepare('UPDATE users SET active=0 WHERE tenant_id=?1').bind(user.id).run();
-  assert.equal((await api(env,'/api/business/config',user.cookie)).status,401);assert.equal((await api(env,'/api/onboarding/activate',user.cookie,{})).status,401);
+  const {db,env}=setup();const user=await account(env);await db.prepare('UPDATE users SET active=0 WHERE id=?1').bind(user.userId).run();
+  assert.equal((await api(env,'/api/business/config',user.cookie)).status,401);assert.equal((await api(env,'/api/workspace/operational',user.cookie,{enabled:true})).status,401);
 });
-test('Equipe não ativa teste nem altera treinamento',async()=>{
-  const {db,env}=setup();const user=await account(env);const row=await db.prepare('SELECT * FROM users WHERE tenant_id=?1').bind(user.id).first<any>();
-  await db.prepare("UPDATE users SET role='staff' WHERE id=?1").bind(row.id).run();const token=await createSessionToken({userId:row.id,tenantId:user.id,email:row.email,name:row.name,role:'admin'},env.AUTH_SECRET);
-  const cookie='auth_session='+token;assert.equal((await api(env,'/api/onboarding/activate',cookie,{})).status,403);assert.equal((await api(env,'/api/business/config',cookie,config,'PATCH')).status,403);
+test('Onboarding usa o negócio selecionado e expõe apenas dados operacionais', async () => {
+  const { env } = setup();
+  const workspace = await account(env);
+  const response = await api(env, '/api/onboarding', workspace.cookie);
+  const { access } = await response.json() as any;
+  assert.equal(response.status, 200);
+  assert.equal(access.businessNiche, 'aesthetics');
+  assert.equal(access.operational_enabled, false);
+  assert.equal(access.plan, undefined);
 });
-test('Reservas e alterações da agenda ficam isoladas por negócio',async()=>{
-  const {db,env}=setup();const a=await account(env),b=await account(env);await ready(db,a.id,'trial');await reserveUsage(env,a.id,'trial','request-12345');
-  const response=await api(env,'/api/onboarding',b.cookie);const body=await response.json() as any;
-  assert.equal(body.access.trial.used,0);assert.equal(body.access.demo,undefined);
-});
-test('Atualização do onboarding usa o workspace autenticado sem repetir a consulta de ofertas',async()=>{
-  const {db,env}=setup();const user=await account(env);
-  const prepare=db.prepare.bind(db);
-  (db as any).prepare=(sql:string)=>{
-    if(sql.startsWith('SELECT tenants.*'))throw new Error('Consulta de ofertas indisponível');
-    return prepare(sql);
-  };
-  const response=await api(env,'/api/onboarding',user.cookie);
-  assert.equal(response.status,200);
-  const body=await response.json() as any;
-  assert.equal(body.access.status,'preparing');
-  assert.equal(body.access.profile.sector,'aesthetics');
-});
-test('Prazo ou cota encerram operação; histórico e configuração continuam acessíveis',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');await db.prepare('UPDATE tenants SET trial_ends_at=?2 WHERE id=?1').bind(user.id,new Date(Date.now()-1000).toISOString()).run();
-  assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).status,'ended');
-  for(const url of ['/api/appointments','/api/business/config','/api/clinic/profile','/api/channels/whatsapp/conversations'])assert.equal((await api(env,url,user.cookie)).status,200);
-  assert.equal((await api(env,'/api/channels/whatsapp/conversations/missing/send',user.cookie,{phone:'5511999999999',text:'oi'})).status,403);
-  const first=(await getTenantById(env.DB,user.id))!.trial_ends_at;await api(env,'/api/onboarding/activate',user.cookie,{});assert.equal((await getTenantById(env.DB,user.id))!.trial_ends_at,first);
-});
-test('Pagamento sem preparação não ativa operação e vigência vencida encerra acesso',async()=>{
-  const {db,env}=setup();const user=await account(env);await db.prepare("UPDATE tenants SET commercial_status='active',subscription_ends_at=?2 WHERE id=?1").bind(user.id,new Date(Date.now()+3600000).toISOString()).run();
-  assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,false);await ready(db,user.id,'active');assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,true);
-  await db.prepare('UPDATE tenants SET subscription_ends_at=?2 WHERE id=?1').bind(user.id,new Date(Date.now()-1000).toISOString()).run();assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).status,'ended');
-});
-test('Contas antigas não são convertidas, vencidas ou reconfiguradas pela migração',async()=>{
-  const {db,env}=setup();await db.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config,active,trial_ends_at) VALUES ('antiga','Antiga','phone-antiga','{}',1,'2020-01-01')").run();
-  const tenant=(await getTenantById(env.DB,'antiga'))!;assert.equal(tenant.commercial_status,'legacy');assert.equal(commercialAccess(tenant).can_operate,true);assert.equal(tenant.trial_ends_at,'2020-01-01');
-});
+
 test('Bloqueios exigem preparação e não criam consultas, pacientes ou lembretes',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id);const prof=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<any>();
   const res=await api(env,'/api/agenda/blocks',user.cookie,{professionalId:prof.id,startsAt:'2030-01-01T10:00',endsAt:'2030-01-01T11:00'});assert.equal(res.status,201);
@@ -272,25 +274,17 @@ test('Ocupações externas e períodos exclusivos exigem confirmação de manute
   assert.equal((await api(env,'/api/onboarding/agenda',user.cookie,{mode:'external_manual'})).status,400);
   assert.equal((await api(env,'/api/onboarding/agenda',user.cookie,{mode:'dedicated',maintenanceAcknowledged:true})).status,200);
 });
-test('Resposta real consome cota operacional, preserva demonstração e não é repetida na fila',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');const network=mockNetwork('Olá!');const id=crypto.randomUUID();
-  try{await inbound(env,user.id,id);await inbound(env,user.id,id);const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.trial_messages_used,1);assert.equal(tenant.demo_messages_used,0);assert.equal(network.calls.filter(c=>c.url.endsWith('/messages')&&!c.url.includes('anthropic')).length,1);}finally{network.restore();}
-});
-test('A centésima resposta reservada é enviada; a próxima fica bloqueada',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');await db.prepare('UPDATE tenants SET trial_messages_used=99 WHERE id=?1').bind(user.id).run();const network=mockNetwork('Olá!');
-  try{await inbound(env,user.id);await inbound(env,user.id);assert.equal((await getTenantById(env.DB,user.id))!.trial_messages_used,100);assert.equal(network.calls.filter(c=>c.url.includes('anthropic')).length,1);}finally{network.restore();}
-});
-test('Fila e cron não chamam IA nem enviam mensagens após vencimento',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');await db.prepare('UPDATE tenants SET trial_ends_at=?2 WHERE id=?1').bind(user.id,new Date(Date.now()-1000).toISOString()).run();
+test('Fila e cron não chamam IA nem enviam mensagens enquanto pausados',async()=>{
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id);await db.prepare('UPDATE tenants SET operational_enabled=0 WHERE id=?1').bind(user.id).run();
   const tomorrow=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(Date.now()+86400000));
   await db.prepare("INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'5511999999999','Pessoa',?2,'agendado',id,substr(?2,1,11)||'10:30' FROM professionals WHERE tenant_id=?1").bind(user.id,tomorrow+' 10:00').run();const network=mockNetwork();
   try{await inbound(env,user.id);const cron=await runDayBeforeConfirmations(env,user.id);assert.equal(cron.sent,0);assert.equal(network.calls.length,0);}finally{network.restore();}
 });
 test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia operação',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');assert.equal((await api(env,'/api/business/config',user.cookie,config,'PATCH')).status,200);assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,true);
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id);assert.equal((await api(env,'/api/business/config',user.cookie,config,'PATCH')).status,200);assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,true);
   assert.equal((await api(env,'/api/business/config',user.cookie,{...config,hours:''},'PATCH')).status,200);
   assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).can_operate,false);
-  assert.equal((await getTenantById(env.DB,user.id))!.training_reviewed_at,null);
+  assert.equal(commercialAccess((await getTenantById(env.DB,user.id))!).readiness.training,false);
 });
 
 test('CSV exige prévia, confirmação e isolamento; repetir commit não duplica ocupações',async()=>{
@@ -309,7 +303,7 @@ test('CSV de outro formato, profissionais ambíguos e datas inválidas não são
 });
 
 function configureBilling(env:Env) {
-  Object.assign(env,{PADDLE_ENABLED:'true',PADDLE_ENVIRONMENT:'sandbox',PADDLE_SANDBOX_ENTITLEMENTS:'true',PADDLE_API_KEY:'pdl_sdbx_apikey_mock',PADDLE_WEBHOOK_SECRET:'mock-secret',PADDLE_CLIENT_TOKEN:'test_mock',PADDLE_MONTHLY_PRICE_ID:'pri_monthly',PADDLE_YEARLY_PRICE_ID:'pri_yearly',PADDLE_PRO_MONTHLY_PRICE_ID:'pri_pro_monthly',PADDLE_PRO_YEARLY_PRICE_ID:'pri_pro_yearly',PADDLE_ULTRA_MONTHLY_PRICE_ID:'pri_ultra_monthly',PADDLE_ULTRA_YEARLY_PRICE_ID:'pri_ultra_yearly'});
+  Object.assign(env,{PADDLE_ENABLED:'true',PADDLE_ENVIRONMENT:'sandbox',PADDLE_SANDBOX_ENTITLEMENTS:'true',PADDLE_API_KEY:'pdl_sdbx_apikey_mock',PADDLE_WEBHOOK_SECRET:'mock-secret',PADDLE_CLIENT_TOKEN:'test_mock',PADDLE_PRO_MONTHLY_PRICE_ID:'pri_pro_monthly',PADDLE_PRO_YEARLY_PRICE_ID:'pri_pro_yearly',PADDLE_ULTRA_MONTHLY_PRICE_ID:'pri_ultra_monthly',PADDLE_ULTRA_YEARLY_PRICE_ID:'pri_ultra_yearly'});
 }
 async function signedEvent(env:Env,event:unknown,overrides:Record<string,string>={},drain=true,ctx?:ExecutionContext) {
   const raw=JSON.stringify(event),timestamp=String(Math.floor(Date.now()/1000));
@@ -323,17 +317,17 @@ async function signedEvent(env:Env,event:unknown,overrides:Record<string,string>
   return response;
 }
 async function billingIntent(db:MockD1Database,id:string) {
-  const intent=crypto.randomUUID();await db.prepare("INSERT INTO checkout_intents(id,tenant_id,billing_cycle,transaction_id) VALUES (?1,?2,'monthly','txn_test')").bind(intent,id).run();return intent;
+  const intent=crypto.randomUUID();await db.prepare("INSERT INTO checkout_intents(id,tenant_id,billing_cycle,transaction_id,user_id,plan_tier,offer_id,price_id,expected_amount) SELECT ?1,id,'monthly','txn_test',owner_user_id,'pro','pro-v1','pri_pro_monthly',19700 FROM tenants WHERE id=?2").bind(intent,id).run();return intent;
 }
 function subscriptionEvent(id:string,intent:string,overrides:any={}) {
-  return {event_id:'evt_'+crypto.randomUUID(),event_type:'subscription.updated',occurred_at:new Date().toISOString(),data:{id:'sub_test',customer_id:'ctm_test',status:'active',custom_data:{tenant_id:id,checkout_intent:intent},items:[{price:{id:'pri_monthly'}}],current_billing_period:{ends_at:new Date(Date.now()+30*86400000).toISOString()},...overrides}};
+  return {event_id:'evt_'+crypto.randomUUID(),event_type:'subscription.updated',occurred_at:new Date().toISOString(),data:{id:'sub_test',customer_id:'ctm_test',status:'active',custom_data:{tenant_id:id,checkout_intent:intent},items:[{price:{id:'pri_pro_monthly'}}],current_billing_period:{ends_at:new Date(Date.now()+30*86400000).toISOString()},...overrides}};
 }
 function mockPaddleProof(id:string,intent:string) {
   const original=globalThis.fetch;
   const state={subscription:subscriptionEvent(id,intent).data,payments:[{
     id:'txn_test',status:'completed',customer_id:'ctm_test',subscription_id:'sub_test',
-    custom_data:{tenant_id:id,checkout_intent:intent},items:[{price:{id:'pri_monthly'},quantity:1}],
-    billing_period:{starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString()}
+    custom_data:{tenant_id:id,checkout_intent:intent},items:[{price:{id:'pri_pro_monthly'},quantity:1}],
+    details:{totals:{grand_total:'19700',currency_code:'BRL'}},billing_period:{starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString()}
   }] as any[],fail:false};
   globalThis.fetch=async(input)=>{
     if(state.fail)throw Error('Paddle unavailable');
@@ -390,14 +384,14 @@ test('Página de pagamento é pública, não expõe segredos e não concede aces
 test('Checkout usa preço e vínculo criados no servidor; não libera assinatura pelo navegador',async()=>{
   const {env}=setup();configureBilling(env);const user=await account(env);const original=fetch;let sent:any;
   globalThis.fetch=async(input,init)=>{
-    if(String(input).includes('/prices/'))return new Response(JSON.stringify({data:{id:'pri_pro_monthly',status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},unit_price:{amount:'12900',currency_code:'BRL'},billing_cycle:{interval:'month',frequency:1},trial_period:null}}));
+    if(String(input).includes('/prices/'))return new Response(JSON.stringify({data:{id:'pri_pro_monthly',status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},unit_price:{amount:'19700',currency_code:'BRL'},billing_cycle:{interval:'month',frequency:1},trial_period:null}}));
     if(String(input).endsWith('/transactions/txn_test') && init?.method==='GET')return Response.json({data:{id:'txn_test',status:'ready',items:[{price:{id:'pri_pro_monthly'},quantity:1}]}});
     assert.equal(init?.method,'POST');
     assert.equal(String(input),'https://sandbox-api.paddle.com/transactions');sent=JSON.parse(String(init?.body));return new Response(JSON.stringify({data:{id:'txn_test'}}));
   };
   try{
     const result=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true,tenant_id:'outro',priceId:'barato'});assert.equal(result.status,200);
-    assert.equal(sent.custom_data.tenant_id,user.id);assert.equal(sent.items[0].price_id,'pri_pro_monthly');assert.ok(sent.custom_data.checkout_intent);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'preparing');
+    assert.equal(sent.custom_data.tenant_id,user.id);assert.equal(sent.items[0].price_id,'pri_pro_monthly');assert.ok(sent.custom_data.checkout_intent);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
     assert.equal((await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true})).status,200);
   }finally{globalThis.fetch=original;}
 });
@@ -431,7 +425,7 @@ test('Assinatura ativa com Pix ainda não capturado não libera período pago; c
   const proof=mockPaddleProof(user.id,intent);const receipt=proof.state.payments[0];proof.state.payments=[];
   try {
     const initial=subscriptionEvent(user.id,intent);assert.equal((await signedEvent(env,initial)).status,200);
-    let tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'preparing');assert.equal(tenant.subscription_ends_at,null);
+    let tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'free');assert.equal(tenant.subscription_ends_at,null);
     assert.equal(tenant.paddle_subscription_id,'sub_test');
     const completed={...completedPayment(user.id,intent),occurred_at:initial.occurred_at};
     assert.equal((await signedEvent(env,completed)).status,200,'Receipt is durable even while the payment API is not ready');
@@ -480,9 +474,9 @@ test('Comprovante de outro cliente, contratação, preço ou quantidade não con
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockPaddleProof(user.id,intent);
   const receipt=proof.state.payments[0];
   try {
-    for(const patch of [{customer_id:'ctm_other'},{custom_data:{tenant_id:user.id,checkout_intent:'other'}},{items:[{price:{id:'pri_other'},quantity:1}]},{items:[{price:{id:'pri_monthly'},quantity:2}]}]){
+    for(const patch of [{customer_id:'ctm_other'},{custom_data:{tenant_id:user.id,checkout_intent:'other'}},{items:[{price:{id:'pri_other'},quantity:1}]},{items:[{price:{id:'pri_pro_monthly'},quantity:2}]}]){
       proof.state.payments=[{...receipt,...patch}];assert.equal((await signedEvent(env,subscriptionEvent(user.id,intent))).status,200);
-      const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'preparing');assert.equal(tenant.subscription_ends_at,null);
+      const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'free');assert.equal(tenant.subscription_ends_at,null);
     }
   } finally { proof.restore(); }
 });
@@ -490,7 +484,7 @@ test('Webhook não aceita trocar negócio nem preço pelo custom_data',async()=>
   const {db,env}=setup();configureBilling(env);const a=await account(env),b=await account(env);const intent=await billingIntent(db,a.id);
   assert.equal((await signedEvent(env,subscriptionEvent(b.id,intent))).status,409);assert.equal((await signedEvent(env,subscriptionEvent(a.id,intent,{items:[{price:{id:'pri_other'}}]}))).status,200);
   assert.equal((await db.prepare("SELECT count(*) AS n FROM paddle_webhook_inbox WHERE status='rejected'").first<any>()).n,1);
-  assert.equal((await getTenantById(env.DB,a.id))!.commercial_status,'preparing');assert.equal((await getTenantById(env.DB,b.id))!.commercial_status,'preparing');
+  assert.equal((await getTenantById(env.DB,a.id))!.commercial_status,'free');assert.equal((await getTenantById(env.DB,b.id))!.commercial_status,'free');
 });
 
 test('Scripts públicos e scripts das páginas são JavaScript válido',()=>{
@@ -506,25 +500,28 @@ test('Migração sobre dados antigos preserva contas, credenciais, cota e consul
   db.sqlite.exec("INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,scheduled_at) VALUES('antiga','123','Paciente anterior','2030-01-01 10:00')");
   for(const file of files.filter(file=>file>='0010'))db.sqlite.exec(fs.readFileSync('migrations/'+file,'utf8'));
   const tenant=await db.prepare("SELECT * FROM tenants WHERE id='antiga'").first<any>();
-  assert.equal(tenant.commercial_status,'legacy');assert.equal(tenant.plan_status,'active');assert.equal(tenant.access_token_enc,'mock-token');assert.equal(tenant.trial_messages_used,87);assert.equal(tenant.trial_ends_at,'2020-01-01');
+  assert.equal(tenant.access_token_enc,'mock-token');
+  assert.equal(tenant.business_niche,'general');
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM pragma_table_info('tenants') WHERE name IN ('business_kind','business_sector','business_sectors','trial_ends_at','commercial_status')").first('n'), 0);
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
   assert.equal((await db.prepare('SELECT patient_name FROM appointments').first<any>()).patient_name,'Paciente anterior');
 });
 test('Banco impede duas consultas simultâneas no mesmo profissional e horário',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');const prof=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<any>();
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id);const prof=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<any>();
   const results=await Promise.all([1,2].map(i=>createAppointment(env.DB,user.id,'5511999999999','Pessoa '+i,'Avaliação','2030-01-01 10:00','agendado','','30 min',prof.id,'Profissional')));
   assert.equal(results.filter(result=>result.success).length,1);assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n,1);
 });
-test('Vencimento durante a geração impede envio e devolve reserva sem criar consulta',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'trial');const original=fetch;let sent=0;
+test('Pausa durante a geração impede envio e devolve reserva sem criar consulta',async()=>{
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id);const original=fetch;let sent=0;
   globalThis.fetch=async(input)=>{
-    if(String(input).includes('anthropic')){await db.prepare('UPDATE tenants SET trial_ends_at=?2 WHERE id=?1').bind(user.id,new Date(Date.now()-1000).toISOString()).run();return new Response(JSON.stringify({content:[{type:'text',text:'Olá!'}]}));}
+    if(String(input).includes('anthropic')){await db.prepare('UPDATE tenants SET operational_enabled=0 WHERE id=?1').bind(user.id).run();return new Response(JSON.stringify({content:[{type:'text',text:'Olá!'}]}));}
     sent++;throw new Error('Não deveria enviar');
   };
-  try{await inbound(env,user.id);assert.equal(sent,0);assert.equal((await getTenantById(env.DB,user.id))!.trial_messages_used,0);assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n,0);}finally{globalThis.fetch=original;}
+  try{await inbound(env,user.id);assert.equal(sent,0);assert.equal(await db.prepare("SELECT status FROM plan_usage WHERE metric='responses' AND tenant_id=?1").bind(user.id).first('status'),'released');assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n,0);}finally{globalThis.fetch=original;}
 });
 test('Sandbox não libera assinatura operacional na produção por padrão',async()=>{
   const {db,env}=setup();configureBilling(env);delete env.PADDLE_SANDBOX_ENTITLEMENTS;const user=await account(env);const intent=await billingIntent(db,user.id);
-  const response=await signedEvent(env,subscriptionEvent(user.id,intent));assert.equal(response.status,200);assert.equal((await response.json() as any).sandbox_access_disabled,true);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'preparing');
+  const response=await signedEvent(env,subscriptionEvent(user.id,intent));assert.equal(response.status,200);assert.equal((await response.json() as any).sandbox_access_disabled,true);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
 });
 test('Preço externo divergente impede checkout sem criar transação',async()=>{
   const {env}=setup();configureBilling(env);const user=await account(env);const original=fetch;let posted=false;
@@ -534,7 +531,7 @@ test('Preço externo divergente impede checkout sem criar transação',async()=>
 test('Outro ciclo encerra o checkout anterior e cria uma transação com renovação obrigatória',async()=>{
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const original=fetch;const writes:string[]=[];
   globalThis.fetch=async(input,init)=>{
-    if(String(input).includes('/prices/'))return new Response(JSON.stringify({data:{id:'pri_pro_yearly',status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},unit_price:{amount:'118800',currency_code:'BRL'},billing_cycle:{interval:'year',frequency:1},trial_period:null}}));
+    if(String(input).includes('/prices/'))return new Response(JSON.stringify({data:{id:'pri_pro_yearly',status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},unit_price:{amount:'197000',currency_code:'BRL'},billing_cycle:{interval:'year',frequency:1},trial_period:null}}));
     if(init?.method==='GET')return new Response(JSON.stringify({data:{id:'txn_test',status:'ready'}}));
     const body=JSON.parse(String(init?.body));
     writes.push(init!.method!);
@@ -578,7 +575,7 @@ test('Agenda externa aguarda revisão inicial e edições normais preservam pron
 
 test('Equipe válida restpazo agenda; expediente inválido ou remoção do último profissional bloqueia',async()=>{
   const {db,env}=setup();const user=await account(env),other=await account(env);
-  await db.prepare("UPDATE tenants SET plan_tier='pro',subscription_ends_at=?2 WHERE id=?1").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
+  await db.prepare("UPDATE users SET plan_tier='pro',subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
   const professional=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<any>();
   assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Equipe adicional'})).status,200);
   const added=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1 AND id!=?2').bind(user.id,professional.id).first<any>();
@@ -616,27 +613,27 @@ test('Owner login is isolated to read-only reports',async()=>{
  assert.equal((await api(env,'/api/admin/overview',customer.cookie)).status,403);
 });
 
-test('Registration ignores legacy profile fields and leaves business setup empty',async()=>{
+test('Registration leaves business setup empty',async()=>{
  const {db,env}=setup();const email=crypto.randomUUID()+'@quiz.test';
  const code=await createRegistrationVerification(env.DB,email,env.AUTH_SECRET!);
  const verified=await api(env,'/api/auth/register/verify','',{email,code});
  const verificationToken=((await verified.json()) as any).verificationToken;
- const response=await api(env,'/api/auth/register','',{email,password:'quiz-password',confirmPassword:'quiz-password',verificationToken,adminName:'Nome legado',businessKind:'clinic',businessSectors:'both'});
+ const response=await api(env,'/api/auth/register','',{email,password:'quiz-password',confirmPassword:'quiz-password',verificationToken});
  assert.equal(response.status,201);const user=(await response.json()) as any;
  assert.equal(user.tenantId,undefined);
  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM tenants').first<any>()).n,0);
  assert.equal((await db.prepare('SELECT name FROM users WHERE email=?1').bind(email).first<any>()).name,'');
 });
 
-test('Training persists quiz profile and canonical schedule within the authenticated operation',async()=>{
+test('Training persists canonical hours within the authenticated workspace',async()=>{
  const {db,env}=setup();const a=await account(env),b=await account(env);
  const schedule_days=[1,2,3,4,5,6,0].map(day=>({day,enabled:day>0&&day<6,startHour:'08',startMinute:'00',endHour:'18',endMinute:'00'}));
- const payload={...config,business_kind:'clinic',business_sector:'both',schedule_days};
+ const payload={...config,schedule_days};
  assert.equal((await api(env,'/api/business/config',a.cookie,payload,'PATCH')).status,200);
- const tenant=(await getTenantById(env.DB,a.id))!;assert.equal(tenant.business_kind,'clinic');assert.equal(tenant.business_sector,'dentistry');assert.equal(tenant.business_sectors,'both');assert.ok(tenant.training_reviewed_at);
+ const tenant=(await getTenantById(env.DB,a.id))!;assert.equal(tenant.business_niche,'aesthetics');
  const saved=JSON.parse(tenant.bot_config);assert.ok(saved.hours.includes('Segunda-feira: 08:00 às 18:00'));assert.deepEqual(saved.schedule_days,schedule_days);
- assert.equal((await getTenantById(env.DB,b.id))!.business_kind,'solo');
- for(const change of [{business_kind:'invalid'},{business_sector:'invalid'},{schedule_days:[{day:1}]},{schedule_days:schedule_days.map(d=>({...d,endHour:'07'}))}])assert.equal((await api(env,'/api/business/config',a.cookie,{...payload,...change},'PATCH')).status,400);
+ assert.equal(JSON.parse((await getTenantById(env.DB,b.id))!.bot_config).schedule_days, undefined);
+ for(const change of [{schedule_days:[{day:1}]},{schedule_days:schedule_days.map(d=>({...d,endHour:'07'}))}])assert.equal((await api(env,'/api/business/config',a.cookie,{...payload,...change},'PATCH')).status,400);
  assert.deepEqual(JSON.parse((await getTenantById(env.DB,a.id))!.bot_config),saved);
 });
 
@@ -662,7 +659,7 @@ test('Webhook acknowledges durable receipt without calling Paddle and duplicate 
  const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw new Error('Must not call Paddle at receipt time');};
  try{
   for(let n=0;n<2;n++)assert.equal((await signedEvent(env,event,{},false)).status,200);
-  assert.equal(calls,0);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'preparing');
+  assert.equal(calls,0);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
   assert.equal((await db.prepare('SELECT count(*) AS n FROM paddle_webhook_inbox').first<any>()).n,1);
   const queued=await db.prepare('SELECT payload_json,status FROM paddle_webhook_inbox').first<any>();assert.equal(queued.status,'pending');assert.ok(!queued.payload_json.includes('private@example.test'));assert.ok(!queued.payload_json.includes('private-token'));
   await processPaddleInbox(env);assert.ok(calls>0);assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'pending');
@@ -709,7 +706,9 @@ test('Billing cron recovers the inbox and a rejected notification can be replaye
  const event=subscriptionEvent(user.id,intent,{status:'paused',items:[{price:{id:'pri_corrected'}}]});
  await signedEvent(env,event,{},false);await worker.scheduled({cron:'* * * * *'} as any,env);
  assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'rejected');
- env.PADDLE_MONTHLY_PRICE_ID='pri_corrected';await signedEvent(env,event,{},false);
+ env.PADDLE_PRO_MONTHLY_PRICE_ID='pri_corrected';
+ await db.prepare("UPDATE checkout_intents SET price_id='pri_corrected' WHERE id=?1").bind(intent).run();
+ await signedEvent(env,event,{},false);
  assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'pending');
  await worker.scheduled({cron:'* * * * *'} as any,env);
  assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'completed');
@@ -751,19 +750,19 @@ test('A pending Pix on a ready checkout cannot be replaced with a new purchase',
 
 
 test('Free funciona sem Paddle e exige preparação antes do atendimento real',async()=>{
-  const {db,env}=setup();env.OPERATIONAL_TRIAL_ENABLED='false';const user=await account(env);
+  const {db,env}=setup();const user=await account(env);
   assert.equal((await api(env,'/api/billing/free',user.cookie,{})).status,200);
   let tenant=(await getTenantById(env.DB,user.id))!;
   assert.equal(tenant.plan_tier,'free');assert.equal(commercialAccess(tenant).can_operate,false);
-  await ready(db,user.id,'free');
-  assert.equal((await api(env,'/api/onboarding/start-paid',user.cookie,{})).status,200);
+  await ready(db,user.id,false);
+  assert.equal((await api(env,'/api/workspace/operational',user.cookie,{enabled:true})).status,200);
   tenant=(await getTenantById(env.DB,user.id))!;
-  assert.equal(commercialAccess(tenant).can_operate,true);assert.equal(tenant.trial_started_at,null);
+  assert.equal(commercialAccess(tenant).can_operate,true);
   assert.equal((await api(env,'/api/billing',user.cookie).then(r=>r.json()) as any).auto_renew,false);
 });
 
 test('Cotas Free são atômicas, isoladas, idempotentes e devolvidas somente uma vez',async()=>{
-  const {db,env}=setup();const user=await account(env),other=await account(env);await ready(db,user.id,'free');
+  const {db,env}=setup();const user=await account(env),other=await account(env);await ready(db,user.id);
   const tenant=(await getTenantById(env.DB,user.id))!;
   assert.equal(await reservePlanUsage(env,tenant,'responses','first-49',49),'reserved');
   await finishPlanUsage(env,tenant.id,'responses','first-49');
@@ -783,16 +782,19 @@ test('Cotas Free são atômicas, isoladas, idempotentes e devolvidas somente uma
   assert.equal(usageMonth(Date.parse('2026-12-01T03:00:00Z')),'2026-12');
 });
 
-test('Pro limita todos os recursos; Ultra libera somente os recursos anunciados como ilimitados',async()=>{
+test('Pro e Agência aplicam as respectivas cotas de respostas, mídia e voz',async()=>{
   const {db,env}=setup();const user=await account(env);
-  await db.prepare("UPDATE tenants SET plan_tier='pro',commercial_status='active',subscription_ends_at=?2 WHERE id=?1").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
+  await db.prepare("UPDATE users SET plan_tier='pro',commercial_status='active',subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
   let tenant=(await getTenantById(env.DB,user.id))!;
   for(const metric of ['responses','transcription','images','voice'] as const){
     assert.equal(await reservePlanUsage(env,tenant,metric,'pro-cap',PLANS.pro[metric]),'reserved');
     assert.equal(await reservePlanUsage(env,tenant,metric,'pro-excess'),'limit');
   }
-  await db.prepare("UPDATE tenants SET plan_tier='ultra' WHERE id=?1").bind(user.id).run();tenant=(await getTenantById(env.DB,user.id))!;
-  for(const metric of ['responses','transcription','images'] as const)assert.equal(await reservePlanUsage(env,tenant,metric,'ultra',1000000),'reserved');
+  await db.prepare("UPDATE users SET plan_tier='ultra' WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id).run();tenant=(await getTenantById(env.DB,user.id))!;
+  for(const metric of ['responses','transcription','images'] as const) {
+    assert.equal(await reservePlanUsage(env,tenant,metric,'ultra',PLANS.ultra[metric]-PLANS.pro[metric]),'reserved');
+    assert.equal(await reservePlanUsage(env,tenant,metric,'ultra-excess'),'limit');
+  }
   assert.equal(await reservePlanUsage(env,tenant,'voice','ultra-remaining',2700),'reserved');
   assert.equal(await reservePlanUsage(env,tenant,'voice','ultra-excess'),'limit');
   assert.equal(effectivePlan(tenant,Date.parse(tenant.subscription_ends_at!)+1),'free');
@@ -817,11 +819,11 @@ test('Primeira compra carrega o Free e repõe a cota no aniversário mensal, inc
     assert.equal(tenant.quota_anchor_at,start);
     Date.now=()=>Date.parse('2026-12-01T03:00:00Z');
     const usage=await planUsage(env,tenant);
-    assert.equal(usage.available.responses,950);
+    assert.equal(usage.available.responses,2950);
     assert.equal(usage.reset_at,end);
-    assert.equal(await reservePlanUsage(env,tenant,'responses','paid-replies',950),'reserved');
+    assert.equal(await reservePlanUsage(env,tenant,'responses','paid-replies',2950),'reserved');
     assert.equal(await reservePlanUsage(env,tenant,'responses','too-many'),'limit');
-    await db.prepare("UPDATE tenants SET renewal_canceled_at=?2,subscription_ends_at=?2 WHERE id=?1").bind(user.id,'2026-12-20T00:00:00Z').run();
+    await db.prepare("UPDATE users SET renewal_canceled_at=?2,subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id,'2026-12-20T00:00:00Z').run();
     Date.now=()=>Date.parse('2026-12-21T00:00:00Z');
     tenant=(await getTenantById(env.DB,user.id))!;
     assert.equal(effectivePlan(tenant),'free');
@@ -839,8 +841,8 @@ test('Tolerância conserva saldo, limita Ultra e desconta consumo após a virada
   const start='2026-11-15T12:00:00.000Z',end='2026-12-15T12:00:00.000Z';
   const originalNow=Date.now;
   try {
-    await db.prepare(`UPDATE tenants SET plan_tier='ultra',plan_offer_id='ultra-v1',commercial_status='active',
-      paddle_subscription_id='sub_grace',billing_status='active',quota_anchor_at=?2,subscription_ends_at=?3 WHERE id=?1`)
+    await db.prepare(`UPDATE users SET plan_tier='ultra',plan_offer_id='ultra-v1',commercial_status='active',
+      paddle_subscription_id='sub_grace',billing_status='active',quota_anchor_at=?2,subscription_ends_at=?3 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)`)
       .bind(user.id,start,end).run();
     let tenant=(await getTenantById(env.DB,user.id))!;
     Date.now=()=>Date.parse(end)-1000;
@@ -850,20 +852,19 @@ test('Tolerância conserva saldo, limita Ultra e desconta consumo após a virada
     assert.equal(await reservePlanUsage(env,tenant,'voice','over-remaining',101),'limit');
     assert.equal(await reservePlanUsage(env,tenant,'voice','last-voice',100),'reserved');
     assert.equal(await reservePlanUsage(env,tenant,'responses','grace-50',50),'reserved');
-    assert.equal(await reservePlanUsage(env,tenant,'responses','grace-51'),'limit');
-    assert.equal((await planUsage(env,tenant)).available.responses,0);
+    assert.equal((await planUsage(env,tenant)).available.responses,9950);
     Date.now=()=>Date.parse(end)+7*86400000;
     assert.equal(effectivePlan(tenant),'free');
     assert.equal((await planUsage(env,tenant)).available.responses,0);
-    await db.prepare("UPDATE tenants SET subscription_ends_at='2027-01-15T12:00:00Z' WHERE id=?1").bind(user.id).run();
+    await db.prepare("UPDATE users SET subscription_ends_at='2027-01-15T12:00:00Z' WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id).run();
     tenant=(await getTenantById(env.DB,user.id))!;
     assert.equal((await planUsage(env,tenant)).available.voice,3500);
   } finally { Date.now=originalNow; }
 });
 
 test('Fila real respeita a quinquagésima resposta e mantém o atendimento humano disponível',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'free');
-  await db.prepare("UPDATE tenants SET plan_tier='free' WHERE id=?1").bind(user.id).run();const tenant=(await getTenantById(env.DB,user.id))!;
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id);
+  await db.prepare("UPDATE users SET plan_tier='free' WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id).run();const tenant=(await getTenantById(env.DB,user.id))!;
   await reservePlanUsage(env,tenant,'responses','existing',49);await finishPlanUsage(env,user.id,'responses','existing');
   const network=mockNetwork();try{
     await inbound(env,user.id,'50');await inbound(env,user.id,'51');await inbound(env,user.id,'50');
@@ -875,18 +876,18 @@ test('Fila real respeita a quinquagésima resposta e mantém o atendimento human
 });
 
 test('Trocar de plano mantém todos os profissionais e permite novas consultas',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id,'active');
-  await db.prepare("UPDATE tenants SET plan_tier='ultra',subscription_ends_at=?2 WHERE id=?1").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
+  const {db,env}=setup();const user=await account(env);await ready(db,user.id);
+  await db.prepare("UPDATE users SET plan_tier='ultra',subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
   for(const name of ['Segundo','Terceiro'])assert.equal((await api(env,'/api/professionals',user.cookie,{name,workingDays:[0,1,2,3,4,5,6]})).status,200);
   const all=await db.prepare('SELECT * FROM professionals WHERE tenant_id=?1 ORDER BY id').bind(user.id).all<any>();
   const third=all.results[2];
   assert.equal((await createAppointment(env.DB,user.id,'5511','Paciente','Avaliação','2030-01-01 10:00','agendado',null,'30 min',third.id,third.name)).success,true);
-  await db.prepare("UPDATE tenants SET plan_tier='pro' WHERE id=?1").bind(user.id).run();
+  await db.prepare("UPDATE users SET plan_tier='pro' WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id).run();
   assert.equal((await api(env,'/api/professionals?active_only=1',user.cookie).then(r=>r.json()) as any).professionals.length,3);
   assert.equal((await api(env,'/api/professionals',user.cookie).then(r=>r.json()) as any).professionals.length,3);
   assert.equal((await createAppointment(env.DB,user.id,'5522','Outra pessoa','Avaliação','2030-01-01 11:00','agendado',null,'30 min',third.id,third.name)).success,true);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM appointments WHERE tenant_id=?1').bind(user.id).first<any>()).n,2);
-  await db.prepare("UPDATE tenants SET plan_tier='free' WHERE id=?1").bind(user.id).run();
+  await db.prepare("UPDATE users SET plan_tier='free' WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id).run();
   assert.equal((await api(env,'/api/professionals',user.cookie,{name:'Quarto'})).status,200);
   assert.equal((await api(env,'/api/professionals?active_only=1',user.cookie).then(r=>r.json()) as any).professionals.length,4);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM plan_offers WHERE professionals IS NOT NULL').first<any>()).n,0);
@@ -895,10 +896,14 @@ test('Trocar de plano mantém todos os profissionais e permite novas consultas',
 async function paidBillingFixture(tier:'pro'|'ultra'='pro',cycle:'monthly'|'yearly'='monthly') {
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
   const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+86400000*15).toISOString(),price=`pri_${tier}_${cycle}`;
-  await db.prepare("UPDATE tenants SET plan_tier=?2,commercial_status='active',paddle_customer_id='ctm_test',paddle_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=?1")
+  await db.prepare("UPDATE users SET plan_tier=?2,commercial_status='active',paddle_customer_id='ctm_test',paddle_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)")
+     .bind(user.id,tier,start,end,cycle,price).run();
+  await db.prepare(`UPDATE tenants SET plan_tier=?2,paddle_customer_id='ctm_test',
+    paddle_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,
+    subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=?1`)
     .bind(user.id,tier,start,end,cycle,price).run();
   const state={subscription:{...subscriptionEvent(user.id,intent).data,next_billed_at:end,items:[{price:{id:price},quantity:1}],scheduled_change:null as any},
-    payment:{id:'txn_test',status:'completed',customer_id:'ctm_test',subscription_id:'sub_test',custom_data:{tenant_id:user.id,checkout_intent:intent},items:[{price:{id:price},quantity:1}],billing_period:{starts_at:start,ends_at:end}},failPatch:false,unsafePreview:false,calls:[] as {url:string;body:any;method:string}[]};
+    payment:{id:'txn_test',status:'completed',customer_id:'ctm_test',subscription_id:'sub_test',custom_data:{tenant_id:user.id,checkout_intent:intent},items:[{price:{id:price},quantity:1}],details:{totals:{grand_total:String(PLANS[tier][cycle]),currency_code:'BRL'}},billing_period:{starts_at:start,ends_at:end}},failPatch:false,unsafePreview:false,calls:[] as {url:string;body:any;method:string}[]};
   const original=fetch;
   globalThis.fetch=async(input,init)=>{
     const url=String(input),body=init?.body?JSON.parse(String(init.body)):null,method=init?.method||'GET';state.calls.push({url,body,method});
@@ -997,8 +1002,8 @@ test('Nova oferta aceita exige aviso entregue e usa a versão confirmada no agen
   const f=await paidBillingFixture();
   const originalFetch=fetch;
   try {
-    const userId=(await f.db.prepare('SELECT id FROM users WHERE tenant_id=?1').bind(f.user.id).first<any>()).id;
-    await f.db.prepare("INSERT INTO plan_offers VALUES ('pro-v2','pro',2,'Pro',800,3600,200,2,900,12900,118800,0)").run();
+    const userId=(await f.db.prepare('SELECT owner_user_id AS id FROM tenants WHERE id=?1').bind(f.user.id).first<any>()).id;
+    await f.db.prepare("INSERT INTO plan_offers VALUES ('pro-v2','pro',2,'Pro',800,3600,200,2,900,19700,197000,0,3)").run();
     await f.db.prepare("INSERT INTO plan_offer_prices VALUES ('sandbox','pri_pro_next','pro-v2','monthly')").run();
     const acceptBy=new Date(Date.parse(f.end)-86400000).toISOString();
     await f.db.prepare(`INSERT INTO plan_offer_migrations(id,tenant_id,subscription_id,source_offer_id,target_offer_id,cycle,effective_at,accept_by,email_to,status)
@@ -1013,7 +1018,7 @@ test('Nova oferta aceita exige aviso entregue e usa a versão confirmada no agen
     assert.equal(f.state.subscription.items[0].price.id,'pri_pro_next');
     const migration=await f.db.prepare("SELECT status,accepted_by FROM plan_offer_migrations WHERE id='m-test'").first<any>();
     assert.equal(migration.status,'accepted');assert.equal(migration.accepted_by,userId);
-    assert.equal((await planUsage(f.env,(await getTenantById(f.env.DB,f.user.id))!)).limits.responses,1000);
+    assert.equal((await planUsage(f.env,(await getTenantById(f.env.DB,f.user.id))!)).limits.responses,3000);
   } finally {globalThis.fetch=originalFetch;f.restore();}
 });
 
@@ -1038,7 +1043,7 @@ test('Campanha sem aceite agenda cancelamento confirmado, e aviso fora do prazo 
 test('Catálogo valida os preços de uma nova versão antes de publicar',async()=>{
   const f=await paidBillingFixture();
   try {
-    const offer={plan_id:'pro',version:2,name:'Pro',monthly:12900,yearly:118800,responses:850,
+    const offer={plan_id:'pro',version:2,name:'Pro',monthly:19700,yearly:197000,workspaces:3,responses:850,
       transcription:3600,images:200,professionals:2,voice:900,prices:{monthly:'pri_pro_next',yearly:'pri_pro_next_yearly'}};
     const publish=(body:unknown)=>billingAdmin(new Request('https://pazo.test/api/admin/billing/offers',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
@@ -1048,7 +1053,7 @@ test('Catálogo valida os preços de uma nova versão antes de publicar',async()
     assert.equal((await f.db.prepare("SELECT id FROM plan_offers WHERE plan_id='pro' AND published=1").first<any>()).id,'pro-v2');
     assert.equal((await f.db.prepare("SELECT professionals FROM plan_offers WHERE id='pro-v2'").first<any>()).professionals,null);
     const tenant=(await getTenantById(f.env.DB,f.user.id))!;
-    assert.equal((await planUsage(f.env,tenant)).limits.responses,1000);
+    assert.equal((await planUsage(f.env,tenant)).limits.responses,3000);
   } finally {f.restore();}
 });
 
@@ -1097,7 +1102,7 @@ test('A Paddle payment mandate restriction returns the payment update link witho
     const data=await response.json() as any;
     assert.equal(data.code,'PAYMENT_METHOD_CHANGE_REQUIRED');
     assert.equal(data.update_payment_method_url,managementUrl);
-    assert.match(data.error,/Pix Automático do seu plano Pro.*plano Ultra/);
+    assert.match(data.error,/Pix Automático do seu plano Gestor \/ Solo.*plano Agência/);
     assert.equal((await f.db.prepare('SELECT count(*) AS n FROM plan_changes').first<any>()).n,0);
   } finally {f.restore();}
 });
@@ -1202,15 +1207,371 @@ test('Cancelar a renovação desfaz a troca na Paddle e reativar renova somente 
   }finally{f.restore();}
 });
 
-test('Áudio é medido pela duração real e voz Free nunca chama o provedor',async()=>{
+function wavFixture() {
   const bytes=new ArrayBuffer(44+16000*4);const view=new DataView(bytes),u=new Uint8Array(bytes);
   const text=(offset:number,s:string)=>u.set(new TextEncoder().encode(s),offset);
   text(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');view.setUint32(16,16,true);
   view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,8000,true);view.setUint32(28,16000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);
   text(36,'data');view.setUint32(40,bytes.byteLength-44,true);
-  assert.equal(audioSeconds(bytes,'audio/wav'),4);assert.equal(audioSeconds(new ArrayBuffer(2),'audio/ogg'),null);
-  const {env}=setup();const user=await account(env);let called=false;
-  env.AI={run:async()=>{called=true;throw new Error('Unexpected TTS');}} as any;
-  env.MEDIA_BUCKET={} as any;
-  assert.equal(await prepareVoice(env,(await getTenantById(env.DB,user.id))!,'voice-free','Olá'),null);assert.equal(called,false);
+  return bytes;
+}
+
+test('Áudio é medido pela duração real e voz Free nunca chama o ElevenLabs', async t => {
+  assert.equal(audioSeconds(wavFixture(),'audio/wav'),4);assert.equal(audioSeconds(new ArrayBuffer(2),'audio/ogg'),null);
+  const { env } = setup();
+  const user = await account(env);
+  const tenant = (await getTenantById(env.DB, user.id))!;
+  env.ELEVENLABS_API_KEY = 'test-key';
+  env.ELEVENLABS_VOICE_ID = 'default-voice';
+  env.MEDIA_BUCKET = {} as R2Bucket;
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Unexpected TTS request');
+  });
+  assert.equal(effectivePlan(tenant), 'free');
+  assert.equal(await prepareVoice(env, tenant, 'voice-free', 'Olá', config), null);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+async function proVoiceFixture() {
+  const { db, env } = setup();
+  const user = await account(env);
+  await db.prepare("UPDATE users SET plan_tier='pro',commercial_status='active',subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)")
+    .bind(user.id, new Date(Date.now() + 86400000).toISOString()).run();
+  const tenant = (await getTenantById(env.DB, user.id))!;
+  env.ELEVENLABS_API_KEY = 'test-key';
+  env.ELEVENLABS_VOICE_ID = 'default-voice';
+  const bucket = { async put(_key: string, _body: Uint8Array, _options: R2PutOptions): Promise<void> {} };
+  env.MEDIA_BUCKET = bucket as unknown as R2Bucket;
+
+  // 100 MPEG-1 Layer III frames at 44.1 kHz and 128 kbps cover about 2.61 s.
+  const frameSize = 417;
+  const mp3 = new Uint8Array(100 * frameSize);
+  for (let offset = 0; offset < mp3.length; offset += frameSize) {
+    mp3.set([0xff, 0xfb, 0x90, 0x00], offset);
+  }
+  function voiceUsage(requestId: string) {
+    return db.prepare("SELECT amount,status FROM plan_usage WHERE tenant_id=?1 AND metric='voice' AND request_id=?2")
+      .bind(tenant.id, requestId).first<{ amount: number; status: string }>();
+  }
+  return { env, user, tenant, bucket, mp3, voiceUsage };
+}
+
+test('ElevenLabs usa a voz do WhatsApp e reserva a duração do MP3 antes do R2', async t => {
+  const { env, user, tenant, bucket, mp3, voiceUsage } = await proVoiceFixture();
+  const voiceId = 'canal/voz + pt';
+  const channelUrl = '/api/channels/whatsapp/config';
+  assert.equal((await api(env, channelUrl, user.cookie, { voice_id: voiceId }, 'PATCH')).status, 200);
+  const savedTenant = (await getTenantById(env.DB, tenant.id))!;
+  const cfg = JSON.parse(savedTenant.bot_config);
+  assert.equal(cfg.channels.whatsapp.voice_id, voiceId);
+
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (_url: string, _init: RequestInit) => new Response(mp3));
+  const requests = ['voice-channel', 'voice-default'];
+  let writes = 0;
+  const putMock = t.mock.method(bucket, 'put', async () => {
+    assert.deepEqual({ ...await voiceUsage(requests[writes]) }, { amount: 3, status: 'reserved' });
+    writes++;
+  });
+  const channelVoice = await prepareVoice(env, savedTenant, requests[0], '**Olá** _mundo_ ~hoje~ `agora`', cfg);
+  env.ELEVENLABS_MODEL_ID = 'custom-model';
+  const defaultVoice = await prepareVoice(env, savedTenant, requests[1], 'Olá', config);
+
+  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(putMock.mock.callCount(), 2);
+  for (const [index, voice] of [channelVoice, defaultVoice].entries()) {
+    assert.ok(voice);
+    assert.equal(voice.mime, 'audio/mpeg');
+    assert.ok(voice.key.startsWith(`tenants/${tenant.id}/`));
+    assert.ok(voice.key.endsWith('.mp3'));
+    assert.deepEqual(voice.bytes, mp3);
+    assert.deepEqual(putMock.mock.calls[index].arguments, [voice.key, mp3, { httpMetadata: { contentType: 'audio/mpeg' } }]);
+
+    const [url, init] = fetchMock.mock.calls[index].arguments;
+    const voicePath = index === 0 ? 'canal%2Fvoz%20%2B%20pt' : 'default-voice';
+    assert.equal(url, `https://api.elevenlabs.io/v1/text-to-speech/${voicePath}?output_format=mp3_44100_128`);
+    assert.equal(init.method, 'POST');
+    assert.equal(init.redirect, 'manual');
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.deepEqual(init.headers, { 'xi-api-key': 'test-key', 'content-type': 'application/json', accept: 'audio/mpeg' });
+    assert.deepEqual(JSON.parse(String(init.body)), index === 0
+      ? { text: 'Olá mundo hoje agora', model_id: 'eleven_flash_v2_5' }
+      : { text: 'Olá', model_id: 'custom-model' });
+  }
+});
+
+test('TTS sem configuração ou com resposta inválida não reserva cota nem grava áudio', async t => {
+  const { env, tenant, bucket, voiceUsage } = await proVoiceFixture();
+  const putMock = t.mock.method(bucket, 'put');
+  let response = new Response('Unauthorized', { status: 401 });
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => response);
+  const missingConfigs = [{ ELEVENLABS_API_KEY: undefined }, { MEDIA_BUCKET: undefined }, { ELEVENLABS_VOICE_ID: undefined }];
+  for (const missing of missingConfigs) {
+    assert.equal(await prepareVoice({ ...env, ...missing }, tenant, 'missing-config', 'Olá', config), null);
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
+  assert.equal(await voiceUsage('missing-config'), null);
+
+  let cancelled = false;
+  let chunksRead = 0;
+  const chunk = new Uint8Array(1024 * 1024);
+  const oversized = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(chunksRead++ < 10 ? chunk : new Uint8Array(1));
+    },
+    cancel() { cancelled = true; },
+  });
+  const invalidResponses = [
+    ['http-failure', response],
+    ['no-body', new Response(null, { status: 204 })],
+    ['invalid-audio', new Response('invalid MP3')],
+    ['oversized-audio', new Response(oversized)],
+  ] as const;
+  for (const [requestId, invalidResponse] of invalidResponses) {
+    response = invalidResponse;
+    assert.equal(await prepareVoice(env, tenant, requestId, 'Olá', config), null);
+    assert.equal(await voiceUsage(requestId), null);
+  }
+  assert.equal(cancelled, true);
+  assert.equal(putMock.mock.callCount(), 0);
+});
+
+test('TTS exige cota para todo o áudio e libera a reserva se o R2 falhar', async t => {
+  const { env, tenant, bucket, mp3, voiceUsage } = await proVoiceFixture();
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response(mp3));
+  const storageError = new Error('R2 indisponível');
+  const putMock = t.mock.method(bucket, 'put', async () => { throw storageError; });
+  assert.equal(await reservePlanUsage(env, tenant, 'voice', 'existing-usage', PLANS.pro.voice - 2), 'reserved');
+  assert.equal(await prepareVoice(env, tenant, 'quota-too-small', 'Olá', config), null);
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(await voiceUsage('quota-too-small'), null);
+  assert.equal(putMock.mock.callCount(), 0);
+
+  await finishPlanUsage(env, tenant.id, 'voice', 'existing-usage', true);
+  await assert.rejects(prepareVoice(env, tenant, 'storage-failure', 'Olá', config), storageError);
+  assert.deepEqual({ ...await voiceUsage('storage-failure') }, { amount: 3, status: 'released' });
+  assert.equal((await planUsage(env, tenant)).available.voice, PLANS.pro.voice);
+  assert.equal(putMock.mock.callCount(), 1);
+});
+
+async function configureDebounce(env: Env, cookie: string, patch: Record<string, unknown> = {}) {
+  const response = await api(env, '/api/channels/whatsapp/config', cookie,
+    { response_delay_seconds: null, ...patch }, 'PATCH');
+  assert.equal(response.status, 200);
+  return (await response.json() as any).config;
+}
+
+function captureReplyJobs(env: Env) {
+  const jobs: Array<{ job: WhatsAppReplyJob; delay: number }> = [];
+  env.INBOX.send = async (job, options) => {
+    assert.ok('kind' in job && job.kind === 'reply');
+    jobs.push({ job, delay: options?.delaySeconds ?? 0 });
+  };
+  return jobs;
+}
+
+test('Três mensagens disparam uma chamada e uma resposta de cota ao fim da janela', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  const attendance = await configureDebounce(env, user.cookie);
+  assert.equal(attendance.response_delay_seconds, 90);
+  const jobs = captureReplyJobs(env);
+  const network = mockNetwork();
+  const originalNow = Date.now;
+  let now = originalNow();
+  Date.now = () => now;
+  try {
+    const messages = ['Olá', 'Quero orçamento', 'Para o dia 20'];
+    for (const [index, message] of messages.entries()) {
+      const result = await inbound(env, user.id, 'fragmento-' + index, message);
+      assert.equal(result.acked, true);
+      now += 1000;
+    }
+    assert.deepEqual(jobs.map(entry => entry.delay), [90, 90, 90]);
+    assert.equal(network.calls.length, 0);
+    now += 87_000;
+    assert.equal((await queueJob(env, jobs[0].job)).acked, true);
+    now += 1000;
+    assert.equal((await queueJob(env, jobs[1].job)).acked, true);
+    assert.equal(network.calls.length, 0);
+    assert.equal((await queueJob(env, jobs[2].job)).retried, true);
+    now += 1000;
+    assert.equal((await queueJob(env, jobs[2].job)).acked, true);
+    assert.equal((await queueJob(env, jobs[2].job)).acked, true);
+
+    const model = network.calls.filter(({ url }) => url.includes('anthropic'));
+    assert.equal(model.length, 1);
+    assert.equal(model[0].body.messages.at(-1).content, messages.join('\n\n'));
+    assert.equal(network.calls.filter(({ body }) => body?.type === 'text').length, 1);
+    const usage = await db.prepare("SELECT request_id,status,amount FROM plan_usage WHERE metric='responses'").first<any>();
+    assert.deepEqual({ ...usage }, {
+      request_id: 'reply:' + jobs[2].job.conversationId + ':' + jobs[2].job.triggerMessageId,
+      status: 'completed', amount: 1,
+    });
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE direction='in' AND status='answered'").first('n'), 3);
+    assert.equal(await db.prepare('SELECT reply_scheduled_for FROM conversations').first('reply_scheduled_for'), null);
+  } finally {
+    Date.now = originalNow;
+    network.restore();
+  }
+});
+
+test('Pausa humana durante a espera cancela a janela mesmo após reativar a conversa', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  await configureDebounce(env, user.cookie);
+  const jobs = captureReplyJobs(env);
+  const network = mockNetwork();
+  try {
+    await inbound(env, user.id, 'durante-a-espera');
+    const { job } = jobs[0];
+    const pausePath = '/api/channels/whatsapp/conversations/' + job.conversationId + '/pause';
+    assert.equal((await api(env, pausePath, user.cookie, { paused: true })).status, 200);
+    assert.equal((await api(env, pausePath, user.cookie, { paused: false })).status, 200);
+    assert.equal((await queueJob(env, job)).acked, true);
+    assert.equal(network.calls.length, 0);
+    assert.equal(await db.prepare("SELECT status FROM messages WHERE wa_message_id='durante-a-espera'").first('status'), 'answered');
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM plan_usage WHERE metric='responses'").first('n'), 0);
+  } finally { network.restore(); }
+});
+
+test('Transferência só pausa após o envio e a reativação limpa motivo e data', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  await configureDebounce(env, user.cookie, { objective: 'qualify_handoff', response_delay_seconds: 0 });
+  const transition = 'Vou encaminhar para nossa equipe.';
+  const network = mockNetwork(transition + ' <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>');
+  try {
+    assert.equal((await inbound(env, user.id)).acked, true);
+    const conversation = await db.prepare('SELECT id,ai_paused,handoff_reason,handoff_at FROM conversations').first<any>();
+    assert.equal(conversation.ai_paused, 1);
+    assert.equal(conversation.handoff_reason, 'Pediu proposta');
+    assert.ok(Number.isFinite(Date.parse(conversation.handoff_at)));
+    assert.equal(await db.prepare("SELECT body FROM messages WHERE direction='out'").first('body'), transition);
+    assert.equal(network.calls.find(({ body }) => body?.type === 'text')?.body.text.body, transition);
+
+    const sync = await api(env, '/api/channels/whatsapp/conversations/sync?active_conversation_id=' + conversation.id, user.cookie);
+    assert.equal((await sync.json() as any).active_handoff_reason, 'Pediu proposta');
+    const resumed = await api(env, '/api/channels/whatsapp/conversations/' + conversation.id + '/pause', user.cookie, { paused: false });
+    assert.deepEqual(await resumed.json(), { success: true, ai_paused: false, handoff_reason: null, handoff_at: null });
+    const state = await db.prepare('SELECT ai_paused,handoff_reason,handoff_at FROM conversations').first();
+    assert.deepEqual({ ...state }, { ai_paused: 0, handoff_reason: null, handoff_at: null });
+  } finally { network.restore(); }
+});
+
+test('Reentrega de texto dividido retoma a parte pendente e completa a transferência uma vez', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  await configureDebounce(env, user.cookie, { objective: 'qualify_handoff', split_messages: true, response_delay_seconds: 0 });
+  const original = globalThis.fetch;
+  const sendAttempts: string[] = [];
+  let modelCalls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('anthropic')) {
+      modelCalls++;
+      return Response.json({ content: [{ type: 'text', text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4 <<<TRANSFERIR: {"reason":"Pediu equipe"}>>>' }] });
+    }
+    assert.ok(url.endsWith('/messages'));
+    const { text } = JSON.parse(String(init?.body));
+    sendAttempts.push(text.body);
+    if (sendAttempts.length === 2) return new Response('', { status: 429 });
+    return Response.json({ messages: [{ id: 'sent-' + sendAttempts.length }] });
+  };
+  try {
+    const job = { phoneNumberId: 'phone-' + user.id, from: '5511999999999', waMessageId: 'dividido', type: 'text', text: 'Quero falar com a equipe' };
+    assert.equal((await queueJob(env, job)).retried, true);
+    assert.equal(await db.prepare('SELECT ai_paused FROM conversations').first('ai_paused'), 0);
+    assert.equal((await queueJob(env, job, 2)).acked, true);
+    assert.equal((await queueJob(env, job, 3)).acked, true);
+    assert.equal(modelCalls, 1);
+    assert.deepEqual(sendAttempts, ['Parte 1', 'Parte 2', 'Parte 2', 'Parte 3\n\nParte 4']);
+    const history = await db.prepare("SELECT body FROM messages WHERE direction='out' ORDER BY id").all();
+    assert.deepEqual(history.results.map((row: any) => row.body), ['Parte 1', 'Parte 2', 'Parte 3\n\nParte 4']);
+    assert.equal(await db.prepare('SELECT handoff_reason FROM conversations').first('handoff_reason'), 'Pediu equipe');
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM plan_usage WHERE metric='responses' AND status='completed'").first('n'), 1);
+  } finally { globalThis.fetch = original; }
+});
+
+test('Configuração do Estúdio valida o playbook e exige link para ativar venda por link', async () => {
+  const { env } = setup();
+  const user = await account(env, { modules: { agenda: false } });
+  await api(env, '/api/workspace/operational', user.cookie, { enabled: false });
+  const channel = '/api/channels/whatsapp/config';
+  assert.equal((await api(env, channel, user.cookie, { objective: 'schedule' }, 'PATCH')).status, 400);
+  assert.equal((await api(env, channel, user.cookie, { response_delay_seconds: 180.5 }, 'PATCH')).status, 400);
+  assert.equal((await api(env, channel, user.cookie, { conversion_url: 'javascript:alert(1)' }, 'PATCH')).status, 400);
+  const { config: settings, savedObjective } = await (await api(env, channel, user.cookie)).json() as any;
+  assert.equal(settings.objective, 'qualify_handoff');
+  assert.equal(savedObjective, null);
+  assert.equal((await api(env, channel, user.cookie, { objective: 'sell_link', response_delay_seconds: 180 }, 'PATCH')).status, 200);
+  const pending = await api(env, '/api/workspace/operational', user.cookie, { enabled: true });
+  assert.equal(pending.status, 409);
+  assert.equal((await pending.json() as any).access.readiness.conversion, false);
+  const business = '/api/business/config';
+  assert.equal((await api(env, business, user.cookie, { qualification_questions: Array(11).fill('Pergunta') }, 'PATCH')).status, 400);
+  assert.equal((await api(env, business, user.cookie, { objections: [{ trigger: 'Preço', response: '' }] }, 'PATCH')).status, 400);
+  const faq = await api(env, business, user.cookie, { faq_items: [{ question: ' Prazo? ', answer: ' Dois dias. ', ignored: 'extra' }] }, 'PATCH');
+  assert.equal(faq.status, 200);
+  assert.deepEqual((await faq.json() as any).config.faq_items, [{ question: 'Prazo?', answer: 'Dois dias.' }]);
+});
+
+test('Áudio recebido com IA pausada fica transcrito e disponível para o atendente', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id, false);
+  const jobs = captureReplyJobs(env);
+  const stored = new Map<string, ArrayBuffer>();
+  env.MEDIA_BUCKET = { put: async (key: string, bytes: ArrayBuffer) => { stored.set(key, bytes); } } as unknown as R2Bucket;
+  env.AI = { run: async () => ({ text: 'Preciso de uma proposta.' }) } as unknown as Ai;
+  const original = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.endsWith('/audio-pausado')) return Response.json({ url: 'https://media.example/test.wav', mime_type: 'audio/wav' });
+    assert.equal(url, 'https://media.example/test.wav');
+    return new Response(wavFixture());
+  };
+  try {
+    const job = { phoneNumberId: 'phone-' + user.id, from: '5511999999999', waMessageId: 'audio-pausado', type: 'audio', mediaId: 'audio-pausado', text: null };
+    assert.equal((await queueJob(env, job)).acked, true);
+    assert.equal((await queueJob(env, job)).acked, true);
+    assert.equal(jobs.length, 0);
+    assert.equal(stored.size, 1);
+    const row = await db.prepare('SELECT conversation_id,body,media_key,media_type,status FROM messages').first<any>();
+    assert.equal(row.body, '[Áudio transcrito]: Preciso de uma proposta.');
+    assert.equal(row.media_type, 'audio');
+    assert.equal(row.status, 'answered');
+    assert.ok(stored.has(row.media_key));
+    const usage = await db.prepare('SELECT amount,status FROM plan_usage WHERE metric=?1').bind('transcription').first();
+    assert.deepEqual({ ...usage }, { amount: 4, status: 'completed' });
+    const sync = await api(env, '/api/channels/whatsapp/conversations/sync?active_conversation_id=' + row.conversation_id, user.cookie);
+    assert.equal((await sync.json() as any).active_media_ready, 1);
+  } finally { globalThis.fetch = original; }
+});
+
+test('Envio sem confirmação não repete a transição nem grava transferência concluída', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  await configureDebounce(env, user.cookie, { objective: 'qualify_handoff', response_delay_seconds: 0 });
+  const original = globalThis.fetch;
+  let sends = 0;
+  globalThis.fetch = async input => {
+    if (String(input).includes('anthropic')) {
+      return Response.json({ content: [{ type: 'text', text: 'Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>' }] });
+    }
+    sends++;
+    return new Response('', { status: 503 });
+  };
+  try {
+    assert.equal((await inbound(env, user.id, 'envio-incerto')).acked, true);
+    assert.equal((await inbound(env, user.id, 'envio-incerto')).acked, true);
+    assert.equal(sends, 1);
+    const state = await db.prepare('SELECT ai_paused,handoff_reason,handoff_at FROM conversations').first();
+    assert.deepEqual({ ...state }, { ai_paused: 0, handoff_reason: null, handoff_at: null });
+    assert.equal(await db.prepare("SELECT status FROM plan_usage WHERE metric='responses'").first('status'), 'released');
+  } finally { globalThis.fetch = original; }
 });

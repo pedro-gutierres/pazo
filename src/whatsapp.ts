@@ -87,6 +87,7 @@ export async function downloadWhatsAppMedia(
   maxBytes = 10 * 1024 * 1024,
 ): Promise<DownloadedWhatsAppMedia> {
   const metaRes = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${encodeURIComponent(mediaId)}`, {
+    signal: AbortSignal.timeout(15_000),
     headers: { authorization: `Bearer ${token}` },
   });
   if (!metaRes.ok) {
@@ -102,6 +103,7 @@ export async function downloadWhatsAppMedia(
   }
 
   const binRes = await fetch(meta.url, {
+    signal: AbortSignal.timeout(15_000),
     headers: { authorization: `Bearer ${token}` },
   });
   if (!binRes.ok) {
@@ -130,6 +132,16 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(parts.join(""));
 }
 
+export class WhatsAppSendError extends Error {
+  constructor(readonly definitelyUnsent: boolean, readonly retryable: boolean, message: string) {
+    super(message);
+  }
+}
+
+function rejectedMessage(status: number) {
+  return new WhatsAppSendError(status >= 400 && status < 500, status === 429, `WhatsApp respondeu ${status}.`);
+}
+
 // Envia uma mensagem de texto pelo número da clínica.
 export async function sendText(
   env: Env,
@@ -140,6 +152,7 @@ export async function sendText(
 ): Promise<string | null> {
   const res = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({
       messaging_product: "whatsapp",
@@ -149,7 +162,7 @@ export async function sendText(
       text: { body },
     }),
   });
-  if (!res.ok) throw new Error(`WhatsApp ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  if (!res.ok) throw rejectedMessage(res.status);
   const data = (await res.json()) as { messages?: { id: string }[] };
   return data.messages?.[0]?.id ?? null;
 }
@@ -157,14 +170,20 @@ export async function sendText(
 export async function sendAudio(env:Env,phoneNumberId:string,token:string,to:string,bytes:Uint8Array<ArrayBuffer>) {
   const form=new FormData();form.set('messaging_product','whatsapp');
   form.set('file',new Blob([bytes],{type:'audio/mpeg'}),'reply.mp3');
-  const uploaded=await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/media`,{method:'POST',headers:{authorization:`Bearer ${token}`},body:form});
-  if(!uploaded.ok)throw new Error('VOICE_UPLOAD_FAILED');
-  const media=await uploaded.json() as {id?:string};
-  if(!media.id)throw new Error('VOICE_UPLOAD_FAILED');
+  let media: { id?: string };
+  try {
+    const uploaded = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/media`, {
+      method:'POST', headers:{authorization:`Bearer ${token}`}, body:form, signal:AbortSignal.timeout(15_000),
+    });
+    media = uploaded.ok ? await uploaded.json() as {id?:string} : {};
+  } catch {
+    throw new WhatsAppSendError(true, true, 'Falha ao preparar áudio para envio.');
+  }
+  if (!media.id) throw new WhatsAppSendError(true, true, 'O WhatsApp não aceitou o arquivo de áudio.');
   const sent=await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/messages`,{method:'POST',
-    headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
+    headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},signal:AbortSignal.timeout(15_000),
     body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'audio',audio:{id:media.id}})});
-  if(!sent.ok)throw new Error('VOICE_SEND_FAILED');
+  if(!sent.ok)throw rejectedMessage(sent.status);
   return (await sent.json() as {messages?:{id:string}[]}).messages?.[0]?.id ?? null;
 }
 

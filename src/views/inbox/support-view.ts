@@ -22,10 +22,10 @@ export const INBOX_SUPPORT_VIEW_HTML = `
     <div class="pazo-support-context">
       <div id="supportContext">
         <p class="pazo-description">Tire dúvidas sobre como usar o Pazo.</p>
-        <p class="pazo-field-hint">Use dados fictícios ao descrever casos de pacientes. Mantenha senhas e códigos de acesso protegidos.</p>
+        <p class="pazo-field-hint">Use dados fictícios ao descrever casos de contatos. Mantenha senhas e códigos de acesso protegidos.</p>
       </div>
       <div id="simulationContext" hidden>
-        <p class="pazo-description">Converse como se fosse um paciente. A simulação usa os dados do negócio e os Parâmetros do WhatsApp salvos; horários e envios são fictícios.</p>
+        <p class="pazo-description">Converse como se você fosse um cliente do negócio. A simulação usa os dados do negócio e os Parâmetros do WhatsApp salvos; horários e envios são fictícios.</p>
         <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings')">Abrir Configurações do Negócio</button>
         <button type="button" class="pazo-text-button" onclick="selectNavigationTab('config')">Abrir Parâmetros do WhatsApp</button>
       </div>

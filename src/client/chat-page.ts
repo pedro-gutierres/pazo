@@ -51,7 +51,7 @@ import { dashboardState } from './state';
         return;
       }
 
-      const trainingComplete = isCrucialTrainingComplete();
+      const trainingComplete = currentAccess?.can_operate === true;
 
       container.innerHTML = filtered.map(c => {
         const isSelected = c.id === dashboardState.activeConversationId;
@@ -123,7 +123,7 @@ import { dashboardState } from './state';
       document.getElementById('messageInput').placeholder = "Escreva sua mensagem";
       document.getElementById('sendBtn').disabled = false;
       applyCommercialLocks();
-      document.getElementById('btnScheduleThisPatient').disabled = !isCrucialTrainingComplete();
+      document.getElementById('btnScheduleThisPatient').disabled = currentAccess?.modules?.agenda !== true;
       document.getElementById('btnClearChat').disabled = false;
 
       // Atualiza imediatamente o status da IA para o contato selecionado
@@ -142,14 +142,22 @@ import { dashboardState } from './state';
     }
 
     async function loadActiveMessages() {
-      if (!dashboardState.activeConversationId) return;
+      const conversationId = dashboardState.activeConversationId;
+      if (!conversationId) return;
       try {
-        const res = await chatApi.messages(dashboardState.activeConversationId);
+        const res = await chatApi.messages(conversationId);
         const data = await res.json();
+        if (!res.ok || conversationId !== dashboardState.activeConversationId) return;
         if (data.server_time) syncServerTime(data.server_time);
         const msgs = data.messages || [];
 
         dashboardState.activeAiPaused = data.conversation?.ai_paused === 1;
+        const target = dashboardState.conversations.find(item => item.id === conversationId);
+        if (target && data.conversation) {
+          target.ai_paused = data.conversation.ai_paused;
+          target.handoff_reason = data.conversation.handoff_reason ?? null;
+          target.handoff_at = data.conversation.handoff_at ?? null;
+        }
         updateAiStatusUI();
 
         if (msgs.length > 0) {
@@ -433,19 +441,28 @@ import { dashboardState } from './state';
       const sideText = document.getElementById('sideAiStatusText');
       const sideBtn = document.getElementById('sideToggleAiBtn');
 
+      const target = dashboardState.conversations.find(item => item.id === dashboardState.activeConversationId);
+      const reason = dashboardState.activeAiPaused ? target?.handoff_reason : null;
+      for (const id of ['chatHandoffNotice', 'sideHandoffNotice']) {
+        const notice = document.getElementById(id);
+        if (!notice) continue;
+        notice.classList.toggle('hidden', !reason);
+        notice.querySelector('[data-handoff-reason]').textContent = typeof reason === 'string' ? reason : '';
+      }
+
       badge.classList.remove('hidden');
       toggleBtn.classList.remove('hidden');
 
       if (currentAccess && !currentAccess.can_operate) {
         badge.className = 'text-xs text-neutral-500';
-        badge.textContent = 'Atendimento pausado';
+        badge.textContent = 'IA do negócio pausada';
         toggleBtn.classList.add('hidden');
-        sideText.textContent = 'Atendimento pausado';
+        sideText.textContent = 'IA do negócio pausada';
         sideBtn.classList.add('hidden');
         return;
       }
 
-      if (!isCrucialTrainingComplete()) {
+      if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
         badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60";
         badge.innerText = "Preencha os dados do negócio";
 
@@ -486,7 +503,6 @@ import { dashboardState } from './state';
 
     async function handleSendMessage(e) {
       e.preventDefault();
-      if (currentAccess && !currentAccess.can_operate) return showToast('O atendimento real está desativado.', 'amber');
       const input = document.getElementById('messageInput');
       const text = input.value.trim();
       if (!text || !dashboardState.activeConversationId) return;
@@ -521,20 +537,27 @@ import { dashboardState } from './state';
     }
 
     async function handleToggleAi() {
-      if (!dashboardState.activeConversationId) return;
-      if (!isCrucialTrainingComplete()) {
+      const conversationId = dashboardState.activeConversationId;
+      if (!conversationId) return;
+      if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
         goToTrainingAndHighlightMissing();
         return;
       }
       const targetState = !dashboardState.activeAiPaused;
 
       try {
-        const res = await chatApi.pause(dashboardState.activeConversationId, targetState);
+        const res = await chatApi.pause(conversationId, targetState);
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        if (conversationId !== dashboardState.activeConversationId) return;
 
-        dashboardState.activeAiPaused = targetState;
-        const target = dashboardState.conversations.find(c => c.id === dashboardState.activeConversationId);
-        if (target) target.ai_paused = targetState ? 1 : 0;
+        dashboardState.activeAiPaused = data.ai_paused ?? targetState;
+        const target = dashboardState.conversations.find(c => c.id === conversationId);
+        if (target) {
+          target.ai_paused = dashboardState.activeAiPaused ? 1 : 0;
+          target.handoff_reason = data.handoff_reason ?? null;
+          target.handoff_at = data.handoff_at ?? null;
+        }
         updateAiStatusUI();
         renderConversationList();
 

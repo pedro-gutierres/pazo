@@ -1,121 +1,26 @@
 import type { ClinicWhatsAppStatus, Env, Tenant } from "../types";
 import { jsonResponse } from "../http";
-import { isWorkspaceOwner, resolveWorkspace } from "../workspace";
-import {
-  encryptTenantTokenForEnv,
-  getPrimaryMetaAppSecret,
-  getSessionFromRequest,
-  hashPassword,
-  isClinicAdminRole,
-  isEncryptedTenantToken,
-  makeLogoutCookie,
-  resolveTenantAccessToken,
-  verifyPassword,
-} from "../auth";
-import {
-  countActiveClinicAdmins,
-  createClinicUser,
-  deleteClinicUser,
-  disconnectTenantWhatsApp,
-  getClinicUserById,
-  getTenantById,
-  getUserById,
-  isConfiguredPhoneNumberId,
-  isPhoneNumberIdTakenByOtherTenant,
-  listClinicUsers,
-  updateClinicProfile,
-  updateClinicUser,
-  updateOwnPassword,
-  updateTenantWhatsAppConnection,
-  type UserRecord,
-} from "../db";
-import {
-  exchangeMetaOAuthCode,
-  fetchMetaPhoneNumberInfo,
-  getWabaSubscribedApps,
-  inspectMetaDebugTokenWabaId,
-  listWabaPhoneNumbers,
-  registerWhatsAppPhoneNumber,
-  subscribeAppToWaba,
-} from "../whatsapp";
+import { requireSession } from '../api-auth';
+import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../auth';
+import { isConfiguredPhoneNumberId, type UserRecord } from '../db';
 
 export interface ActiveClinicAuth {
   dbUser: UserRecord;
-  canManageClinic: boolean;
+  canManageWorkspace: boolean;
 }
 
 export async function requireActiveClinicUser(
   request: Request,
   env: Env,
   adminOnly: boolean,
-  isSecure: boolean
+  _isSecure: boolean
 ): Promise<{ auth: ActiveClinicAuth } | { response: Response }> {
-  const session = await getSessionFromRequest(request, env.AUTH_SECRET);
-  if (!session) {
-    return { response: jsonResponse({ error: "Não autenticado" }, 401) };
+  const context = await requireSession(request, env);
+  if ('response' in context) return { response: context.response };
+  if (adminOnly && !context.canManageWorkspace) {
+    return { response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403) };
   }
-
-  const dbUser = await getUserById(env.DB, session.userId);
-  if (!dbUser || dbUser.active === 0) {
-    return {
-      response: jsonResponse(
-        { error: "Sessão encerrada ou usuário pausado pelo administrador." },
-        401,
-        { "Set-Cookie": makeLogoutCookie(isSecure) }
-      ),
-    };
-  }
-
-  const url = new URL(request.url);
-  const workspaceIdentifier =
-    url.searchParams.get("w") ||
-    url.searchParams.get("workspace") ||
-    request.headers.get("X-Workspace-Id") ||
-    request.headers.get("X-Workspace-Slug") ||
-    session.activeWorkspaceSlug ||
-    session.tenantId ||
-    dbUser.tenant_id;
-
-  let targetTenant: Tenant | null = null;
-  if (workspaceIdentifier) {
-    targetTenant = await resolveWorkspace(env.DB, workspaceIdentifier);
-  }
-
-  const targetTenantId = targetTenant ? targetTenant.id : (session.tenantId || dbUser.tenant_id);
-  let hasWorkspaceAccess = Boolean(dbUser.tenant_id && dbUser.tenant_id === targetTenantId);
-  if (!hasWorkspaceAccess && targetTenantId) {
-    const isOwner = targetTenant?.owner_user_id === dbUser.id;
-    if (isOwner) {
-      hasWorkspaceAccess = true;
-    } else {
-      const member = await env.DB.prepare(
-        "SELECT id FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
-      ).bind(targetTenantId, dbUser.id).first();
-      if (member) hasWorkspaceAccess = true;
-    }
-  }
-
-  if (!hasWorkspaceAccess && targetTenantId) {
-    return {
-      response: jsonResponse(
-        { error: "Sessão encerrada ou usuário pausado pelo administrador." },
-        401,
-        { "Set-Cookie": makeLogoutCookie(isSecure) }
-      ),
-    };
-  }
-
-  const canManageClinic = isClinicAdminRole(dbUser.email, dbUser.role, env);
-  if (adminOnly && !canManageClinic) {
-    return {
-      response: jsonResponse(
-        { error: "Apenas administradores da clínica podem alterar esta configuração." },
-        403
-      ),
-    };
-  }
-
-  return { auth: { dbUser: { ...dbUser, tenant_id: targetTenantId }, canManageClinic } };
+  return { auth: { dbUser: { ...context.user, tenant_id: context.tenant.id }, canManageWorkspace: context.canManageWorkspace } };
 }
 
 export function buildClinicWhatsAppStatus(

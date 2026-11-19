@@ -1,3 +1,4 @@
+import { parseWorkspaceModules } from './workspace-modules';
 import type { ChatTurn } from './claude';
 import { askPatientSimulation, askSupportAssistant, redactSupportText } from './support-ai';
 import { tenantConfig } from './access';
@@ -9,7 +10,7 @@ import {
 } from './support-store';
 import type { Env, Tenant } from './types';
 
-type SupportBusiness = { tenant: Tenant; user: { id: number }; canManage: boolean };
+type SupportBusiness = { tenant: Tenant; user: { id: number }; canManageWorkspace: boolean };
 type RequestKind = 'support' | 'simulation';
 type Reservation = { principal: SupportPrincipal; id: string; lease: string };
 type StoredRequest = {
@@ -26,7 +27,7 @@ const MAX_MESSAGE_CHARS = 2_000;
 const REQUEST_FIELDS = 'tenant_id=?1 AND user_id=?2 AND access_level=?3 AND request_id=?4';
 
 function supportPrincipal(business: SupportBusiness): SupportPrincipal {
-  return { tenantId: business.tenant.id, userId: business.user.id, canSimulate: business.canManage };
+  return { tenantId: business.tenant.id, userId: business.user.id, canSimulate: business.canManageWorkspace };
 }
 
 async function payloadHash(payload: unknown) {
@@ -98,7 +99,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
     return supportResponse({ error: 'Envie uma mensagem válida com até 2.000 caracteres.' }, 400);
   }
   if (kind === 'simulation' && !principal.canSimulate) return supportResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
-  if (kind === 'simulation' && !isCrucialConfigComplete(tenantConfig(business.tenant))) {
+  if (kind === 'simulation' && !isCrucialConfigComplete(tenantConfig(business.tenant), parseWorkspaceModules(business.tenant))) {
     return supportResponse({ error: 'Preencha e salve os Parâmetros para simular o atendimento.', code: 'TRAINING_REQUIRED' }, 409);
   }
 
@@ -134,8 +135,10 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
       ? env.DB.prepare(`UPDATE support_chat_requests SET status=?5,lease=?6,lease_until=?7,updated_at=?8
           WHERE ${REQUEST_FIELDS} AND (status='failed' OR (status='pending' AND lease_until<=?8))
           AND (thread_id IS NULL OR EXISTS(SELECT 1 FROM support_threads th WHERE th.id=thread_id AND th.active=1))
-          AND EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?2 AND t.id=?1
-            AND u.active=1 AND t.active=1 AND u.role IN ('admin','staff') AND (u.role='admin')=?3)`)
+          AND EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=?1
+          LEFT JOIN workspace_members wm ON wm.workspace_id=t.id AND wm.user_id=u.id
+          WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
+            AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
         .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId,
           'pending', reservation.lease, now + REQUEST_LEASE_MS, now)
       : env.DB.prepare(`INSERT INTO support_chat_requests
@@ -169,8 +172,10 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
     const updated = await env.DB.prepare(`UPDATE support_chat_requests SET status='completed',updated_at=?6,reply=?7
       WHERE ${REQUEST_FIELDS} AND lease=?5 AND status='pending'
         AND (thread_id IS NULL OR EXISTS(SELECT 1 FROM support_threads th WHERE th.id=thread_id AND th.active=1))
-        AND EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?2 AND t.id=?1
-          AND u.active=1 AND t.active=1 AND u.role IN ('admin','staff') AND (u.role='admin')=?3)`)
+        AND EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=?1
+          LEFT JOIN workspace_members wm ON wm.workspace_id=t.id AND wm.user_id=u.id
+          WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
+          AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
       .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId, reservation.lease,
         Date.now(), reply).run();
     if (!updated.meta.changes) {

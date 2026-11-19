@@ -44,7 +44,7 @@
   }
   function canUseSupportSimulation() {
     const user = typeof currentUser !== "undefined" && currentUser ? currentUser : window.currentUser || null;
-    return supportState?.canSimulate ?? user?.canManageClinic === true;
+    return supportState?.canSimulate ?? user?.canManageWorkspace === true;
   }
   function switchToPazoSupport() {
     supportMode = "support";
@@ -69,7 +69,7 @@
     reset.hidden = simulating ? !messages.length : !supportState?.threadId;
     reset.disabled = supportBusy;
     input.disabled = supportBusy || (simulating ? needsTraining : !supportState);
-    input.placeholder = simulating ? "Escreva como um paciente..." : "Escreva sua d\xFAvida...";
+    input.placeholder = simulating ? "Escreva como um contato..." : "Escreva sua d\xFAvida...";
     input.setAttribute("aria-label", simulating ? "Mensagem da simula\xE7\xE3o" : "Mensagem de suporte");
     document.getElementById("supportSendButton").disabled = input.disabled;
     const notice = document.getElementById("supportNotice");

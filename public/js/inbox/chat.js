@@ -99,7 +99,7 @@
       container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Nenhum paciente encontrado.</div>';
       return;
     }
-    const trainingComplete = isCrucialTrainingComplete();
+    const trainingComplete = currentAccess?.can_operate === true;
     container.innerHTML = filtered.map((c) => {
       const isSelected = c.id === dashboardState.activeConversationId;
       const initial = (c.contact_name || c.contact_wa_id)[0].toUpperCase();
@@ -155,7 +155,7 @@
     document.getElementById("messageInput").placeholder = "Escreva sua mensagem";
     document.getElementById("sendBtn").disabled = false;
     applyCommercialLocks();
-    document.getElementById("btnScheduleThisPatient").disabled = !isCrucialTrainingComplete();
+    document.getElementById("btnScheduleThisPatient").disabled = currentAccess?.modules?.agenda !== true;
     document.getElementById("btnClearChat").disabled = false;
     dashboardState.activeAiPaused = target ? target.ai_paused === 1 : false;
     updateAiStatusUI();
@@ -168,13 +168,21 @@
     await loadActiveMessages();
   }
   async function loadActiveMessages() {
-    if (!dashboardState.activeConversationId) return;
+    const conversationId = dashboardState.activeConversationId;
+    if (!conversationId) return;
     try {
-      const res = await chatApi.messages(dashboardState.activeConversationId);
+      const res = await chatApi.messages(conversationId);
       const data = await res.json();
+      if (!res.ok || conversationId !== dashboardState.activeConversationId) return;
       if (data.server_time) syncServerTime(data.server_time);
       const msgs = data.messages || [];
       dashboardState.activeAiPaused = data.conversation?.ai_paused === 1;
+      const target = dashboardState.conversations.find((item) => item.id === conversationId);
+      if (target && data.conversation) {
+        target.ai_paused = data.conversation.ai_paused;
+        target.handoff_reason = data.conversation.handoff_reason ?? null;
+        target.handoff_at = data.conversation.handoff_at ?? null;
+      }
       updateAiStatusUI();
       if (msgs.length > 0) {
         dashboardState.highestActiveMsgId = Math.max(...msgs.map((m) => m.id));
@@ -388,17 +396,25 @@
     const toggleIcon = document.getElementById("toggleAiIcon");
     const sideText = document.getElementById("sideAiStatusText");
     const sideBtn = document.getElementById("sideToggleAiBtn");
+    const target = dashboardState.conversations.find((item) => item.id === dashboardState.activeConversationId);
+    const reason = dashboardState.activeAiPaused ? target?.handoff_reason : null;
+    for (const id of ["chatHandoffNotice", "sideHandoffNotice"]) {
+      const notice = document.getElementById(id);
+      if (!notice) continue;
+      notice.classList.toggle("hidden", !reason);
+      notice.querySelector("[data-handoff-reason]").textContent = typeof reason === "string" ? reason : "";
+    }
     badge.classList.remove("hidden");
     toggleBtn.classList.remove("hidden");
     if (currentAccess && !currentAccess.can_operate) {
       badge.className = "text-xs text-neutral-500";
-      badge.textContent = "Atendimento pausado";
+      badge.textContent = "IA do neg\xF3cio pausada";
       toggleBtn.classList.add("hidden");
-      sideText.textContent = "Atendimento pausado";
+      sideText.textContent = "IA do neg\xF3cio pausada";
       sideBtn.classList.add("hidden");
       return;
     }
-    if (!isCrucialTrainingComplete()) {
+    if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
       badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60";
       badge.innerText = "Preencha os dados do neg\xF3cio";
       toggleBtn.className = "text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition shadow-sm";
@@ -430,7 +446,6 @@
   }
   async function handleSendMessage(e) {
     e.preventDefault();
-    if (currentAccess && !currentAccess.can_operate) return showToast("O atendimento real est\xE1 desativado.", "amber");
     const input = document.getElementById("messageInput");
     const text = input.value.trim();
     if (!text || !dashboardState.activeConversationId) return;
@@ -460,18 +475,25 @@
     }
   }
   async function handleToggleAi() {
-    if (!dashboardState.activeConversationId) return;
-    if (!isCrucialTrainingComplete()) {
+    const conversationId = dashboardState.activeConversationId;
+    if (!conversationId) return;
+    if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
       goToTrainingAndHighlightMissing();
       return;
     }
     const targetState = !dashboardState.activeAiPaused;
     try {
-      const res = await chatApi.pause(dashboardState.activeConversationId, targetState);
+      const res = await chatApi.pause(conversationId, targetState);
       const data = await res.json();
-      dashboardState.activeAiPaused = targetState;
-      const target = dashboardState.conversations.find((c) => c.id === dashboardState.activeConversationId);
-      if (target) target.ai_paused = targetState ? 1 : 0;
+      if (!res.ok) throw new Error(data.error);
+      if (conversationId !== dashboardState.activeConversationId) return;
+      dashboardState.activeAiPaused = data.ai_paused ?? targetState;
+      const target = dashboardState.conversations.find((c) => c.id === conversationId);
+      if (target) {
+        target.ai_paused = dashboardState.activeAiPaused ? 1 : 0;
+        target.handoff_reason = data.handoff_reason ?? null;
+        target.handoff_at = data.handoff_at ?? null;
+      }
       updateAiStatusUI();
       renderConversationList();
       await loadConversations(true);

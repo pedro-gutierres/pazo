@@ -1,7 +1,8 @@
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
 import { paddleWebhook, processPaddleInbox } from './billing';
 import { purgeExpiredSupportData } from './support-chat';
-import type { Env, InboundJob } from './types';
+import type { Env, QueueJob } from './types';
+import { handleTemplateRoutes } from './workspace-templates';
 import { handleWorkspaceRoutes } from './workspace';
 import { preflightApi } from './api-access';
 import { handlePageRoutes } from './routes/pages';
@@ -12,7 +13,7 @@ import { handleAgendaRoutes } from './routes/agenda';
 import { handleConfigRoutes } from './routes/config';
 import { handleMediaRoutes } from './routes/media';
 import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
-import { processJob } from './whatsapp-processing';
+import { DeferredWhatsAppReply, processJob } from './whatsapp-processing';
 import { runDayBeforeConfirmations } from './confirmations';
 export { runDayBeforeConfirmations } from './confirmations';
 
@@ -22,8 +23,10 @@ export default {
     const isSecure = url.protocol === "https:";
     if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request, env, ctx);
     // APIs de Workspace (/api/workspaces, /api/workspace/*)
-    const wsRes = await handleWorkspaceRoutes(request, env, url, isSecure);
+    const wsRes = await handleWorkspaceRoutes(request, env, url);
     if (wsRes) return wsRes;
+    const templatesResponse = await handleTemplateRoutes(request, env, url);
+    if (templatesResponse) return templatesResponse;
     const preflight = await preflightApi(request, env, url);
     if (preflight) return preflight;
 
@@ -64,14 +67,22 @@ export default {
     return handleWhatsAppWebhook(request, env, url);
   },
 
-  async queue(batch: MessageBatch<InboundJob>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<QueueJob>, env: Env): Promise<void> {
     for (const msg of batch.messages) {
       try {
-        await processJob(msg.body, env);
+        await processJob(msg.body, env, msg.attempts);
         msg.ack();
       } catch (err) {
-        console.error("falha ao processar mensagem", msg.body.waMessageId, String(err));
-        msg.retry({ delaySeconds: Math.min(30 * msg.attempts, 300) });
+        if (err instanceof DeferredWhatsAppReply) {
+          msg.retry({ delaySeconds: err.delaySeconds });
+          continue;
+        }
+        console.error('[WHATSAPP_JOB_FAILED]', {
+          kind: 'kind' in msg.body ? 'reply' : 'inbound',
+          retry: msg.attempts,
+          code: err instanceof Error ? err.name : 'UnknownError',
+        });
+        msg.retry({ delaySeconds: Math.min(30 * (msg.attempts || 1), 300) });
       }
     }
   },
@@ -87,4 +98,4 @@ export default {
     const result = await runDayBeforeConfirmations(env);
     console.log("[CRON] Confirmações finalizadas:", JSON.stringify(result));
   },
-} satisfies ExportedHandler<Env, InboundJob>;
+} satisfies ExportedHandler<Env, QueueJob>;

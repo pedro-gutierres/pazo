@@ -62,7 +62,7 @@ test('business and channel saves preserve each other and channel prompt override
   const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora'}).staticPrompt;
   assert.ok(prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') < prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DO CANAL'));
   assert.ok(prompt.includes('Rua Nova'));
-  assert.ok(prompt.includes('Clínico'));
+  assert.ok(prompt.includes('Técnico, seguro e objetivo'));
   assert.ok(!prompt.includes('future'));
   assert.equal((await getTenantConfig(db as any,'a'))?.channels?.whatsapp?.voice_replies,true);
 });
@@ -92,7 +92,10 @@ test('conversation identity isolates businesses, channels and two accounts of on
   assert.equal((await conversationForTenant(db as any,'a','whatsapp',a2.id))?.ai_paused,0);
   assert.ok((await channelSyncState(db as any,'a','whatsapp',a1.id))!.active_latest_id>0);
   assert.equal(await channelSyncState(db as any,'a','whatsapp',ig.id),null);
-  assert.equal((await createAppointmentFromConversation(db as any,'a',ig.id,'Pessoa','Consulta','2027-01-01 09:00')).success,true);
+  const professional = await db.prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
+    VALUES ('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`).run();
+  assert.equal((await createAppointmentFromConversation(db as any,'a',ig.id,'Pessoa','Consulta','2027-01-01 09:00',
+    'agendado','','30 min',professional.meta.last_row_id,'Equipe')).success,true);
   const appointment=await db.prepare("SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE tenant_id='a'").first<any>();
   assert.equal(appointment.contact_wa_id,null);
   assert.equal(appointment.origin_channel,'instagram');
@@ -105,10 +108,11 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}]};
   await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
     .bind('tenant','Teste','phone-tenant',JSON.stringify(initial)).run();
-  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('tenant','admin@test.com','hash','Admin','admin')").run();
+  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('tenant','admin@test.com','hash','Admin','user')").run();
   const userId=inserted.meta.last_row_id;
+  await db.prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='tenant'").bind(userId).run();
   const env={DB:db as any,AUTH_SECRET:'test-secret-long-enough',INBOX:{send:async()=>{}},META_APP_SECRETS:'secret'} as Env;
-  const session=await createSessionToken({userId,tenantId:'tenant',email:'admin@test.com',name:'Admin',role:'admin'},env.AUTH_SECRET);
+  const session=await createSessionToken({userId,tenantId:'tenant',email:'admin@test.com',name:'Admin',role:'user'},env.AUTH_SECRET);
   const cookie='auth_session='+session;
   const request=(path:string,method:string,body?:unknown)=>worker.fetch(new Request('https://pazo.test'+path,{
     method,headers:{cookie,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})
@@ -139,9 +143,10 @@ test('channel conversation API uses IDs and rejects another business or channel'
   await claimChannelInbound(db as any,a,'wa-a','Olá');
   await claimChannelInbound(db as any,ig,'ig-a-1','Direct');
   await claimChannelInbound(db as any,other,'wa-b','Privado');
-  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','admin')").run();
+  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','user')").run();
+  await db.prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'").bind(inserted.meta.last_row_id).run();
   const env={DB:db as any,AUTH_SECRET:'test-secret-long-enough',INBOX:{send:async()=>{}},META_APP_SECRETS:'secret'} as Env;
-  const token=await createSessionToken({userId:inserted.meta.last_row_id,tenantId:'a',email:'a@test.com',name:'A',role:'admin'},env.AUTH_SECRET);
+  const token=await createSessionToken({userId:inserted.meta.last_row_id,tenantId:'a',email:'a@test.com',name:'A',role:'user'},env.AUTH_SECRET);
   const call=(path:string,method='GET',body?:unknown)=>worker.fetch(new Request('https://pazo.test'+path,{
     method,headers:{cookie:'auth_session='+token,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})
   }),env);
@@ -167,9 +172,10 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
   const previous=await ensureConversation(db as any,'a','whatsapp','phone-previous','same');
   await claimChannelInbound(db as any,current,'in-current','Oi');
   await claimChannelInbound(db as any,previous,'in-previous','Antigo');
-  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','admin')").run();
+  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','user')").run();
+  await db.prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'").bind(inserted.meta.last_row_id).run();
   const env={DB:db as any,AUTH_SECRET:'test-secret-long-enough',INBOX:{send:async()=>{}},META_APP_SECRETS:'secret',GRAPH_VERSION:'v26.0'} as Env;
-  const token=await createSessionToken({userId:inserted.meta.last_row_id,tenantId:'a',email:'a@test.com',name:'A',role:'admin'},env.AUTH_SECRET);
+  const token=await createSessionToken({userId:inserted.meta.last_row_id,tenantId:'a',email:'a@test.com',name:'A',role:'user'},env.AUTH_SECRET);
   const call=(id:string,action:string,body:unknown)=>worker.fetch(new Request(`https://pazo.test/api/channels/whatsapp/conversations/${id}/${action}`,{
     method:'POST',headers:{cookie:'auth_session='+token,'content-type':'application/json'},body:JSON.stringify(body)
   }),env);

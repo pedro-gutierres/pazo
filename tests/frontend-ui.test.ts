@@ -103,7 +103,16 @@ test('Block editor keeps day/time values and validates overnight periods',async(
 });
 test('Dashboard has unique field IDs and preserves every view and critical action',async()=>{
   const window=await dom(INBOX_HTML);
-  try{const ids=[...window.document.querySelectorAll('[id]')].map(element=>element.id);assert.equal(new Set(ids).size,ids.length,'Duplicate IDs make actions target the wrong field');for(const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','businessProfileLabel','onboardingStatus','operationalQuota','readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','maintenanceAcknowledgedLabel','activationSection','activationSummary','trialTerms','activationAcknowledged','activationAcknowledgmentText','activationAvailability','plano','billingAvailability','billingValidity','checkoutFree','checkoutPro','checkoutUltra','billingPortal','chatCount','profCountBadge','prepareTrialBtn','reviewTrainingBtn','saveAgendaReadinessBtn','scheduleMode','maintenanceAcknowledged','activateTrialBtn','btnSaveClinicProfile','cfgClinicName','btnSaveConfigText','blockStart','blockEnd','appDate','appHourSelect','appMinuteSelect'])assert.ok(window.document.getElementById(id),id);assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,8);
+  try {
+    const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
+    assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
+    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount',
+      'readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','workspaceOperationalButton',
+      'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','saveAgendaReadinessBtn',
+      'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
+      assert.ok(window.document.getElementById(id), id);
+    }
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 8);
   }finally{await window.happyDOM.close();}
 });
 
@@ -125,8 +134,8 @@ test('Pages no longer publish demo credentials or imply signup starts the trial'
   for(const section of ['como-funciona','recursos','planos','duvidas']){
     assert.ok(LANDING_HTML.includes('id="'+section+'"'));assert.ok(LANDING_HTML.includes('href="#'+section+'"'));
   }
-  assert.ok(LANDING_HTML.includes('R$ 1.188 por ano'));assert.ok(LANDING_HTML.includes('R$ 2.388 por ano'));
-  assert.ok(LANDING_HTML.includes('Plano Free'));assert.ok(LANDING_HTML.includes('R$ 129/mês'));assert.ok(LANDING_HTML.includes('R$ 249/mês'));
+  assert.ok(LANDING_HTML.includes('R$ 1.970 por ano'));assert.ok(LANDING_HTML.includes('R$ 4.970 por ano'));
+  assert.ok(LANDING_HTML.includes('Plano Free'));assert.ok(LANDING_HTML.includes('R$ 197/mês'));assert.ok(LANDING_HTML.includes('R$ 497/mês'));
   assert.ok(LANDING_HTML.includes('href="/register"'));
   assert.ok(LANDING_HTML.includes('Todas as contas incluem suporte e simulação de atendimento.'));
   for (const page of [LANDING_HTML, REGISTER_HTML, INBOX_HTML]) assert.doesNotMatch(page, /30 (mensagens|respostas)|Test Drive|Simulador da IA/i);
@@ -223,16 +232,17 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   const window=await dom(INBOX_HTML,[]);const errors:string[]=[];
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
-  const access={status:'free',legacy_review_required:false,can_operate:false,can_prepare:false,can_read_history:false,profile:{kind:'solo',sector:'aesthetics'},readiness:{training:false,whatsapp:false,agenda:false},trial:{started_at:null,ends_at:null,used:0,limit:100}};
+  const access={operational_enabled:false,can_operate:false,can_prepare:true,can_read_history:true,businessNiche:'aesthetics',
+    modules:{agenda:true,crm:true,followup:false,tracking:true},readiness:{training:false,whatsapp:false,agenda:false}};
   const fixtures:Record<string,unknown>={
-    '/api/auth/me':{user:{name:'Pessoa',email:'pessoa@example.test',tenantId:'test',canManageClinic:true}},
-    '/api/onboarding':{access,trial_enabled:true},'/api/billing':{enabled:false,has_subscription:false},
+    '/api/auth/me':{user:{name:'Pessoa',email:'pessoa@example.test',tenantId:'test',canManageWorkspace:true,canManageBilling:true,workspaceRole:'owner'},access},
+    '/api/onboarding':{access},'/api/billing':{enabled:false,has_subscription:false,plan:'free',plans:PLANS},
     '/api/professionals':{professionals:[]},'/api/appointments':{appointments:[]},'/api/agenda/blocks':{blocks:[]},
     '/api/business/config':{config:{clinic_name:'Negócio',hours:'',procedure_items:[],initial_consultation:{}}},
     '/api/channels/whatsapp/config':{config:{}},
-    '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageClinic:true},
-    '/api/clinic/users':{users:[],canManageClinic:true},'/api/clinic/whatsapp/status':{whatsapp,canManageClinic:true},'/api/time':{server_time:Date.now()},
-    '/api/workspaces':{workspaces:[],userSlug:'u_test'},
+    '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageWorkspace:true},
+    '/api/channels/whatsapp/conversations':{conversations:[]},'/api/clinic/whatsapp/status':{whatsapp,canManageWorkspace:true},'/api/time':{server_time:Date.now()},
+    '/api/workspaces':{workspaces:[],userSlug:'u_test'},'/api/templates':{templates:[]},
     '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null},canSimulate:true,simulationReady:true}
   };
   window.fetch=(async(input:any)=>{const path=String(input).split('?')[0];assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});}) as any;
@@ -250,7 +260,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     (window.document.querySelector('[data-config-nav="simulation"]') as any).click();
     assert.equal(window.location.hash,'#support-simular');
     window.selectNavigationTab('chat');
-    assert.ok(window.document.getElementById('conversationList')!.textContent.includes('depois que você ativa'));
+    assert.ok(window.document.getElementById('conversationList'));
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp');
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
@@ -268,14 +278,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp');
     }
-    Object.assign(access,{status:'preparing',can_prepare:true,schedule_mode:'pazo',readiness:{training:true,agenda:true,whatsapp:false}});
+    Object.assign(access,{can_prepare:true,schedule_mode:'pazo',readiness:{training:true,agenda:true,whatsapp:false}});
     await window.loadOnboarding();
-    assert.equal(window.document.getElementById('readyTraining')!.textContent,'Pronto ✓');
+    assert.equal(window.document.getElementById('readyTraining')!.textContent,'Pronto');
     assert.equal(window.document.getElementById('readyWhatsapp')!.textContent,'Pendente');
-    assert.ok(window.document.getElementById('reviewTrainingBtn')!.classList.contains('hidden'));
     assert.equal((window.document.getElementById('agendaModeDetails') as any).open,false);
-    assert.ok(window.document.getElementById('activationSummary')!.textContent.includes('2 de 3 etapas prontas — falta apenas conectar o WhatsApp'));
-    assert.equal((window.document.getElementById('activateTrialBtn') as any).disabled,true);
+    assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,true);
     Object.assign(access,{schedule_mode:'external_manual',readiness:{training:true,agenda:false,whatsapp:false}});
     await window.loadOnboarding();
     assert.equal((window.document.getElementById('agendaModeDetails') as any).open,true);
@@ -283,8 +291,18 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.ok(!window.document.getElementById('maintenanceAcknowledgedLabel')!.classList.contains('hidden'));
     Object.assign(access,{readiness:{training:true,agenda:true,whatsapp:true}});
     await window.loadOnboarding();
-    assert.equal((window.document.getElementById('activateTrialBtn') as any).disabled,false);
-    assert.equal(window.document.getElementById('activationProgress')!.getAttribute('aria-valuenow'),'3');
+    assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,false);
+    access.modules.agenda = false;
+    window.currentUser = { ...window.currentUser, workspaceRole:'admin', canManageBilling:false };
+    await window.loadOnboarding();
+    assert.equal((window.document.querySelector('[data-nav-tab="agenda"]') as any).hidden,true);
+    assert.equal((window.document.querySelector('[data-nav-tab="plan"]') as any).hidden,true);
+    window.selectNavigationTab('plan');
+    assert.equal(window.document.body.dataset.view,'chat');
+    window.currentUser = { ...window.currentUser, workspaceRole:'member', canManageWorkspace:false };
+    window.selectNavigationTab('workspace-settings');
+    assert.equal(window.document.body.dataset.view,'chat');
+    assert.ok(window.document.querySelector('[data-chat-nav="simulation"]')!.classList.contains('hidden'));
     assert.deepEqual(errors,[]);
   }finally{await window.happyDOM.close();}
 });
@@ -319,7 +337,7 @@ test('Support keeps simulated and real conversations separate and retries safely
   try {
     window.setInterval = (() => 0) as any;
     window.eval(['core', 'support'].map(name => fs.readFileSync('public/js/inbox/' + name + '.js', 'utf8')).join('\n'));
-    window.eval('currentUser={tenantId:"tenant-a",userId:1,canManageClinic:true};');
+    window.eval('currentUser={tenantId:"tenant-a",userId:1,canManageWorkspace:true};');
     window.fetch = (async (url: any, options: any) => {
       const path = String(url), body = options?.body ? JSON.parse(options.body) : null;
       calls.push({ path, body });
@@ -391,7 +409,7 @@ test('Support keeps simulated and real conversations separate and retries safely
     assert.equal(field('supportMessageInput').disabled, false);
 
     state = { ...base, canSimulate: false };
-    window.eval('currentUser={tenantId:"tenant-a",userId:2,canManageClinic:false};');
+    window.eval('currentUser={tenantId:"tenant-a",userId:2,canManageWorkspace:false};');
     window.selectNavigationTab('support-simular');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#support');
@@ -411,7 +429,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(support.querySelector('.fa-headset'));
  assert.ok(!window.document.querySelector('#verticalMenuDropdown [data-nav-tab="support"]'));
  const header=window.document.querySelector('.pazo-dashboard-page-header')!;
- for(const id of ['accountMenuTrigger','staffLogout','headerAccountName','trialStatusWidget','trialDaysBadge','trialMessagesBadge','topUserName','topUserEmail'])assert.ok(header.querySelector('#'+id),id);
+ for(const id of ['accountMenuTrigger','headerAccountName','topUserName','topUserEmail'])assert.ok(header.querySelector('#'+id),id);
  assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
  window.eval(fs.readFileSync('public/js/inbox/core.js','utf8'));
  const sidebar=window.document.getElementById('verticalMenuContainer')!;
@@ -456,15 +474,15 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
 });
 
 
-test('Structured training loads quiz profile, weekly hours, fixed durations and quick choices',async()=>{
+test('Structured training loads niche-specific services, weekly hours, durations and quick choices',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
  window.eval(fs.readFileSync('public/js/inbox/core.js','utf8')+'\n'+fs.readFileSync('public/js/inbox/training.js','utf8'));
  window.updateTrainingValidationHighlights=()=>{};window.showToast=()=>{};
- window.eval("currentAccess={profile:{kind:'clinic',sector:'both'}};currentConfig={clinic_name:'Clínica Quiz',hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},procedure_items:[{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]};");
+ window.eval("currentAccess={businessNiche:'dentistry',modules:{agenda:true}};currentConfig={clinic_name:'Clínica Quiz',hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},procedure_items:[{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]};");
  window.renderProceduresLists([{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]);
  window.loadStructuredTraining({hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},doctor_cro:'CRO-SP 102450'});
  const el=(id:string)=>window.document.getElementById(id) as any;
- assert.equal(window.trainingProfile().kind,'clinic');assert.equal(window.trainingProfile().sector,'both');
+ assert.ok(!el('odontoList').parentElement.classList.contains('hidden'));
  assert.equal(window.document.querySelectorAll('[data-training-day]').length,7);
  const monday=window.document.querySelector('[data-training-day="1"]')!;
  const saturday=window.document.querySelector('[data-training-day="6"]')!;
@@ -478,9 +496,16 @@ test('Structured training loads quiz profile, weekly hours, fixed durations and 
  assert.equal(el('cfgInitEvalDuration').tagName,'SELECT');assert.equal(el('cfgInitEvalDuration').value,'35 min');
  assert.equal(window.document.querySelector('.proc-duration')!.tagName,'SELECT');assert.equal((window.document.querySelector('.proc-duration') as any).value,'35 min');
  assert.ok([...el('cfgInitEvalDuration').options].some((o:any)=>o.value==='1h 15min'));
- const areas=[...window.document.querySelectorAll('[name="trainingSector"]')] as any[];areas[0].checked=false;window.changeTrainingProfile(areas[0]);assert.ok(el('odontoList').parentElement.classList.contains('hidden'));
- areas[1].checked=false;window.changeTrainingProfile(areas[1]);assert.equal(areas[1].checked,true);
- areas[0].checked=true;window.changeTrainingProfile(areas[0]);assert.ok(!el('odontoList').parentElement.classList.contains('hidden'));assert.ok(el('esteticaList').children.length>0);
+ window.currentAccess.businessNiche='aesthetics';
+ window.renderProceduresLists();
+ assert.ok(el('odontoList').parentElement.classList.contains('hidden'));
+ assert.ok(!el('esteticaList').parentElement.classList.contains('hidden'));
+ window.currentAccess.businessNiche='general';
+ window.currentAccess.modules.agenda=false;
+ window.renderProceduresLists([{name:'Projeto',checked:true}]);
+ assert.ok(el('esteticaList').parentElement.classList.contains('hidden'));
+ assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Projeto');
+ assert.ok(el('generalServicesList').querySelector('.proc-duration').parentElement.classList.contains('hidden'));
  assert.equal(el('cfgDoctorCro').value,'CRO-SP 102450');
  const pix=window.document.querySelector('#trainingPayments input') as any;pix.checked=true;el('trainingPayments').onchange();assert.ok(el('cfgPaymentMethods').value.includes('Pix'));
  el('trainingInsuranceMode').value='Atendemos planos e convênios';el('trainingInsuranceNames').value='Plano Exemplo';el('trainingInsurance').onchange();assert.equal(el('cfgInsurance').value,'Atendemos planos e convênios: Plano Exemplo');
@@ -496,7 +521,7 @@ test('Automatic status refresh handles transport failures without false save err
  window.renderOnboarding=()=>{};let billingCalls=0;window.loadBilling=async()=>{billingCalls++;};
  window.fetch=(async()=>new window.Response('{}',{status:500})) as any;
  assert.equal(await window.loadOnboarding({background:true}),false);assert.deepEqual(toasts,[]);
- window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false},trial_enabled:true}),{status:200})) as any;
+ window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false}}),{status:200})) as any;
  assert.equal(await window.loadOnboarding(),true);billingCalls=0;
  const field=window.document.getElementById('cfgClinicName') as any;field.value='Alteração ainda não salva';
  window.fetch=(async()=>{throw new TypeError('Failed to fetch');}) as any;
@@ -507,7 +532,7 @@ test('Automatic status refresh handles transport failures without false save err
  window.fetch=(async()=>{throw new TypeError('Failed to fetch');}) as any;
  await window.loadOnboarding();assert.equal(toasts.length,1);assert.ok(toasts[0].includes('Verifique sua conexão'));assert.ok(!toasts[0].includes('Failed to fetch'));
  for(const status of [401,403]){window.fetch=(async()=>new window.Response('{}',{status})) as any;await window.loadOnboarding({background:true});assert.equal(toasts.length,status===401?2:3);}
- window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false},trial_enabled:true}),{status:200})) as any;
+ window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false}}),{status:200})) as any;
  assert.equal(await window.loadOnboarding({background:true}),true);assert.ok(window.document.getElementById('onboardingRefreshNotice')!.classList.contains('hidden'));assert.equal(billingCalls,0);
  let resolve!:(response:any)=>void,calls=0;
  window.fetch=(()=>{calls++;return new Promise(r=>resolve=r);}) as any;
@@ -551,7 +576,7 @@ test('Account popover opens below the header button and contains the theme contr
 test('Plans and payment controls belong to their own page',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
  const home=window.document.getElementById('viewOnboarding')!,plan=window.document.getElementById('viewPlan')!;
- for(const id of ['plano','billingAvailability','billingValidity','checkoutFree','checkoutPro','checkoutUltra','billingPortal']){assert.ok(plan.querySelector('#'+id));assert.equal(home.querySelector('#'+id),null);}
+ for(const id of ['plano','billingAvailability','billingValidity','checkout-free','checkout-pro','checkout-ultra','billingPortal']){assert.ok(plan.querySelector('#'+id));assert.equal(home.querySelector('#'+id),null);}
  assert.equal(window.document.querySelector('[data-nav-tab="onboarding"] span')!.textContent,'Início');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
  }finally{await window.happyDOM.close();}
 });
@@ -561,21 +586,21 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
   const window=await dom(INBOX_HTML,['public/js/inbox/billing.js']);
   try {
     const data={enabled:true,environment:'sandbox',plan:'pro',plans:PLANS,selected:true,has_subscription:true,status:'active',auto_renew:true,renewal_canceled:false,can_open_portal:true,can_select_free:false,ends_at:'2026-12-02T16:30:00Z',pending:null as any};
-    window.eval('var currentUser={canManageClinic:true}; var showToast=()=>{};');
+    window.eval('var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};');
     window.fetch=(async()=>new Response(JSON.stringify(data))) as any;
     await window.loadBilling();
     const node=(id:string)=>window.document.getElementById(id)!;
-    assert.ok(node('checkoutPro').classList.contains('hidden'));
-    assert.ok(node('checkoutFree').classList.contains('hidden'));
-    assert.equal(node('checkoutFree').querySelector('button')!.disabled,true);
-    assert.ok(!node('checkoutUltra').classList.contains('hidden'));
-    const ultraActions=node('checkoutUltra').querySelectorAll('button');
+    assert.ok(node('checkout-pro').classList.contains('hidden'));
+    assert.ok(node('checkout-free').classList.contains('hidden'));
+    assert.equal(node('checkout-free').querySelector('button')!.disabled,true);
+    assert.ok(!node('checkout-ultra').classList.contains('hidden'));
+    const ultraActions=node('checkout-ultra').querySelectorAll('button');
     assert.equal(ultraActions.length,1);
     assert.match(ultraActions[0].getAttribute('onclick') || '',/openPazoCheckout.*dataset.plan/);
     assert.equal(ultraActions[0].disabled,false);
     assert.equal(node('planOffers').dataset.cycle,'yearly');
     const ultraPrice=window.document.querySelector('[data-plan="ultra"] [data-yearly]')!;
-    assert.equal(ultraPrice.textContent,'199');
+    assert.equal(ultraPrice.textContent,'414,17');
     assert.doesNotMatch(node('planOffers').textContent,/1\.188|2\.388|em uma cobrança/);
     let frame:FrameRequestCallback;
     window.requestAnimationFrame=(callback:FrameRequestCallback)=>{frame=callback;return 1;};
@@ -584,19 +609,19 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     await window.loadBilling();
     assert.equal(node('planOffers').dataset.cycle,'monthly');
     frame!(0);frame!(160);
-    assert.ok(Number(ultraPrice.textContent)>199 && Number(ultraPrice.textContent)<249);
+    assert.ok(Number(ultraPrice.textContent)>414 && Number(ultraPrice.textContent)<497);
     frame!(320);
-    assert.equal(ultraPrice.textContent,'249');
+    assert.equal(ultraPrice.textContent,'497');
     window.setPlanCycle('yearly');
     frame!(400);frame!(720);
-    assert.equal(ultraPrice.textContent,'199');
+    assert.equal(ultraPrice.textContent,'414,17');
     assert.ok(node('billingValidity').textContent.includes('13:30'));
-    assert.equal(node('billingNextLabel').textContent,'Próxima renovação do Pro');
+    assert.equal(node('billingNextLabel').textContent,'Próxima renovação do Gestor / Solo');
     assert.equal(node('billingPortal').textContent,'Gerenciar cobrança na Paddle');
     data.pending={plan:'ultra',effective_at:data.ends_at,status:'applied'};
     await window.loadBilling();
-    assert.equal(node('billingNextLabel').textContent,'Troca agendada para o Ultra');
-    assert.ok(node('checkoutUltra').classList.contains('hidden'));assert.equal(node('planUltraBadge').textContent,'Troca agendada');
+    assert.equal(node('billingNextLabel').textContent,'Troca agendada para o Agência');
+    assert.ok(node('checkout-ultra').classList.contains('hidden'));assert.equal(node('plan-ultra-badge').textContent,'Troca agendada');
     data.auto_renew=false;data.renewal_canceled=true;data.pending=null;
     await window.loadBilling();
     assert.equal(node('billingNextLabel').textContent,'Renovação desativada');
@@ -644,4 +669,139 @@ test('Checkout bloqueado por Pix exibe a ação da Paddle e oculta as opções d
     assert.ok(!link.classList.contains('hidden'));
     assert.equal(link.getAttribute('href'),managementUrl);
   }finally{await window.happyDOM.close();}
+});
+
+test('Limite no modal preserva a criação e oferece Plano apenas em negócio próprio', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
+  try {
+    const own = { id: 'one', slug: 'ws_own', is_owner: true };
+    const other = { id: 'two', slug: 'ws_other', is_owner: true };
+    const invited = { id: 'member', slug: 'ws_member', is_owner: false };
+    let workspaces = [other, own, invited];
+    const sent: any[] = [];
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: own.slug };
+    window.fetch = (async (_input: unknown, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return new window.Response(JSON.stringify({ code: 'WORKSPACE_LIMIT_REACHED', error: 'O plano Free permite até 1 negócio ativo.' }), { status: 403 });
+      }
+      return new window.Response(JSON.stringify({ workspaces, userSlug: 'u_test' }));
+    }) as any;
+    window.openCreateWorkspaceModal();
+    const name = window.document.getElementById('newWorkspaceName') as any;
+    const agenda = window.document.getElementById('newWorkspaceAgenda') as any;
+    const link = window.document.getElementById('createWsPlanLink') as any;
+    name.value = 'Segundo negócio';
+    agenda.checked = false;
+    await window.handleCreateWorkspaceSubmit(null);
+    assert.equal(name.value, 'Segundo negócio');
+    assert.equal(agenda.checked, false);
+    assert.deepEqual(sent[0], { name: 'Segundo negócio', businessNiche: 'general', modules: { agenda:false } });
+    assert.match(window.document.getElementById('createWsErrorText')!.textContent, /Free.*1 negócio ativo/);
+    assert.equal(link.getAttribute('href'), '/u_test/ws_own#plan');
+    assert.equal(link.classList.contains('hidden'), false);
+
+    window.__PAZO_CONTEXT__.workspaceSlug = invited.slug;
+    await window.handleCreateWorkspaceSubmit(null);
+    assert.equal(link.getAttribute('href'), '/u_test/ws_other#plan');
+    workspaces = [invited];
+    await window.handleCreateWorkspaceSubmit(null);
+    assert.equal(link.classList.contains('hidden'), true);
+    assert.equal(window.document.getElementById('modalCreateWorkspace')!.classList.contains('hidden'), false);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Estúdio exibe campos compartilhados, configura espera e salva objetivo e voz do canal', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js']);
+  try {
+    window.currentAccess = { modules: { agenda: false } };
+    window.loadOnboarding = async () => true;
+    const requests: any[] = [];
+    const settings = { objective: 'sell_link', conversion_url: 'https://cliente.example/', response_delay_seconds: 90, voice_replies: true, voice_id: 'voz-do-cliente' };
+    window.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        const patch = JSON.parse(String(init.body));
+        requests.push(patch);
+        return new window.Response(JSON.stringify({ success: true, config: patch }));
+      }
+      const data = url === '/api/business/config'
+        ? { config: { clinic_name: 'Negócio', qualification_questions: ['Qual a sua meta?'] } }
+        : { config: settings, savedObjective: settings.objective };
+      return new window.Response(JSON.stringify(data));
+    }) as any;
+    await window.loadClinicConfig();
+    const field = (id: string) => window.document.getElementById(id) as any;
+    assert.equal(field('cfgObjective').value, 'sell_link');
+    assert.ok(field('cfgObjective').querySelector('option[value=schedule]').disabled);
+    assert.equal(field('cfgConversionUrl').disabled, false);
+    assert.equal(field('cfgVoiceId').value, 'voz-do-cliente');
+    assert.equal(field('cfgVoiceReplies').checked, true);
+    const questions = window.document.querySelector('[data-playbook-list="qualification_questions"]')!;
+    assert.equal((questions.querySelector('textarea') as any).value, 'Qual a sua meta?');
+    const addQuestion = window.document.querySelector('[data-playbook-add="qualification_questions"]') as any;
+    addQuestion.click();
+    assert.equal(questions.children.length, 2);
+    (questions.children[1].querySelector('button') as any).click();
+    assert.equal(questions.children.length, 1);
+
+    (window.document.querySelector('[data-response-delay="15"]') as any).click();
+    assert.equal(field('cfgResponseDelay').value, '15');
+    field('cfgObjective').value = 'support_triage';
+    field('cfgObjective').dispatchEvent(new window.Event('change'));
+    assert.equal(field('cfgConversionUrl').disabled, true);
+    field('cfgSplitMessages').checked = true;
+    await window.saveClinicConfig();
+    assert.equal(requests[0].objective, 'support_triage');
+    assert.equal(requests[0].response_delay_seconds, 15);
+    assert.equal(requests[0].split_messages, true);
+    assert.equal(requests[0].voice_id, 'voz-do-cliente');
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Modal de criação usa um template e pré-preenche nicho e Agenda', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/settings.js']);
+  try {
+    const payloads: unknown[] = [];
+    window.fetch = (async (url: string, init?: RequestInit) => {
+      if (url === '/api/templates') return new window.Response(JSON.stringify({
+        templates: [{ id: 'template-1', name: 'Playbook de cursos', businessNiche: 'sales_infoproduct', modules: { agenda: false } }],
+      }));
+      assert.equal(url, '/api/workspaces');
+      payloads.push(JSON.parse(String(init?.body)));
+      return new window.Response(JSON.stringify({ workspace: null }), { status: 201 });
+    }) as any;
+    window.openCreateWorkspaceModal();
+    await window.happyDOM.whenAsyncComplete();
+    const template = window.document.getElementById('createWorkspaceTemplate') as any;
+    assert.equal(template.disabled, false);
+    template.value = 'template-1';
+    template.dispatchEvent(new window.Event('change'));
+    assert.equal((window.document.getElementById('newWorkspaceNiche') as any).value, 'sales_infoproduct');
+    assert.equal((window.document.getElementById('newWorkspaceAgenda') as any).checked, false);
+    (window.document.getElementById('newWorkspaceName') as any).value = 'Negócio novo';
+    await window.handleCreateWorkspaceSubmit(null);
+    assert.deepEqual(payloads[0], { name: 'Negócio novo', businessNiche: 'sales_infoproduct', modules: { agenda: false }, templateId: 'template-1' });
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Transferência aparece na conversa e no painel lateral e some ao reativar', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
+  try {
+    window.currentAccess = { can_operate: true };
+    window.pazoState.activeConversationId = 'chat';
+    window.pazoState.conversations = [{ id: 'chat', ai_paused: 1, handoff_reason: '<b>Motivo</b>' }];
+    window.pazoState.activeAiPaused = true;
+    window.updateAiStatusUI();
+    for (const id of ['chatHandoffNotice', 'sideHandoffNotice']) {
+      const notice = window.document.getElementById(id)!;
+      assert.equal(notice.classList.contains('hidden'), false);
+      const reason = notice.querySelector('[data-handoff-reason]')!;
+      assert.equal(reason.textContent, '<b>Motivo</b>');
+      assert.equal(reason.children.length, 0);
+    }
+    window.pazoState.activeAiPaused = false;
+    window.updateAiStatusUI();
+    assert.ok(window.document.getElementById('chatHandoffNotice')!.classList.contains('hidden'));
+    assert.ok(window.document.getElementById('sideHandoffNotice')!.classList.contains('hidden'));
+  } finally { await window.happyDOM.close(); }
 });

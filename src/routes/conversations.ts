@@ -31,6 +31,8 @@ export async function handleChannelConversationApi(
       has_new_global: result.latest_id > Number(params.get('last_id') || 0),
       has_new_active: Boolean(activeId && result.active_latest_id > Number(params.get('active_msg_id') || 0)),
       active_ai_paused: active?.ai_paused === 1,
+      active_handoff_reason: active?.handoff_reason ?? null,
+      active_handoff_at: active?.handoff_at ?? null,
       server_time: new Date().toISOString(),
     });
   }
@@ -50,14 +52,15 @@ export async function handleChannelConversationApi(
 
   if (method === 'GET' && path[1] === 'sync') {
     const result = await channelSyncState(env.DB, tenantId, channel, id);
-    return jsonResponse({ ...result, ai_paused: conversation.ai_paused });
+    return jsonResponse({ ...result, ai_paused: conversation.ai_paused, handoff_reason: conversation.handoff_reason, handoff_at: conversation.handoff_at });
   }
 
   if (method === 'POST' && path[1] === 'pause') {
     const body = await request.json() as { paused?: unknown };
     if (typeof body.paused !== 'boolean') return jsonResponse({ error: 'paused deve ser booleano.' }, 400);
     await setChannelAiPaused(env.DB, tenantId, channel, id, body.paused);
-    return jsonResponse({ success: true, ai_paused: body.paused });
+    return jsonResponse({ success: true, ai_paused: body.paused,
+      handoff_reason: body.paused ? conversation.handoff_reason : null, handoff_at: body.paused ? conversation.handoff_at : null });
   }
 
   if (method === 'POST' && path[1] === 'clear') {

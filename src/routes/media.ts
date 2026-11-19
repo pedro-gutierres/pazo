@@ -1,5 +1,5 @@
 import type { Env } from '../types';
-import { requireSession } from '../api-auth';
+import { authenticateAccount, requireSession } from '../api-auth';
 import { getMessageMediaForTenant } from '../db';
 import { mimeToExtension } from '../media';
 import { jsonResponse } from '../http';
@@ -9,7 +9,7 @@ export async function handleMediaRoutes(request: Request, env: Env, url: URL): P
     // APIS DO ATENDIMENTO WHATSAPP MULTI-CHAT (AUTENTICADAS)
     // -------------------------------------------------------------------------
     if (url.pathname === "/api/time") {
-      const auth = await requireSession(request, env);
+      const auth = await authenticateAccount(request, env);
       if ("response" in auth) return auth.response;
       return jsonResponse(
         {

@@ -6,6 +6,11 @@ export interface ChannelConversation {
   external_contact_id: string;
   contact_name: string | null;
   ai_paused: number;
+  last_inbound_msg_id: number | null;
+  reply_scheduled_for: number | null;
+  handoff_reason: string | null;
+  handoff_at: string | null;
+  reply_epoch: number;
 }
 
 export async function ensureChannelAccount(db: D1Database, tenantId: string, channel: string, externalAccountId: string): Promise<number> {
@@ -23,7 +28,7 @@ export async function ensureConversation(db: D1Database, tenantId: string, chann
   const accountId = await ensureChannelAccount(db,tenantId,channel,externalAccountId);
   await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name)
     VALUES(?1,?2,?3,?4,?5,?6)`).bind(crypto.randomUUID(),tenantId,channel,accountId,contactId,contactName ?? null).run();
-  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused
+  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch
     FROM conversations WHERE tenant_id=?1 AND channel=?2 AND channel_account_id=?3 AND external_contact_id=?4`)
     .bind(tenantId,channel,accountId,contactId).first<ChannelConversation>();
   if (!row) throw new Error('Conversa indisponível.');
@@ -31,7 +36,7 @@ export async function ensureConversation(db: D1Database, tenantId: string, chann
 }
 
 export async function conversationForTenant(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<ChannelConversation | null> {
-  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused
+  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch
     FROM conversations WHERE id=?1 AND tenant_id=?2 AND channel=?3`).bind(conversationId,tenantId,channel).first<ChannelConversation>();
 }
 
@@ -55,13 +60,13 @@ export async function channelMessages(db: D1Database, tenantId: string, channel:
   const conversation = await conversationForTenant(db,tenantId,channel,conversationId);
   if (!conversation) return null;
   const { results } = await db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at
-    FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id ASC LIMIT 100`)
+    FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
     .bind(tenantId,channel,conversationId).all();
-  return { conversation, messages: results };
+  return { conversation, messages: results.reverse() };
 }
 
 export async function listChannelConversations(db: D1Database, tenantId: string, channel: string) {
-  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.ai_paused,
+  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.ai_paused,c.handoff_reason,c.handoff_at,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
     (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count
     FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id
@@ -74,22 +79,37 @@ export async function listChannelConversations(db: D1Database, tenantId: string,
 export async function channelSyncState(db: D1Database, tenantId: string, channel: string, conversationId?: string) {
   if (conversationId && !await conversationForTenant(db,tenantId,channel,conversationId)) return null;
   const row = await db.prepare(`SELECT COALESCE(MAX(id),0) AS latest_id,
-    COALESCE(MAX(CASE WHEN conversation_id=?3 THEN id ELSE 0 END),0) AS active_latest_id
-    FROM messages WHERE tenant_id=?1 AND channel=?2`).bind(tenantId,channel,conversationId ?? '').first<{latest_id:number;active_latest_id:number}>();
-  return { latest_id:row?.latest_id ?? 0,active_latest_id:row?.active_latest_id ?? 0 };
+    COALESCE(MAX(CASE WHEN conversation_id=?3 THEN id ELSE 0 END),0) AS active_latest_id,
+    COUNT(CASE WHEN conversation_id=?3 AND direction='in' AND media_type IS NOT NULL AND media_prepared=1 THEN 1 END) AS active_media_ready
+    FROM messages WHERE tenant_id=?1 AND channel=?2`).bind(tenantId,channel,conversationId ?? '').first<{latest_id:number;active_latest_id:number;active_media_ready:number}>();
+  return row ?? { latest_id: 0, active_latest_id: 0, active_media_ready: 0 };
 }
 
 export async function setChannelAiPaused(db: D1Database, tenantId: string, channel: string, conversationId: string, paused: boolean): Promise<boolean> {
-  const r = await db.prepare(`UPDATE conversations SET ai_paused=?1,updated_at=datetime('now') WHERE id=?2 AND tenant_id=?3 AND channel=?4`)
-    .bind(paused?1:0,conversationId,tenantId,channel).run();
-  return (r.meta?.changes ?? 0) === 1;
+  const statements = [db.prepare(`UPDATE conversations SET ai_paused=?1,
+      reply_scheduled_for=CASE WHEN ?1=1 OR ai_paused=1 THEN NULL ELSE reply_scheduled_for END,
+      reply_epoch=reply_epoch+CASE WHEN ?1=1 OR ai_paused=1 THEN 1 ELSE 0 END,
+      handoff_reason=CASE WHEN ?1=0 THEN NULL ELSE handoff_reason END,
+      handoff_at=CASE WHEN ?1=0 THEN NULL ELSE handoff_at END,updated_at=datetime('now')
+      WHERE id=?2 AND tenant_id=?3 AND channel=?4`).bind(paused?1:0,conversationId,tenantId,channel)];
+  if (paused) {
+    statements.push(db.prepare(`UPDATE messages SET status='answered'
+      WHERE conversation_id=?1 AND tenant_id=?2 AND channel=?3 AND direction='in' AND status='received'`)
+      .bind(conversationId,tenantId,channel));
+  }
+  const [result] = await db.batch(statements);
+  return result.meta.changes === 1;
 }
 
 export async function clearChannelConversation(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<string[] | null> {
   if (!await conversationForTenant(db,tenantId,channel,conversationId)) return null;
   const { results } = await db.prepare('SELECT media_key FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 AND media_key IS NOT NULL')
     .bind(tenantId,channel,conversationId).all<{media_key:string}>();
-  await db.prepare('DELETE FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3').bind(tenantId,channel,conversationId).run();
+  await db.batch([
+    db.prepare('UPDATE conversations SET reply_scheduled_for=NULL,last_inbound_msg_id=NULL,reply_epoch=reply_epoch+1 WHERE id=?1 AND tenant_id=?2 AND channel=?3')
+      .bind(conversationId,tenantId,channel),
+    db.prepare('DELETE FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3').bind(tenantId,channel,conversationId),
+  ]);
   return results.map(x=>x.media_key);
 }
 

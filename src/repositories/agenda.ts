@@ -113,7 +113,7 @@ export async function updateProfessional(
   let idx = 1;
 
   if (typeof updates.name === "string" && updates.name.trim()) {
-    sets.push(`name = ?${idx}, bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?${idx})`);
+    sets.push(`name = ?${idx}`);
     bindings.push(updates.name.trim());
     idx++;
   }
@@ -161,25 +161,23 @@ export async function updateProfessional(
   if (sets.length === 0) return false;
 
   bindings.push(id, tenantId);
-  const res = await db
-    .prepare(`UPDATE professionals SET ${sets.join(", ")} WHERE id = ?${idx++} AND tenant_id = ?${idx}`)
-    .bind(...bindings)
-    .run();
-
-  if ((res.meta?.changes ?? 0) > 0 && typeof updates.name === "string" && updates.name.trim()) {
-    await db
-      .prepare("UPDATE appointments SET professional_name = ?1 WHERE professional_id = ?2 AND tenant_id = ?3")
-      .bind(updates.name.trim(), id, tenantId)
-      .run();
+  const update = db.prepare(`UPDATE professionals SET ${sets.join(", ")} WHERE id = ?${idx++} AND tenant_id = ?${idx}`)
+    .bind(...bindings);
+  const name = typeof updates.name === "string" ? updates.name.trim() : "";
+  const statements = [update];
+  if (name) {
+    statements.push(db.prepare(`UPDATE appointments SET professional_name=?1
+      WHERE professional_id=?2 AND tenant_id=?3 AND EXISTS (
+        SELECT 1 FROM professionals WHERE id=?2 AND tenant_id=?3 AND name=?1
+      )`).bind(name, id, tenantId));
   }
-
-  return (res.meta?.changes ?? 0) > 0;
+  const [result] = await db.batch(statements);
+  return result.meta.changes > 0;
 }
 
 export async function deleteProfessional(db: D1Database, tenantId: string, id: number): Promise<void> {
-  const owner=await getTenantById(db,tenantId);
   const occupied=await db.prepare('SELECT id FROM appointment_blocks WHERE tenant_id=?1 AND professional_id=?2 LIMIT 1').bind(tenantId,id).first();
-  const booked=owner?.commercial_status!=='legacy' ? await db.prepare("SELECT id FROM appointments WHERE tenant_id=?1 AND professional_id=?2 AND status!='cancelado' LIMIT 1").bind(tenantId,id).first() : null;
+  const booked=await db.prepare("SELECT id FROM appointments WHERE tenant_id=?1 AND professional_id=?2 AND status!='cancelado' LIMIT 1").bind(tenantId,id).first();
   if(occupied || booked) throw new Error('PROFESSIONAL_IN_USE');
   // Desvincula agendamentos existentes mantendo professional_name histórico antes de excluir
   await db.batch([
@@ -369,6 +367,22 @@ export interface CreateAppointmentResult {
   message?: string;
 }
 
+export interface AiAgendaAction {
+  key: string;
+  conversationId: string;
+  triggerMessageId: number;
+  lease: string;
+}
+
+const currentAiWindow = (conversation: string, trigger: string, token: string) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
+  WHERE c.id=${conversation} AND c.tenant_id=?1 AND c.ai_paused=0 AND c.reply_scheduled_for IS NOT NULL
+    AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
+    AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
+    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.operational_enabled=1
+      AND t.schedule_mode IS NOT 'request'
+      AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
+      AND COALESCE(json_extract(t.bot_config,'$.channels.whatsapp.objective'),'schedule')='schedule'))`;
+
 export async function createAppointment(
   db: D1Database,
   tenantId: string,
@@ -383,9 +397,14 @@ export async function createAppointment(
   professionalName: string | null = null,
   createdByName: string | null = null,
   phoneNumberId?: string,
+  aiAction?: AiAgendaAction,
 ): Promise<CreateAppointmentResult> {
-  const owner = await getTenantById(db, tenantId);
-  if (owner?.commercial_status && owner.commercial_status !== 'legacy' && !professionalId)
+  if (aiAction) {
+    const existing = await db.prepare('SELECT id FROM appointments WHERE tenant_id=?1 AND ai_reply_key=?2')
+      .bind(tenantId, aiAction.key).first<number>('id');
+    if (existing) return { success: true, id: existing };
+  }
+  if (status !== 'cancelado' && !professionalId)
     return { success:false, conflict:true, message:'Escolha o profissional para validar o expediente.' };
   // Verificação centralizada de conflitos na grade (por profissional quando informado)
   const conflictCheck = await checkAppointmentConflict(db, tenantId, scheduledAt, duration, undefined, professionalId);
@@ -408,8 +427,9 @@ export async function createAppointment(
   const origin = contactWaId && contactWaId !== 'simulador' ? await whatsappConversation(db,tenantId,contactWaId,phoneNumberId) : null;
   const result = await db
     .prepare(
-      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'whatsapp')`
+      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'whatsapp', ?14
+       WHERE ?15 IS NULL OR ${currentAiWindow('?13','?15','?16')}`
     )
     .bind(
       tenantId,
@@ -424,9 +444,11 @@ export async function createAppointment(
       professionalName,
       appointmentEnd(scheduledAt,duration),
       createdByName,
-      origin?.conversationId ?? null,
+      aiAction?.conversationId ?? origin?.conversationId ?? null,
+      aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null,
     )
     .run();
+  if (!result.meta.changes) return { success:false, conflict:true, message:'A conversa mudou.' };
   return { success: true, id: result.meta.last_row_id ?? 0 };
   } catch (error) {
     if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(error))) return {success:false,conflict:true,message:'O horário ficou indisponível.'};
@@ -443,8 +465,7 @@ export async function createAppointmentFromConversation(
   const conversation = await db.prepare(`SELECT channel,external_contact_id FROM conversations WHERE id=?1 AND tenant_id=?2`)
     .bind(conversationId,tenantId).first<{channel:string;external_contact_id:string}>();
   if (!conversation) return { success:false,conflict:true,message:'Conversa não encontrada neste negócio.' };
-  const owner = await getTenantById(db,tenantId);
-  if (owner?.commercial_status && owner.commercial_status !== 'legacy' && !professionalId)
+  if (status !== 'cancelado' && !professionalId)
     return { success:false,conflict:true,message:'Escolha o profissional para validar o expediente.' };
   const conflict = await checkAppointmentConflict(db,tenantId,scheduledAt,duration,undefined,professionalId);
   if (conflict.conflict) return { success:false,conflict:true,message:conflict.reason || 'O horário ficou indisponível.' };
@@ -553,7 +574,22 @@ export async function confirmUpcomingAppointmentForContact(
   tenantId: string,
   contactWaId: string,
   phoneNumberId?: string,
+  aiAction?: AiAgendaAction,
 ): Promise<boolean> {
+  if (aiAction) {
+    const existing = await db.prepare('SELECT id FROM appointments WHERE tenant_id=?1 AND ai_confirmation_key=?2')
+      .bind(tenantId, aiAction.key).first<number>('id');
+    if (existing) return true;
+    const result = await db.prepare(`UPDATE appointments SET status='confirmado',confirmed_at=datetime('now'),
+        confirmed_by='ai',ai_confirmation_key=?4
+      WHERE tenant_id=?1 AND id=(SELECT id FROM appointments
+        WHERE tenant_id=?1 AND contact_wa_id=?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)
+        AND status IN ('agendado','pre_agendado') AND date(scheduled_at)=date('now','-3 hours','+1 day')
+        ORDER BY scheduled_at,id LIMIT 1)
+      AND ${currentAiWindow('?3','?5','?6')}`).bind(tenantId,contactWaId,aiAction.conversationId,
+        aiAction.key,aiAction.triggerMessageId,aiAction.lease).run();
+    return result.meta.changes > 0;
+  }
   const origin = await whatsappConversation(db,tenantId,contactWaId,phoneNumberId);
   const row = await db
     .prepare(

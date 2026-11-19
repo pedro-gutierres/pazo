@@ -61,6 +61,7 @@ function validOffer(body:any) {
   return body && typeof body.plan_id==='string' && /^[a-z][a-z0-9-]{0,38}$/.test(body.plan_id)
     && typeof body.name==='string' && /^[\p{L}\p{N}][\p{L}\p{N} -]{0,47}$/u.test(body.name)
     && Number.isSafeInteger(body.version) && body.version>=1
+    && (body.workspaces === null || Number.isSafeInteger(body.workspaces) && body.workspaces >= 0)
     && metrics.every(metric=>body[metric]===null || Number.isSafeInteger(body[metric]) && body[metric]>=0 && body[metric]<2147483647)
     && ['monthly','yearly'].every(cycle=>Number.isSafeInteger(body[cycle]) && (body.plan_id==='free'?body[cycle]===0:body[cycle]>0))
     && (body.plan_id==='free' || ['monthly','yearly'].every(cycle=>typeof body.prices?.[cycle]==='string' && /^pri_[a-z0-9_]+$/.test(body.prices[cycle])));
@@ -82,8 +83,8 @@ export async function billingAdmin(request:Request,env:Env) {
   try {
     if (path==='/api/admin/billing/offers') {
       if (!validOffer(body)) return jsonResponse({error:'Informe a oferta, os limites e os dois preços.'},400,noStore);
-      const {plan_id,version,name,responses,transcription,images,voice,monthly,yearly}=body;
-      const offer:PlanOffer={id:plan_id+'-v'+version,plan_id,version,name,responses,transcription,images,professionals:null,voice,monthly,yearly,published:1};
+      const {plan_id,version,name,responses,transcription,images,voice,monthly,yearly,workspaces}=body;
+      const offer:PlanOffer={id:plan_id+'-v'+version,plan_id,version,name,responses,transcription,images,professionals:null,workspaces,voice,monthly,yearly,published:1};
       if (plan_id!=='free') {
         if (!env.PADDLE_API_KEY || !['sandbox','live'].includes(env.PADDLE_ENVIRONMENT || '')) throw new Error('PADDLE_UNAVAILABLE');
         if (body.prices.monthly===body.prices.yearly || ['monthly','yearly'].some(cycle=>identifyPrice(env,body.prices[cycle])))
@@ -92,8 +93,8 @@ export async function billingAdmin(request:Request,env:Env) {
       }
       await env.DB.batch([
         env.DB.prepare('UPDATE plan_offers SET published=0 WHERE plan_id=?1 AND published=1').bind(plan_id),
-        env.DB.prepare('INSERT INTO plan_offers VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,1)')
-          .bind(offer.id,plan_id,version,name,responses,transcription,images,null,voice,monthly,yearly),
+        env.DB.prepare('INSERT INTO plan_offers(id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published,workspaces) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,1,?12)')
+          .bind(offer.id,plan_id,version,name,responses,transcription,images,null,voice,monthly,yearly,workspaces),
         ...(plan_id==='free'?[]:(['monthly','yearly'] as const).map(cycle=>env.DB.prepare('INSERT INTO plan_offer_prices VALUES (?1,?2,?3,?4)')
           .bind(env.PADDLE_ENVIRONMENT,body.prices[cycle],offer.id,cycle))),
       ]);
@@ -213,6 +214,8 @@ async function processMigration(env:Env,row:Migration) {
     await env.DB.batch([
       env.DB.prepare("UPDATE plan_offer_migrations SET status='canceled' WHERE id=?1").bind(row.id),
       env.DB.prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1').bind(tenant.id,row.effective_at),
+      env.DB.prepare('UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1 AND paddle_subscription_id=?3')
+        .bind(tenant.owner_user_id ?? null,row.effective_at,row.subscription_id),
     ]);
   } else if (Date.now()>=effective-1800000) await flagMigrationReview(env,row);
 }

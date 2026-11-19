@@ -47,12 +47,24 @@ async function seedClinicAndUsers(db: MockD1Database) {
     .prepare(
       `INSERT INTO users (tenant_id, email, password_hash, name, role, active)
        VALUES
-       ('clinica-a', 'admin@alpha.com', ?1, 'Dra. Alpha', 'admin', 1),
-       ('clinica-a', 'recepcao@alpha.com', ?2, 'Recepção Alpha', 'staff', 1),
-       ('clinica-b', 'admin@beta.com', ?3, 'Dr. Beta', 'admin', 1)`
+       ('clinica-a', 'admin@alpha.com', ?1, 'Dra. Alpha', 'user', 1),
+       ('clinica-a', 'recepcao@alpha.com', ?2, 'Recepção Alpha', 'user', 1),
+       ('clinica-b', 'admin@beta.com', ?3, 'Dr. Beta', 'user', 1)`
     )
     .bind(adminHash, staffHash, otherHash)
     .run();
+  db.sqlite.exec(`
+    UPDATE tenants SET slug=id WHERE id IN ('clinica-a','clinica-b');
+    UPDATE tenants SET owner_user_id=(SELECT id FROM users WHERE email='admin@alpha.com') WHERE id='clinica-a';
+    UPDATE tenants SET owner_user_id=(SELECT id FROM users WHERE email='admin@beta.com') WHERE id='clinica-b';
+    INSERT INTO workspace_members(workspace_id,user_id,role)
+    SELECT id,owner_user_id,'owner' FROM tenants WHERE owner_user_id IS NOT NULL;
+    INSERT INTO workspace_members(workspace_id,user_id,role)
+    SELECT 'clinica-a',id,'member' FROM users WHERE email='recepcao@alpha.com';
+    INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
+    VALUES ('clinica-a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
+  `);
+
 }
 
 async function loginAndGetCookie(env: Env, email: string, password: string): Promise<string> {
@@ -68,7 +80,13 @@ async function loginAndGetCookie(env: Env, email: string, password: string): Pro
   const setCookie = res.headers.get("set-cookie") || "";
   const match = setCookie.match(/auth_session=([^;]+)/);
   assert.ok(match, "Expected auth_session cookie");
-  return `auth_session=${match[1]}`;
+  const cookie = `auth_session=${match[1]}`;
+  const data = await res.json() as any;
+  const list = await worker.fetch(new Request('https://pazo.test/api/workspaces', { headers: { cookie } }), env);
+  const { workspaces } = await list.json() as any;
+  if (!workspaces?.length) return cookie;
+  const page = await worker.fetch(new Request(`https://pazo.test/${data.user.slug}/${workspaces[0].slug}`, { headers: { cookie } }), env);
+  return page.headers.get('set-cookie')?.split(';')[0] || cookie;
 }
 
 test("Auth crypto: PBKDF2 password hashing and AES-256-GCM token encryption", async () => {
@@ -103,7 +121,7 @@ test("Clinic profile & own password update (PBKDF2) + bot_config sync", async ()
   assert.equal(getData.clinic.id, "clinica-a");
   assert.equal(getData.whatsapp.configured, false);
   assert.equal(getData.whatsapp.raw_phone_number_id, "unconfigured:clinica-a");
-  assert.equal(getData.canManageClinic, true);
+  assert.equal(getData.canManageWorkspace, true);
 
   // Staff cannot mutate clinic profile
   const staffPatchRes = await worker.fetch(
@@ -176,12 +194,12 @@ test("Account email update validates identity and preserves tenant isolation", a
   const update = (cookie: string, email: string) => worker.fetch(new Request("https://pazo.test/api/clinic/email", {
     method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ email })
   }), env);
-  assert.equal((await update(staff, "staff-new@example.com")).status, 403);
+  assert.equal((await update(staff, "staff-new@example.com")).status, 200);
   assert.equal((await update(admin, "bad-email")).status, 400);
   assert.equal((await update(admin, "admin@beta.com")).status, 409);
   assert.equal((await update(admin, " New@Example.com ")).status, 200);
   await loginAndGetCookie(env, "new@example.com", "secret123");
-  assert.equal((await db.prepare("SELECT email FROM users WHERE tenant_id='clinica-b' AND role='admin'").first<any>())?.email, "admin@beta.com");
+  assert.equal((await db.prepare("SELECT email FROM users WHERE tenant_id='clinica-b'").first<any>())?.email, "admin@beta.com");
 });
 
 test("Staff access is restricted and appointments retain their creator", async () => {
@@ -189,119 +207,14 @@ test("Staff access is restricted and appointments retain their creator", async (
   await seedClinicAndUsers(db); const env = createTestEnv(db);
   const staff = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123");
   const admin = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
-  for (const url of ["/api/business/config", "/api/clinic/users", "/api/clinic/profile", "/api/billing"]) {
+  for (const url of ["/api/business/config", "/api/clinic/whatsapp/status", "/api/clinic/profile", "/api/billing"]) {
     assert.equal((await worker.fetch(new Request("https://pazo.test" + url, {headers:{cookie:staff}}), env)).status, 403);
   }
-  const forbidden = await worker.fetch(new Request("https://pazo.test/api/clinic/users", {method:"POST",headers:{cookie:admin,"content-type":"application/json"},body:JSON.stringify({name:"Novo",email:"new@example.com",password:"password",role:"admin"})}),env);
-  assert.equal(forbidden.status, 403);
-  const created = await worker.fetch(new Request("https://pazo.test/api/appointments", {method:"POST",headers:{cookie:staff,"content-type":"application/json"},body:JSON.stringify({patientName:"Pessoa",scheduledAt:"2031-05-20 10:00",phone:"55119999"})}),env);
+  const professionalId = await db.prepare("SELECT id FROM professionals WHERE tenant_id='clinica-a'").first('id');
+  const created = await worker.fetch(new Request("https://pazo.test/api/appointments", {method:"POST",headers:{cookie:staff,"content-type":"application/json"},body:JSON.stringify({patientName:"Pessoa",scheduledAt:"2031-05-20 10:00",phone:"55119999",professionalId})}),env);
   assert.equal(created.status, 200);
   const data = await (await worker.fetch(new Request("https://pazo.test/api/appointments",{headers:{cookie:admin}}),env)).json() as any;
   assert.equal(data.appointments[0].created_by_name, "Recepção Alpha");
-});
-
-test("Clinic team management: strict tenant isolation, pausing blocks auth, last-admin guardrail", async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve("migrations"));
-  await seedClinicAndUsers(db);
-  const env = createTestEnv(db);
-
-  const alphaAdminCookie = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
-  const betaAdminCookie = await loginAndGetCookie(env, "admin@beta.com", "other123");
-
-  // Alpha admin creates new staff user
-  const createRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", {
-      method: "POST",
-      headers: { cookie: alphaAdminCookie, "content-type": "application/json" },
-      body: JSON.stringify({
-        name: "Atendente 2",
-        email: "atendente2@alpha.com",
-        password: "user1234",
-        role: "staff",
-      }),
-    }),
-    env
-  );
-  assert.equal(createRes.status, 200);
-  const created = (await createRes.json()) as any;
-  assert.ok(created.id > 0);
-
-  // Beta admin cannot see or modify Alpha users (cross-tenant isolation)
-  const betaListRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", { headers: { cookie: betaAdminCookie } }),
-    env
-  );
-  const betaList = (await betaListRes.json()) as any;
-  assert.equal(betaList.users.length, 1);
-  assert.equal(betaList.users[0].email, "admin@beta.com");
-
-  const crossPatch = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", {
-      method: "PATCH",
-      headers: { cookie: betaAdminCookie, "content-type": "application/json" },
-      body: JSON.stringify({ id: created.id, active: false }),
-    }),
-    env
-  );
-  assert.equal(crossPatch.status, 404);
-
-  // Alpha admin pauses atendente2 -> login and /api/auth/me must block
-  const atendenteCookie = await loginAndGetCookie(env, "atendente2@alpha.com", "user1234");
-  const pauseRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", {
-      method: "PATCH",
-      headers: { cookie: alphaAdminCookie, "content-type": "application/json" },
-      body: JSON.stringify({ id: created.id, active: false }),
-    }),
-    env
-  );
-  assert.equal(pauseRes.status, 200);
-
-  const pausedLogin = await worker.fetch(
-    new Request("https://pazo.test/api/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "atendente2@alpha.com", password: "user1234" }),
-    }),
-    env
-  );
-  assert.equal(pausedLogin.status, 403);
-
-  const pausedMe = await worker.fetch(
-    new Request("https://pazo.test/api/auth/me", { headers: { cookie: atendenteCookie } }),
-    env
-  );
-  assert.equal(pausedMe.status, 401);
-
-  // Cannot delete self or last active admin
-  const alphaUsersRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", { headers: { cookie: alphaAdminCookie } }),
-    env
-  );
-  const alphaUsers = ((await alphaUsersRes.json()) as any).users;
-  const selfAdmin = alphaUsers.find((u: any) => u.email === "admin@alpha.com");
-
-  const selfDeleteRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", {
-      method: "DELETE",
-      headers: { cookie: alphaAdminCookie, "content-type": "application/json" },
-      body: JSON.stringify({ id: selfAdmin.id }),
-    }),
-    env
-  );
-  assert.equal(selfDeleteRes.status, 400);
-
-  // Delete atendente2 cleanly
-  const delRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/users", {
-      method: "DELETE",
-      headers: { cookie: alphaAdminCookie, "content-type": "application/json" },
-      body: JSON.stringify({ id: created.id }),
-    }),
-    env
-  );
-  assert.equal(delRes.status, 200);
 });
 
 test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, diagnostics & disconnect", async () => {
@@ -389,7 +302,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
       new Request("https://pazo.test/api/clinic/whatsapp/embedded-signup", {
         method: "POST",
         headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({ code: "meta_oauth_code_123", pin: "123456" }),
+        body: JSON.stringify({ numberScenario: "new_dedicated", code: "meta_oauth_code_123", pin: "123456" }),
       }),
       env
     );
@@ -422,6 +335,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
         method: "POST",
         headers: { cookie: alphaCookie, "content-type": "application/json" },
         body: JSON.stringify({
+          numberScenario: "new_dedicated",
           code: "meta_oauth_code_456",
           waba_id: "111222333444",
           phone_number_id: "999888777666",
@@ -462,7 +376,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
       new Request("https://pazo.test/api/clinic/whatsapp/manual", {
         method: "POST",
         headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({ phoneNumberId: "555666777888", wabaId: "111222333444" }),
+        body: JSON.stringify({ numberScenario: "new_dedicated", phoneNumberId: "555666777888", wabaId: "111222333444" }),
       }),
       env
     );
@@ -473,6 +387,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
         method: "POST",
         headers: { cookie: alphaCookie, "content-type": "application/json" },
         body: JSON.stringify({
+          numberScenario: "new_dedicated",
           phoneNumberId: "555666777888",
           wabaId: "111222333444",
           accessToken: "EAAG_MANUAL_TOKEN_999",

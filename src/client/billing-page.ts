@@ -10,7 +10,7 @@ function quotaAmount(metric,value) {
     const minutes=Math.floor(value/60), seconds=value%60;
     return seconds ? minutes+' min '+seconds+' s' : minutes+' min';
   }
-  return value.toLocaleString('pt-BR');
+  return value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 }
 function renderBillingUsage(data,canManage) {
   if (!data.usage) return;
@@ -80,7 +80,7 @@ async function loadBilling({ signal }: any = {}) {
   try {
     const response = await fetch('/api/billing', { signal });
     const data = await response.json(); if (!response.ok) throw new Error();
-    const canManage = currentUser && currentUser.canManageClinic;
+    const canManage = currentUser?.canManageBilling === true;
     document.getElementById('billingAvailability').textContent = data.environment==='sandbox' && data.enabled
       ? 'Ambiente de testes da Paddle. Nenhuma cobrança real.' : !data.enabled ? 'Pagamento temporariamente indisponível.' : '';
     const currentPlan = data.current_offer?.name || data.plans[data.plan]?.name || data.plan;
@@ -183,6 +183,8 @@ function setPlanCycle(cycle) {
 }
 function openPazoCheckout(plan) {
   const query = new URLSearchParams({plan});
+  const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
+  if (workspace) query.set("workspace", workspace);
   if (plan !== 'free') query.set('cycle',document.getElementById('planOffers').dataset.cycle);
   window.location.assign('/checkout?' + query);
 }

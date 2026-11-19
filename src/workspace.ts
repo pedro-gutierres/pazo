@@ -1,36 +1,32 @@
-// Módulo de Gerenciamento de Workspaces e Membros Multi-Tenant
-import type { Tenant, WorkspaceMemberItem, WorkspaceSummary } from "./types";
+import type { Env, Tenant, WorkspaceMemberItem, WorkspaceRole, WorkspaceSummary } from "./types";
 import { generateWorkspaceSlug } from "./slug";
 import { getTenantById, getUserByEmail, getUserById } from "./db";
+import { authenticateAccount, requireSession } from "./api-auth";
+import { isSuperAdminAuthorized } from "./auth";
+import { jsonResponse } from "./http";
+import { accountOffer, effectiveAccountOfferId } from "./plans";
+import { publicWorkspaceAccess } from "./onboarding";
+import { defaultWorkspaceModules, isBusinessNiche, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
 
-export async function resolveWorkspace(db: D1Database, identifier: string): Promise<Tenant | null> {
-  if (!identifier) return null;
-  // Busca por slug ou por ID interno
-  let workspace = await db.prepare("SELECT * FROM tenants WHERE slug = ?1").bind(identifier.toLowerCase()).first<Tenant>();
-  if (!workspace) {
-    workspace = await db.prepare("SELECT * FROM tenants WHERE id = ?1").bind(identifier).first<Tenant>();
+import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
+
+class WorkspaceTemplateError extends Error {}
+
+class WorkspaceLimitError extends Error {
+  constructor(plan: string, limit: number) {
+    super(`O plano ${plan} permite até ${limit} ${limit === 1 ? 'negócio ativo' : 'negócios ativos'}.`);
   }
-  return workspace;
 }
 
-export async function getMemberRole(db: D1Database, workspaceId: string, userId: number): Promise<string | null> {
-  const row = await db.prepare(
-    "SELECT role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
-  ).bind(workspaceId, userId).first<{ role: string }>();
-  return row ? row.role : null;
-}
-
-export async function isWorkspaceOwner(db: D1Database, workspaceId: string, userId: number): Promise<boolean> {
-  const workspace = await getTenantById(db, workspaceId);
-  if (!workspace) return false;
-  if (workspace.owner_user_id === userId) return true;
-  const role = await getMemberRole(db, workspaceId, userId);
-  return role === "owner";
-}
-
-export async function isWorkspaceAdmin(db: D1Database, workspaceId: string, userId: number): Promise<boolean> {
-  if (await isWorkspaceOwner(db, workspaceId, userId)) return true;
-  return (await getMemberRole(db, workspaceId, userId)) === "admin";
+function workspaceInput(body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Dados do negócio inválidos.');
+  const { name, businessNiche, modules } = body as Record<string, unknown>;
+  if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 120)) {
+    throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
+  }
+  if (businessNiche !== undefined && !isBusinessNiche(businessNiche)) throw new Error('Nicho inválido.');
+  if (modules !== undefined && !validModulePatch(modules)) throw new Error('Módulos inválidos.');
+  return { name: name?.trim(), businessNiche, modules };
 }
 
 export async function listUserWorkspaces(db: D1Database, userId: number): Promise<WorkspaceSummary[]> {
@@ -46,11 +42,11 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
       wm.role,
       u.name AS owner_name,
       u.email AS owner_email
-    FROM workspace_members wm
-    JOIN tenants t ON t.id = wm.workspace_id
+    FROM tenants t
+    LEFT JOIN workspace_members wm ON wm.workspace_id = t.id AND wm.user_id = ?1
     LEFT JOIN users u ON u.id = t.owner_user_id
-    WHERE wm.user_id = ?1 AND t.active = 1
-    ORDER BY (wm.role = 'owner') DESC, t.created_at DESC
+    WHERE (t.owner_user_id = ?1 OR wm.user_id = ?1) AND t.active = 1
+    ORDER BY (t.owner_user_id = ?1 OR wm.role = 'owner') DESC, t.created_at DESC, t.id
   `;
   const { results } = await db.prepare(query).bind(userId).all<{
     id: string;
@@ -60,7 +56,7 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
     phone_number_id: string;
     wa_display_phone: string | null;
     created_at: string;
-    role: string;
+    role: WorkspaceRole;
     owner_name: string | null;
     owner_email: string | null;
   }>();
@@ -72,7 +68,7 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
       slug: r.slug || r.id,
       name: r.name,
       is_owner: r.owner_user_id === userId || r.role === "owner",
-      role: r.role,
+      role: r.owner_user_id === userId ? "owner" : r.role,
       owner_name: r.owner_name ?? undefined,
       owner_email: r.owner_email ?? undefined,
       wa_configured: isConfigured,
@@ -82,61 +78,41 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
   });
 }
 
-export async function createWorkspace(
-  db: D1Database,
-  userId: number,
-  data: { name: string; businessKind?: string; businessSector?: string }
-): Promise<{ success: boolean; workspace: WorkspaceSummary }> {
-  const name = (data.name || "").trim();
-  if (name.length < 2 || name.length > 120) {
-    throw new Error("O nome do workspace deve ter entre 2 e 120 caracteres.");
-  }
-
+export async function createWorkspace(db: D1Database, userId: number, body: unknown) {
+  const { name, businessNiche, modules } = workspaceInput(body);
+  const { templateId } = body as { templateId?: unknown };
+  if (templateId !== undefined && (typeof templateId !== 'string' || !templateId)) throw new Error('Template inválido.');
+  if (!name) throw new Error('Informe o nome do negócio.');
   const user = await getUserById(db, userId);
-  if (!user) throw new Error("Usuário não encontrado.");
+  if (!user || user.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
+  const template = templateId ? await getWorkspaceTemplate(db, userId, templateId) : null;
+  if (templateId && !template) throw new WorkspaceTemplateError('Template não encontrado.');
+  const config = template ? templateConfig(template, name) : { clinic_name: name };
+  const inheritedModules = template ? parseWorkspaceModules(template) : defaultWorkspaceModules;
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
-  if (data.businessKind && !["solo", "clinic"].includes(data.businessKind)) throw new Error("Tipo de negócio inválido.");
-  if (data.businessSector && !["dentistry", "aesthetics", "both"].includes(data.businessSector)) throw new Error("Ramo inválido.");
-  const kind = data.businessKind || null;
-  const sector = data.businessSector || null;
-
-  const config = JSON.stringify({ clinic_name: name });
-
-  await db.batch([
+  const [created] = await db.batch([
     db.prepare(`
-      INSERT INTO tenants (
-        id, slug, name, phone_number_id, contact_email, admin_phone, responsible_name,
-        bot_config, active, commercial_status, business_kind, business_sector, uses_external_schedule,
-        trial_ends_at, trial_messages_used, trial_messages_limit, billing_cycle,
-        training_reviewed_at, schedule_mode, agenda_ready_at, business_sectors, plan_tier,
-        owner_user_id, created_at
-      ) VALUES (
-        ?1, ?2, ?3, ?4, ?5, NULL, NULL,
-        ?6, 1, 'preparing', ?7, ?8, 0,
-        NULL, 0, 100, NULL,
-        NULL, 'pazo', NULL, ?9, 'free',
-        ?10, ?11
-      )
-    `).bind(
-      id,
-      slug,
-      name,
-      `unconfigured:${id}`,
-      user.email,
-      config,
-      kind,
-      sector === "both" ? "dentistry" : sector,
-      sector,
-      userId,
-      now
-    ),
-    db.prepare(
-      "INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?1, ?2, 'owner', ?3)"
-    ).bind(id, userId, now),
+      INSERT INTO tenants (id,slug,name,phone_number_id,contact_email,bot_config,business_niche,modules_json,
+        schedule_mode,owner_user_id,created_at)
+      SELECT ?1,?2,?3,?4,u.email,?5,?6,?7,'pazo',u.id,?8
+      FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
+      WHERE u.id=?9 AND u.active=1 AND (o.workspaces IS NULL OR
+        (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
+    `).bind(id, slug, name, `unconfigured:${id}`, JSON.stringify(config),
+      businessNiche ?? template?.business_niche ?? 'general', JSON.stringify({ ...inheritedModules, ...modules }), now, userId),
+    db.prepare(`
+      INSERT INTO workspace_members (workspace_id,user_id,role,created_at)
+      SELECT id,owner_user_id,'owner',?3 FROM tenants WHERE id=?1 AND owner_user_id=?2
+    `).bind(id, userId, now),
   ]);
+  if (!created.meta.changes) {
+    const offer = await accountOffer(db, userId);
+    if (offer?.workspaces != null) throw new WorkspaceLimitError(offer.name, offer.workspaces);
+    throw new Error('A conta ou a oferta mudou. Tente novamente.');
+  }
 
   return {
     success: true,
@@ -145,7 +121,7 @@ export async function createWorkspace(
       slug,
       name,
       is_owner: true,
-      role: "owner",
+      role: "owner" as const,
       owner_name: user.name,
       owner_email: user.email,
       wa_configured: false,
@@ -155,67 +131,40 @@ export async function createWorkspace(
   };
 }
 
-export async function getWorkspaceDetails(
-  db: D1Database,
-  workspaceIdOrSlug: string,
-  userId: number
-): Promise<{ workspace: Tenant & { is_owner: boolean; owner_name?: string; owner_email?: string }; members: WorkspaceMemberItem[]; invites: Array<{ id: string; email: string; role: string; created_at: string }> }> {
-  const ws = await resolveWorkspace(db, workspaceIdOrSlug);
-  if (!ws) throw new Error("Workspace não encontrado.");
-
-  const isOwner = await isWorkspaceOwner(db, ws.id, userId);
-  const owner = ws.owner_user_id ? await getUserById(db, ws.owner_user_id) : null;
-
-  const members = await listWorkspaceMembers(db, ws.id, userId);
-  const { results: invites } = await db.prepare(`
-    SELECT id, email, role, created_at FROM workspace_invites
-    WHERE workspace_id = ?1 ORDER BY created_at DESC
-  `).bind(ws.id).all<{ id: string; email: string; role: string; created_at: string }>();
-
+async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
+  const [owner, members, { results: invites }] = await Promise.all([
+    tenant.owner_user_id ? getUserById(db, tenant.owner_user_id) : null,
+    listWorkspaceMembers(db, tenant.id),
+    db.prepare(`SELECT id,email,role,created_at FROM workspace_invites
+      WHERE workspace_id=?1 ORDER BY created_at DESC`).bind(tenant.id).all(),
+  ]);
   return {
     workspace: {
-      ...ws,
-      is_owner: isOwner,
-      owner_name: owner?.name,
-      owner_email: owner?.email,
+      id: tenant.id, slug: tenant.slug, name: tenant.name, created_at: tenant.created_at,
+      businessNiche: tenant.business_niche, modules: parseWorkspaceModules(tenant),
+      is_owner: isOwner, owner_name: owner?.name, owner_email: owner?.email,
     },
-    members,
-    invites,
+    members, invites,
   };
 }
 
-export async function updateWorkspace(
-  db: D1Database,
-  workspaceIdOrSlug: string,
-  userId: number,
-  data: { name: string }
-): Promise<{ success: boolean }> {
-  const ws = await resolveWorkspace(db, workspaceIdOrSlug);
-  if (!ws) throw new Error("Workspace não encontrado.");
-
-  if (!await isWorkspaceAdmin(db, ws.id, userId)) throw new Error("Apenas um adm pode alterar as configurações do negócio.");
-
-  const name = (data.name || "").trim();
-  if (name.length < 2 || name.length > 120) {
-    throw new Error("O nome do workspace deve ter entre 2 e 120 caracteres.");
-  }
-
-  await db.prepare(`UPDATE tenants SET name=?1,
-    bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?1)
-    WHERE id=?2`).bind(name,ws.id).run();
+async function updateWorkspace(db: D1Database, tenant: Tenant, body: unknown) {
+  const { name, businessNiche, modules } = workspaceInput(body);
+  const result = await db.prepare(`
+    UPDATE tenants SET name=COALESCE(?1,name),
+      bot_config=CASE WHEN ?1 IS NULL THEN bot_config ELSE
+        json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?1) END,
+      business_niche=COALESCE(?2,business_niche),
+      modules_json=CASE WHEN ?3 IS NULL THEN modules_json ELSE json_patch(
+        json_patch(?4,CASE WHEN json_valid(modules_json) THEN modules_json ELSE '{}' END),?3) END
+    WHERE id=?5 AND active=1
+  `).bind(name ?? null, businessNiche ?? null, modules ? JSON.stringify(modules) : null,
+    JSON.stringify(defaultWorkspaceModules), tenant.id).run();
+  if (!result.meta.changes) throw new Error('Negócio inativo ou não encontrado.');
   return { success: true };
 }
 
-export async function listWorkspaceMembers(
-  db: D1Database,
-  workspaceId: string,
-  userId: number
-): Promise<WorkspaceMemberItem[]> {
-  const ws = await resolveWorkspace(db, workspaceId);
-  if (!ws) throw new Error("Workspace não encontrado.");
-
-  if (!await isWorkspaceAdmin(db, ws.id, userId)) throw new Error("Apenas um adm pode visualizar os acessos deste negócio.");
-
+async function listWorkspaceMembers(db: D1Database, workspaceId: string): Promise<WorkspaceMemberItem[]> {
   const query = `
     SELECT wm.id, wm.user_id, u.name, u.email, wm.role, wm.created_at
     FROM workspace_members wm
@@ -223,7 +172,7 @@ export async function listWorkspaceMembers(
     WHERE wm.workspace_id = ?1
     ORDER BY (wm.role = 'owner') DESC, wm.created_at ASC
   `;
-  const { results } = await db.prepare(query).bind(ws.id).all<{
+  const { results } = await db.prepare(query).bind(workspaceId).all<{
     id: number;
     user_id: number;
     name: string;
@@ -235,19 +184,10 @@ export async function listWorkspaceMembers(
   return results;
 }
 
-export async function addWorkspaceMember(
-  db: D1Database,
-  workspaceId: string,
-  userId: number,
-  email: string,
-  role: "admin" | "member" = "member"
-): Promise<{ success: boolean; message: string; member?: WorkspaceMemberItem }> {
-  const ws = await resolveWorkspace(db, workspaceId);
-  if (!ws) throw new Error("Workspace não encontrado.");
-
-  if (!await isWorkspaceAdmin(db, ws.id, userId)) throw new Error("Apenas um adm pode enviar convites deste negócio.");
-
-  const cleanEmail = (email || "").trim().toLowerCase();
+async function addWorkspaceMember(
+  db: D1Database, workspaceId: string, userId: number, email: string, role: "admin" | "member" = "member"
+) {
+  const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     throw new Error("Informe um e-mail válido.");
   }
@@ -257,7 +197,7 @@ export async function addWorkspaceMember(
   if (existingUser) {
     const existingMember = await db.prepare(
       "SELECT id FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
-    ).bind(ws.id, existingUser.id).first();
+    ).bind(workspaceId, existingUser.id).first();
 
     if (existingMember) {
       throw new Error("Este usuário já possui acesso a este workspace.");
@@ -271,7 +211,7 @@ export async function addWorkspaceMember(
     INSERT INTO workspace_invites (id, workspace_id, email, role, invited_by_user_id, created_at)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
     ON CONFLICT(workspace_id, email) DO UPDATE SET role = excluded.role, invited_by_user_id = excluded.invited_by_user_id, created_at = excluded.created_at
-  `).bind(inviteId, ws.id, cleanEmail, role, userId, now).run();
+  `).bind(inviteId, workspaceId, cleanEmail, role, userId, now).run();
 
   return {
     success: true,
@@ -318,167 +258,97 @@ export async function acceptWorkspaceInvite(db: D1Database, userId: number, invi
   return { success: true, workspaceSlug: invite.slug || invite.workspace_id };
 }
 
-export async function revokeWorkspaceMember(
-  db: D1Database,
-  workspaceId: string,
-  userId: number,
-  targetUserId: number
-): Promise<{ success: boolean; message: string }> {
-  const ws = await resolveWorkspace(db, workspaceId);
-  if (!ws) throw new Error("Workspace não encontrado.");
-
-  if (!await isWorkspaceAdmin(db, ws.id, userId)) throw new Error("Apenas um adm pode revogar acessos deste negócio.");
-
-  if (targetUserId === ws.owner_user_id) {
-    throw new Error("Não é possível revogar o acesso do próprio criador do workspace.");
+async function revokeWorkspaceMember(db: D1Database, tenant: Tenant, userId: number, targetUserId: number) {
+  if (targetUserId === tenant.owner_user_id || targetUserId === userId) {
+    throw new Error('Não é possível revogar este acesso.');
   }
-
-  if (targetUserId === userId) {
-    throw new Error("Você não pode revogar seu próprio acesso.");
-  }
-
-  await db.prepare(
-    "DELETE FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2"
-  ).bind(ws.id, targetUserId).run();
-
-  return { success: true, message: "Acesso revogado com sucesso." };
+  await db.prepare("DELETE FROM workspace_members WHERE workspace_id=?1 AND user_id=?2 AND role!='owner'")
+    .bind(tenant.id, targetUserId).run();
+  return { success: true, message: 'Acesso revogado com sucesso.' };
 }
 
-export async function handleWorkspaceRoutes(
-  request: Request,
-  env: import("./types").Env,
-  url: URL,
-  _isSecure: boolean
-): Promise<Response | null> {
-  if (!url.pathname.startsWith("/api/workspaces") && !url.pathname.startsWith("/api/workspace/")) {
-    return null;
+async function updateOperational(request: Request, env: Env, tenant: Tenant) {
+  const body = await request.json() as { enabled?: unknown } | null;
+  if (typeof body?.enabled !== 'boolean') return jsonResponse({ error: 'enabled deve ser booleano.' }, 400);
+  const access = publicWorkspaceAccess(tenant);
+  if (body.enabled && !Object.values(access.readiness).every(value => value !== false)) {
+    return jsonResponse({ error: 'Conclua os itens pendentes antes de ativar a IA.', access }, 409);
   }
-  const session = await (await import("./auth")).getSessionFromRequest(request, env.AUTH_SECRET);
-  if (!session) return (await import("./http")).jsonResponse({ error: "Não autenticado." }, 401);
+  const result = body.enabled
+    ? await env.DB.prepare(`UPDATE tenants SET operational_enabled=1 WHERE id=?1 AND active=1
+        AND bot_config IS ?2 AND modules_json IS ?3 AND agenda_ready_at IS ?4 AND schedule_mode IS ?5
+        AND phone_number_id IS ?6 AND access_token_enc IS ?7 AND whatsapp_diagnosed_at IS ?8`)
+        .bind(tenant.id, tenant.bot_config, tenant.modules_json ?? null, tenant.agenda_ready_at ?? null,
+          tenant.schedule_mode ?? null, tenant.phone_number_id, tenant.access_token_enc ?? null, tenant.whatsapp_diagnosed_at ?? null).run()
+    : await env.DB.prepare('UPDATE tenants SET operational_enabled=0 WHERE id=?1 AND active=1').bind(tenant.id).run();
+  const updated = await getTenantById(env.DB, tenant.id);
+  const updatedAccess = publicWorkspaceAccess(updated ?? tenant);
+  if (!result.meta.changes) return jsonResponse({ error: 'O negócio mudou. Confira os dados e tente novamente.', access: updatedAccess }, 409);
+  return jsonResponse({ success: true, access: updatedAccess });
+}
 
-  const { jsonResponse } = await import("./http");
-
-  // GET /api/workspaces: Lista todos os workspaces acessíveis pelo usuário
-  if (url.pathname === "/api/workspaces" && request.method === "GET") {
-    const list = await listUserWorkspaces(env.DB, session.userId);
-    return jsonResponse({ workspaces: list, userSlug: session.userSlug });
-  }
-
-  // POST /api/workspaces: Cria novo workspace
-  if (url.pathname === "/api/workspaces" && request.method === "POST") {
-    try {
-      const body = (await request.json()) as { name: string; businessKind?: string; businessSector?: string };
-      const res = await createWorkspace(env.DB, session.userId, body);
-      return jsonResponse(res, 201);
-    } catch (e: any) {
-      return jsonResponse({ error: e.message || "Erro ao criar workspace." }, 400);
-    }
-  }
-
-  // Convites da conta não dependem de um negócio selecionado.
-  if (url.pathname === "/api/workspace/invites" && request.method === "GET") {
-    const invites = await listAccountWorkspaceInvites(env.DB, session.userId);
-    return jsonResponse({ invites });
-  }
-  const acceptInviteMatch = url.pathname.match(/^\/api\/workspace\/invites\/([^/]+)\/accept$/);
-  if (acceptInviteMatch && request.method === "POST") {
-    try {
-      return jsonResponse(await acceptWorkspaceInvite(env.DB, session.userId, acceptInviteMatch[1]));
-    } catch (e: any) {
-      return jsonResponse({ error: e.message || "Erro ao aceitar convite." }, e.message === "Convite não encontrado." ? 404 : 400);
-    }
-  }
-
-  // Identificar workspace ativo a partir de query, header ou sessão
-  const workspaceIdentifier =
-    url.searchParams.get("w") ||
-    url.searchParams.get("workspace") ||
-    request.headers.get("X-Workspace-Id") ||
-    request.headers.get("X-Workspace-Slug") ||
-    session.activeWorkspaceSlug ||
-    session.tenantId;
-
-  if (!workspaceIdentifier) {
-    return jsonResponse({ error: "Workspace não especificado." }, 400);
-  }
-
-  // GET /api/workspace/settings: Dados do negócio para administradores
-  if (url.pathname === "/api/workspace/settings" && request.method === "GET") {
-    try {
-      const ws = await resolveWorkspace(env.DB, workspaceIdentifier);
-      if (!ws) return jsonResponse({ error: "Workspace não encontrado." }, 404);
-      const isAdmin = await isWorkspaceAdmin(env.DB, ws.id, session.userId);
-      if (!isAdmin) {
-        return jsonResponse({ error: "Acesso exclusivo a administradores deste negócio." }, 403);
+export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const path = url.pathname;
+  if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
+  const method = request.method;
+  try {
+    const acceptInvite = /^\/api\/workspace\/invites\/([^/]+)\/accept$/.exec(path);
+    if (path === '/api/workspaces' || path === '/api/workspace/invites' || acceptInvite) {
+      const account = await authenticateAccount(request, env);
+      if ('response' in account) return account.response;
+      const { user } = account;
+      if (isSuperAdminAuthorized(user.email, user.role, env)) {
+        return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
       }
-      const details = await getWorkspaceDetails(env.DB, ws.id, session.userId);
-      return jsonResponse(details);
-    } catch (e: any) {
-      const status = e.message && e.message.includes("Apenas um adm") ? 403 : 400;
-      return jsonResponse({ error: e.message || "Erro ao buscar dados do workspace." }, status);
-    }
-  }
-
-  // PATCH /api/workspace/settings: Editar negócio (administradores)
-  if (url.pathname === "/api/workspace/settings" && request.method === "PATCH") {
-    try {
-      const ws = await resolveWorkspace(env.DB, workspaceIdentifier);
-      if (!ws) return jsonResponse({ error: "Workspace não encontrado." }, 404);
-      const isAdmin = await isWorkspaceAdmin(env.DB, ws.id, session.userId);
-      if (!isAdmin) {
-        return jsonResponse({ error: "Acesso exclusivo a administradores deste negócio." }, 403);
+      if (path === '/api/workspaces' && method === 'GET') {
+        return jsonResponse({ workspaces: await listUserWorkspaces(env.DB, user.id), userSlug: user.slug });
       }
-      const body = (await request.json()) as { name: string };
-      const res = await updateWorkspace(env.DB, ws.id, session.userId, body);
-      return jsonResponse(res);
-    } catch (e: any) {
-      const status = e.message && e.message.includes("Apenas um adm") ? 403 : 400;
-      return jsonResponse({ error: e.message || "Erro ao atualizar workspace." }, status);
-    }
-  }
-
-  // GET /api/workspace/members: Listar membros (administradores)
-  if (url.pathname === "/api/workspace/members" && request.method === "GET") {
-    try {
-      const ws = await resolveWorkspace(env.DB, workspaceIdentifier);
-      if (!ws) return jsonResponse({ error: "Workspace não encontrado." }, 404);
-      const isAdmin = await isWorkspaceAdmin(env.DB, ws.id, session.userId);
-      if (!isAdmin) {
-        return jsonResponse({ error: "Acesso exclusivo a administradores deste negócio." }, 403);
+      if (path === '/api/workspaces' && method === 'POST') {
+        return jsonResponse(await createWorkspace(env.DB, user.id, await request.json()), 201);
       }
-      const members = await listWorkspaceMembers(env.DB, ws.id, session.userId);
-      return jsonResponse({ members });
-    } catch (e: any) {
-      const status = e.message && e.message.includes("Apenas um adm") ? 403 : 400;
-      return jsonResponse({ error: e.message || "Erro ao listar membros." }, status);
+      if (path === '/api/workspace/invites' && method === 'GET') {
+        return jsonResponse({ invites: await listAccountWorkspaceInvites(env.DB, user.id) });
+      }
+      if (acceptInvite && method === 'POST') {
+        return jsonResponse(await acceptWorkspaceInvite(env.DB, user.id, acceptInvite[1]));
+      }
+      return jsonResponse({ error: 'Método não permitido.' }, 405);
     }
-  }
 
-  // POST /api/workspace/members: Enviar convite por e-mail (administradores)
-  if (url.pathname === "/api/workspace/members" && request.method === "POST") {
-    try {
-      const body = (await request.json()) as { email: string; role?: "admin" | "member" };
-      const res = await addWorkspaceMember(env.DB, workspaceIdentifier, session.userId, body.email, body.role);
-      return jsonResponse(res, 201);
-    } catch (e: any) {
-      const status = e.message && e.message.includes("Apenas um adm") ? 403 : 400;
-      return jsonResponse({ error: e.message || "Erro ao liberar acesso." }, status);
+    const context = await requireSession(request, env);
+    if ('response' in context) return context.response;
+    if (!context.canManageWorkspace) {
+      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     }
-  }
-
-  // DELETE /api/workspace/members/:targetUserId: Revogar acesso (administradores)
-  if (url.pathname.startsWith("/api/workspace/members/") && request.method === "DELETE") {
-    try {
-      const targetUserIdStr = url.pathname.slice("/api/workspace/members/".length);
-      const targetUserId = parseInt(targetUserIdStr, 10);
-      if (!targetUserId) return jsonResponse({ error: "ID de usuário inválido." }, 400);
-      const res = await revokeWorkspaceMember(env.DB, workspaceIdentifier, session.userId, targetUserId);
-      return jsonResponse(res);
-    } catch (e: any) {
-      const status = e.message && e.message.includes("Apenas um adm") ? 403 : 400;
-      return jsonResponse({ error: e.message || "Erro ao revogar acesso." }, status);
+    const { tenant, user } = context;
+    if (path === '/api/workspace/settings') {
+      if (method === 'GET') return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
+      if (method === 'PATCH') return jsonResponse(await updateWorkspace(env.DB, tenant, await request.json()));
     }
+    if (path === '/api/workspace/apply-template' && method === 'POST') {
+      return await applyWorkspaceTemplate(env, tenant, user.id, request);
+    }
+    if (path === '/api/workspace/operational' && method === 'POST') {
+      return await updateOperational(request, env, tenant);
+    }
+    if (path === '/api/workspace/members') {
+      if (method === 'GET') return jsonResponse({ members: await listWorkspaceMembers(env.DB, tenant.id) });
+      if (method === 'POST') {
+        const { email, role } = await request.json() as { email: string; role?: 'admin' | 'member' };
+        return jsonResponse(await addWorkspaceMember(env.DB, tenant.id, user.id, email, role), 201);
+      }
+    }
+    const revoke = /^\/api\/workspace\/members\/(\d+)$/.exec(path);
+    if (revoke && method === 'DELETE') {
+      return jsonResponse(await revokeWorkspaceMember(env.DB, tenant, user.id, Number(revoke[1])));
+    }
+    return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+  } catch (error) {
+    if (error instanceof WorkspaceTemplateError) return jsonResponse({ error: error.message }, 404);
+    if (error instanceof WorkspaceLimitError) {
+      return jsonResponse({ error: error.message, code: 'WORKSPACE_LIMIT_REACHED' }, 403);
+    }
+    const message = error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
+    return jsonResponse({ error: message }, message === 'Convite não encontrado.' ? 404 : 400);
   }
-
-  return jsonResponse({ error: "Rota não encontrada." }, 404);
 }

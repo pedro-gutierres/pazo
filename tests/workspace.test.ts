@@ -90,7 +90,7 @@ test("Email code is required once and registration starts without business data"
     assert.equal(verified.status, 200);
     const verificationToken = ((await verified.json()) as any).verificationToken;
     const body = JSON.stringify({ email, password: "password123", confirmPassword: "password123", verificationToken,
-      adminName: "Nome ignorado", businessKind: "clinic", businessSector: "dentistry" });
+      adminName: "Nome ignorado", businessKind: "clinic", businessNiche: "dentistry" });
     const created = await worker.fetch(new Request("https://pazo.test/api/auth/register", {
       method: "POST", headers: { "content-type": "application/json" }, body,
     }), env);
@@ -169,7 +169,8 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
       headers: { "content-type": "application/json", cookie: ownerCookie },
       body: JSON.stringify({
         name: "Odonto Matriz",
-        businessSector: "dentistry",
+        businessNiche: "dentistry",
+        modules: { agenda: true, tracking: false },
       }),
     }),
     env
@@ -184,6 +185,9 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   assert.deepEqual(JSON.parse(newWorkspace.bot_config), { clinic_name: "Odonto Matriz" });
   assert.equal((await db.prepare("SELECT count(*) AS n FROM professionals WHERE tenant_id = ?1").bind(ws1Id).first<{ n: number }>())?.n, 0);
 
+  await db.prepare(`UPDATE users SET plan_tier='pro',plan_offer_id='pro-v1',subscription_ends_at=?1
+    WHERE email='owner@clinicas.com'`).bind(new Date(Date.now() + 86400000).toISOString()).run();
+
   // 3. Owner creates Workspace 2 (Estética)
   const createWs2 = await worker.fetch(
     new Request("https://pazo.test/api/workspaces", {
@@ -191,7 +195,7 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
       headers: { "content-type": "application/json", cookie: ownerCookie },
       body: JSON.stringify({
         name: "Estética Harmonização",
-        businessSector: "aesthetics",
+        businessNiche: "aesthetics",
       }),
     }),
     env
@@ -244,7 +248,7 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
     new Request("https://pazo.test/api/workspace/settings", {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: ws1Cookie, "X-Workspace-Slug": ws1Slug },
-      body: JSON.stringify({ name: "Odonto Matriz Prime" }),
+      body: JSON.stringify({ name: "Odonto Matriz Prime", businessNiche: "health", modules: { agenda: false } }),
     }),
     env
   );
@@ -258,6 +262,11 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
     env
   );
   assert.equal(getSettings.status, 200);
+  const editedWorkspace = (await getSettings.clone().json() as any).workspace;
+  assert.equal(editedWorkspace.businessNiche, 'health');
+  assert.deepEqual(editedWorkspace.modules, { agenda: false, crm: true, followup: false, tracking: false });
+  assert.equal(editedWorkspace.access_token_enc, undefined);
+
   const settingsData = (await getSettings.json()) as any;
   assert.equal(settingsData.workspace.name, "Odonto Matriz Prime");
   assert.equal(settingsData.workspace.is_owner, true);
@@ -342,16 +351,12 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   assert.equal(user2Access.status, 200);
   const user2ActiveCookie = user2Access.headers.get("set-cookie") || user2Cookie;
 
-  // In /api/clinic/profile, User 2 has isOwner: false
-  const user2Profile = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/profile", {
-      headers: { cookie: user2ActiveCookie, "X-Workspace-Slug": ws1Slug },
-    }),
-    env
-  );
-  assert.equal(user2Profile.status, 200);
-  const u2ProfData = (await user2Profile.json()) as any;
-  assert.equal(u2ProfData.isOwner, false);
+  for (const path of ['/api/clinic/profile','/api/clinic/whatsapp/status','/api/business/config','/api/billing']) {
+    const response = await worker.fetch(new Request('https://pazo.test'+path, {
+      headers: { cookie: user2ActiveCookie, 'X-Workspace-Slug': ws1Slug },
+    }), env);
+    assert.equal(response.status, 403, path);
+  }
 
   // User 2 is FORBIDDEN from accessing /api/workspace/settings (creator only)
   const user2SettingsBlocked = await worker.fetch(
@@ -457,6 +462,26 @@ test("Invites stay pending through registration and an accepted adm can invite o
     headers: { cookie: adminCookie, "X-Workspace-Slug": workspaceSlug },
   }), env);
   assert.equal(adminSettings.status, 200);
+  const adminRequest = (route: string, slug = workspaceSlug, method = 'GET', body?: object) =>
+    worker.fetch(new Request('https://pazo.test'+route, {
+      method, headers: { cookie: adminCookie, 'X-Workspace-Slug': slug, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }), env);
+  for (const route of ['/api/billing','/api/billing/portal']) assert.equal((await adminRequest(route)).status, 403);
+  const invited = (await (await adminRequest('/api/auth/me')).json() as any).user;
+  assert.equal(invited.workspaceRole, 'admin');
+  assert.equal(invited.canManageWorkspace, true);
+  assert.equal(invited.canManageBilling, false);
+  assert.equal((await adminRequest('/api/workspace/operational', workspaceSlug, 'POST', { enabled: false })).status, 200);
+  const own = await adminRequest('/api/workspaces', workspaceSlug, 'POST', { name: 'Negócio próprio' });
+  assert.equal(own.status, 201);
+  const ownSlug = (await own.json() as any).workspace.slug;
+  const ownAccount = (await (await adminRequest('/api/auth/me', ownSlug)).json() as any).user;
+  assert.equal(ownAccount.workspaceRole, 'owner');
+  assert.equal(ownAccount.canManageBilling, true);
+  assert.equal((await adminRequest('/api/billing', ownSlug)).status, 200);
+  assert.equal((await adminRequest('/api/auth/me', 'ws_missing')).status, 404);
+
   const inviteMember = await worker.fetch(new Request("https://pazo.test/api/workspace/members", {
     method: "POST", headers: { "content-type": "application/json", cookie: adminCookie, "X-Workspace-Slug": workspaceSlug },
     body: JSON.stringify({ email: "member-invites@test.com", role: "member" }),
@@ -491,6 +516,12 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   const wsAId = wsAData.workspace.id;
   const wsASlug = wsAData.workspace.slug;
 
+  // Upgrade Owner to 'pro' plan on users table
+  const now = new Date();
+  const subEnds = new Date(now.getTime() + 30 * 86400000).toISOString();
+  await db.prepare("UPDATE users SET plan_tier = 'pro', plan_offer_id = 'pro-v1', commercial_status = 'active', subscription_ends_at = ?2, quota_anchor_at = ?3 WHERE id = ?1")
+    .bind(ownerUserId, subEnds, now.toISOString()).run();
+
   // Create Workspace B
   const createWsB = await worker.fetch(
     new Request("https://pazo.test/api/workspaces", {
@@ -503,12 +534,6 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   const wsBData = (await createWsB.json()) as any;
   const wsBId = wsBData.workspace.id;
   const wsBSlug = wsBData.workspace.slug;
-
-  // Upgrade Owner to 'pro' plan on users table
-  const now = new Date();
-  const subEnds = new Date(now.getTime() + 30 * 86400000).toISOString();
-  await db.prepare("UPDATE users SET plan_tier = 'pro', plan_offer_id = 'pro-v1', commercial_status = 'active', subscription_ends_at = ?2, quota_anchor_at = ?3 WHERE id = ?1")
-    .bind(ownerUserId, subEnds, now.toISOString()).run();
 
   // Invite Member to Workspace A
   const regMember = await registerTestAccount(env, "atendente@clinica.com", "password123");
@@ -541,11 +566,11 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   assert.equal(tenantA.plan_tier, "pro");
   assert.equal(tenantB.plan_tier, "pro");
 
-  // Initial quota is 1000 responses for both workspaces
+  // Initial quota is 3000 responses for both workspaces
   const initialUsageA = await planUsage(env, tenantA, ownerUserId);
   const initialUsageB = await planUsage(env, tenantB, ownerUserId);
-  assert.equal(initialUsageA.available.responses, 1000);
-  assert.equal(initialUsageB.available.responses, 1000);
+  assert.equal(initialUsageA.available.responses, 3000);
+  assert.equal(initialUsageB.available.responses, 3000);
 
   // Consume 600 responses in Workspace A
   assert.equal(await reservePlanUsage(env, tenantA, "responses", "req-wsa-1", 600), "reserved");
@@ -554,46 +579,37 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   const usageAAfter600 = await planUsage(env, tenantA, ownerUserId);
   const usageBAfter600 = await planUsage(env, tenantB, ownerUserId);
   assert.equal(usageAAfter600.used.responses, 600);
-  assert.equal(usageAAfter600.available.responses, 400);
+  assert.equal(usageAAfter600.available.responses, 2400);
   assert.equal(usageBAfter600.used.responses, 600);
-  assert.equal(usageBAfter600.available.responses, 400);
+  assert.equal(usageBAfter600.available.responses, 2400);
 
-  // Consume 400 responses in Workspace B
-  assert.equal(await reservePlanUsage(env, tenantB, "responses", "req-wsb-1", 400), "reserved");
+  // Consume 2400 responses in Workspace B
+  assert.equal(await reservePlanUsage(env, tenantB, "responses", "req-wsb-1", 2400), "reserved");
 
-  // Total consumed = 1000 (quota exhausted)
+  // Total consumed = 3000 (quota exhausted)
   const usageAFull = await planUsage(env, tenantA, ownerUserId);
   const usageBFull = await planUsage(env, tenantB, ownerUserId);
-  assert.equal(usageAFull.used.responses, 1000);
+  assert.equal(usageAFull.used.responses, 3000);
   assert.equal(usageAFull.available.responses, 0);
-  assert.equal(usageBFull.used.responses, 1000);
+  assert.equal(usageBFull.used.responses, 3000);
   assert.equal(usageBFull.available.responses, 0);
 
   // Any further reservations in EITHER workspace are blocked by the owner user quota
   assert.equal(await reservePlanUsage(env, tenantA, "responses", "req-wsa-overflow", 1), "limit");
   assert.equal(await reservePlanUsage(env, tenantB, "responses", "req-wsb-overflow", 1), "limit");
 
-  // When Member operates within Workspace A, the effective plan is 'pro' from the Owner
-  const memberBizCheck = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/whatsapp/status", {
-      headers: { cookie: memberCookie, "X-Workspace-Slug": wsASlug },
-    }),
-    env
-  );
-  assert.equal(memberBizCheck.status, 200);
-
-  // Member checking billing in Workspace A sees Owner's aggregated quota
-  const memberBillingCheck = await worker.fetch(
-    new Request("https://pazo.test/api/billing", {
-      headers: { cookie: memberCookie, "X-Workspace-Slug": wsASlug },
-    }),
-    env
-  );
-  assert.equal(memberBillingCheck.status, 200);
-  const billingData = (await memberBillingCheck.json()) as any;
-  assert.equal(billingData.plan, "pro");
+  const member = await worker.fetch(new Request('https://pazo.test/api/billing', {
+    headers: { cookie: memberCookie, 'X-Workspace-Slug': wsASlug },
+  }), env);
+  assert.equal(member.status, 403);
+  const billing = await worker.fetch(new Request('https://pazo.test/api/billing', {
+    headers: { cookie: ownerCookie, 'X-Workspace-Slug': wsASlug },
+  }), env);
+  assert.equal(billing.status, 200);
+  const billingData = await billing.json() as any;
+  assert.equal(billingData.plan, 'pro');
   assert.equal(billingData.usage.available.responses, 0);
-  assert.equal(billingData.usage.used.responses, 1000);
+  assert.equal(billingData.usage.used.responses, 3000);
 });
 
 test("Home empty state and sidebar workspace selector UI structure", async () => {
@@ -646,7 +662,7 @@ test("Home empty state and sidebar workspace selector UI structure", async () =>
       headers: { "content-type": "application/json", cookie },
       body: JSON.stringify({
         name: "Consultório Júlia",
-        businessSector: "dentistry",
+        businessNiche: "dentistry",
       }),
     }),
     env
@@ -666,3 +682,157 @@ test("Home empty state and sidebar workspace selector UI structure", async () =>
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
 });
 
+
+test('O limite conta apenas negócios próprios ativos e protege a última vaga', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  const env = createTestEnv(db);
+  const register = async (email: string) => {
+    const response = await registerTestAccount(env, email, 'password123');
+    assert.equal(response.status, 201);
+    return response.headers.get('set-cookie')!;
+  };
+  const owner = await register('limits@pazo.test');
+  const guest = await register('guest-limits@pazo.test');
+  const create = (cookie: string, name: string) => worker.fetch(new Request('https://pazo.test/api/workspaces', {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ name }),
+  }), env);
+  const guestWorkspace = await (await create(guest, 'Negócio de outro titular')).json() as any;
+  await db.prepare(`INSERT INTO workspace_members(workspace_id,user_id,role)
+    SELECT ?1,id,'admin' FROM users WHERE email='limits@pazo.test'`).bind(guestWorkspace.workspace.id).run();
+
+  const results = await Promise.all([create(owner, 'Primeiro negócio'), create(owner, 'Segundo negócio')]);
+  assert.deepEqual(results.map(result => result.status).sort(), [201, 403]);
+  const blocked = await results.find(result => result.status === 403)!.json() as any;
+  assert.equal(blocked.code, 'WORKSPACE_LIMIT_REACHED');
+  assert.match(blocked.error, /Free.*1 negócio ativo/);
+
+  const id = await db.prepare("SELECT id FROM users WHERE email='limits@pazo.test'").first('id');
+  await db.prepare('UPDATE tenants SET active=0 WHERE owner_user_id=?1').bind(id).run();
+  assert.equal((await create(owner, 'Substituto')).status, 201);
+
+  const end = new Date(Date.now() + 86400000).toISOString();
+  for (const [tier, existing, max] of [['pro',1,3],['ultra',3,10]] as const) {
+    await db.prepare('UPDATE users SET plan_tier=?1,plan_offer_id=?2,subscription_ends_at=?3 WHERE id=?4')
+      .bind(tier, tier+'-v1', end, id).run();
+    for (let i = existing; i < max; i++) {
+      assert.equal((await create(owner, 'Negócio '+i)).status, 201);
+    }
+    const response = await create(owner, 'Negócio adicional');
+    assert.equal(response.status, 403);
+    assert.match((await response.json() as any).error, new RegExp(String(max)));
+  }
+  await db.prepare("UPDATE plan_offers SET workspaces=NULL WHERE id='ultra-v1'").run();
+  assert.equal((await create(owner, 'Negócio ilimitado')).status, 201);
+  await db.prepare('UPDATE users SET subscription_ends_at=?1 WHERE id=?2').bind('2020-01-01',id).run();
+  const downgraded = await create(owner, 'Negócio após o vencimento');
+  assert.equal(downgraded.status, 403);
+  assert.match((await downgraded.json() as any).error, /Free.*1 negócio ativo/);
+});
+
+test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à conta criadora", async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.join(process.cwd(), "migrations"));
+  const env = createTestEnv(db);
+  const ownerEmail = "agencia-templates@example.com";
+  const registration = await registerTestAccount(env, ownerEmail);
+  const otherRegistration = await registerTestAccount(env, "outra-agencia@example.com");
+  const cookie = (response: Response) => response.headers.get("set-cookie")!.split(";")[0];
+
+  function request(pathname: string, method = "GET", body?: unknown, slug?: string, session = cookie(registration)) {
+    return worker.fetch(new Request("https://pazo.test" + pathname, {
+      method, headers: { cookie: session, "content-type": "application/json", ...(slug ? { "X-Workspace-Slug": slug } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }), env);
+  }
+
+  const sourceResponse = await request("/api/workspaces", "POST", { name: "Negócio da fonte", businessNiche: "sales_infoproduct",
+      modules: { agenda: false, crm: true, followup: true, tracking: false } });
+  assert.equal(sourceResponse.status, 201);
+  const { workspace: source } = await sourceResponse.json() as any;
+  assert.equal((await request("/api/business/config", "PATCH", {
+    address: "Endereço fonte", hours: "Horário fonte", emergency_contact: "Contato fonte",
+    qualification_questions: ["Qual sua meta?"],
+    procedure_items: [{ name: "Curso principal", checked: true }],
+    objections: [{ trigger: "Demora?", response: "Acesso imediato." }],
+    faq_items: [{ question: "Tem suporte?", answer: "De segunda a sexta." }],
+  }, source.slug)).status, 200);
+  assert.equal((await request("/api/channels/whatsapp/config", "PATCH", {
+    voice_replies: true, voice_id: "voz-whatsapp-fonte", objective: "sell_link", conversion_url: "https://cliente-fonte.example/checkout",
+    response_delay_seconds: 30, split_messages: true,
+  }, source.slug)).status, 200);
+  assert.equal((await request("/api/channels/instagram/config", "PATCH", {
+    voice_replies: false, voice_id: "voz-instagram-fonte", advanced_prompt: "Use {{nome_negocio}}.",
+  }, source.slug)).status, 200);
+
+  const copied = await request("/api/templates", "POST", { name: "Venda de cursos", description: "Playbook para cursos", sourceWorkspaceSlug: source.slug });
+  assert.equal(copied.status, 201);
+  const { template } = await copied.json() as any;
+  assert.equal(template.name, "Venda de cursos");
+  assert.equal(template.businessNiche, "sales_infoproduct");
+  assert.equal(template.modules.agenda, false);
+  const saved = await db.prepare("SELECT bot_config_json FROM workspace_templates WHERE id=?1").bind(template.id).first<string>("bot_config_json");
+  const snapshot = JSON.parse(saved!);
+  for (const field of ["clinic_name", "address", "hours", "emergency_contact"]) assert.equal(snapshot[field], undefined);
+  assert.deepEqual(snapshot.qualification_questions, ["Qual sua meta?"]);
+  assert.equal(snapshot.procedure_items[0].name, "Curso principal");
+  assert.ok(snapshot.objections.length && snapshot.faq_items.length);
+  assert.deepEqual(snapshot.channels.whatsapp, { voice_replies: true, objective: "sell_link", response_delay_seconds: 30, split_messages: true });
+  assert.deepEqual(snapshot.channels.instagram, { voice_replies: false, advanced_prompt: "Use {{nome_negocio}}." });
+  const ownList = await (await request("/api/templates")).json() as any;
+  assert.deepEqual(ownList.templates, [template]);
+
+  const other = cookie(otherRegistration);
+  assert.deepEqual((await (await request("/api/templates", "GET", undefined, undefined, other)).json() as any).templates, []);
+  assert.equal((await request("/api/templates/" + template.id, "DELETE", undefined, undefined, other)).status, 404);
+  assert.equal((await request("/api/workspaces", "POST", { name: "Template alheio", templateId: template.id }, undefined, other)).status, 404);
+  const foreignWorkspace = await request("/api/workspaces", "POST", { name: "Negócio de outra agência" }, undefined, other);
+  assert.equal(foreignWorkspace.status, 201);
+  const foreignSlug = (await foreignWorkspace.json() as any).workspace.slug;
+  assert.equal((await request("/api/workspace/apply-template", "POST", { templateId: template.id }, foreignSlug, other)).status, 404);
+  assert.equal((await request("/api/templates", "POST", { name: "Workspace alheio", sourceWorkspaceSlug: source.slug }, undefined, other)).status, 403);
+
+  const restricted = await request("/api/workspaces", "POST", { name: "Segundo negócio", templateId: template.id });
+  assert.equal(restricted.status, 403);
+  assert.equal((await restricted.json() as any).code, "WORKSPACE_LIMIT_REACHED");
+  await db.prepare("UPDATE users SET plan_tier='pro',plan_offer_id='pro-v1',subscription_ends_at=?1 WHERE email=?2")
+    .bind(new Date(Date.now() + 86_400_000).toISOString(), ownerEmail).run();
+  const cloned = await request("/api/workspaces", "POST", { name: "Negócio da cópia", templateId: template.id });
+  assert.equal(cloned.status, 201);
+  const { workspace: destination } = await cloned.json() as any;
+  const clone = (await getTenantById(env.DB, destination.id))!;
+  assert.equal(clone.operational_enabled, 0);
+  assert.equal(clone.business_niche, template.businessNiche);
+  assert.deepEqual(JSON.parse(clone.modules_json!), template.modules);
+  assert.deepEqual(JSON.parse(clone.bot_config), { ...snapshot, clinic_name: "Negócio da cópia" });
+
+  await request("/api/business/config", "PATCH", { address: "Endereço destino", hours: "Horário destino", emergency_contact: "Contato destino",
+    qualification_questions: ["Pergunta que será substituída"] }, destination.slug);
+  await request("/api/channels/whatsapp/config", "PATCH", { conversion_url: "https://cliente-destino.example/", voice_id: "voz-destino" }, destination.slug);
+  await db.prepare("UPDATE tenants SET operational_enabled=1,phone_number_id='destino-wa',wa_display_phone='9999',agenda_ready_at='2026-01-01' WHERE id=?1").bind(destination.id).run();
+  await db.prepare("INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES (?1,'whatsapp','destino-wa')").bind(destination.id).run();
+  await db.prepare(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_msg_id,reply_scheduled_for)
+    SELECT 'historico',tenant_id,channel,id,'contato',99,9999999999999 FROM channel_accounts WHERE tenant_id=?1`).bind(destination.id).run();
+  await db.prepare(`INSERT INTO messages(id,tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,direction,body,status)
+    SELECT 99,tenant_id,channel,channel_account_id,id,'contato','contato','in','Histórico local','received' FROM conversations WHERE id='historico'`).run();
+
+  const applied = await request("/api/workspace/apply-template", "POST", { templateId: template.id }, destination.slug);
+  assert.equal(applied.status, 200);
+  const updated = (await getTenantById(env.DB, destination.id))!;
+  const updatedConfig = JSON.parse(updated.bot_config);
+  assert.equal(updated.name, "Negócio da cópia");
+  assert.equal(updated.phone_number_id, "destino-wa");
+  assert.equal(updated.wa_display_phone, "9999");
+  assert.equal(updated.operational_enabled, 0);
+  assert.equal(updated.agenda_ready_at, null);
+  assert.equal(updatedConfig.address, "Endereço destino");
+  assert.equal(updatedConfig.hours, "Horário destino");
+  assert.equal(updatedConfig.emergency_contact, "Contato destino");
+  assert.deepEqual(updatedConfig.qualification_questions, snapshot.qualification_questions);
+  assert.deepEqual(updatedConfig.channels.whatsapp, { ...snapshot.channels.whatsapp, voice_id: "voz-destino", conversion_url: "https://cliente-destino.example/" });
+  assert.equal(await db.prepare("SELECT body FROM messages WHERE id=99").first("body"), "Histórico local");
+  assert.equal(await db.prepare("SELECT status FROM messages WHERE id=99").first("status"), "answered");
+  assert.equal(await db.prepare("SELECT reply_scheduled_for FROM conversations WHERE id='historico'").first("reply_scheduled_for"), null);
+  assert.equal((await request("/api/templates/" + template.id, "DELETE")).status, 200);
+  assert.deepEqual((await (await request("/api/templates")).json() as any).templates, []);
+});

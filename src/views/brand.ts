@@ -1,4 +1,4 @@
 export const PAZO_STYLE_LINKS = `
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-mark.svg">
-  <link rel="stylesheet" href="/css/pazo.css?v=38">
+  <link rel="stylesheet" href="/css/pazo.css?v=39">
 `;

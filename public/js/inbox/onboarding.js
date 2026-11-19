@@ -1,12 +1,26 @@
 "use strict";
 (() => {
+  // src/workspace-modules.ts
+  var businessNiches = {
+    general: "Geral",
+    dentistry: "Odontologia",
+    aesthetics: "Est\xE9tica",
+    health: "Sa\xFAde",
+    local_service: "Servi\xE7os locais",
+    sales_infoproduct: "Vendas e infoprodutos",
+    real_estate: "Im\xF3veis",
+    law: "Advocacia"
+  };
+  function isHealthNiche(niche) {
+    return niche === "dentistry" || niche === "aesthetics" || niche === "health";
+  }
+
   // src/client/onboarding-page.ts
   var currentAccess = null;
   var getCurrentUser = () => typeof window !== "undefined" && window.currentUser ? window.currentUser : typeof currentUser !== "undefined" ? currentUser : null;
   var onboardingBusy = false;
   var lastScheduleMode;
   var lastAgendaReadiness;
-  var commercialLabels = { free: "Plano Free ativo. Conecte o WhatsApp e configure seu atendimento.", preparing: "Configura\xE7\xE3o do neg\xF3cio em andamento. Conecte o WhatsApp para iniciar o atendimento real.", trial: "Seu teste gratuito est\xE1 ativo.", active: "Seu plano est\xE1 ativo e operacional.", ended: "O atendimento est\xE1 pausado. Confira seu plano na p\xE1gina Plano.", legacy: "Seu atendimento est\xE1 operacional." };
   var onboardingRequestId = 0;
   var onboardingRequests = 0;
   async function loadOnboarding({ background = false } = {}) {
@@ -35,15 +49,9 @@
       if (!data.access || typeof data.access !== "object") throw new Error("INVALID_ONBOARDING_RESPONSE");
       const hadHistory = currentAccess && currentAccess.can_read_history;
       currentAccess = data.access;
-      if (typeof window !== "undefined") window.currentAccess = currentAccess;
       const renderFn = typeof window !== "undefined" && window.renderOnboarding && window.renderOnboarding !== renderOnboarding ? window.renderOnboarding : renderOnboarding;
-      renderFn(data.trial_enabled);
+      renderFn();
       setOnboardingRefreshNotice("");
-      const user = getCurrentUser();
-      if ((!user || user.canManageClinic !== false) && (!background || document.body.dataset.view === "plan")) {
-        const loadBillingFn = typeof window !== "undefined" && window.loadBilling && window.loadBilling !== loadBilling ? window.loadBilling : loadBilling;
-        await loadBillingFn({ signal: controller.signal });
-      }
       if (!hadHistory && currentAccess.can_read_history && typeof startPolling === "function") {
         startPolling();
         if (document.body.dataset.view === "chat") {
@@ -75,90 +83,66 @@
       notice.classList.toggle("hidden", !message);
     }
   }
-  function renderOnboarding(trialEnabled) {
-    if (typeof window !== "undefined" && window.renderOnboarding && window.renderOnboarding !== renderOnboarding) {
-      return window.renderOnboarding(trialEnabled);
-    }
+  function renderOnboarding() {
     const access = currentAccess;
-    const profile = (access.profile.kind === "solo" ? "Profissional aut\xF4nomo" : access.profile.kind === "clinic" ? "Cl\xEDnica" : "Neg\xF3cio") + (access.profile.sector === "both" ? " \xB7 Odontologia e Est\xE9tica" : access.profile.sector === "aesthetics" ? " \xB7 Est\xE9tica" : access.profile.sector === "dentistry" ? " \xB7 Odontologia" : "");
-    document.getElementById("businessProfileLabel").textContent = profile;
-    document.getElementById("businessSubtitle").textContent = profile;
-    document.getElementById("onboardingStatus").textContent = commercialLabels[access.status] || "";
-    const trial = access.trial;
-    document.getElementById("operationalQuota").textContent = access.status === "trial" && trial.started_at ? trial.used + " / " + trial.limit + " respostas usadas \xB7 At\xE9 " + new Date(trial.ends_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : access.status === "free" ? "Plano Free: at\xE9 50 respostas com IA por m\xEAs." : "Confira os detalhes na p\xE1gina Plano.";
-    for (const [id, ready] of [["readyTraining", access.readiness.training], ["readyWhatsapp", access.readiness.whatsapp], ["readyAgenda", access.readiness.agenda]]) {
-      const badge2 = document.getElementById(id);
-      badge2.textContent = ready ? "Pronto \u2713" : "Pendente";
-      badge2.classList.toggle("is-ready", Boolean(ready));
-      badge2.classList.toggle("is-pending", !ready);
-    }
-    document.getElementById("reviewTrainingBtn").classList.toggle("hidden", Boolean(access.readiness.training));
-    const scheduleMode = ["pazo", "dedicated", "external_manual"].includes(access.schedule_mode) ? access.schedule_mode : "pazo";
-    if (lastScheduleMode !== scheduleMode) {
-      document.getElementById("scheduleMode").value = scheduleMode;
-      lastScheduleMode = scheduleMode;
-    }
-    if (lastAgendaReadiness !== access.readiness.agenda) {
-      document.getElementById("agendaModeDetails").open = !access.readiness.agenda;
-      lastAgendaReadiness = access.readiness.agenda;
-    }
-    const canManage = getCurrentUser()?.canManageClinic !== false;
-    document.getElementById("prepareTrialBtn").classList.toggle("hidden", true);
-    document.getElementById("prepareTrialBtn").disabled = onboardingBusy || !canManage;
-    document.getElementById("reviewTrainingBtn").disabled = onboardingBusy || !canManage;
-    document.getElementById("saveAgendaReadinessBtn").disabled = onboardingBusy || !access.can_prepare || !canManage;
-    const planActivation = ["active", "free"].includes(access.status) || access.status === "preparing" && access.tiered;
-    document.getElementById("activateTrialBtn").disabled = onboardingBusy || !trialEnabled && !planActivation || !canManage || !["preparing", "active", "free"].includes(access.status) || !Object.values(access.readiness).every(Boolean);
-    document.getElementById("activateTrialBtn").textContent = planActivation ? "Ativar atendimento do plano" : "Ativar teste de 7 dias";
-    document.getElementById("activationAcknowledgmentText").textContent = planActivation ? "Autorizo o atendimento real pelo n\xFAmero conectado dentro dos limites do meu plano." : "Quero iniciar agora os sete dias e autorizo o atendimento pelo n\xFAmero conectado.";
-    const readyCount = Object.values(access.readiness).filter(Boolean).length;
-    const pending = [["training", "personalizar o treinamento"], ["agenda", "revisar a agenda e a equipe"], ["whatsapp", "conectar o WhatsApp"]].filter(([key]) => !access.readiness[key]).map(([, label]) => label);
-    const progress = document.getElementById("activationProgress");
-    progress.setAttribute("aria-valuenow", String(readyCount));
-    progress.firstElementChild.style.width = readyCount / 3 * 100 + "%";
-    const preparation = readyCount + " de 3 etapas prontas" + (pending.length ? " \u2014 falta" + (pending.length === 1 ? " apenas " : " ") + pending.join(" e ") + "." : " \u2014 tudo pronto para ativar!");
-    document.getElementById("activationSummary").textContent = preparation + (planActivation ? " Seu plano est\xE1 dispon\xEDvel. Confirme abaixo para autorizar o atendimento." : access.status === "trial" ? " Seu teste j\xE1 est\xE1 em andamento; concluir a prepara\xE7\xE3o n\xE3o reinicia o prazo." : " Os 7 dias gr\xE1tis s\xF3 come\xE7am com sua confirma\xE7\xE3o de ativa\xE7\xE3o.");
-    document.getElementById("activationAvailability").textContent = !trialEnabled && !planActivation ? "Selecione seu plano para ativar o atendimento." : pending.length ? "Conclua " + (pending.length === 1 ? "a etapa pendente" : "as etapas pendentes") + " para ativar." : "";
-    document.getElementById("activationSection").classList.add("hidden");
-    document.getElementById("trialTerms").classList.toggle("hidden", planActivation);
+    if (!access) return;
+    const niche = businessNiches[access.businessNiche] || businessNiches.general;
+    const canManage = getCurrentUser()?.canManageWorkspace === true;
+    const agenda = access.modules?.agenda === true;
+    document.getElementById("businessProfileLabel").textContent = niche;
+    document.getElementById("businessSubtitle").textContent = niche;
+    document.getElementById("automaticServiceCard").classList.toggle("hidden", !canManage);
+    document.getElementById("agendaReadinessItem").classList.toggle("hidden", !agenda);
+    const details = document.getElementById("agendaModeDetails");
+    details.classList.toggle("hidden", !agenda);
+    const mode = ["pazo", "dedicated", "external_manual"].includes(access.schedule_mode) ? access.schedule_mode : "pazo";
+    if (mode !== lastScheduleMode) document.getElementById("scheduleMode").value = mode;
+    if (access.readiness.agenda !== lastAgendaReadiness) details.open = agenda && !access.readiness.agenda;
+    lastScheduleMode = mode;
+    lastAgendaReadiness = access.readiness.agenda;
     updateScheduleExplanation();
-    const badge = document.getElementById("trialStatusWidget");
-    badge.classList.remove("hidden");
-    badge.classList.add("flex");
-    document.getElementById("trialDaysBadge").textContent = { free: "Conta gratuita", preparing: "Em prepara\xE7\xE3o", trial: "Teste ativo", active: "Plano ativo", ended: "Ver meu plano", legacy: "Minha conta" }[access.status];
-    document.getElementById("trialMessagesBadge").textContent = access.status === "trial" ? trial.used + "/" + trial.limit + " respostas" : "";
-    document.getElementById("globalTrialExpiredBanner").classList.toggle("hidden", access.status !== "ended");
-    document.getElementById("trialExpiredTitle").textContent = "Atendimento pausado";
-    document.getElementById("trialExpiredSubtitle").textContent = "Seu hist\xF3rico continua dispon\xEDvel. Confira seu plano para retomar.";
+    const ready = Object.values(access.readiness).every((value) => value !== false);
+    const status = access.can_operate ? "IA ativa" : access.operational_enabled && !ready ? "Com pend\xEAncias" : "IA pausada";
+    document.getElementById("operationalStatus").textContent = status;
+    document.getElementById("onboardingStatus").textContent = access.can_operate ? "Atendimento autom\xE1tico ativo no WhatsApp." : "";
+    document.getElementById("conversionReadinessItem")?.classList.toggle("hidden", access.readiness.conversion === void 0);
+    for (const [id, value] of [["readyConversion", access.readiness.conversion], ["readyTraining", access.readiness.training], ["readyWhatsapp", access.readiness.whatsapp], ["readyAgenda", access.readiness.agenda]]) {
+      const badge = document.getElementById(id);
+      badge.textContent = value ? "Pronto" : "Pendente";
+      badge.classList.toggle("is-ready", Boolean(value));
+      badge.classList.toggle("is-pending", !value);
+    }
+    const button = document.getElementById("workspaceOperationalButton");
+    button.textContent = access.operational_enabled ? "Pausar IA" : "Ativar IA";
+    button.disabled = onboardingBusy || !canManage || !access.operational_enabled && !ready;
+    document.getElementById("saveAgendaReadinessBtn").disabled = onboardingBusy || !canManage;
+    for (const element of document.querySelectorAll("[data-health-only]")) {
+      element.classList.toggle("hidden", !isHealthNiche(access.businessNiche));
+    }
+    for (const element of document.querySelectorAll("[data-agenda-only]")) {
+      element.classList.toggle("hidden", !agenda);
+    }
     applyCommercialLocks();
+    if (typeof window.syncWorkspaceGatingUI === "function") window.syncWorkspaceGatingUI();
+    if (window.pazoState?.activePhone && typeof updateAiStatusUI === "function") updateAiStatusUI();
   }
   function applyCommercialLocks() {
     if (!currentAccess) return;
-    const canManage = getCurrentUser()?.canManageClinic !== false;
+    const agenda = currentAccess.modules?.agenda === true;
+    const canManage = getCurrentUser()?.canManageWorkspace === true;
     for (const id of ["btnNewAppointmentAgenda", "btnScheduleThisPatient"]) {
       const button = document.getElementById(id);
-      if (button) {
-        button.disabled = !currentAccess.can_operate;
-        button.title = currentAccess.can_operate ? "Criar agendamento" : "Dispon\xEDvel com atendimento real ativo";
-      }
+      if (button) button.disabled = !agenda;
     }
-    const real = currentAccess.can_operate;
     for (const id of ["messageInput", "sendBtn", "toggleAiBtn"]) {
       const element = document.getElementById(id);
-      if (element) element.disabled = !real || !activePhone;
+      if (element) element.disabled = !window.pazoState?.activePhone;
     }
-    const notice = document.getElementById("agendaAccessNotice");
-    if (notice) notice.textContent = currentAccess.status === "free" ? "Agenda de demonstra\xE7\xE3o. Prepare seu atendimento para configurar hor\xE1rios e profissionais." : !real ? currentAccess.status === "preparing" ? "Prepare os hor\xE1rios antes de ativar o atendimento." : "Agenda dispon\xEDvel para consulta. O atendimento real est\xE1 pausado." : "";
     const form = document.getElementById("agendaBlockForm");
-    if (form) for (const control of form.elements) control.disabled = !currentAccess.can_prepare || !canManage;
-    for (const button of document.querySelectorAll("#viewAgenda button[onclick]")) {
-      if (/handleConclude|handleDeleteAppointment/.test(button.getAttribute("onclick"))) button.disabled = !real;
+    if (form) for (const control of form.elements) control.disabled = !agenda || !canManage;
+    for (const element of document.querySelectorAll("#professionalsModal input,#professionalsModal select,#btnSaveProfessional")) {
+      element.disabled = !agenda || !canManage;
     }
-    for (const element of document.querySelectorAll('#appointmentDetailsModal select,#appointmentDetailsModal textarea,#btnSaveAppointmentDetails,#appointmentDetailsModal button[onclick*="handleDelete"]')) element.disabled = !real;
-    for (const element of document.querySelectorAll("#professionalsModal input,#professionalsModal select,#btnSaveProfessional")) element.disabled = !currentAccess.can_prepare || !canManage;
-    for (const element of document.querySelectorAll('#settingsPanelWhatsapp form input,#settingsPanelWhatsapp form button[type="submit"],#settingsPanelWhatsapp button[onclick*="launchMetaEmbeddedSignup"]')) element.disabled = !currentAccess.can_prepare || !canManage || element.id === "btnLaunchEmbeddedSignup" && !clinicWhatsappState?.embedded_signup?.enabled;
-    const scenario = document.getElementById("waNumberScenario");
-    if (scenario) scenario.disabled = !currentAccess.can_prepare || !canManage;
   }
   async function onboardingAction(action, body) {
     if (onboardingBusy) return;
@@ -176,9 +160,28 @@
       await loadOnboarding();
     }
   }
-  async function activateOperationalTrial() {
-    if (!document.getElementById("activationAcknowledged").checked) return showToast("Confirme que deseja iniciar agora.", "amber");
-    await onboardingAction(["active", "free"].includes(currentAccess.status) || currentAccess.tiered ? "start-paid" : "activate");
+  async function toggleWorkspaceOperational() {
+    if (onboardingBusy || !currentAccess || !getCurrentUser()?.canManageWorkspace) return;
+    onboardingBusy = true;
+    renderOnboarding();
+    const message = document.getElementById("workspaceOperationalMessage");
+    message.textContent = "";
+    try {
+      const response = await fetch("/api/workspace/operational", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: !currentAccess.operational_enabled })
+      });
+      const data = await response.json();
+      if (data.access) window.currentAccess = data.access;
+      if (!response.ok) throw new Error(data.error);
+      message.textContent = currentAccess.operational_enabled ? "Atendimento autom\xE1tico ativado." : "Atendimento autom\xE1tico pausado.";
+    } catch (error) {
+      message.textContent = error.message || "N\xE3o foi poss\xEDvel atualizar o atendimento autom\xE1tico.";
+    } finally {
+      onboardingBusy = false;
+      renderOnboarding();
+    }
   }
   async function loadAgendaBlocks() {
     const select = document.getElementById("blockProfessional");
@@ -211,7 +214,7 @@
       button.className = "pazo-text-button";
       button.textContent = "Remover";
       button.setAttribute("aria-label", "Remover bloqueio de " + block.professional_name);
-      button.disabled = !currentAccess.can_prepare || !currentUser.canManageClinic;
+      button.disabled = !currentAccess.can_prepare || !currentUser.canManageWorkspace;
       button.onclick = async () => {
         try {
           const res = await fetch("/api/agenda/blocks", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: block.id }) });
@@ -339,20 +342,16 @@
     };
     return start.slice(0, 10) === end.slice(0, 10) ? format(start) + "\u2013" + end.slice(11, 16) : format(start) + " at\xE9 " + format(end);
   }
+  Object.defineProperty(window, "currentAccess", { configurable: true, get: () => currentAccess, set: (value) => {
+    currentAccess = value;
+  } });
   Object.assign(window, {
-    get currentAccess() {
-      return currentAccess;
-    },
-    set currentAccess(v) {
-      currentAccess = v;
-    },
-    commercialLabels,
     loadOnboarding,
     setOnboardingRefreshNotice,
     renderOnboarding,
     applyCommercialLocks,
     onboardingAction,
-    activateOperationalTrial,
+    toggleWorkspaceOperational,
     loadAgendaBlocks,
     saveAgendaBlock,
     downloadOccupationTemplate,

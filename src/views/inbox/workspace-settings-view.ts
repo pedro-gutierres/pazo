@@ -1,3 +1,5 @@
+import { workspaceNicheOptions } from "./workspace-niches";
+
 // Visual da Página de Configurações do Negócio
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
@@ -37,6 +39,13 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <button type="button" onclick="loadWorkspaceSettingsView()" class="pazo-text-button text-xs">Atualizar</button>
       </div>
 
+      <form class="space-y-3" onsubmit="handleUpdateWorkspaceName(event)">
+        <label class="pazo-field">Nome do negócio<input id="wsEditName" required minlength="2" maxlength="120"></label>
+        <label class="pazo-field">Nicho do negócio<select id="wsEditNiche">${workspaceNicheOptions}</select></label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="wsEditAgenda"> Agenda e Profissionais</label>
+        <button id="btnSaveWsName" type="submit" class="pazo-primary">Salvar</button>
+      </form>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
         <div class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800">
           <p class="pazo-field-hint">Adm</p>
@@ -52,13 +61,13 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 
     <section id="businessConfiguration" class="space-y-6">
       <h3 class="text-lg font-bold">Dados e políticas do negócio</h3>
-      <details id="businessRegistrationDetails" class="pazo-card"><summary class="text-sm font-semibold">Dados do Consultório / Clínica</summary><div class="pazo-disclosure-content"><form id="clinicProfileForm" onsubmit="handleSaveClinicProfile(event)"
+      <details id="businessRegistrationDetails" class="pazo-card"><summary class="text-sm font-semibold">Dados cadastrais do negócio</summary><div class="pazo-disclosure-content"><form id="clinicProfileForm" onsubmit="handleSaveClinicProfile(event)"
           class="lg:col-span-7 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 shadow-sm space-y-4 text-xs">
           <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
             <div>
               <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
                 <i class="fa-solid fa-hospital text-neutral-500"></i>
-                <span>Dados do Consultório / Clínica</span>
+                <span>Dados cadastrais do negócio</span>
               </h3>
               <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Informações empresariais, CNPJ e contato administrativo da sua conta.</p>
             </div>
@@ -73,7 +82,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             <input type="hidden" id="spClinicName">
             <div>
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Razão Social</label>
-              <input type="text" id="spLegalName" maxlength="160" placeholder="Ex: Sorriso Odontologia LTDA"
+              <input type="text" id="spLegalName" maxlength="160" placeholder="Ex: Studio Norte LTDA"
                 class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
             </div>
             <div>
@@ -112,14 +121,14 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <details class="pazo-training-section" open><summary>Identidade e tom da conversa</summary><div class="pazo-training-body">
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div class="pazo-training-profile"><fieldset><legend>Formato de atuação</legend><label><input type="radio" name="trainingKind" value="solo" onchange="changeTrainingProfile()"> Profissional Autônomo</label><label><input type="radio" name="trainingKind" value="clinic" onchange="changeTrainingProfile()"> Clínica</label></fieldset><fieldset><legend>Área de atuação</legend><label><input type="checkbox" name="trainingSector" value="dentistry" onchange="changeTrainingProfile(this)"> Odontologia</label><label><input type="checkbox" name="trainingSector" value="aesthetics" onchange="changeTrainingProfile(this)"> Estética</label></fieldset></div><label class="pazo-field" for="cfgClinicName">Nome do consultório ou clínica<input type="text" id="cfgClinicName" maxlength="120" oninput="document.getElementById('spClinicName').value=this.value"></label>
-            <div>
+            <label class="pazo-field">Nome do negócio<input type="text" id="cfgClinicName" maxlength="120"></label>
+            <div data-health-only class="hidden">
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Doutor(a) Responsável Técnico</label>
               <input type="text" id="cfgDoctorName" placeholder="Ex: Dra. Fernanda Alves"
                 class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)]">
             </div>
             <label class="pazo-field">Especialidades do negócio<input type="text" id="cfgSpecialties" placeholder="Ex: Ortodontia, Harmonização Orofacial"></label>
-            <div>
+            <div data-health-only class="hidden">
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Registro Profissional (CRO / CRM)</label>
               <input type="hidden" id="cfgDoctorCro"><div id="trainingCouncil"></div>
             </div>
@@ -128,37 +137,33 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         </div></details>
 
         <!-- CARD 2: CATÁLOGO DE PROCEDIMENTOS (ODONTO + ESTÉTICA) -->
-        <details class="pazo-training-section" open><summary>Serviços e avaliação inicial</summary><div class="pazo-training-body">
+        <details class="pazo-training-section" open><summary>Serviços / Ofertas</summary><div class="pazo-training-body">
 
           <!-- CARD EXCLUSIVO: AVALIAÇÃO INICIAL / CONSULTA -->
-          <div id="cardInitEvalContainer" class="p-5 rounded-2xl border-2 border-neutral-500/30 bg-neutral-50/40 dark:bg-neutral-950/20 space-y-3 transition-all">
+          <div id="cardInitEvalContainer" data-agenda-only class="p-5 rounded-2xl border-2 border-neutral-500/30 bg-neutral-50/40 dark:bg-neutral-950/20 space-y-3 transition-all">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-neutral-500 text-white flex items-center justify-center text-sm font-bold shadow-sm shadow-neutral-500/20">
                   <i class="fa-solid fa-stethoscope"></i>
                 </div>
                 <div>
-                  <h4 class="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Primeira avaliação</h4>
-                  <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Card exclusivo para triagem e conversão de novos pacientes em Odontologia ou Estética.</p>
+                  <h4 class="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Atendimento inicial</h4>
                 </div>
               </div>
-              <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-neutral-100 dark:bg-neutral-900/60 text-neutral-800 dark:text-neutral-300">
-                ⭐ Principal Porta de Entrada
-              </span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
               <div>
                 <label id="lblCfgInitEvalDuration" class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300 flex items-center justify-between">
-                  <span>Tempo de Duração da Avaliação Inicial</span>
+                  <span>Duração do atendimento inicial</span>
                   <span id="badgeCfgInitEvalDuration" class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-400">* Obrigatório</span>
                 </label>
-                <select id="cfgInitEvalDuration" aria-label="Duração da avaliação inicial"></select>
+                <select id="cfgInitEvalDuration" aria-label="Duração do atendimento inicial"></select>
                 <p id="errCfgInitEvalDuration" class="hidden text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1"></p>
               </div>
               <div>
                 <label class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300">
-                  Preço da Consulta (se for paga)
+                  Preço do atendimento inicial
                   <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal ml-1">*(Deixe vazio se for gratuita)*</span>
                 </label>
                 <input type="text" id="cfgInitEvalPrice" placeholder="Valor ou condição da avaliação"
@@ -167,14 +172,19 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             </div>
 
             <div>
-              <label class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300">Como funciona essa Avaliação Inicial / Consulta?</label>
-              <textarea id="cfgInitEvalDetails" rows="3" placeholder="Explique o que acontece na primeira avaliação."
+              <label class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300">Como funciona o atendimento inicial?</label>
+              <textarea id="cfgInitEvalDetails" rows="3" placeholder="Descreva o atendimento inicial."
                 class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)] leading-relaxed resize-none"></textarea>
             </div>
           </div>
 
           <!-- ALERTA EM VERMELHO DE PROCEDIMENTOS SEM NOME/DURAÇÃO -->
           <div id="proceduresCrucialAlert" class="hidden p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2"></div>
+
+          <div class="space-y-3">
+            <button type="button" class="pazo-secondary" onclick="addNewProcedureRow('general')">Adicionar serviço ou oferta</button>
+            <div id="generalServicesList" class="space-y-2"></div>
+          </div>
 
           <!-- SEÇÃO 1: ODONTOLOGIA -->
           <div class="space-y-3">
@@ -224,7 +234,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Descontos no Pix/à vista, parcelas no cartão, boleto ou financiamento.</p>
               <input type="hidden" id="cfgPaymentMethods"><div id="trainingPayments"></div>
             </div>
-            <div>
+            <div data-health-only class="hidden">
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Política de Convênios & Reembolso</label>
               <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Particular exclusivo com recibo para reembolso ou convênios atendidos.</p>
               <input type="hidden" id="cfgInsurance"><div id="trainingInsurance"></div>
@@ -270,7 +280,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <details class="pazo-training-section"><summary>Orientações e limites</summary><div class="pazo-training-body">
 
           <div class="space-y-4 text-xs">
-            <div>
+            <div data-health-only class="hidden">
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Regras Clínicas Especiais, Contraindicações & Prioridades</label>
               <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Orientações de biossegurança que a IA deve respeitar rigidamente antes de agendar qualquer tratamento.</p>
               <textarea id="cfgClinicalRules" rows="4" placeholder="Informe os limites do atendimento e o que precisa ser encaminhado à equipe."
@@ -280,12 +290,12 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Contato da equipe humana / urgências</label>
-                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Telefone para onde a IA direciona casos graves ou quando o paciente solicita a recepção.</p>
+                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Contato que a IA pode compartilhar quando a pessoa precisar falar com a equipe.</p>
                 <textarea id="cfgEmergencyContact" rows="3" placeholder="Nome, telefone e horário do contato de apoio."
                   class="w-full px-3.5 py-3 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
               </div>
               <div>
-                <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Diferenciais Tecnológicos & Estrutura da Clínica</label>
+                <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Descrição e diferenciais do negócio</label>
                 <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Equipamentos e comodidades. Revise este campo se foi preenchido antes da separação: instruções de conversa devem ir para Parâmetros do WhatsApp.</p>
                 <textarea id="cfgExtra" rows="3" placeholder="Outras informações relevantes para quem procura seu atendimento."
                   class="w-full px-3.5 py-3 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
@@ -294,10 +304,38 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </div></details>
 
+        ${[
+          ['qualification_questions', 'Perguntas de Qualificação', 'A IA coleta as respostas ao longo da conversa, uma pergunta por vez.', 'Adicionar pergunta', 10],
+          ['objections', 'Objeções Comuns', 'Defina como a IA deve responder às objeções mais frequentes.', 'Adicionar objeção', 20],
+          ['faq_items', 'Base de Conhecimento (FAQ)', 'Cadastre respostas que a IA pode usar no atendimento.', 'Adicionar pergunta', 30],
+        ].map(([key, title, hint, action, limit]) => `
+          <details class="pazo-training-section"><summary>${title}</summary><div class="pazo-training-body space-y-3">
+            <p class="pazo-field-hint">${hint} Até ${limit} itens.</p>
+            <div data-playbook-list="${key}" class="space-y-2"></div>
+            <button type="button" class="pazo-secondary" data-playbook-add="${key}">${action}</button>
+          </div></details>`).join('')}
         <div class="pazo-save-bar"><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar dados do negócio</span></button></div>
       </form>
-      <section class="pazo-card space-y-3"><div class="pazo-section-head"><h3>Profissionais e agendas</h3><button type="button" onclick="selectNavigationTab('agenda')" class="pazo-text-button">Gerenciar na Agenda</button></div><div id="businessProfessionalsList" class="text-xs text-neutral-500">Carregando profissionais...</div></section>
+      <section data-agenda-only class="pazo-card space-y-3"><div class="pazo-section-head"><h3>Profissionais e agendas</h3><button type="button" onclick="selectNavigationTab('agenda')" class="pazo-text-button">Gerenciar na Agenda</button></div><div id="businessProfessionalsList" data-agenda-only class="text-xs text-neutral-500">Carregando profissionais...</div></section>
     </section>
+    <details id="workspaceTemplateTools" class="pazo-card hidden">
+      <summary class="text-sm font-semibold">Templates do negócio</summary>
+      <div class="pazo-disclosure-content grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+        <form id="saveWorkspaceTemplateForm" class="space-y-3">
+          <label class="pazo-field">Nome do template<input name="name" required maxlength="120"></label>
+          <label class="pazo-field">Descrição (opcional)<textarea name="description" rows="2" maxlength="500"></textarea></label>
+          <button type="submit" class="pazo-primary">Salvar como Template</button>
+        </form>
+        <form id="applyWorkspaceTemplateForm" class="space-y-3">
+          <label class="pazo-field">Aplicar template salvo
+            <select id="applyWorkspaceTemplate" required disabled><option value="">Selecionar template</option></select>
+          </label>
+          <p class="pazo-field-hint">O template substitui o playbook, o nicho e os módulos e pausa a IA para revisão.</p>
+          <p id="applyWorkspaceTemplateStatus" class="pazo-field-hint" aria-live="polite"></p>
+          <button type="submit" class="pazo-secondary" disabled>Aplicar template</button>
+        </form>
+      </div>
+    </details>
     <!-- Card: Gestão de Acessos de Outros Usuários -->
     <section class="pazo-card p-6 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm space-y-6 text-xs">
       <div>

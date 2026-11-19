@@ -39,7 +39,6 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
         <p id="businessProfileLabel" class="pazo-eyebrow"></p>
         <h2 id="homeWorkspaceTitle">Painel do Negócio</h2>
         <p id="onboardingStatus" class="pazo-description" aria-live="polite"></p>
-        <p id="operationalQuota" class="pazo-field-hint mt-3"></p>
       </div>
       <div class="pazo-welcome-actions">
         <button type="button" onclick="selectNavigationTab('support-simular')" class="pazo-primary">
@@ -60,9 +59,8 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
       <div class="pazo-card pazo-step-card">
         <div class="pazo-step-heading">
           <h3>WhatsApp Oficial</h3>
-          <span id="readyWhatsapp" class="pazo-readiness-badge is-pending" role="status">Pendente</span>
         </div>
-        <p class="pazo-description">Conecte o número da sua clínica pela API Oficial da Meta para responder pacientes automaticamente.</p>
+        <p class="pazo-description">Conecte e diagnostique o número usado no atendimento pela API oficial da Meta.</p>
         <div class="pazo-step-actions">
           <button type="button" onclick="selectNavigationTab('settings')" class="pazo-secondary">Configurar WhatsApp</button>
         </div>
@@ -70,32 +68,33 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
 
     </section>
 
-    <!-- Elementos operacionais em segundo plano (ocultos da interface visual) -->
-    <div id="legacyActivationContainer" class="hidden" style="display: none !important;" aria-hidden="true">
-      <span id="readyTraining" class="pazo-readiness-badge"></span>
-      <span id="readyAgenda" class="pazo-readiness-badge"></span>
-      <button id="prepareTrialBtn" type="button" onclick="onboardingAction('prepare')"></button>
-      <button id="reviewTrainingBtn" type="button" onclick="onboardingAction('review-training')"></button>
+    <section id="automaticServiceCard" class="pazo-card space-y-4" aria-labelledby="automaticServiceHeading">
+      <div class="pazo-step-heading">
+        <h3 id="automaticServiceHeading">Status do Atendimento Automático</h3>
+        <span id="operationalStatus" class="pazo-readiness-badge" role="status"></span>
+      </div>
+      <ul class="space-y-2 text-sm">
+        <li id="conversionReadinessItem" class="hidden">Link de conversão <span id="readyConversion" class="pazo-readiness-badge"></span></li>
+        <li>Dados do negócio <span id="readyTraining" class="pazo-readiness-badge"></span></li>
+        <li>WhatsApp conectado e diagnosticado <span id="readyWhatsapp" class="pazo-readiness-badge"></span></li>
+        <li id="agendaReadinessItem">Agenda e profissionais <span id="readyAgenda" class="pazo-readiness-badge"></span></li>
+      </ul>
       <details id="agendaModeDetails">
-        <summary>Configuração do modo de agenda</summary>
-        <select id="scheduleMode" aria-label="Forma de uso da agenda" onchange="updateScheduleExplanation()">
-          <option value="pazo">Minha agenda principal ficará no Pazo</option>
-          <option value="dedicated">Vou reservar períodos exclusivos para o Pazo</option>
-          <option value="external_manual">Vou atualizar as ocupações de outra agenda</option>
-        </select>
-        <p id="scheduleExplanation">Cadastre e mantenha seus compromissos na agenda do Pazo.</p>
-        <label id="maintenanceAcknowledgedLabel" class="hidden"><input type="checkbox" id="maintenanceAcknowledged"></label>
-        <button id="saveAgendaReadinessBtn" type="button" onclick="onboardingAction('agenda',{mode:document.getElementById('scheduleMode').value,maintenanceAcknowledged:document.getElementById('maintenanceAcknowledged').checked})"></button>
+        <summary>Preparar Agenda</summary>
+        <label class="pazo-field">Forma de uso da Agenda
+          <select id="scheduleMode" onchange="updateScheduleExplanation()">
+            <option value="pazo">Minha agenda principal ficará no Pazo</option>
+            <option value="dedicated">Vou reservar períodos exclusivos para o Pazo</option>
+            <option value="external_manual">Vou atualizar as ocupações de outra agenda</option>
+          </select>
+        </label>
+        <p id="scheduleExplanation" class="pazo-field-hint"></p>
+        <label id="maintenanceAcknowledgedLabel" class="hidden"><input type="checkbox" id="maintenanceAcknowledged"> Confirmo que vou manter os horários atualizados no Pazo.</label>
+        <button id="saveAgendaReadinessBtn" type="button" class="pazo-secondary" onclick="onboardingAction('agenda',{mode:document.getElementById('scheduleMode').value,maintenanceAcknowledged:document.getElementById('maintenanceAcknowledged').checked})">Salvar preparação da Agenda</button>
       </details>
-      <section id="activationSection" class="hidden" style="display: none !important;">
-        <p id="activationSummary"></p>
-        <div id="activationProgress" role="progressbar" aria-label="Etapas de preparação concluídas" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span></span></div>
-        <p id="trialTerms" class="hidden"></p>
-        <label><input type="checkbox" id="activationAcknowledged"><span id="activationAcknowledgmentText"></span></label>
-        <button id="activateTrialBtn" type="button" onclick="activateOperationalTrial()"></button>
-        <p id="activationAvailability"></p>
-      </section>
-    </div>
+      <button id="workspaceOperationalButton" type="button" class="pazo-primary" disabled onclick="toggleWorkspaceOperational()">Ativar IA</button>
+      <p id="workspaceOperationalMessage" class="pazo-field-hint" role="status"></p>
+    </section>
   </div>
 </main>`;
 }

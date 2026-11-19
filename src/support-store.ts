@@ -1,3 +1,4 @@
+import { parseWorkspaceModules } from './workspace-modules';
 import { tenantConfig } from './access';
 import { isCrucialConfigComplete } from './db';
 import { jsonResponse } from './http';
@@ -63,10 +64,12 @@ export async function supportBody(request: Request, maxBytes = 8192): Promise<Re
 
 export function getActiveSupportThread(db: D1Database, { tenantId, userId, canSimulate }: SupportPrincipal) {
   return db.prepare(`SELECT th.id
-    FROM support_threads th JOIN users u ON u.id=th.user_id AND u.tenant_id=th.tenant_id
+    FROM support_threads th JOIN users u ON u.id=th.user_id
     JOIN tenants tn ON tn.id=th.tenant_id
+    LEFT JOIN workspace_members wm ON wm.workspace_id=tn.id AND wm.user_id=u.id
     WHERE th.tenant_id=?1 AND th.user_id=?2 AND th.access_level=?3 AND th.active=1
-      AND u.active=1 AND tn.active=1 AND u.role IN ('admin','staff') AND (u.role='admin')=?3`)
+      AND u.active=1 AND tn.active=1 AND (tn.owner_user_id=u.id OR wm.role IS NOT NULL)
+      AND (tn.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3`)
     .bind(tenantId, userId, Number(canSimulate)).first<SupportThread>();
 }
 
@@ -74,8 +77,10 @@ export async function ensureSupportThread(db: D1Database, principal: SupportPrin
   const existing = await getActiveSupportThread(db, principal);
   if (existing) return existing;
   await db.prepare(`INSERT INTO support_threads(id,tenant_id,user_id,access_level)
-    SELECT ?1,tn.id,u.id,?4 FROM users u JOIN tenants tn ON tn.id=u.tenant_id
-    WHERE tn.id=?2 AND u.id=?3 AND u.active=1 AND tn.active=1 AND u.role IN ('admin','staff') AND (u.role='admin')=?4
+    SELECT ?1,tn.id,u.id,?4 FROM users u JOIN tenants tn ON tn.id=?2
+    LEFT JOIN workspace_members wm ON wm.workspace_id=tn.id AND wm.user_id=u.id
+    WHERE tn.id=?2 AND u.id=?3 AND u.active=1 AND tn.active=1 AND (tn.owner_user_id=u.id OR wm.role IS NOT NULL)
+      AND (tn.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?4
     ON CONFLICT(tenant_id,user_id,access_level) WHERE active=1 DO NOTHING`)
     .bind(crypto.randomUUID(), principal.tenantId, principal.userId, Number(principal.canSimulate)).run();
   const thread = await getActiveSupportThread(db, principal);
@@ -97,7 +102,7 @@ export async function getSupportState(db: D1Database, principal: SupportPrincipa
   if (hasMore) messages.shift();
   return {
     threadId: thread?.id ?? null, messages, canSimulate: principal.canSimulate,
-    simulationReady: principal.canSimulate && isCrucialConfigComplete(tenantConfig(tenant)),
+    simulationReady: principal.canSimulate && isCrucialConfigComplete(tenantConfig(tenant), parseWorkspaceModules(tenant)),
     before: hasMore ? messages[0].id : null,
   };
 }

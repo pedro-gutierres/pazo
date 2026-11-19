@@ -1,18 +1,18 @@
+import { authorizeWorkspace, selectedWorkspace } from '../api-auth';
 // Ponto de entrada do Cloudflare Worker.
 // Portas de entrada:
 //   fetch     -> Landing Page (/), Login (/login), Painel (/inbox), Webhooks da Meta e APIs REST autenticadas
 //   queue     -> Processa cada mensagem recebida (busca clínica, checa pausa da IA, chama Claude, responde no WhatsApp)
 //   scheduled -> Cron diário (23:00 UTC / 20h Brasília) para confirmações de véspera multi-tenant
-import { commercialAccess } from "../access";
 
-import { registerAccount } from "../onboarding";
+import { publicWorkspaceAccess, registerAccount } from "../onboarding";
 import { handleRegistrationVerification } from "../registration-verification";
 
 import type { Env } from "../types";
 
-import { getTenantById, getUserByEmail, getUserById, getTenantTrialInfo, listAdminOverview, createPasswordReset, findValidPasswordReset, consumePasswordReset } from "../db";
+import { getUserByEmail, getUserById, listAdminOverview, createPasswordReset, findValidPasswordReset, consumePasswordReset } from "../db";
 import { sendPasswordResetEmail } from "../email";
-import { getSessionFromRequest, createSessionToken, hashPassword, verifyPassword, makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized, isClinicAdminRole } from "../auth";
+import { getSessionFromRequest, createSessionToken, hashPassword, verifyPassword, makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized } from "../auth";
 import { jsonResponse } from "../http";
 
 import { billingAdmin } from "../offer-migrations";
@@ -68,7 +68,7 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
           {
             userId: user.id,
             userSlug: user.slug,
-            tenantId: user.tenant_id,
+            tenantId: "",
             email: user.email,
             name: user.name,
             role: user.role,
@@ -80,7 +80,7 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
           {
             success: true,
             redirect: isSuperAdminAuthorized(user.email, user.role, env) ? "/admin" : `/${user.slug}/home`,
-            user: { name: user.name, email: user.email, role: user.role, slug: user.slug, tenantId: user.tenant_id },
+            user: { name: user.name, email: user.email, role: user.role, slug: user.slug, tenantId: "" },
           },
           200,
           { "Set-Cookie": makeSessionCookie(token, isSecure) }
@@ -196,24 +196,26 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
         return jsonResponse({ authenticated: false }, 401, { "Set-Cookie": makeLogoutCookie(isSecure) });
       }
       const isSuperAdmin = isSuperAdminAuthorized(dbUser.email, dbUser.role, env);
-      const canManageClinic = isClinicAdminRole(dbUser.email, dbUser.role, env);
-      const activeWsId = session.tenantId || dbUser.tenant_id;
-      const tenant = activeWsId ? await getTenantById(env.DB, activeWsId) : null;
-      const access = tenant ? commercialAccess(tenant) : null;
-      const trial = tenant ? {...getTenantTrialInfo(tenant), ...(access && !access.legacy_review_required ? {plan_status:access.status,can_send_messages:access.can_operate,is_expired:access.status==='ended'} : {})} : undefined;
+      const identifier = selectedWorkspace(request, session);
+      const workspace = identifier && !isSuperAdmin
+        ? await authorizeWorkspace(env.DB, identifier, dbUser.id) : null;
+      if (workspace && 'response' in workspace) return workspace.response;
       return jsonResponse({
         authenticated: true,
         user: {
-          ...session,
+          userId: dbUser.id,
+          slug: dbUser.slug,
+          tenantId: workspace?.tenant.id ?? '',
           name: dbUser.name,
           email: dbUser.email,
-          role: dbUser.role,
+          role: isSuperAdmin ? 'superadmin' : 'user',
           isSuperAdmin,
-          canManageClinic,
+          workspaceRole: workspace?.workspaceRole ?? null,
+          canManageWorkspace: workspace?.canManageWorkspace ?? false,
+          canManageBilling: workspace?.canManageBilling ?? false,
         },
-        ...(trial ? { trial } : {}),
-        ...(tenant ? { access: commercialAccess(tenant) } : {}),
-      });
+        access: workspace ? publicWorkspaceAccess(workspace.tenant) : null,
+      }, 200, { 'Cache-Control': 'no-store' });
     }
 
     // -------------------------------------------------------------------------

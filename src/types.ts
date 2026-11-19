@@ -1,9 +1,11 @@
+import type { BusinessNiche } from './workspace-modules';
+
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
 
 export interface Env {
   // Recursos da Cloudflare (ligados em wrangler.jsonc)
   DB: D1Database;
-  INBOX: Queue<InboundJob>;
+  INBOX: Queue<QueueJob>;
   MEDIA_BUCKET?: R2Bucket;
   AI?: Ai;
   ASSETS?: Fetcher;
@@ -14,6 +16,7 @@ export interface Env {
   WA_VERIFY_TOKEN: string;  // frase que você inventa; a Meta devolve na verificação do webhook
   ANTHROPIC_API_KEY: string;
   ANTHROPIC_SUPPORT_API_KEY?: string;
+  ELEVENLABS_API_KEY?: string;
   SUPPORT_CLAUDE_MODEL?: string;
   SUPPORT_SIMULATION_MODEL?: string;
   WA_LAB_TOKEN?: string;    // token fallback / laboratório da Meta (quando a clínica não tem access_token_enc)
@@ -24,17 +27,16 @@ export interface Env {
   GRAPH_VERSION: string;
   CLAUDE_MODEL: string;
   CLAUDE_EFFORT: string;
+  ELEVENLABS_VOICE_ID?: string;
+  ELEVENLABS_MODEL_ID?: string;
   SUPERADMIN_EMAILS?: string; // lista separada por vírgula de e-mails autorizados no /admin
   META_APP_ID?: string;       // App ID público da Meta para inicializar o SDK JS (Embedded Signup)
   META_EMBEDDED_CONFIG_ID?: string; // Configuration ID do Facebook Login for Business (WhatsApp Embedded Signup)
-  OPERATIONAL_TRIAL_ENABLED?: string;
   PADDLE_ENABLED?: string;
   PADDLE_ENVIRONMENT?: string;
   PADDLE_API_KEY?: string;
   PADDLE_WEBHOOK_SECRET?: string;
   PADDLE_CLIENT_TOKEN?: string;
-  PADDLE_MONTHLY_PRICE_ID?: string;
-  PADDLE_YEARLY_PRICE_ID?: string;
   PADDLE_PRO_MONTHLY_PRICE_ID?: string;
   PADDLE_PRO_YEARLY_PRICE_ID?: string;
   PADDLE_ULTRA_MONTHLY_PRICE_ID?: string;
@@ -58,6 +60,18 @@ export interface InboundJob {
   mimeType?: string;     // mime type informado no webhook
 }
 
+export interface WhatsAppReplyJob {
+  kind: 'reply';
+  tenantId: string;
+  conversationId: string;
+  triggerMessageId: number;
+  phoneNumberId: string;
+  from: string;
+  contactName?: string;
+}
+
+export type QueueJob = InboundJob | WhatsAppReplyJob;
+
 export interface Tenant {
   slug?: string | null;
   owner_user_id?: number | null;
@@ -73,20 +87,13 @@ export interface Tenant {
   subscription_starts_at?: string | null;
   plan_price_id?: string | null;
   auto_renew?: number;
-  commercial_status?: 'legacy' | 'free' | 'preparing' | 'trial' | 'active' | 'ended';
-  business_kind?: 'solo' | 'clinic' | null;
-  business_sectors?: 'dentistry' | 'aesthetics' | 'both' | null;
-  business_sector?: 'dentistry' | 'aesthetics' | null;
-  existing_system?: string | null;
-  uses_external_schedule?: number | null;
-  trial_started_at?: string | null;
-  training_reviewed_at?: string | null;
+  commercial_status?: 'free' | 'active' | 'ended';
+  business_niche?: BusinessNiche;
+  modules_json?: string;
   agenda_ready_at?: string | null;
   schedule_mode?: 'pazo' | 'dedicated' | 'external_manual' | 'request' | null;
   whatsapp_diagnosed_at?: string | null;
   operational_enabled?: number;
-  demo_messages_used?: number;
-  demo_messages_limit?: number;
   subscription_ends_at?: string | null;
   paddle_customer_id?: string | null;
   paddle_subscription_id?: string | null;
@@ -109,30 +116,18 @@ export interface Tenant {
   wa_verified_name?: string | null;
   wa_connected_at?: string | null;
   created_at?: string;
-  // Controle de Trial e Planos (Milestone 1 / Etapa 3)
-  plan_status?: "trial" | "active" | "past_due" | "canceled" | string;
-  trial_ends_at?: string | null;
-  trial_messages_used?: number;
-  trial_messages_limit?: number;
+  plan_status?: "active" | "past_due" | "canceled" | string;
   billing_cycle?: "monthly" | "yearly" | string | null;
 }
 
-export interface ClinicUserSummary {
-  id: number;
-  tenant_id: string;
-  email: string;
-  name: string;
-  role: string;
-  active: number;
-  created_at: string;
-}
+export type WorkspaceRole = "owner" | "admin" | "member";
 
 export interface WorkspaceSummary {
   id: string;
   slug: string;
   name: string;
   is_owner: boolean;
-  role: string;
+  role: WorkspaceRole;
   owner_name?: string;
   owner_email?: string;
   wa_configured: boolean;
@@ -195,9 +190,18 @@ export interface InitialConsultationConfig {
 }
 
 // O que cada clínica configura (fica em tenants.bot_config)
+export type AttendanceObjective = 'schedule' | 'qualify_handoff' | 'sell_link' | 'support_triage';
+
 export interface ChannelAttendanceConfig {
   tone?: string;
   voice_replies?: boolean;
+  voice_id?: string;
+  objective?: AttendanceObjective;
+  conversion_url?: string;
+  handoff_rules?: string;
+  advanced_prompt?: string;
+  response_delay_seconds?: number;
+  split_messages?: boolean;
   price_strategy?: string;
   prices_note?: string;
   unfilled_fallback?: string;
@@ -209,8 +213,9 @@ export interface ChannelAttendanceConfig {
 }
 
 export interface BotConfig {
-  business_kind?: 'solo' | 'clinic';
-  business_sector?: 'dentistry' | 'aesthetics' | 'both';
+  qualification_questions?: string[];
+  objections?: Array<{ trigger: string; response: string }>;
+  faq_items?: Array<{ question: string; answer: string }>;
   schedule_days?: Array<{day:number;enabled:boolean;startHour:string;startMinute:string;endHour:string;endMinute:string}>;
   clinic_name: string;
   doctor_name?: string;
@@ -248,17 +253,6 @@ export interface ProfessionalRecord {
   color: string;
   active: number;
   created_at: string;
-}
-
-export interface TenantTrialInfo {
-  plan_status: "trial" | "active" | "past_due" | "canceled" | string;
-  trial_ends_at: string | null;
-  trial_messages_used: number;
-  trial_messages_limit: number;
-  days_remaining: number;
-  is_expired: boolean;
-  is_limit_reached: boolean;
-  can_send_messages: boolean;
 }
 
 export type { UserRecord } from './db';

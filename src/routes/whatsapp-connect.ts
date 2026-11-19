@@ -35,9 +35,9 @@ export async function handleWhatsAppConnectRoutes(
   }
   // 4) STATUS DA CONEXÃO WHATSAPP DA CLÍNICA
   if (url.pathname === "/api/clinic/whatsapp/status" && request.method === "GET") {
-    const check = await requireActiveClinicUser(request, env, false, isSecure);
+    const check = await requireActiveClinicUser(request, env, true, isSecure);
     if ("response" in check) return check.response;
-    const { dbUser, canManageClinic } = check.auth;
+    const { dbUser, canManageWorkspace } = check.auth;
 
     const tenant = await getTenantById(env.DB, dbUser.tenant_id);
     if (!tenant) {
@@ -46,7 +46,7 @@ export async function handleWhatsAppConnectRoutes(
 
     return jsonResponse({
       whatsapp: buildClinicWhatsAppStatus(tenant, env, url.origin),
-      canManageClinic,
+      canManageWorkspace,
     });
   }
 
@@ -299,7 +299,7 @@ export async function handleWhatsAppConnectRoutes(
 
   // 7) DIAGNÓSTICO DE CONEXÃO & WEBHOOK (NUNCA FAZ FALLBACK PARA NÚMERO LAB)
   if (url.pathname === "/api/clinic/whatsapp/diagnose" && request.method === "POST") {
-    const check = await requireActiveClinicUser(request, env, false, isSecure);
+    const check = await requireActiveClinicUser(request, env, true, isSecure);
     if ("response" in check) return check.response;
     const { dbUser } = check.auth;
 
@@ -408,7 +408,7 @@ export async function handleWhatsAppConnectRoutes(
             detail: subCheck.error,
           });
           canSubscribeWebhook = true;
-        } else if (subCheck.subscribed && ((!tenant.commercial_status || tenant.commercial_status === 'legacy') || Boolean(env.META_APP_ID && subCheck.apps.some(app => app.id === env.META_APP_ID)))) {
+        } else if (subCheck.subscribed && Boolean(env.META_APP_ID && subCheck.apps.some(app => app.id === env.META_APP_ID))) {
           const appNames = subCheck.apps.map((a) => a.name || a.id).filter(Boolean).join(", ");
           checks.push({
             key: "waba_webhook",

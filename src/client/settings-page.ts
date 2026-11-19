@@ -1,5 +1,6 @@
 // Workspace Settings, Team & WhatsApp Page Controller
 import * as waConnect from './whatsapp-connect';
+import { loadAccountTemplates, loadTemplatePicker, loadWorkspaceTemplates } from './workspace-templates';
 
 async function loadWorkspaceSettingsView() {
   try {
@@ -22,6 +23,8 @@ async function loadWorkspaceSettingsView() {
     const ws = data.workspace;
     const editName = document.getElementById('wsEditName');
     if (editName) editName.value = ws.name || '';
+    document.getElementById('wsEditNiche').value = ws.businessNiche || 'general';
+    document.getElementById('wsEditAgenda').checked = ws.modules?.agenda === true;
     const statOwner = document.getElementById('wsStatOwner');
     if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || 'Você');
     const statOwnerEmail = document.getElementById('wsStatOwnerEmail');
@@ -30,7 +33,8 @@ async function loadWorkspaceSettingsView() {
     if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
 
     renderWorkspaceMembers(data.members || [], data.invites || []);
-    loadBusinessProfessionals();
+    void loadWorkspaceTemplates();
+    if (ws.modules?.agenda) loadBusinessProfessionals();
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
@@ -118,13 +122,20 @@ async function handleUpdateWorkspaceName(event) {
     const res = await fetch('/api/workspace/settings', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: nameInput.value.trim() })
+      body: JSON.stringify({
+        name: nameInput.value.trim(),
+        businessNiche: document.getElementById('wsEditNiche').value,
+        modules: { agenda: document.getElementById('wsEditAgenda').checked },
+      })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do negócio.');
-    if(currentConfig) currentConfig.clinic_name=nameInput.value.trim();
+    await loadOnboarding();
+    await loadClinicConfig();
+    await loadWorkspaceSettingsView();
+    await loadSidebarWorkspaces();
     for(const id of ['spClinicName','cfgClinicName']) { const el=document.getElementById(id); if(el) el.value=nameInput.value.trim(); }
-    showToast('Nome do negócio atualizado com sucesso!', 'emerald');
+    showToast('Configurações do negócio salvas.', 'emerald');
     const topBadge = document.getElementById('topClinicNameBadge');
     if (topBadge) topBadge.innerText = nameInput.value.trim();
   } catch (err) {
@@ -313,5 +324,5 @@ async function acceptAccountWorkspaceInvite(button) {
 
 // Expose on window for inbox HTML and frontend tests
 Object.assign(window, waConnect, {
-  loadWorkspaceSettingsView, loadBusinessProfessionals, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
+  loadAccountTemplates, loadTemplatePicker, loadWorkspaceSettingsView, loadBusinessProfessionals, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
 });

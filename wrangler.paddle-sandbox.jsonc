@@ -19,13 +19,10 @@
     "PADDLE_ENABLED": "true",
     "PADDLE_ENVIRONMENT": "sandbox",
     "PADDLE_SANDBOX_ENTITLEMENTS": "true",
-    "PADDLE_MONTHLY_PRICE_ID": "pri_01m76xyrdy3c4zhyf97am83bsd",
-    "PADDLE_YEARLY_PRICE_ID": "pri_01m76xyrmqs8w1kd01bgxzy1at",
     "PADDLE_PRO_MONTHLY_PRICE_ID": "pri_01m795j3hn9rjk1gdy5dkpk509",
     "PADDLE_PRO_YEARLY_PRICE_ID": "pri_01m795j3wtj6hf2398dv4nhksc",
     "PADDLE_ULTRA_MONTHLY_PRICE_ID": "pri_01m795j4dyvz5sy73twatw9478",
     "PADDLE_ULTRA_YEARLY_PRICE_ID": "pri_01m795j4pb04kfen2evn0pzfs0",
-    "OPERATIONAL_TRIAL_ENABLED": "false",
     "GRAPH_VERSION": "v26.0",
     "CLAUDE_MODEL": "claude-haiku-5-5",
     "CLAUDE_EFFORT": "low"

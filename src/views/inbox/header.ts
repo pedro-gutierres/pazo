@@ -54,11 +54,11 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
     <button class="pazo-nav-item" data-nav-tab="onboarding"${homeAriaCurrent} aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
     <button id="whatsappMenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="WhatsApp" title="WhatsApp" aria-expanded="${!isMultiWorkspace}" aria-controls="whatsappSubmenu" onclick="toggleWhatsappMenu()"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp</span><span id="menuWhatsappStatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" title="Verificando conexão"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>
     <div id="whatsappSubmenu" class="pazo-nav-submenu"${isMultiWorkspace ? ' hidden' : ''}>
-      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="settings" aria-label="Seu número do WhatsApp" title="Seu número do WhatsApp" onclick="selectNavigationTab('settings')"><span>Seu número</span></button>
-      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="config" aria-label="Parâmetros do WhatsApp" title="Parâmetros do WhatsApp" onclick="selectNavigationTab('config')"><span>Parâmetros</span></button>
+      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="settings" hidden aria-label="Seu número do WhatsApp" title="Seu número do WhatsApp" onclick="selectNavigationTab('settings')"><span>Seu número</span></button>
+      <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="config" hidden aria-label="Parâmetros do WhatsApp" title="Parâmetros do WhatsApp" onclick="selectNavigationTab('config')"><span>Parâmetros</span></button>
       <button class="pazo-nav-item pazo-nav-subitem" data-nav-tab="chat"${chatAriaCurrent} aria-label="Conversas do WhatsApp" title="Conversas do WhatsApp" onclick="selectNavigationTab('chat')"><span>Conversas</span></button>
     </div>
-    <button class="pazo-nav-item" data-nav-tab="agenda" aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
+    <button class="pazo-nav-item" data-nav-tab="agenda" hidden aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>
   <div class="hidden"><div id="topClinicNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>
@@ -71,7 +71,7 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
   </div>
   <div class="pazo-topbar-title"><button id="verticalMenuTrigger" class="pazo-icon-button pazo-menu-toggle" onclick="toggleVerticalMenu(event)" aria-label="Abrir navegação" aria-expanded="false" aria-controls="verticalMenuContainer"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><span id="selectedMenuIcon" hidden></span><h1 id="selectedMenuLabel" class="pazo-page-title">${initialTitle}</h1></div>
 </aside>
-<div id="accountQuickMenu" class="pazo-account-menu hidden" aria-label="Opções da conta"><button data-nav-tab="account" onclick="accountMenuNavigate('account')"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Conta</span></button><button data-nav-tab="plan" onclick="accountMenuNavigate('plan')"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><span>Plano</span></button><button onclick="toggleTheme();updateAccountThemeLabel()"><i id="themeIcon" class="fa-solid fa-moon" aria-hidden="true"></i><span id="accountThemeLabel">Modo escuro</span></button><button onclick="closeAccountMenu();handleLogout()"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Sair</span></button></div>
+<div id="accountQuickMenu" class="pazo-account-menu hidden" aria-label="Opções da conta"><button data-nav-tab="account" onclick="accountMenuNavigate('account')"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Conta</span></button><button data-nav-tab="plan" hidden onclick="accountMenuNavigate('plan')"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><span>Plano</span></button><button onclick="toggleTheme();updateAccountThemeLabel()"><i id="themeIcon" class="fa-solid fa-moon" aria-hidden="true"></i><span id="accountThemeLabel">Modo escuro</span></button><button onclick="closeAccountMenu();handleLogout()"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Sair</span></button></div>
 `;
 }
 
@@ -80,8 +80,6 @@ export function inboxAccountActionsHtml(userName?: string): string {
   const initialBadge = userName ? escapeHtml(userName.trim().split(/\s+/).slice(0, 2).join(" ").toLocaleUpperCase("pt-BR")) : "";
   return `
 <div class="pazo-header-account"><button id="accountMenuTrigger" type="button" class="pazo-icon-button" onclick="toggleAccountMenu()" aria-label="Conta e opções" aria-haspopup="true" aria-expanded="false" aria-controls="accountQuickMenu"><span class="pazo-account-icon"><i class="fa-regular fa-user" aria-hidden="true"></i></span><span id="headerAccountName" class="pazo-account-name">${initialBadge}</span></button>
-    <button id="staffLogout" type="button" class="pazo-icon-button" onclick="handleLogout()" aria-label="Sair" title="Sair" hidden><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button>
-    <button id="trialStatusWidget" class="hidden" onclick="selectNavigationTab('home')" title="Ver situação da conta e plano"><i id="trialStatusIcon" hidden></i><span id="trialDaysBadge">Minha conta</span><span id="trialMessagesBadge" hidden></span></button>
     <div class="hidden"><div class="pazo-user-details"><p class="pazo-field-hint">Titular da Conta (Pessoa Física)</p><div id="topUserName" class="pazo-user-name">${safeName}</div><div id="topUserEmail" class="pazo-user-email"></div></div><button onclick="handleLogout()" class="pazo-icon-button" title="Sair da conta" aria-label="Sair da conta"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button></div>
   </div>
 `;

@@ -1,7 +1,8 @@
-import type { Tenant, BotConfig, TenantTrialInfo } from '../types';
+import type { Tenant, BotConfig } from '../types';
 import { tenantOfferSelect, tenantOfferFrom } from '../plans';
-import { BUSINESS_FIELDS, CHANNEL_FIELDS } from '../channel-config';
+import { BUSINESS_FIELDS, CHANNEL_FIELDS, normalizeStudioPatch } from '../channel-config';
 import { isCrucialConfigComplete } from '../business-rules';
+import { parseWorkspaceModules } from '../workspace-modules';
 
 export async function getTenantByPhoneNumberId(db: D1Database, phoneNumberId: string): Promise<Tenant | null> {
   return db
@@ -46,9 +47,13 @@ export async function patchTenantConfig(
   if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.has(key))) {
     throw new Error('Campos de configuração inválidos.');
   }
+  normalizeStudioPatch(patch, area);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const row = await db.prepare('SELECT name, bot_config FROM tenants WHERE id=?1').bind(tenantId).first<{name:string;bot_config:string}>();
+    const row = await db.prepare('SELECT name, bot_config, modules_json FROM tenants WHERE id=?1').bind(tenantId).first<{name:string;bot_config:string;modules_json:string}>();
     if (!row) throw new Error('Negócio não encontrado.');
+    if (area === 'channel' && patch.objective === 'schedule' && !parseWorkspaceModules(row).agenda) {
+      throw new Error('Ligue a Agenda para usar o objetivo de agendamento.');
+    }
     let old: BotConfig;
     try { old = JSON.parse(row.bot_config) as BotConfig; } catch { old = { clinic_name: row.name }; }
     const next = { ...old };
@@ -64,15 +69,15 @@ export async function patchTenantConfig(
       }
       next.channels = { ...next.channels, [channel]: specific };
     }
-    const clinicName = next.clinic_name?.trim() || row.name;
-    const result = await db.prepare(`UPDATE tenants SET bot_config=?1,name=?2,
-      business_kind=COALESCE(?3,business_kind),business_sector=COALESCE(?4,business_sector),
-      business_sectors=COALESCE(?5,business_sectors),training_reviewed_at=?6
-      WHERE id=?7 AND bot_config=?8`)
-      .bind(JSON.stringify(next), clinicName, next.business_kind ?? null,
-        next.business_sector === 'both' ? 'dentistry' : next.business_sector ?? null,
-        next.business_sector ?? null, isCrucialConfigComplete(next) ? new Date().toISOString() : null,
-        tenantId, row.bot_config).run();
+    if (patch.clinic_name !== undefined && patch.clinic_name !== null
+      && (typeof patch.clinic_name !== 'string' || patch.clinic_name.trim().length < 2 || patch.clinic_name.trim().length > 120)) {
+      throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
+    }
+    const clinicName = typeof next.clinic_name === 'string' && next.clinic_name.trim() ? next.clinic_name.trim() : row.name;
+    next.clinic_name = clinicName;
+    const result = await db.prepare(`UPDATE tenants SET bot_config=?1,name=?2
+      WHERE id=?3 AND bot_config=?4 AND modules_json=?5`)
+      .bind(JSON.stringify(next), clinicName, tenantId, row.bot_config, row.modules_json).run();
     if ((result.meta?.changes ?? 0) === 1) return next;
   }
   throw new Error('Configuração alterada por outra sessão. Tente novamente.');
@@ -82,130 +87,30 @@ export async function patchTenantConfig(
 // SUPER ADMIN (VISÃO GLOBAL DO SAAS E GESTÃO DE CLÍNICAS/USUÁRIOS)
 // -----------------------------------------------------------------------------
 export async function listAdminOverview(db: D1Database) {
-  const {results} = await db.prepare(`SELECT t.id,t.name,t.business_kind,COALESCE(t.business_sectors,t.business_sector) AS business_sector,t.commercial_status,t.schedule_mode,
-    t.trial_messages_used,t.trial_messages_limit,t.is_test,t.test_label,t.created_at,
-    t.bot_config,t.phone_number_id,
-    (SELECT u.name FROM users u WHERE u.tenant_id=t.id AND u.role='admin' ORDER BY u.id LIMIT 1) AS owner_name,
-    (SELECT u.email FROM users u WHERE u.tenant_id=t.id AND u.role='admin' ORDER BY u.id LIMIT 1) AS owner_email,
+  const { results } = await db.prepare(`SELECT t.id,t.name,t.business_niche,t.modules_json,t.schedule_mode,
+    t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,t.operational_enabled,
+    u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
-    FROM tenants t WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`).all<Record<string, any>>();
-  const tenants: Array<Record<string, any>> = (results || []).map(({bot_config,phone_number_id,...row}) => {
-    let config = null; try {config=JSON.parse(bot_config);} catch {}
-    return {...row,whatsapp_configured:isConfiguredPhoneNumberId(phone_number_id),training_complete:isCrucialConfigComplete(config)};
-  });
-  return {tenants,stats:{tenants_total:tenants.length,
-    solo:tenants.filter(t=>t.business_kind==='solo').length,clinic:tenants.filter(t=>t.business_kind==='clinic').length,
-    preparing:tenants.filter(t=>t.commercial_status==='preparing').length,trial:tenants.filter(t=>t.commercial_status==='trial').length,
-    active:tenants.filter(t=>t.commercial_status==='active').length,tenants_whatsapp_connected:tenants.filter(t=>t.whatsapp_configured).length}};
-}
-
-export async function createTenantWithOptionalUser(
-  db: D1Database,
-  input: {
-    tenantId: string;
-    name: string;
-    phoneNumberId?: string | null;
-    wabaId?: string | null;
-    accessTokenEnc?: string | null;
-    active?: boolean;
-    adminUser?: {
-      name: string;
-      email: string;
-      passwordHash: string;
+    FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
+    WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`).all<Record<string, any>>();
+  const tenants: Array<Record<string, any>> = results.map(({ bot_config, phone_number_id, modules_json, ...row }) => {
+    let config: BotConfig | null = null;
+    try { config = JSON.parse(bot_config); } catch {}
+    return {
+      ...row,
+      modules: parseWorkspaceModules({ modules_json }),
+      whatsapp_configured: isConfiguredPhoneNumberId(phone_number_id),
+      training_complete: isCrucialConfigComplete(config, parseWorkspaceModules({ modules_json })),
     };
-  }
-): Promise<void> {
-  const effectivePhoneId = input.phoneNumberId?.trim() || `unconfigured:${input.tenantId}`;
-  const initialConfig = JSON.stringify({ clinic_name: input.name });
-  const statements: D1PreparedStatement[] = [
-    db
-      .prepare(
-        `INSERT INTO tenants (id, name, phone_number_id, waba_id, access_token_enc, bot_config, active)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
-      )
-      .bind(
-        input.tenantId,
-        input.name,
-        effectivePhoneId,
-        input.wabaId?.trim() || null,
-        input.accessTokenEnc || null,
-        initialConfig,
-        input.active === false ? 0 : 1
-      ),
-  ];
-
-  if (input.adminUser) {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO users (tenant_id, email, password_hash, name, role)
-           VALUES (?1, ?2, ?3, ?4, 'admin')`
-        )
-        .bind(
-          input.tenantId,
-          input.adminUser.email.toLowerCase().trim(),
-          input.adminUser.passwordHash,
-          input.adminUser.name.trim()
-        )
-    );
-  }
-
-  await db.batch(statements);
+  });
+  return { tenants, stats: {
+    tenants_total: tenants.length,
+    preparing: tenants.filter(t => !t.operational_enabled).length,
+    active: tenants.filter(t => t.commercial_status === 'active').length,
+    tenants_whatsapp_connected: tenants.filter(t => t.whatsapp_configured).length,
+  } };
 }
 
-export async function updateTenantAdminSettings(
-  db: D1Database,
-  tenantId: string,
-  updates: {
-    name?: string;
-    active?: boolean;
-    phoneNumberId?: string | null;
-    wabaId?: string | null;
-    accessTokenEnc?: string | null;
-    clearToken?: boolean;
-  }
-): Promise<boolean> {
-  const sets: string[] = [];
-  const bindings: (string | number | null)[] = [];
-  let idx = 1;
-
-  if (typeof updates.name === "string" && updates.name.trim()) {
-    sets.push(`name = ?${idx++}`);
-    bindings.push(updates.name.trim());
-  }
-  if (typeof updates.active === "boolean") {
-    sets.push(`active = ?${idx++}`);
-    bindings.push(updates.active ? 1 : 0);
-  }
-  if (typeof updates.phoneNumberId !== "undefined") {
-    const cleanPhoneId = updates.phoneNumberId?.trim();
-    sets.push(`phone_number_id = ?${idx++}`);
-    bindings.push(cleanPhoneId || `unconfigured:${tenantId}`);
-  }
-  if (typeof updates.wabaId !== "undefined") {
-    sets.push(`waba_id = ?${idx++}`);
-    bindings.push(updates.wabaId?.trim() || null);
-  }
-  if (updates.clearToken) {
-    sets.push(`access_token_enc = NULL`);
-  } else if (typeof updates.accessTokenEnc === "string" && updates.accessTokenEnc.trim()) {
-    sets.push(`access_token_enc = ?${idx++}`);
-    bindings.push(updates.accessTokenEnc.trim());
-  }
-
-  if (sets.length === 0) return false;
-
-  bindings.push(tenantId);
-  const res = await db
-    .prepare(`UPDATE tenants SET ${sets.join(", ")} WHERE id = ?${idx}`)
-    .bind(...bindings)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
-}
-
-// -----------------------------------------------------------------------------
-// CONFIGURAÇÕES DA CLÍNICA, EQUIPE INTERNA & CONEXÃO WHATSAPP (ETAPA 2)
-// -----------------------------------------------------------------------------
 export async function updateClinicProfile(
   db: D1Database,
   tenantId: string,
@@ -346,68 +251,3 @@ export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string)
     .run();
   return (res.meta?.changes ?? 0) > 0;
 }
-
-function parseTrialDate(dateStr?: string | null): number | null {
-  if (!dateStr) return null;
-  const raw = dateStr.trim();
-  if (!raw) return null;
-  let normalized = raw;
-  if (!normalized.includes("T")) {
-    normalized = normalized.replace(" ", "T");
-  }
-  if (!normalized.endsWith("Z") && !/[+-]\d{2}:?\d{2}$/.test(normalized)) {
-    normalized += "Z";
-  }
-  const ms = new Date(normalized).getTime();
-  return isNaN(ms) ? null : ms;
-}
-
-/**
- * Avalia o estado de assinatura e limites de trial de uma clínica.
- */
-export function getTenantTrialInfo(tenant: Tenant): TenantTrialInfo {
-  const status = (tenant.plan_status || "trial").toLowerCase();
-  const used = Number(tenant.trial_messages_used ?? 0);
-  const limit = Number(tenant.trial_messages_limit ?? 100);
-
-  let daysRemaining = 0;
-  let isExpired = false;
-
-  const endMs = parseTrialDate(tenant.trial_ends_at);
-  if (endMs !== null) {
-    const diffMs = endMs - Date.now();
-    daysRemaining = Math.max(0, Math.ceil(diffMs / 86_400_000));
-    isExpired = diffMs <= 0;
-  }
-
-  let isLimitReached = status === "trial" ? used >= limit : false;
-
-  let canSend = false;
-  if (tenant.active === 0) {
-    // Clínica desativada pelo administrador
-    canSend = false;
-  } else if (status === "active") {
-    // Plano ativo / pago - sem restrições de trial
-    canSend = true;
-    isExpired = false;
-    isLimitReached = false;
-  } else if (status === "trial") {
-    canSend = !isExpired && !isLimitReached;
-  } else {
-    // past_due, canceled ou outros status de bloqueio
-    canSend = false;
-    isExpired = true;
-  }
-
-  return {
-    plan_status: status,
-    trial_ends_at: tenant.trial_ends_at ?? null,
-    trial_messages_used: used,
-    trial_messages_limit: limit,
-    days_remaining: daysRemaining,
-    is_expired: isExpired,
-    is_limit_reached: isLimitReached,
-    can_send_messages: canSend,
-  };
-}
-

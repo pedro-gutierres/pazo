@@ -10,15 +10,11 @@
   var whatsapp_connect_exports = {};
   __export(whatsapp_connect_exports, {
     activeSettingsSubTab: () => activeSettingsSubTab,
-    canManageClinicState: () => canManageClinicState,
+    canManageWorkspaceState: () => canManageWorkspaceState,
     clinicProfileState: () => clinicProfileState,
-    clinicUsersCurrentId: () => clinicUsersCurrentId,
-    clinicUsersState: () => clinicUsersState,
     clinicWhatsappState: () => clinicWhatsappState,
-    closeClinicUserModal: () => closeClinicUserModal,
     completeEmbeddedSignupExchange: () => completeEmbeddedSignupExchange,
     copyWebhookUrl: () => copyWebhookUrl,
-    deleteClinicUserRow: () => deleteClinicUserRow,
     editAccountEmail: () => editAccountEmail,
     ensureMetaSdkLoaded: () => ensureMetaSdkLoaded,
     esExchangeStarted: () => esExchangeStarted,
@@ -28,28 +24,22 @@
     esMetaSdkPromise: () => esMetaSdkPromise,
     esPendingAuthCode: () => esPendingAuthCode,
     esSessionPayload: () => esSessionPayload,
-    formatClinicUserCreatedAt: () => formatClinicUserCreatedAt,
     handleChangeOwnPassword: () => handleChangeOwnPassword,
     handleDisconnectWhatsApp: () => handleDisconnectWhatsApp,
     handleMetaEmbeddedMessage: () => handleMetaEmbeddedMessage,
     handleSaveClinicProfile: () => handleSaveClinicProfile,
-    handleSaveClinicUser: () => handleSaveClinicUser,
     handleSaveManualWhatsApp: () => handleSaveManualWhatsApp,
     handleSubscribeWebhook: () => handleSubscribeWebhook,
     launchMetaEmbeddedSignup: () => launchMetaEmbeddedSignup,
     loadClinicProfileAndWhatsapp: () => loadClinicProfileAndWhatsapp,
     loadClinicSettingsView: () => loadClinicSettingsView,
-    loadClinicUsers: () => loadClinicUsers,
-    openClinicUserModal: () => openClinicUserModal,
     refreshWhatsappStatusIndicator: () => refreshWhatsappStatusIndicator,
     renderClinicProfileCard: () => renderClinicProfileCard,
-    renderClinicUsersTable: () => renderClinicUsersTable,
     renderWhatsappSettingsCard: () => renderWhatsappSettingsCard,
     resetEmbeddedSignupBtn: () => resetEmbeddedSignupBtn,
     runWhatsAppDiagnostics: () => runWhatsAppDiagnostics,
     setEmbeddedSignupProgress: () => setEmbeddedSignupProgress,
     switchSettingsSubTab: () => switchSettingsSubTab,
-    toggleClinicUserActive: () => toggleClinicUserActive,
     togglePasswordFields: () => togglePasswordFields,
     updateNumberScenarioHint: () => updateNumberScenarioHint,
     updateWhatsappHeaderDot: () => updateWhatsappHeaderDot,
@@ -57,9 +47,7 @@
   });
   var clinicProfileState = null;
   var clinicWhatsappState = null;
-  var clinicUsersState = [];
-  var clinicUsersCurrentId = null;
-  var canManageClinicState = false;
+  var canManageWorkspaceState = false;
   var activeSettingsSubTab = "whatsapp";
   var esMetaSdkPromise = null;
   var esInitializedAppId = null;
@@ -90,9 +78,6 @@
         btn.className = "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition bg-white dark:bg-[#171717] text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400";
       }
     });
-    if (tab === "users") {
-      loadClinicUsers();
-    }
   }
   async function refreshWhatsappStatusIndicator() {
     try {
@@ -101,7 +86,7 @@
       const data = await res.json();
       if (data.whatsapp) {
         clinicWhatsappState = data.whatsapp;
-        canManageClinicState = !!data.canManageClinic;
+        canManageWorkspaceState = !!data.canManageWorkspace;
         updateWhatsappHeaderDot(data.whatsapp);
       }
     } catch {
@@ -121,7 +106,7 @@
     dot.closest("button")?.setAttribute("aria-label", "WhatsApp \u2014 " + dot.title);
   }
   async function loadClinicSettingsView() {
-    await Promise.all([loadClinicProfileAndWhatsapp(), loadClinicUsers(), loadAccountWorkspaces()]);
+    await loadClinicProfileAndWhatsapp();
   }
   async function loadClinicProfileAndWhatsapp() {
     try {
@@ -137,7 +122,7 @@
       }
       clinicProfileState = data.clinic;
       clinicWhatsappState = data.whatsapp;
-      canManageClinicState = !!data.canManageClinic;
+      canManageWorkspaceState = !!data.canManageWorkspace;
       renderClinicProfileCard();
       renderWhatsappSettingsCard();
       applyCommercialLocks();
@@ -167,7 +152,7 @@
     if (tenantBadge) tenantBadge.innerText = "Dados do Consult\xF3rio / Cl\xEDnica";
     if (topClinicBadge && c.name) topClinicBadge.innerText = c.name;
     if (roleBadge) {
-      if (canManageClinicState) {
+      if (canManageWorkspaceState) {
         roleBadge.className = "text-[10px] px-2 py-0.5 rounded-full bg-neutral-500/10 text-neutral-700 dark:text-neutral-300 font-bold border border-neutral-500/20";
         roleBadge.innerText = "Respons\xE1vel pela opera\xE7\xE3o";
       } else {
@@ -179,7 +164,7 @@
       const el = document.getElementById(id);
       if (el) {
         el.value = val || "";
-        el.disabled = !canManageClinicState;
+        el.disabled = !canManageWorkspaceState;
       }
     };
     setVal("spClinicName", c.name);
@@ -189,9 +174,9 @@
     setVal("spAdminPhone", c.admin_phone);
     setVal("spContactEmail", c.contact_email);
     const saveBtn = document.getElementById("btnSaveClinicProfile");
-    if (saveBtn) saveBtn.disabled = !canManageClinicState;
+    if (saveBtn) saveBtn.disabled = !canManageWorkspaceState;
     const roNotice = document.getElementById("profileStaffReadOnlyNotice");
-    if (roNotice) roNotice.classList.toggle("hidden", canManageClinicState);
+    if (roNotice) roNotice.classList.toggle("hidden", canManageWorkspaceState);
   }
   function renderWhatsappSettingsCard() {
     const wa = clinicWhatsappState;
@@ -251,8 +236,8 @@
     }
     const btnDiscTop = document.getElementById("btnDisconnectWaTop");
     const btnDiscManual = document.getElementById("btnDisconnectWaManual");
-    if (btnDiscTop) btnDiscTop.classList.toggle("hidden", !(wa.configured && canManageClinicState));
-    if (btnDiscManual) btnDiscManual.classList.toggle("hidden", !(wa.configured && canManageClinicState));
+    if (btnDiscTop) btnDiscTop.classList.toggle("hidden", !(wa.configured && canManageWorkspaceState));
+    if (btnDiscManual) btnDiscManual.classList.toggle("hidden", !(wa.configured && canManageWorkspaceState));
     if (webhookUrlEl) webhookUrlEl.innerText = wa.webhook_url || window.location.origin + "/webhook";
     const manualPhoneEl = document.getElementById("manualPhoneNumberId");
     const manualWabaEl = document.getElementById("manualWabaId");
@@ -260,17 +245,17 @@
     const manualSaveBtn = document.getElementById("btnSaveManualWa");
     if (manualPhoneEl) {
       manualPhoneEl.value = wa.configured ? wa.phone_number_id || "" : "";
-      manualPhoneEl.disabled = !canManageClinicState;
+      manualPhoneEl.disabled = !canManageWorkspaceState;
     }
     if (manualWabaEl) {
       manualWabaEl.value = wa.waba_id || "";
-      manualWabaEl.disabled = !canManageClinicState;
+      manualWabaEl.disabled = !canManageWorkspaceState;
     }
     if (manualTokenEl) {
       manualTokenEl.value = "";
-      manualTokenEl.disabled = !canManageClinicState;
+      manualTokenEl.disabled = !canManageWorkspaceState;
     }
-    if (manualSaveBtn) manualSaveBtn.disabled = !canManageClinicState;
+    if (manualSaveBtn) manualSaveBtn.disabled = !canManageWorkspaceState;
     const es = wa.embedded_signup || {};
     const esBadge = document.getElementById("esModeBadge");
     const esMissingAlert = document.getElementById("esMissingEnvAlert");
@@ -295,13 +280,13 @@
         esMissingAlert.classList.add("hidden");
       }
     }
-    if (esStaffAlert) esStaffAlert.classList.toggle("hidden", canManageClinicState);
-    if (esPinEl) esPinEl.disabled = !canManageClinicState || !es.enabled;
-    if (esBtn) esBtn.disabled = !canManageClinicState || !es.enabled;
+    if (esStaffAlert) esStaffAlert.classList.toggle("hidden", canManageWorkspaceState);
+    if (esPinEl) esPinEl.disabled = !canManageWorkspaceState || !es.enabled;
+    if (esBtn) esBtn.disabled = !canManageWorkspaceState || !es.enabled;
   }
   async function handleSaveClinicProfile(e) {
     e.preventDefault();
-    if (!canManageClinicState) return;
+    if (!canManageWorkspaceState) return;
     const btn = document.getElementById("btnSaveClinicProfile");
     if (btn) btn.disabled = true;
     const payload = {
@@ -334,7 +319,7 @@
     } catch {
       showToast("Erro de conex\xE3o ao salvar dados cadastrais", "rose");
     } finally {
-      if (btn) btn.disabled = !canManageClinicState;
+      if (btn) btn.disabled = !canManageWorkspaceState;
     }
   }
   function togglePasswordFields() {
@@ -409,192 +394,6 @@
       showToast("Erro de conex\xE3o ao alterar senha", "rose");
     } finally {
       if (btn) btn.disabled = false;
-    }
-  }
-  async function loadClinicUsers() {
-    try {
-      const res = await fetch("/api/clinic/users");
-      if (!res.ok) return;
-      const data = await res.json();
-      clinicUsersState = Array.isArray(data.users) ? data.users : [];
-      clinicUsersCurrentId = data.currentUserId || null;
-      if (typeof data.canManageClinic === "boolean") {
-        canManageClinicState = data.canManageClinic;
-      }
-      renderClinicUsersTable();
-    } catch (err) {
-      console.error("Erro ao carregar usu\xE1rios da cl\xEDnica:", err);
-    }
-  }
-  function formatClinicUserCreatedAt(value) {
-    if (!value) return "-";
-    const date = new Date(String(value).includes("T") ? value : String(value).replace(" ", "T") + "Z");
-    if (Number.isNaN(date.getTime())) return "-";
-    const parts = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
-    const part = (type) => parts.find((item) => item.type === type)?.value || "";
-    return part("hour") + ":" + part("minute") + " \u2014 " + part("day") + "/" + part("month") + "/" + part("year");
-  }
-  function renderClinicUsersTable() {
-    const tbody = document.getElementById("clinicUsersTableBody");
-    const countBadge = document.getElementById("settingsUsersCountBadge");
-    const newBtn = document.getElementById("btnOpenNewClinicUser");
-    if (countBadge) countBadge.innerText = String(clinicUsersState.length);
-    if (newBtn) newBtn.disabled = !canManageClinicState;
-    if (!tbody) return;
-    if (clinicUsersState.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-neutral-400">Nenhum usu\xE1rio cadastrado nesta cl\xEDnica.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = clinicUsersState.map((u) => {
-      const isSelf = Number(u.id) === Number(clinicUsersCurrentId);
-      const protectedAccess = !["admin", "staff"].includes(u.role);
-      const isActive = Number(u.active) !== 0;
-      let roleBadge = '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-[10px]">Atendente</span>';
-      if (u.role === "admin") {
-        roleBadge = '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-700 dark:text-neutral-300 font-bold text-[10px]">Administrador</span>';
-      }
-      const statusBadge = isActive ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 font-bold text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-neutral-500"></span> Ativo</span>' : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Pausado</span>';
-      let actionsHtml = '<span class="text-[11px] text-neutral-400">Somente leitura</span>';
-      if (canManageClinicState) {
-        if (protectedAccess) {
-          actionsHtml = '<span class="text-[11px] text-neutral-400 italic">Protegido</span>';
-        } else {
-          const btns = [];
-          btns.push('<button type="button" onclick="openClinicUserModal(' + Number(u.id) + ')" class="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-semibold text-[11px] transition">Editar</button>');
-          if (!isSelf) {
-            btns.push('<button type="button" onclick="toggleClinicUserActive(' + Number(u.id) + ", " + !isActive + ')" class="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-600 dark:text-amber-400 font-semibold text-[11px] transition">' + (isActive ? "Pausar" : "Ativar") + "</button>");
-            btns.push('<button type="button" onclick="deleteClinicUserRow(' + Number(u.id) + ')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold text-[11px] transition">Remover</button>');
-          }
-          actionsHtml = '<div class="inline-flex items-center gap-1.5">' + btns.join("") + "</div>";
-        }
-      }
-      return '<tr class="hover:bg-neutral-50 dark:hover:bg-neutral-900/40 transition"><td class="py-3.5 px-4 font-bold text-neutral-900 dark:text-white">' + escapeHtml(u.name) + (isSelf ? ' <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 font-bold">Voc\xEA</span>' : "") + '</td><td class="py-3.5 px-4 font-mono text-neutral-600 dark:text-neutral-300">' + escapeHtml(u.email) + '</td><td class="py-3.5 px-4">' + roleBadge + '</td><td class="py-3.5 px-4" aria-label="Senha protegida">\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</td><td class="py-3.5 px-4 text-neutral-400">' + escapeHtml(formatClinicUserCreatedAt(u.created_at)) + '</td><td class="py-3.5 px-4 text-right whitespace-nowrap">' + actionsHtml + "</td></tr>";
-    }).join("");
-  }
-  function openClinicUserModal(userId) {
-    if (!canManageClinicState) return;
-    const modal = document.getElementById("clinicUserModal");
-    const editIdEl = document.getElementById("cuEditId");
-    const titleEl = document.getElementById("cuModalTitle");
-    const nameEl = document.getElementById("cuName");
-    const emailEl = document.getElementById("cuEmail");
-    const roleEl = document.getElementById("cuRole");
-    const passEl = document.getElementById("cuPassword");
-    const passLbl = document.getElementById("cuPasswordLabel");
-    if (userId) {
-      const user = clinicUsersState.find((u) => Number(u.id) === Number(userId));
-      if (!user) return;
-      editIdEl.value = String(user.id);
-      titleEl.innerText = "Editar Usu\xE1rio da Cl\xEDnica";
-      nameEl.value = user.name || "";
-      emailEl.value = user.email || "";
-      emailEl.readOnly = true;
-      emailEl.classList.add("opacity-70");
-      roleEl.value = user.role === "admin" ? "admin" : "staff";
-      passEl.value = "";
-      passEl.required = false;
-      passEl.placeholder = "Deixe vazio para manter atual";
-      passLbl.innerText = "Nova Senha (opcional)";
-    } else {
-      editIdEl.value = "";
-      titleEl.innerText = "Novo Usu\xE1rio da Equipe";
-      nameEl.value = "";
-      emailEl.value = "";
-      emailEl.readOnly = false;
-      emailEl.classList.remove("opacity-70");
-      roleEl.value = "staff";
-      passEl.value = "";
-      passEl.required = true;
-      passEl.placeholder = "M\xEDn. 6 caracteres";
-      passLbl.innerText = "Senha Inicial *";
-    }
-    if (modal) modal.classList.remove("hidden");
-  }
-  function closeClinicUserModal() {
-    const modal = document.getElementById("clinicUserModal");
-    if (modal) modal.classList.add("hidden");
-  }
-  async function handleSaveClinicUser(e) {
-    e.preventDefault();
-    if (!canManageClinicState) return;
-    const editId = document.getElementById("cuEditId")?.value.trim();
-    const name = document.getElementById("cuName")?.value.trim();
-    const email = document.getElementById("cuEmail")?.value.trim();
-    const role = document.getElementById("cuRole")?.value || "staff";
-    const password = document.getElementById("cuPassword")?.value || "";
-    const btn = document.getElementById("btnSaveClinicUser");
-    if (btn) btn.disabled = true;
-    try {
-      let res;
-      if (editId) {
-        const payload = { id: Number(editId), name, role };
-        if (password) payload.newPassword = password;
-        res = await fetch("/api/clinic/users", {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      } else {
-        res = await fetch("/api/clinic/users", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name, email, role, password })
-        });
-      }
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao salvar usu\xE1rio", "rose");
-        return;
-      }
-      closeClinicUserModal();
-      showToast(editId ? "Usu\xE1rio atualizado!" : "Usu\xE1rio adicionado \xE0 equipe!", "emerald");
-      await loadClinicUsers();
-    } catch {
-      showToast("Erro de conex\xE3o ao salvar usu\xE1rio", "rose");
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-  async function toggleClinicUserActive(userId, nextActive) {
-    if (!canManageClinicState) return;
-    try {
-      const res = await fetch("/api/clinic/users", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: Number(userId), active: !!nextActive })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao alterar status do usu\xE1rio", "rose");
-        return;
-      }
-      showToast(nextActive ? "Usu\xE1rio reativado!" : "Usu\xE1rio pausado!", "emerald");
-      await loadClinicUsers();
-    } catch {
-      showToast("Erro ao alterar status do usu\xE1rio", "rose");
-    }
-  }
-  async function deleteClinicUserRow(userId) {
-    if (!canManageClinicState) return;
-    const user = clinicUsersState.find((u) => Number(u.id) === Number(userId));
-    if (!confirm("Remover o acesso de " + (user?.name || "este usu\xE1rio") + " (" + (user?.email || "") + ")?")) {
-      return;
-    }
-    try {
-      const res = await fetch("/api/clinic/users", {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: Number(userId) })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao remover usu\xE1rio", "rose");
-        return;
-      }
-      showToast("Usu\xE1rio removido da cl\xEDnica.", "emerald");
-      await loadClinicUsers();
-    } catch {
-      showToast("Erro de conex\xE3o ao remover usu\xE1rio", "rose");
     }
   }
   function setEmbeddedSignupProgress(lines, tone = "slate") {
@@ -686,7 +485,7 @@
   function resetEmbeddedSignupBtn() {
     const btn = document.getElementById("btnLaunchEmbeddedSignup");
     const txt = document.getElementById("btnLaunchEmbeddedSignupText");
-    if (btn) btn.disabled = !canManageClinicState || !clinicWhatsappState?.embedded_signup?.enabled;
+    if (btn) btn.disabled = !canManageWorkspaceState || !clinicWhatsappState?.embedded_signup?.enabled;
     if (txt) txt.innerText = "Conectar com a Meta";
   }
   async function completeEmbeddedSignupExchange(code) {
@@ -744,7 +543,7 @@
   }
   async function launchMetaEmbeddedSignup() {
     if (!verifyNumberScenario()) return;
-    if (!canManageClinicState) return;
+    if (!canManageWorkspaceState) return;
     const es = clinicWhatsappState?.embedded_signup;
     if (!es || !es.enabled || !es.app_id || !es.config_id) {
       showToast("Meta Embedded Signup ainda n\xE3o configurado no servidor.", "amber");
@@ -808,7 +607,7 @@
   async function handleSaveManualWhatsApp(e) {
     e.preventDefault();
     if (!verifyNumberScenario()) return;
-    if (!canManageClinicState) return;
+    if (!canManageWorkspaceState) return;
     const phoneNumberId = document.getElementById("manualPhoneNumberId")?.value.trim() || "";
     const wabaId = document.getElementById("manualWabaId")?.value.trim() || "";
     const accessToken = document.getElementById("manualAccessToken")?.value.trim() || "";
@@ -842,11 +641,11 @@
     } catch {
       showToast("Erro de conex\xE3o ao salvar credenciais", "rose");
     } finally {
-      if (btn) btn.disabled = !canManageClinicState;
+      if (btn) btn.disabled = !canManageWorkspaceState;
     }
   }
   async function handleDisconnectWhatsApp() {
-    if (!canManageClinicState) return;
+    if (!canManageWorkspaceState) return;
     if (!confirm("Desconectar o n\xFAmero WhatsApp desta cl\xEDnica? O atendimento autom\xE1tico ser\xE1 interrompido at\xE9 reconectar.")) {
       return;
     }
@@ -896,7 +695,7 @@
         updateWhatsappHeaderDot(data.whatsapp);
       }
       if (subBtn) {
-        subBtn.classList.toggle("hidden", !(data.canSubscribeWebhook && canManageClinicState));
+        subBtn.classList.toggle("hidden", !(data.canSubscribeWebhook && canManageWorkspaceState));
       }
       const checks = Array.isArray(data.checks) ? data.checks : [];
       if (container) {
@@ -922,7 +721,7 @@
     }
   }
   async function handleSubscribeWebhook() {
-    if (!canManageClinicState) return;
+    if (!canManageWorkspaceState) return;
     const btn = document.getElementById("btnSubscribeWebhook");
     if (btn) btn.disabled = true;
     try {
@@ -951,7 +750,6 @@
     }
   }
   function verifyNumberScenario() {
-    if (!currentAccess || currentAccess.legacy_review_required) return true;
     if (document.getElementById("waNumberScenario").value === "new_dedicated") return true;
     showToast("Escolha um n\xFAmero novo e dedicado. N\xFAmeros existentes aguardam valida\xE7\xE3o do procedimento.", "amber");
     return false;
@@ -961,8 +759,160 @@
     document.getElementById("numberScenarioHint").textContent = existing ? "A conex\xE3o de n\xFAmeros existentes ainda precisa ser validada. N\xE3o prossiga sem confirmar as consequ\xEAncias para seu aplicativo e hist\xF3rico." : "Recomendamos um n\xFAmero dedicado a novos interessados.";
   }
 
+  // src/client/workspace-templates.ts
+  async function templateRequest(path = "/api/templates", method = "GET", body) {
+    const response = await fetch(path, {
+      method,
+      ...body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel acessar os templates.");
+    return data;
+  }
+  function loadTemplates() {
+    return templateRequest().then((data) => Array.isArray(data.templates) ? data.templates : []);
+  }
+  async function loadTemplatePicker(picker, message) {
+    if (!picker) return;
+    while (picker.options.length > 1) picker.remove(1);
+    picker.disabled = true;
+    if (message) message.textContent = "Carregando templates\u2026";
+    try {
+      const templates = await loadTemplates();
+      for (const template of templates) {
+        const option = document.createElement("option");
+        option.value = template.id;
+        option.textContent = template.name;
+        option.dataset.niche = template.businessNiche;
+        option.dataset.agenda = String(template.modules.agenda);
+        picker.append(option);
+      }
+      if (message) message.textContent = templates.length ? "" : "Sua conta ainda n\xE3o tem templates.";
+    } catch (err) {
+      if (message) message.textContent = err.message;
+    } finally {
+      picker.disabled = picker.options.length < 2;
+    }
+  }
+  var createPicker = document.getElementById("createWorkspaceTemplate");
+  createPicker?.addEventListener("change", () => {
+    const selected = createPicker.options[createPicker.selectedIndex];
+    if (!selected) return;
+    const niche = document.getElementById("newWorkspaceNiche");
+    const agenda = document.getElementById("newWorkspaceAgenda");
+    if (niche) niche.value = selected.dataset.niche || "general";
+    if (agenda) agenda.checked = selected.dataset.agenda !== "false";
+  });
+  async function loadAccountTemplates() {
+    const target = document.getElementById("accountTemplatesList");
+    if (!target) return;
+    target.textContent = "Carregando templates\u2026";
+    try {
+      const templates = await loadTemplates();
+      if (!templates.length) {
+        target.textContent = "Voc\xEA ainda n\xE3o salvou templates.";
+        return;
+      }
+      target.replaceChildren(...templates.map((template) => {
+        const row = document.createElement("li");
+        row.className = "flex items-start justify-between gap-3 py-2 border-b border-neutral-500/20";
+        const copy = document.createElement("div");
+        copy.className = "min-w-0 break-words";
+        const name = document.createElement("strong");
+        name.textContent = template.name;
+        copy.append(name);
+        if (template.description) {
+          const description = document.createElement("p");
+          description.className = "pazo-field-hint";
+          description.textContent = template.description;
+          copy.append(description);
+        }
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "pazo-text-button";
+        remove.textContent = "Excluir";
+        remove.setAttribute("aria-label", "Excluir template " + template.name);
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Excluir o template \u201C" + template.name + "\u201D?")) return;
+          remove.disabled = true;
+          try {
+            await templateRequest("/api/templates/" + encodeURIComponent(template.id), "DELETE");
+            row.remove();
+            if (!target.children.length) target.textContent = "Voc\xEA ainda n\xE3o salvou templates.";
+          } catch (err) {
+            showToast(err.message, "rose");
+            remove.disabled = false;
+          }
+        });
+        row.append(copy, remove);
+        return row;
+      }));
+    } catch (err) {
+      target.textContent = err.message;
+    }
+  }
+  var save = document.getElementById("saveWorkspaceTemplateForm");
+  var apply = document.getElementById("applyWorkspaceTemplateForm");
+  var applyPicker = document.getElementById("applyWorkspaceTemplate");
+  var applyButton = apply?.querySelector('button[type="submit"]');
+  function refreshApplyButton() {
+    if (applyButton) applyButton.disabled = !applyPicker?.value;
+  }
+  async function loadWorkspaceTemplates() {
+    const section = document.getElementById("workspaceTemplateTools");
+    if (!section) return;
+    section.classList.toggle("hidden", !currentUser?.canManageWorkspace);
+    if (!currentUser?.canManageWorkspace) return;
+    refreshApplyButton();
+    await loadTemplatePicker(applyPicker, document.getElementById("applyWorkspaceTemplateStatus"));
+    refreshApplyButton();
+  }
+  save?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const sourceWorkspaceSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
+    if (!sourceWorkspaceSlug) return;
+    const values = new FormData(save);
+    const button = save.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await templateRequest("/api/templates", "POST", {
+        sourceWorkspaceSlug,
+        name: values.get("name"),
+        description: values.get("description")
+      });
+      save.reset();
+      await loadWorkspaceTemplates();
+      showToast("Template salvo na sua conta.", "emerald");
+    } catch (err) {
+      showToast(err.message, "rose");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+  applyPicker?.addEventListener("change", refreshApplyButton);
+  apply?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const templateId = applyPicker?.value;
+    if (!templateId || !applyButton) return;
+    if (!window.confirm("Aplicar o template substituir\xE1 o playbook, o nicho e os m\xF3dulos deste neg\xF3cio e pausar\xE1 a IA. Confirma?")) return;
+    applyButton.disabled = true;
+    applyPicker.disabled = true;
+    try {
+      await templateRequest("/api/workspace/apply-template", "POST", { templateId });
+      apply.reset();
+      await loadOnboarding();
+      await Promise.all([loadClinicConfig(), loadWorkspaceSettingsView(), loadSidebarWorkspaces()]);
+      showToast("Template aplicado. Revise as configura\xE7\xF5es antes de reativar a IA.", "emerald");
+    } catch (err) {
+      showToast(err.message, "rose");
+    } finally {
+      applyPicker.disabled = applyPicker.options.length < 2;
+      refreshApplyButton();
+    }
+  });
+
   // src/client/settings-page.ts
-  async function loadWorkspaceSettingsView() {
+  async function loadWorkspaceSettingsView2() {
     try {
       const res = await fetch("/api/workspace/settings");
       if (res.status === 401) {
@@ -982,6 +932,8 @@
       const ws = data.workspace;
       const editName = document.getElementById("wsEditName");
       if (editName) editName.value = ws.name || "";
+      document.getElementById("wsEditNiche").value = ws.businessNiche || "general";
+      document.getElementById("wsEditAgenda").checked = ws.modules?.agenda === true;
       const statOwner = document.getElementById("wsStatOwner");
       if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || "Voc\xEA");
       const statOwnerEmail = document.getElementById("wsStatOwnerEmail");
@@ -989,7 +941,8 @@
       const statCreated = document.getElementById("wsStatCreatedAt");
       if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
       renderWorkspaceMembers(data.members || [], data.invites || []);
-      loadBusinessProfessionals();
+      void loadWorkspaceTemplates();
+      if (ws.modules?.agenda) loadBusinessProfessionals();
     } catch (err) {
       console.error("Erro ao carregar configura\xE7\xF5es do workspace:", err);
       showToast("Erro de conex\xE3o ao carregar neg\xF3cio", "rose");
@@ -1068,16 +1021,23 @@
       const res = await fetch("/api/workspace/settings", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: nameInput.value.trim() })
+        body: JSON.stringify({
+          name: nameInput.value.trim(),
+          businessNiche: document.getElementById("wsEditNiche").value,
+          modules: { agenda: document.getElementById("wsEditAgenda").checked }
+        })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao atualizar nome do neg\xF3cio.");
-      if (currentConfig) currentConfig.clinic_name = nameInput.value.trim();
+      await loadOnboarding();
+      await loadClinicConfig();
+      await loadWorkspaceSettingsView2();
+      await loadSidebarWorkspaces();
       for (const id of ["spClinicName", "cfgClinicName"]) {
         const el = document.getElementById(id);
         if (el) el.value = nameInput.value.trim();
       }
-      showToast("Nome do neg\xF3cio atualizado com sucesso!", "emerald");
+      showToast("Configura\xE7\xF5es do neg\xF3cio salvas.", "emerald");
       const topBadge = document.getElementById("topClinicNameBadge");
       if (topBadge) topBadge.innerText = nameInput.value.trim();
     } catch (err) {
@@ -1115,7 +1075,7 @@
       }
       showToast(data.message || "Convite enviado!", "emerald");
       emailInput.value = "";
-      loadWorkspaceSettingsView();
+      loadWorkspaceSettingsView2();
     } catch (err) {
       if (feedback) {
         feedback.className = "p-2.5 rounded-lg text-xs bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800";
@@ -1137,12 +1097,12 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao revogar acesso.");
       showToast("Acesso revogado com sucesso.", "emerald");
-      loadWorkspaceSettingsView();
+      loadWorkspaceSettingsView2();
     } catch (err) {
       showToast(err.message, "rose");
     }
   }
-  async function loadAccountWorkspaces2() {
+  async function loadAccountWorkspaces() {
     const tbody = document.getElementById("accountWorkspacesTableBody");
     if (!tbody) return;
     try {
@@ -1225,7 +1185,7 @@
       const res = await fetch("/api/workspace/invites/" + encodeURIComponent(inviteId) + "/accept", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel aceitar o convite.");
-      await Promise.all([loadAccountInvites(), loadAccountWorkspaces2(), loadSidebarWorkspaces()]);
+      await Promise.all([loadAccountInvites(), loadAccountWorkspaces(), loadSidebarWorkspaces()]);
       showToast("Convite aceito! O neg\xF3cio j\xE1 aparece na sua conta.", "emerald");
     } catch (err) {
       if (button) button.disabled = false;
@@ -1233,7 +1193,9 @@
     }
   }
   Object.assign(window, whatsapp_connect_exports, {
-    loadWorkspaceSettingsView,
+    loadAccountTemplates,
+    loadTemplatePicker,
+    loadWorkspaceSettingsView: loadWorkspaceSettingsView2,
     loadBusinessProfessionals,
     workspaceDisplayName,
     formatWorkspaceDate,
@@ -1241,7 +1203,7 @@
     handleUpdateWorkspaceName,
     handleInviteWorkspaceMember,
     handleRevokeWorkspaceMember,
-    loadAccountWorkspaces: loadAccountWorkspaces2,
+    loadAccountWorkspaces,
     renderAccountWorkspaces,
     loadAccountInvites,
     renderAccountInvites,

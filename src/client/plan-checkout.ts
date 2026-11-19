@@ -1,6 +1,12 @@
 (() => {
   const query = new URLSearchParams(location.search);
   const plan = query.get('plan'), cycle = query.get('cycle');
+  const workspace = query.get('workspace');
+  const billingFetch = (path: string, options?: RequestInit) => {
+    const headers = new Headers(options?.headers);
+    if (workspace) headers.set('X-Workspace-Slug', workspace);
+    return fetch(path, { ...options, headers });
+  };
   if (!plan || query.has('_ptxn')) return;
 
   const status = document.getElementById('checkoutStatus') as HTMLElement;
@@ -18,7 +24,7 @@
   let billing: any, preview: any, busy = false, initialized = false, loading: Promise<void> | null = null, paymentCompleted = false;
 
   async function post(path: string, body: any) {
-    const response = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await billingFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const result = await response.json();
     if (!response.ok) throw Object.assign(new Error(result.error || 'Não foi possível preparar o pagamento.'), {
       code: result.code, paymentMethodUrl: result.update_payment_method_url,
@@ -43,7 +49,7 @@
     let checks = 0;
     async function check() {
       try {
-        const response = await fetch('/api/billing', { cache: 'no-store' });
+        const response = await billingFetch('/api/billing', { cache: 'no-store' });
         if (response.ok) {
           const data = await response.json();
           if (data.plan === plan && data.ends_at && (!data.billing_cycle || data.billing_cycle === cycle)) {
@@ -168,7 +174,7 @@
     try {
       if (!/^[a-z][a-z0-9-]{0,38}$/.test(plan || '')) throw new Error('Plano inválido. Escolha um plano no painel.');
       if (plan !== 'free' && !['monthly', 'yearly'].includes(cycle || '')) throw new Error('Volte à página Plano e abra o checkout mensal ou anual.');
-      const response = await fetch('/api/billing');
+      const response = await billingFetch('/api/billing');
       billing = await response.json();
       if (!response.ok) throw new Error(billing.error || 'Entre na sua conta para escolher um plano.');
       if (!Object.hasOwn(billing.plans, plan)) throw new Error('Esta oferta saiu do catálogo.');

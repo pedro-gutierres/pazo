@@ -12,7 +12,6 @@ export interface SessionUser {
 }
 
 const DEFAULT_SECRET = "odonto_ai_secret_jwt_hmac_2026_super_key";
-const LEGACY_PASSWORD_SALT = ":odonto_salt_2026";
 const PBKDF2_ITERATIONS = 100_000;
 const ENCRYPTED_TOKEN_PREFIX = "enc:v1:";
 
@@ -74,12 +73,6 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function hashLegacySha256(password: string): Promise<string> {
-  const data = new TextEncoder().encode(password + LEGACY_PASSWORD_SALT);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return bytesToHex(new Uint8Array(digest));
-}
-
 export async function hashPassword(password: string): Promise<string> {
   const saltBytes = crypto.getRandomValues(new Uint8Array(16));
   const baseKey = await crypto.subtle.importKey(
@@ -98,34 +91,20 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, expectedHash: string): Promise<boolean> {
-  if (!expectedHash) return false;
+  if (!expectedHash?.startsWith('pbkdf2_v1:')) return false;
 
-  if (expectedHash.startsWith("pbkdf2_v1:")) {
-    const parts = expectedHash.split(":");
-    if (parts.length !== 4) return false;
-    const iterations = parseInt(parts[1], 10);
-    const saltBytes = hexToBytes(parts[2]);
-    const expectedHex = parts[3];
-    if (!iterations || !saltBytes || !expectedHex) return false;
+  const parts = expectedHash.split(':');
+  if (parts.length !== 4) return false;
+  const iterations = Number(parts[1]);
+  const salt = hexToBytes(parts[2]);
+  const expectedHex = parts[3];
+  if (!Number.isSafeInteger(iterations) || iterations <= 0 || !salt || !expectedHex) return false;
 
-    const baseKey = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(password),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-    const derived = await crypto.subtle.deriveBits(
-      { name: "PBKDF2", salt: saltBytes as BufferSource, iterations, hash: "SHA-256" },
-      baseKey,
-      256
-    );
-    return timingSafeEqualString(bytesToHex(new Uint8Array(derived)), expectedHex);
-  }
-
-  // Compatibilidade com hashes legados SHA-256 (64 caracteres hex)
-  const computedLegacy = await hashLegacySha256(password);
-  return timingSafeEqualString(computedLegacy, expectedHash);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' }, key, 256
+  );
+  return timingSafeEqualString(bytesToHex(new Uint8Array(derived)), expectedHex);
 }
 
 async function getHmacKey(secret?: string): Promise<CryptoKey> {
@@ -279,10 +258,6 @@ export function isSuperAdminAuthorized(email: string, role: string, env: Env): b
     .filter(Boolean);
   if (allowed.length === 0) return true;
   return allowed.includes(email.trim().toLowerCase());
-}
-
-export function isClinicAdminRole(email: string, role: string, env: Env): boolean {
-  return role === "admin" || isSuperAdminAuthorized(email, role, env);
 }
 
 export function getPrimaryMetaAppSecret(env: Env): string | null {

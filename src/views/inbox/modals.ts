@@ -1,3 +1,5 @@
+import { workspaceNicheOptions } from "./workspace-niches";
+
 export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL: LIGHTBOX DE VISUALIZAÇÃO & DOWNLOAD DE FOTO                      -->
@@ -5,7 +7,7 @@ export const INBOX_MODALS_HTML = `
   <div id="imageLightboxModal" onclick="if (event.target === this) closeImageLightbox()" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
     <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
       <div class="w-full flex items-center justify-between text-white text-xs px-1">
-        <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-[var(--pazo-accent)]"></i> Foto do paciente</span>
+        <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-[var(--pazo-accent)]"></i> Imagem da conversa</span>
         <div class="flex items-center gap-2">
           <a id="lightboxDownloadBtn" href="#" download class="px-3 py-1.5 rounded-lg pazo-filled font-semibold flex items-center gap-1.5 transition">
             <i class="fa-solid fa-download text-[11px]"></i> Baixar foto
@@ -34,7 +36,7 @@ export const INBOX_MODALS_HTML = `
 
       <form onsubmit="handleSaveAppointment(event)" class="space-y-3 pt-4 text-xs">
         <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome do Paciente</label>
+          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome do Contato</label>
           <input type="text" id="appPatientName" required placeholder="Ex: Mariana Silveira"
             class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
         </div>
@@ -249,7 +251,7 @@ export const INBOX_MODALS_HTML = `
               <input type="text" id="profSpecialty" placeholder="Ex: Harmonização / Ortodontia"
                 class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
             </div>
-            <div>
+            <div data-health-only class="hidden">
               <label class="block font-semibold mb-1">CRO / CRM</label>
               <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456"
                 class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
@@ -289,7 +291,7 @@ export const INBOX_MODALS_HTML = `
           </div>
 
           <div>
-            <label class="block font-semibold mb-1">Procedimentos que realiza <span class="text-[10px] font-normal text-neutral-400">(deixe todos desmarcados para atender qualquer procedimento)</span></label>
+            <label class="block font-semibold mb-1">Serviços que realiza <span class="text-[10px] font-normal text-neutral-400">(deixe todos desmarcados para atender qualquer serviço)</span></label>
             <div id="profProceduresCheckboxes" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
           </div>
 
@@ -304,57 +306,6 @@ export const INBOX_MODALS_HTML = `
 
   <!-- ======================================================================= -->
   <!-- MODAL 5: CRIAR / EDITAR USUÁRIO DA CLÍNICA (EQUIPE INTERNA)             -->
-  <!-- ======================================================================= -->
-  <div id="clinicUserModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl text-neutral-900 dark:text-white">
-      <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-        <h3 class="text-sm font-bold flex items-center gap-2">
-          <i class="fa-solid fa-user-plus text-neutral-500"></i>
-          <span id="cuModalTitle">Novo Usuário da Equipe</span>
-        </h3>
-        <button type="button" onclick="closeClinicUserModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-
-      <form onsubmit="handleSaveClinicUser(event)" class="space-y-3 pt-4 text-xs">
-        <input type="hidden" id="cuEditId">
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome Completo *</label>
-          <input type="text" id="cuName" required placeholder="Ex: Recepção Manhã"
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-        </div>
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">E-mail de Login *</label>
-          <input type="email" id="cuEmail" required placeholder="atendimento@clinica.com.br"
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Cargo / Permissão</label>
-            <select id="cuRole" class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-              <option value="staff">Atendente / Recepção</option>
-              <option value="admin" disabled>Administrador</option>
-            </select>
-          </div>
-          <div>
-            <label id="cuPasswordLabel" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Senha Inicial *</label>
-            <input type="password" id="cuPassword" minlength="6" placeholder="Mín. 6 caracteres"
-              class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-          </div>
-        </div>
-        <p class="text-[11px] text-neutral-500 dark:text-neutral-400">
-          <strong>Atendente / Recepção</strong> opera o atendimento WhatsApp e a Agenda. <strong>Administrador</strong> também gerencia equipe, dados da clínica e conexão WhatsApp.
-        </p>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
-          <button type="button" onclick="closeClinicUserModal()" class="px-3.5 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 font-medium">Cancelar</button>
-          <button type="submit" id="btnSaveClinicUser" class="px-4 py-2 rounded-xl pazo-filled font-bold shadow-sm transition">Salvar Usuário</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ======================================================================= -->
-  <!-- MODAL: CRIAR NOVO NEGÓCIO                                                 -->
   <!-- ======================================================================= -->
   <div id="modalCreateWorkspace" onclick="if (event.target === this) closeCreateWorkspaceModal()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
     <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl text-neutral-900 dark:text-white transition-all">
@@ -372,34 +323,27 @@ export const INBOX_MODALS_HTML = `
 
       <div id="createWsErrorMessage" class="hidden mb-4 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
         <i class="fa-solid fa-circle-exclamation shrink-0"></i>
-        <span id="createWsErrorText"></span>
+        <span id="createWsErrorText" role="alert"></span>
+        <a id="createWsPlanLink" class="hidden font-bold underline" href="#plan">Ver meu plano</a>
       </div>
 
       <form id="formCreateWorkspace" onsubmit="handleCreateWorkspaceSubmit(event)" class="space-y-4 text-xs">
         <div>
           <label for="newWorkspaceName" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome do Negócio *</label>
-          <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Clínica Sorriso, Matriz, Unidade Jardins..."
+          <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Studio Norte"
             class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
         </div>
 
-        <div>
-          <label for="newWorkspaceSector" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Ramo / Especialidade</label>
-          <select id="newWorkspaceSector" required class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-            <option value="" selected disabled>Selecione o ramo</option>
-            <option value="dentistry">Odontologia</option>
-            <option value="aesthetics">Estética & Harmonização</option>
-            <option value="both">Odontologia & Estética</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="newWorkspaceKind" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Estrutura</label>
-          <select id="newWorkspaceKind" required class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-            <option value="" selected disabled>Selecione a estrutura</option>
-            <option value="solo">Profissional Solo</option>
-            <option value="clinic">Clínica com Equipe</option>
-          </select>
-        </div>
+        <label class="pazo-field">Usar Template salvo
+          <select id="createWorkspaceTemplate" disabled aria-describedby="createWorkspaceTemplateStatus"><option value="">Começar sem template</option></select>
+        </label>
+        <p id="createWorkspaceTemplateStatus" class="pazo-field-hint" aria-live="polite"></p>
+        <label class="pazo-field">Nicho do negócio
+          <select id="newWorkspaceNiche">${workspaceNicheOptions}</select>
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" id="newWorkspaceAgenda" checked> Agenda e Profissionais
+        </label>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
           <button type="button" onclick="closeCreateWorkspaceModal()" class="px-3.5 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 transition">Cancelar</button>

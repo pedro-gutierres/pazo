@@ -4,6 +4,31 @@ export const INBOX_TRAINING_VIEW_HTML = `
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
     <div class="pazo-page-heading"><div><h2>Parâmetros do WhatsApp</h2><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
     <form id="clinicConfigForm"  class="space-y-6">
+        <details class="pazo-training-section" open><summary>Objetivo e transferência</summary><div class="pazo-training-body space-y-4">
+          <label class="pazo-field">Objetivo da IA
+            <select id="cfgObjective">
+              <option value="">Padrão do negócio</option>
+              <option value="schedule">Agendar horário</option>
+              <option value="qualify_handoff">Qualificar e transferir</option>
+              <option value="sell_link">Vender por link</option>
+              <option value="support_triage">Fazer triagem de suporte</option>
+            </select>
+          </label>
+          <div class="hidden"><label class="pazo-field">Link de conversão<input id="cfgConversionUrl" type="url" maxlength="2048" placeholder="https://"></label></div>
+          <label class="pazo-field">Regras de transferência para humano<textarea id="cfgHandoffRules" rows="3" maxlength="2000" placeholder="Descreva quando a IA deve encaminhar a conversa para a equipe"></textarea></label>
+        </div></details>
+        <details class="pazo-training-section" open><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
+          <label class="pazo-field">Tempo de espera antes de responder (segundos)
+            <input id="cfgResponseDelay" type="number" min="0" max="180" step="1" value="90" required aria-describedby="cfgResponseDelayHint">
+          </label>
+          <p id="cfgResponseDelayHint" class="pazo-field-hint">A cada nova mensagem, a IA aguarda o período escolhido antes de responder ao conjunto. Use 0 para responder imediatamente.</p>
+          <div class="flex flex-wrap gap-2">${[0,15,30,60,90].map(seconds => `<button type="button" class="pazo-secondary" data-response-delay="${seconds}" aria-pressed="${seconds === 90}">${seconds}s</button>`).join('')}</div>
+          <label class="pazo-checkbox-line"><input id="cfgSplitMessages" type="checkbox">Dividir respostas em até três mensagens curtas de texto</label>
+        </div></details>
+        <details class="pazo-training-section"><summary>Prompt Avançado</summary><div class="pazo-training-body space-y-2">
+          <label class="pazo-field">Instruções avançadas<textarea id="cfgAdvancedPrompt" rows="6" maxlength="4000" aria-describedby="cfgAdvancedPromptHint"></textarea></label>
+          <p id="cfgAdvancedPromptHint" class="pazo-field-hint">Variáveis disponíveis <code>{{nome_negocio}}</code>, <code>{{horarios}}</code>, <code>{{endereco}}</code> e <code>{{link}}</code>.</p>
+        </div></details>
         <div class="pazo-card space-y-4"><h3 class="text-sm font-semibold">Quando faltar uma informação</h3><p class="pazo-description">Escolha como a IA deve encaminhar perguntas sem resposta nos dados do negócio.</p>
           <div class="pt-3 border-t border-neutral-500/20 space-y-2">
             <span class="block text-xs font-bold text-neutral-800 dark:text-neutral-200">
@@ -41,17 +66,18 @@ export const INBOX_TRAINING_VIEW_HTML = `
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Tom de Voz da Secretária IA</label>
               <select id="cfgTone"
                 class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] font-medium">
-                <option value="acolhedor">🌸 Acolhedor & Gentil (Caloroso, empático, ideal para clínica geral)</option>
+                <option value="acolhedor">🌸 Acolhedor & Gentil (Caloroso e empático)</option>
                 <option value="sofisticado">✨ Sofisticado & Exclusivo (Boutique, foco em estética de alto padrão)</option>
                 <option value="clinico">🩺 Clínico & Técnico (Objetivo, seguro, rigor científico e formal)</option>
               </select>
               <label class="pazo-checkbox-line mt-3"><input id="cfgVoiceReplies" type="checkbox">Responder áudios com voz de IA</label>
-              <p class="pazo-field-hint">Disponível nos planos Pro e Ultra, dentro do limite mensal. Ao atingir o limite, a IA responde em texto.</p>
+              <label class="pazo-field mt-3">ID da voz (ElevenLabs)<input id="cfgVoiceId" type="text" maxlength="128" autocomplete="off"></label>
+              <p class="pazo-field-hint">Deixe o ID em branco para usar a voz padrão. Disponível nos planos Pro e Ultra, dentro do limite mensal. Ao atingir o limite, a IA responde em texto.</p>
             </div></div></details>
         <details class="pazo-training-section"><summary>Formato e condução da conversa</summary><div class="pazo-training-body grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <label class="pazo-field">Tamanho e formato das mensagens<textarea id="cfgMessageStyle" rows="2" placeholder="Ex: mensagens curtas, uma pergunta por vez"></textarea></label>
           <label class="pazo-field">Uso de emojis<textarea id="cfgEmojiStyle" rows="2" placeholder="Ex: poucos emojis, somente quando fizer sentido"></textarea></label>
-          <label class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Ex: oferecer opções de horário depois de responder à dúvida"></textarea></label>
+          <label data-agenda-only class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Ex: oferecer opções de horário depois de responder à dúvida"></textarea></label>
           <label class="pazo-field">Instruções adicionais do WhatsApp<textarea id="cfgChannelInstructions" rows="2" placeholder="Orientações específicas deste canal"></textarea></label>
         </div></details>
         <!-- CARD 3: ESTRATÉGIA COMERCIAL DE PREÇOS & AVALIAÇÃO -->
@@ -96,16 +122,16 @@ export const INBOX_TRAINING_VIEW_HTML = `
         </div></details>
 
         <!-- CARD 7: ENCAMINHAMENTO DE CONTATO PÓS-AGENDAMENTO -->
-        <details class="pazo-training-section"><summary>Contato após o agendamento</summary><div class="pazo-training-body">
+        <details data-agenda-only class="pazo-training-section"><summary>Contato após o agendamento</summary><div class="pazo-training-body">
 
           <label class="flex items-start gap-3 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 cursor-pointer hover:border-neutral-500 transition">
             <input type="checkbox" id="cfgSendSecondaryContact" class="mt-0.5 rounded text-[var(--pazo-accent)] focus:ring-0 w-4 h-4 cursor-pointer">
             <div class="text-xs space-y-1">
               <span class="font-bold text-neutral-900 dark:text-white block">
-                Ao concluir cada agendamento/avaliação, a IA deve encaminhar o número de telefone secundário da clínica?
+                Ao concluir um agendamento, a IA deve encaminhar o contato secundário do negócio?
               </span>
               <p class="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                Se marcado, assim que o paciente informar nome e procedimento preferido, a IA confirma o registro e envia uma mensagem com os dados de contato secundário da recepção/plantão para que o paciente salve e possa continuar por lá se preferir.
+                Se marcado, a IA compartilha o contato secundário após confirmar o agendamento.
               </p>
             </div>
           </label>

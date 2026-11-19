@@ -4,105 +4,48 @@ export type PlanTier = 'free' | 'pro' | 'ultra';
 export type BillingCycle = 'monthly' | 'yearly';
 // Monetary values are cents. null means unlimited; audio is measured in seconds.
 export const PLANS = {
-  free: { name: 'Free', responses: 50, transcription: 300, images: 15, professionals: null, voice: 0, monthly: 0, yearly: 0 },
-  pro: { name: 'Pro', responses: 1000, transcription: 3600, images: 200, professionals: null, voice: 900, monthly: 12900, yearly: 118800 },
-  ultra: { name: 'Ultra', responses: null, transcription: null, images: null, professionals: null, voice: 3600, monthly: 24900, yearly: 238800 },
+  free: { name: 'Free', workspaces: 1, responses: 50, transcription: 300, images: 15, professionals: null, voice: 0, monthly: 0, yearly: 0 },
+  pro: { name: 'Gestor / Solo', workspaces: 3, responses: 3000, transcription: 3600, images: 300, professionals: null, voice: 900, monthly: 19700, yearly: 197000 },
+  ultra: { name: 'Agência', workspaces: 10, responses: 10000, transcription: 14400, images: 1000, professionals: null, voice: 3600, monthly: 49700, yearly: 497000 },
 } as const;
-export type PlanLimits = Record<PlanMetric | 'professionals', number | null>;
+export type PlanLimits = Record<PlanMetric | 'professionals' | 'workspaces', number | null>;
 export type PlanOffer = PlanLimits & {
   id: string; plan_id: string; version: number; name: string; monthly: number; yearly: number; published: number;
 };
-export const offerColumns = 'id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published';
-const offerJson = `json_object(
-  'id',o.id,'plan_id',o.plan_id,'version',o.version,'name',o.name,'responses',o.responses,
-  'transcription',o.transcription,'images',o.images,'professionals',o.professionals,'voice',o.voice,
-  'monthly',o.monthly,'yearly',o.yearly,'published',o.published)`;
-export const tenantOfferFrom = `FROM tenants LEFT JOIN users u ON (u.id = tenants.owner_user_id OR (tenants.owner_user_id IS NULL AND u.tenant_id = tenants.id))`;
-export const tenantOfferSelect = `tenants.*,
-  CASE
-    WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-    WHEN tenants.plan_tier IN ('pro', 'ultra') THEN tenants.plan_tier
-    WHEN tenants.commercial_status = 'legacy' AND tenants.plan_tier IS NULL THEN NULL
-    WHEN tenants.plan_tier IS NULL THEN NULL
-    ELSE COALESCE(tenants.plan_tier, u.plan_tier, 'free')
-  END AS plan_tier,
-  CASE
-    WHEN (CASE
-      WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-      WHEN tenants.plan_tier IN ('pro', 'ultra') THEN tenants.plan_tier
-      WHEN tenants.plan_tier IS NULL THEN NULL
-      ELSE 'free'
-    END) IN ('pro', 'ultra') THEN
-      COALESCE(
-        CASE WHEN u.plan_tier IN ('pro', 'ultra') AND u.plan_offer_id IS NOT NULL AND u.plan_offer_id <> 'free-v1' THEN u.plan_offer_id END,
-        CASE WHEN tenants.plan_offer_id IS NOT NULL AND tenants.plan_offer_id <> 'free-v1' THEN tenants.plan_offer_id END,
-        (CASE WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier ELSE tenants.plan_tier END) || '-v1'
-      )
-    WHEN (CASE
-      WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-      WHEN tenants.plan_tier IN ('pro', 'ultra') THEN tenants.plan_tier
-      WHEN tenants.plan_tier IS NULL THEN NULL
-      ELSE 'free'
-    END) = 'free' THEN COALESCE(u.plan_offer_id, tenants.plan_offer_id, 'free-v1')
-    ELSE NULL
-  END AS plan_offer_id,
-  COALESCE(tenants.subscription_starts_at, u.subscription_starts_at) AS subscription_starts_at,
-  COALESCE(tenants.subscription_ends_at, u.subscription_ends_at) AS subscription_ends_at,
-  COALESCE(tenants.paddle_customer_id, u.paddle_customer_id) AS paddle_customer_id,
-  COALESCE(tenants.paddle_subscription_id, u.paddle_subscription_id) AS paddle_subscription_id,
-  COALESCE(tenants.billing_cycle, u.billing_cycle) AS billing_cycle,
-  COALESCE(tenants.auto_renew, u.auto_renew, 1) AS auto_renew,
-  CASE
-    WHEN u.commercial_status = 'active' OR tenants.commercial_status = 'active' THEN 'active'
-    WHEN tenants.commercial_status = 'legacy' THEN 'legacy'
-    WHEN tenants.commercial_status = 'trial' THEN 'trial'
-    WHEN tenants.commercial_status = 'preparing' THEN 'preparing'
-    ELSE COALESCE(tenants.commercial_status, u.commercial_status, 'free')
-  END AS commercial_status,
-  COALESCE(tenants.quota_anchor_at, u.quota_anchor_at) AS quota_anchor_at,
-  COALESCE(tenants.quota_bridge_at, u.quota_bridge_at) AS quota_bridge_at,
-  COALESCE(tenants.plan_price_id, u.plan_price_id) AS plan_price_id,
-  COALESCE(tenants.paid_transaction_id, u.paid_transaction_id) AS paid_transaction_id,
-  COALESCE(tenants.paid_access_revoked, u.paid_access_revoked, 0) AS paid_access_revoked,
-  COALESCE(tenants.billing_status, u.billing_status) AS billing_status,
-  COALESCE(tenants.billing_event_at, u.billing_event_at) AS billing_event_at,
-  COALESCE(tenants.billing_next_at, u.billing_next_at) AS billing_next_at,
-  COALESCE(tenants.renewal_canceled_at, u.renewal_canceled_at) AS renewal_canceled_at,
-  COALESCE(tenants.plan_status, u.plan_status) AS plan_status,
-  COALESCE(tenants.owner_user_id, u.id) AS owner_user_id,
-  (SELECT ${offerJson} FROM plan_offers o
-    WHERE o.id = (
-      CASE
-        WHEN (CASE
-          WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-          WHEN tenants.plan_tier IN ('pro', 'ultra') THEN tenants.plan_tier
-          WHEN tenants.plan_tier IS NULL THEN NULL
-          ELSE 'free'
-        END) IN ('pro', 'ultra') THEN
-          COALESCE(
-            CASE WHEN u.plan_tier IN ('pro', 'ultra') AND u.plan_offer_id IS NOT NULL AND u.plan_offer_id <> 'free-v1' THEN u.plan_offer_id END,
-            CASE WHEN tenants.plan_offer_id IS NOT NULL AND tenants.plan_offer_id <> 'free-v1' THEN tenants.plan_offer_id END,
-            (CASE WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier ELSE tenants.plan_tier END) || '-v1'
-          )
-        WHEN (CASE
-          WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-          WHEN tenants.plan_tier IN ('pro', 'ultra') THEN tenants.plan_tier
-          WHEN tenants.plan_tier IS NULL THEN NULL
-          ELSE 'free'
-        END) = 'free' THEN COALESCE(u.plan_offer_id, tenants.plan_offer_id, 'free-v1')
-        ELSE NULL
-      END
-    )
-    AND (
-      (CASE
-        WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-        WHEN tenants.plan_tier IN ('pro', 'ultra') THEN tenants.plan_tier
-        WHEN tenants.plan_tier IS NULL THEN NULL
-        ELSE 'free'
-      END) IS NOT NULL OR o.plan_id <> 'free'
-    )
-  ) AS active_offer,
-  (SELECT ${offerJson} FROM plan_offers o WHERE o.plan_id='free' AND o.published=1) AS free_offer`;
+export const offerColumns = 'id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published,workspaces';
+const offerJson = `json_object(${offerColumns.split(',').map(column => `'${column}',o.${column}`).join(',')})`;
+const paidOfferId = `COALESCE(NULLIF(u.plan_offer_id,'free-v1'),u.plan_tier||'-v1')`;
+const freeOfferId = `(SELECT id FROM plan_offers WHERE plan_id='free' AND published=1)`;
+export const effectiveAccountOfferId = `CASE
+  WHEN u.plan_tier IN ('pro','ultra') AND COALESCE(u.paid_access_revoked,0)=0
+    AND (julianday(u.subscription_ends_at)>julianday('now') OR (
+      u.paddle_subscription_id IS NOT NULL AND u.auto_renew=1 AND u.renewal_canceled_at IS NULL
+      AND u.billing_status IN ('active','past_due') AND julianday(u.subscription_ends_at,'+7 days')>julianday('now')
+    )) THEN ${paidOfferId}
+  ELSE ${freeOfferId} END`;
+export const tenantOfferFrom = 'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id';
+const accountBillingColumns = [
+  'subscription_starts_at', 'subscription_ends_at', 'paddle_customer_id', 'paddle_subscription_id',
+  'billing_cycle', 'auto_renew', 'quota_anchor_at', 'quota_bridge_at', 'plan_price_id', 'paid_transaction_id',
+  'paid_access_revoked', 'billing_status', 'billing_event_at', 'billing_next_at', 'renewal_canceled_at', 'plan_status',
+];
+const workspaceColumns = [
+  'id', 'slug', 'name', 'active', 'created_at', 'owner_user_id', 'bot_config', 'business_niche', 'modules_json',
+  'phone_number_id', 'waba_id', 'access_token_enc', 'wa_display_phone', 'wa_verified_name', 'wa_connected_at', 'whatsapp_diagnosed_at',
+  'operational_enabled', 'agenda_ready_at', 'schedule_mode', 'legal_name', 'cnpj', 'admin_phone', 'responsible_name', 'contact_email',
+];
+export const tenantOfferSelect = `${workspaceColumns.map(column => `tenants.${column}`).join(',')},
+  COALESCE(u.plan_tier,'free') AS plan_tier,
+  CASE WHEN u.plan_tier IN ('pro','ultra') THEN ${paidOfferId} ELSE ${freeOfferId} END AS plan_offer_id,
+  COALESCE(u.commercial_status,'free') AS commercial_status,
+  ${accountBillingColumns.map(column => `u.${column} AS ${column}`).join(',')},
+  (SELECT ${offerJson} FROM plan_offers o WHERE o.id=${paidOfferId}) AS active_offer,
+  (SELECT ${offerJson} FROM plan_offers o WHERE o.id=${freeOfferId}) AS free_offer`;
+
+export async function accountOffer(db: D1Database, userId: number) {
+  return db.prepare(`SELECT o.* FROM users u JOIN plan_offers o
+    ON o.id=${effectiveAccountOfferId} WHERE u.id=?1`).bind(userId).first<PlanOffer>();
+}
 
 export async function publishedOffers(db:D1Database) {
   const {results}=await db.prepare(`SELECT ${offerColumns} FROM plan_offers WHERE published=1 ORDER BY plan_id<>'free',plan_id`).all<PlanOffer>();
@@ -129,8 +72,6 @@ export function effectivePlan(tenant: Tenant, now = Date.now()): string {
     if (tenant.active_offer) return (JSON.parse(tenant.active_offer) as PlanOffer).plan_id;
     if (isPaidPlan(tenant.plan_tier)) return tenant.plan_tier;
   }
-  // Accounts predating tiered plans retain their existing entitlement until migrated explicitly.
-  if ((!tenant.commercial_status || tenant.commercial_status === 'legacy') && !tenant.plan_tier) return 'ultra';
   return 'free';
 }
 export function priceIdFor(env: Env, tier: 'pro' | 'ultra', cycle: BillingCycle) {
@@ -138,14 +79,12 @@ export function priceIdFor(env: Env, tier: 'pro' | 'ultra', cycle: BillingCycle)
     ? cycle === 'monthly' ? env.PADDLE_PRO_MONTHLY_PRICE_ID : env.PADDLE_PRO_YEARLY_PRICE_ID
     : cycle === 'monthly' ? env.PADDLE_ULTRA_MONTHLY_PRICE_ID : env.PADDLE_ULTRA_YEARLY_PRICE_ID;
 }
-export function identifyPrice(env: Env, id: string): {tier: 'pro' | 'ultra'; cycle: BillingCycle; legacy?: boolean} | null {
+export function identifyPrice(env: Env, id: string): {tier: 'pro' | 'ultra'; cycle: BillingCycle} | null {
   for (const tier of ['pro','ultra'] as const) for (const cycle of ['monthly','yearly'] as const)
     if (id && id === priceIdFor(env,tier,cycle)) return {tier,cycle};
-  if (id && id === env.PADDLE_MONTHLY_PRICE_ID) return {tier:'ultra',cycle:'monthly',legacy:true};
-  if (id && id === env.PADDLE_YEARLY_PRICE_ID) return {tier:'ultra',cycle:'yearly',legacy:true};
   return null;
 }
-export async function offerForPrice(env:Env,id:string):Promise<(PlanOffer & {cycle:BillingCycle;legacy?:boolean})|null> {
+export async function offerForPrice(env:Env,id:string):Promise<(PlanOffer & {cycle:BillingCycle})|null> {
   if (!id) return null;
   const configured=await env.DB.prepare(`SELECT o.*,p.cycle FROM plan_offer_prices p JOIN plan_offers o ON o.id=p.offer_id
     WHERE p.environment=?1 AND p.price_id=?2`).bind(env.PADDLE_ENVIRONMENT || 'sandbox',id).first<PlanOffer & {cycle:BillingCycle}>();
@@ -153,7 +92,7 @@ export async function offerForPrice(env:Env,id:string):Promise<(PlanOffer & {cyc
   const old=identifyPrice(env,id);
   if (!old) return null;
   const offer=await getOffer(env.DB,old.tier+'-v1');
-  return offer && {...offer,cycle:old.cycle,legacy:old.legacy};
+  return offer && {...offer,cycle:old.cycle};
 }
 export async function offerPriceId(env:Env,offer:PlanOffer,cycle:BillingCycle) {
   const mapped=await env.DB.prepare('SELECT price_id FROM plan_offer_prices WHERE offer_id=?1 AND environment=?2 AND cycle=?3')
@@ -223,40 +162,16 @@ export async function reservePlanUsage(env: Env, tenant: Tenant, metric: PlanMet
     // The insert and its quota trigger are one atomic database statement.
     const result=await env.DB.prepare(`INSERT INTO plan_usage(user_id,tenant_id,month,metric,request_id,amount,limit_value,reserved_at,carry_month,grace_from,grace_limit,base_month)
       SELECT ?19,t.id,?2,?3,?4,?5,?6,?7,?8,?9,?10,?18 FROM tenants t
-      LEFT JOIN users u ON (u.id = t.owner_user_id OR (t.owner_user_id IS NULL AND u.tenant_id = t.id))
+      LEFT JOIN users u ON u.id=t.owner_user_id
       WHERE t.id=?1 AND t.active=1
-        AND COALESCE(t.billing_event_at,u.billing_event_at) IS ?11
-        AND COALESCE(t.quota_anchor_at,u.quota_anchor_at) IS ?12
-        AND COALESCE(t.paid_access_revoked,u.paid_access_revoked,0)=?13
-        AND COALESCE(t.renewal_canceled_at,u.renewal_canceled_at) IS ?14
-        AND COALESCE(t.auto_renew,u.auto_renew,1) IS ?15
-        AND (CASE
-          WHEN (CASE
-            WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-            WHEN t.plan_tier IN ('pro', 'ultra') THEN t.plan_tier
-            WHEN t.plan_tier IS NULL THEN NULL
-            ELSE 'free'
-          END) IN ('pro', 'ultra') THEN
-            COALESCE(
-              CASE WHEN u.plan_tier IN ('pro', 'ultra') AND u.plan_offer_id IS NOT NULL AND u.plan_offer_id <> 'free-v1' THEN u.plan_offer_id END,
-              CASE WHEN t.plan_offer_id IS NOT NULL AND t.plan_offer_id <> 'free-v1' THEN t.plan_offer_id END,
-              (CASE WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier ELSE t.plan_tier END) || '-v1'
-            )
-          WHEN (CASE
-            WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-            WHEN t.plan_tier IN ('pro', 'ultra') THEN t.plan_tier
-            WHEN t.plan_tier IS NULL THEN NULL
-            ELSE 'free'
-          END) = 'free' THEN COALESCE(u.plan_offer_id, t.plan_offer_id, 'free-v1')
-          ELSE NULL
-        END) IS ?16
-        AND (CASE
-          WHEN u.plan_tier IN ('pro', 'ultra') THEN u.plan_tier
-          WHEN t.plan_tier IN ('pro', 'ultra') THEN t.plan_tier
-          WHEN t.commercial_status = 'legacy' AND t.plan_tier IS NULL THEN NULL
-          WHEN t.plan_tier IS NULL THEN NULL
-          ELSE COALESCE(t.plan_tier, u.plan_tier, 'free')
-        END) IS ?17`)
+        AND u.billing_event_at IS ?11
+        AND u.quota_anchor_at IS ?12
+        AND COALESCE(u.paid_access_revoked,0)=?13
+        AND u.renewal_canceled_at IS ?14
+        AND COALESCE(u.auto_renew,1)=?15
+        AND (CASE WHEN u.plan_tier IN ('pro','ultra') THEN ${paidOfferId} ELSE ${freeOfferId} END) IS ?16
+        AND COALESCE(u.plan_tier,'free') IS ?17
+        AND t.owner_user_id IS ?19`)
       .bind(tenant.id,context.window.key,metric,requestId,amount,limit,new Date(now).toISOString(),
         context.paidWindow.carry,context.graceFrom,context.graceEnd && limit===null ? PLANS.free[metric] : null,
         current.billing_event_at ?? null,current.quota_anchor_at ?? null,current.paid_access_revoked ?? 0,
