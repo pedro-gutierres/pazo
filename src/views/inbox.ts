@@ -70,7 +70,7 @@ ${INBOX_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_MODALS_HTML}
-  <script src="/js/ui.js?v=5"></script>
+  <script src="/js/ui.js?v=6"></script>
   <!-- SCRIPTS MODULARES DA PLATAFORMA (Cloudflare Static Assets) -->
   <script src="/js/inbox/data.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/billing.js?v=${ASSET_VERSION}"></script>

@@ -220,4 +220,4 @@ try{
     showForgotPassword();
   }
 }catch(e){}
-</script><script src="/js/ui.js?v=5"></script></body></html>`;
+</script><script src="/js/ui.js?v=6"></script></body></html>`;
