@@ -43,11 +43,9 @@ histórico aparece no painel e pode ser pausado para atendimento humano.
 - `src/api-access.ts` e `src/api-auth.ts` concentram as políticas de permissão, plano e sessão.
 - `src/repositories/` contém consultas D1 por domínio (`business`, `conversations`, `channel-conversations`, `agenda`, `users`). `src/db.ts` é a superfície de exportação consolidada.
 - `src/channel-transport.ts` define a identificação de entrada e o envio de texto para adaptadores de canal (com o WhatsApp implementado).
-- `src/client/` contém os módulos de desenvolvimento do painel (`chat-page.js`, `training-page.js`, `settings-page.js`, `whatsapp-connect.js`), com APIs dedicadas e a ponte de estado `state.js`. O comando `npm run build:client` compila os scripts correspondentes para `public/js/inbox/` via esbuild.
+- `src/client/` contém os módulos de desenvolvimento do painel (`core-page.ts`, `chat-page.ts`, `training-page.ts`, `settings-page.ts`, `agenda-page.ts`, `professionals-page.ts`, `support-page.ts`, `billing-page.ts`, `onboarding-page.ts`, `ui.ts`, `checkout.ts`, `plan-checkout.ts`), com APIs dedicadas e tipagem forte em TypeScript. O comando `npm run build:client` compila todos os scripts diretamente para `public/js/` e `public/js/inbox/` via esbuild.
 
-## Publicação
+## Banco de Dados e Migrações
 
-As migrações D1 `0026` a `0028` devem ser aplicadas ao banco remoto antes de
-publicar o código que usa conversas multicanal. Registrar backup e verificar uma
-conversa real após a publicação. Refatorações de organização não devem introduzir
-novas migrações ou alterar esses contratos.
+Todas as 28 migrações D1 (`0001` a `0028`) já estão **100% aplicadas ao banco de dados remoto** (`pazo-db`).
+O sistema multicanal, os workspaces isolados e as tabelas operacionais estão ativos em produção. Novas alterações estruturais no banco devem seguir o fluxo de criação de novas migrações sequenciais (`0029_...sql`).
