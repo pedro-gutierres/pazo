@@ -9,6 +9,7 @@ import { publicWorkspaceAccess } from "./onboarding";
 import { defaultWorkspaceModules, isBusinessNiche, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
 
 import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
+import { handleTrackingRoutes } from './routes/tracking';
 
 class WorkspaceTemplateError extends Error {}
 
@@ -321,6 +322,8 @@ export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     }
     const { tenant, user } = context;
+    const tracking = await handleTrackingRoutes(request, env, path, tenant);
+    if (tracking) return tracking;
     if (path === '/api/workspace/settings') {
       if (method === 'GET') return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
       if (method === 'PATCH') return jsonResponse(await updateWorkspace(env.DB, tenant, await request.json()));

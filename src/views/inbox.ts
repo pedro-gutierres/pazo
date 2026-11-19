@@ -11,8 +11,9 @@ import { INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
+import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 
-const ASSET_VERSION = "56";
+const ASSET_VERSION = "57";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const isMultiWorkspace = Boolean(userSlug);
@@ -31,7 +32,7 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
     };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
   </script>
-  <link rel="stylesheet" href="/css/tailwind.css?v=1">
+  <link rel="stylesheet" href="/css/tailwind.css?v=2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,6 +52,7 @@ ${INBOX_TRAINING_VIEW_HTML}
 ${INBOX_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_SUPPORT_VIEW_HTML}
+${INBOX_TRACKING_VIEW_HTML}
 ${INBOX_MODALS_HTML}
   <script src="/js/ui.js?v=6"></script>
   <!-- SCRIPTS MODULARES DA PLATAFORMA (Cloudflare Static Assets) -->
@@ -64,6 +66,7 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/training.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/settings.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
+  <script src="/js/inbox/tracking.js?v=${ASSET_VERSION}"></script>
 </body>
 </html>
 `;

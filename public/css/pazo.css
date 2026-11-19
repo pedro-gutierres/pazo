@@ -402,3 +402,22 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-dashboard [data-nav-tab][hidden]{display:none}
 
 [data-response-delay][aria-pressed="true"]{border-color:var(--pazo-accent);color:var(--pazo-accent);font-weight:700}
+
+.pazo-tracking-dialog {
+  width: min(100% - 2rem, 30rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow-y: auto;
+}
+
+.pazo-tracking-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+#openChatTracking[hidden], #trackingHookForm[hidden], #chatConversionForm[hidden] {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  #openChatTracking { display: none; }
+}

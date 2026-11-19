@@ -8,6 +8,7 @@ await Promise.all([
   ['agenda-page.ts', 'public/js/inbox/agenda.js'],
   ['professionals-page.ts', 'public/js/inbox/professionals.js'],
   ['support-page.ts', 'public/js/inbox/support.js'],
+  ['tracking-page.ts', 'public/js/inbox/tracking.js'],
   ['billing-page.ts', 'public/js/inbox/billing.js'],
   ['onboarding-page.ts', 'public/js/inbox/onboarding.js'],
   ['core-page.ts', 'public/js/inbox/core.js'],

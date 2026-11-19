@@ -15,6 +15,7 @@ import { handleMediaRoutes } from './routes/media';
 import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
 import { DeferredWhatsAppReply, processJob } from './whatsapp-processing';
 import { runDayBeforeConfirmations } from './confirmations';
+import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './integration-deliveries';
 export { runDayBeforeConfirmations } from './confirmations';
 
 export default {
@@ -27,7 +28,7 @@ export default {
     if (wsRes) return wsRes;
     const templatesResponse = await handleTemplateRoutes(request, env, url);
     if (templatesResponse) return templatesResponse;
-    const preflight = await preflightApi(request, env, url);
+    const preflight = await preflightApi(request, env, url, ctx);
     if (preflight) return preflight;
 
     const pageResponse = await handlePageRoutes(request, env, url, isSecure);
@@ -48,7 +49,7 @@ export default {
     const waConnectResponse = await handleWhatsAppConnectRoutes(request, env, url, isSecure);
     if (waConnectResponse) return waConnectResponse;
 
-    const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url);
+    const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url, ctx);
     if (handleAgendaRoutesResult) return handleAgendaRoutesResult;
 
     const handleConfigRoutesResult = await handleConfigRoutes(request, env, url);
@@ -67,7 +68,7 @@ export default {
     return handleWhatsAppWebhook(request, env, url);
   },
 
-  async queue(batch: MessageBatch<QueueJob>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<QueueJob>, env: Env, ctx?: ExecutionContext): Promise<void> {
     for (const msg of batch.messages) {
       try {
         await processJob(msg.body, env, msg.attempts);
@@ -85,13 +86,18 @@ export default {
         msg.retry({ delaySeconds: Math.min(30 * (msg.attempts || 1), 300) });
       }
     }
+    startIntegrationDeliveries(env, ctx);
   },
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     if (_controller.cron === '* * * * *') {
-      const results = await Promise.allSettled([processPaddleInbox(env), purgeExpiredSupportData(env.DB)]);
+      const results = await Promise.allSettled([processPaddleInbox(env), purgeExpiredSupportData(env.DB),
+        processIntegrationDeliveries(env),
+        new Date(_controller.scheduledTime).getUTCMinutes() === 0 ? purgeIntegrationDeliveries(env.DB) : undefined]);
       if (results[1].status === 'rejected') console.error('[SUPPORT] maintenance failed');
+      if (results[3].status === 'rejected') console.error('[INTEGRATION_DELIVERIES] Falha na limpeza do histórico.');
       if (results[0].status === 'rejected') throw results[0].reason;
+      if (results[2].status === 'rejected') throw results[2].reason;
       return;
     }
     console.log("[CRON] Executando rotina de confirmações automáticas de véspera às 20h...");

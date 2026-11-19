@@ -1,0 +1,322 @@
+import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import test from 'node:test';
+import { createSessionToken } from '../src/auth';
+import worker from '../src/index';
+import { buildMetaPayload, processIntegrationDeliveries, purgeIntegrationDeliveries } from '../src/integration-deliveries';
+import { updateAppointmentDetails, updateAppointmentStatus } from '../src/repositories/agenda';
+import { clearChannelConversation, ensureConversation } from '../src/repositories/channel-conversations';
+import { finishReply, recordWhatsAppInbound } from '../src/repositories/whatsapp-replies';
+import type { Env, InboundJob } from '../src/types';
+import { verifyWebhookDestination } from '../src/webhook-destination';
+import { extractJobs } from '../src/whatsapp';
+import { MockD1Database } from './d1-mock';
+
+const migration = '0031_tracking_capi_webhooks.sql';
+const phoneId = '123456789';
+const phone = '5511999887766';
+const events = '/api/workspace/tracking';
+const hooks = '/api/workspace/webhooks';
+const chats = '/api/channels/whatsapp/conversations';
+const second = () => Math.floor(Date.now() / 1000);
+const recordedEvents = ['lead.created', 'ai.handoff', 'appointment.created', 'appointment.confirmed', 'conversion.recorded'];
+const rules = [{ id: 'r1', matchText: 'CÓDIGO 42', sourceLabel: 'Pesquisa', campaignLabel: 'Busca de maio' }];
+
+function seedWorkspace(db: MockD1Database, id = 'a') {
+  db.sqlite.prepare('INSERT INTO tenants(id,name,phone_number_id,waba_id) VALUES(?,?,?,?)')
+    .run(id,id,id === 'a' ? phoneId : '987654321','55555');
+}
+
+function setup(migrate = true) {
+  const db = new MockD1Database();
+  for (const file of readdirSync('migrations').filter(file => file.endsWith('.sql') && (migrate || file < migration)).sort()) {
+    db.sqlite.exec(readFileSync('migrations/' + file, 'utf8'));
+  }
+  seedWorkspace(db);
+  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret-sufficient-length',
+    TOKEN_ENCRYPTION_KEY: 'test-key-for-tracking', GRAPH_VERSION: 'v26.0' } as Env;
+  return { db, env };
+}
+
+async function login(db: MockD1Database, env: Env, role: 'owner' | 'admin' | 'member', tenant = 'a') {
+  const email = role + tenant + '@example.test';
+  const { last_row_id: userId } = (await db.prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
+    VALUES(?1,?2,'hash',?3,'user')`).bind(tenant,email,role).run()).meta;
+  if (role === 'owner') await db.prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1').bind(tenant,userId).run();
+  else await db.prepare('INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(?1,?2,?3)').bind(tenant,userId,role).run();
+  const token = await createSessionToken({ userId, tenantId: tenant, email, name: role, role: 'user' }, env.AUTH_SECRET);
+  return (path: string, method = 'GET', body?: object, key?: string) => worker.fetch(
+    new Request('https://pazo.test' + path, { method, body: body && JSON.stringify(body),
+      headers: { cookie: 'auth_session=' + token, 'content-type': 'application/json', 'X-Workspace-Id': tenant,
+        ...(key ? { 'Idempotency-Key': key } : {}) } }), env,
+  );
+}
+
+async function inbound(env: Env, messageId: string, fields: Partial<InboundJob> = {}) {
+  const job = { phoneNumberId: phoneId, from: phone, waMessageId: messageId, type: 'text', text: 'olá', ...fields };
+  const conversation = await ensureConversation(env.DB, 'a', 'whatsapp', phoneId, job.from);
+  await recordWhatsAppInbound(env.DB, conversation, job, job.text, Date.now(), false);
+  return conversation.id;
+}
+
+function addHook(db: MockD1Database, url = 'https://8.8.8.8/receiver') {
+  db.sqlite.prepare("INSERT INTO workspace_webhooks(id,tenant_id,name,url,events_json) VALUES('hook','a','Hook',?,?)")
+    .run(url, JSON.stringify(recordedEvents));
+}
+
+test('extracts referral fields and timestamp while preserving the click exactly', () => {
+  const referral = { ctwa_clid: ' ClicK-_0 ', source_id: '1234', source_type: 'ad', headline: 'Campanha',
+    source_url: 'https://fb.me/ad', body: 'Oferta', media_type: 'image' };
+  const [job] = extractJobs({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: {
+    metadata: { phone_number_id: phoneId },
+    messages: [{ id: 'wamid', from: phone, type: 'text', text: { body: 'Oi' }, timestamp: '1800000000', referral }],
+  } }] }] });
+  assert.deepEqual(job.referral, referral);
+  assert.equal(job.timestamp, 1800000000);
+});
+
+test('captures only the first text, suppresses leads from existing and cleared chats, and deduplicates referrals', async () => {
+  const { db, env } = setup(false);
+  db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','${phoneId}');
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id) VALUES('old','a','whatsapp',1,'${phone}')`);
+  db.sqlite.exec(readFileSync('migrations/' + migration, 'utf8'));
+  addHook(db);
+  db.sqlite.prepare("INSERT INTO workspace_tracking_configs(tenant_id,text_rules_json) VALUES('a',?)").run(JSON.stringify(rules));
+  await inbound(env, 'old-new', { text: 'Código 42' });
+  assert.equal(db.sqlite.prepare("SELECT attribution_source FROM conversations WHERE id='old'").get()?.attribution_source, null);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM integration_deliveries').get()?.n, 0);
+  const existingReferral = { ctwa_clid: 'ctwa-original', source_id: '111', headline: 'Original' };
+  await Promise.all([inbound(env, 'old-ref', { referral: existingReferral }), inbound(env, 'old-ref', { referral: existingReferral })]);
+  await inbound(env, 'old-ref-duplicate-click', { referral: existingReferral });
+  await inbound(env, 'old-ref-without-click', { referral: { source_id: '222' } });
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM conversation_attributions WHERE conversation_id='old'").get()?.n, 2);
+  const attribution = db.sqlite.prepare("SELECT ctwa_clid,ad_source_id,ad_headline FROM conversations WHERE id='old'").get();
+  assert.deepEqual({ ...attribution }, { ctwa_clid: 'ctwa-original', ad_source_id: '111', ad_headline: 'Original' });
+
+  const other = { from: '5511999887777' };
+  const id = await inbound(env, 'audio', { ...other, type: 'audio', text: null });
+  assert.equal(db.sqlite.prepare('SELECT attribution_source FROM conversations WHERE id=?').get(id)?.attribution_source, 'organic');
+  await inbound(env, 'first-text', { ...other, text: 'Aqui vai o código 42' });
+  const rule = db.sqlite.prepare('SELECT source_label,campaign_label FROM conversation_attributions WHERE conversation_id=?').get(id);
+  assert.deepEqual({ ...rule }, { source_label: 'Pesquisa', campaign_label: 'Busca de maio' });
+  await clearChannelConversation(env.DB,'a','whatsapp',id);
+  await inbound(env, 'next-text', { ...other, text: 'Código 42 novamente' });
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_attributions WHERE conversation_id=?').get(id)?.n, 1);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE event_name='lead.created'").get()?.n, 2);
+
+  db.sqlite.exec(`UPDATE tenants SET modules_json='{"tracking":false}' WHERE id='a'`);
+  const disabled = { from: '5511999887778' };
+  const disabledId = await inbound(env, 'disabled', { ...disabled, text: 'código 42' });
+  db.sqlite.exec(`UPDATE tenants SET modules_json='{"tracking":true}' WHERE id='a'`);
+  await inbound(env, 'after-enable', { ...disabled, text: 'código 42' });
+  assert.equal(db.sqlite.prepare('SELECT attribution_source FROM conversations WHERE id=?').get(disabledId)?.attribution_source, null);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE conversation_id=?").get(disabledId)?.n, 0);
+});
+
+test('builds Meta business messaging payloads and falls back when the click is expired', async () => {
+  const event = { event_name: 'Purchase', event_id: 'pazo_evt_purchase' };
+  const now = second();
+  const input = { wabaId: '12', eventTime: now, clickId: 'CLID_-', clickTime: now - 10, valueCents: 12345 };
+  const ctwa = await buildMetaPayload(event, input, '23', 'TEST', phone, now);
+  assert.deepEqual(ctwa.payload, { data: [{ ...event, event_time: now, action_source: 'business_messaging',
+    messaging_channel: 'whatsapp', user_data: { whatsapp_business_account_id: '12', ctwa_clid: 'CLID_-' },
+    custom_data: { currency: 'BRL', value: 123.45 } }], test_event_code: 'TEST' });
+  const expired = { ...input, clickTime: now - 8 * 86400 };
+  const fallback = await buildMetaPayload(event, expired, '23', null, '+55 (11) 99988-7766', now);
+  assert.deepEqual(fallback.payload?.data[0].user_data, {
+    whatsapp_business_account_id: '12', page_id: '23', ph: [createHash('sha256').update(phone).digest('hex')],
+  });
+  assert.equal(Object.hasOwn(fallback.payload!, 'test_event_code'), false);
+  assert.equal((await buildMetaPayload(event, expired, null, null, phone, now)).error, 'CLICK_EXPIRED');
+  assert.equal((await buildMetaPayload(event, { ...expired, eventTime: now - 8 * 86400 }, '23', null, phone, now)).error, 'EVENT_EXPIRED');
+});
+
+test('workspace API encrypts credentials, enforces roles and records member purchases once per key', async t => {
+  const { db, env } = setup();
+  seedWorkspace(db, 'b');
+  const owner = await login(db, env, 'owner');
+  const member = await login(db, env, 'member');
+  const admin = await login(db, env, 'admin');
+  const outsider = await login(db, env, 'owner', 'b');
+  const id = await inbound(env, 'sale-click', { referral: { ctwa_clid: 'SALE_CLICK', source_id: '1234' }, timestamp: second() });
+  const post = chats + '/' + id + '/conversion';
+  assert.equal((await member(events)).status, 403);
+  assert.equal((await member(hooks, 'POST', {})).status, 403);
+  assert.equal((await outsider(post, 'POST', { value: 10 })).status, 404);
+  assert.equal((await owner(events, 'PATCH', { meta_capi_enabled: true })).status, 400);
+  const configBody = { meta_capi_enabled: true, meta_dataset_id: '456', meta_access_token: 'test-meta-token', meta_page_id: '88' };
+  assert.equal((await admin(events, 'PATCH', configBody)).status, 200);
+  assert.equal((await owner(events + '/capi-test', 'POST', { conversation_id: id })).status, 400);
+  const created = await owner(hooks, 'POST', { name: 'Saída', url: 'https://8.8.8.8/receiver', secret: 'test-hook-secret', events: ['conversion.recorded'] });
+  assert.equal(created.status, 201);
+  assert.equal((await created.json() as any).has_secret, true);
+  const config = await (await owner(events)).json() as any;
+  assert.equal(config.has_meta_token, true);
+  assert.equal(config.meta_page_id, '88');
+  assert.deepEqual(config.capi_events, { lead_on_ad_message: true, qualified_on_handoff: true, schedule_on_appointment: false, purchase_manual: true });
+  const token = db.sqlite.prepare('SELECT meta_access_token_enc FROM workspace_tracking_configs').get()?.meta_access_token_enc;
+  const secret = db.sqlite.prepare('SELECT secret_enc FROM workspace_webhooks').get()?.secret_enc;
+  assert.notEqual(token, configBody.meta_access_token);
+  assert.notEqual(secret, 'test-hook-secret');
+  assert.equal((await owner(events, 'PATCH', { meta_access_token: '' })).status, 200);
+  assert.equal(db.sqlite.prepare('SELECT meta_access_token_enc FROM workspace_tracking_configs').get()?.meta_access_token_enc, token);
+
+  const payload = { value: 125.10, notes: 'Venda fechada' };
+  const attempts = await Promise.all([member(post, 'POST', payload, 'key'), member(post, 'POST', payload, 'key')]);
+  assert.deepEqual(attempts.map(res => res.status).sort(), [200, 201]);
+  assert.equal((await member(post, 'POST', { value: 1 }, 'key')).status, 409);
+  const details = await (await member(chats + '/' + id + '/messages')).json() as any;
+  assert.equal(details.attribution.has_ctwa_clid, true);
+  assert.equal(details.conversions.total_cents, 12510);
+  assert.equal(details.conversions.recent.length, 1);
+  assert.doesNotMatch(JSON.stringify(details), /SALE_CLICK/);
+
+  const requests: { url: string; init: RequestInit }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    requests.push({ url, init });
+    return url.includes('graph.facebook.com') ? Response.json({ events_received: 1 }) : new Response('Recebido');
+  });
+  await Promise.all([processIntegrationDeliveries(env), processIntegrationDeliveries(env)]);
+  assert.equal(requests.length, 2);
+  const meta = requests.find(item => item.url.includes('graph.facebook.com'))!;
+  assert.equal(meta.url, 'https://graph.facebook.com/v26.0/456/events');
+  assert.equal(new Headers(meta.init.headers).get('authorization'), 'Bearer test-meta-token');
+  assert.equal(JSON.parse(String(meta.init.body)).data[0].event_name, 'Purchase');
+  const hook = requests.find(item => item.url.startsWith('https://8.8.8.8'))!;
+  assert.equal(new Headers(hook.init.headers).get('X-Pazo-Signature'),
+    'sha256=' + createHmac('sha256', 'test-hook-secret').update(String(hook.init.body)).digest('hex'));
+  assert.equal(new Headers(hook.init.headers).get('X-Pazo-Event'), 'conversion.recorded');
+  assert.doesNotMatch(String(hook.init.body), /Venda fechada|SALE_CLICK/);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE status='sent'").get()?.n, 2);
+  assert.equal((await owner(events, 'PATCH', { meta_test_event_code: 'TEST_ONLY' })).status, 200);
+  const testResult = await (await owner(events + '/capi-test', 'POST', { conversation_id: id })).json() as any;
+  assert.equal(testResult.success, true);
+  assert.equal(JSON.parse(String(requests.at(-1)?.init.body)).test_event_code, 'TEST_ONLY');
+  assert.equal((await owner(hooks + '/' + (await (await owner(events)).json() as any).webhooks[0].id, 'DELETE')).status, 200);
+  await owner(events, 'PATCH', { meta_capi_enabled: false });
+  assert.equal((await member(post, 'POST', { value: 20 })).status, 201);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 2);
+  assert.equal(requests.length, 3);
+});
+
+test('blocks private HTTP destinations and inconclusive DNS, and bounds retry and retention', async t => {
+  const { db, env } = setup();
+  for (const url of ['http://8.8.8.8', 'https://127.0.0.1', 'https://[::1]', 'https://[::ffff:192.168.0.1]',
+    'https://user:pass@8.8.8.8', 'https://target.internal', 'https://169.254.169.254']) {
+    await assert.rejects(verifyWebhookDestination(url), { code: 'INVALID_DESTINATION' });
+  }
+  const answer = (data: string) => Response.json({ Status: 0, TC: false, Answer: [{ type: 1, TTL: 0, data }] });
+  await assert.rejects(verifyWebhookDestination('https://private-dns.example',
+    async url => url.endsWith('type=A') ? answer('10.0.0.2') : Response.json({ Status: 0, TC: false })), { code: 'INVALID_DESTINATION' });
+  await assert.rejects(verifyWebhookDestination('https://unknown-dns.example',
+    async url => url.endsWith('type=A') ? answer('8.8.8.8') : new Response(null, { status: 503 })), { code: 'DNS_UNAVAILABLE' });
+
+  addHook(db);
+  await inbound(env, 'retry');
+  const now = Date.now();
+  let deliveries = 0;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    deliveries++;
+    assert.equal(init.redirect, 'manual');
+    assert.ok(init.signal);
+    return deliveries === 1 ? new Response(null, { status: 503 }) : new Response(null, { status: 302 });
+  });
+  await processIntegrationDeliveries(env, { now });
+  const pending = db.sqlite.prepare('SELECT attempts,next_attempt_at,status FROM integration_deliveries').get();
+  assert.deepEqual({ ...pending }, { attempts: 1, next_attempt_at: now + 60_000, status: 'pending' });
+  await processIntegrationDeliveries(env, { now: now + 59_999 });
+  assert.equal(deliveries, 1);
+  await processIntegrationDeliveries(env, { now: now + 60_000 });
+  assert.equal(db.sqlite.prepare('SELECT error_code FROM integration_deliveries').get()?.error_code, 'REDIRECT_BLOCKED');
+  await purgeIntegrationDeliveries(env.DB, now + 31 * 86400_000);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM integration_deliveries').get()?.n, 0);
+});
+
+test('records only a successful handoff and the first appointment confirmation', async () => {
+  const { db, env } = setup();
+  addHook(db);
+  const owner = await login(db, env, 'owner');
+  const id = await inbound(env, 'handoff');
+  const triggerMessageId = Number(db.sqlite.prepare('SELECT id FROM messages').get()?.id);
+  const job = { kind: 'reply' as const, conversationId: id, tenantId: 'a', phoneNumberId: phoneId, from: phone, triggerMessageId };
+  db.sqlite.prepare(`INSERT INTO whatsapp_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
+    VALUES(?,?,0,'one',?,?)`).run(id,triggerMessageId,Date.now()+60_000,Date.now());
+  const run = { reply_epoch: 0, lease_token: 'wrong', delivery_json: null, confirmed_parts: 0, sending_part: null };
+  await finishReply(env.DB, job, run, { throughTrigger: true, handoff: 'Transferir' });
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE event_name='ai.handoff'").get()?.n, 0);
+  await finishReply(env.DB, job, { ...run, lease_token: 'one' }, { throughTrigger: true, handoff: 'Transferir' });
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE event_name='ai.handoff'").get()?.n, 1);
+
+  const professional = db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
+    VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`).run();
+  const booked = await owner('/api/appointments','POST', { conversationId: id, patientName: 'Contato',
+    procedure: 'Consulta', scheduledAt: '2031-01-06 09:00', status: 'agendado',
+    professionalId: Number(professional.lastInsertRowid) });
+  assert.equal(booked.status, 200);
+  const { id: appointmentId } = await booked.json() as any;
+  assert.equal(db.sqlite.prepare('SELECT origin_conversation_id FROM appointments WHERE id=?').get(appointmentId)?.origin_conversation_id, id);
+  await Promise.all([
+    updateAppointmentStatus(env.DB, 'a', appointmentId, 'confirmado', 'ai'),
+    updateAppointmentDetails(env.DB, 'a', appointmentId, { status: 'confirmado', notes: 'Salva após confirmar' }),
+  ]);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE event_name='appointment.created'").get()?.n, 1);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE event_name='appointment.confirmed'").get()?.n, 1);
+  const appointment = db.sqlite.prepare('SELECT confirmed_by,notes FROM appointments WHERE id=?').get(appointmentId);
+  assert.deepEqual({ ...appointment }, { confirmed_by: 'ai', notes: 'Salva após confirmar' });
+});
+
+test('limits a drain to 15 attempts and five connections, and respects all four retry slots', async t => {
+  const { db, env } = setup();
+  addHook(db);
+  for (let i = 10; i < 28; i++) await inbound(env, 'batch-' + i, { from: '55119990000' + i });
+  let running = 0;
+  let peak = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    running++;
+    peak = Math.max(peak, running);
+    await new Promise(resolve => setImmediate(resolve));
+    running--;
+    return new Response(null, { status: 503 });
+  });
+  const first = Date.now();
+  await processIntegrationDeliveries(env, { now: first });
+  assert.equal(peak, 5);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM integration_deliveries WHERE attempts=1').get()?.n, 15);
+  db.sqlite.exec('DELETE FROM integration_deliveries WHERE id<>(SELECT id FROM integration_deliveries WHERE attempts=1 LIMIT 1)');
+
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 8000 ? 2 : ms));
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    try { await new Promise(resolve => setTimeout(resolve, 12)); }
+    finally { init.signal?.throwIfAborted(); }
+    return new Response();
+  });
+  await processIntegrationDeliveries(env, { now: first + 60_000 });
+  const retrying = db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE attempts=2 AND error_code='TIMEOUT' AND next_attempt_at=?")
+    .get(first + 180_000);
+  assert.equal(retrying?.n, 1);
+  await processIntegrationDeliveries(env, { now: first + 180_000 });
+  const retryingAgain = db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE attempts=3 AND error_code='TIMEOUT' AND next_attempt_at=?")
+    .get(first + 420_000);
+  assert.equal(retryingAgain?.n, 1);
+  await processIntegrationDeliveries(env, { now: first + 420_000 });
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE attempts=4 AND status='failed'").get()?.n, 1);
+});
+
+test('rejects the sixth webhook and cancels old work when a configured target changes', async () => {
+  const { db, env } = setup();
+  const owner = await login(db, env, 'owner');
+  for (let i = 1; i <= 5; i++) {
+    assert.equal((await owner(hooks, 'POST', { name: 'Webhook ' + i, url: 'https://8.8.8.8/' + i, events: ['lead.created'] })).status, 201);
+  }
+  assert.equal((await owner(hooks, 'POST', { name: 'Excesso', url: 'https://8.8.8.8/overflow', events: ['lead.created'] })).status, 409);
+  await inbound(env, 'toggle-destination');
+  const { id } = db.sqlite.prepare("SELECT id FROM workspace_webhooks WHERE name='Webhook 1'").get()!;
+  assert.equal((await owner(hooks + '/' + id, 'PATCH', { url: 'https://1.1.1.1/changed' })).status, 200);
+  assert.equal(db.sqlite.prepare('SELECT status FROM integration_deliveries WHERE target_id=?').get(id)?.status, 'failed');
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE status='pending'").get()?.n, 4);
+  await owner('/api/workspace/settings', 'PATCH', { modules: { tracking: false } });
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE status='pending'").get()?.n, 0);
+  assert.equal((await owner(events)).status, 403);
+});

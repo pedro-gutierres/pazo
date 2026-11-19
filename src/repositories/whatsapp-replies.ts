@@ -1,5 +1,6 @@
 import type { InboundJob, WhatsAppReplyJob } from '../types';
 import type { ChannelConversation } from './channel-conversations';
+import type { TextTrackingRule } from '../tracking-contract';
 
 const LEASE_MS = 120_000;
 
@@ -16,6 +17,17 @@ const inboundColumns = 'id,body,status,media_key,media_mime,media_type,media_pre
 
 export async function recordWhatsAppInbound(db: D1Database, conversation: ChannelConversation, job: InboundJob,
   body: string | null, scheduledFor: number, eligible: boolean) {
+  const isText = job.type === 'text' && typeof job.text === 'string' && Boolean(job.text.trim());
+  let rulesVersion = '[]';
+  let rule: TextTrackingRule | undefined;
+  if (isText && !job.referral && conversation.tracking_text_seen === 0) {
+    rulesVersion = await db.prepare('SELECT text_rules_json FROM workspace_tracking_configs WHERE tenant_id=?1')
+      .bind(conversation.tenant_id).first<string>('text_rules_json') ?? '[]';
+    const text = job.text!.toLowerCase();
+    rule = (JSON.parse(rulesVersion) as TextTrackingRule[]).find(item => text.includes(item.matchText.toLowerCase()));
+  }
+  const now = Date.now();
+  const occurredAt = new Date(job.timestamp ? Math.min(job.timestamp * 1000, now) : now).toISOString();
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,
@@ -25,6 +37,10 @@ export async function recordWhatsAppInbound(db: D1Database, conversation: Channe
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
       .bind(conversation.id, job.contactName ?? null, job.waMessageId, body, eligible ? 1 : 0, job.mediaId ? 0 : 1, job.phoneNumberId),
+    db.prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
+      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
+      .bind(crypto.randomUUID(), conversation.tenant_id, conversation.id, job.waMessageId, occurredAt, isText ? 1 : 0,
+        job.referral ? JSON.stringify(job.referral) : null, rule ? JSON.stringify(rule) : null, rulesVersion),
     db.prepare(`UPDATE conversations SET
       last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2),
       reply_scheduled_for=?3,contact_name=COALESCE(?4,contact_name)
@@ -146,9 +162,16 @@ export async function finishReply(db: D1Database, job: WhatsAppReplyJob, run: Re
   const now = Date.now();
   const statements = [];
   if (options.handoff) {
-    statements.push(db.prepare(`UPDATE conversations SET handoff_reason=?4,handoff_at=?5,ai_paused=1,reply_scheduled_for=NULL
-      WHERE id=?1 AND tenant_id=?6 AND ai_paused=0 AND reply_epoch=?7 AND ${ownsRun()}`)
-      .bind(job.conversationId,job.triggerMessageId,run.lease_token,options.handoff,new Date(now).toISOString(),job.tenantId,run.reply_epoch));
+    const occurredAt = new Date(now).toISOString();
+    const handoffGuard = `id=?1 AND tenant_id=?4 AND ai_paused=0 AND reply_epoch=?5 AND ${ownsRun()}`;
+    const handoffBindings = [job.conversationId, job.triggerMessageId, run.lease_token, job.tenantId, run.reply_epoch, occurredAt] as const;
+    statements.push(
+      db.prepare(`INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,capi_event,capi_flag)
+        SELECT tenant_id,id,'handoff:'||id||':'||?2,?6,'ai.handoff','QualifiedLead','qualified_on_handoff'
+        FROM conversations WHERE ${handoffGuard}`).bind(...handoffBindings),
+      db.prepare(`UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL
+        WHERE ${handoffGuard}`).bind(...handoffBindings,options.handoff),
+    );
   }
   if (options.throughTrigger) {
     statements.push(db.prepare(`UPDATE messages SET status='answered'

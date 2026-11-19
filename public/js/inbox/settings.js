@@ -934,6 +934,7 @@
       if (editName) editName.value = ws.name || "";
       document.getElementById("wsEditNiche").value = ws.businessNiche || "general";
       document.getElementById("wsEditAgenda").checked = ws.modules?.agenda === true;
+      document.getElementById("wsEditTracking").checked = ws.modules?.tracking === true;
       const statOwner = document.getElementById("wsStatOwner");
       if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || "Voc\xEA");
       const statOwnerEmail = document.getElementById("wsStatOwnerEmail");
@@ -1024,7 +1025,7 @@
         body: JSON.stringify({
           name: nameInput.value.trim(),
           businessNiche: document.getElementById("wsEditNiche").value,
-          modules: { agenda: document.getElementById("wsEditAgenda").checked }
+          modules: { agenda: document.getElementById("wsEditAgenda").checked, tracking: document.getElementById("wsEditTracking").checked }
         })
       });
       const data = await res.json();

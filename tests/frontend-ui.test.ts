@@ -106,13 +106,13 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount',
+    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking',
       'readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','workspaceOperationalButton',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','saveAgendaReadinessBtn',
       'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 8);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 9);
   }finally{await window.happyDOM.close();}
 });
 
@@ -453,7 +453,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,8);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,9);
  }finally{await window.happyDOM.close();}
 });
 
@@ -803,5 +803,91 @@ test('Transferência aparece na conversa e no painel lateral e some ao reativar'
     window.updateAiStatusUI();
     assert.ok(window.document.getElementById('chatHandoffNotice')!.classList.contains('hidden'));
     assert.ok(window.document.getElementById('sideHandoffNotice')!.classList.contains('hidden'));
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para dois LeadSubmitted', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/tracking.js']);
+  try {
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_test' };
+    const nav = window.document.querySelector('[data-nav-tab="tracking"]')! as any;
+    window.currentAccess = { modules: { tracking: true } };
+    window.pazoState.currentUser = { canManageWorkspace: false };
+    window.selectNavigationTab('tracking');
+    assert.equal(window.document.body.dataset.view, 'chat');
+    assert.equal(nav.hidden, true);
+
+    window.pazoState.currentUser = { canManageWorkspace: true };
+    window.fetch = (async () => window.Response.json({
+      meta_capi_enabled: true, meta_dataset_id: '150', meta_page_id: '400', has_meta_token: true,
+      capi_events: { lead_on_ad_message: true, qualified_on_handoff: true, schedule_on_appointment: false, purchase_manual: true },
+      text_rules: [], webhooks: [], deliveries: [],
+    })) as any;
+    window.selectNavigationTab('tracking');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.document.body.dataset.view, 'tracking');
+    assert.equal(nav.hidden, false);
+    const field = (name: string) => window.document.querySelector('#trackingMetaForm [name="' + name + '"]') as any;
+    assert.equal(field('meta_page_id').value, '400');
+    assert.equal(field('meta_access_token').value, '');
+    const warning = window.document.getElementById('trackingDoubleCount')!;
+    assert.equal(warning.hidden, true);
+    field('schedule_on_appointment').checked = true;
+    field('schedule_on_appointment').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(warning.hidden, false);
+
+    window.currentAccess.modules.tracking = false;
+    window.syncWorkspaceGatingUI();
+    assert.equal(window.document.body.dataset.view, 'chat');
+    assert.equal(nav.hidden, true);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Chat mostra o histórico da venda, reutiliza a chave em retry e passa o ID no agendamento', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
+  try {
+    window.currentAccess = { modules: { agenda: true, tracking: true } };
+    window.pazoState.activeConversationId = 'conversation-id';
+    window.pazoState.activePhone = '5511999990000';
+    window.pazoState.conversations = [{ id: 'conversation-id', contact_name: 'Contato', contact_wa_id: '5511999990000' }];
+    let appointmentArgs: unknown[] = [];
+    window.openAppointmentModal = (...args: unknown[]) => { appointmentArgs = args; };
+    window.openAppointmentModalForCurrentPatient();
+    assert.equal(appointmentArgs[3], 'conversation-id');
+
+    const sent: { body: object; key: string | null }[] = [];
+    window.fetch = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/conversion')) {
+        sent.push({ body: JSON.parse(String(init?.body)), key: new Headers(init?.headers).get('idempotency-key') });
+        if (sent.length === 1) throw new Error('Rede indisponível');
+        return window.Response.json({ conversion: { id: 'sale-id' } }, { status: 201 });
+      }
+      const sold = sent.length > 1;
+      return window.Response.json({
+        messages: [], conversation: { ai_paused: 1 },
+        attribution: { source: 'meta_ctwa', ad_headline: '<script>Anúncio</script>', has_ctwa_clid: true },
+        conversions: { count: sold ? 1 : 0, total_cents: sold ? 12500 : 0,
+          recent: sold ? [{ value_cents: 12500, created_at: '2026-11-19 15:00:00', actor_name: 'Equipe', notes: 'Venda pelo chat' }] : [] },
+      });
+    }) as any;
+    await window.loadActiveMessages();
+    assert.equal(window.document.getElementById('chatTrackingCard')!.hidden, false);
+    assert.match(window.document.getElementById('chatAttributionDetails')!.textContent, /<script>Anúncio<\/script>/);
+    assert.equal(window.document.querySelector('#chatAttributionDetails script'), null);
+    window.document.getElementById('toggleChatConversion')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    const form = window.document.getElementById('chatConversionForm') as any;
+    form.querySelector('[name="value"]').value = '125.00';
+    form.querySelector('[name="notes"]').value = 'Venda pelo chat';
+    const submit = () => form.dispatchEvent(new window.SubmitEvent('submit', { cancelable: true, submitter: form.querySelector('button') }));
+    submit();
+    await window.happyDOM.whenAsyncComplete();
+    submit();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(sent.length, 2);
+    assert.ok(sent[0].key);
+    assert.deepEqual(sent[0], sent[1]);
+    assert.match(window.document.getElementById('chatConversionTotal')!.textContent, /125,00/);
+    assert.match(window.document.getElementById('chatConversionList')!.textContent, /Venda pelo chat/);
   } finally { await window.happyDOM.close(); }
 });

@@ -584,8 +584,10 @@
       if (submitBtn) submitBtn.disabled = false;
     }
   }
-  function openAppointmentModal(defaultProc = "", defaultDate = "", defaultTime = "09:00") {
+  var appointmentConversationId;
+  function openAppointmentModal(defaultProc = "", defaultDate = "", defaultTime = "09:00", conversationId) {
     if (currentAccess?.modules?.agenda === false) return showToast("A Agenda est\xE1 desativada.", "amber");
+    appointmentConversationId = conversationId;
     populateProcedureSelect(defaultProc);
     const preferredProfId = selectedAgendaProfId !== "all" && selectedAgendaProfId !== "unassigned" ? selectedAgendaProfId : "";
     populateAppointmentProfessionalSelects(preferredProfId);
@@ -611,6 +613,7 @@
     document.getElementById("appointmentModal").classList.remove("hidden");
   }
   function closeAppointmentModal() {
+    appointmentConversationId = void 0;
     document.getElementById("appointmentModal").classList.add("hidden");
   }
   async function handleSaveAppointment(e) {
@@ -637,7 +640,17 @@
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ patientName, contactWaId, procedure, scheduledAt, status, notes, duration, professionalId })
+        body: JSON.stringify({
+          patientName,
+          contactWaId,
+          procedure,
+          scheduledAt,
+          status,
+          notes,
+          duration,
+          professionalId,
+          conversationId: appointmentConversationId
+        })
       });
       const data = await res.json();
       if (!res.ok) {

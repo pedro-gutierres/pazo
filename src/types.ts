@@ -58,6 +58,18 @@ export interface InboundJob {
   text: string | null;   // texto ou legenda da imagem
   mediaId?: string;      // ID da mídia na Meta Cloud API (para baixar áudio/imagem)
   mimeType?: string;     // mime type informado no webhook
+  timestamp?: number;
+  referral?: WhatsAppReferral;
+}
+
+export interface WhatsAppReferral {
+  source_url?: string;
+  source_id?: string;
+  source_type?: string;
+  headline?: string;
+  body?: string;
+  media_type?: string;
+  ctwa_clid?: string;
 }
 
 export interface WhatsAppReplyJob {

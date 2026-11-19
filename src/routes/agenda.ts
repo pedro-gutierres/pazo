@@ -6,8 +6,9 @@ import { requireSession } from '../api-auth';
 import { refreshAgendaReadiness } from '../agenda-readiness';
 import { runDayBeforeConfirmations } from '../confirmations';
 import { jsonResponse } from '../http';
+import { startIntegrationDeliveries } from '../integration-deliveries';
 
-export async function handleAgendaRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function handleAgendaRoutes(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
     // -------------------------------------------------------------------------
     // APIS DE PROFISSIONAIS (DENTISTAS / ESTETICISTAS DA CLÍNICA LOGADA)
     // -------------------------------------------------------------------------
@@ -209,6 +210,9 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL): 
           }
 
           const originConversationId = body.conversationId || body.conversation_id;
+          if (originConversationId && typeof originConversationId !== 'string') {
+            return jsonResponse({ error: 'Conversa inválida.' }, 400);
+          }
           const res = originConversationId ? await createAppointmentFromConversation(
             env.DB,tenantId,originConversationId,pName,pProc,pSched,pStatus,pNotes,pDuration,
             profId,profName,(await getUserById(env.DB, auth.session.userId))?.name || null
@@ -231,6 +235,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL): 
             return jsonResponse({ error: res.message, conflict: true }, 409);
           }
 
+          if (res.success) startIntegrationDeliveries(env, ctx, tenantId);
           return jsonResponse({ success: true, id: res.id });
         } catch (err) {
           console.error("Erro em POST /api/appointments:", String(err));
@@ -310,6 +315,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL): 
             professionalId: nextProfId,
             professionalName: nextProfName,
           });
+          if (body.status === 'confirmado') startIntegrationDeliveries(env, ctx, tenantId);
           return jsonResponse({ success: true });
         } catch (err) {
           if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(err))) return jsonResponse({error:"Horário indisponível ou profissional inválido."},409);

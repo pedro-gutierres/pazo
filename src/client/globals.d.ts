@@ -87,6 +87,8 @@ declare global {
     updateTrainingValidationHighlights?: () => void;
     loadClinicSettingsView?: () => Promise<void>;
     loadWorkspaceSettingsView?: () => Promise<void>;
+    loadTrackingView?: () => Promise<void>;
+    syncChatTrackingView?: () => void;
     initSupportView?: (mode: string) => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;

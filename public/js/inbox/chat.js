@@ -6,6 +6,11 @@
   var chatApi = {
     list: () => fetch(base),
     messages: (id) => fetch(`${conversationPath(id)}/messages`),
+    conversion: (id, value, notes, key) => fetch(`${conversationPath(id)}/conversion`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({ value, notes })
+    }),
     sync: ({ conversationId, lastId = 0, activeMessageId = 0 }) => {
       const query = new URLSearchParams({
         active_conversation_id: conversationId || "",
@@ -108,6 +113,7 @@
       const statusDotClass = !trainingComplete ? "bg-rose-500" : isAiOn ? "bg-[var(--pazo-accent)]" : "bg-amber-500";
       const statusBadgeClass = !trainingComplete ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40" : isAiOn ? "bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] border border-[var(--pazo-accent-line)] " : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40";
       const statusBadgeText = !trainingComplete ? "IA Desligada" : isAiOn ? "IA respondendo" : "IA Pausada";
+      const campaign = currentAccess?.modules?.tracking && (c.attribution_campaign || (c.attribution_source === "meta_ctwa" ? "An\xFAncio Meta" : ""));
       return `
           <div data-chat-id="${c.id}"
             class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${isSelected ? "bg-neutral-100 dark:bg-neutral-800/90 border-l-4 border-[var(--pazo-accent)]" : "hover:bg-neutral-50 dark:hover:bg-neutral-800/40"}">
@@ -119,7 +125,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between mb-0.5">
-                <h4 class="text-xs font-bold text-neutral-900 dark:text-white truncate">${c.contact_name || c.contact_wa_id}</h4>
+                <h4 class="text-xs font-bold text-neutral-900 dark:text-white truncate">${escapeHtml(c.contact_name || c.contact_wa_id)}</h4>
                 <span class="text-[10px] text-neutral-400 font-medium">${timeStr}</span>
               </div>
               <p class="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
@@ -129,6 +135,7 @@
                 <span class="text-[9px] font-bold px-1.5 py-0.2 rounded ${statusBadgeClass}">
                   ${statusBadgeText}
                 </span>
+                ${campaign ? `<span class="truncate rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-neutral-700">${escapeHtml(campaign)}</span>` : ""}
               </div>
             </div>
           </div>
@@ -142,6 +149,7 @@
     dashboardState.activeConversationId = conversationId;
     dashboardState.activePhone = target.contact_wa_id;
     dashboardState.highestActiveMsgId = 0;
+    resetChatTracking();
     const phone = dashboardState.activePhone;
     const name = target.contact_name || phone;
     const initial = name[0].toUpperCase();
@@ -189,10 +197,133 @@
       }
       renderMessages(msgs);
       detectProcedureFromChat(msgs);
+      renderChatTracking(data.attribution, data.conversions);
     } catch (err) {
       console.error("Erro ao carregar mensagens:", err);
     }
   }
+  var conversionForm = document.getElementById("chatConversionForm");
+  var conversionToggle = document.getElementById("toggleChatConversion");
+  var trackingDialog = document.getElementById("chatTrackingDialog");
+  var amountFormat = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  var saleDateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  var conversionDraft;
+  var trackingConversation = null;
+  function syncChatTrackingView() {
+    const enabled = currentAccess?.modules?.tracking === true && Boolean(dashboardState.activeConversationId);
+    const card = document.getElementById("chatTrackingCard");
+    const mobileButton = document.getElementById("openChatTracking");
+    const visible = enabled && trackingConversation === dashboardState.activeConversationId;
+    if (card) card.hidden = !visible;
+    if (mobileButton) mobileButton.hidden = !visible;
+    if (!enabled && trackingDialog?.open) trackingDialog.close();
+  }
+  function resetChatTracking() {
+    trackingConversation = null;
+    conversionDraft = void 0;
+    if (conversionForm) {
+      conversionForm.reset();
+      conversionForm.hidden = true;
+    }
+    conversionToggle?.setAttribute("aria-expanded", "false");
+    const status = document.getElementById("chatConversionStatus");
+    if (status) status.textContent = "";
+    syncChatTrackingView();
+  }
+  function renderChatTracking(attribution, conversions) {
+    const details = document.getElementById("chatAttributionDetails");
+    const total = document.getElementById("chatConversionTotal");
+    const history = document.getElementById("chatConversionList");
+    if (!details || !total || !history) return;
+    trackingConversation = conversions ? dashboardState.activeConversationId : null;
+    syncChatTrackingView();
+    if (!conversions) return;
+    details.replaceChildren();
+    const source = attribution?.source;
+    for (const [label, value] of [
+      ["Origem", source === "meta_ctwa" ? "An\xFAncio Meta" : source === "text_rule" ? attribution.source_label || "Regra de mensagem" : source === "organic" ? "Org\xE2nica" : "Sem atribui\xE7\xE3o"],
+      ["Campanha", attribution?.campaign_label],
+      ["An\xFAncio", attribution?.ad_headline || attribution?.ad_source_id],
+      ["Clique do WhatsApp", attribution?.has_ctwa_clid ? "Capturado" : "Sem identifica\xE7\xE3o"]
+    ]) {
+      if (!value) continue;
+      const term = document.createElement("dt");
+      term.className = "font-semibold";
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      details.append(term, description);
+    }
+    total.textContent = conversions.count ? conversions.count + (conversions.count === 1 ? " venda \xB7 " : " vendas \xB7 ") + amountFormat.format(conversions.total_cents / 100) : "Nenhuma venda registrada.";
+    history.replaceChildren();
+    for (const sale of conversions.recent) {
+      const row = document.createElement("li");
+      row.className = "rounded-lg border border-neutral-200 p-2 dark:border-neutral-800 break-words";
+      const date = /* @__PURE__ */ new Date(sale.created_at.replace(" ", "T") + "Z");
+      const description = document.createElement("strong");
+      description.textContent = amountFormat.format(sale.value_cents / 100) + " \xB7 " + sale.actor_name;
+      const meta = document.createElement("p");
+      meta.textContent = Number.isNaN(date.valueOf()) ? "" : saleDateFormat.format(date);
+      row.append(description, meta);
+      if (sale.notes) {
+        const note = document.createElement("p");
+        note.textContent = sale.notes;
+        row.append(note);
+      }
+      history.append(row);
+    }
+  }
+  conversionToggle?.addEventListener("click", async () => {
+    if (!conversionForm) return;
+    const id = dashboardState.activeConversationId;
+    const opening = conversionForm.hidden;
+    if (opening) await loadActiveMessages();
+    if (id !== dashboardState.activeConversationId) return;
+    conversionForm.hidden = !opening;
+    conversionToggle.setAttribute("aria-expanded", String(opening));
+    if (opening) conversionForm.querySelector("input")?.focus();
+  });
+  conversionForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const conversationId = dashboardState.activeConversationId;
+    const status = document.getElementById("chatConversionStatus");
+    const submit = event.submitter;
+    if (!conversationId || !status || submit?.disabled || currentAccess?.modules?.tracking !== true) return;
+    const fields = new FormData(conversionForm);
+    const value = Number(fields.get("value"));
+    const notes = String(fields.get("notes") || "").trim();
+    if (conversionDraft?.conversationId !== conversationId || conversionDraft.value !== value || conversionDraft.notes !== notes) {
+      conversionDraft = { conversationId, value, notes, key: crypto.randomUUID() };
+    }
+    if (submit) submit.disabled = true;
+    status.textContent = "Salvando venda\u2026";
+    try {
+      const response = await chatApi.conversion(conversationId, value, notes, conversionDraft.key);
+      const data = await response.json();
+      if (conversationId !== dashboardState.activeConversationId) return;
+      if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar a venda.");
+      conversionDraft = void 0;
+      conversionForm.reset();
+      conversionForm.hidden = true;
+      conversionToggle?.setAttribute("aria-expanded", "false");
+      status.textContent = "Venda registrada.";
+      await loadActiveMessages();
+    } catch (error) {
+      if (conversationId === dashboardState.activeConversationId) status.textContent = error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel salvar a venda.";
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+  document.getElementById("openChatTracking")?.addEventListener("click", () => {
+    const card = document.getElementById("chatTrackingCard");
+    if (!card || !trackingDialog || trackingDialog.open) return;
+    document.getElementById("chatTrackingMobile")?.append(card);
+    trackingDialog.showModal();
+  });
+  trackingDialog?.addEventListener("close", () => {
+    const card = document.getElementById("chatTrackingCard");
+    if (card) document.getElementById("chatTrackingHome")?.append(card);
+  });
   var currentlyPlayingAudioId = null;
   function formatAudioSeconds(sec) {
     if (!isFinite(sec) || sec < 0) return "0:00";
@@ -534,7 +665,7 @@
     const name = target?.contact_name || "";
     document.getElementById("appPatientName").value = name;
     document.getElementById("appPatientPhone").value = dashboardState.activePhone;
-    openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta");
+    openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta", "", "09:00", dashboardState.activeConversationId);
   }
   async function handleClearCurrentChat() {
     if (!dashboardState.activeConversationId) return;
@@ -582,5 +713,5 @@
     if (action === "business-config") goToTrainingAndHighlightMissing();
     if (action === "simulation") selectNavigationTab("support-simular");
   });
-  Object.assign(window, { loadConversations, renderConversationList, selectChat, loadActiveMessages, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
+  Object.assign(window, { loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
 })();

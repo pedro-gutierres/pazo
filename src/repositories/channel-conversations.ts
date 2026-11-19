@@ -11,6 +11,7 @@ export interface ChannelConversation {
   handoff_reason: string | null;
   handoff_at: string | null;
   reply_epoch: number;
+  tracking_text_seen: number;
 }
 
 export async function ensureChannelAccount(db: D1Database, tenantId: string, channel: string, externalAccountId: string): Promise<number> {
@@ -26,9 +27,9 @@ export async function ensureChannelAccount(db: D1Database, tenantId: string, cha
 export async function ensureConversation(db: D1Database, tenantId: string, channel: string, externalAccountId: string, contactId: string, contactName?: string): Promise<ChannelConversation> {
   if (!contactId?.trim()) throw new Error('Contato inválido.');
   const accountId = await ensureChannelAccount(db,tenantId,channel,externalAccountId);
-  await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name)
-    VALUES(?1,?2,?3,?4,?5,?6)`).bind(crypto.randomUUID(),tenantId,channel,accountId,contactId,contactName ?? null).run();
-  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch
+  await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,tracking_inbound_seen,tracking_text_seen)
+    VALUES(?1,?2,?3,?4,?5,?6,0,0)`).bind(crypto.randomUUID(),tenantId,channel,accountId,contactId,contactName ?? null).run();
+  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
     FROM conversations WHERE tenant_id=?1 AND channel=?2 AND channel_account_id=?3 AND external_contact_id=?4`)
     .bind(tenantId,channel,accountId,contactId).first<ChannelConversation>();
   if (!row) throw new Error('Conversa indisponível.');
@@ -36,7 +37,7 @@ export async function ensureConversation(db: D1Database, tenantId: string, chann
 }
 
 export async function conversationForTenant(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<ChannelConversation | null> {
-  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch
+  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
     FROM conversations WHERE id=?1 AND tenant_id=?2 AND channel=?3`).bind(conversationId,tenantId,channel).first<ChannelConversation>();
 }
 
@@ -62,13 +63,15 @@ export async function channelMessages(db: D1Database, tenantId: string, channel:
   const { results } = await db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
     .bind(tenantId,channel,conversationId).all();
-  return { conversation, messages: results.reverse() };
+  const { tracking_text_seen: _, ...publicConversation } = conversation;
+  return { conversation: publicConversation, messages: results.reverse() };
 }
 
-export async function listChannelConversations(db: D1Database, tenantId: string, channel: string) {
+export async function listChannelConversations(db: D1Database, tenantId: string, channel: string, tracking = false) {
+  const trackingFields = tracking ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid' : '';
   const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.ai_paused,c.handoff_reason,c.handoff_at,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
-    (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count
+    (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count${trackingFields}
     FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id
     LEFT JOIN messages m ON m.id=(SELECT MAX(id) FROM messages x WHERE x.conversation_id=c.id)
     WHERE c.tenant_id=?1 AND c.channel=?2 ORDER BY m.id DESC`)

@@ -142,6 +142,7 @@
     onboarding: { title: "In\xEDcio", view: "viewOnboarding" },
     chat: { title: "Conversas do WhatsApp", view: "viewChat" },
     agenda: { title: "Agenda", view: "viewAgenda" },
+    tracking: { title: "Tr\xE1fego & Integra\xE7\xF5es", view: "viewTracking" },
     config: { title: "Par\xE2metros do WhatsApp", view: "viewConfig" },
     settings: { title: "Seu WhatsApp de atendimento", view: "viewSettings" },
     support: { title: "Suporte", view: "viewSupport" },
@@ -206,6 +207,9 @@
     if (tabId === "plan" && !currentUser?.canManageBilling) tabId = hasWorkspace ? "chat" : "home";
     if (hasWorkspace && !currentUser?.canManageWorkspace && !["chat", "agenda", "support", "account"].includes(tabId)) tabId = "chat";
     if (hasWorkspace && tabId === "agenda" && window.currentAccess?.modules?.agenda !== true) tabId = "chat";
+    if (tabId === "tracking" && (!hasWorkspace || !currentUser?.canManageWorkspace || !window.currentAccess?.modules?.tracking)) {
+      tabId = hasWorkspace ? "chat" : "home";
+    }
     const isHomeTab = tabId === "home" || tabId === "onboarding";
     const page = pazoPages[tabId];
     closeAccountMenu();
@@ -256,6 +260,8 @@
         loadProfessionals();
         loadAppointments();
       }
+    } else if (tabId === "tracking") {
+      void window.loadTrackingView?.();
     } else if (tabId === "config") {
       if (isWorkspaceSelected()) {
         loadClinicConfig().then(updateTrainingValidationHighlights);
@@ -741,12 +747,16 @@
   function syncWorkspaceGatingUI() {
     const hasWs = isWorkspaceSelected();
     const canManage = hasWs && currentUser?.canManageWorkspace === true;
+    const trackingEnabled = hasWs && window.currentAccess?.modules?.tracking === true;
     for (const item of document.querySelectorAll("[data-nav-tab]")) {
       if (item.dataset.navTab === "plan") item.hidden = !currentUser?.canManageBilling;
       if (["config", "settings"].includes(item.dataset.navTab)) item.hidden = !canManage;
       if (item.dataset.navTab === "agenda") item.hidden = !hasWs || window.currentAccess?.modules?.agenda !== true;
+      if (item.dataset.navTab === "tracking") item.hidden = !canManage || !trackingEnabled;
       if (item.dataset.navTab === "onboarding") item.hidden = hasWs && !canManage;
     }
+    if (document.body.dataset.view === "tracking" && (!canManage || !trackingEnabled)) selectNavigationTab(hasWs ? "chat" : "home");
+    window.syncChatTrackingView?.();
     for (const item of document.querySelectorAll(".pazo-simulation-shortcut,[data-manage-workspace]")) {
       item.classList.toggle("hidden", !canManage);
     }

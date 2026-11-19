@@ -1,5 +1,5 @@
 // Tudo que fala com o WhatsApp (Meta): validar quem mandou, ler o que chegou, baixar mídias e enviar resposta.
-import type { Env, InboundJob } from "./types";
+import type { Env, InboundJob, WhatsAppReferral } from "./types";
 
 // A Meta assina cada mensagem com o "app secret". Se a assinatura não bater,
 // alguém está fingindo ser a Meta e a requisição é descartada.
@@ -29,6 +29,19 @@ export async function verifySignature(
 
 // Transforma o JSON da Meta numa lista simples de mensagens (texto, áudio ou imagem).
 // Avisos de "entregue/lido" (statuses) são ignorados aqui de propósito.
+const referralFields = ['source_url', 'source_id', 'source_type', 'headline', 'body', 'media_type', 'ctwa_clid'] as const;
+
+function readReferral(value: unknown): WhatsAppReferral | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+  const referral: WhatsAppReferral = {};
+  const fields = value as Record<string, unknown>;
+  for (const field of referralFields) {
+    const item = fields[field];
+    if (typeof item === 'string' && item.trim()) referral[field] = item;
+  }
+  if (Object.keys(referral).length) return referral;
+}
+
 export function extractJobs(payload: any): InboundJob[] {
   const jobs: InboundJob[] = [];
   if (payload?.object !== "whatsapp_business_account") return jobs;
@@ -58,6 +71,8 @@ export function extractJobs(payload: any): InboundJob[] {
           text = m.image?.caption ?? null;
         }
 
+        const referral = readReferral(m.referral);
+        const timestamp = Number(m.timestamp);
         jobs.push({
           phoneNumberId,
           from: m.from,
@@ -67,6 +82,8 @@ export function extractJobs(payload: any): InboundJob[] {
           text,
           ...(mediaId ? { mediaId } : {}),
           ...(mimeType ? { mimeType } : {}),
+          ...(referral ? { referral } : {}),
+          ...(Number.isSafeInteger(timestamp) && timestamp > 0 ? { timestamp } : {}),
         });
       }
     }

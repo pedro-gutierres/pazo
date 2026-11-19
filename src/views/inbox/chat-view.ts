@@ -64,6 +64,9 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
 
         <!-- LADO DIREITO: RELÓGIO BRASÍLIA EM TEMPO REAL + BOTÃO DE IA -->
         <div class="flex items-center gap-2 sm:gap-3">
+          <button id="openChatTracking" type="button" hidden class="pazo-secondary xl:hidden" aria-label="Origem do tráfego e vendas">
+            <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span class="hidden sm:inline">Origem e vendas</span>
+          </button>
           <!-- WIDGET DE DATA E HORA SINCRONIZADA EM TEMPO REAL (BRASÍLIA 24H) -->
           <div id="brasiliaTimeWidget" title="Horário de Brasília em tempo real (24h) sincronizado com o servidor"
             class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-neutral-100/90 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 shadow-xs select-none">
@@ -171,6 +174,25 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
           <span data-handoff-reason></span>
         </div>
 
+        <div id="chatTrackingHome">
+          <section id="chatTrackingCard" hidden class="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="chatTrackingHeading">
+            <h3 id="chatTrackingHeading" class="text-sm font-bold">Origem do tráfego</h3>
+            <dl id="chatAttributionDetails" class="space-y-1 break-words"></dl>
+            <div class="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+              <h4 class="font-bold">Vendas registradas</h4>
+              <p id="chatConversionTotal"></p>
+              <ul id="chatConversionList" class="space-y-2"></ul>
+              <button id="toggleChatConversion" type="button" class="pazo-secondary" aria-expanded="false" aria-controls="chatConversionForm">Registrar conversão / venda (R$)</button>
+              <form id="chatConversionForm" hidden class="space-y-2">
+                <label class="pazo-field">Valor em reais<input name="value" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+                <label class="pazo-field">Observação (opcional)<textarea name="notes" maxlength="1000" rows="2"></textarea></label>
+                <button type="submit" class="pazo-primary">Salvar venda</button>
+              </form>
+              <p id="chatConversionStatus" role="status"></p>
+            </div>
+          </section>
+        </div>
+
         <!-- PROCEDIMENTO DE INTERESSE DETECTADO -->
         <div class="bg-neutral-50 dark:bg-neutral-900/60 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800">
           <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400 block mb-1">Procedimento de Interesse</span>
@@ -199,6 +221,10 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
         </button>
       </div>
     </aside>
+    <dialog id="chatTrackingDialog" class="pazo-tracking-dialog pazo-card space-y-3" aria-labelledby="chatTrackingHeading">
+      <div id="chatTrackingMobile"></div>
+      <form method="dialog"><button class="pazo-secondary">Fechar</button></form>
+    </dialog>
     </div>
 
   </main>

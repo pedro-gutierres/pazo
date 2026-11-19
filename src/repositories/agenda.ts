@@ -424,11 +424,17 @@ export async function createAppointment(
   }
 
   try {
-  const origin = contactWaId && contactWaId !== 'simulador' ? await whatsappConversation(db,tenantId,contactWaId,phoneNumberId) : null;
+  const phone = /^[+\d(). -]+$/.test(contactWaId) ? contactWaId.replace(/\D/g, '') : '';
+  const origin = !aiAction && phone ? await db.prepare(`SELECT c.id FROM conversations c
+    JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id
+    WHERE c.tenant_id=?1 AND c.channel='whatsapp' AND c.external_contact_id=?2
+      AND t.active=1 AND a.external_account_id=t.phone_number_id AND (?3 IS NULL OR a.external_account_id=?3)`)
+    .bind(tenantId,phone,phoneNumberId ?? null).first<string>('id') : null;
   const result = await db
     .prepare(
-      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'whatsapp', ?14
+      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'whatsapp', ?14,
+         CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END
        WHERE ?15 IS NULL OR ${currentAiWindow('?13','?15','?16')}`
     )
     .bind(
@@ -444,7 +450,7 @@ export async function createAppointment(
       professionalName,
       appointmentEnd(scheduledAt,duration),
       createdByName,
-      aiAction?.conversationId ?? origin?.conversationId ?? null,
+      aiAction?.conversationId ?? origin,
       aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null,
     )
     .run();
@@ -471,8 +477,9 @@ export async function createAppointmentFromConversation(
   if (conflict.conflict) return { success:false,conflict:true,message:conflict.reason || 'O horário ficou indisponível.' };
   try {
     const result = await db.prepare(`INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,procedure,scheduled_at,
-      status,notes,duration,professional_id,professional_name,ends_at,created_by_name,origin_conversation_id,origin_channel)
-      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)`)
+      status,notes,duration,professional_id,professional_name,ends_at,created_by_name,origin_conversation_id,origin_channel,confirmed_at,confirmed_by)
+      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,
+        CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END)`)
       .bind(tenantId,conversation.channel==='whatsapp'?conversation.external_contact_id:null,patientName,procedure,
         scheduledAt.replace('T',' '),status,notes,duration,professionalId,professionalName,
         appointmentEnd(scheduledAt,duration),createdByName,conversationId,conversation.channel).run();
@@ -510,8 +517,8 @@ export async function updateAppointmentDetails(
     sets.push(`status = ?${paramIdx++}`);
     bindings.push(updates.status);
     if (updates.status === "confirmado") {
-      sets.push(`confirmed_at = datetime('now')`);
-      sets.push(`confirmed_by = 'human'`);
+      sets.push(`confirmed_at = COALESCE(confirmed_at,datetime('now'))`);
+      sets.push(`confirmed_by = CASE WHEN confirmed_at IS NULL THEN 'human' ELSE confirmed_by END`);
     }
   }
   if (typeof updates.notes !== "undefined") {
@@ -557,7 +564,8 @@ export async function updateAppointmentStatus(
   if (status === "confirmado") {
     await db
       .prepare(
-        "UPDATE appointments SET status = ?1, confirmed_at = datetime('now'), confirmed_by = ?2 WHERE id = ?3 AND tenant_id = ?4"
+        `UPDATE appointments SET status=?1,confirmed_at=coalesce(confirmed_at,datetime('now')),
+          confirmed_by=CASE WHEN confirmed_at IS NULL THEN ?2 ELSE confirmed_by END WHERE id=?3 AND tenant_id=?4`
       )
       .bind(status, confirmedBy || "human", id, tenantId)
       .run();
@@ -580,8 +588,8 @@ export async function confirmUpcomingAppointmentForContact(
     const existing = await db.prepare('SELECT id FROM appointments WHERE tenant_id=?1 AND ai_confirmation_key=?2')
       .bind(tenantId, aiAction.key).first<number>('id');
     if (existing) return true;
-    const result = await db.prepare(`UPDATE appointments SET status='confirmado',confirmed_at=datetime('now'),
-        confirmed_by='ai',ai_confirmation_key=?4
+    const result = await db.prepare(`UPDATE appointments SET status='confirmado',confirmed_at=coalesce(confirmed_at,datetime('now')),
+        confirmed_by=CASE WHEN confirmed_at IS NULL THEN 'ai' ELSE confirmed_by END,ai_confirmation_key=?4
       WHERE tenant_id=?1 AND id=(SELECT id FROM appointments
         WHERE tenant_id=?1 AND contact_wa_id=?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)
         AND status IN ('agendado','pre_agendado') AND date(scheduled_at)=date('now','-3 hours','+1 day')

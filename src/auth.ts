@@ -248,6 +248,12 @@ export async function encryptTenantTokenForEnv(plaintext: string, env: Env): Pro
   return encryptTenantToken(plaintext, masterSecret);
 }
 
+export function decryptEncryptedTenantTokenForEnv(stored: string | null, env: Env): Promise<string | null> {
+  if (!stored || !isEncryptedTenantToken(stored)) return Promise.resolve(null);
+  const masterSecret = env.TOKEN_ENCRYPTION_KEY?.trim() || getEffectiveAuthSecret(env.AUTH_SECRET);
+  return decryptTenantToken(stored, masterSecret);
+}
+
 export function isSuperAdminAuthorized(email: string, role: string, env: Env): boolean {
   if (role !== "superadmin") return false;
   const allowlistRaw = env.SUPERADMIN_EMAILS?.trim();

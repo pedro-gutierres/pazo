@@ -7,7 +7,7 @@ import { agendaBlocks } from './agenda-blocks';
 import { handleChannelConversationApi } from './channel-conversations';
 import { jsonResponse } from './http';
 
-export async function preflightApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function preflightApi(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
   const path = url.pathname;
   if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/admin/')
     || ['/api/time','/api/clinic/email','/api/clinic/password'].includes(path)) return null;
@@ -51,7 +51,7 @@ export async function preflightApi(request: Request, env: Env, url: URL): Promis
   }
   if (conversations) {
     return handleChannelConversationApi(request, env, tenant.id, conversations[1],
-      conversations[2]?.split('/').filter(Boolean) || []);
+      conversations[2]?.split('/').filter(Boolean) || [], { actor: business.user, tracking: access.modules.tracking, ctx });
   }
   return null;
 }

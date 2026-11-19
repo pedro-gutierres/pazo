@@ -54,6 +54,8 @@ export interface ClientConversationSummary {
   handoff_reason?: string | null;
   handoff_at?: string | null;
   channel?: string;
+  attribution_source?: 'meta_ctwa' | 'text_rule' | 'organic' | null;
+  attribution_campaign?: string | null;
   [key: string]: unknown;
 }
 

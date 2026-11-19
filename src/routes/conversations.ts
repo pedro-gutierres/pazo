@@ -9,13 +9,15 @@ import {
   setChannelAiPaused,
   clearChannelConversation,
 } from '../repositories/channel-conversations';
+import { conversationTracking, recordConversion } from '../repositories/tracking';
 
 export async function handleChannelConversationApi(
   request: Request,
   env: Env,
   tenantId: string,
   channel: string,
-  path: string[]
+  path: string[],
+  access?: { tracking: boolean; actor: { id: number; name: string }; ctx?: ExecutionContext },
 ): Promise<Response> {
   const method = request.method;
   const id = path[0];
@@ -38,7 +40,7 @@ export async function handleChannelConversationApi(
   }
 
   if (!id && method === 'GET') {
-    return jsonResponse({ conversations: await listChannelConversations(env.DB, tenantId, channel) });
+    return jsonResponse({ conversations: await listChannelConversations(env.DB, tenantId, channel, access?.tracking) });
   }
   if (!id) return jsonResponse({ error: 'Conversa obrigatória.' }, 400);
 
@@ -47,7 +49,13 @@ export async function handleChannelConversationApi(
 
   if (method === 'GET' && path[1] === 'messages') {
     const result = await channelMessages(env.DB, tenantId, channel, id);
-    return jsonResponse(result);
+    const tracking = result && access?.tracking ? await conversationTracking(env.DB, tenantId, id) : null;
+    return jsonResponse(tracking ? { ...result, ...tracking } : result);
+  }
+
+  if (method === 'POST' && path[1] === 'conversion' && path.length === 2) {
+    if (!access?.tracking) return jsonResponse({ error: 'O módulo de tráfego está desativado.', code: 'MODULE_DISABLED' }, 403);
+    return recordConversion(request, env, tenantId, channel, id, access.actor, access.ctx);
   }
 
   if (method === 'GET' && path[1] === 'sync') {

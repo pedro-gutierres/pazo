@@ -43,6 +43,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <label class="pazo-field">Nome do negócio<input id="wsEditName" required minlength="2" maxlength="120"></label>
         <label class="pazo-field">Nicho do negócio<select id="wsEditNiche">${workspaceNicheOptions}</select></label>
         <label class="flex items-center gap-2"><input type="checkbox" id="wsEditAgenda"> Agenda e Profissionais</label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="wsEditTracking"> Tráfego &amp; Integrações</label>
         <button id="btnSaveWsName" type="submit" class="pazo-primary">Salvar</button>
       </form>
 
