@@ -3,37 +3,31 @@ export function inboxHomeViewHtml(isHidden: boolean) {
 <main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
   <div id="homeWorkspaceActiveContainer" class="pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
     <section class="pazo-card pazo-welcome">
-      <div>
-        <p id="businessProfileLabel" class="pazo-eyebrow"></p>
-        <h2 id="homeWorkspaceName">Meu negócio</h2>
-        <p id="onboardingStatus" class="pazo-description" aria-live="polite"></p>
-      </div>
-      <div class="pazo-welcome-actions">
-        <button type="button" onclick="selectNavigationTab('support-simular')" class="pazo-primary">
-          Simular atendimento →
-        </button>
-        <button type="button" onclick="selectNavigationTab('chat')" class="pazo-secondary">
-          Abrir conversas do WhatsApp →
-        </button>
-      </div>
+      <p id="businessProfileLabel" class="pazo-eyebrow"></p>
+      <h2 id="homeWorkspaceName">Meu negócio</h2>
+      <p id="onboardingStatus" class="pazo-description" aria-live="polite"></p>
     </section>
 
-    <div class="pazo-section-head">
-      <h3>Módulos e Recursos</h3>
-      <span class="pazo-field-hint">Acesse e gerencie as configurações do seu negócio.</span>
-    </div>
-
-    <section class="pazo-setup-grid" aria-label="Módulos operacionais do negócio">
-      <div class="pazo-card pazo-step-card">
-        <div class="pazo-step-heading">
-          <h3>WhatsApp Oficial</h3>
-        </div>
-        <p class="pazo-description">Conecte e diagnostique o número usado no atendimento pela API oficial da Meta.</p>
-        <div class="pazo-step-actions">
-          <button type="button" onclick="selectNavigationTab('settings')" class="pazo-secondary">Configurar WhatsApp</button>
-        </div>
+    <section id="attendanceSetup" class="pazo-card space-y-4" aria-labelledby="attendanceSetupHeading" hidden>
+      <label class="pazo-field">Canal do atendimento
+        <select id="attendanceSetupChannel">
+          <option value="whatsapp">WhatsApp</option>
+          <option value="instagram">Instagram</option>
+        </select>
+      </label>
+      <div>
+        <h3 id="attendanceSetupHeading"></h3>
+        <p id="attendanceSetupSummary" class="pazo-description"></p>
       </div>
-
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="attendanceSetupNext" type="button" class="pazo-primary"></button>
+        <button id="attendanceSetupSimulation" type="button" class="pazo-secondary" hidden>Simular atendimento</button>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings', { focus: 'addBusinessOffer' })">Ofertas</button>
+        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings', { focus: 'trainingSchedule' })">Informações do negócio</button>
+        <button id="attendanceSetupEditChannel" type="button" class="pazo-text-button">Editar parâmetros do canal</button>
+      </div>
     </section>
 
     <section id="automaticServiceCard" class="pazo-card space-y-4" aria-labelledby="automaticServiceHeading">
@@ -42,26 +36,17 @@ export function inboxHomeViewHtml(isHidden: boolean) {
         <span id="operationalStatus" class="pazo-readiness-badge" role="status"></span>
       </div>
       <ul class="space-y-2 text-sm">
-        <li id="conversionReadinessItem" class="hidden">Link de conversão <span id="readyConversion" class="pazo-readiness-badge"></span></li>
-        <li>Dados do negócio <span id="readyTraining" class="pazo-readiness-badge"></span></li>
-        <li>WhatsApp <span id="readyWhatsapp" class="pazo-readiness-badge"></span></li>
-        <li>Instagram <span id="readyInstagram" class="pazo-readiness-badge"></span></li>
-        <li id="agendaReadinessItem">Agenda e profissionais <span id="readyAgenda" class="pazo-readiness-badge"></span></li>
+        <li>WhatsApp <span id="readyWhatsapp" class="pazo-readiness-badge"></span><ul id="whatsappReadinessActions" hidden></ul></li>
+        <li>Instagram <span id="readyInstagram" class="pazo-readiness-badge"></span><ul id="instagramReadinessActions" hidden></ul></li>
       </ul>
-      <details id="agendaModeDetails">
-        <summary>Preparar Agenda</summary>
-        <label class="pazo-field">Forma de uso da Agenda
-          <select id="scheduleMode" onchange="updateScheduleExplanation()">
-            <option value="pazo">Minha agenda principal ficará no Pazo</option>
-            <option value="dedicated">Vou reservar períodos exclusivos para o Pazo</option>
-            <option value="external_manual">Vou atualizar as ocupações de outra agenda</option>
-          </select>
-        </label>
-        <p id="scheduleExplanation" class="pazo-field-hint"></p>
-        <label id="maintenanceAcknowledgedLabel" class="hidden"><input type="checkbox" id="maintenanceAcknowledged"> Confirmo que vou manter os horários atualizados no Pazo.</label>
-        <button id="saveAgendaReadinessBtn" type="button" class="pazo-secondary" onclick="onboardingAction('agenda',{mode:document.getElementById('scheduleMode').value,maintenanceAcknowledged:document.getElementById('maintenanceAcknowledged').checked})">Salvar preparação da Agenda</button>
-      </details>
-      <button id="workspaceOperationalButton" type="button" class="pazo-primary" disabled onclick="toggleWorkspaceOperational()">Ativar IA</button>
+      <button id="workspaceOperationalButton" type="button" class="pazo-primary" disabled onclick="toggleWorkspaceOperational()">Revisar ativação</button>
+      <section id="activationReview" class="pazo-note" aria-labelledby="activationReviewTitle" hidden>
+        <h4 id="activationReviewTitle" tabindex="-1">Canais que começarão a responder mensagens reais</h4>
+        <ul id="activationReviewChannels" class="space-y-2 mt-3 mb-3"></ul>
+        <button id="confirmWorkspaceActivation" type="button" class="pazo-primary" onclick="toggleWorkspaceOperational(true)">Ativar atendimento</button>
+        <button type="button" class="pazo-text-button" onclick="cancelWorkspaceActivation()">Voltar</button>
+      </section>
+      <p id="workspaceActiveChannelNotice" class="pazo-field-hint" hidden>Enquanto o atendimento do negócio estiver ativo, outros canais começarão a responder ao concluir as pendências da configuração.</p>
       <p id="workspaceOperationalMessage" class="pazo-field-hint" role="status"></p>
     </section>
   </div>

@@ -73,9 +73,7 @@
       optionsHtml += '<option value="Avaliação Inicial / Consulta" hidden>Avaliação Inicial / Consulta</option>';
       optionsHtml += '</optgroup>';
 
-      const activeItems = (currentConfig && Array.isArray(currentConfig.procedure_items))
-        ? currentConfig.procedure_items.filter(p => p.checked !== false && p.name)
-        : [];
+      const activeItems = window.pazoData.bookableOffers(currentConfig);
 
       if (activeItems.length > 0) {
         const categoriesMap = new Map<string, string[]>();
@@ -442,7 +440,7 @@
     }
 
     async function goToChatWithPatient(phone) {
-      await selectNavigationTab('whatsapp-conversas');
+      await selectNavigationTab('conversas');
       const conversation = window.pazoState?.conversations.find(row => row.external_contact_id === phone);
       if (conversation) await selectChat(conversation.id);
     }

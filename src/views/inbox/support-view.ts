@@ -13,9 +13,15 @@ export const INBOX_SUPPORT_VIEW_HTML = `
         <p class="pazo-field-hint">Use dados fictícios ao descrever casos de contatos. Mantenha senhas e códigos de acesso protegidos.</p>
       </div>
       <div id="simulationContext" hidden>
-        <p class="pazo-description">Converse como se você fosse um cliente do negócio. A simulação usa os dados do negócio e os Parâmetros do WhatsApp salvos; horários e envios são fictícios.</p>
-        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings')">Abrir Configurações do Negócio</button>
-        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('config')">Abrir Parâmetros do WhatsApp</button>
+        <label class="pazo-field">Canal da simulação
+          <select id="simulationChannel">
+            <option value="whatsapp">WhatsApp</option>
+            <option value="instagram">Instagram</option>
+          </select>
+        </label>
+        <p class="pazo-description">Experimente o atendimento com as informações e os parâmetros salvos para o canal. Horários e envios são fictícios.</p>
+        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('painel')">Voltar para Atendimento IA</button>
+        <button type="button" id="simulationChannelSettings" class="pazo-text-button">Abrir parâmetros do canal</button>
       </div>
     </div>
   </div>

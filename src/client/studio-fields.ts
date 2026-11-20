@@ -1,4 +1,4 @@
-import { playbookLimits, resolveAttendance } from '../channel-config';
+import { playbookLimits } from '../channel-config';
 import type { BotConfig, ChannelAttendanceConfig } from '../types';
 
 const groups = [
@@ -87,16 +87,18 @@ const delay = (document.getElementById('cfgResponseDelay') as unknown as HTMLInp
 const split = (document.getElementById('cfgSplitMessages') as unknown as HTMLInputElement | null);
 const studioTextFields = {
   conversion_url: conversion,
+  conversion_guidance: document.getElementById('cfgConversionGuidance'),
   handoff_rules: (document.getElementById('cfgHandoffRules') as unknown as HTMLTextAreaElement | null),
   advanced_prompt: (document.getElementById('cfgAdvancedPrompt') as unknown as HTMLTextAreaElement | null),
   voice_id: (document.getElementById('cfgVoiceId') as unknown as HTMLInputElement | null),
 };
 
-function updateConversionField() {
-  if (!conversion) return;
-  const needsLink = objective?.value === 'sell_link';
-  conversion.disabled = !needsLink;
-  conversion.closest('label')?.parentElement?.classList.toggle('hidden', !needsLink);
+function updateObjectiveFields() {
+  const selected = objective?.value;
+  if (conversion) conversion.disabled = selected !== 'sell_link';
+  for (const field of document.querySelectorAll('[data-attendance-objective]')) {
+    field.classList.toggle('hidden', field.dataset.attendanceObjective !== selected);
+  }
 }
 
 const presets = Array.from(document.querySelectorAll('[data-response-delay]')) as unknown as HTMLButtonElement[];
@@ -104,20 +106,14 @@ function updatePresets() {
   for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.responseDelay === delay?.value));
 }
 
-export function loadStudioChannel(config: ChannelAttendanceConfig, agenda: boolean, savedObjective?: ChannelAttendanceConfig['objective']) {
-  const resolved = resolveAttendance({ clinic_name: '', channels: { whatsapp: config } }, 'whatsapp', agenda);
-  if (objective) {
-    const schedule = objective.querySelector('option[value="schedule"]') as unknown as HTMLOptionElement | null;
-    if (schedule) schedule.disabled = !agenda;
-    objective.options[0].textContent = agenda ? 'Padrão do negócio (agendar horário)' : 'Padrão do negócio (qualificar e transferir)';
-    objective.value = savedObjective && (agenda || savedObjective !== 'schedule') ? savedObjective : '';
-  }
+export function loadStudioChannel(config: ChannelAttendanceConfig, savedObjective?: ChannelAttendanceConfig['objective']) {
+  if (objective) objective.value = savedObjective || '';
   for (const [key, field] of Object.entries(studioTextFields)) {
-    if (field) field.value = resolved[key as keyof typeof studioTextFields] || '';
+    if (field) field.value = config[key as keyof typeof studioTextFields] || '';
   }
-  if (delay) delay.value = String(resolved.response_delay_seconds);
-  if (split) split.checked = resolved.split_messages;
-  updateConversionField();
+  if (delay) delay.value = String(config.response_delay_seconds ?? 90);
+  if (split) split.checked = config.split_messages === true;
+  updateObjectiveFields();
   updatePresets();
 }
 
@@ -134,7 +130,7 @@ export function readStudioChannel() {
 for (const { key } of groups) {
   document.querySelector(`[data-playbook-add="${key}"]`)?.addEventListener('click', () => addPlaybookRow(key)?.focus());
 }
-objective?.addEventListener('change', updateConversionField);
+objective?.addEventListener('change', updateObjectiveFields);
 delay?.addEventListener('input', updatePresets);
 for (const button of presets) {
   button.addEventListener('click', () => {

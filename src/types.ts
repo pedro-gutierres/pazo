@@ -181,6 +181,7 @@ export interface WorkspaceSummary {
   name: string;
   is_owner: boolean;
   role: WorkspaceRole;
+  modules: import('./workspace-modules').WorkspaceModules;
   owner_name?: string;
   owner_email?: string;
   wa_configured: boolean;

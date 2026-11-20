@@ -51,9 +51,6 @@ export async function patchTenantConfig(
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db.prepare('SELECT name, bot_config, modules_json FROM tenants WHERE id=?1').bind(tenantId).first<{name:string;bot_config:string;modules_json:string}>();
     if (!row) throw new Error('Negócio não encontrado.');
-    if (area === 'channel' && patch.objective === 'schedule' && !parseWorkspaceModules(row).agenda) {
-      throw new Error('Ligue a Agenda para usar o objetivo de agendamento.');
-    }
     let old: BotConfig;
     try { old = JSON.parse(row.bot_config) as BotConfig; } catch { old = { clinic_name: row.name }; }
     const next = { ...old };

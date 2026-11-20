@@ -1,6 +1,6 @@
 export const INBOX_CHAT_VIEW_HTML = `
   <!-- ======================================================================= -->
-  <!-- VIEW 1: CENTRAL DE ATENDIMENTO MULTI-CHAT WHATSAPP                      -->
+  <!-- VIEW 1: CENTRAL DE ATENDIMENTO                                         -->
   <!-- ======================================================================= -->
   <main id="viewChat" class="hidden flex-1 flex overflow-hidden relative w-full">
     <div class="pazo-view-content flex-1 flex overflow-hidden w-full">
@@ -9,7 +9,12 @@ export const INBOX_CHAT_VIEW_HTML = `
       
       <!-- BUSCA E FILTRO -->
       <div class="p-3 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/50 dark:bg-neutral-900/40">
-        <div class="relative">
+        <label for="conversationChannel" class="pazo-field mb-2">Canal</label>
+        <select id="conversationChannel">
+          <option value="whatsapp">WhatsApp</option>
+          <option value="instagram">Instagram</option>
+        </select>
+        <div class="relative mt-2">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-neutral-400 text-xs"></i>
           <input type="text" id="searchInput" placeholder="Pesquisar conversa ou telefone..."
             class="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-800 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] transition">

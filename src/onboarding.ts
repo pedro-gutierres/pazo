@@ -1,6 +1,6 @@
-import { instagramAccountForWorkspace } from './repositories/instagram-accounts';
+import { instagramAccountForWorkspace, type InstagramAccount } from './repositories/instagram-accounts';
 import type { Env, Tenant } from './types';
-import { commercialAccess } from './access';
+import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
 import { getTenantById, getUserByEmail, isConfiguredPhoneNumberId, listProfessionals } from './db';
 import { jsonResponse } from './http';
@@ -107,9 +107,11 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
   return jsonResponse({ error: 'Rota não encontrada.' }, 404);
 }
 
-export function publicWorkspaceAccess(tenant: Tenant, instagramConnected = false) {
+export function publicWorkspaceAccess(tenant: Tenant, instagramAccount?: InstagramAccount | null) {
   const now = Date.now();
-  const { plan, status, ready, ...access } = commercialAccess(tenant,now);
+  const config = tenantConfig(tenant);
+  const instagramConnected = instagramAccount?.status === 'connected' && Boolean(instagramAccount.access_token_enc);
+  const { plan, status, ready, objective, requires_agenda, blockers, ...access } = commercialAccess(tenant,now);
   const instagram = commercialAccess(tenant,now,'instagram',instagramConnected);
   const whatsappConnected = isConfiguredPhoneNumberId(tenant.phone_number_id) && Boolean(tenant.access_token_enc?.trim())
     && (tenant.wa_health_status === 'connected' || ((tenant.wa_health_status ?? 'unknown') === 'unknown' && access.readiness.whatsapp));
@@ -117,17 +119,30 @@ export function publicWorkspaceAccess(tenant: Tenant, instagramConnected = false
     ...access,
     can_activate: ready || instagram.ready,
     can_operate: access.can_operate || instagram.can_operate,
+    setup: {
+      has_offer: Array.isArray(config.procedure_items) && config.procedure_items.some(offer =>
+        offer && offer.checked !== false && typeof offer.name === 'string' && !!offer.name.trim()
+        && typeof offer.note === 'string' && !!offer.note.trim()),
+      has_business_info: [config.hours, config.address, config.payment_methods, config.extra].some(
+        value => typeof value === 'string' && !!value.trim()),
+    },
     channels: {
-      whatsapp: { ready, can_operate: access.can_operate, connected: whatsappConnected },
+      whatsapp: { ready, can_operate: access.can_operate, connected: whatsappConnected,
+        account_label: tenant.wa_display_phone || tenant.wa_verified_name || null,
+        objective, objective_configured: Boolean(config.channels?.whatsapp?.objective),
+        requires_agenda, blockers, readiness: access.readiness },
       instagram: { ready: instagram.ready, can_operate: instagram.can_operate, connected: instagramConnected,
-        conversion: instagram.readiness.conversion },
+        account_label: instagramAccount?.username ? '@' + instagramAccount.username : instagramAccount?.display_name || null,
+        conversion: instagram.readiness.conversion, objective: instagram.objective,
+        objective_configured: Boolean(config.channels?.instagram?.objective), requires_agenda: instagram.requires_agenda,
+        blockers: instagram.blockers, readiness: instagram.readiness },
     },
   };
 }
 
 export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
   const instagram = await instagramAccountForWorkspace(db,tenant.id);
-  return publicWorkspaceAccess(tenant,instagram?.status === 'connected' && Boolean(instagram.access_token_enc));
+  return publicWorkspaceAccess(tenant, instagram);
 }
 
 export async function authenticatedBusiness(request: Request, env: Env) {

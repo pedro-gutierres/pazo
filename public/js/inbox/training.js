@@ -9,26 +9,29 @@
     return minutes > 0 && minutes <= 720 ? minutes : null;
   }
 
-  // src/workspace-modules.ts
-  var defaultWorkspaceModules = {
-    agenda: true,
-    crm: true,
-    followup: false,
-    tracking: true,
-    health: false
-  };
-
   // src/business-rules.ts
   function hasText(value) {
     return typeof value === "string" && value.trim().length > 0;
   }
-  function isCrucialConfigComplete(cfg, modules = defaultWorkspaceModules) {
-    if (!cfg || !hasText(cfg.clinic_name)) return false;
-    const services = Array.isArray(cfg.procedure_items) ? cfg.procedure_items.filter((item) => item && item.checked !== false) : [];
-    if (!modules.agenda) {
-      return hasText(cfg.hours) || hasText(cfg.extra) || services.some((item) => hasText(item.name)) || Array.isArray(cfg.procedures) && cfg.procedures.some(hasText) || Array.isArray(cfg.custom_procedures) && cfg.custom_procedures.some((item) => hasText(item?.name));
+  function businessDataBlockers(cfg, agenda) {
+    if (!cfg || !hasText(cfg.clinic_name)) return ["business_data"];
+    if (!agenda) {
+      const ready = hasText(cfg.hours) || hasText(cfg.extra) || Array.isArray(cfg.procedure_items) && cfg.procedure_items.some((item) => item && item.checked !== false && hasText(item.name)) || Array.isArray(cfg.procedures) && cfg.procedures.some(hasText) || Array.isArray(cfg.custom_procedures) && cfg.custom_procedures.some((item) => hasText(item?.name));
+      return ready ? [] : ["business_data"];
     }
-    return hasText(cfg.hours) && typeof cfg.initial_consultation?.duration === "string" && durationMinutes(cfg.initial_consultation.duration) !== null && services.length > 0 && services.every((item) => hasText(item.name) && typeof item.duration === "string" && durationMinutes(item.duration) !== null);
+    const blockers = [];
+    if (!hasText(cfg.hours)) blockers.push("business_hours");
+    if (!bookableOffers(cfg).length) blockers.push("bookable_offer");
+    return blockers;
+  }
+  function bookableOffers(cfg) {
+    const offers = Array.isArray(cfg?.procedure_items) ? cfg.procedure_items : [];
+    return offers.filter((offer) => offer && offer.checked !== false && (!offer.kind || offer.kind === "service") && hasText(offer.name) && durationMinutes(offer.duration) !== null);
+  }
+
+  // src/dashboard-navigation.ts
+  function simulationTab(channel) {
+    return channel === "instagram" ? "support-simular/instagram" : "support-simular";
   }
 
   // src/client/config-api.ts
@@ -75,36 +78,7 @@
   });
 
   // src/channel-config.ts
-  function channelConfig(cfg, channel) {
-    return cfg.channels?.[channel] || {};
-  }
-  var attendanceObjectives = ["schedule", "qualify_handoff", "sell_link", "support_triage"];
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30 };
-  function conversionUrl(value) {
-    if (typeof value !== "string" || !value.trim() || value.length > 2048) return;
-    try {
-      const url = new URL(value);
-      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) return url.href;
-    } catch {
-    }
-  }
-  function resolveAttendance(cfg, channel, agenda) {
-    const attendance = channelConfig(cfg, channel);
-    const saved = attendance.objective;
-    const fallback = agenda ? "schedule" : "qualify_handoff";
-    const objective2 = saved && attendanceObjectives.includes(saved) && (agenda || saved !== "schedule") ? saved : fallback;
-    const delay2 = attendance.response_delay_seconds;
-    const url = conversionUrl(attendance.conversion_url);
-    return {
-      ...attendance,
-      objective: objective2,
-      conversion_url: url,
-      response_delay_seconds: Number.isInteger(delay2) ? Math.min(180, Math.max(0, delay2)) : 90,
-      split_messages: attendance.split_messages === true,
-      canSchedule: agenda && objective2 === "schedule",
-      canHandoff: objective2 === "qualify_handoff" || Boolean(attendance.handoff_rules?.trim())
-    };
-  }
 
   // src/client/studio-fields.ts
   var groups = [
@@ -186,34 +160,30 @@
   var split = document.getElementById("cfgSplitMessages");
   var studioTextFields = {
     conversion_url: conversion,
+    conversion_guidance: document.getElementById("cfgConversionGuidance"),
     handoff_rules: document.getElementById("cfgHandoffRules"),
     advanced_prompt: document.getElementById("cfgAdvancedPrompt"),
     voice_id: document.getElementById("cfgVoiceId")
   };
-  function updateConversionField() {
-    if (!conversion) return;
-    const needsLink = objective?.value === "sell_link";
-    conversion.disabled = !needsLink;
-    conversion.closest("label")?.parentElement?.classList.toggle("hidden", !needsLink);
+  function updateObjectiveFields() {
+    const selected = objective?.value;
+    if (conversion) conversion.disabled = selected !== "sell_link";
+    for (const field of document.querySelectorAll("[data-attendance-objective]")) {
+      field.classList.toggle("hidden", field.dataset.attendanceObjective !== selected);
+    }
   }
   var presets = Array.from(document.querySelectorAll("[data-response-delay]"));
   function updatePresets() {
     for (const button of presets) button.setAttribute("aria-pressed", String(button.dataset.responseDelay === delay?.value));
   }
-  function loadStudioChannel(config, agenda, savedObjective) {
-    const resolved = resolveAttendance({ clinic_name: "", channels: { whatsapp: config } }, "whatsapp", agenda);
-    if (objective) {
-      const schedule = objective.querySelector('option[value="schedule"]');
-      if (schedule) schedule.disabled = !agenda;
-      objective.options[0].textContent = agenda ? "Padr\xE3o do neg\xF3cio (agendar hor\xE1rio)" : "Padr\xE3o do neg\xF3cio (qualificar e transferir)";
-      objective.value = savedObjective && (agenda || savedObjective !== "schedule") ? savedObjective : "";
-    }
+  function loadStudioChannel(config, savedObjective) {
+    if (objective) objective.value = savedObjective || "";
     for (const [key, field] of Object.entries(studioTextFields)) {
-      if (field) field.value = resolved[key] || "";
+      if (field) field.value = config[key] || "";
     }
-    if (delay) delay.value = String(resolved.response_delay_seconds);
-    if (split) split.checked = resolved.split_messages;
-    updateConversionField();
+    if (delay) delay.value = String(config.response_delay_seconds ?? 90);
+    if (split) split.checked = config.split_messages === true;
+    updateObjectiveFields();
     updatePresets();
   }
   function readStudioChannel() {
@@ -228,7 +198,7 @@
   for (const { key } of groups) {
     document.querySelector(`[data-playbook-add="${key}"]`)?.addEventListener("click", () => addPlaybookRow(key)?.focus());
   }
-  objective?.addEventListener("change", updateConversionField);
+  objective?.addEventListener("change", updateObjectiveFields);
   delay?.addEventListener("input", updatePresets);
   for (const button of presets) {
     button.addEventListener("click", () => {
@@ -238,40 +208,22 @@
   }
 
   // src/client/training-page.ts
-  function getMissingListFromConfig(cfg) {
-    const missing = [];
-    if (!cfg || !cfg.clinic_name || !cfg.clinic_name.trim()) {
-      missing.push("Nome do neg\xF3cio");
-    }
-    if (currentAccess?.modules?.agenda === false) {
-      if (!isCrucialConfigComplete({ ...cfg, clinic_name: "Neg\xF3cio" }, currentAccess.modules)) {
-        missing.push("Hor\xE1rio, servi\xE7o, oferta ou descri\xE7\xE3o do neg\xF3cio");
-      }
-      return missing;
-    }
-    if (!cfg || !cfg.initial_consultation || !cfg.initial_consultation.duration || !cfg.initial_consultation.duration.trim()) {
-      missing.push("Dura\xE7\xE3o do atendimento inicial");
-    }
-    if (!cfg || !Array.isArray(cfg.procedure_items)) {
-      missing.push("Servi\xE7os e dura\xE7\xF5es");
-    } else {
-      const activeItems = cfg.procedure_items.filter((p) => p.checked !== false);
-      if (activeItems.length === 0) {
-        missing.push("Ao menos um servi\xE7o com dura\xE7\xE3o");
-      } else {
-        const invalidCount = activeItems.filter((p) => !p.name || !p.name.trim() || !p.duration || !p.duration.trim()).length;
-        if (invalidCount > 0) {
-          missing.push(invalidCount + " servi\xE7o(s) selecionado(s) sem Nome ou Tempo de Dura\xE7\xE3o");
-        }
-      }
-    }
-    if (!cfg || !cfg.hours || !cfg.hours.trim()) {
-      missing.push("Dias e hor\xE1rios de atendimento");
-    }
-    return missing;
+  function requiresSchedulingData(channel) {
+    const channels = currentAccess?.channels;
+    if (!channels) return currentAccess?.modules?.agenda !== false;
+    return channel ? channels[channel].requires_agenda : Object.values(channels).some((item) => item.requires_agenda);
   }
-  function isCrucialTrainingComplete() {
-    return currentAccess?.readiness?.training ?? getMissingListFromConfig(dashboardState.currentConfig).length === 0;
+  function getMissingListFromConfig(cfg, agenda = requiresSchedulingData()) {
+    if (!cfg?.clinic_name?.trim()) return ["Nome do neg\xF3cio"];
+    const labels = {
+      business_data: "Hor\xE1rio, servi\xE7o ou oferta",
+      business_hours: "Dias e hor\xE1rios da equipe",
+      bookable_offer: "Ao menos um servi\xE7o com dura\xE7\xE3o"
+    };
+    return businessDataBlockers(cfg, agenda).map((blocker) => labels[blocker]);
+  }
+  function isCrucialTrainingComplete(channel) {
+    return (channel ? currentAccess?.channels?.[channel]?.readiness?.training : void 0) ?? currentAccess?.readiness?.training ?? getMissingListFromConfig(dashboardState.currentConfig).length === 0;
   }
   function goToTrainingAndHighlightMissing() {
     selectNavigationTab("workspace-settings");
@@ -282,213 +234,22 @@
     }, 120);
   }
   function updateTrainingValidationHighlights() {
-    if (currentAccess?.modules?.agenda === false) {
-      document.getElementById("proceduresCrucialAlert")?.classList.add("hidden");
-      return;
-    }
-    const missingLive = [];
-    const clinicNameEl = document.getElementById("cfgClinicName");
-    const lblClinicName = document.getElementById("lblCfgClinicName");
-    const badgeClinicName = document.getElementById("badgeCfgClinicName");
-    const errClinicName = document.getElementById("errCfgClinicName");
-    const hasClinicName = !!(clinicNameEl && clinicNameEl.value.trim());
-    if (clinicNameEl) {
-      if (!hasClinicName) {
-        clinicNameEl.classList.add("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50/50", "dark:bg-rose-950/30");
-        clinicNameEl.classList.remove("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/80");
-        if (lblClinicName) {
-          lblClinicName.classList.add("text-rose-600", "dark:text-rose-400");
-          lblClinicName.classList.remove("text-neutral-700", "dark:text-neutral-300");
-        }
-        if (badgeClinicName) {
-          badgeClinicName.className = "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-600 text-white";
-          badgeClinicName.innerText = "Obrigat\xF3rio";
-        }
-        if (errClinicName) {
-          errClinicName.innerText = "Informe o nome do neg\xF3cio.";
-          errClinicName.classList.remove("hidden");
-        }
-        missingLive.push({ action: "scrollToMissingField('cfgClinicName')", label: "Nome do neg\xF3cio" });
-      } else {
-        clinicNameEl.classList.remove("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50/50", "dark:bg-rose-950/30");
-        clinicNameEl.classList.add("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/80");
-        if (lblClinicName) {
-          lblClinicName.classList.remove("text-rose-600", "dark:text-rose-400");
-          lblClinicName.classList.add("text-neutral-700", "dark:text-neutral-300");
-        }
-        if (badgeClinicName) {
-          badgeClinicName.className = "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-neutral-500/15 text-neutral-700 dark:text-neutral-400";
-          badgeClinicName.innerText = "\u2713 Preenchido";
-        }
-        if (errClinicName) errClinicName.classList.add("hidden");
-      }
-    }
-    const initDurEl = document.getElementById("cfgInitEvalDuration");
-    const cardInitContainer = document.getElementById("cardInitEvalContainer");
-    const lblInitDur = document.getElementById("lblCfgInitEvalDuration");
-    const badgeInitDur = document.getElementById("badgeCfgInitEvalDuration");
-    const errInitDur = document.getElementById("errCfgInitEvalDuration");
-    const hasInitDur = !!(initDurEl && initDurEl.value.trim());
-    if (initDurEl) {
-      if (!hasInitDur) {
-        initDurEl.classList.add("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50/60", "dark:bg-rose-950/30");
-        initDurEl.classList.remove("border", "border-neutral-200", "dark:border-neutral-700", "bg-white", "dark:bg-neutral-800");
-        if (cardInitContainer) {
-          cardInitContainer.classList.add("border-rose-500", "bg-rose-50/40", "dark:bg-rose-950/20");
-          cardInitContainer.classList.remove("border-neutral-500/30", "bg-neutral-50/40", "dark:bg-neutral-950/20");
-        }
-        if (lblInitDur) {
-          lblInitDur.classList.add("text-rose-600", "dark:text-rose-400");
-          lblInitDur.classList.remove("text-neutral-700", "dark:text-neutral-300");
-        }
-        if (badgeInitDur) {
-          badgeInitDur.className = "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-600 text-white";
-          badgeInitDur.innerText = "Obrigat\xF3rio";
-        }
-        if (errInitDur) {
-          errInitDur.innerText = "informe o tempo da Avalia\xE7\xE3o Inicial (ex: 30 min).";
-          errInitDur.classList.remove("hidden");
-        }
-        missingLive.push({ action: "scrollToMissingField('cfgInitEvalDuration')", label: "Dura\xE7\xE3o da primeira avalia\xE7\xE3o / Consulta" });
-      } else {
-        initDurEl.classList.remove("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50/60", "dark:bg-rose-950/30");
-        initDurEl.classList.add("border", "border-neutral-200", "dark:border-neutral-700", "bg-white", "dark:bg-neutral-800");
-        if (cardInitContainer) {
-          cardInitContainer.classList.remove("border-rose-500", "bg-rose-50/40", "dark:bg-rose-950/20");
-          cardInitContainer.classList.add("border-neutral-500/30", "bg-neutral-50/40", "dark:bg-neutral-950/20");
-        }
-        if (lblInitDur) {
-          lblInitDur.classList.remove("text-rose-600", "dark:text-rose-400");
-          lblInitDur.classList.add("text-neutral-700", "dark:text-neutral-300");
-        }
-        if (badgeInitDur) {
-          badgeInitDur.className = "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-neutral-500/15 text-neutral-700 dark:text-neutral-400";
-          badgeInitDur.innerText = "\u2713 Preenchido";
-        }
-        if (errInitDur) errInitDur.classList.add("hidden");
-      }
-    }
-    const procRows = document.querySelectorAll(".proc-row");
-    let checkedProcCount = 0;
-    let invalidProcCount = 0;
-    procRows.forEach((row) => {
-      const cb = row.querySelector(".proc-checkbox");
-      const nameEl = row.querySelector(".proc-name");
-      const durEl = row.querySelector(".proc-duration");
-      const nameErrEl = row.querySelector(".proc-name-err");
-      const durErrEl = row.querySelector(".proc-duration-err");
-      const isChecked = !!(cb && cb.checked);
-      if (isChecked) {
-        checkedProcCount++;
-        const hasName = !!(nameEl && nameEl.value.trim());
-        const hasDur = !!(durEl && durEl.value.trim());
-        if (!hasName || !hasDur) {
-          invalidProcCount++;
-          row.classList.add("border-2", "border-rose-500", "bg-rose-50/50", "dark:bg-rose-950/30");
-          row.classList.remove("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/40");
-        } else {
-          row.classList.remove("border-2", "border-rose-500", "bg-rose-50/50", "dark:bg-rose-950/30");
-          row.classList.add("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/40");
-        }
-        if (nameEl) {
-          if (!hasName) {
-            nameEl.classList.add("border-b-2", "border-rose-500", "text-rose-700", "dark:text-rose-300");
-            if (nameErrEl) nameErrEl.classList.remove("hidden");
-          } else {
-            nameEl.classList.remove("border-b-2", "border-rose-500", "text-rose-700", "dark:text-rose-300");
-            if (nameErrEl) nameErrEl.classList.add("hidden");
-          }
-        }
-        if (durEl) {
-          if (!hasDur) {
-            durEl.classList.add("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50", "dark:bg-rose-950/40");
-            durEl.classList.remove("border", "border-neutral-200", "dark:border-neutral-700", "bg-white", "dark:bg-neutral-800");
-            if (durErrEl) durErrEl.classList.remove("hidden");
-          } else {
-            durEl.classList.remove("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50", "dark:bg-rose-950/40");
-            durEl.classList.add("border", "border-neutral-200", "dark:border-neutral-700", "bg-white", "dark:bg-neutral-800");
-            if (durErrEl) durErrEl.classList.add("hidden");
-          }
-        }
-      } else {
-        row.classList.remove("border-2", "border-rose-500", "bg-rose-50/50", "dark:bg-rose-950/30");
-        row.classList.add("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/40");
-        if (nameEl) nameEl.classList.remove("border-b-2", "border-rose-500", "text-rose-700", "dark:text-rose-300");
-        if (durEl) {
-          durEl.classList.remove("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50", "dark:bg-rose-950/40");
-          durEl.classList.add("border", "border-neutral-200", "dark:border-neutral-700", "bg-white", "dark:bg-neutral-800");
-        }
-        if (nameErrEl) nameErrEl.classList.add("hidden");
-        if (durErrEl) durErrEl.classList.add("hidden");
-      }
-    });
-    const procAlertEl = document.getElementById("proceduresCrucialAlert");
-    if (procRows.length > 0 && checkedProcCount === 0) {
-      if (procAlertEl) {
-        procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Selecione (marque) pelo menos 1 servi\xE7o ou oferta com seu respectivo tempo de dura\xE7\xE3o.</span>';
-        procAlertEl.classList.remove("hidden");
-      }
-      missingLive.push({ action: "scrollToMissingField('generalServicesList')", label: "Pelo menos um servi\xE7o selecionado" });
-    } else if (invalidProcCount > 0) {
-      if (procAlertEl) {
-        procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Existem <strong>' + invalidProcCount + " servi\xE7o(s) marcado(s) em vermelho</strong> sem Nome ou Tempo de Dura\xE7\xE3o. Preencha ou desmarque-os.</span>";
-        procAlertEl.classList.remove("hidden");
-      }
-      missingLive.push({ action: "scrollToFirstInvalidProcedure()", label: invalidProcCount + " servi\xE7o(s) selecionado(s) sem Nome ou Tempo de Dura\xE7\xE3o" });
-    } else if (procAlertEl) {
-      procAlertEl.classList.add("hidden");
-    }
-    const hoursEl = document.getElementById("cfgHours");
-    const lblHours = document.getElementById("lblCfgHours");
-    const badgeHours = document.getElementById("badgeCfgHours");
-    const errHours = document.getElementById("errCfgHours");
-    const hasHours = !!(hoursEl && hoursEl.value.trim());
-    if (hoursEl) {
-      if (!hasHours) {
-        hoursEl.classList.add("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50/50", "dark:bg-rose-950/30");
-        hoursEl.classList.remove("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/80");
-        if (lblHours) {
-          lblHours.classList.add("text-rose-600", "dark:text-rose-400");
-          lblHours.classList.remove("text-neutral-700", "dark:text-neutral-300");
-        }
-        if (badgeHours) {
-          badgeHours.className = "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-600 text-white";
-          badgeHours.innerText = "Obrigat\xF3rio";
-        }
-        if (errHours) {
-          errHours.innerText = "informe os hor\xE1rios e dias em que a cl\xEDnica atende.";
-          errHours.classList.remove("hidden");
-        }
-        missingLive.push({ action: "scrollToMissingField('cfgHours')", label: "Dias e hor\xE1rios de atendimento" });
-      } else {
-        hoursEl.classList.remove("border-2", "border-rose-500", "ring-2", "ring-rose-500/20", "bg-rose-50/50", "dark:bg-rose-950/30");
-        hoursEl.classList.add("border", "border-neutral-200", "dark:border-neutral-700/60", "bg-neutral-50", "dark:bg-neutral-800/80");
-        if (lblHours) {
-          lblHours.classList.remove("text-rose-600", "dark:text-rose-400");
-          lblHours.classList.add("text-neutral-700", "dark:text-neutral-300");
-        }
-        if (badgeHours) {
-          badgeHours.className = "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-neutral-500/15 text-neutral-700 dark:text-neutral-400";
-          badgeHours.innerText = "\u2713 Preenchido";
-        }
-        if (errHours) errHours.classList.add("hidden");
-      }
-    }
-    const statusBanner = document.getElementById("configCrucialStatusBanner");
-    if (!statusBanner) return;
-    const savedComplete = isCrucialTrainingComplete();
-    statusBanner.classList.remove("hidden");
-    statusBanner.className = "pazo-note";
-    if (missingLive.length > 0) {
-      statusBanner.innerHTML = '<b class="text-xs">Falta preencher o essencial</b><div class="pazo-missing-fields">' + missingLive.map((item) => '<button type="button" onclick="' + item.action + '">' + escapeHtml(item.label) + "</button>").join("") + "</div>";
-    } else if (!savedComplete) {
-      statusBanner.innerHTML = '<div class="flex flex-wrap justify-between items-center gap-3"><span>Informa\xE7\xF5es prontas. Salve os dados do neg\xF3cio para continuar.</span><button type="button" onclick="saveBusinessConfig()" class="pazo-text-button">Salvar dados</button></div>';
-    } else {
-      statusBanner.innerHTML = "<span>Informa\xE7\xF5es essenciais preenchidas. Salve as altera\xE7\xF5es para atualizar sua IA.</span>";
-    }
+    const banner = document.getElementById("configCrucialStatusBanner");
+    if (!banner) return;
+    const agenda = requiresSchedulingData();
+    const draft = {
+      ...dashboardState.currentConfig,
+      clinic_name: "Neg\xF3cio",
+      hours: document.getElementById("cfgHours")?.value,
+      procedure_items: readOfferRows()
+    };
+    const missing = getMissingListFromConfig(draft, agenda);
+    const savedComplete = getMissingListFromConfig(dashboardState.currentConfig, agenda).length === 0 && isCrucialTrainingComplete();
+    banner.hidden = missing.length === 0 && savedComplete;
+    banner.textContent = missing.length ? "Preencha para configurar o atendimento: " + missing.join(" e ") + "." : savedComplete ? "" : "Salve os dados do neg\xF3cio para continuar.";
   }
   function updateCrucialTrainingLockUI() {
-    const missingSaved = getMissingListFromConfig(dashboardState.currentConfig);
+    const missingSaved = getMissingListFromConfig(dashboardState.currentConfig, requiresSchedulingData(dashboardState.activeChannel));
     const complete = missingSaved.length === 0;
     const missingText = missingSaved.length > 0 ? "Complete em Configura\xE7\xF5es do Neg\xF3cio: " + missingSaved.join(" \u2022 ") + "." : "As informa\xE7\xF5es essenciais est\xE3o salvas.";
     const sidebarBadge = document.getElementById("sidebarAiGlobalBadge");
@@ -543,6 +304,7 @@
     const price = proc.price || "";
     const note = proc.note || "";
     const cat = normalizeCategory(proc.category || category);
+    const kind = proc.kind || "service";
     return `
         <div class="proc-row flex flex-col md:flex-row md:items-start gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 hover:border-neutral-300 dark:hover:border-neutral-600 transition" data-category="${escapeHtml(cat)}">
           <!-- Checkbox + Nome + Categoria -->
@@ -550,29 +312,56 @@
             <input type="checkbox" class="proc-checkbox rounded text-[var(--pazo-accent)] focus:ring-0 w-4 h-4 shrink-0 cursor-pointer mt-0.5" ${isChecked ? "checked" : ""}>
             <div class="w-full space-y-1.5">
               <input type="text" class="proc-name w-full bg-transparent font-bold text-xs text-neutral-800 dark:text-neutral-100 border-b border-transparent hover:border-neutral-300 focus:border-[var(--pazo-accent)] focus:outline-none px-1" value="${escapeHtml(name)}" placeholder="Nome do servi\xE7o ou oferta">
-              <span class="proc-name-err hidden text-[10px] font-bold text-rose-600 dark:text-rose-400 block">Informe o nome do servi\xE7o.</span>
+              <select class="proc-kind" aria-label="Tipo da oferta">
+                <option value="service"${kind === "service" ? " selected" : ""}>Servi\xE7o</option>
+                <option value="physical"${kind === "physical" ? " selected" : ""}>Produto f\xEDsico</option>
+                <option value="digital"${kind === "digital" ? " selected" : ""}>Produto digital</option>
+              </select>
               <input type="text" class="proc-category w-full px-2 py-1 text-[11px] bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-700 dark:text-neutral-300 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)]" placeholder="Categoria (opcional, ex: Odontologia)" value="${escapeHtml(cat)}">
             </div>
           </div>
           
           <!-- Dura\xE7\xE3o e Pre\xE7o -->
           <div class="md:w-3/12 flex flex-col gap-1.5 md:pt-0.5">
-            <div class="${currentAccess?.modules?.agenda === false ? "hidden" : ""}">
+            <div class="${currentAccess?.modules?.agenda === false || kind !== "service" ? "hidden" : ""}" data-offer-duration>
               <select class="proc-duration" data-duration="${escapeHtml(duration)}" aria-label="Dura\xE7\xE3o do servi\xE7o">${trainingOptions(TRAINING_DURATIONS, duration, "Selecione a dura\xE7\xE3o")}</select>
-              <span class="proc-duration-err hidden text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-0.5 block">Informe a dura\xE7\xE3o.</span>
             </div>
             <input type="text" class="proc-price w-full px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)]" placeholder="Pre\xE7o (ex: R$ 250 ou A partir de...)" value="${escapeHtml(price)}">
           </div>
 
           <!-- Observa\xE7\xF5es (3 linhas) + Remover -->
           <div class="flex-1 flex items-start gap-2">
-            <textarea rows="3" class="proc-note w-full px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)] leading-relaxed resize-none" placeholder="Observa\xE7\xF5es sobre o servi\xE7o...">${escapeHtml(note)}</textarea>
-            <button type="button" onclick="removeProcedureRow(this)" class="p-1.5 text-neutral-400 hover:text-rose-500 rounded-lg transition shrink-0 md:mt-1" title="Remover servi\xE7o">
+            <textarea rows="3" maxlength="500" aria-label="Descri\xE7\xE3o da oferta" class="proc-note w-full px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)] leading-relaxed resize-none" placeholder="${offerDescriptionHint(kind)}">${escapeHtml(note)}</textarea>
+            <button type="button" data-remove-offer class="p-1.5 text-neutral-400 hover:text-rose-500 rounded-lg transition shrink-0 md:mt-1" aria-label="Remover oferta">
               <i class="fa-regular fa-trash-can text-xs"></i>
             </button>
           </div>
         </div>
       `;
+  }
+  function offerDescriptionHint(kind) {
+    if (kind === "physical") return "Descreva o produto, a entrega ou a retirada.";
+    if (kind === "digital") return "Descreva o produto e como a pessoa recebe acesso.";
+    return "Descreva o servi\xE7o e como ele funciona.";
+  }
+  function addNewProcedureRow(category = "") {
+    const container = document.getElementById("generalServicesList");
+    if (!container) return;
+    const newRowHtml = createProcedureRowHtml({ name: "", checked: true, duration: "", price: "", note: "", category }, category);
+    container.insertAdjacentHTML("beforeend", newRowHtml);
+    syncTrainingDurations();
+    updateTrainingValidationHighlights();
+    const rows = container.querySelectorAll(".proc-row");
+    const lastRow = rows[rows.length - 1];
+    if (lastRow) {
+      const inputName = lastRow.querySelector(".proc-name");
+      if (inputName) inputName.focus();
+    }
+  }
+  function removeProcedureRow(btn) {
+    const row = btn.closest(".proc-row");
+    if (row) row.remove();
+    updateTrainingValidationHighlights();
   }
   function renderProceduresLists(savedItems = []) {
     const container = document.getElementById("generalServicesList");
@@ -586,7 +375,7 @@
   var studioChannel = "whatsapp";
   var studioLoad = 0;
   function renderStudioAttendance(attendance, savedObjective) {
-    loadStudioChannel(attendance, currentAccess?.modules?.agenda !== false, savedObjective);
+    loadStudioChannel(attendance, savedObjective);
     document.getElementById("cfgTone").value = attendance.tone || "acolhedor";
     document.getElementById("cfgPricesNote").value = attendance.prices_note || "";
     document.getElementById("cfgVoiceReplies").checked = Boolean(attendance.voice_replies);
@@ -646,18 +435,14 @@
         cfgDelayTolerance: dashboardState.currentConfig.delay_tolerance,
         cfgAddress: dashboardState.currentConfig.address,
         cfgParking: dashboardState.currentConfig.parking,
-        cfgClinicalRules: dashboardState.currentConfig.clinical_rules,
-        cfgEmergencyContact: dashboardState.currentConfig.emergency_contact,
-        cfgExtra: dashboardState.currentConfig.extra
+        cfgClinicalRules: dashboardState.currentConfig.clinical_rules
       })) {
         const field = document.getElementById(id);
         if (field) field.value = value || "";
       }
-      document.getElementById("cfgClinicName").value = dashboardState.currentConfig.clinic_name || "";
       if (dashboardState.currentConfig.clinic_name) {
         document.getElementById("topClinicNameBadge").innerText = dashboardState.currentConfig.clinic_name;
       }
-      document.getElementById("cfgSpecialties").value = (dashboardState.currentConfig.specialties || []).join(", ");
       document.getElementById("cfgHours").value = dashboardState.currentConfig.hours || "";
       if (document.getElementById("cfgHolidayService")) {
         document.getElementById("cfgHolidayService").checked = !!dashboardState.currentConfig.holiday_service;
@@ -683,45 +468,44 @@
       console.error("Erro ao carregar configura\xE7\xF5es da cl\xEDnica:", err);
     }
   }
+  function readOfferRows() {
+    return [...document.querySelectorAll(".proc-row")].flatMap((row) => {
+      const value = (selector) => {
+        const field = row.querySelector(selector);
+        return field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement ? field.value.trim() : "";
+      };
+      const name = value(".proc-name");
+      if (!name) return [];
+      const kind = value(".proc-kind");
+      const active = row.querySelector(".proc-checkbox");
+      return [{
+        name,
+        kind,
+        checked: active instanceof HTMLInputElement && active.checked,
+        duration: kind === "service" ? value(".proc-duration") || void 0 : void 0,
+        price: value(".proc-price") || void 0,
+        note: value(".proc-note") || void 0,
+        category: value(".proc-category") || void 0
+      }];
+    });
+  }
   async function saveBusinessConfig() {
     if (!unstructuredHours && trainingScheduleDays().some((d) => d.enabled && d.startHour + ":" + d.startMinute >= d.endHour + ":" + d.endMinute)) return showToast("Revise os hor\xE1rios: o t\xE9rmino deve ser depois do in\xEDcio.", "amber");
     const btn = document.getElementById("btnSaveBusinessConfig");
     const btnText = document.getElementById("btnSaveBusinessConfigText");
     if (btnText) btnText.innerText = "Salvando neg\xF3cio...";
     if (btn) btn.disabled = true;
-    const procedureItems = [];
-    document.querySelectorAll(".proc-row").forEach((row) => {
-      const isChecked = row.querySelector(".proc-checkbox")?.checked;
-      const name = row.querySelector(".proc-name")?.value.trim();
-      const duration = row.querySelector(".proc-duration")?.value.trim();
-      const price = row.querySelector(".proc-price")?.value.trim();
-      const note = row.querySelector(".proc-note")?.value.trim();
-      const categoryInput = row.querySelector(".proc-category");
-      const category = categoryInput ? categoryInput.value.trim() || void 0 : row.dataset?.category || void 0;
-      if (name || isChecked) {
-        procedureItems.push({
-          name,
-          checked: isChecked,
-          duration: duration || void 0,
-          price: price || void 0,
-          note: note || void 0,
-          category
-        });
-      }
-    });
+    const procedureItems = readOfferRows();
     const holidayService = document.getElementById("cfgHolidayService")?.checked || false;
     const initialConsultation = {
       duration: document.getElementById("cfgInitEvalDuration")?.value.trim() || void 0,
       price: document.getElementById("cfgInitEvalPrice")?.value.trim() || void 0,
       details: document.getElementById("cfgInitEvalDetails")?.value.trim() || void 0
     };
-    const clinicNameVal = document.getElementById("cfgClinicName").value.trim();
     const configPayload = {
-      schedule_days: unstructuredHours ? void 0 : trainingScheduleDays(),
-      clinic_name: clinicNameVal,
+      ...unstructuredHours ? {} : { schedule_days: trainingScheduleDays() },
       doctor_name: document.getElementById("cfgDoctorName")?.value.trim() || void 0,
       doctor_cro: document.getElementById("cfgDoctorCro")?.value.trim() || void 0,
-      specialties: document.getElementById("cfgSpecialties").value.split(",").map((v) => v.trim()).filter(Boolean),
       initial_consultation: initialConsultation,
       procedure_items: procedureItems,
       procedures: procedureItems.filter((p) => p.checked && p.name).map((p) => p.name),
@@ -732,9 +516,7 @@
       holiday_service: holidayService,
       delay_tolerance: document.getElementById("cfgDelayTolerance")?.value.trim() || void 0,
       address: document.getElementById("cfgAddress")?.value.trim() || void 0,
-      parking: document.getElementById("cfgParking")?.value.trim() || void 0,
-      emergency_contact: document.getElementById("cfgEmergencyContact")?.value.trim() || void 0,
-      extra: document.getElementById("cfgExtra")?.value.trim() || void 0
+      parking: document.getElementById("cfgParking")?.value.trim() || void 0
     };
     try {
       const businessPayload = Object.fromEntries(
@@ -745,16 +527,13 @@
       if (data.success) {
         await loadOnboarding();
         dashboardState.currentConfig = data.config;
-        const profileName = document.getElementById("spClinicName");
-        if (profileName) profileName.value = dashboardState.currentConfig.clinic_name || "";
-        loadClinicProfile();
-        if (configPayload.clinic_name) {
-          document.getElementById("topClinicNameBadge").innerText = configPayload.clinic_name;
+        if (data.config.clinic_name) {
+          document.getElementById("topClinicNameBadge").innerText = data.config.clinic_name;
         }
         updateCrucialTrainingLockUI();
         updateTrainingValidationHighlights();
         if (isCrucialTrainingComplete()) {
-          showToast("Dados do neg\xF3cio salvos. Simule o atendimento em Suporte.", "emerald");
+          showToast("Dados do neg\xF3cio salvos.", "emerald");
         } else {
           showToast("Salvo! Confira os dados b\xE1sicos antes de ativar a IA.", "amber");
           const mainConfig = document.getElementById("viewWorkspaceSettings");
@@ -863,8 +642,9 @@
   function renderTrainingSchedule(config) {
     const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")), minutes = ["00", "10", "20", "30", "40", "50"];
     const stored = Array.isArray(config.schedule_days) ? config.schedule_days : null;
+    const hasStandardHours = /^Segunda a Sexta, das 08:00 às 18:00$/i.test(config.hours || "");
     document.getElementById("trainingSchedule").innerHTML = TRAINING_DAYS.map(([day, label]) => {
-      const value = stored?.find((d) => d.day === day) || { enabled: Number(day) > 0 && Number(day) < 6, startHour: "08", startMinute: "00", endHour: "18", endMinute: "00" };
+      const value = stored?.find((d) => d.day === day) || { enabled: hasStandardHours && Number(day) > 0 && Number(day) < 6, startHour: "08", startMinute: "00", endHour: "18", endMinute: "00" };
       const fields = ["startHour", "startMinute", "endHour", "endMinute"].map((part, i) => '<label><span class="pazo-sr-only">' + label + " " + part + '</span><select data-part="' + part + '" aria-label="' + label + " " + part + '" onchange="syncTrainingSchedule()">' + (part.endsWith("Hour") ? hours : minutes).map((v) => '<option value="' + v + '"' + (v === value[part] ? " selected" : "") + ">" + v + "</option>").join("") + "</select></label>");
       return '<div class="pazo-training-day" data-training-day="' + day + '"><label class="pazo-day-label"><input type="checkbox" onchange="syncTrainingSchedule()" ' + (value.enabled ? "checked" : "") + "> " + label + '</label><div class="pazo-day-times"><span>Das</span>' + fields[0] + ":" + fields[1] + "<span>\xE0s</span>" + fields[2] + ":" + fields[3] + "</div></div>";
     }).join("");
@@ -873,7 +653,7 @@
       for (const select of row.querySelectorAll("select")) select.value = d?.[select.dataset.part] || (select.dataset.part === "startHour" ? "08" : select.dataset.part === "endHour" ? "18" : "00");
     }
     syncTrainingSchedule();
-    if (!stored && config.hours && !/^Segunda a Sexta, das 08:00 às 18:00$/i.test(config.hours)) {
+    if (!stored && config.hours && !hasStandardHours) {
       unstructuredHours = config.hours;
       document.getElementById("cfgHours").value = config.hours;
       document.getElementById("trainingScheduleError").textContent = "Texto anterior preservado: " + config.hours + ". Revise os dias abaixo para substituir pelos hor\xE1rios estruturados.";
@@ -958,14 +738,6 @@
       syncInsurance();
     }
     renderTrainingChecks("trainingParking", ["Estacionamento pr\xF3prio gratuito", "Estacionamento conveniado", "Servi\xE7o de Valet / Manobrista", "F\xE1cil estacionamento no local", "Pr\xF3ximo a metr\xF4 / transporte p\xFAblico", "Acessibilidade para mobilidade reduzida"], config.parking, "cfgParking");
-    const name = document.getElementById("cfgClinicName"), profileName = document.getElementById("spClinicName");
-    name.oninput = () => {
-      profileName.value = name.value;
-      updateTrainingValidationHighlights();
-    };
-    profileName.oninput = () => {
-      name.value = profileName.value;
-    };
     window.pazoUI?.refresh();
   }
   function syncTrainingDurations() {
@@ -979,7 +751,19 @@
     saveClinicConfig();
   });
   document.getElementById("viewConfig")?.addEventListener("click", (event) => {
-    if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab("support-simular");
+    if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab(simulationTab(studioChannel));
+  });
+  document.getElementById("addBusinessOffer")?.addEventListener("click", () => addNewProcedureRow());
+  document.getElementById("generalServicesList")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-remove-offer]");
+    if (button) removeProcedureRow(button);
+  });
+  document.getElementById("generalServicesList")?.addEventListener("change", (event) => {
+    if (!event.target.matches(".proc-kind")) return;
+    const row = event.target.closest(".proc-row");
+    const kind = event.target.value;
+    row.querySelector("[data-offer-duration]").classList.toggle("hidden", kind !== "service" || currentAccess?.modules?.agenda === false);
+    row.querySelector(".proc-note").placeholder = offerDescriptionHint(kind);
   });
   Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
 })();

@@ -1,8 +1,7 @@
-import { parseWorkspaceModules } from './workspace-modules';
+import { isSupportedChannel } from './channels';
 import type { ChatTurn } from './claude';
 import { askPatientSimulation, askSupportAssistant, redactSupportText } from './support-ai';
-import { tenantConfig } from './access';
-import { isCrucialConfigComplete } from './db';
+import { commercialAccess } from './access';
 import { jsonResponse } from './http';
 import {
   ensureSupportThread, getActiveSupportThread, getSupportMessages, getSupportState,
@@ -99,8 +98,10 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
     return supportResponse({ error: 'Envie uma mensagem válida com até 2.000 caracteres.' }, 400);
   }
   if (kind === 'simulation' && !principal.canSimulate) return supportResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
-  if (kind === 'simulation' && !isCrucialConfigComplete(tenantConfig(business.tenant), parseWorkspaceModules(business.tenant))) {
-    return supportResponse({ error: 'Preencha e salve os Parâmetros para simular o atendimento.', code: 'TRAINING_REQUIRED' }, 409);
+  const channel = kind === 'simulation' ? body.channel ?? 'whatsapp' : 'whatsapp';
+  if (typeof channel !== 'string' || !isSupportedChannel(channel)) return supportResponse({ error: 'Canal indisponível para simulação.' }, 400);
+  if (kind === 'simulation' && !commercialAccess(business.tenant, Date.now(), channel).readiness.training) {
+    return supportResponse({ error: 'Preencha as informações necessárias para simular o atendimento deste canal.', code: 'TRAINING_REQUIRED' }, 409);
   }
 
   const safeMessage = redactSupportText(message);
@@ -109,7 +110,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
       && typeof turn.content === 'string' && turn.content.trim()
       ? [{ role: turn.role, content: redactSupportText(turn.content.trim().slice(0, MAX_MESSAGE_CHARS)) }] : [])
     : [];
-  const hash = await payloadHash([kind, requestedThread, safeMessage, simulationHistory]);
+  const hash = await payloadHash([kind, requestedThread, safeMessage, simulationHistory, channel]);
   const existing = await readRequest(env.DB, principal, requestId);
   if (existing && (existing.kind !== kind || existing.payload_hash !== hash)) {
     return supportResponse({ error: 'Identificador já usado para outra mensagem.', code: 'REQUEST_MISMATCH' }, 409);
@@ -166,7 +167,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
       ? await askSupportAssistant(env,
         (await getSupportMessages(env.DB, thread.id, 12))
           .map(turn => ({ role: turn.role, content: turn.content })))
-      : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: safeMessage }]);
+      : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: safeMessage }], channel);
     const reply = result.trim();
     if (!reply) throw new Error('SUPPORT_EMPTY_REPLY');
     const updated = await env.DB.prepare(`UPDATE support_chat_requests SET status='completed',updated_at=?6,reply=?7

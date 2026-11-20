@@ -16,7 +16,9 @@ export const INBOX_SETTINGS_VIEW_HTML = `
       <div id="esMissingEnvAlert" class="hidden pazo-note"><b class="text-xs">Conexão guiada ainda indisponível</b><p id="esMissingEnvText" class="pazo-field-hint mt-1"></p></div>
       <p id="esStaffReadOnlyAlert" class="hidden pazo-note">Somente o responsável pela conta pode conectar ou desconectar o número.</p>
       <div class="flex flex-wrap gap-4 items-end"><label class="pazo-field" for="esPinInput">PIN do número <span class="pazo-field-hint">Opcional, se solicitado pela Meta</span><input type="text" id="esPinInput" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off" placeholder="6 dígitos"></label><button id="btnLaunchEmbeddedSignup" onclick="launchMetaEmbeddedSignup()" class="pazo-primary"><span id="btnLaunchEmbeddedSignupText">Conectar com a Meta</span><span aria-hidden="true">↗</span></button></div>
-      <p class="pazo-field-hint">A janela da Meta orienta a autorização. O atendimento só começa depois da ativação no Pazo.</p><div id="esProgressBox" class="hidden pazo-note"></div>
+      <p class="pazo-field-hint">A janela da Meta orienta a autorização.</p>
+      <p class="pazo-note" data-attendance-active-notice hidden>O atendimento está ativo neste negócio. Ao concluir a conexão e as pendências, o WhatsApp pode começar a responder.</p>
+      <div id="esProgressBox" class="hidden pazo-note"></div>
     </section>
     <details id="manualWaDetails" class="pazo-card pazo-manual-connection"><summary class="text-sm font-semibold">Conexão manual <span class="pazo-field-hint">· Para quem já possui as credenciais</span></summary><form onsubmit="handleSaveManualWhatsApp(event)" class="pazo-disclosure-content space-y-4"><p class="pazo-description">Use os identificadores e o token fornecidos pela Meta para este número.</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><label class="pazo-field" for="manualPhoneNumberId">Phone Number ID<input id="manualPhoneNumberId" required placeholder="Identificador do número"></label><label class="pazo-field" for="manualWabaId">WABA ID<input id="manualWabaId" placeholder="Identificador da conta WhatsApp Business"></label></div>
@@ -35,6 +37,7 @@ export const INBOX_INSTAGRAM_SETTINGS_VIEW_HTML = `
     <h2 id="settingsInstagramTitle">Conta profissional do Instagram</h2>
     <p id="settingsInstagramStatus" class="text-sm font-semibold">Verificando conexão…</p>
     <p id="settingsInstagramNotice" class="pazo-field-hint" role="status"></p>
+    <p class="pazo-note" data-attendance-active-notice hidden>O atendimento está ativo neste negócio. Ao concluir a conexão e as pendências, o Instagram pode começar a responder.</p>
     <div class="flex flex-wrap gap-2">
       <button type="button" id="settingsInstagramConnect" class="pazo-primary" disabled>Conectar com Instagram ou Facebook</button>
       <button type="button" id="settingsInstagramDisconnect" class="pazo-secondary" hidden>Desconectar</button>

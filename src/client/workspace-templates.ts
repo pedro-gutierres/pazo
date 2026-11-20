@@ -48,7 +48,7 @@ createPicker?.addEventListener('change', () => {
   if (!selected) return;
   const agenda = (document.getElementById('newWorkspaceAgenda') as unknown as HTMLInputElement | null);
   const health = (document.getElementById('newWorkspaceHealth') as unknown as HTMLInputElement | null);
-  if (agenda) agenda.checked = selected.dataset.agenda !== 'false';
+  if (agenda) agenda.checked = selected.dataset.agenda === 'true';
   if (health) health.checked = selected.dataset.health === 'true';
 });
 

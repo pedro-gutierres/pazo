@@ -37,6 +37,7 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
       t.id,
       t.slug,
       t.name,
+      t.modules_json,
       t.owner_user_id,
       t.phone_number_id,
       t.wa_display_phone,
@@ -54,6 +55,7 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
     id: string;
     slug: string | null;
     name: string;
+    modules_json: string | null;
     owner_user_id: number | null;
     phone_number_id: string;
     wa_display_phone: string | null;
@@ -71,6 +73,7 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
       name: r.name,
       is_owner: r.owner_user_id === userId || r.role === "owner",
       role: r.owner_user_id === userId ? "owner" : r.role,
+      modules: parseWorkspaceModules(r),
       owner_name: r.owner_name ?? undefined,
       owner_email: r.owner_email ?? undefined,
       wa_configured: isConfigured,
@@ -91,7 +94,8 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
   const template = templateId ? await getWorkspaceTemplate(db, userId, templateId) : null;
   if (templateId && !template) throw new WorkspaceTemplateError('Template não encontrado.');
   const config = template ? templateConfig(template, name) : { clinic_name: name };
-  const inheritedModules = template ? parseWorkspaceModules(template) : defaultWorkspaceModules;
+  const inheritedModules = template ? parseWorkspaceModules(template) : { ...defaultWorkspaceModules, agenda: false };
+  const workspaceModules = { ...inheritedModules, ...modules };
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
@@ -104,7 +108,7 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
       WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
         (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
     `).bind(id, slug, name, `unconfigured:${id}`, JSON.stringify(config),
-      JSON.stringify({ ...inheritedModules, ...modules }), now, userId),
+      JSON.stringify(workspaceModules), now, userId),
     db.prepare(`
       INSERT INTO workspace_members (workspace_id,user_id,role,created_at)
       SELECT id,owner_user_id,'owner',?3 FROM tenants WHERE id=?1 AND owner_user_id=?2
@@ -124,6 +128,7 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
       name,
       is_owner: true,
       role: "owner" as const,
+      modules: workspaceModules,
       owner_name: user.name,
       owner_email: user.email,
       wa_configured: false,
@@ -269,23 +274,32 @@ async function revokeWorkspaceMember(db: D1Database, tenant: Tenant, userId: num
 }
 
 async function updateOperational(request: Request, env: Env, tenant: Tenant) {
-  const body = await request.json() as { enabled?: unknown } | null;
+  const body = await request.json() as { enabled?: unknown; channels?: unknown } | null;
   if (typeof body?.enabled !== 'boolean') return jsonResponse({ error: 'enabled deve ser booleano.' }, 400);
   const instagram = body.enabled ? await instagramAccountForWorkspace(env.DB,tenant.id) : null;
-  const access = publicWorkspaceAccess(tenant,instagram?.status === 'connected' && Boolean(instagram.access_token_enc));
+  const access = publicWorkspaceAccess(tenant, instagram);
   if (body.enabled && !access.can_activate) {
     return jsonResponse({ error: 'Conclua os itens pendentes antes de ativar a IA.', access }, 409);
+  }
+  if (body.enabled) {
+    const ready = (['whatsapp', 'instagram'] as const).filter(channel => access.channels[channel].ready);
+    const channels = body.channels;
+    if (!Array.isArray(channels) || channels.length !== ready.length || !ready.every(channel => channels.includes(channel))) {
+      return jsonResponse({ error: 'Revise os canais que vão começar a responder.', access }, 409);
+    }
   }
   const result = body.enabled
     ? await env.DB.prepare(`UPDATE tenants SET operational_enabled=1 WHERE id=?1 AND active=1
         AND bot_config IS ?2 AND modules_json IS ?3 AND agenda_ready_at IS ?4 AND schedule_mode IS ?5
-        AND ( (?9=1 AND phone_number_id IS ?6 AND access_token_enc IS ?7 AND whatsapp_diagnosed_at IS ?8)
-          OR (?10=1 AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=?11 AND a.tenant_id=tenants.id
-            AND a.channel='instagram' AND a.status='connected' AND a.connection_version=?12 AND a.access_token_enc IS NOT NULL)))`)
+        AND phone_number_id IS ?6 AND access_token_enc IS ?7 AND whatsapp_diagnosed_at IS ?8
+        AND (?9 IS NULL OR EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=?9 AND a.tenant_id=tenants.id
+          AND a.channel='instagram' AND a.status='connected' AND a.connection_version=?10 AND a.access_token_enc <> ''))
+        AND NOT EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
+          AND a.status='connected' AND a.access_token_enc <> '' AND a.id IS NOT ?9)`)
         .bind(tenant.id, tenant.bot_config, tenant.modules_json ?? null, tenant.agenda_ready_at ?? null,
           tenant.schedule_mode ?? null, tenant.phone_number_id, tenant.access_token_enc ?? null, tenant.whatsapp_diagnosed_at ?? null,
-          Number(access.channels.whatsapp.ready), Number(access.channels.instagram.ready), instagram?.id ?? null,
-          instagram?.connection_version ?? null).run()
+          access.channels.instagram.connected ? instagram?.id : null,
+          access.channels.instagram.connected ? instagram?.connection_version : null).run()
     : await env.DB.prepare('UPDATE tenants SET operational_enabled=0 WHERE id=?1 AND active=1').bind(tenant.id).run();
   const updated = await getTenantById(env.DB, tenant.id);
   const updatedAccess = await loadWorkspaceAccess(env.DB,updated ?? tenant);

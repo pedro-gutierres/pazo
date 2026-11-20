@@ -107,12 +107,12 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
     for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired',
-      'readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','workspaceOperationalButton',
-      'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','saveAgendaReadinessBtn',
-      'scheduleMode','cfgClinicName','wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
+      'readyWhatsapp','readyInstagram','workspaceOperationalButton','conversationChannel',
+      'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
+      'wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 18);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 17);
   }finally{await window.happyDOM.close();}
 });
 
@@ -122,12 +122,13 @@ test('business fields, attendance base and WhatsApp instructions live in their r
     const business=window.document.getElementById('viewWorkspaceSettings')!;
     const attendanceBase=window.document.getElementById('viewAttendanceBase')!;
     const whatsapp=window.document.getElementById('viewConfig')!;
-    for(const id of ['cfgClinicName','cfgInitEvalDuration','generalServicesList','trainingSchedule','cfgAddress','cfgEmergencyContact','cfgExtra','spCnpj'])
+    for(const id of ['wsEditName','cfgInitEvalDuration','generalServicesList','trainingSchedule','cfgAddress','spCnpj'])
       assert.ok(business.querySelector('#'+id),id);
     for(const key of ['qualification_questions','objections','faq_items'])
       assert.ok(attendanceBase.querySelector(`[data-playbook-list="${key}"]`),key);
-    for(const id of ['odontoList','esteticaList'])
+    for(const id of ['odontoList','esteticaList','wsSettingsHeading','cfgClinicName','cfgSpecialties','cfgEmergencyContact','cfgExtra','businessProfessionalsList'])
       assert.equal(business.querySelector('#'+id),null);
+    assert.doesNotMatch(business.textContent,/Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/);
     for(const id of ['cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
       assert.ok(business.querySelector('#'+id),id);
     assert.equal(business.querySelector('[data-playbook-list]'),null);
@@ -254,22 +255,31 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageWorkspace:true},
     '/api/channels/whatsapp/conversations':{conversations:[]},'/api/clinic/whatsapp/status':{whatsapp,canManageWorkspace:true},'/api/time':{server_time:Date.now()},
     '/api/workspaces':{workspaces:[],userSlug:'u_test'},'/api/templates':{templates:[]},
-    '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null},canSimulate:true,simulationReady:true}
+    '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null},canSimulate:true,simulationReady:{whatsapp:true,instagram:true}}
   };
   const requests:string[]=[];
+  const activations: unknown[] = [];
   window.fetch=(async(input:any,options?:RequestInit)=>{
     const path=String(input).split('?')[0];requests.push(path);
     if(path==='/api/auth/me')assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'test');
+    if (path === '/api/workspace/operational') {
+      activations.push(JSON.parse(String(options?.body)));
+      return window.Response.json({ access:{ ...access, operational_enabled:true, can_operate:true } });
+    }
     assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});
   }) as any;
   try{
     const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support'];
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
     await window.init();await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.title,'Painel do negócio | Pazo');
-    assert.equal(window.document.querySelector('h1')?.textContent,'Painel do negócio');
+    assert.equal(window.document.title,'Atendimento IA | Pazo');
+    assert.equal(window.document.querySelector('h1')?.textContent,'Atendimento IA');
     assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'painel');
     const doc=window.document;
+    const home=doc.getElementById('viewOnboarding')!;
+    assert.doesNotMatch(home.textContent,/Abrir conversas do WhatsApp|Módulos e Recursos|Acesse e gerencie as configurações do seu negócio|WhatsApp Oficial|Dados do negócio|Agenda e profissionais|Preparar Agenda/);
+    const operationalStatus=doc.getElementById('operationalStatus')!;
+    assert.equal(operationalStatus.textContent,'IA desabilitada');
     const statusTrigger=doc.getElementById('connectionStatusTrigger')!;
     const notificationsTrigger=doc.getElementById('notificationsTrigger')!;
     assert.ok(!doc.querySelector('#menuWhatsappStatusDot, #menuInstagramStatusDot'));
@@ -289,7 +299,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.location.assign=(url:string)=>{ destinations.push(url); };
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
     assert.deepEqual(destinations,['/u_test/dashboard']);
-    const expectedTab = (page:string) => ({ chat:'whatsapp-conversas',config:'whatsapp-parametros',settings:'whatsapp-conexao' }[page] || page);
+    const expectedTab = (page:string) => ({ chat:'conversas',config:'whatsapp-parametros',settings:'whatsapp-conexao' }[page] || page);
     for(const page of ['painel','plan','config','settings','agenda','account','support','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
@@ -300,7 +310,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.location.hash,'#support-simular');
     window.selectNavigationTab('chat');
     assert.ok(window.document.getElementById('conversationList'));
-    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp');
+    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas');
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
@@ -315,22 +325,55 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.getElementById('simulationModeButton')?.getAttribute('aria-pressed'), 'true');
     for(const hash of ['#invalid','#constructor','#toString']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Painel do negócio');
+      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Atendimento IA');
     }
-    Object.assign(access,{can_prepare:true,schedule_mode:'pazo',readiness:{training:true,agenda:true,whatsapp:false}});
+    Object.assign(access,{readiness:{training:true,agenda:true,whatsapp:false}});
     await window.loadOnboarding();
-    assert.equal(window.document.getElementById('readyTraining')!.textContent,'Pronto');
     assert.equal(window.document.getElementById('readyWhatsapp')!.textContent,'Pendente');
-    assert.equal((window.document.getElementById('agendaModeDetails') as any).open,false);
     assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,true);
-    Object.assign(access,{schedule_mode:'external_manual',readiness:{training:true,agenda:false,whatsapp:false}});
+    Object.assign(access,{readiness:{training:true,agenda:false,whatsapp:true}});
     await window.loadOnboarding();
-    assert.equal((window.document.getElementById('agendaModeDetails') as any).open,true);
-    assert.equal((window.document.getElementById('scheduleMode') as any).value,'external_manual');
-    assert.ok(!window.document.getElementById('maintenanceAcknowledgedLabel')!.classList.contains('hidden'));
+    assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,true);
     Object.assign(access,{readiness:{training:true,agenda:true,whatsapp:true}});
     await window.loadOnboarding();
     assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,false);
+
+    const setup = { has_offer:false, has_business_info:false };
+    const instagram = { connected:true, ready:true, objective:'qualify_handoff', objective_configured:false,
+      account_label:'@solar.norte', blockers:[], readiness:{ training:true } };
+    Object.assign(access,{setup,can_activate:true,channels:{
+      whatsapp:{ connected:true, ready:true, objective:'sell_link', objective_configured:true,
+        account_label:'5511000000000', blockers:[], readiness:{ training:true } },
+      instagram,
+    }});
+    await window.loadOnboarding();
+    const next = doc.getElementById('attendanceSetupNext')!;
+    const channel = doc.querySelector<HTMLSelectElement>('#attendanceSetupChannel')!;
+    assert.equal(next.textContent,'Cadastrar a primeira oferta');
+    setup.has_offer = true;
+    await window.loadOnboarding();
+    assert.equal(next.textContent,'Adicionar informações do negócio');
+    setup.has_business_info = true;
+    channel.value = 'instagram';
+    channel.dispatchEvent(new window.Event('change',{bubbles:true}));
+    await window.loadOnboarding();
+    assert.equal(next.textContent,'Definir o objetivo do canal');
+    instagram.objective_configured = true;
+    await window.loadOnboarding();
+    assert.match(doc.getElementById('attendanceSetupHeading')!.textContent,/Instagram.*Qualificar/);
+    doc.getElementById('attendanceSetupSimulation')!.click();
+    assert.equal(window.location.hash,'#support-simular/instagram');
+    assert.equal(doc.querySelector<HTMLSelectElement>('#simulationChannel')!.value,'instagram');
+    window.selectNavigationTab('painel');
+    await window.happyDOM.whenAsyncComplete();
+    next.click();
+    assert.equal(doc.getElementById('activationReview')!.hidden,false);
+    assert.deepEqual([...doc.querySelectorAll('#activationReviewChannels li')].map(item=>item.textContent),
+      ['WhatsApp · 5511000000000', 'Instagram · @solar.norte']);
+    assert.deepEqual(activations,[]);
+    doc.getElementById('confirmWorkspaceActivation')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(activations,[{enabled:true,channels:['whatsapp','instagram']}]);
     access.modules.agenda = false;
     window.currentUser = { ...window.currentUser, workspaceRole:'admin', canManageBilling:false };
     await window.loadOnboarding();
@@ -342,6 +385,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.selectNavigationTab('workspace-settings');
     assert.equal(window.document.body.dataset.view,'chat');
     assert.ok(window.document.querySelector('[data-chat-nav="simulation"]')!.classList.contains('hidden'));
+    assert.equal(doc.querySelector<HTMLElement>('[data-nav-tab="conversas"]')!.hidden,false);
+    assert.ok([...doc.querySelectorAll<HTMLElement>('[data-nav-channel]')].every(group=>group.hidden));
     assert.deepEqual(errors,[]);
   }finally{await window.happyDOM.close();}
 });
@@ -365,7 +410,7 @@ test('Support keeps simulated and real conversations separate and retries safely
   const window = await dom(INBOX_HTML, []);
   const field = (id: string) => window.document.getElementById(id) as any;
   const now = '2026-11-13T22:00:00.000Z';
-  const base = { threadId: 'thread-1', messages: [] as object[], canSimulate: true, simulationReady: true };
+  const base = { threadId: 'thread-1', messages: [] as object[], canSimulate: true, simulationReady: {whatsapp:true,instagram:true} };
   const thread = { ...base, before: 'm1', messages: [
     { id: 'm1', role: 'user', content: 'Posso usar uma agenda externa?', createdAt: now },
     { id: 'm2', role: 'assistant', content: '<script>exemplo literal</script>', createdAt: now },
@@ -475,7 +520,7 @@ test('Client sidebar separates operation and account controls without an adminis
  const whatsappToggle=window.document.getElementById('whatsappMenuToggle')!;
  const whatsappSubmenu=window.document.getElementById('whatsappSubmenu')!;
  assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
- assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Conversas','Parâmetros','Conexão','Follow-up']);
+ assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Parâmetros','Conexão','Follow-up']);
  assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
  assert.equal(whatsappSubmenu.hidden,true);
  window.toggleChannelMenu('whatsapp');
@@ -490,7 +535,7 @@ test('Client sidebar separates operation and account controls without an adminis
  window.toggleChannelMenu('instagram');
  assert.equal(instagramSubmenu.hidden,false);
  assert.equal(whatsappSubmenu.hidden,false);
- assert.deepEqual([...instagramSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Conversas','Parâmetros','Conexão']);
+ assert.deepEqual([...instagramSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Parâmetros','Conexão']);
  const toggle=footer.querySelector('button')!;
  window.toggleSidebarCollapse();
  sidebar.querySelector('[data-nav-tab="agenda"]')!.dispatchEvent(new window.PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
@@ -500,7 +545,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,18);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,17);
  }finally{await window.happyDOM.close();}
 });
 
@@ -591,7 +636,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
-      'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','whatsapp','instagram','attendance-base',
+      'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','conversas','whatsapp','instagram','attendance-base',
       'agenda','crm','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
@@ -614,8 +659,8 @@ test('Menu sem negócio usa os mesmos submenus e mantém todas as seções acess
     const doc=window.document;
     const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
     assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
-      'overview','painel','whatsapp-conversas','whatsapp-parametros','whatsapp-conexao','followup',
-      'instagram-conversas','instagram-parametros','instagram-conexao','attendance-base',
+      'overview','painel','conversas','whatsapp-parametros','whatsapp-conexao','followup',
+      'instagram-parametros','instagram-conexao','attendance-base',
       'agenda','crm','reports','tracking','workspace-settings','support',
     ]);
     for (const channel of ['whatsapp','instagram']) {
@@ -628,7 +673,9 @@ test('Menu sem negócio usa os mesmos submenus e mantém todas as seções acess
         assert.equal(submenu.hidden,!expanded);
       }
     }
-    for (const item of items) assert.equal(item.closest('[hidden],.hidden'),null,item.getAttribute('data-nav-tab')!);
+    for (const item of items) {
+      assert.equal(Boolean(item.closest('[hidden],.hidden')),item.getAttribute('data-nav-tab')==='followup',item.getAttribute('data-nav-tab')!);
+    }
     assert.equal(doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.getAttribute('hidden'),'');
     assert.equal(doc.querySelectorAll('[aria-current="page"]').length,1);
     assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
@@ -696,9 +743,15 @@ test('Agenda sem negócio pede uma escolha e preserva a seção ao navegar pelas
 
     nav('painel').click();
     assert.equal(window.location.pathname+window.location.hash,'/u_test/dashboard#painel');
-    assert.match(required.querySelector('p')?.textContent ?? '',/abrir Painel do negócio/);
+    assert.match(required.querySelector('p')?.textContent ?? '',/abrir Atendimento IA/);
     list.querySelector('button')!.click();
     assert.equal(destinations.at(-1),'/u_test/consultorio');
+
+    nav('conversas').click();
+    assert.equal(window.location.hash,'#conversas');
+    assert.match(required.querySelector('p')?.textContent ?? '',/abrir Conversas/);
+    list.querySelector('button')!.click();
+    assert.equal(destinations.at(-1),'/u_test/consultorio#conversas');
 
     nav('account').click();
     assert.equal(doc.body.dataset.view,'account');
@@ -794,6 +847,53 @@ test('Structured training loads niche-specific services, weekly hours, durations
 });
 
 
+test('Salvar dados do negócio preserva os campos retirados da página e oculta o aviso de conclusão',async()=>{
+  const window=await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/training.js']);
+  try {
+    const savedFields={clinic_name:'Negócio',specialties:['Consultoria'],emergency_contact:'Equipe de apoio',extra:'Informação anterior'};
+    const savedConfig={...savedFields,hours:'Terças das 09:15 às 17:45',initial_consultation:{duration:'30 min'},
+      procedure_items:[{name:'Consultoria',duration:'30 min',checked:true}]};
+    const readiness={training:false};
+    window.currentAccess={modules:{agenda:true},readiness};
+    window.renderConversationList=()=>{};
+    window.loadOnboarding=async()=>{readiness.training=true;return true;};
+    window.showToast=()=>{};
+    let submitted=false;
+    window.fetch=(async (path:string,init?:RequestInit)=>{
+      assert.equal(path,'/api/business/config');
+      if(init?.method!=='PATCH')return window.Response.json({config:savedConfig});
+      submitted=true;
+      const patch=JSON.parse(String(init.body));
+      for(const key of Object.keys(savedFields))assert.equal(Object.hasOwn(patch,key),false,key);
+      assert.equal(Object.hasOwn(patch,'schedule_days'),false);
+      assert.equal(patch.hours,savedConfig.hours);
+      assert.equal(patch.address,'Novo endereço');
+      assert.deepEqual(patch.procedure_items.map(({kind,duration}:any)=>[kind,duration]),
+        [['service','30 min'],['physical',undefined]]);
+      return window.Response.json({success:true,config:{...savedConfig,...patch}});
+    }) as any;
+    await window.loadClinicConfig();
+    const doc=window.document;
+    const banner=doc.getElementById('configCrucialStatusBanner')!;
+    assert.equal(banner.hidden,false);
+    assert.match(banner.textContent,/Salve os dados do negócio/);
+    doc.getElementById('addBusinessOffer')!.click();
+    const offer = doc.querySelector('#generalServicesList .proc-row:last-child')!;
+    const kind = offer.querySelector<HTMLSelectElement>('.proc-kind')!;
+    kind.value = 'physical';
+    kind.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.ok(offer.querySelector('[data-offer-duration]')!.classList.contains('hidden'));
+    offer.querySelector<HTMLInputElement>('.proc-name')!.value = 'Álbum impresso';
+    offer.querySelector<HTMLTextAreaElement>('.proc-note')!.value = 'Entregue por correio.';
+    (doc.getElementById('cfgAddress') as any).value='Novo endereço';
+    await window.saveBusinessConfig();
+    assert.equal(submitted,true);
+    assert.equal(banner.hidden,true);
+    assert.equal(banner.textContent,'');
+    assert.equal(window.pazoState.currentConfig.clinic_name,savedFields.clinic_name);
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Automatic status refresh handles transport failures without false save errors and recovers',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
  const toasts:string[]=[];window.showToast=(message:string)=>toasts.push(message);window.console.warn=()=>{};
@@ -803,7 +903,7 @@ test('Automatic status refresh handles transport failures without false save err
  assert.equal(await window.loadOnboarding({background:true}),false);assert.deepEqual(toasts,[]);
  window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false}}),{status:200})) as any;
  assert.equal(await window.loadOnboarding(),true);billingCalls=0;
- const field=window.document.getElementById('cfgClinicName') as any;field.value='Alteração ainda não salva';
+ const field=window.document.getElementById('cfgAddress') as any;field.value='Alteração ainda não salva';
  window.fetch=(async()=>{throw new TypeError('Failed to fetch');}) as any;
  assert.equal(await window.loadOnboarding({background:true}),false);assert.deepEqual(toasts,[]);
  assert.ok(window.document.getElementById('onboardingRefreshNotice')!.textContent.includes('temporariamente indisponível'));
@@ -857,7 +957,7 @@ test('Plans and payment controls belong to their own page',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
  const home=window.document.getElementById('viewOnboarding')!,plan=window.document.getElementById('viewPlan')!;
  for(const id of ['plano','billingAvailability','billingValidity','checkout-free','checkout-pro','checkout-ultra','billingPortal']){assert.ok(plan.querySelector('#'+id));assert.equal(home.querySelector('#'+id),null);}
- assert.equal(window.document.querySelector('[data-nav-tab="painel"] span')!.textContent,'Painel do negócio');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
+ assert.equal(window.document.querySelector('[data-nav-tab="painel"] span')!.textContent,'Atendimento IA');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
  }finally{await window.happyDOM.close();}
 });
 
@@ -1013,7 +1113,7 @@ test('Estúdio exibe campos compartilhados, configura espera e salva objetivo e 
     await window.loadChannelConfig('whatsapp');
     const field = (id: string) => window.document.getElementById(id) as any;
     assert.equal(field('cfgObjective').value, 'sell_link');
-    assert.ok(field('cfgObjective').querySelector('option[value=schedule]').disabled);
+    assert.equal(field('cfgObjective').querySelector('option[value=schedule]').disabled, false);
     assert.equal(field('cfgConversionUrl').disabled, false);
     assert.equal(field('cfgVoiceId').value, 'voz-do-cliente');
     assert.equal(field('cfgVoiceReplies').checked, true);
@@ -1210,6 +1310,59 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
   } finally {await window.happyDOM.close();}
 });
 
+test('Visão geral oferece Follow-up apenas para negócios elegíveis nos dois seletores', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+  try {
+    const doc = window.document;
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.currentUser = {slug:'u_test'};
+    const destinations:string[] = [];
+    window.location.assign = (url:string) => { destinations.push(url); };
+    const workspaces = [
+      {slug:'desativado',name:'Desativado',role:'owner',modules:{followup:false}},
+      {slug:'compartilhado',name:'Compartilhado',role:'member',modules:{followup:true}},
+    ];
+    window.fetch = (async (url:string) => {
+      assert.equal(url,'/api/workspaces');
+      return window.Response.json({workspaces});
+    }) as any;
+    await window.loadSidebarWorkspaces();
+    const followup = doc.querySelector<HTMLButtonElement>('[data-nav-tab="followup"]')!;
+    doc.getElementById('whatsappMenuToggle')!.click();
+    assert.equal(followup.hidden,true);
+    window.history.replaceState(null,'','/u_test/dashboard#followup');
+    window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+    assert.equal(doc.body.dataset.view,'overview');
+    assert.equal(window.location.hash,'');
+
+    workspaces.push(
+      {slug:'titular',name:'Titular com Follow-up',role:'owner',modules:{followup:true}},
+      {slug:'administrado',name:'Administrado com Follow-up',role:'admin',modules:{followup:true}},
+    );
+    await window.loadSidebarWorkspaces();
+    assert.equal(followup.hidden,false);
+    followup.click();
+    assert.equal(doc.body.dataset.view,'workspace-required');
+    assert.equal(window.location.hash,'#followup');
+
+    const slugs = (id:string) => [...doc.querySelectorAll<HTMLButtonElement>('#'+id+' [data-workspace-slug]')]
+      .map(item => item.dataset.workspaceSlug);
+    assert.deepEqual(slugs('workspaceRequiredList'),['titular','administrado']);
+    assert.deepEqual(slugs('sidebarWorkspacesList'),['titular','administrado']);
+    doc.querySelector<HTMLButtonElement>('#workspaceRequiredList [data-workspace-slug="titular"]')!.click();
+    doc.getElementById('sidebarWorkspaceBtn')!.click();
+    doc.querySelector<HTMLButtonElement>('#sidebarWorkspacesList [data-workspace-slug="administrado"]')!.click();
+    assert.deepEqual(destinations,['/u_test/titular#followup','/u_test/administrado#followup']);
+
+    workspaces.splice(2);
+    await window.loadSidebarWorkspaces();
+    assert.equal(followup.hidden,true);
+    assert.equal(doc.body.dataset.view,'overview');
+    assert.equal(window.location.hash,'');
+    assert.deepEqual(slugs('sidebarWorkspacesList'),['desativado','compartilhado']);
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Visão geral abre na conta e preserva permissões de teto e relatórios', async () => {
   const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
   try {
@@ -1272,8 +1425,8 @@ test('Visão geral abre na conta e preserva permissões de teto e relatórios', 
   } finally { await window.happyDOM.close(); }
 });
 
-test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depois da troca', async () => {
-  const window = await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/chat.js']);
+test('Conversas alterna entre canais pelo seletor e descarta polling do canal anterior', async () => {
+  const window = await dom(INBOX_HTML,[source,'public/js/inbox/core.js','public/js/inbox/chat.js']);
   try {
     window.currentAccess = { can_read_history:true,can_operate:true,modules:{ agenda:true },
       channels:{ whatsapp:{ can_operate:true }, instagram:{ can_operate:true } } };
@@ -1286,6 +1439,14 @@ test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depoi
       if (url.includes('/whatsapp/conversations/sync')) return new Promise(resolve=>{ completeOldPoll=resolve; });
       if (url.includes('/instagram/conversations/sync')) {
         return window.Response.json({ active_can_send:false,active_ai_paused:false });
+      }
+      if (url.endsWith('/whatsapp/conversations')) {
+        return window.Response.json({ conversations:[{
+          id:'wa-convo',external_contact_id:'5511999990000',contact_name:'Nome WhatsApp',ai_paused:0,
+        }] });
+      }
+      if (url.endsWith('/wa-convo/messages')) {
+        return window.Response.json({ conversation:{ ai_paused:0 },messages:[] });
       }
       if (url.endsWith('/instagram/conversations')) {
         return window.Response.json({ conversations:[{
@@ -1305,13 +1466,30 @@ test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depoi
       }
       throw new Error('Unexpected request: '+url);
     }) as any;
-    window.document.body.dataset.view='chat';
+    const doc = window.document;
     window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
+    const conversations = doc.querySelector<HTMLButtonElement>('[data-nav-tab="conversas"]')!;
+    const selector = doc.querySelector<HTMLSelectElement>('#conversationChannel')!;
+    conversations.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(doc.querySelector('h1')?.textContent,'Conversas');
+    assert.equal(window.location.hash,'#conversas');
+    assert.equal(selector.value,'whatsapp');
+    assert.equal(window.pazoState.activeConversationId,'wa-convo');
+    doc.querySelector<HTMLInputElement>('#searchInput')!.value = 'Nome WhatsApp';
+
     const poll = window.checkSync();
     assert.ok(completeOldPoll);
-    await window.selectNavigationTab('instagram-conversas');
-    assert.equal(window.location.hash,'#instagram-conversas');
-    assert.equal(window.document.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'instagram-conversas');
+    const chooseChannel = (label:string) => {
+      trigger(window,'conversationChannel').click();
+      [...doc.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find(option=>option.firstElementChild?.textContent === label)!.click();
+    };
+    chooseChannel('Instagram');
+    assert.equal(window.location.hash,'#conversas/instagram');
+    assert.equal(doc.querySelector('[aria-current="page"]'),conversations);
+    assert.equal(doc.querySelector<HTMLInputElement>('#searchInput')!.value,'');
+    assert.equal(doc.activeElement,trigger(window,'conversationChannel'));
     await window.happyDOM.whenAsyncComplete();
     completeOldPoll(window.Response.json({ has_new_global:true,latest_id:999,active_ai_paused:true }));
     await poll;
@@ -1328,6 +1506,23 @@ test('Chat alterna para Instagram e descarta polling do WhatsApp que chega depoi
     assert.ok(requests.includes('/api/channels/instagram/conversations/ig-convo/send'));
     await window.checkSync();
     assert.equal(input.disabled,true);
+
+    chooseChannel('WhatsApp');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.hash,'#conversas');
+    assert.equal(window.pazoState.activeChannel,'whatsapp');
+    assert.equal(window.pazoState.activeConversationId,'wa-convo');
+    assert.equal(doc.getElementById('chatAttachButton')!.hidden,true);
+
+    for (const hash of ['#instagram-conversas','#whatsapp-conversas']) {
+      window.history.replaceState(null,'',hash);
+      window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+      await window.happyDOM.whenAsyncComplete();
+      const instagram = hash.startsWith('#instagram');
+      assert.equal(window.location.hash,instagram ? '#conversas/instagram' : '#conversas');
+      assert.equal(selector.value,instagram ? 'instagram' : 'whatsapp');
+      assert.equal(doc.querySelector('[aria-current="page"]'),conversations);
+    }
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1354,13 +1549,13 @@ test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados ed
     }) as any;
     await window.loadClinicConfig();
     const field = (id:string) => window.document.getElementById(id) as any;
-    field('cfgClinicName').value='Edição em andamento';
+    field('cfgAddress').value='Edição em andamento';
     window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
     window.selectNavigationTab('instagram-parametros');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash,'#instagram-parametros');
     assert.equal(window.document.getElementById('studioChannel'),null);
-    assert.equal(field('cfgClinicName').value,'Edição em andamento');
+    assert.equal(field('cfgAddress').value,'Edição em andamento');
     assert.equal(field('studioVoiceOptions').hidden,true);
     assert.equal(field('cfgTone').value,'clinico');
     await window.saveClinicConfig();

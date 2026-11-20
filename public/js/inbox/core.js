@@ -122,10 +122,10 @@
   }
   var pazoPages = {
     plan: { title: "Plano", view: "viewPlan" },
-    painel: { title: "Painel do neg\xF3cio", view: "viewOnboarding" },
+    painel: { title: "Atendimento IA", view: "viewOnboarding" },
     overview: { title: "Vis\xE3o geral", view: "viewOverview" },
     reports: { title: "Relat\xF3rios", view: "viewReports" },
-    chat: { title: "Conversas do WhatsApp", view: "viewChat" },
+    chat: { title: "Conversas", view: "viewChat" },
     agenda: { title: "Agenda", view: "viewAgenda" },
     crm: { title: "Funil", view: "viewCrm" },
     followup: { title: "Follow-up", view: "viewFollowup" },
@@ -138,10 +138,21 @@
     "attendance-base": { title: "Base de Atendimento", view: "viewAttendanceBase" }
   };
   function channelRoute(tabId) {
-    const { channelPages, channelTab } = window.pazoData.navigation;
-    const legacy = { chat: "conversas", config: "parametros", settings: "conexao" };
-    const canonical = Object.hasOwn(legacy, tabId) ? channelTab("whatsapp", legacy[tabId]) : tabId;
-    const match = /^(whatsapp|instagram)-(conversas|parametros|conexao)$/.exec(canonical);
+    const { channelPages, conversationTab } = window.pazoData.navigation;
+    const whatsappChat = conversationTab("whatsapp");
+    const instagramChat = conversationTab("instagram");
+    const legacy = {
+      chat: whatsappChat,
+      "whatsapp-conversas": whatsappChat,
+      "instagram-conversas": instagramChat,
+      config: "whatsapp-parametros",
+      settings: "whatsapp-conexao"
+    };
+    const canonical = Object.hasOwn(legacy, tabId) ? legacy[tabId] : tabId;
+    if (canonical === whatsappChat || canonical === instagramChat) {
+      return { channel: canonical === instagramChat ? "instagram" : "whatsapp", view: "chat", tab: canonical };
+    }
+    const match = /^(whatsapp|instagram)-(parametros|conexao)$/.exec(canonical);
     return match ? { channel: match[1], view: channelPages[match[2]], tab: match[0] } : null;
   }
   function toggleChannelMenu(channel) {
@@ -224,9 +235,16 @@
   var lastNavHash = typeof location !== "undefined" ? location.hash : "";
   var isNavigating = false;
   var pendingTab = null;
+  var conversationChannel = document.getElementById("conversationChannel");
+  conversationChannel?.addEventListener("change", () => {
+    const channel = conversationChannel.value;
+    if (document.body.dataset.view === "chat" && (channel === "whatsapp" || channel === "instagram")) {
+      selectNavigationTab(window.pazoData.navigation.conversationTab(channel));
+    }
+  });
   function navigationTabFromHash() {
     const tab = location.hash.slice(1);
-    if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || ["simulator", "support-simular"].includes(tab)) return tab;
+    if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || ["simulator", "support-simular", "support-simular/instagram"].includes(tab)) return tab;
     return isWorkspaceSelected() ? "painel" : "overview";
   }
   function selectNavigationTab(tabId, ...params) {
@@ -236,7 +254,7 @@
       let fallback2 = function() {
         if (hasWorkspace) {
           tabId = "chat";
-          route = channelRoute(window.pazoData.navigation.channelTab(route?.channel || "whatsapp", "conversas"));
+          route = channelRoute(window.pazoData.navigation.conversationTab(route?.channel || activeChannel));
         } else {
           tabId = "overview";
           route = null;
@@ -251,29 +269,38 @@
         return;
       }
       if (route) tabId = route.view;
-      const simulationRequested = tabId === "simulator" || tabId === "support-simular";
+      const simulationRequested = ["simulator", "support-simular", "support-simular/instagram"].includes(tabId);
+      const simulationChannel = tabId === "support-simular/instagram" ? "instagram" : "whatsapp";
+      const simulationTab = window.pazoData.navigation.simulationTab(simulationChannel);
       const simulate = simulationRequested && hasWorkspace && currentUser?.canManageWorkspace === true;
       if (simulationRequested) tabId = "support";
       if (!Object.hasOwn(pazoPages, tabId)) return;
       if (tabId === "plan" && (!hasWorkspace || !currentUser?.canManageBilling)) fallback2();
+      if (tabId === "followup" && !followupAvailable(hasWorkspace)) {
+        if (hasWorkspace) showToast("O Follow-up n\xE3o est\xE1 dispon\xEDvel neste neg\xF3cio.", "amber");
+        fallback2();
+      }
       if (hasWorkspace) {
         const modules = window.currentAccess?.modules;
         if (!currentUser?.canManageWorkspace && !["chat", "agenda", "support", "account", "crm"].includes(tabId)) fallback2();
-        if (["agenda", "tracking", "crm", "followup"].includes(tabId) && modules?.[tabId] !== true) fallback2();
+        if (["agenda", "tracking", "crm"].includes(tabId) && modules?.[tabId] !== true) fallback2();
       }
       const currentTab = route?.tab || tabId;
+      const menuTab = tabId === "chat" ? "conversas" : currentTab;
       const needsWorkspace = !hasWorkspace && tabId !== "overview" && tabId !== "account";
-      pendingTab = needsWorkspace ? simulationRequested ? "support-simular" : currentTab : null;
+      const wasChoosingFollowup = pendingTab === "followup";
+      pendingTab = needsWorkspace ? simulationRequested ? simulationTab : currentTab : null;
+      if (wasChoosingFollowup !== (pendingTab === "followup")) renderSidebarWorkspaces();
       const page = pazoPages[tabId];
       const visibleView = needsWorkspace ? "viewWorkspaceRequired" : tabId === "settings" && route?.channel === "instagram" ? "viewInstagramSettings" : page.view;
       const channelName = route && window.pazoData.navigation.channelNames[route.channel];
-      const sectionTitle = route ? (tabId === "chat" ? "Conversas" : tabId === "config" ? "Par\xE2metros" : "Conex\xE3o") + " do " + channelName : page.title;
+      const sectionTitle = route && tabId !== "chat" ? (tabId === "config" ? "Par\xE2metros" : "Conex\xE3o") + " do " + channelName : page.title;
       const title = needsWorkspace ? "Escolha um neg\xF3cio" : sectionTitle;
       closeAccountMenu();
       closeHeaderPopover();
       closeVerticalMenu();
       closeWorkspaceDropdown();
-      window.pazoUI?.close();
+      window.pazoUI?.close(document.body.dataset.view === tabId && (tabId === "chat" || simulate));
       document.getElementById("selectedMenuLabel").textContent = title;
       const pageHeader = document.getElementById("dashboardPageHeader");
       if (pageHeader) pageHeader.textContent = title;
@@ -285,7 +312,7 @@
         document.getElementById(id)?.classList.toggle("hidden", id !== visibleView);
       }
       for (const item of document.querySelectorAll("[data-nav-tab]")) {
-        const isCurrent = item.dataset.navTab === currentTab;
+        const isCurrent = item.dataset.navTab === menuTab;
         if (isCurrent) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
       }
@@ -293,12 +320,12 @@
         const toggle = document.getElementById(channel + "MenuToggle");
         const submenu = document.getElementById(channel + "Submenu");
         if (!toggle || !submenu) continue;
-        const active = route?.channel === channel || channel === "whatsapp" && (tabId === "followup" || simulate);
+        const active = tabId !== "chat" && route?.channel === channel || channel === "whatsapp" && (tabId === "followup" || simulate);
         if (active) submenu.hidden = false;
         toggle.setAttribute("aria-expanded", String(!submenu.hidden));
         toggle.classList.toggle("pazo-nav-group-current", active);
       }
-      const hash = pendingTab ? "#" + pendingTab : tabId === "overview" || tabId === "painel" ? "" : "#" + (simulate ? "support-simular" : currentTab);
+      const hash = pendingTab ? "#" + pendingTab : tabId === "overview" || tabId === "painel" ? "" : "#" + (simulate ? simulationTab : currentTab);
       lastNavHash = hash;
       if (location.hash !== hash) {
         history.replaceState(null, "", location.pathname + location.search + hash);
@@ -342,15 +369,28 @@
         if (route.channel === "instagram") void window.loadInstagramStatus?.();
         else void loadClinicSettingsView();
       } else if (tabId === "workspace-settings" && hasWorkspace) {
-        loadWorkspaceSettingsView();
-        loadClinicConfig();
+        const settings = loadWorkspaceSettingsView();
+        const config = loadClinicConfig();
         loadClinicProfile();
+        if (options?.focus) {
+          void Promise.all([settings, config]).then(() => {
+            if (document.body.dataset.view !== "workspace-settings") return;
+            const target = document.getElementById(options.focus);
+            if (!target) return;
+            for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+              if (parent instanceof HTMLDetailsElement) parent.open = true;
+            }
+            target.scrollIntoView({ block: "center" });
+            (target.querySelector("button, input, select") || target).focus?.({ preventScroll: true });
+          });
+        }
       } else if (tabId === "attendance-base" && hasWorkspace) {
         loadClinicConfig();
       } else if (tabId === "support") {
-        if (hasWorkspace) initSupportView(simulate ? "simulation" : "support");
-      } else if (tabId === "chat" && hasWorkspace && window.currentAccess?.can_read_history) {
-        chatLoad = window.openChannelChat?.(route?.channel || "whatsapp", options?.conversationId);
+        if (hasWorkspace) initSupportView(simulate ? "simulation" : "support", simulationChannel);
+      } else if (tabId === "chat" && route) {
+        if (conversationChannel) conversationChannel.value = route.channel;
+        chatLoad = window.openChannelChat?.(route.channel, options?.conversationId);
       }
       syncWorkspaceGatingUI();
       window.pazoUI?.refresh();
@@ -767,6 +807,16 @@
   }
   var availableWorkspaces = null;
   var currentActiveWorkspace = null;
+  function workspaceHasFollowup(workspace) {
+    return (workspace.role === "owner" || workspace.role === "admin") && workspace.modules?.followup === true;
+  }
+  function followupAvailable(hasWorkspace) {
+    return hasWorkspace ? currentUser?.canManageWorkspace === true && window.currentAccess?.modules?.followup === true : availableWorkspaces?.some(workspaceHasFollowup) === true;
+  }
+  function workspaceChoices() {
+    const workspaces = availableWorkspaces ?? [];
+    return pendingTab === "followup" ? workspaces.filter(workspaceHasFollowup) : workspaces;
+  }
   function isWorkspaceSelected() {
     const user = typeof currentUser !== "undefined" && currentUser ? currentUser : window.currentUser || null;
     if (window.__PAZO_CONTEXT__ && typeof window.__PAZO_CONTEXT__.workspaceSlug === "string") {
@@ -786,6 +836,7 @@
       if (data.userSlug && window.__PAZO_CONTEXT__) {
         window.__PAZO_CONTEXT__.userSlug = data.userSlug;
       }
+      syncWorkspaceGatingUI();
       renderSidebarWorkspaces();
       const empty = availableWorkspaces.length === 0;
       document.getElementById("overviewEmptyState").hidden = !empty;
@@ -797,8 +848,7 @@
   }
   function renderSidebarWorkspaces() {
     const currentSlug = window.__PAZO_CONTEXT__?.workspaceSlug || "";
-    const workspaces = availableWorkspaces ?? [];
-    currentActiveWorkspace = currentSlug ? workspaces.find((ws) => ws.slug === currentSlug || ws.id === currentSlug) ?? null : null;
+    currentActiveWorkspace = currentSlug ? availableWorkspaces?.find((ws) => ws.slug === currentSlug || ws.id === currentSlug) ?? null : null;
     const labelEl = document.getElementById("sidebarWsLabel");
     const iconEl = document.getElementById("sidebarWsIcon");
     if (labelEl) {
@@ -814,6 +864,7 @@
     if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || "Meu neg\xF3cio";
     const list = document.getElementById("sidebarWorkspacesList");
     if (!list) return;
+    const workspaces = workspaceChoices();
     list.innerHTML = workspaces.length ? workspaces.map((ws) => {
       const isCurrent = currentActiveWorkspace === ws;
       return `<button type="button" class="pazo-workspace-option${isCurrent ? " is-selected" : ""}" data-workspace-slug="${escapeHtml(ws.slug || ws.id)}">
@@ -830,7 +881,7 @@
       return;
     }
     const query = search.value.toLocaleLowerCase("pt-BR").trim();
-    const workspaces = availableWorkspaces.filter((ws) => ws.name.toLocaleLowerCase("pt-BR").includes(query));
+    const workspaces = workspaceChoices().filter((ws) => ws.name.toLocaleLowerCase("pt-BR").includes(query));
     list.innerHTML = workspaces.length ? workspaces.map(
       (ws) => `<button type="button" class="pazo-workspace-option" data-workspace-slug="${escapeHtml(ws.slug || ws.id)}">${escapeHtml(ws.name)}</button>`
     ).join("") : `<p class="pazo-field-hint">${query ? "Nenhum neg\xF3cio encontrado para a busca." : "Nenhum neg\xF3cio dispon\xEDvel."}</p>`;
@@ -841,19 +892,20 @@
     const modules = window.currentAccess?.modules;
     const trackingEnabled = canManage && modules?.tracking === true;
     const crmEnabled = modules?.crm === true;
-    const followupEnabled = canManage && modules?.followup === true;
+    const followupEnabled = followupAvailable(hasWs);
     syncConnectionStatus(hasWs, canManage);
-    for (const item of document.querySelectorAll("[data-channel-admin]")) item.hidden = hasWs && !canManage;
+    for (const item of document.querySelectorAll("[data-nav-channel], [data-channel-admin]")) item.hidden = hasWs && !canManage;
     for (const item of document.querySelectorAll("[data-nav-tab]")) {
       const tab = item.dataset.navTab;
       if (tab === "plan") item.hidden = !hasWs || !currentUser?.canManageBilling;
       if (tab === "agenda") item.hidden = hasWs && modules?.agenda !== true;
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
-      if (tab === "followup") item.hidden = hasWs && !followupEnabled;
+      if (tab === "followup") item.hidden = !followupEnabled;
       if (["reports", "attendance-base", "painel", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
+    if (!hasWs && pendingTab === "followup" && !followupEnabled) selectNavigationTab("overview");
     if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled)) selectNavigationTab("chat");
     window.syncChatTrackingView?.();
     for (const item of document.querySelectorAll(".pazo-simulation-shortcut,[data-manage-workspace],[data-whatsapp-only]")) {
@@ -881,9 +933,9 @@
       document.getElementById("sidebarWorkspaceBtn")?.setAttribute("aria-expanded", "false");
     }
   }
-  function selectWorkspaceFromSidebar(targetSlug) {
+  function selectWorkspaceFromSidebar(targetSlug, tab = pendingTab) {
     closeWorkspaceDropdown();
-    const hash = pendingTab && pendingTab !== "painel" ? "#" + pendingTab : "";
+    const hash = tab && tab !== "painel" ? "#" + tab : "";
     const target = workspacePage(targetSlug, hash);
     if (target) location.assign(target);
   }
@@ -912,7 +964,7 @@
     document.getElementById("createWsPlanLink")?.classList.add("hidden");
     const agenda = document.getElementById("newWorkspaceAgenda");
     const health = document.getElementById("newWorkspaceHealth");
-    if (agenda) agenda.checked = true;
+    if (agenda) agenda.checked = false;
     if (health) health.checked = false;
     void window.loadTemplatePicker?.(document.getElementById("createWorkspaceTemplate"), document.getElementById("createWorkspaceTemplateStatus"));
     const nameInput = document.getElementById("newWorkspaceName");
@@ -934,7 +986,7 @@
     const errorBox = document.getElementById("createWsErrorMessage");
     const errorText = document.getElementById("createWsErrorText");
     const name = (nameInput?.value || "").trim();
-    const modules = { agenda: agendaInput?.checked ?? true, health: healthInput?.checked ?? false };
+    const modules = { agenda: agendaInput?.checked ?? false, health: healthInput?.checked ?? false };
     const templateId = document.getElementById("createWorkspaceTemplate")?.value;
     planLink?.classList.add("hidden");
     if (name.length < 2 || name.length > 120) {
@@ -971,8 +1023,9 @@
       closeCreateWorkspaceModal();
       showToast("Neg\xF3cio criado com sucesso!", "emerald");
       await loadSidebarWorkspaces();
-      if (data.workspace && data.workspace.slug) {
-        selectWorkspaceFromSidebar(data.workspace.slug);
+      if (data.workspace?.slug) {
+        const tab = pendingTab === "followup" && !workspaceHasFollowup(data.workspace) ? null : pendingTab;
+        selectWorkspaceFromSidebar(data.workspace.slug, tab);
       }
     } catch (err) {
       if (errorBox && errorText) {

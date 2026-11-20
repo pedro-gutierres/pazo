@@ -184,10 +184,8 @@
       const selectedSet = new Set((selectedList || []).map(s => String(s).trim()).filter(Boolean));
       const names = ['Avaliação Inicial / Consulta'];
 
-      if (currentConfig && Array.isArray(currentConfig.procedure_items) && currentConfig.procedure_items.length > 0) {
-        currentConfig.procedure_items.filter(p => p.checked !== false).forEach(p => {
-          if (p.name && !names.includes(p.name)) names.push(p.name);
-        });
+      for (const offer of window.pazoData.bookableOffers(currentConfig)) {
+        if (!names.includes(offer.name)) names.push(offer.name);
       }
 
       selectedSet.forEach(s => {

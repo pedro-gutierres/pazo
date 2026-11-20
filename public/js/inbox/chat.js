@@ -1,8 +1,8 @@
 "use strict";
 (() => {
   // src/dashboard-navigation.ts
-  function channelTab(channel, page) {
-    return `${channel}-${page}`;
+  function conversationTab(channel) {
+    return channel === "instagram" ? "conversas/instagram" : "conversas";
   }
 
   // src/client/crm-widgets.ts
@@ -323,7 +323,9 @@
     resetAttachment();
     closeImageLightbox();
     resetChatTracking();
-    document.getElementById("searchInput").placeholder = channel === "instagram" ? "Pesquisar conversa ou @usu\xE1rio\u2026" : "Pesquisar conversa ou telefone\u2026";
+    const search = document.getElementById("searchInput");
+    search.value = "";
+    search.placeholder = channel === "instagram" ? "Pesquisar conversa ou @usu\xE1rio\u2026" : "Pesquisar conversa ou telefone\u2026";
     document.getElementById("messageInput").value = "";
     document.getElementById("activeContactName").textContent = "Nenhuma conversa selecionada";
     document.getElementById("sideContactName").textContent = "Nenhuma conversa selecionada";
@@ -336,7 +338,7 @@
     document.getElementById("sideProcedureDetected").replaceChildren();
     document.getElementById("messagesArea").replaceChildren();
     updateChatComposer();
-    renderConversationList();
+    document.getElementById("conversationList").innerHTML = '<p class="p-8 text-center text-neutral-400 text-xs" role="status">Sincronizando conversas\u2026</p>';
   }
   async function loadConversations(isAutoRefresh = false) {
     const request = ++listRequest;
@@ -369,7 +371,7 @@
       const list = dashboardState.conversations || [];
       const container = document.getElementById("conversationList");
       if (container && list.length === 0) {
-        container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Erro ao sincronizar pacientes. Tentando reconectar...</div>';
+        container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Erro ao sincronizar conversas. Tentando reconectar...</div>';
       }
     }
   }
@@ -864,7 +866,7 @@
       sideBtn.classList.add("hidden");
       return;
     }
-    if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
+    if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
       badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60";
       badge.innerText = "Preencha os dados do neg\xF3cio";
       toggleBtn.className = "text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition shadow-sm";
@@ -938,7 +940,7 @@
   async function handleToggleAi() {
     const conversationId = dashboardState.activeConversationId;
     if (!conversationId) return;
-    if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
+    if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
       goToTrainingAndHighlightMissing();
       return;
     }
@@ -1066,6 +1068,7 @@
   });
   async function openChannelChat(channel, conversationId) {
     if (activeChatChannel() !== channel) resetChatChannel(channel);
+    if (!currentAccess?.can_read_history) return;
     const revision = dashboardState.channelRevision;
     await loadConversations(Boolean(conversationId));
     if (conversationId && revision === dashboardState.channelRevision && document.body.dataset.view === "chat") {
@@ -1073,7 +1076,7 @@
     }
   }
   async function openCrmChat(id, channel = "whatsapp") {
-    await window.selectNavigationTab?.(channelTab(channel, "conversas"), { conversationId: id });
+    await window.selectNavigationTab?.(conversationTab(channel), { conversationId: id });
   }
   Object.assign(window, { openChannelChat, openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });
 })();

@@ -14,15 +14,14 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
   const adminHidden = hasWorkspace ? ' hidden' : '';
   return `
-  <div data-nav-channel="${channel}">
+  <div data-nav-channel="${channel}"${adminHidden}>
     <button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="false" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')">
       <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i>
     </button>
     <div id="${channel}Submenu" class="pazo-nav-submenu" hidden>
-      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conversas')}" aria-label="Conversas do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conversas')}')">Conversas</button>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin${adminHidden} aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
-      ${channel === 'whatsapp' ? `<button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="followup"${adminHidden} onclick="selectNavigationTab('followup')">Follow-up</button>` : ''}
+      ${channel === 'whatsapp' ? `<button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="followup" hidden onclick="selectNavigationTab('followup')">Follow-up</button>` : ''}
     </div>
   </div>`;
 }
@@ -66,7 +65,8 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
   </div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
-    <button type="button" class="pazo-nav-item" data-nav-tab="painel"${hasWorkspace ? current : ''} aria-label="Painel do negócio" title="Painel do negócio" onclick="selectNavigationTab('painel')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Painel do negócio</span></button>
+    <button type="button" class="pazo-nav-item" data-nav-tab="painel"${hasWorkspace ? current : ''} aria-label="Atendimento IA" title="Atendimento IA" onclick="selectNavigationTab('painel')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Atendimento IA</span></button>
+    <button type="button" class="pazo-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('conversas')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
     ${channelMenu('whatsapp',hasWorkspace)}
     ${channelMenu('instagram',hasWorkspace)}
     <button class="pazo-nav-item" data-nav-tab="attendance-base"${workspaceHidden} aria-label="Base de Atendimento" title="Base de Atendimento" onclick="selectNavigationTab('attendance-base')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Base de Atendimento</span></button>

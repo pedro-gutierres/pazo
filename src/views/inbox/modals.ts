@@ -337,7 +337,7 @@ export const INBOX_MODALS_HTML = `
         </label>
         <p id="createWorkspaceTemplateStatus" class="pazo-field-hint" aria-live="polite"></p>
         <label class="flex items-center gap-2">
-          <input type="checkbox" id="newWorkspaceAgenda" checked> Agenda e Profissionais
+          <input type="checkbox" id="newWorkspaceAgenda"> Agenda e Profissionais
         </label>
         <label class="flex items-center gap-2">
           <input type="checkbox" id="newWorkspaceHealth"> Módulo de Saúde (consultas, CRO, convênios)

@@ -144,7 +144,7 @@ test("Playbook do Estúdio segue objetivo, módulos e interpolação de passagem
   assert.doesNotMatch(scheduling, /<<<TRANSFERIR:/);
   const blocked = build("schedule", false).staticPrompt;
   assert.doesNotMatch(blocked, /<<<AGENDAR:|<<<CONFIRMAR:/);
-  assert.match(blocked, /<<<TRANSFERIR:/);
+  assert.match(blocked, /Encaminhe dúvidas de disponibilidade à equipe/);
   const qualifying = build("qualify_handoff").staticPrompt;
   assert.match(qualifying, /Qualificar e transferir/);
   assert.match(qualifying, /<<<TRANSFERIR:/);

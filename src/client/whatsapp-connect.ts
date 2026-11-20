@@ -84,7 +84,6 @@
         }
       };
 
-      setVal('spClinicName', c.name);
       setVal('spLegalName', c.legal_name);
       setVal('spCnpj', c.cnpj);
       setVal('spResponsibleName', c.responsible_name);
@@ -230,7 +229,6 @@
       if (btn) btn.disabled = true;
 
       const payload = {
-        name: document.getElementById('spClinicName')?.value.trim() || '',
         legal_name: document.getElementById('spLegalName')?.value.trim() || '',
         cnpj: document.getElementById('spCnpj')?.value.trim() || '',
         responsible_name: document.getElementById('spResponsibleName')?.value.trim() || '',
@@ -251,11 +249,7 @@
         }
 
         clinicProfileState = data.clinic;
-        if (data.clinic?.name) {
-          if (currentConfig) currentConfig.clinic_name = data.clinic.name;
-          const cfgNameInput = document.getElementById('cfgClinicName');
-          if (cfgNameInput) cfgNameInput.value = data.clinic.name;
-        }
+        if (data.clinic?.name && currentConfig) currentConfig.clinic_name = data.clinic.name;
         renderClinicProfileCard();
         showToast('Dados cadastrais salvos com sucesso!', 'emerald');
       } catch {

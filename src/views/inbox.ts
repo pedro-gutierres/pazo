@@ -18,11 +18,11 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "66";
+const ASSET_VERSION = "69";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
-  const initialTitle = hasWorkspace ? "Painel do negócio" : "Visão geral";
+  const initialTitle = hasWorkspace ? "Atendimento IA" : "Visão geral";
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>

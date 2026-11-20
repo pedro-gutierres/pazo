@@ -1,4 +1,4 @@
-import { channelTab } from '../dashboard-navigation';
+import { conversationTab } from '../dashboard-navigation';
 import type { SupportedChannel } from '../channels';
 import { renderChatCrm } from './chat-crm';
 import { chatApi } from './chat-api';
@@ -52,7 +52,9 @@ function resetChatChannel(channel: SupportedChannel) {
   resetAttachment();
   closeImageLightbox();
   resetChatTracking();
-  document.getElementById('searchInput').placeholder = channel === 'instagram' ? 'Pesquisar conversa ou @usuário…' : 'Pesquisar conversa ou telefone…';
+  const search = document.getElementById('searchInput');
+  search.value = '';
+  search.placeholder = channel === 'instagram' ? 'Pesquisar conversa ou @usuário…' : 'Pesquisar conversa ou telefone…';
   document.getElementById('messageInput').value = '';
   document.getElementById('activeContactName').textContent = 'Nenhuma conversa selecionada';
   document.getElementById('sideContactName').textContent = 'Nenhuma conversa selecionada';
@@ -65,7 +67,7 @@ function resetChatChannel(channel: SupportedChannel) {
   document.getElementById('sideProcedureDetected').replaceChildren();
   document.getElementById('messagesArea').replaceChildren();
   updateChatComposer();
-  renderConversationList();
+  document.getElementById('conversationList').innerHTML = '<p class="p-8 text-center text-neutral-400 text-xs" role="status">Sincronizando conversas…</p>';
 }
 
     // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
@@ -104,7 +106,7 @@ function resetChatChannel(channel: SupportedChannel) {
         const list = dashboardState.conversations || [];
         const container = document.getElementById('conversationList');
         if (container && list.length === 0) {
-          container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Erro ao sincronizar pacientes. Tentando reconectar...</div>';
+          container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Erro ao sincronizar conversas. Tentando reconectar...</div>';
         }
       }
     }
@@ -711,7 +713,7 @@ function resetChatChannel(channel: SupportedChannel) {
         return;
       }
 
-      if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
+      if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
         badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60";
         badge.innerText = "Preencha os dados do negócio";
 
@@ -792,7 +794,7 @@ function resetChatChannel(channel: SupportedChannel) {
     async function handleToggleAi() {
       const conversationId = dashboardState.activeConversationId;
       if (!conversationId) return;
-      if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete()) {
+      if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
         goToTrainingAndHighlightMissing();
         return;
       }
@@ -921,6 +923,7 @@ function resetChatChannel(channel: SupportedChannel) {
 
 async function openChannelChat(channel: SupportedChannel, conversationId?: string) {
   if (activeChatChannel() !== channel) resetChatChannel(channel);
+  if (!currentAccess?.can_read_history) return;
   const revision = dashboardState.channelRevision;
   await loadConversations(Boolean(conversationId));
   if (conversationId && revision === dashboardState.channelRevision && document.body.dataset.view === 'chat') {
@@ -929,7 +932,7 @@ async function openChannelChat(channel: SupportedChannel, conversationId?: strin
 }
 
 async function openCrmChat(id: string, channel: SupportedChannel = 'whatsapp') {
-  await window.selectNavigationTab?.(channelTab(channel,'conversas'), { conversationId:id });
+  await window.selectNavigationTab?.(conversationTab(channel), { conversationId:id });
 }
 
 Object.assign(window, { openChannelChat, openCrmChat, updateChatComposer, loadConversations, renderConversationList, selectChat, loadActiveMessages, syncChatTrackingView, toggleAudioPlayback, toggleAudioTranscript, openImageLightbox, closeImageLightbox, updateAiStatusUI, handleSendMessage, handleToggleAi, openAppointmentModalForCurrentPatient, handleClearCurrentChat, filterChats });

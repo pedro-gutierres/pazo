@@ -10,9 +10,9 @@ export const INBOX_ATTENDANCE_BASE_VIEW_HTML = `
 
     <form id="attendanceBaseForm" onsubmit="event.preventDefault(); saveAttendanceBaseConfig();" class="space-y-6">
       ${[
-        ['qualification_questions', 'Perguntas de Qualificação', 'A IA coleta as respostas ao longo da conversa, uma pergunta por vez.', 'Adicionar pergunta', 10],
-        ['objections', 'Objeções Comuns', 'Defina como a IA deve responder às objeções mais frequentes.', 'Adicionar objeção', 20],
-        ['faq_items', 'Base de Conhecimento (Perguntas e Respostas)', 'Cadastre respostas que a IA pode usar no atendimento.', 'Adicionar pergunta', 30],
+        ['qualification_questions', 'O que a IA deve perguntar?', 'A IA coleta uma resposta por vez. As perguntas ficam disponíveis para os dois canais.', 'Adicionar pergunta', 10],
+        ['objections', 'Como responder a objeções de compra?', 'Cadastre o que a equipe costuma explicar quando há uma objeção.', 'Adicionar objeção', 20],
+        ['faq_items', 'Quais dúvidas a IA pode responder?', 'Cadastre respostas que a IA pode usar no atendimento.', 'Adicionar pergunta', 30],
       ].map(([key, title, hint, action, limit]) => `
         <details class="pazo-training-section" open><summary>${title}</summary><div class="pazo-training-body space-y-3">
           <p class="pazo-field-hint">${hint} Até ${limit} itens.</p>

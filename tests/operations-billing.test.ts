@@ -27,7 +27,7 @@ function catalogPrice(id:string) {
 }
 
 const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', initial_consultation:{duration:'30 min'}, procedure_items:[{name:'Avaliação',duration:'30 min',checked:true}] };
-const immediateConfig = { ...config, channels: { whatsapp: { response_delay_seconds: 0 } } };
+const immediateConfig = { ...config, channels: { whatsapp: { objective: 'schedule', response_delay_seconds: 0 } } };
 
 function setup() {
   const db = new MockD1Database(); db.applyMigrations(path.resolve('migrations'));
@@ -46,14 +46,15 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   const response=await api(env,'/api/auth/register','',{email,password:'segredo123',confirmPassword:'segredo123',verificationToken});
   assert.equal(response.status,201);const body:any=await response.json();
   const accountCookie=response.headers.get('set-cookie')!.split(';')[0];
-  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),modules:overrides.modules});
+  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),modules:overrides.modules ?? { agenda:true }});
   assert.equal(create.status,201);const workspace=((await create.json()) as any).workspace;
   const enter=await api(env,`/${body.userSlug}/${workspace.slug}`,accountCookie);
   assert.equal(enter.status,200);const cookie=enter.headers.get('set-cookie')!.split(';')[0];
   // Dados operacionais usados pelos testes de fila, Agenda e faturamento.
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1').bind(email,String(overrides.adminName||'Responsável')).run();
   await env.DB.prepare("INSERT INTO professionals (tenant_id,name,specialty,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','Estética','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
-  await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(immediateConfig),new Date().toISOString()).run();
+  const attendance = workspace.modules.agenda ? immediateConfig : { ...config, channels: { whatsapp: { response_delay_seconds: 0 } } };
+  await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(attendance),new Date().toISOString()).run();
   if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
   return {id:workspace.id,cookie,slug:workspace.slug,userId:(await env.DB.prepare("SELECT id FROM users WHERE email=?1").bind(email).first<number>("id"))!};
 }
@@ -96,6 +97,53 @@ test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async 
   }
 });
 
+test('Prontidão por objetivo permite venda e qualificação com Agenda incompleta em negócios novos', async () => {
+  const { db, env } = setup();
+  const workspace = await account(env, { modules: {} });
+  const configWithChannelObjectives = {
+    clinic_name: 'Negócio real',
+    procedure_items: [{ name: 'Kit', kind: 'physical', checked: true }],
+    channels: { whatsapp: { objective: 'sell_link' }, instagram: { objective: 'qualify_handoff' } },
+  };
+  const operational = (channels = ['whatsapp']) => api(env, '/api/workspace/operational', workspace.cookie, { enabled: true, channels });
+  const status = async () => (await (await api(env, '/api/onboarding', workspace.cookie)).json() as any).access;
+  const saveWhatsApp = (value: object) => api(env, '/api/channels/whatsapp/config', workspace.cookie, value, 'PATCH');
+
+  assert.equal((await status()).modules.agenda, false);
+  assert.equal((await api(env, '/api/workspace/settings', workspace.cookie, { modules: { agenda: true } }, 'PATCH')).status, 200);
+  await db.prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc='mock',whatsapp_diagnosed_at=?3,
+    agenda_ready_at=NULL,bot_config=?4 WHERE id=?1`)
+    .bind(workspace.id, 'phone-' + workspace.id, new Date().toISOString(), JSON.stringify(configWithChannelObjectives)).run();
+
+  const pending = await status();
+  assert.deepEqual(pending.channels.whatsapp.blockers, ['purchase_link']);
+  assert.equal(pending.channels.whatsapp.requires_agenda, false);
+  assert.deepEqual(pending.channels.instagram.blockers, ['instagram_connection']);
+  assert.equal((await operational()).status, 409);
+  assert.equal((await saveWhatsApp({ conversion_url: 'https://example.test/comprar' })).status, 200);
+  assert.equal((await status()).channels.whatsapp.ready, true);
+  assert.equal((await operational(['whatsapp', 'instagram'])).status, 409);
+  assert.equal((await operational()).status, 200);
+
+  assert.equal((await saveWhatsApp({ objective: 'schedule' })).status, 200);
+  const schedule = await status();
+  assert.equal(schedule.channels.whatsapp.can_operate, false);
+  assert.deepEqual(schedule.channels.whatsapp.blockers, ['business_hours', 'bookable_offer', 'agenda']);
+
+  assert.equal((await api(env, '/api/workspace/settings', workspace.cookie, { modules: { agenda: false } }, 'PATCH')).status, 200);
+  assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda_setup', 'business_hours', 'bookable_offer']);
+  assert.equal((await api(env, '/api/workspace/settings', workspace.cookie, { modules: { agenda: true } }, 'PATCH')).status, 200);
+  assert.equal((await api(env, '/api/business/config', workspace.cookie, {
+    hours: config.hours, procedure_items: [
+      { name: 'Kit', kind: 'physical', checked: true },
+      { name: 'Consultoria', kind: 'service', duration: '30 min', checked: true },
+    ],
+  }, 'PATCH')).status, 200);
+  assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda']);
+  assert.equal((await api(env, '/api/onboarding/agenda', workspace.cookie, { mode: 'pazo' })).status, 200);
+  assert.equal((await status()).channels.whatsapp.can_operate, true);
+});
+
 test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pela metade',async()=>{
   const {db,env}=setup();assert.equal((await api(env,'/api/auth/register','',{email:'incompleto@test.com'})).status,400);
   await account(env,{email:'unico@test.com'});assert.equal((await api(env,'/api/auth/register/code','',{email:'UNICO@test.com'})).status,409);
@@ -104,7 +152,7 @@ test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pe
 test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual durante a pausa', async () => {
   const { db, env } = setup();
   const workspace = await account(env, { modules: { agenda: false, crm: false } });
-  const operational = (enabled: boolean) => api(env, '/api/workspace/operational', workspace.cookie, { enabled });
+  const operational = (enabled: boolean) => api(env, '/api/workspace/operational', workspace.cookie, { enabled, channels: ['whatsapp'] });
   const pending = await operational(true);
   assert.equal(pending.status, 409);
   assert.deepEqual((await pending.json() as any).access.readiness, { training: true, agenda: true, whatsapp: false });
@@ -753,7 +801,7 @@ test('Free funciona sem Paddle e exige preparação antes do atendimento real',a
   let tenant=(await getTenantById(env.DB,user.id))!;
   assert.equal(tenant.plan_tier,'free');assert.equal(commercialAccess(tenant).can_operate,false);
   await ready(db,user.id,false);
-  assert.equal((await api(env,'/api/workspace/operational',user.cookie,{enabled:true})).status,200);
+  assert.equal((await api(env,'/api/workspace/operational',user.cookie,{enabled:true,channels:['whatsapp']})).status,200);
   tenant=(await getTenantById(env.DB,user.id))!;
   assert.equal(commercialAccess(tenant).can_operate,true);
   assert.equal((await api(env,'/api/billing',user.cookie).then(r=>r.json()) as any).auto_renew,false);
@@ -1499,12 +1547,12 @@ test('Configuração do Estúdio valida o playbook e exige link para ativar vend
   const user = await account(env, { modules: { agenda: false } });
   await api(env, '/api/workspace/operational', user.cookie, { enabled: false });
   const channel = '/api/channels/whatsapp/config';
-  assert.equal((await api(env, channel, user.cookie, { objective: 'schedule' }, 'PATCH')).status, 400);
   assert.equal((await api(env, channel, user.cookie, { response_delay_seconds: 180.5 }, 'PATCH')).status, 400);
   assert.equal((await api(env, channel, user.cookie, { conversion_url: 'javascript:alert(1)' }, 'PATCH')).status, 400);
   const { config: settings, savedObjective } = await (await api(env, channel, user.cookie)).json() as any;
   assert.equal(settings.objective, 'qualify_handoff');
   assert.equal(savedObjective, null);
+  assert.equal((await api(env, channel, user.cookie, { objective: 'schedule' }, 'PATCH')).status, 200);
   assert.equal((await api(env, channel, user.cookie, { objective: 'sell_link', response_delay_seconds: 180 }, 'PATCH')).status, 200);
   const pending = await api(env, '/api/workspace/operational', user.cookie, { enabled: true });
   assert.equal(pending.status, 409);

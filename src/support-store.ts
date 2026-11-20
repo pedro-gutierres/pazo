@@ -1,6 +1,4 @@
-import { parseWorkspaceModules } from './workspace-modules';
-import { tenantConfig } from './access';
-import { isCrucialConfigComplete } from './db';
+import { commercialAccess } from './access';
 import { jsonResponse } from './http';
 import type { Tenant } from './types';
 
@@ -102,7 +100,10 @@ export async function getSupportState(db: D1Database, principal: SupportPrincipa
   if (hasMore) messages.shift();
   return {
     threadId: thread?.id ?? null, messages, canSimulate: principal.canSimulate,
-    simulationReady: principal.canSimulate && isCrucialConfigComplete(tenantConfig(tenant), parseWorkspaceModules(tenant)),
+    simulationReady: {
+      whatsapp: principal.canSimulate && commercialAccess(tenant, Date.now(), 'whatsapp').readiness.training,
+      instagram: principal.canSimulate && commercialAccess(tenant, Date.now(), 'instagram').readiness.training,
+    },
     before: hasMore ? messages[0].id : null,
   };
 }

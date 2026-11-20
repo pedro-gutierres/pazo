@@ -46,29 +46,10 @@ async function loadWorkspaceSettingsView() {
 
     renderWorkspaceMembers(data.members || [], data.invites || []);
     void loadWorkspaceTemplates();
-    if (ws.modules?.agenda) loadBusinessProfessionals();
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
   }
-}
-
-async function loadBusinessProfessionals() {
-  const target=document.getElementById('businessProfessionalsList');
-  if(!target)return;
-  try {
-    const response=await fetch('/api/professionals?active_only=1');
-    if(!response.ok)throw new Error('Falha ao carregar profissionais');
-    const data=await response.json();
-    const rows=data.professionals||[];
-    const dayNames=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-    target.innerHTML=rows.length ? rows.map(p=>{
-      let days=[];try { days=JSON.parse(p.working_days||'[]'); } catch {}
-      const dayText=Array.isArray(days)?days.map(day=>dayNames[Number(day)]||'').filter(Boolean).join(', '):'';
-      const interval=p.break_start&&p.break_end?' · Intervalo '+p.break_start+'–'+p.break_end:'';
-      return '<div class="py-2 border-b border-neutral-200 dark:border-neutral-700"><b>'+escapeHtml(p.name||'Profissional')+'</b> · '+escapeHtml(p.specialty||'Atendimento geral')+' · '+escapeHtml(dayText+' '+(p.start_hour||'')+' às '+(p.end_hour||'')+interval)+'</div>';
-    }).join('') : 'Nenhum profissional ativo. Cadastre a equipe na Agenda.';
-  } catch { target.textContent='Não foi possível carregar a equipe agora.'; }
 }
 
 function workspaceDisplayName(name) {
@@ -151,7 +132,6 @@ async function handleUpdateWorkspaceName(event) {
     await loadClinicConfig();
     await loadWorkspaceSettingsView();
     await loadSidebarWorkspaces();
-    for(const id of ['spClinicName','cfgClinicName']) { const el=document.getElementById(id); if(el) el.value=nameInput.value.trim(); }
     showToast('Configurações do negócio salvas.', 'emerald');
     const topBadge = document.getElementById('topClinicNameBadge');
     if (topBadge) topBadge.innerText = nameInput.value.trim();
@@ -342,5 +322,5 @@ async function acceptAccountWorkspaceInvite(button) {
 // Expose on window for inbox HTML and frontend tests
 Object.assign(window, waConnect, {
   loadInstagramStatus,
-  loadAccountTemplates, loadTemplatePicker, loadWorkspaceSettingsView, loadBusinessProfessionals, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
+  loadAccountTemplates, loadTemplatePicker, loadWorkspaceSettingsView, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
 });

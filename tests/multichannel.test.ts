@@ -332,7 +332,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
     initial_consultation:{ duration:'30 min' },procedure_items:[{ name:'Consulta',duration:'30 min' }],
     channels:{ whatsapp:{ custom_instructions:'MARCADOR_WHATSAPP' },
-      instagram:{ custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } },
+      instagram:{ objective:'schedule',custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } },
   };
   db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
@@ -387,7 +387,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     }
   };
   assert.equal(await (await call('/webhook/instagram?hub.mode=subscribe&hub.verify_token=verify&hub.challenge=sample')).text(),'sample');
-  const activate = await call('/api/workspace/operational',{method:'POST',headers:{'content-type':'application/json'},body:'{"enabled":true}'});
+  const activate = await call('/api/workspace/operational',{method:'POST',headers:{'content-type':'application/json'},body:'{"enabled":true,"channels":["instagram"]}'});
   const activation = await activate.json() as any;
   assert.equal(activate.status,200,JSON.stringify(activation));
   assert.equal(activation.access.channels.instagram.can_operate,true);

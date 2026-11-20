@@ -2,9 +2,15 @@
 (() => {
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-  var channelPages = { conversas: "chat", parametros: "config", conexao: "settings" };
+  var channelPages = { parametros: "config", conexao: "settings" };
   function channelTab(channel, page) {
     return `${channel}-${page}`;
+  }
+  function conversationTab(channel) {
+    return channel === "instagram" ? "conversas/instagram" : "conversas";
+  }
+  function simulationTab(channel) {
+    return channel === "instagram" ? "support-simular/instagram" : "support-simular";
   }
   function accountOverviewPath(userSlug) {
     return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : "/home";
@@ -68,6 +74,29 @@
     saveChannel: (channel, value) => patch(channelPath(channel), value)
   };
 
+  // src/dates.ts
+  function durationMinutes(value) {
+    if (typeof value !== "string") return null;
+    const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
+    if (!match) return null;
+    const minutes = match[1] ? Number(match[1]) * 60 + Number(match[2] || 0) : Number(match[3]);
+    return minutes > 0 && minutes <= 720 ? minutes : null;
+  }
+
+  // src/business-rules.ts
+  function hasText(value) {
+    return typeof value === "string" && value.trim().length > 0;
+  }
+  function bookableOffers(cfg) {
+    const offers = Array.isArray(cfg?.procedure_items) ? cfg.procedure_items : [];
+    return offers.filter((offer) => offer && offer.checked !== false && (!offer.kind || offer.kind === "service") && hasText(offer.name) && durationMinutes(offer.duration) !== null);
+  }
+
   // src/client/index.ts
-  window.pazoData = Object.freeze({ chat: chatApi, config: configApi, navigation: { accountOverviewPath, channelNames, channelPages, channelTab } });
+  window.pazoData = Object.freeze({
+    chat: chatApi,
+    config: configApi,
+    bookableOffers,
+    navigation: { accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationTab }
+  });
 })();

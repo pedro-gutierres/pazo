@@ -2,19 +2,6 @@
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    <!-- Cabeçalho -->
-    <div class="pazo-page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div>
-        <h2 id="wsSettingsHeading" class="text-xl font-bold text-neutral-900 dark:text-white flex items-center gap-2.5">
-          <i class="fa-solid fa-gear text-emerald-500 text-lg"></i>
-          <span>Configurações do Negócio</span>
-        </h2>
-        <p class="pazo-description text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-          Dados e políticas compartilhados por todos os canais de atendimento, além dos acessos da equipe.
-        </p>
-      </div>
-    </div>
-
     <!-- Card: Informações do Negócio -->
     <section class="pazo-card p-6 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm space-y-5 text-xs">
       <div class="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3">
@@ -68,7 +55,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <input type="hidden" id="spClinicName">
             <div>
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Razão Social</label>
               <input type="text" id="spLegalName" maxlength="160" placeholder="Ex: Studio Norte LTDA"
@@ -105,18 +91,9 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </form></div></details>
       <form id="businessConfigForm" onsubmit="event.preventDefault(); saveBusinessConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
-        <div id="configCrucialStatusBanner" class="hidden pazo-note"></div>
-        <!-- CARD 1: IDENTIDADE DO NEGÓCIO -->
-        <details class="pazo-training-section" open><summary>Identidade do negócio</summary><div class="pazo-training-body">
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <label class="pazo-field">Nome do negócio<input type="text" id="cfgClinicName" maxlength="120"></label>
-            <label class="pazo-field">Especialidades / áreas de atuação<input type="text" id="cfgSpecialties" placeholder="Ex: Consultoria, Treinamento, Serviços especializados"></label>
-          </div>
-        </div></details>
-
-        <!-- CARD 2: CATÁLOGO DE SERVIÇOS -->
-        <details class="pazo-training-section" open><summary>Catálogo de Serviços</summary><div class="pazo-training-body">
+        <div id="configCrucialStatusBanner" class="pazo-note" hidden></div>
+        <!-- Catálogo de serviços -->
+        <details class="pazo-training-section" open><summary>Ofertas do negócio</summary><div class="pazo-training-body">
 
           <!-- CARD EXCLUSIVO: ATENDIMENTO INICIAL -->
           <div id="cardInitEvalContainer" data-agenda-only class="p-5 rounded-2xl border-2 border-neutral-500/30 bg-neutral-50/40 dark:bg-neutral-950/20 space-y-3 transition-all">
@@ -135,10 +112,8 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               <div>
                 <label id="lblCfgInitEvalDuration" class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300 flex items-center justify-between">
                   <span>Duração do atendimento inicial</span>
-                  <span id="badgeCfgInitEvalDuration" class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-400">* Obrigatório</span>
                 </label>
                 <select id="cfgInitEvalDuration" aria-label="Duração do atendimento inicial"></select>
-                <p id="errCfgInitEvalDuration" class="hidden text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1"></p>
               </div>
               <div>
                 <label class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300">
@@ -157,11 +132,8 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             </div>
           </div>
 
-          <!-- ALERTA EM VERMELHO DE SERVIÇOS SEM NOME/DURAÇÃO -->
-          <div id="proceduresCrucialAlert" class="hidden p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2"></div>
-
           <div class="space-y-3">
-            <button type="button" class="pazo-secondary" onclick="addNewProcedureRow()">Adicionar serviço ou oferta</button>
+            <button type="button" id="addBusinessOffer" class="pazo-secondary">Adicionar oferta</button>
             <div id="generalServicesList" class="space-y-2"></div>
           </div>
         </div></details>
@@ -188,7 +160,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </div></details>
 
-        <!-- CARD 3: FORMAS DE PAGAMENTO -->
+        <!-- Formas de pagamento -->
         <details class="pazo-training-section"><summary>Formas de pagamento</summary><div class="pazo-training-body">
 
           <div class="text-xs">
@@ -198,23 +170,22 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </div></details>
 
-        <!-- CARD 4: HORÁRIOS, LOCALIZAÇÃO & ESTACIONAMENTO (6 LINHAS) -->
+        <!-- Horários, localização e estacionamento -->
         <details class="pazo-training-section" open><summary>Horários e localização</summary><div class="pazo-training-body">
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div class="pazo-training-hours-column">
               <div class="flex items-center justify-between mb-1">
                 <label id="lblCfgHours" class="block font-semibold text-neutral-700 dark:text-neutral-300 flex items-center gap-2">
-                  <span>Horários e Dias de Atendimento</span>
-                  <span id="badgeCfgHours" class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-400">* Obrigatório</span>
+                  <span>Horários da equipe</span>
                 </label>
                 <label class="flex items-center gap-1.5 cursor-pointer text-neutral-600 dark:text-neutral-400 font-bold text-[11px]">
                   <input type="checkbox" id="cfgHolidayService" class="rounded text-[var(--pazo-accent)] focus:ring-0">
                   <span>Atende em Feriados</span>
                 </label>
               </div>
+              <p class="pazo-field-hint">Informe quando alguém da equipe pode assumir uma conversa.</p>
               <input type="hidden" id="cfgHours"><div id="trainingSchedule"></div><p id="trainingScheduleError" class="pazo-field-hint" role="status"></p>
-              <p id="errCfgHours" class="hidden text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1"></p>
             </div>
             <div>
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Tolerância para Atrasos & Políticas de Comparecimento</label>
@@ -232,30 +203,8 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </div></details>
 
-        <!-- CARD 5: OUTRAS INFORMAÇÕES -->
-        <details class="pazo-training-section"><summary>Outras informações</summary><div class="pazo-training-body">
-
-          <div class="space-y-4 text-xs">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Contato de apoio da equipe</label>
-                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Contato que a IA pode compartilhar quando a pessoa precisar falar com a equipe.</p>
-                <textarea id="cfgEmergencyContact" rows="3" placeholder="Nome, telefone e horário do contato de apoio."
-                  class="w-full px-3.5 py-3 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
-              </div>
-              <div>
-                <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Outras informações do negócio</label>
-                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Qualquer outra informação factual sobre o negócio que não se encaixe nos campos acima.</p>
-                <textarea id="cfgExtra" rows="3" placeholder="Outras informações relevantes sobre o negócio."
-                  class="w-full px-3.5 py-3 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
-              </div>
-            </div>
-          </div>
-        </div></details>
-
         <div class="pazo-save-bar"><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar dados do negócio</span></button></div>
       </form>
-      <section data-agenda-only class="pazo-card space-y-3"><div class="pazo-section-head"><h3>Profissionais e agendas</h3><button type="button" onclick="selectNavigationTab('agenda')" class="pazo-text-button">Gerenciar na Agenda</button></div><div id="businessProfessionalsList" data-agenda-only class="text-xs text-neutral-500">Carregando profissionais...</div></section>
     </section>
     <details id="workspaceTemplateTools" class="pazo-card hidden">
       <summary class="text-sm font-semibold">Templates do negócio</summary>

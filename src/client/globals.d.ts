@@ -97,7 +97,7 @@ declare global {
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;
     syncChatTrackingView?: () => void;
-    initSupportView?: (mode: string) => void;
+    initSupportView?: (mode: string, channel?: import('../channels').SupportedChannel) => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;
     loadOnboarding?: (opts?: any) => Promise<boolean>;
@@ -109,13 +109,12 @@ declare global {
   const formatWorkspaceDate: (dateStr?: string | null) => string;
   const loadAccountWorkspaces: () => Promise<void>;
   const loadAccountInvites: () => Promise<void>;
-  const loadBusinessProfessionals: () => Promise<void>;
   const loadClinicProfile: () => Promise<void>;
   const openModal: (id: string) => void;
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;
   const getMissingListFromConfig: (cfg?: any) => string[];
-  const isCrucialTrainingComplete: (cfg?: any) => boolean;
+  const isCrucialTrainingComplete: (channel?: import('../channels').SupportedChannel) => boolean;
   const goToTrainingAndHighlightMissing: () => void;
   const formatAudioSeconds: (secs: any) => string;
   const updateAiStatusUI: () => void;

@@ -194,6 +194,7 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
       headers: { "content-type": "application/json", cookie: ownerCookie },
       body: JSON.stringify({
         name: "Estética Harmonização",
+        modules: { followup: true },
       }),
     }),
     env
@@ -214,6 +215,8 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   const listData = (await listWs.json()) as any;
   assert.equal(listData.workspaces.length, 2);
   assert.ok(listData.workspaces.every((w: any) => w.is_owner === true));
+  assert.equal(listData.workspaces.find((workspace: any) => workspace.slug === ws1Slug).modules.followup, false);
+  assert.equal(listData.workspaces.find((workspace: any) => workspace.slug === ws2Slug).modules.followup, true);
 
   // 5. Access Workspace 1 via slug route: /:ownerSlug/:ws1Slug
   const ws1Access = await worker.fetch(
@@ -670,8 +673,8 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   );
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
-  assert.match(wsHtml, /<title>Painel do negócio \| Pazo<\/title>/);
-  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Painel do negócio<\/h1>/);
+  assert.match(wsHtml, /<title>Atendimento IA \| Pazo<\/title>/);
+  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Atendimento IA<\/h1>/);
   assert.match(wsHtml, /<main id="viewOnboarding" class="flex-1 /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
   assert.ok(wsHtml.includes('id="homeWorkspaceActiveContainer"'));

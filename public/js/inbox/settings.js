@@ -201,7 +201,6 @@
         el.disabled = !canManageWorkspaceState;
       }
     };
-    setVal("spClinicName", c.name);
     setVal("spLegalName", c.legal_name);
     setVal("spCnpj", c.cnpj);
     setVal("spResponsibleName", c.responsible_name);
@@ -324,7 +323,6 @@
     const btn = document.getElementById("btnSaveClinicProfile");
     if (btn) btn.disabled = true;
     const payload = {
-      name: document.getElementById("spClinicName")?.value.trim() || "",
       legal_name: document.getElementById("spLegalName")?.value.trim() || "",
       cnpj: document.getElementById("spCnpj")?.value.trim() || "",
       responsible_name: document.getElementById("spResponsibleName")?.value.trim() || "",
@@ -343,11 +341,7 @@
         return;
       }
       clinicProfileState = data.clinic;
-      if (data.clinic?.name) {
-        if (currentConfig) currentConfig.clinic_name = data.clinic.name;
-        const cfgNameInput = document.getElementById("cfgClinicName");
-        if (cfgNameInput) cfgNameInput.value = data.clinic.name;
-      }
+      if (data.clinic?.name && currentConfig) currentConfig.clinic_name = data.clinic.name;
       renderClinicProfileCard();
       showToast("Dados cadastrais salvos com sucesso!", "emerald");
     } catch {
@@ -832,7 +826,7 @@
     if (!selected) return;
     const agenda = document.getElementById("newWorkspaceAgenda");
     const health = document.getElementById("newWorkspaceHealth");
-    if (agenda) agenda.checked = selected.dataset.agenda !== "false";
+    if (agenda) agenda.checked = selected.dataset.agenda === "true";
     if (health) health.checked = selected.dataset.health === "true";
   });
   async function loadAccountTemplates() {
@@ -985,33 +979,9 @@
       if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
       renderWorkspaceMembers(data.members || [], data.invites || []);
       void loadWorkspaceTemplates();
-      if (ws.modules?.agenda) loadBusinessProfessionals();
     } catch (err) {
       console.error("Erro ao carregar configura\xE7\xF5es do workspace:", err);
       showToast("Erro de conex\xE3o ao carregar neg\xF3cio", "rose");
-    }
-  }
-  async function loadBusinessProfessionals() {
-    const target = document.getElementById("businessProfessionalsList");
-    if (!target) return;
-    try {
-      const response = await fetch("/api/professionals?active_only=1");
-      if (!response.ok) throw new Error("Falha ao carregar profissionais");
-      const data = await response.json();
-      const rows = data.professionals || [];
-      const dayNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "S\xE1b"];
-      target.innerHTML = rows.length ? rows.map((p) => {
-        let days = [];
-        try {
-          days = JSON.parse(p.working_days || "[]");
-        } catch {
-        }
-        const dayText = Array.isArray(days) ? days.map((day) => dayNames[Number(day)] || "").filter(Boolean).join(", ") : "";
-        const interval = p.break_start && p.break_end ? " \xB7 Intervalo " + p.break_start + "\u2013" + p.break_end : "";
-        return '<div class="py-2 border-b border-neutral-200 dark:border-neutral-700"><b>' + escapeHtml(p.name || "Profissional") + "</b> \xB7 " + escapeHtml(p.specialty || "Atendimento geral") + " \xB7 " + escapeHtml(dayText + " " + (p.start_hour || "") + " \xE0s " + (p.end_hour || "") + interval) + "</div>";
-      }).join("") : "Nenhum profissional ativo. Cadastre a equipe na Agenda.";
-    } catch {
-      target.textContent = "N\xE3o foi poss\xEDvel carregar a equipe agora.";
     }
   }
   function workspaceDisplayName(name) {
@@ -1081,10 +1051,6 @@
       await loadClinicConfig();
       await loadWorkspaceSettingsView2();
       await loadSidebarWorkspaces();
-      for (const id of ["spClinicName", "cfgClinicName"]) {
-        const el = document.getElementById(id);
-        if (el) el.value = nameInput.value.trim();
-      }
       showToast("Configura\xE7\xF5es do neg\xF3cio salvas.", "emerald");
       const topBadge = document.getElementById("topClinicNameBadge");
       if (topBadge) topBadge.innerText = nameInput.value.trim();
@@ -1245,7 +1211,6 @@
     loadAccountTemplates,
     loadTemplatePicker,
     loadWorkspaceSettingsView: loadWorkspaceSettingsView2,
-    loadBusinessProfessionals,
     workspaceDisplayName,
     formatWorkspaceDate,
     renderWorkspaceMembers,

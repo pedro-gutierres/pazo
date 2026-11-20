@@ -34,8 +34,7 @@ export function conversionUrl(value: unknown): string | undefined {
 export function resolveAttendance(cfg: BotConfig, channel: string, agenda: boolean) {
   const attendance = channelConfig(cfg, channel);
   const saved = attendance.objective;
-  const fallback: AttendanceObjective = agenda ? 'schedule' : 'qualify_handoff';
-  const objective = saved && attendanceObjectives.includes(saved) && (agenda || saved !== 'schedule') ? saved : fallback;
+  const objective: AttendanceObjective = saved && attendanceObjectives.includes(saved) ? saved : 'qualify_handoff';
   const delay = attendance.response_delay_seconds;
   const url = conversionUrl(attendance.conversion_url);
   return {

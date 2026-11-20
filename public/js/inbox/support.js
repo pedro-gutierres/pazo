@@ -5,6 +5,7 @@
   var supportMode = "support";
   var supportState = null;
   var supportSimulation = [];
+  var simulationChannel = "whatsapp";
   var supportBusy = false;
   var supportRefreshing = null;
   var supportRevision = 0;
@@ -17,7 +18,7 @@
   var supportNotices = { support: "", simulation: "" };
   var supportAttempts = { support: null, simulation: null };
   var supportSavedRetry = null;
-  function initSupportView(mode) {
+  function initSupportView(mode, channel = "whatsapp") {
     const user = typeof currentUser !== "undefined" && currentUser ? currentUser : window.currentUser || null;
     const owner = [user?.tenantId, user?.userId].join(":");
     if (supportOwner !== owner) {
@@ -37,6 +38,13 @@
       supportDrafts[supportMode] = document.getElementById("supportMessageInput").value;
       supportMode = mode;
     }
+    if (mode === "simulation" && channel !== simulationChannel) {
+      simulationChannel = channel;
+      supportSimulation = [];
+      supportDrafts.simulation = "";
+      supportNotices.simulation = "";
+      supportAttempts.simulation = null;
+    }
     if (supportMode === "simulation" && !canUseSupportSimulation()) switchToPazoSupport();
     document.getElementById("supportMessageInput").value = supportDrafts[supportMode];
     renderSupportView();
@@ -51,7 +59,7 @@
     history.replaceState(null, "", "#support");
   }
   function simulationNeedsTraining() {
-    return supportState?.simulationReady === false;
+    return supportState?.simulationReady?.[simulationChannel] === false;
   }
   function renderSupportView() {
     const simulating = supportMode === "simulation";
@@ -65,6 +73,9 @@
     document.getElementById("simulationModeButton").disabled = supportBusy;
     document.getElementById("supportContext").hidden = simulating;
     document.getElementById("simulationContext").hidden = !simulating;
+    const channel = document.getElementById("simulationChannel");
+    channel.value = simulationChannel;
+    channel.disabled = supportBusy;
     const reset = document.getElementById("supportResetButton");
     reset.hidden = simulating ? !messages.length : !supportState?.threadId;
     reset.disabled = supportBusy;
@@ -118,7 +129,7 @@
     }
   }
   function renderSupportMessages(messages) {
-    const thread = [supportOwner, supportMode, supportMode === "support" ? supportState?.threadId ?? "" : ""].join(":");
+    const thread = [supportOwner, supportMode, supportMode === "support" ? supportState?.threadId ?? "" : simulationChannel].join(":");
     const key = JSON.stringify([thread, messages]);
     if (supportRenderKey === key) return;
     supportRenderKey = key;
@@ -207,6 +218,8 @@
     if (supportBusy) return;
     const mode = supportMode;
     const owner = supportOwner;
+    const channel = simulationChannel;
+    const isCurrent = () => owner === supportOwner && (mode !== "simulation" || channel === simulationChannel);
     supportBusy = true;
     supportRevision++;
     supportNotices[mode] = pending;
@@ -214,13 +227,13 @@
     let refresh = false;
     try {
       const data = await fetchSupport(path, body);
-      if (owner === supportOwner) {
+      if (isCurrent()) {
         if (mode === "support") applySupportState(data);
         onSuccess?.(data);
         supportNotices[mode] = "";
       }
     } catch (error) {
-      if (owner === supportOwner) {
+      if (isCurrent()) {
         refresh = mode === "support" ? [409, 502].includes(error.status) : error.code === "TRAINING_REQUIRED";
         supportNotices[mode] = error.messageSaved ? "Sua mensagem ficou registrada. A IA est\xE1 indispon\xEDvel no momento." : error.status === 429 ? "Aguarde um momento antes de tentar novamente." : error.status ? error.message : "N\xE3o foi poss\xEDvel concluir. Confira sua conex\xE3o e tente novamente.";
         onError?.(error);
@@ -241,7 +254,7 @@
     const attempt = supportAttempts[mode]?.message === message ? supportAttempts[mode] : {
       message,
       requestId: crypto.randomUUID(),
-      ...simulating ? { history: supportSimulation.slice(-12) } : { threadId: supportState.threadId }
+      ...simulating ? { channel: simulationChannel, history: supportSimulation.slice(-12) } : { threadId: supportState.threadId }
     };
     supportAttempts[mode] = attempt;
     await sendSupportAttempt(mode, attempt);
@@ -295,6 +308,13 @@
     if (!supportState?.threadId) return;
     await changeSupportState("/api/support/reset", { threadId: supportState.threadId }, { pending: "Iniciando nova conversa\u2026", onSuccess: reset });
   }
+  document.getElementById("simulationChannel")?.addEventListener("change", (event) => {
+    if (supportBusy) return;
+    selectNavigationTab(window.pazoData.navigation.simulationTab(event.target.value));
+  });
+  document.getElementById("simulationChannelSettings")?.addEventListener("click", () => {
+    selectNavigationTab(window.pazoData.navigation.channelTab(simulationChannel, "parametros"));
+  });
   Object.assign(window, {
     get supportOwner() {
       return supportOwner;

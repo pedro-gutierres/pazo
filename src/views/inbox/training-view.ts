@@ -4,20 +4,31 @@ export const INBOX_TRAINING_VIEW_HTML = `
     <div class="pazo-page-heading"><div><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
     <p id="studioChannelStatus" class="pazo-field-hint" role="status" hidden></p>
     <form id="clinicConfigForm"  class="space-y-6">
-        <details class="pazo-training-section" open><summary>Objetivo e transferência</summary><div class="pazo-training-body space-y-4">
-          <label class="pazo-field">Objetivo da IA
+        <details class="pazo-training-section" open><summary>Objetivo do atendimento</summary><div class="pazo-training-body space-y-4">
+          <label class="pazo-field">O que a IA deve fazer quando alguém demonstra interesse neste canal?
             <select id="cfgObjective">
-              <option value="">Padrão do negócio</option>
-              <option value="schedule">Agendar horário</option>
-              <option value="qualify_handoff">Qualificar e transferir</option>
-              <option value="sell_link">Vender por link</option>
+              <option value="">Escolha um objetivo</option>
+              <option value="schedule">Agendar um horário</option>
+              <option value="qualify_handoff">Qualificar e encaminhar à equipe</option>
+              <option value="sell_link">Enviar link de compra</option>
               <option value="support_triage">Fazer triagem de suporte</option>
             </select>
           </label>
-          <div class="hidden"><label class="pazo-field">Link de conversão<input id="cfgConversionUrl" type="url" maxlength="2048" placeholder="https://"></label></div>
-          <label class="pazo-field">Regras de transferência para humano<textarea id="cfgHandoffRules" rows="3" maxlength="2000" placeholder="Descreva quando a IA deve encaminhar a conversa para a equipe"></textarea></label>
+          <div data-attendance-objective="sell_link" class="hidden space-y-3">
+            <label class="pazo-field">Link de compra<input id="cfgConversionUrl" type="url" maxlength="2048" placeholder="https://"></label>
+            <label class="pazo-field">Quando a IA deve enviar o link?<textarea id="cfgConversionGuidance" rows="2" maxlength="500"></textarea></label>
+          </div>
+          <div data-attendance-objective="qualify_handoff" class="hidden space-y-2">
+            <label class="pazo-field">Quando a equipe deve assumir?<textarea id="cfgHandoffRules" rows="3" maxlength="2000" placeholder="Ex.: depois de coletar cidade e média da conta de luz"></textarea></label>
+            <p class="pazo-field-hint">A IA pausa ao encaminhar e a equipe assume na própria conversa.</p>
+            <button type="button" class="pazo-text-button" onclick="selectNavigationTab('attendance-base')">Editar perguntas compartilhadas</button>
+          </div>
+          <div data-attendance-objective="schedule" class="hidden space-y-2">
+            <label class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Inclua orientações sobre local ou link de reunião, quando aplicável"></textarea></label>
+            <p class="pazo-field-hint">Salve o objetivo e conclua a disponibilidade em Atendimento IA.</p>
+          </div>
         </div></details>
-        <details class="pazo-training-section" open><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
+        <details class="pazo-training-section"><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
           <label class="pazo-field">Tempo de espera antes de responder (segundos)
             <input id="cfgResponseDelay" type="number" min="0" max="180" step="1" value="90" required aria-describedby="cfgResponseDelayHint">
           </label>
@@ -77,7 +88,6 @@ export const INBOX_TRAINING_VIEW_HTML = `
         <details class="pazo-training-section"><summary>Formato e condução da conversa</summary><div class="pazo-training-body grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <label class="pazo-field">Tamanho e formato das mensagens<textarea id="cfgMessageStyle" rows="2" placeholder="Ex: mensagens curtas, uma pergunta por vez"></textarea></label>
           <label class="pazo-field">Uso de emojis<textarea id="cfgEmojiStyle" rows="2" placeholder="Ex: poucos emojis, somente quando fizer sentido"></textarea></label>
-          <label data-agenda-only class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Ex: oferecer opções de horário depois de responder à dúvida"></textarea></label>
           <label class="pazo-field">Instruções adicionais do canal<textarea id="cfgChannelInstructions" rows="2" placeholder="Orientações específicas deste canal"></textarea></label>
         </div></details>
         <!-- CARD 3: ESTRATÉGIA COMERCIAL DE PREÇOS & AVALIAÇÃO -->
@@ -137,8 +147,9 @@ export const INBOX_TRAINING_VIEW_HTML = `
           </label>
         </div></details>
 
+        <p class="pazo-note" data-attendance-active-notice hidden>O atendimento está ativo neste negócio. Se este salvamento resolver a última pendência do canal, ele pode começar a responder.</p>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
-          <button type="button" data-config-nav="simulation" data-whatsapp-only class="pazo-secondary">Simular atendimento no WhatsApp</button>
+          <button type="button" data-config-nav="simulation" class="pazo-secondary">Simular atendimento</button>
           <button type="submit" id="btnSaveConfig" disabled class="pazo-primary"><span id="btnSaveConfigText">Salvar parâmetros</span></button>
         </div>
     </form>
