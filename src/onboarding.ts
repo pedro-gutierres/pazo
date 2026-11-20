@@ -2,7 +2,7 @@ import { instagramAccountForWorkspace } from './repositories/instagram-accounts'
 import type { Env, Tenant } from './types';
 import { commercialAccess } from './access';
 import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
-import { getTenantById, getUserByEmail, listProfessionals } from './db';
+import { getTenantById, getUserByEmail, isConfiguredPhoneNumberId, listProfessionals } from './db';
 import { jsonResponse } from './http';
 import { generateUserSlug } from './slug';
 import { accountOverviewPath } from './dashboard-navigation';
@@ -111,12 +111,14 @@ export function publicWorkspaceAccess(tenant: Tenant, instagramConnected = false
   const now = Date.now();
   const { plan, status, ready, ...access } = commercialAccess(tenant,now);
   const instagram = commercialAccess(tenant,now,'instagram',instagramConnected);
+  const whatsappConnected = isConfiguredPhoneNumberId(tenant.phone_number_id) && Boolean(tenant.access_token_enc?.trim())
+    && (tenant.wa_health_status === 'connected' || ((tenant.wa_health_status ?? 'unknown') === 'unknown' && access.readiness.whatsapp));
   return {
     ...access,
     can_activate: ready || instagram.ready,
     can_operate: access.can_operate || instagram.can_operate,
     channels: {
-      whatsapp: { ready, can_operate: access.can_operate, connected: access.readiness.whatsapp },
+      whatsapp: { ready, can_operate: access.can_operate, connected: whatsappConnected },
       instagram: { ready: instagram.ready, can_operate: instagram.can_operate, connected: instagramConnected,
         conversion: instagram.readiness.conversion },
     },

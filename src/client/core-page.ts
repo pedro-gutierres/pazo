@@ -234,7 +234,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           ? (tabId === 'chat' ? 'Conversas' : tabId === 'config' ? 'Parâmetros' : 'Conexão') + ' do ' + channelName
           : page.title;
         const title = needsWorkspace ? 'Escolha um negócio' : sectionTitle;
-        closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown(); window.pazoUI?.close();
+        closeAccountMenu();closeHeaderPopover();closeVerticalMenu();closeWorkspaceDropdown(); window.pazoUI?.close();
         document.getElementById('selectedMenuLabel').textContent=title;
         const pageHeader = document.getElementById('dashboardPageHeader');
         if (pageHeader) pageHeader.textContent = title;
@@ -320,7 +320,9 @@ type ChatChannel = import('../channels').SupportedChannel;
     // 3. INICIALIZAÇÃO GERAL
     async function loadCurrentUser() {
       try {
-        const res = await fetch('/api/auth/me');
+        const workspaceSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
+        const options = typeof workspaceSlug === 'string' ? { headers: { 'X-Workspace-Slug': workspaceSlug } } : undefined;
+        const res = await fetch('/api/auth/me', options);
         if (res.status === 401) {
           window.location.href = '/login';
           return false;
@@ -346,6 +348,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         throw new Error('Resposta inválida ao consultar a conta.');
       } catch (err) {
         currentUser = null;
+        syncConnectionStatus(isWorkspaceSelected(), false, true);
         console.error("Erro ao carregar usuário logado:", err);
         showToast('Não foi possível carregar sua conta. Recarregue a página para tentar novamente.', 'amber');
         return false;
@@ -662,6 +665,7 @@ function closeAccountMenu(){document.getElementById('accountQuickMenu')?.classLi
 function toggleAccountMenu(){
  const menu=document.getElementById('accountQuickMenu'),trigger=document.getElementById('accountMenuTrigger');
  if(!menu.classList.contains('hidden')){closeAccountMenu();return;}
+ closeHeaderPopover();
  updateAccountThemeLabel();
  const rect=trigger.getBoundingClientRect();menu.classList.remove('hidden');
  const top=rect.bottom+8;
@@ -676,6 +680,70 @@ document.addEventListener('keydown',event=>{const menu=document.getElementById('
 window.addEventListener('resize',closeAccountMenu);
 
 function updateAccountThemeLabel(){const label=document.getElementById('accountThemeLabel');if(label)label.textContent=document.documentElement.classList.contains('dark')?'Modo claro':'Modo escuro';}
+
+let openHeaderPopover: Element | null = null;
+
+function closeHeaderPopover(restoreFocus = false) {
+  if (!openHeaderPopover) return;
+  const trigger = openHeaderPopover;
+  openHeaderPopover = null;
+  document.getElementById(trigger.getAttribute('aria-controls')).hidden = true;
+  trigger.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) trigger.focus();
+}
+
+for (const trigger of document.querySelectorAll('[data-header-popover]')) {
+  trigger.addEventListener('click', () => {
+    const wasOpen = openHeaderPopover === trigger;
+    closeHeaderPopover();
+    if (wasOpen) return;
+    closeAccountMenu();
+    closeVerticalMenu();
+    document.getElementById(trigger.getAttribute('aria-controls')).hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    openHeaderPopover = trigger;
+  });
+}
+
+document.addEventListener('click', event => {
+  if (!openHeaderPopover || !(event.target instanceof Node)) return;
+  const panel = document.getElementById(openHeaderPopover.getAttribute('aria-controls'));
+  if (!openHeaderPopover.contains(event.target) && !panel.contains(event.target)) closeHeaderPopover();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeHeaderPopover(true);
+});
+
+const connectionRows = document.querySelectorAll('[data-connection-channel]');
+for (const row of connectionRows) {
+  row.addEventListener('click', () => {
+    closeHeaderPopover(true);
+    selectNavigationTab(window.pazoData.navigation.channelTab(row.dataset.connectionChannel, 'conexao'));
+  });
+}
+
+function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, failed = false) {
+  const neutral = document.getElementById('connectionStatusNeutral');
+  const message = document.getElementById('connectionStatusMessage');
+  const channels = document.getElementById('connectionStatusChannels');
+  if (!neutral || !message || !channels) return;
+
+  const status = hasWorkspace ? window.currentAccess?.channels : null;
+  neutral.hidden = hasWorkspace;
+  channels.hidden = !status;
+  message.hidden = Boolean(status);
+  message.textContent = !hasWorkspace ? 'Selecione um negócio para ver as conexões.'
+    : failed ? 'Não foi possível verificar as conexões.' : 'Verificando conexões…';
+  for (const row of connectionRows) {
+    row.disabled = !canManage;
+    const connected = status?.[row.dataset.connectionChannel]?.connected;
+    const icon = row.querySelector('.pazo-connection-state');
+    icon.className = 'pazo-connection-state fa-solid ' + (connected === true ? 'fa-check is-connected'
+      : connected === false ? 'fa-xmark is-disconnected' : 'fa-minus');
+    row.querySelector('[data-connection-label]').textContent = connected === true ? 'Conectado'
+      : connected === false ? 'Desconectado' : 'Status indisponível';
+  }
+}
 
 // =========================================================================
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
@@ -769,15 +837,7 @@ function syncWorkspaceGatingUI() {
   const trackingEnabled = canManage && modules?.tracking === true;
   const crmEnabled = modules?.crm === true;
   const followupEnabled = canManage && modules?.followup === true;
-  for (const channel of ['whatsapp','instagram'] as const) {
-    const connected = window.currentAccess?.channels?.[channel]?.connected;
-    const dot = document.getElementById(channel === 'whatsapp' ? 'menuWhatsappStatusDot' : 'menuInstagramStatusDot');
-    if (dot && hasWs && typeof connected === 'boolean') {
-      dot.classList.toggle('bg-neutral-300',!connected);
-      dot.classList.toggle('bg-neutral-500',connected);
-      dot.title = connected ? 'Conectado' : 'Conexão pendente';
-    }
-  }
+  syncConnectionStatus(hasWs, canManage);
   for (const item of document.querySelectorAll('[data-channel-admin]')) item.hidden = hasWs && !canManage;
   for (const item of document.querySelectorAll('[data-nav-tab]')) {
     const tab = item.dataset.navTab;

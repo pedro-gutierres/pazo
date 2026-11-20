@@ -243,6 +243,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
   const access={operational_enabled:false,can_operate:false,can_prepare:true,can_read_history:true,
+    channels:{whatsapp:{connected:false},instagram:{connected:true}},
     modules:{agenda:true,crm:true,followup:false,tracking:true,health:false},readiness:{training:false,whatsapp:false,agenda:false}};
   const fixtures:Record<string,unknown>={
     '/api/auth/me':{user:{name:'Pessoa',email:'pessoa@example.test',tenantId:'test',canManageWorkspace:true,canManageBilling:true,workspaceRole:'owner'},access},
@@ -255,7 +256,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/workspaces':{workspaces:[],userSlug:'u_test'},'/api/templates':{templates:[]},
     '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null},canSimulate:true,simulationReady:true}
   };
-  window.fetch=(async(input:any)=>{const path=String(input).split('?')[0];assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});}) as any;
+  const requests:string[]=[];
+  window.fetch=(async(input:any,options?:RequestInit)=>{
+    const path=String(input).split('?')[0];requests.push(path);
+    if(path==='/api/auth/me')assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'test');
+    assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});
+  }) as any;
   try{
     const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support'];
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
@@ -263,6 +269,22 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.title,'Painel do negócio | Pazo');
     assert.equal(window.document.querySelector('h1')?.textContent,'Painel do negócio');
     assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'painel');
+    const doc=window.document;
+    const statusTrigger=doc.getElementById('connectionStatusTrigger')!;
+    const notificationsTrigger=doc.getElementById('notificationsTrigger')!;
+    assert.ok(!doc.querySelector('#menuWhatsappStatusDot, #menuInstagramStatusDot'));
+    assert.equal(doc.getElementById('connectionStatusNeutral')!.hidden,true);
+    assert.ok(!requests.some(path=>path.endsWith('/status')));
+    statusTrigger.click();
+    assert.equal(statusTrigger.getAttribute('aria-expanded'),'true');
+    assert.ok(doc.querySelector('[data-connection-channel="whatsapp"] .fa-xmark.is-disconnected'));
+    assert.ok(doc.querySelector('[data-connection-channel="instagram"] .fa-check.is-connected'));
+    notificationsTrigger.click();
+    assert.equal(doc.getElementById('connectionStatusPopover')!.hidden,true);
+    assert.equal(doc.getElementById('notificationsPopover')!.hidden,false);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.equal(doc.getElementById('notificationsPopover')!.hidden,true);
+    assert.equal(doc.activeElement,notificationsTrigger);
     const destinations:string[]=[];
     window.location.assign=(url:string)=>{ destinations.push(url); };
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
@@ -1196,9 +1218,12 @@ test('Visão geral abre na conta e preserva permissões de teto e relatórios', 
     window.history.replaceState(null,'','/u_test/dashboard');
     window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
     const requests: string[] = [];
-    window.fetch = (async (url:string) => {
+    window.fetch = (async (url:string, options?:RequestInit) => {
       requests.push(url);
-      if (url === '/api/auth/me') return window.Response.json({user:{slug:'u_test',tenantId:'',canManageWorkspace:false},access:null});
+      if (url === '/api/auth/me') {
+        assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'');
+        return window.Response.json({user:{slug:'u_test',tenantId:'',canManageWorkspace:false},access:null});
+      }
       if (url === '/api/time') return window.Response.json({});
       if (url === '/api/workspaces') return window.Response.json({workspaces:[{slug:'ws_client',name:'Cliente A',role:'admin'}]});
       assert.equal(url,'/api/agency/overview?period=30d');
@@ -1213,6 +1238,12 @@ test('Visão geral abre na conta e preserva permissões de teto e relatórios', 
     await window.happyDOM.whenAsyncComplete();
     const doc=window.document;
     assert.equal(doc.body.dataset.view,'overview');
+    doc.getElementById('connectionStatusTrigger')!.click();
+    assert.equal(doc.getElementById('connectionStatusNeutral')!.hidden,false);
+    assert.equal(doc.getElementById('connectionStatusChannels')!.hidden,true);
+    assert.match(doc.getElementById('connectionStatusMessage')!.textContent,/Selecione um negócio/);
+    doc.body.click();
+    assert.equal(doc.getElementById('connectionStatusPopover')!.hidden,true);
     assert.equal(doc.title,'Visão geral | Pazo');
     assert.equal(doc.querySelector('h1')?.textContent,'Visão geral');
     assert.equal(doc.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'overview');
@@ -1408,11 +1439,19 @@ test('Visão geral agrega negócios e mantém filtros, alertas, teto e marca', a
   } finally { await window.happyDOM.close(); }
 });
 
-test('links de conexão carregam somente a página e o endpoint do canal ativo', async () => {
+test('linhas de status de conexão abrem somente a página e o endpoint do canal clicado', async () => {
   const window = await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/settings.js']);
   try {
     window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'ws_a'};
     window.pazoState.currentUser = {tenantId:'ws_a',canManageWorkspace:true};
+    window.currentAccess = {channels:{whatsapp:{connected:false},instagram:{connected:true}}};
+    window.syncWorkspaceGatingUI();
+    const doc = window.document;
+    const clickChannel = (channel: string) => {
+      doc.getElementById('connectionStatusTrigger')!.click();
+      doc.querySelector<HTMLButtonElement>(`[data-connection-channel="${channel}"]`)!.click();
+      assert.equal(doc.getElementById('connectionStatusPopover')!.hidden,true);
+    };
     const requests:string[] = [];
     window.fetch = (async (path: string) => {
       requests.push(path);
@@ -1422,13 +1461,13 @@ test('links de conexão carregam somente a página e o endpoint do canal ativo',
       assert.equal(path,'/api/clinic/whatsapp/status');
       return window.Response.json({whatsapp:{configured:false},canManageWorkspace:true});
     }) as any;
-    window.selectNavigationTab('instagram-conexao');
+    clickChannel('instagram');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash,'#instagram-conexao');
     assert.ok(!window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'));
     assert.ok(window.document.getElementById('viewSettings')!.classList.contains('hidden'));
     assert.deepEqual(requests,['/api/channels/instagram/status']);
-    window.selectNavigationTab('settings');
+    clickChannel('whatsapp');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash,'#whatsapp-conexao');
     assert.ok(window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'));

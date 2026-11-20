@@ -18,7 +18,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "65";
+const ASSET_VERSION = "66";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -51,7 +51,7 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
     } catch {}
   </script>
 ${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle)}
-  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName)}</header>
+  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName, hasWorkspace)}</header>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
 ${inboxHomeViewHtml(!hasWorkspace)}

@@ -185,7 +185,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-nav-divider{height:3px;flex-shrink:0;background:var(--pazo-line);margin:8px 0 12px}
 .pazo-nav-submenu[hidden]{display:none}
 .pazo-sidebar .pazo-nav-subitem{min-height:36px;margin:0;padding:8px 10px 8px 37px}
-.pazo-sidebar .pazo-nav-group-toggle .pazo-nav-chevron{width:auto;margin-left:2px;font-size:10px;transition:transform .2s ease}
+.pazo-sidebar .pazo-nav-group-toggle .pazo-nav-chevron{width:auto;margin-left:auto;font-size:10px;transition:transform .2s ease}
 .pazo-sidebar .pazo-nav-group-toggle[aria-expanded="true"] .pazo-nav-chevron{transform:rotate(180deg)}
 .pazo-sidebar .pazo-nav-group-current{color:var(--pazo-text)}
 .pazo-sidebar-support{margin-top:auto;flex-shrink:0;padding:0 var(--pazo-sidebar-padding-inline) 6px;border-bottom:1px solid var(--pazo-line)}
@@ -322,16 +322,34 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsChevron{width:0;opacity:0}
 }
 
-.pazo-dashboard-page-header{position:relative;height:48px;flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}
-#dashboardPageHeader{grid-column:2}
-.pazo-header-account{justify-self:end;display:flex;align-items:center;gap:8px;padding-right:12px;max-width:100%;min-width:0}
+.pazo-dashboard-page-header{position:relative;height:48px;flex-shrink:0;display:grid;grid-template-columns:minmax(136px,1fr) minmax(0,max-content) minmax(136px,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}
+#dashboardPageHeader{grid-column:2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pazo-header-account{position:relative;justify-self:end;display:flex;align-items:center;gap:8px;padding-right:12px;max-width:100%;min-width:0}
+.pazo-header-popover-trigger{position:relative;flex:none}
+.pazo-header-popover-trigger[aria-expanded=true]{background:var(--pazo-soft);color:var(--pazo-accent);border-color:var(--pazo-accent);box-shadow:0 0 0 3px var(--pazo-accent-soft)}
+.pazo-header-popover{position:absolute;top:calc(100% + 8px);right:12px;z-index:250;width:min(260px,calc(100vw - 24px));padding:8px;border:1px solid var(--pazo-line);border-radius:14px;background:var(--pazo-panel);color:var(--pazo-text);box-shadow:var(--pazo-shadow)}
+.pazo-header-popover h2{padding:8px 10px;font-size:13px;font-weight:700}
+.pazo-header-popover p{padding:6px 10px 10px;color:var(--pazo-muted);font-size:12px;font-weight:500}
+.pazo-connection-neutral{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #737373}
+.pazo-connection-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;text-align:left;font-size:13px}
+.pazo-connection-row:enabled:hover,.pazo-connection-row:focus-visible{background:var(--pazo-soft)}
+.pazo-connection-row i{width:18px;text-align:center;color:var(--pazo-muted)}
+.pazo-connection-row .pazo-connection-state{margin-left:auto}
+.pazo-connection-row .is-connected{color:#15803d}
+.pazo-connection-row .is-disconnected{color:#b91c1c}
+.dark .pazo-connection-row .is-connected{color:#4ade80}
+.dark .pazo-connection-row .is-disconnected{color:#f87171}
 #accountMenuTrigger{display:flex;justify-content:center;gap:8px;width:auto;min-width:36px;max-width:100%;padding:0 8px}
 .pazo-account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}
 .pazo-account-name:empty{display:none}
 @media(max-width:860px){
-  .pazo-dashboard-page-header{margin-top:60px}
+  .pazo-dashboard-page-header{margin-top:60px;grid-template-columns:minmax(12px,1fr) minmax(0,max-content) minmax(12px,1fr)}
   .pazo-dashboard>main{margin-top:0}
   .pazo-header-account{position:fixed;top:15px;right:12px;padding:0;z-index:46}
+  .pazo-header-popover{right:0}
+  .pazo-sidebar .pazo-topbar-title{max-width:calc(100vw - 152px)}
+  .pazo-sidebar .pazo-topbar-title .pazo-menu-toggle{flex:none}
+  .pazo-sidebar .pazo-topbar-title .pazo-page-title{overflow:hidden;text-overflow:ellipsis}
   .pazo-account-name{display:none}
   .pazo-sidebar-footer{display:none}
 }

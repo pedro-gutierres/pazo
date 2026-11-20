@@ -676,6 +676,24 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
   assert.ok(wsHtml.includes('id="homeWorkspaceActiveContainer"'));
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
+
+  const workspaceCookie = wsRes.headers.get('set-cookie')!;
+  const accountStatus = async (slug: string) => {
+    const res = await worker.fetch(new Request('https://pazo.test/api/auth/me', {
+      headers: { cookie: workspaceCookie, 'X-Workspace-Slug': slug },
+    }), env);
+    assert.equal(res.status, 200);
+    return res.json() as Promise<any>;
+  };
+  const initialAccess = (await accountStatus(wsSlug)).access;
+  assert.equal(initialAccess.channels.whatsapp.connected, false);
+  assert.equal(initialAccess.channels.instagram.connected, false);
+  await db.prepare(`UPDATE tenants SET phone_number_id='123456789',access_token_enc='test',
+    whatsapp_diagnosed_at=datetime('now'),wa_health_status='connected' WHERE id=?1`).bind(wsData.workspace.id).run();
+  assert.equal((await accountStatus(wsSlug)).access.channels.whatsapp.connected, true);
+  await db.prepare("UPDATE tenants SET wa_health_status='error' WHERE id=?1").bind(wsData.workspace.id).run();
+  assert.equal((await accountStatus(wsSlug)).access.channels.whatsapp.connected, false);
+  assert.equal((await accountStatus('')).access, null);
 });
 
 

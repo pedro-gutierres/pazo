@@ -126,7 +126,6 @@
     setEmbeddedSignupProgress: () => setEmbeddedSignupProgress,
     togglePasswordFields: () => togglePasswordFields,
     updateNumberScenarioHint: () => updateNumberScenarioHint,
-    updateWhatsappHeaderDot: () => updateWhatsappHeaderDot,
     verifyNumberScenario: () => verifyNumberScenario
   });
   var clinicProfileState = null;
@@ -139,19 +138,6 @@
   var esPendingAuthCode = null;
   var esExchangeStarted = false;
   var esGraceTimer = null;
-  function updateWhatsappHeaderDot(wa) {
-    const dot = document.getElementById("menuWhatsappStatusDot");
-    if (!dot || !wa) return;
-    if (wa.configured) {
-      dot.className = "w-2.5 h-2.5 rounded-full ml-auto bg-neutral-500 shadow-sm shadow-neutral-500/40";
-      const number = wa.display_phone_number || wa.phone_number_id;
-      dot.title = number ? "WhatsApp conectado (" + number + ")" : "WhatsApp conectado";
-    } else {
-      dot.className = "w-2.5 h-2.5 rounded-full ml-auto bg-red-500";
-      dot.title = "WhatsApp ainda n\xE3o conectado";
-    }
-    dot.closest("button")?.setAttribute("aria-label", "WhatsApp \u2014 " + dot.title);
-  }
   async function loadClinicSettingsView() {
     try {
       const res = await fetch("/api/clinic/whatsapp/status");
@@ -164,7 +150,6 @@
       clinicWhatsappState = data.whatsapp;
       canManageWorkspaceState = Boolean(data.canManageWorkspace);
       renderWhatsappSettingsCard();
-      updateWhatsappHeaderDot(data.whatsapp);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel consultar o WhatsApp.", "rose");
     }
@@ -567,7 +552,6 @@
         clinicWhatsappState = data.whatsapp;
         renderWhatsappSettingsCard();
         applyCommercialLocks();
-        updateWhatsappHeaderDot(data.whatsapp);
       }
       const steps = data.steps || {};
       const lines = [
@@ -682,7 +666,6 @@
         clinicWhatsappState = data.whatsapp;
         renderWhatsappSettingsCard();
         applyCommercialLocks();
-        updateWhatsappHeaderDot(data.whatsapp);
       }
       document.getElementById("manualAccessToken").value = "";
       showToast("N\xFAmero WhatsApp validado e conectado com sucesso!", "emerald");
@@ -709,13 +692,13 @@
         clinicWhatsappState = data.whatsapp;
         renderWhatsappSettingsCard();
         applyCommercialLocks();
-        updateWhatsappHeaderDot(data.whatsapp);
       }
       const diagEl = document.getElementById("waDiagnosticsResults");
       if (diagEl) {
         diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta cl\xEDnica.</p>';
       }
       showToast("WhatsApp desconectado.", "amber");
+      void window.loadOnboarding?.();
     } catch {
       showToast("Erro de conex\xE3o ao desconectar", "rose");
     }
@@ -741,8 +724,8 @@
         clinicWhatsappState = data.whatsapp;
         renderWhatsappSettingsCard();
         applyCommercialLocks();
-        updateWhatsappHeaderDot(data.whatsapp);
       }
+      void window.loadOnboarding?.();
       if (subBtn) {
         subBtn.classList.toggle("hidden", !(data.canSubscribeWebhook && canManageWorkspaceState));
       }

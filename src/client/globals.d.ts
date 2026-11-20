@@ -127,7 +127,6 @@ declare global {
   const updateTrainingValidationHighlights: () => void;
   const loadClinicSettingsView: () => Promise<void>;
   const loadWorkspaceSettingsView: () => Promise<void>;
-  const refreshWhatsappStatusIndicator: () => void;
   const updateCrucialTrainingLockUI: () => void;
   const loadActiveMessages: () => Promise<void>;
 

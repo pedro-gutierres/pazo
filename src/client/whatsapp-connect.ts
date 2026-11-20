@@ -15,20 +15,6 @@
     let esExchangeStarted = false;
     let esGraceTimer = null;
 
-    function updateWhatsappHeaderDot(wa) {
-      const dot = document.getElementById('menuWhatsappStatusDot');
-      if (!dot || !wa) return;
-      if (wa.configured) {
-        dot.className = 'w-2.5 h-2.5 rounded-full ml-auto bg-neutral-500 shadow-sm shadow-neutral-500/40';
-        const number = wa.display_phone_number || wa.phone_number_id;
-        dot.title = number ? 'WhatsApp conectado (' + number + ')' : 'WhatsApp conectado';
-      } else {
-        dot.className = 'w-2.5 h-2.5 rounded-full ml-auto bg-red-500';
-        dot.title = 'WhatsApp ainda não conectado';
-      }
-      dot.closest('button')?.setAttribute('aria-label', 'WhatsApp — ' + dot.title);
-    }
-
     async function loadClinicSettingsView() {
       try {
         const res = await fetch('/api/clinic/whatsapp/status');
@@ -38,7 +24,6 @@
         clinicWhatsappState = data.whatsapp;
         canManageWorkspaceState = Boolean(data.canManageWorkspace);
         renderWhatsappSettingsCard();
-        updateWhatsappHeaderDot(data.whatsapp);
       } catch (error) {
         showToast(error instanceof Error ? error.message : 'Não foi possível consultar o WhatsApp.','rose');
       }
@@ -490,8 +475,7 @@
         if (data.whatsapp) {
           clinicWhatsappState = data.whatsapp;
           renderWhatsappSettingsCard();
-        applyCommercialLocks();
-          updateWhatsappHeaderDot(data.whatsapp);
+          applyCommercialLocks();
         }
 
         const steps = data.steps || {};
@@ -622,8 +606,7 @@
         if (data.whatsapp) {
           clinicWhatsappState = data.whatsapp;
           renderWhatsappSettingsCard();
-        applyCommercialLocks();
-          updateWhatsappHeaderDot(data.whatsapp);
+          applyCommercialLocks();
         }
         document.getElementById('manualAccessToken').value = '';
         showToast('Número WhatsApp validado e conectado com sucesso!', 'emerald');
@@ -651,14 +634,14 @@
         if (data.whatsapp) {
           clinicWhatsappState = data.whatsapp;
           renderWhatsappSettingsCard();
-        applyCommercialLocks();
-          updateWhatsappHeaderDot(data.whatsapp);
+          applyCommercialLocks();
         }
         const diagEl = document.getElementById('waDiagnosticsResults');
         if (diagEl) {
           diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta clínica.</p>';
         }
         showToast('WhatsApp desconectado.', 'amber');
+        void window.loadOnboarding?.();
       } catch {
         showToast('Erro de conexão ao desconectar', 'rose');
       }
@@ -687,9 +670,9 @@
         if (data.whatsapp) {
           clinicWhatsappState = data.whatsapp;
           renderWhatsappSettingsCard();
-        applyCommercialLocks();
-          updateWhatsappHeaderDot(data.whatsapp);
+          applyCommercialLocks();
         }
+        void window.loadOnboarding?.();
 
         if (subBtn) {
           subBtn.classList.toggle('hidden', !(data.canSubscribeWebhook && canManageWorkspaceState));
@@ -768,4 +751,4 @@ function updateNumberScenarioHint() {
 
 
 
-export { updateWhatsappHeaderDot, loadClinicSettingsView, loadClinicProfile, renderClinicProfileCard, renderWhatsappSettingsCard, handleSaveClinicProfile, togglePasswordFields, editAccountEmail, handleChangeOwnPassword, setEmbeddedSignupProgress, ensureMetaSdkLoaded, handleMetaEmbeddedMessage, resetEmbeddedSignupBtn, completeEmbeddedSignupExchange, launchMetaEmbeddedSignup, handleSaveManualWhatsApp, handleDisconnectWhatsApp, runWhatsAppDiagnostics, handleSubscribeWebhook, copyWebhookUrl, verifyNumberScenario, updateNumberScenarioHint, clinicProfileState, clinicWhatsappState, canManageWorkspaceState, esMetaSdkPromise, esInitializedAppId, esListenerAttached, esSessionPayload, esPendingAuthCode, esExchangeStarted, esGraceTimer };
+export { loadClinicSettingsView, loadClinicProfile, renderClinicProfileCard, renderWhatsappSettingsCard, handleSaveClinicProfile, togglePasswordFields, editAccountEmail, handleChangeOwnPassword, setEmbeddedSignupProgress, ensureMetaSdkLoaded, handleMetaEmbeddedMessage, resetEmbeddedSignupBtn, completeEmbeddedSignupExchange, launchMetaEmbeddedSignup, handleSaveManualWhatsApp, handleDisconnectWhatsApp, runWhatsAppDiagnostics, handleSubscribeWebhook, copyWebhookUrl, verifyNumberScenario, updateNumberScenarioHint, clinicProfileState, clinicWhatsappState, canManageWorkspaceState, esMetaSdkPromise, esInitializedAppId, esListenerAttached, esSessionPayload, esPendingAuthCode, esExchangeStarted, esGraceTimer };

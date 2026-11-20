@@ -12,12 +12,11 @@ function escapeHtml(str: string): string {
 
 function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
-  const label = channel === 'whatsapp' ? 'Whatsapp' : 'Instagram';
   const adminHidden = hasWorkspace ? ' hidden' : '';
   return `
   <div data-nav-channel="${channel}">
     <button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="false" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')">
-      <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><span id="menu${label}StatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" aria-hidden="true"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i>
+      <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i>
     </button>
     <div id="${channel}Submenu" class="pazo-nav-submenu" hidden>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conversas')}" aria-label="Conversas do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conversas')}')">Conversas</button>
@@ -92,11 +91,31 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
 `;
 }
 
-export function inboxAccountActionsHtml(userName?: string): string {
+export function inboxAccountActionsHtml(userName: string | undefined, hasWorkspace: boolean): string {
   const safeName = userName ? escapeHtml(userName) : "";
   const initialBadge = userName ? escapeHtml(userName.trim().split(/\s+/).slice(0, 2).join(" ").toLocaleUpperCase("pt-BR")) : "";
   return `
-<div class="pazo-header-account"><button id="accountMenuTrigger" type="button" class="pazo-icon-button" onclick="toggleAccountMenu()" aria-label="Conta e opções" aria-haspopup="true" aria-expanded="false" aria-controls="accountQuickMenu"><span class="pazo-account-icon"><i class="fa-regular fa-user" aria-hidden="true"></i></span><span id="headerAccountName" class="pazo-account-name">${initialBadge}</span></button>
+  <div class="pazo-header-account">
+    <button id="notificationsTrigger" type="button" class="pazo-icon-button pazo-header-popover-trigger" data-header-popover aria-label="Notificações" title="Notificações" aria-expanded="false" aria-controls="notificationsPopover"><i class="fa-regular fa-bell" aria-hidden="true"></i></button>
+    <section id="notificationsPopover" class="pazo-header-popover" aria-labelledby="notificationsTitle" hidden>
+      <h2 id="notificationsTitle">Notificações</h2>
+      <p>Nenhuma notificação no momento.</p>
+    </section>
+    <button id="connectionStatusTrigger" type="button" class="pazo-icon-button pazo-header-popover-trigger" data-header-popover aria-label="Status das conexões" title="Status das conexões" aria-expanded="false" aria-controls="connectionStatusPopover">
+      <i class="fa-solid fa-link" aria-hidden="true"></i><span id="connectionStatusNeutral" class="pazo-connection-neutral" aria-hidden="true"${hasWorkspace ? ' hidden' : ''}></span>
+    </button>
+    <section id="connectionStatusPopover" class="pazo-header-popover" aria-labelledby="connectionStatusTitle" hidden>
+      <h2 id="connectionStatusTitle">Status das conexões</h2>
+      <p id="connectionStatusMessage" role="status">${hasWorkspace ? 'Verificando conexões…' : 'Selecione um negócio para ver as conexões.'}</p>
+      <div id="connectionStatusChannels" hidden>
+        ${(['whatsapp','instagram'] as const).map(channel => `
+        <button type="button" class="pazo-connection-row" data-connection-channel="${channel}" disabled>
+          <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${channelNames[channel]}</span>
+          <i class="pazo-connection-state" aria-hidden="true"></i><span class="pazo-sr-only" data-connection-label></span>
+        </button>`).join('')}
+      </div>
+    </section>
+    <button id="accountMenuTrigger" type="button" class="pazo-icon-button" onclick="toggleAccountMenu()" aria-label="Conta e opções" aria-haspopup="true" aria-expanded="false" aria-controls="accountQuickMenu"><span class="pazo-account-icon"><i class="fa-regular fa-user" aria-hidden="true"></i></span><span id="headerAccountName" class="pazo-account-name">${initialBadge}</span></button>
     <div class="hidden"><div class="pazo-user-details"><p class="pazo-field-hint">Titular da Conta (Pessoa Física)</p><div id="topUserName" class="pazo-user-name">${safeName}</div><div id="topUserEmail" class="pazo-user-email"></div></div><button onclick="handleLogout()" class="pazo-icon-button" title="Sair da conta" aria-label="Sair da conta"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button></div>
   </div>
 `;
