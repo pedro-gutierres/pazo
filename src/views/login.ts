@@ -10,7 +10,7 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
 </div>
 <section class="pazo-card">
 <div id="errorAlert" class="hidden pazo-note pazo-auth-error" role="alert"><span id="errorMessage"></span></div>
-<div id="successAlert" class="hidden pazo-note" role="alert" style="margin-bottom:18px; border-color:#10b981; color:#059669; background:rgba(16,185,129,0.08); font-size:13px; padding:12px 14px; border-radius:8px; line-height:1.5;"><span id="successMessage"></span></div>
+<div id="successAlert" class="hidden pazo-note" role="alert" style="margin-bottom:18px; border-color:var(--pazo-success-line); color:#276348; background:rgba(16,185,129,0.08); font-size:13px; padding:12px 14px; border-radius:8px; line-height:1.5;"><span id="successMessage"></span></div>
 
 <!-- Formulário de Login -->
 <form id="loginForm" onsubmit="handleLogin(event)" class="pazo-auth-form">

@@ -25,15 +25,15 @@ export function renderAgencyReport(
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
-  :root{--accent:${accent};color:#171a26;background:#f6f7fb;font-family:system-ui,sans-serif}
+  :root{--accent:${accent};--line:#a0a3b1;color:#171a26;background:#f6f7fb;font-family:system-ui,sans-serif}
   *{box-sizing:border-box}body{margin:0}main{max-width:56rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
   header{border-top:5px solid var(--accent);border-radius:12px 12px 0 0;background:#fff;padding:1.5rem}
   .brand{display:flex;align-items:center;gap:.75rem;font-weight:650}.brand img{max-width:9rem;max-height:3rem;object-fit:contain}
   h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:1rem 0 .25rem}h2{font-size:1.125rem;margin:0 0 .8rem}
   p{color:#41465b;margin:.25rem 0}dl,dd{margin:0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem;margin:1.25rem 0}
-  .card,section{background:#fff;border:1px solid #dfe2ec;border-radius:12px;padding:1rem}
+  .card,section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:1rem}
   .card dd{font-weight:750;font-size:1.65rem;margin-top:.25rem}.detail div{display:flex;justify-content:space-between;padding:.45rem 0;gap:1rem}
-  .detail div+div{border-top:1px solid #dfe2ec}section{margin:.75rem 0}
+  .detail div+div{border-top:1px solid var(--line)}section{margin:.75rem 0}
   @media print{:root,header,.card,section{background:#fff;color:#000}main{max-width:none;padding:0}.card,section{break-inside:avoid}header{padding:.75rem 0}.cards{grid-template-columns:repeat(3,1fr)}}
 </style></head><body><main>
 <header>${branding ? `<div class="brand">${logo ? `<img src="${escapeHtml(logo)}" alt="Logo da agência">` : ''}
