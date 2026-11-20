@@ -18,6 +18,7 @@ import { jsonResponse } from "../http";
 import { billingAdmin } from "../offer-migrations";
 
 import { generateUserSlug } from "../slug";
+import { accountOverviewPath } from "../dashboard-navigation";
 import { requireSuperAdmin } from "../api-auth";
 
 export { runDayBeforeConfirmations } from "../confirmations";
@@ -79,7 +80,7 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
         return jsonResponse(
           {
             success: true,
-            redirect: isSuperAdminAuthorized(user.email, user.role, env) ? "/admin" : `/${user.slug}/home`,
+            redirect: isSuperAdminAuthorized(user.email, user.role, env) ? "/admin" : accountOverviewPath(user.slug),
             user: { name: user.name, email: user.email, role: user.role, slug: user.slug, tenantId: "" },
           },
           200,

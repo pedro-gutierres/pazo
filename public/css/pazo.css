@@ -165,7 +165,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-sidebar .pazo-nav-item>i{flex-shrink:0}
 #verticalMenuDropdown{min-height:0;overflow-y:auto;overflow-x:hidden}
 .pazo-nav-divider{height:2px;flex-shrink:0;background:var(--pazo-line);margin:8px 0 12px}
-.pazo-sidebar .pazo-nav-group-label:hover{background:none;color:var(--pazo-muted)}
 .pazo-sidebar-gear[aria-current=page]{background:var(--pazo-accent-soft);color:var(--pazo-accent)}
 .pazo-nav-submenu[hidden]{display:none}
 .pazo-sidebar .pazo-nav-subitem{min-height:36px;margin:0;padding:8px 10px 8px 37px}

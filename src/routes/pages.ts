@@ -1,4 +1,4 @@
-import { channelTab } from '../dashboard-navigation';
+import { accountOverviewPath, channelTab } from '../dashboard-navigation';
 import { publishedOffers } from '../plans';
 import type { Env, Tenant } from '../types';
 import { getUserById } from '../db';
@@ -45,7 +45,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
             userSlug = generateUserSlug();
             await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
           }
-          return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+          return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
         }
       }
       return htmlResponse(LOGIN_HTML);
@@ -69,7 +69,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
             userSlug = generateUserSlug();
             await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
           }
-          return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+          return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
         }
       }
       return htmlResponse(REGISTER_HTML);
@@ -93,7 +93,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         userSlug = generateUserSlug();
         await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
       }
-      return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+      return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
     }
 
     // 3) PAINEL DA CLÍNICA - REDIRECIONAMENTO DE COMPATIBILIDADE /inbox E /painel
@@ -138,7 +138,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         }
         return Response.redirect(target.toString(),302);
       }
-      return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+      return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
     }
 
     // 4) PAINEL GLOBAL SUPER ADMIN - PROTEGIDO POR SESSÃO + ROLE SUPERADMIN + ALLOWLIST
@@ -148,10 +148,10 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
       return htmlResponse(ADMIN_HTML);
     }
 
-    // 4.1) ROTEAMENTO DINÂMICO DE SLUGS: /:userSlug/home E /:userSlug/:workspaceSlug
-    const homeMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/home\/?$/);
-    if (homeMatch) {
-      const routeUserSlug = homeMatch[1];
+    // 4.1) ROTEAMENTO DINÂMICO DE SLUGS: /:userSlug/dashboard E /:userSlug/:workspaceSlug
+    const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/dashboard\/?$/);
+    if (overviewMatch) {
+      const routeUserSlug = overviewMatch[1];
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
       if (!session) {
         return Response.redirect(`${url.origin}/login`, 302);
@@ -170,7 +170,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         dbUser.slug = userSlug;
       }
       if (routeUserSlug !== userSlug) {
-        return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
+        return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
       }
       const newToken = await createSessionToken(
         {
@@ -198,7 +198,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
       const routeUserSlug = wsMatch[1];
       const routeWsSlug = wsMatch[2];
       const reservedPrefixes = ['api', 'r', 'js', 'css', 'admin', 'checkout', 'webhook', 'login', 'cadastro', 'register', 'health', 'esqueci-senha', 'recuperar-senha', 'reset-password'];
-      if (!reservedPrefixes.includes(routeUserSlug.toLowerCase()) && routeWsSlug !== 'home') {
+      if (!reservedPrefixes.includes(routeUserSlug.toLowerCase()) && !['home','dashboard'].includes(routeWsSlug.toLowerCase())) {
         const session = await getSessionFromRequest(request, env.AUTH_SECRET);
         if (!session) {
           return Response.redirect(`${url.origin}/login`, 302);
@@ -221,7 +221,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         if ('response' in context) {
           const message = context.response.status === 404 ? 'Negócio não encontrado ou inativo' : 'Acesso não autorizado';
           return htmlResponse(`<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2>
-            <a href="/${userSlug}/home">Ir para a Visão geral</a></body></html>`, context.response.status);
+            <a href="${accountOverviewPath(userSlug)}">Ir para a Visão geral</a></body></html>`, context.response.status);
         }
         const { tenant: workspace } = context;
 

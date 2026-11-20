@@ -262,7 +262,7 @@ test('overview is served at the account home and clears the session workspace', 
   const session = await createSessionToken({userId:1,tenantId:'clientb',activeWorkspaceSlug:'clientb',name:'Conta',
     email:'user1@example.test',role:'user'},env.AUTH_SECRET);
   const headers = {cookie:'auth_session='+session};
-  const path = '/u_account1/home';
+  const path = '/u_account1/dashboard';
   const page = await api(env,path,headers);
   assert.equal(page.status,200);
   assert.equal(page.headers.get('cache-control'),'no-store');
@@ -277,8 +277,10 @@ test('overview is served at the account home and clears the session workspace', 
   assert.equal(account.user.canManageBilling,false);
   assert.equal(account.access,null);
   assert.equal((await (await api(env,'/api/auth/me',headers)).json() as any).user.tenantId,'clientb');
-  const wrongUser = await api(env,'/u_account2/home',headers);
+  const wrongUser = await api(env,'/u_account2/dashboard',headers);
   assert.equal(wrongUser.status,302);
   assert.equal(wrongUser.headers.get('location'),'https://pazo.test'+path);
-  assert.equal((await api(env,path+'/torre-de-controle',headers)).status,404);
+  assert.equal((await api(env,'/u_account1/home',headers)).status,404);
+  assert.equal((await api(env,'/u_account1/home/torre-de-controle',headers)).status,404);
+  assert.equal((await api(env,path+'/inbox',headers)).status,404);
 });

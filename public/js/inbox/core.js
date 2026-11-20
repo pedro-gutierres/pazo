@@ -122,7 +122,7 @@
   }
   var pazoPages = {
     plan: { title: "Plano", view: "viewPlan" },
-    home: { title: "Painel do neg\xF3cio", view: "viewOnboarding" },
+    painel: { title: "Painel do neg\xF3cio", view: "viewOnboarding" },
     overview: { title: "Vis\xE3o geral", view: "viewOverview" },
     reports: { title: "Relat\xF3rios", view: "viewReports" },
     chat: { title: "Conversas do WhatsApp", view: "viewChat" },
@@ -195,7 +195,7 @@
   function navigationTabFromHash() {
     const tab = location.hash.slice(1);
     if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || ["simulator", "support-simular"].includes(tab)) return tab;
-    return isWorkspaceSelected() ? "home" : "overview";
+    return isWorkspaceSelected() ? "painel" : "overview";
   }
   function selectNavigationTab(tabId, ...params) {
     if (isNavigating) return;
@@ -214,7 +214,8 @@
       const hasWorkspace = isWorkspaceSelected();
       let route = channelRoute(tabId);
       if (tabId === "overview" && hasWorkspace) {
-        location.assign(workspacePage("home") || "/home");
+        const userSlug = window.__PAZO_CONTEXT__?.userSlug || currentUser?.slug;
+        location.assign(window.pazoData.navigation.accountOverviewPath(userSlug));
         return;
       }
       if (route) tabId = route.view;
@@ -264,7 +265,7 @@
         toggle.setAttribute("aria-expanded", String(!submenu.hidden));
         toggle.classList.toggle("pazo-nav-group-current", active);
       }
-      const hash = pendingTab ? "#" + pendingTab : tabId === "overview" || tabId === "home" ? "" : "#" + (simulate ? "support-simular" : currentTab);
+      const hash = pendingTab ? "#" + pendingTab : tabId === "overview" || tabId === "painel" ? "" : "#" + (simulate ? "support-simular" : currentTab);
       lastNavHash = hash;
       if (location.hash !== hash) {
         history.replaceState(null, "", location.pathname + location.search + hash);
@@ -281,7 +282,7 @@
       let chatLoad;
       if (tabId === "plan") {
         if (hasWorkspace) loadBilling();
-      } else if (tabId === "home") {
+      } else if (tabId === "painel") {
         loadOnboarding();
       } else if (tabId === "account") {
         loadAccountWorkspaces();
@@ -767,7 +768,7 @@
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
       if (tab === "followup") item.hidden = hasWs && !followupEnabled;
-      if (["reports", "attendance-base", "home", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
+      if (["reports", "attendance-base", "painel", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
     if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled)) selectNavigationTab("chat");
@@ -799,7 +800,8 @@
   }
   function selectWorkspaceFromSidebar(targetSlug) {
     closeWorkspaceDropdown();
-    const target = workspacePage(targetSlug, pendingTab ? "#" + pendingTab : "");
+    const hash = pendingTab && pendingTab !== "painel" ? "#" + pendingTab : "";
+    const target = workspacePage(targetSlug, hash);
     if (target) location.assign(target);
   }
   for (const listId of ["sidebarWorkspacesList", "workspaceRequiredList"]) {

@@ -103,7 +103,7 @@ test("Email code is required once and registration starts without business data"
   }
 });
 
-test("User registration lands on /:userSlug/home and /home redirects to user slug", async () => {
+test("User registration lands on /:userSlug/dashboard and /home redirects to user slug", async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.join(process.cwd(), "migrations"));
   const env = createTestEnv(db);
@@ -115,23 +115,23 @@ test("User registration lands on /:userSlug/home and /home redirects to user slu
   assert.ok(regData.success);
   assert.ok(regData.userSlug);
   assert.ok(isUserSlug(regData.userSlug));
-  assert.equal(regData.redirect, `/${regData.userSlug}/home`);
+  assert.equal(regData.redirect, `/${regData.userSlug}/dashboard`);
 
   const cookie = regRes.headers.get("set-cookie") || "";
   const match = cookie.match(/auth_session=([^;]+)/);
   assert.ok(match, "Expected auth_session cookie");
 
-  // Visiting /home redirects to /:userSlug/home
+  // Visiting /home redirects to /:userSlug/dashboard
   const homeRedirect = await worker.fetch(
     new Request("https://pazo.test/home", { headers: { cookie } }),
     env
   );
   assert.equal(homeRedirect.status, 302);
-  assert.equal(homeRedirect.headers.get("location"), `https://pazo.test/${regData.userSlug}/home`);
+  assert.equal(homeRedirect.headers.get("location"), `https://pazo.test/${regData.userSlug}/dashboard`);
 
-  // Visiting /:userSlug/home renders the home page HTML
+  // Visiting /:userSlug/dashboard renders the home page HTML
   const homeRes = await worker.fetch(
-    new Request(`https://pazo.test/${regData.userSlug}/home`, { headers: { cookie } }),
+    new Request(`https://pazo.test/${regData.userSlug}/dashboard`, { headers: { cookie } }),
     env
   );
   assert.equal(homeRes.status, 200);
@@ -141,13 +141,13 @@ test("User registration lands on /:userSlug/home and /home redirects to user slu
   assert.equal((await db.prepare("SELECT name FROM users WHERE email = ?1").bind("dona@alpha.com").first<{ name: string }>())?.name, "");
   assert.ok(homeHtml.includes("Criar Novo Negócio") || homeHtml.includes("Criar meu primeiro workspace") || homeHtml.includes("Novo Workspace"));
 
-  // Visiting /login while authenticated redirects to /:userSlug/home
+  // Visiting /login while authenticated redirects to /:userSlug/dashboard
   const loginVisit = await worker.fetch(
     new Request("https://pazo.test/login", { headers: { cookie } }),
     env
   );
   assert.equal(loginVisit.status, 302);
-  assert.equal(loginVisit.headers.get("location"), `https://pazo.test/${regData.userSlug}/home`);
+  assert.equal(loginVisit.headers.get("location"), `https://pazo.test/${regData.userSlug}/dashboard`);
 });
 
 test("Multi-workspace creation, isolation, settings and member management", async () => {
@@ -620,9 +620,9 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   const data = (await reg.json()) as any;
   const userSlug = data.userSlug;
 
-  // 1. Visit /:userSlug/home
+  // 1. Visit /:userSlug/dashboard
   const homeRes = await worker.fetch(
-    new Request(`https://pazo.test/${userSlug}/home`, { headers: { cookie } }),
+    new Request(`https://pazo.test/${userSlug}/dashboard`, { headers: { cookie } }),
     env
   );
   assert.equal(homeRes.status, 200);

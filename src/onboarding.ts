@@ -5,6 +5,7 @@ import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
 import { getTenantById, getUserByEmail, listProfessionals } from './db';
 import { jsonResponse } from './http';
 import { generateUserSlug } from './slug';
+import { accountOverviewPath } from './dashboard-navigation';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
 import { requireSession } from './api-auth';
 import { parseWorkspaceModules } from './workspace-modules';
@@ -41,7 +42,7 @@ export async function registerAccount(request: Request, env: Env) {
       email, name: '', role: 'user',
     }, env.AUTH_SECRET);
     return jsonResponse({
-      success: true, redirect: `/${userSlug}/home`, userSlug,
+      success: true, redirect: accountOverviewPath(userSlug), userSlug,
       user: { name: '', email, role: 'user', slug: userSlug, tenantId: '' },
     }, 201, { 'Set-Cookie': makeSessionCookie(session, new URL(request.url).protocol === 'https:') });
   } catch (error) {

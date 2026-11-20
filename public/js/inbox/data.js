@@ -6,6 +6,9 @@
   function channelTab(channel, page) {
     return `${channel}-${page}`;
   }
+  function accountOverviewPath(userSlug) {
+    return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : "/home";
+  }
 
   // src/client/chat-api.ts
   var base = (channel) => `/api/channels/${channel}/conversations`;
@@ -66,5 +69,5 @@
   };
 
   // src/client/index.ts
-  window.pazoData = Object.freeze({ chat: chatApi, config: configApi, navigation: { channelNames, channelPages, channelTab } });
+  window.pazoData = Object.freeze({ chat: chatApi, config: configApi, navigation: { accountOverviewPath, channelNames, channelPages, channelTab } });
 })();

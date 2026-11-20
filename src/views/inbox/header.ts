@@ -1,4 +1,4 @@
-import { channelNames, channelTab } from '../../dashboard-navigation';
+import { accountOverviewPath, channelNames, channelTab } from '../../dashboard-navigation';
 import type { SupportedChannel } from '../../channels';
 
 function escapeHtml(str: string): string {
@@ -14,13 +14,12 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
   const label = channel === 'whatsapp' ? 'Whatsapp' : 'Instagram';
   const adminHidden = hasWorkspace ? ' hidden' : '';
-  const heading = `<i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><span id="menu${label}StatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" aria-hidden="true"></span>`;
   return `
   <div data-nav-channel="${channel}">
-    ${hasWorkspace
-      ? `<button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="false" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')">${heading}<i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>`
-      : `<div class="pazo-nav-item pazo-nav-group-label">${heading}</div>`}
-    <div id="${channel}Submenu" class="pazo-nav-submenu"${adminHidden}>
+    <button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="false" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')">
+      <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><span id="menu${label}StatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" aria-hidden="true"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i>
+    </button>
+    <div id="${channel}Submenu" class="pazo-nav-submenu" hidden>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conversas')}" aria-label="Conversas do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conversas')}')">Conversas</button>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin${adminHidden} aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
@@ -32,7 +31,7 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
 export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: boolean, initialTitle: string): string {
   const current = ' aria-current="page"';
   const workspaceHidden = hasWorkspace ? ' hidden' : '';
-  const brandHref = userSlug ? `/${encodeURIComponent(userSlug)}/home` : "/home";
+  const brandHref = accountOverviewPath(userSlug);
   return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">
@@ -72,7 +71,7 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
   </div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
-    <button type="button" class="pazo-nav-item" data-nav-tab="home"${hasWorkspace ? current : ''} aria-label="Painel do negócio" title="Painel do negócio" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Painel do negócio</span></button>
+    <button type="button" class="pazo-nav-item" data-nav-tab="painel"${hasWorkspace ? current : ''} aria-label="Painel do negócio" title="Painel do negócio" onclick="selectNavigationTab('painel')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Painel do negócio</span></button>
     ${channelMenu('whatsapp',hasWorkspace)}
     ${channelMenu('instagram',hasWorkspace)}
     <button class="pazo-nav-item" data-nav-tab="attendance-base"${workspaceHidden} aria-label="Base de Atendimento" title="Base de Atendimento" onclick="selectNavigationTab('attendance-base')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Base de Atendimento</span></button>
