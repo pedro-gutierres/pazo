@@ -64,37 +64,6 @@ type ChatChannel = import('../channels').SupportedChannel;
     let pollingInterval = null;
     let onboardingRefreshInterval = null;
 
-    // PROCEDIMENTOS PRÉ-CONFIGURADOS (ODONTO & ESTÉTICA)
-    const DEFAULT_ODONTO_SERVICES = [
-      { name: "Limpeza & Profilaxia", duration: "30 min", note: "Remoção de tártaro e jato de bicarbonato" },
-      { name: "Clareamento Dental a Laser", duration: "45 min", note: "Resultados nítidos na primeira sessão" },
-      { name: "Clareamento Caseiro com Moldeira", duration: "30 min", note: "Moldeira personalizada para uso noturno" },
-      { name: "Alinhadores Invisíveis / Ortodontia", duration: "45 min", note: "Escaneamento 3D inicial e planejamento digital" },
-      { name: "Aparelho Fixo Estético / Metálico", duration: "45 min", note: "Manutenção mensal" },
-      { name: "Lentes de Resina / Facetas", duration: "2h", note: "Transformação estética sem desgaste dental" },
-      { name: "Lentes de Contato de Porcelana", duration: "1h30", note: "Lentes ultrafinas de alta durabilidade" },
-      { name: "Implantes Dentários & Próteses", duration: "1h", note: "Cirurgia guiada com anestesia sem dor" },
-      { name: "Tratamento de Canal (Endodontia)", duration: "1h", note: "Tecnologia mecanizada em sessão única" },
-      { name: "Extração do Siso", duration: "45 min", note: "Avaliação radiográfica prévia obrigatória" },
-      { name: "Restaurações Estéticas", duration: "40 min", note: "Resinas com a cor exata do dente" },
-      { name: "Tratamento de Gengiva (Periodontia)", duration: "45 min", note: "Controle de sangramentos e inflamações" }
-    ];
-
-    const DEFAULT_ESTETICA_SERVICES = [
-      { name: "Toxina Botulínica (Botox Facial)", duration: "30 min", note: "Prevenção e suavização de rugas dinâmicas" },
-      { name: "Preenchimento Labial com Ácido Hialurônico", duration: "45 min", note: "Definição, contorno e volume natural" },
-      { name: "Preenchimento de Malar / Olheiras", duration: "45 min", note: "Efeito lifting e rejuvenescimento do olhar" },
-      { name: "Bioestimulador de Colágeno (Sculptra / Radiesse)", duration: "45 min", note: "Firmeza progressiva e combate à flacidez" },
-      { name: "Fios de PDO de Sustentação", duration: "1h", note: "Tração tecidual imediata e estímulo de colágeno" },
-      { name: "Fios de PDO de Estímulo de Colágeno", duration: "40 min", note: "Melhora da textura e linhas finas" },
-      { name: "Lipoaspiração Enzimática de Papada", duration: "30 min", note: "Redução de gordura localizada submentoniana" },
-      { name: "Rinomodelação sem Cirurgia", duration: "45 min", note: "Harmonização do dorso e ponta nasal" },
-      { name: "Skinbooster / Hidratação Injetável", duration: "30 min", note: "Luminosidade e hidratação profunda da pele" },
-      { name: "Microagulhamento com Drug Delivery", duration: "45 min", note: "Tratamento de manchas, poros e cicatrizes" },
-      { name: "Peeling Químico Renovador", duration: "30 min", note: "Renovação celular e uniformização do tom" },
-      { name: "Drenagem Linfática Facial Pós-Procedimento", duration: "40 min", note: "Redução de edema e recuperação acelerada" }
-    ];
-
     // 1. TEMA (DARK / LIGHT)
     function initTheme() {
       const savedTheme = localStorage.getItem('pazo_theme');
@@ -959,10 +928,10 @@ function openCreateWorkspaceModal() {
   const errorBox = document.getElementById('createWsErrorMessage');
   if (errorBox) errorBox.classList.add('hidden');
   document.getElementById('createWsPlanLink')?.classList.add('hidden');
-  const niche = document.getElementById('newWorkspaceNiche');
-  const agenda = document.getElementById('newWorkspaceAgenda');
-  if (niche) niche.value = 'general';
+  const agenda = document.getElementById('newWorkspaceAgenda') as HTMLInputElement | null;
+  const health = document.getElementById('newWorkspaceHealth') as HTMLInputElement | null;
   if (agenda) agenda.checked = true;
+  if (health) health.checked = false;
   void window.loadTemplatePicker?.(document.getElementById('createWorkspaceTemplate'), document.getElementById('createWorkspaceTemplateStatus'));
   const nameInput = document.getElementById('newWorkspaceName');
   if (nameInput) {
@@ -979,16 +948,15 @@ async function handleCreateWorkspaceSubmit(event) {
   if (event) event.preventDefault();
   const btn = document.getElementById('btnSubmitCreateWorkspace');
   const nameInput = document.getElementById('newWorkspaceName');
-  const nicheInput = document.getElementById('newWorkspaceNiche');
-  const agendaInput = document.getElementById('newWorkspaceAgenda');
+  const agendaInput = document.getElementById('newWorkspaceAgenda') as HTMLInputElement | null;
+  const healthInput = document.getElementById('newWorkspaceHealth') as HTMLInputElement | null;
   const planLink = document.getElementById('createWsPlanLink');
   const errorBox = document.getElementById('createWsErrorMessage');
   const errorText = document.getElementById('createWsErrorText');
 
   const name = (nameInput?.value || '').trim();
-  const businessNiche = nicheInput?.value || 'general';
-  const modules = { agenda: agendaInput?.checked ?? true };
-  const templateId = document.getElementById('createWorkspaceTemplate')?.value;
+  const modules = { agenda: agendaInput?.checked ?? true, health: healthInput?.checked ?? false };
+  const templateId = (document.getElementById('createWorkspaceTemplate') as any)?.value;
   planLink?.classList.add('hidden');
 
   if (name.length < 2 || name.length > 120) {
@@ -1009,7 +977,7 @@ async function handleCreateWorkspaceSubmit(event) {
     const res = await fetch('/api/workspaces', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name, businessNiche, modules, ...(templateId ? { templateId } : {}) })
+      body: JSON.stringify({ name, modules, ...(templateId ? { templateId } : {}) })
     });
     const data = await res.json();
     if (!res.ok) {
@@ -1085,8 +1053,6 @@ Object.assign(window, {
   set availableWorkspaces(v) { availableWorkspaces = v; },
   get currentActiveWorkspace() { return currentActiveWorkspace; },
   set currentActiveWorkspace(v) { currentActiveWorkspace = v; },
-  DEFAULT_ODONTO_SERVICES,
-  DEFAULT_ESTETICA_SERVICES,
   initTheme,
   toggleTheme,
   toggleChannelMenu,

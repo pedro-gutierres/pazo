@@ -110,7 +110,8 @@ function simulationConfig(tenant: Tenant): BotConfig {
 }
 
 export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[]): Promise<string> {
-  const system = buildSystemPromptParts(simulationConfig(tenant), { simulation: true, businessNiche: tenant.business_niche, agendaEnabled: parseWorkspaceModules(tenant).agenda });
+  const modules = parseWorkspaceModules(tenant);
+  const system = buildSystemPromptParts(simulationConfig(tenant), { simulation: true, modules, agendaEnabled: modules.agenda });
   const text = await askSupportClaude(env, "simulation", system, cleanHistory(history));
   const reply = redactSecrets(withoutActionTags(text));
   if (!reply) throw new Error("CLAUDE_EMPTY_RESPONSE");

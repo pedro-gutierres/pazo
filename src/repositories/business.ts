@@ -87,7 +87,7 @@ export async function patchTenantConfig(
 // SUPER ADMIN (VISÃO GLOBAL DO SAAS E GESTÃO DE CLÍNICAS/USUÁRIOS)
 // -----------------------------------------------------------------------------
 export async function listAdminOverview(db: D1Database) {
-  const { results } = await db.prepare(`SELECT t.id,t.name,t.business_niche,t.modules_json,t.schedule_mode,
+  const { results } = await db.prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,t.operational_enabled,
     u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count

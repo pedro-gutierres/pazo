@@ -188,10 +188,6 @@
         currentConfig.procedure_items.filter(p => p.checked !== false).forEach(p => {
           if (p.name && !names.includes(p.name)) names.push(p.name);
         });
-      } else {
-        DEFAULT_ODONTO_SERVICES.concat(DEFAULT_ESTETICA_SERVICES).forEach(p => {
-          if (p.name && !names.includes(p.name)) names.push(p.name);
-        });
       }
 
       selectedSet.forEach(s => {

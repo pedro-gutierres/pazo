@@ -1,11 +1,11 @@
 import type { BotConfig, ProfessionalRecord } from "./types";
 import { resolveAttendance } from './channel-config';
-import { isHealthNiche, type BusinessNiche } from './workspace-modules';
+import type { WorkspaceModules } from './workspace-modules';
 
 export interface PromptContext {
   nowBrasiliaStr?: string;
   simulation?: boolean;
-  businessNiche?: BusinessNiche;
+  modules?: WorkspaceModules;
   agendaEnabled?: boolean;
   existingAppointments?: {
     scheduled_at: string;
@@ -22,7 +22,7 @@ export interface SystemPromptParts {
 }
 
 export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, channel = 'whatsapp'): SystemPromptParts {
-  const health = isHealthNiche(context?.businessNiche);
+  const health = context?.modules?.health === true;
   const contact = health ? 'paciente' : 'contato';
   const simulation = context?.simulation === true;
   const attendance = resolveAttendance(cfg, channel, context?.agendaEnabled !== false);

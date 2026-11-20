@@ -235,7 +235,7 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: 
     getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
   ]) : [[], []];
   const prompt = buildSystemPromptParts(config, {
-    businessNiche: access.businessNiche,
+    modules: access.modules,
     agendaEnabled: access.modules.agenda,
     nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
     existingAppointments: appointments.map(item => ({

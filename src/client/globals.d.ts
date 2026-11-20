@@ -88,8 +88,6 @@ declare global {
     conversations?: any[];
     appointments?: any[];
     professionals?: any[];
-    DEFAULT_ODONTO_SERVICES?: any[];
-    DEFAULT_ESTETICA_SERVICES?: any[];
     loadClinicConfig?: () => Promise<void>;
     updateTrainingValidationHighlights?: () => void;
     loadClinicSettingsView?: () => Promise<void>;

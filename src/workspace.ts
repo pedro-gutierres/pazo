@@ -7,7 +7,7 @@ import { isSuperAdminAuthorized } from "./auth";
 import { jsonResponse } from "./http";
 import { accountOffer, effectiveAccountOfferId } from "./plans";
 import { loadWorkspaceAccess, publicWorkspaceAccess } from "./onboarding";
-import { defaultWorkspaceModules, isBusinessNiche, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
+import { defaultWorkspaceModules, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
 
 import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
 import { handleTrackingRoutes } from './routes/tracking';
@@ -23,13 +23,12 @@ class WorkspaceLimitError extends Error {
 
 function workspaceInput(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Dados do negócio inválidos.');
-  const { name, businessNiche, modules } = body as Record<string, unknown>;
+  const { name, modules } = body as Record<string, unknown>;
   if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 120)) {
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   }
-  if (businessNiche !== undefined && !isBusinessNiche(businessNiche)) throw new Error('Nicho inválido.');
   if (modules !== undefined && !validModulePatch(modules)) throw new Error('Módulos inválidos.');
-  return { name: name?.trim(), businessNiche, modules };
+  return { name: name?.trim(), modules };
 }
 
 export async function listUserWorkspaces(db: D1Database, userId: number): Promise<WorkspaceSummary[]> {
@@ -82,7 +81,7 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
 }
 
 export async function createWorkspace(db: D1Database, userId: number, body: unknown) {
-  const { name, businessNiche, modules } = workspaceInput(body);
+  const { name, modules } = workspaceInput(body);
   const { templateId } = body as { templateId?: unknown };
   if (templateId !== undefined && (typeof templateId !== 'string' || !templateId)) throw new Error('Template inválido.');
   if (!name) throw new Error('Informe o nome do negócio.');
@@ -98,14 +97,14 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
   const now = new Date().toISOString();
   const [created] = await db.batch([
     db.prepare(`
-      INSERT INTO tenants (id,slug,name,phone_number_id,contact_email,bot_config,business_niche,modules_json,
+      INSERT INTO tenants (id,slug,name,phone_number_id,contact_email,bot_config,modules_json,
         schedule_mode,owner_user_id,created_at)
-      SELECT ?1,?2,?3,?4,u.email,?5,?6,?7,'pazo',u.id,?8
+      SELECT ?1,?2,?3,?4,u.email,?5,?6,'pazo',u.id,?7
       FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
-      WHERE u.id=?9 AND u.active=1 AND (o.workspaces IS NULL OR
+      WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
         (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
     `).bind(id, slug, name, `unconfigured:${id}`, JSON.stringify(config),
-      businessNiche ?? template?.business_niche ?? 'general', JSON.stringify({ ...inheritedModules, ...modules }), now, userId),
+      JSON.stringify({ ...inheritedModules, ...modules }), now, userId),
     db.prepare(`
       INSERT INTO workspace_members (workspace_id,user_id,role,created_at)
       SELECT id,owner_user_id,'owner',?3 FROM tenants WHERE id=?1 AND owner_user_id=?2
@@ -144,7 +143,7 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
   return {
     workspace: {
       id: tenant.id, slug: tenant.slug, name: tenant.name, created_at: tenant.created_at,
-      businessNiche: tenant.business_niche, modules: parseWorkspaceModules(tenant),
+      modules: parseWorkspaceModules(tenant),
       is_owner: isOwner, owner_name: owner?.name, owner_email: owner?.email,
     },
     members, invites,
@@ -152,16 +151,15 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
 }
 
 async function updateWorkspace(db: D1Database, tenant: Tenant, body: unknown) {
-  const { name, businessNiche, modules } = workspaceInput(body);
+  const { name, modules } = workspaceInput(body);
   const result = await db.prepare(`
     UPDATE tenants SET name=COALESCE(?1,name),
       bot_config=CASE WHEN ?1 IS NULL THEN bot_config ELSE
         json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?1) END,
-      business_niche=COALESCE(?2,business_niche),
-      modules_json=CASE WHEN ?3 IS NULL THEN modules_json ELSE json_patch(
-        json_patch(?4,CASE WHEN json_valid(modules_json) THEN modules_json ELSE '{}' END),?3) END
-    WHERE id=?5 AND active=1
-  `).bind(name ?? null, businessNiche ?? null, modules ? JSON.stringify(modules) : null,
+      modules_json=CASE WHEN ?2 IS NULL THEN modules_json ELSE json_patch(
+        json_patch(?3,CASE WHEN json_valid(modules_json) THEN modules_json ELSE '{}' END),?2) END
+    WHERE id=?4 AND active=1
+  `).bind(name ?? null, modules ? JSON.stringify(modules) : null,
     JSON.stringify(defaultWorkspaceModules), tenant.id).run();
   if (!result.meta.changes) throw new Error('Negócio inativo ou não encontrado.');
   return { success: true };

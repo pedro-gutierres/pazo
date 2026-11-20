@@ -30,7 +30,7 @@ const accountBillingColumns = [
   'paid_access_revoked', 'billing_status', 'billing_event_at', 'billing_next_at', 'renewal_canceled_at', 'plan_status',
 ];
 const workspaceColumns = [
-  'id', 'slug', 'name', 'active', 'created_at', 'owner_user_id', 'bot_config', 'business_niche', 'modules_json',
+  'id', 'slug', 'name', 'active', 'created_at', 'owner_user_id', 'bot_config', 'modules_json',
   'phone_number_id', 'waba_id', 'access_token_enc', 'wa_display_phone', 'wa_verified_name', 'wa_connected_at', 'whatsapp_diagnosed_at',
   'wa_health_status', 'wa_health_failures', 'wa_health_updated_at', 'wa_health_error', 'monthly_responses_limit',
   'operational_enabled', 'agenda_ready_at', 'schedule_mode', 'legal_name', 'cnpj', 'admin_phone', 'responsible_name', 'contact_email',

@@ -1,5 +1,3 @@
-import { workspaceNicheOptions } from "./workspace-niches";
-
 export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL: LIGHTBOX DE VISUALIZAÇÃO & DOWNLOAD DE FOTO                      -->
@@ -251,7 +249,7 @@ export const INBOX_MODALS_HTML = `
               <input type="text" id="profSpecialty" placeholder="Ex: Harmonização / Ortodontia"
                 class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
             </div>
-            <div data-health-only class="hidden">
+            <div data-module="health" class="hidden">
               <label class="block font-semibold mb-1">CRO / CRM</label>
               <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456"
                 class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
@@ -338,11 +336,11 @@ export const INBOX_MODALS_HTML = `
           <select id="createWorkspaceTemplate" disabled aria-describedby="createWorkspaceTemplateStatus"><option value="">Começar sem template</option></select>
         </label>
         <p id="createWorkspaceTemplateStatus" class="pazo-field-hint" aria-live="polite"></p>
-        <label class="pazo-field">Nicho do negócio
-          <select id="newWorkspaceNiche">${workspaceNicheOptions}</select>
-        </label>
         <label class="flex items-center gap-2">
           <input type="checkbox" id="newWorkspaceAgenda" checked> Agenda e Profissionais
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" id="newWorkspaceHealth"> Módulo de Saúde (consultas, CRO, convênios)
         </label>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">

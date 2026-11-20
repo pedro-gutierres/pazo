@@ -46,7 +46,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   const response=await api(env,'/api/auth/register','',{email,password:'segredo123',confirmPassword:'segredo123',verificationToken});
   assert.equal(response.status,201);const body:any=await response.json();
   const accountCookie=response.headers.get('set-cookie')!.split(';')[0];
-  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),businessNiche:overrides.businessNiche||'aesthetics',modules:overrides.modules});
+  const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),modules:overrides.modules});
   assert.equal(create.status,201);const workspace=((await create.json()) as any).workspace;
   const enter=await api(env,`/${body.userSlug}/${workspace.slug}`,accountCookie);
   assert.equal(enter.status,200);const cookie=enter.headers.get('set-cookie')!.split(';')[0];
@@ -88,11 +88,10 @@ function inbound(env: Env, id: string, messageId = crypto.randomUUID(), text = '
 
 test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
   const { env } = setup();
-  for (const businessNiche of ['general', 'dentistry', 'aesthetics', 'health', 'local_service', 'sales_infoproduct', 'real_estate', 'law']) {
-    const workspace = await account(env, { businessNiche, modules: { agenda: false, tracking: false } });
+  for (const health of [false, true]) {
+    const workspace = await account(env, { modules: { agenda: false, tracking: false, health } });
     const tenant = (await getTenantById(env.DB, workspace.id))!;
-    assert.equal(tenant.business_niche, businessNiche);
-    assert.deepEqual(JSON.parse(tenant.modules_json!), { agenda: false, crm: true, followup: false, tracking: false });
+    assert.deepEqual(JSON.parse(tenant.modules_json!), { agenda: false, crm: true, followup: false, tracking: false, health });
     assert.equal(tenant.operational_enabled, 0);
   }
 });
@@ -104,7 +103,7 @@ test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pe
 });
 test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual durante a pausa', async () => {
   const { db, env } = setup();
-  const workspace = await account(env, { businessNiche: 'general', modules: { agenda: false, crm: false } });
+  const workspace = await account(env, { modules: { agenda: false, crm: false } });
   const operational = (enabled: boolean) => api(env, '/api/workspace/operational', workspace.cookie, { enabled });
   const pending = await operational(true);
   assert.equal(pending.status, 409);
@@ -252,7 +251,7 @@ test('Onboarding usa o negócio selecionado e expõe apenas dados operacionais',
   const response = await api(env, '/api/onboarding', workspace.cookie);
   const { access } = await response.json() as any;
   assert.equal(response.status, 200);
-  assert.equal(access.businessNiche, 'aesthetics');
+  assert.equal(access.modules.health, false);
   assert.equal(access.operational_enabled, false);
   assert.equal(access.plan, undefined);
 });
@@ -501,8 +500,7 @@ test('Migração sobre dados antigos preserva contas, credenciais, cota e consul
   for(const file of files.filter(file=>file>='0010'))db.sqlite.exec(fs.readFileSync('migrations/'+file,'utf8'));
   const tenant=await db.prepare("SELECT * FROM tenants WHERE id='antiga'").first<any>();
   assert.equal(tenant.access_token_enc,'mock-token');
-  assert.equal(tenant.business_niche,'general');
-  assert.equal(await db.prepare("SELECT count(*) AS n FROM pragma_table_info('tenants') WHERE name IN ('business_kind','business_sector','business_sectors','trial_ends_at','commercial_status')").first('n'), 0);
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM pragma_table_info('tenants') WHERE name IN ('business_kind','business_sector','business_sectors','trial_ends_at','commercial_status','business_niche')").first('n'), 0);
   assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
   assert.equal((await db.prepare('SELECT patient_name FROM appointments').first<any>()).patient_name,'Paciente anterior');
 });
@@ -630,7 +628,7 @@ test('Training persists canonical hours within the authenticated workspace',asyn
  const schedule_days=[1,2,3,4,5,6,0].map(day=>({day,enabled:day>0&&day<6,startHour:'08',startMinute:'00',endHour:'18',endMinute:'00'}));
  const payload={...config,schedule_days};
  assert.equal((await api(env,'/api/business/config',a.cookie,payload,'PATCH')).status,200);
- const tenant=(await getTenantById(env.DB,a.id))!;assert.equal(tenant.business_niche,'aesthetics');
+ const tenant=(await getTenantById(env.DB,a.id))!;
  const saved=JSON.parse(tenant.bot_config);assert.ok(saved.hours.includes('Segunda-feira: 08:00 às 18:00'));assert.deepEqual(saved.schedule_days,schedule_days);
  assert.equal(JSON.parse((await getTenantById(env.DB,b.id))!.bot_config).schedule_days, undefined);
  for(const change of [{schedule_days:[{day:1}]},{schedule_days:schedule_days.map(d=>({...d,endHour:'07'}))}])assert.equal((await api(env,'/api/business/config',a.cookie,{...payload,...change},'PATCH')).status,400);

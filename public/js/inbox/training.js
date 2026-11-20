@@ -14,7 +14,8 @@
     agenda: true,
     crm: true,
     followup: false,
-    tracking: true
+    tracking: true,
+    health: false
   };
 
   // src/business-rules.ts
@@ -718,11 +719,15 @@
     const configPayload = {
       schedule_days: unstructuredHours ? void 0 : trainingScheduleDays(),
       clinic_name: clinicNameVal,
+      doctor_name: document.getElementById("cfgDoctorName")?.value.trim() || void 0,
+      doctor_cro: document.getElementById("cfgDoctorCro")?.value.trim() || void 0,
       specialties: document.getElementById("cfgSpecialties").value.split(",").map((v) => v.trim()).filter(Boolean),
       initial_consultation: initialConsultation,
       procedure_items: procedureItems,
       procedures: procedureItems.filter((p) => p.checked && p.name).map((p) => p.name),
       payment_methods: document.getElementById("cfgPaymentMethods")?.value.trim() || void 0,
+      insurance: document.getElementById("cfgInsurance")?.value.trim() || void 0,
+      clinical_rules: document.getElementById("cfgClinicalRules")?.value.trim() || void 0,
       hours: document.getElementById("cfgHours")?.value.trim() || void 0,
       holiday_service: holidayService,
       delay_tolerance: document.getElementById("cfgDelayTolerance")?.value.trim() || void 0,

@@ -90,7 +90,7 @@ test("Email code is required once and registration starts without business data"
     assert.equal(verified.status, 200);
     const verificationToken = ((await verified.json()) as any).verificationToken;
     const body = JSON.stringify({ email, password: "password123", confirmPassword: "password123", verificationToken,
-      adminName: "Nome ignorado", businessKind: "clinic", businessNiche: "dentistry" });
+      adminName: "Nome ignorado", businessKind: "clinic" });
     const created = await worker.fetch(new Request("https://pazo.test/api/auth/register", {
       method: "POST", headers: { "content-type": "application/json" }, body,
     }), env);
@@ -169,8 +169,7 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
       headers: { "content-type": "application/json", cookie: ownerCookie },
       body: JSON.stringify({
         name: "Odonto Matriz",
-        businessNiche: "dentistry",
-        modules: { agenda: true, tracking: false },
+        modules: { agenda: true, tracking: false, health: true },
       }),
     }),
     env
@@ -195,7 +194,6 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
       headers: { "content-type": "application/json", cookie: ownerCookie },
       body: JSON.stringify({
         name: "Estética Harmonização",
-        businessNiche: "aesthetics",
       }),
     }),
     env
@@ -248,7 +246,7 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
     new Request("https://pazo.test/api/workspace/settings", {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: ws1Cookie, "X-Workspace-Slug": ws1Slug },
-      body: JSON.stringify({ name: "Odonto Matriz Prime", businessNiche: "health", modules: { agenda: false } }),
+      body: JSON.stringify({ name: "Odonto Matriz Prime", modules: { agenda: false, health: true } }),
     }),
     env
   );
@@ -263,8 +261,7 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   );
   assert.equal(getSettings.status, 200);
   const editedWorkspace = (await getSettings.clone().json() as any).workspace;
-  assert.equal(editedWorkspace.businessNiche, 'health');
-  assert.deepEqual(editedWorkspace.modules, { agenda: false, crm: true, followup: false, tracking: false });
+  assert.deepEqual(editedWorkspace.modules, { agenda: false, crm: true, followup: false, tracking: false, health: true });
   assert.equal(editedWorkspace.access_token_enc, undefined);
 
   const settingsData = (await getSettings.json()) as any;
@@ -662,7 +659,6 @@ test("Home empty state and sidebar workspace selector UI structure", async () =>
       headers: { "content-type": "application/json", cookie },
       body: JSON.stringify({
         name: "Consultório Júlia",
-        businessNiche: "dentistry",
       }),
     }),
     env
@@ -746,8 +742,8 @@ test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à con
     }), env);
   }
 
-  const sourceResponse = await request("/api/workspaces", "POST", { name: "Negócio da fonte", businessNiche: "sales_infoproduct",
-      modules: { agenda: false, crm: true, followup: true, tracking: false } });
+  const sourceResponse = await request("/api/workspaces", "POST", { name: "Negócio da fonte",
+      modules: { agenda: false, crm: true, followup: true, tracking: false, health: true } });
   assert.equal(sourceResponse.status, 201);
   const { workspace: source } = await sourceResponse.json() as any;
   assert.equal((await request("/api/business/config", "PATCH", {
@@ -755,7 +751,7 @@ test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à con
     qualification_questions: ["Qual sua meta?"],
     procedure_items: [{ name: "Curso principal", checked: true }],
     objections: [{ trigger: "Demora?", response: "Acesso imediato." }],
-    faq_items: [{ question: "Tem suporte?", answer: "De segunda a sexta." }],
+    faq_items: [{ question: "Tem suporte?", answer: "De segunda a fonte." }],
   }, source.slug)).status, 200);
   assert.equal((await request("/api/channels/whatsapp/config", "PATCH", {
     voice_replies: true, voice_id: "voz-whatsapp-fonte", objective: "sell_link", conversion_url: "https://cliente-fonte.example/checkout",
@@ -769,7 +765,7 @@ test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à con
   assert.equal(copied.status, 201);
   const { template } = await copied.json() as any;
   assert.equal(template.name, "Venda de cursos");
-  assert.equal(template.businessNiche, "sales_infoproduct");
+  assert.equal(template.modules.health, true);
   assert.equal(template.modules.agenda, false);
   const saved = await db.prepare("SELECT bot_config_json FROM workspace_templates WHERE id=?1").bind(template.id).first<string>("bot_config_json");
   const snapshot = JSON.parse(saved!);
@@ -802,7 +798,6 @@ test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à con
   const { workspace: destination } = await cloned.json() as any;
   const clone = (await getTenantById(env.DB, destination.id))!;
   assert.equal(clone.operational_enabled, 0);
-  assert.equal(clone.business_niche, template.businessNiche);
   assert.deepEqual(JSON.parse(clone.modules_json!), template.modules);
   assert.deepEqual(JSON.parse(clone.bot_config), { ...snapshot, clinic_name: "Negócio da cópia" });
 

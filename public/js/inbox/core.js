@@ -105,34 +105,6 @@
   var isPollingBusy = false;
   var pollingInterval = null;
   var onboardingRefreshInterval = null;
-  var DEFAULT_ODONTO_SERVICES = [
-    { name: "Limpeza & Profilaxia", duration: "30 min", note: "Remo\xE7\xE3o de t\xE1rtaro e jato de bicarbonato" },
-    { name: "Clareamento Dental a Laser", duration: "45 min", note: "Resultados n\xEDtidos na primeira sess\xE3o" },
-    { name: "Clareamento Caseiro com Moldeira", duration: "30 min", note: "Moldeira personalizada para uso noturno" },
-    { name: "Alinhadores Invis\xEDveis / Ortodontia", duration: "45 min", note: "Escaneamento 3D inicial e planejamento digital" },
-    { name: "Aparelho Fixo Est\xE9tico / Met\xE1lico", duration: "45 min", note: "Manuten\xE7\xE3o mensal" },
-    { name: "Lentes de Resina / Facetas", duration: "2h", note: "Transforma\xE7\xE3o est\xE9tica sem desgaste dental" },
-    { name: "Lentes de Contato de Porcelana", duration: "1h30", note: "Lentes ultrafinas de alta durabilidade" },
-    { name: "Implantes Dent\xE1rios & Pr\xF3teses", duration: "1h", note: "Cirurgia guiada com anestesia sem dor" },
-    { name: "Tratamento de Canal (Endodontia)", duration: "1h", note: "Tecnologia mecanizada em sess\xE3o \xFAnica" },
-    { name: "Extra\xE7\xE3o do Siso", duration: "45 min", note: "Avalia\xE7\xE3o radiogr\xE1fica pr\xE9via obrigat\xF3ria" },
-    { name: "Restaura\xE7\xF5es Est\xE9ticas", duration: "40 min", note: "Resinas com a cor exata do dente" },
-    { name: "Tratamento de Gengiva (Periodontia)", duration: "45 min", note: "Controle de sangramentos e inflama\xE7\xF5es" }
-  ];
-  var DEFAULT_ESTETICA_SERVICES = [
-    { name: "Toxina Botul\xEDnica (Botox Facial)", duration: "30 min", note: "Preven\xE7\xE3o e suaviza\xE7\xE3o de rugas din\xE2micas" },
-    { name: "Preenchimento Labial com \xC1cido Hialur\xF4nico", duration: "45 min", note: "Defini\xE7\xE3o, contorno e volume natural" },
-    { name: "Preenchimento de Malar / Olheiras", duration: "45 min", note: "Efeito lifting e rejuvenescimento do olhar" },
-    { name: "Bioestimulador de Col\xE1geno (Sculptra / Radiesse)", duration: "45 min", note: "Firmeza progressiva e combate \xE0 flacidez" },
-    { name: "Fios de PDO de Sustenta\xE7\xE3o", duration: "1h", note: "Tra\xE7\xE3o tecidual imediata e est\xEDmulo de col\xE1geno" },
-    { name: "Fios de PDO de Est\xEDmulo de Col\xE1geno", duration: "40 min", note: "Melhora da textura e linhas finas" },
-    { name: "Lipoaspira\xE7\xE3o Enzim\xE1tica de Papada", duration: "30 min", note: "Redu\xE7\xE3o de gordura localizada submentoniana" },
-    { name: "Rinomodela\xE7\xE3o sem Cirurgia", duration: "45 min", note: "Harmoniza\xE7\xE3o do dorso e ponta nasal" },
-    { name: "Skinbooster / Hidrata\xE7\xE3o Injet\xE1vel", duration: "30 min", note: "Luminosidade e hidrata\xE7\xE3o profunda da pele" },
-    { name: "Microagulhamento com Drug Delivery", duration: "45 min", note: "Tratamento de manchas, poros e cicatrizes" },
-    { name: "Peeling Qu\xEDmico Renovador", duration: "30 min", note: "Renova\xE7\xE3o celular e uniformiza\xE7\xE3o do tom" },
-    { name: "Drenagem Linf\xE1tica Facial P\xF3s-Procedimento", duration: "40 min", note: "Redu\xE7\xE3o de edema e recupera\xE7\xE3o acelerada" }
-  ];
   function initTheme() {
     const savedTheme = localStorage.getItem("pazo_theme");
     if (savedTheme === "light") {
@@ -957,10 +929,10 @@
     const errorBox = document.getElementById("createWsErrorMessage");
     if (errorBox) errorBox.classList.add("hidden");
     document.getElementById("createWsPlanLink")?.classList.add("hidden");
-    const niche = document.getElementById("newWorkspaceNiche");
     const agenda = document.getElementById("newWorkspaceAgenda");
-    if (niche) niche.value = "general";
+    const health = document.getElementById("newWorkspaceHealth");
     if (agenda) agenda.checked = true;
+    if (health) health.checked = false;
     void window.loadTemplatePicker?.(document.getElementById("createWorkspaceTemplate"), document.getElementById("createWorkspaceTemplateStatus"));
     const nameInput = document.getElementById("newWorkspaceName");
     if (nameInput) {
@@ -975,14 +947,13 @@
     if (event) event.preventDefault();
     const btn = document.getElementById("btnSubmitCreateWorkspace");
     const nameInput = document.getElementById("newWorkspaceName");
-    const nicheInput = document.getElementById("newWorkspaceNiche");
     const agendaInput = document.getElementById("newWorkspaceAgenda");
+    const healthInput = document.getElementById("newWorkspaceHealth");
     const planLink = document.getElementById("createWsPlanLink");
     const errorBox = document.getElementById("createWsErrorMessage");
     const errorText = document.getElementById("createWsErrorText");
     const name = (nameInput?.value || "").trim();
-    const businessNiche = nicheInput?.value || "general";
-    const modules = { agenda: agendaInput?.checked ?? true };
+    const modules = { agenda: agendaInput?.checked ?? true, health: healthInput?.checked ?? false };
     const templateId = document.getElementById("createWorkspaceTemplate")?.value;
     planLink?.classList.add("hidden");
     if (name.length < 2 || name.length > 120) {
@@ -1001,7 +972,7 @@
       const res = await fetch("/api/workspaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, businessNiche, modules, ...templateId ? { templateId } : {} })
+        body: JSON.stringify({ name, modules, ...templateId ? { templateId } : {} })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1136,8 +1107,6 @@
     set currentActiveWorkspace(v) {
       currentActiveWorkspace = v;
     },
-    DEFAULT_ODONTO_SERVICES,
-    DEFAULT_ESTETICA_SERVICES,
     initTheme,
     toggleTheme,
     toggleChannelMenu,

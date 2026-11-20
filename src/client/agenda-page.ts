@@ -91,15 +91,6 @@
           }
           optionsHtml += '</optgroup>';
         }
-      } else {
-        const defaults = (DEFAULT_ODONTO_SERVICES || []).concat(DEFAULT_ESTETICA_SERVICES || []);
-        if (defaults.length > 0) {
-          optionsHtml += '<optgroup label="Serviços">';
-          for (const p of defaults) {
-            optionsHtml += `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`;
-          }
-          optionsHtml += '</optgroup>';
-        }
       }
 
       select.innerHTML = optionsHtml;

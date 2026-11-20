@@ -1,5 +1,3 @@
-import { workspaceNicheOptions } from "./workspace-niches";
-
 // Visual da Página de Configurações do Negócio
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
@@ -41,11 +39,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 
       <form class="space-y-3" onsubmit="handleUpdateWorkspaceName(event)">
         <label class="pazo-field">Nome do negócio<input id="wsEditName" required minlength="2" maxlength="120"></label>
-        <label class="pazo-field">Nicho do negócio<select id="wsEditNiche">${workspaceNicheOptions}</select></label>
         <label class="flex items-center gap-2"><input type="checkbox" id="wsEditAgenda"> Agenda e Profissionais</label>
         <label class="flex items-center gap-2"><input type="checkbox" id="wsEditTracking"> Tráfego &amp; Integrações</label>
         <label class="flex items-center gap-2"><input type="checkbox" id="wsEditCrm"> Funil (CRM)</label>
         <label class="flex items-center gap-2"><input type="checkbox" id="wsEditFollowup"> Follow-up automático</label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="wsEditHealth"> Módulo de Saúde (consultas, CRO, convênios)</label>
         <button id="btnSaveWsName" type="submit" class="pazo-primary">Salvar</button>
       </form>
 
@@ -177,6 +175,28 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           <div class="space-y-3">
             <button type="button" class="pazo-secondary" onclick="addNewProcedureRow()">Adicionar serviço ou oferta</button>
             <div id="generalServicesList" class="space-y-2"></div>
+          </div>
+        </div></details>
+
+        <!-- SEÇÃO CONDICIONAL: MÓDULO DE SAÚDE -->
+        <details data-module="health" class="pazo-training-section hidden" open><summary>Profissional responsável e saúde</summary><div class="pazo-training-body space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <label class="pazo-field">Doutor(a) / Responsável Técnico
+              <input type="text" id="cfgDoctorName" maxlength="120" placeholder="Ex: Dr. Roberto Silva">
+            </label>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Registro Profissional (CRO / CRM)</label>
+              <input type="hidden" id="cfgDoctorCro"><div id="trainingCouncil"></div>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Planos e Convênios</label>
+              <input type="hidden" id="cfgInsurance"><div id="trainingInsurance"></div>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Regras Clínicas e Biossegurança</label>
+              <textarea id="cfgClinicalRules" rows="3" placeholder="Ex: Obrigatório uso de máscara, trazer exames anteriores..."
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
+            </div>
           </div>
         </div></details>
 

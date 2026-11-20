@@ -841,7 +841,7 @@
         const option = document.createElement("option");
         option.value = template.id;
         option.textContent = template.name;
-        option.dataset.niche = template.businessNiche;
+        option.dataset.health = String(template.modules?.health === true);
         option.dataset.agenda = String(template.modules.agenda);
         picker.append(option);
       }
@@ -856,10 +856,10 @@
   createPicker?.addEventListener("change", () => {
     const selected = createPicker.options[createPicker.selectedIndex];
     if (!selected) return;
-    const niche = document.getElementById("newWorkspaceNiche");
     const agenda = document.getElementById("newWorkspaceAgenda");
-    if (niche) niche.value = selected.dataset.niche || "general";
+    const health = document.getElementById("newWorkspaceHealth");
     if (agenda) agenda.checked = selected.dataset.agenda !== "false";
+    if (health) health.checked = selected.dataset.health === "true";
   });
   async function loadAccountTemplates() {
     const target = document.getElementById("accountTemplatesList");
@@ -952,7 +952,7 @@
     event.preventDefault();
     const templateId = applyPicker?.value;
     if (!templateId || !applyButton) return;
-    if (!window.confirm("Aplicar o template substituir\xE1 o playbook, o nicho e os m\xF3dulos deste neg\xF3cio e pausar\xE1 a IA. Confirma?")) return;
+    if (!window.confirm("Aplicar o template substituir\xE1 o playbook e os m\xF3dulos deste neg\xF3cio e pausar\xE1 a IA. Confirma?")) return;
     applyButton.disabled = true;
     applyPicker.disabled = true;
     try {
@@ -990,11 +990,19 @@
       const ws = data.workspace;
       const editName = document.getElementById("wsEditName");
       if (editName) editName.value = ws.name || "";
-      document.getElementById("wsEditNiche").value = ws.businessNiche || "general";
-      document.getElementById("wsEditAgenda").checked = ws.modules?.agenda === true;
-      document.getElementById("wsEditTracking").checked = ws.modules?.tracking === true;
-      document.getElementById("wsEditCrm").checked = ws.modules?.crm === true;
-      document.getElementById("wsEditFollowup").checked = ws.modules?.followup === true;
+      const editHealth = document.getElementById("wsEditHealth");
+      if (editHealth) editHealth.checked = ws.modules?.health === true;
+      for (const element of document.querySelectorAll('[data-module="health"]')) {
+        element.classList.toggle("hidden", ws.modules?.health !== true);
+      }
+      const editAgenda = document.getElementById("wsEditAgenda");
+      if (editAgenda) editAgenda.checked = ws.modules?.agenda === true;
+      const editTracking = document.getElementById("wsEditTracking");
+      if (editTracking) editTracking.checked = ws.modules?.tracking === true;
+      const editCrm = document.getElementById("wsEditCrm");
+      if (editCrm) editCrm.checked = ws.modules?.crm === true;
+      const editFollowup = document.getElementById("wsEditFollowup");
+      if (editFollowup) editFollowup.checked = ws.modules?.followup === true;
       const statOwner = document.getElementById("wsStatOwner");
       if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || "Voc\xEA");
       const statOwnerEmail = document.getElementById("wsStatOwnerEmail");
@@ -1084,12 +1092,12 @@
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: nameInput.value.trim(),
-          businessNiche: document.getElementById("wsEditNiche").value,
           modules: {
-            agenda: document.getElementById("wsEditAgenda").checked,
-            tracking: document.getElementById("wsEditTracking").checked,
-            crm: document.getElementById("wsEditCrm").checked,
-            followup: document.getElementById("wsEditFollowup").checked
+            agenda: document.getElementById("wsEditAgenda")?.checked ?? true,
+            tracking: document.getElementById("wsEditTracking")?.checked ?? true,
+            crm: document.getElementById("wsEditCrm")?.checked ?? true,
+            followup: document.getElementById("wsEditFollowup")?.checked ?? false,
+            health: document.getElementById("wsEditHealth")?.checked ?? false
           }
         })
       });

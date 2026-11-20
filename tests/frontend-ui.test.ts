@@ -109,7 +109,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup',
       'readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','workspaceOperationalButton',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','saveAgendaReadinessBtn',
-      'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
+      'scheduleMode','cfgClinicName','wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
     assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 17);
@@ -126,8 +126,10 @@ test('business fields, attendance base and WhatsApp instructions live in their r
       assert.ok(business.querySelector('#'+id),id);
     for(const key of ['qualification_questions','objections','faq_items'])
       assert.ok(attendanceBase.querySelector(`[data-playbook-list="${key}"]`),key);
-    for(const id of ['odontoList','esteticaList','cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
+    for(const id of ['odontoList','esteticaList'])
       assert.equal(business.querySelector('#'+id),null);
+    for(const id of ['cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
+      assert.ok(business.querySelector('#'+id),id);
     assert.equal(business.querySelector('[data-playbook-list]'),null);
     for(const id of ['cfgTone','cfgVoiceReplies','cfgPricesNote','cfgMessageStyle','cfgEmojiStyle','cfgBookingGuidance','cfgChannelInstructions','cfgSendSecondaryContact'])
       assert.ok(whatsapp.querySelector('#'+id),id);
@@ -238,8 +240,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   const window=await dom(INBOX_HTML,[]);const errors:string[]=[];
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
-  const access={operational_enabled:false,can_operate:false,can_prepare:true,can_read_history:true,businessNiche:'aesthetics',
-    modules:{agenda:true,crm:true,followup:false,tracking:true},readiness:{training:false,whatsapp:false,agenda:false}};
+  const access={operational_enabled:false,can_operate:false,can_prepare:true,can_read_history:true,
+    modules:{agenda:true,crm:true,followup:false,tracking:true,health:false},readiness:{training:false,whatsapp:false,agenda:false}};
   const fixtures:Record<string,unknown>={
     '/api/auth/me':{user:{name:'Pessoa',email:'pessoa@example.test',tenantId:'test',canManageWorkspace:true,canManageBilling:true,workspaceRole:'owner'},access},
     '/api/onboarding':{access},'/api/billing':{enabled:false,has_subscription:false,plan:'free',plans:PLANS},
@@ -491,7 +493,7 @@ test('Structured training loads niche-specific services, weekly hours, durations
  const window=await dom(INBOX_HTML,[]);try{
  window.eval(fs.readFileSync('public/js/inbox/core.js','utf8')+'\n'+fs.readFileSync('public/js/inbox/training.js','utf8'));
  window.updateTrainingValidationHighlights=()=>{};window.showToast=()=>{};
- window.eval("currentAccess={businessNiche:'dentistry',modules:{agenda:true}};currentConfig={clinic_name:'Clínica Quiz',hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},procedure_items:[{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]};");
+ window.eval("currentAccess={modules:{agenda:true,health:true}};currentConfig={clinic_name:'Clínica Quiz',hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},procedure_items:[{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]};");
  window.renderProceduresLists([{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]);
  window.loadStructuredTraining({hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},doctor_cro:'CRO-SP 102450'});
  const el=(id:string)=>window.document.getElementById(id) as any;
@@ -511,18 +513,18 @@ test('Structured training loads niche-specific services, weekly hours, durations
  assert.equal(el('cfgInitEvalDuration').tagName,'SELECT');assert.equal(el('cfgInitEvalDuration').value,'35 min');
  assert.equal(window.document.querySelector('.proc-duration')!.tagName,'SELECT');assert.equal((window.document.querySelector('.proc-duration') as any).value,'35 min');
  assert.ok([...el('cfgInitEvalDuration').options].some((o:any)=>o.value==='1h 15min'));
- window.currentAccess.businessNiche='aesthetics';
+ window.currentAccess.modules.health=true;
  window.renderProceduresLists([{name:'Botox',duration:'45 min',category:'estetica',checked:true}]);
  assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Botox');
  assert.equal(el('generalServicesList').querySelector('.proc-category').value,'Estética');
- window.currentAccess.businessNiche='general';
+ window.currentAccess.modules.health=false;
  window.currentAccess.modules.agenda=false;
  window.renderProceduresLists([{name:'Projeto',checked:true}]);
  assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Projeto');
  assert.ok(el('generalServicesList').querySelector('.proc-duration').parentElement.classList.contains('hidden'));
- assert.equal(el('cfgDoctorCro'), null);
+ assert.ok(el('cfgDoctorCro'));
  const pix=window.document.querySelector('#trainingPayments input') as any;pix.checked=true;el('trainingPayments').onchange();assert.ok(el('cfgPaymentMethods').value.includes('Pix'));
- assert.equal(el('cfgInsurance'), null);
+ assert.ok(el('cfgInsurance'));
  window.loadStructuredTraining({hours:'Terças das 09:15 às 17:45',payment_methods:'Condição antiga',parking:'Entrada lateral',initial_consultation:{duration:'35 min'}});assert.equal(el('cfgHours').value,'Terças das 09:15 às 17:45');assert.equal(el('cfgPaymentMethods').value,'Condição antiga');assert.equal(el('cfgParking').value,'Entrada lateral');
  }finally{await window.happyDOM.close();}
 });
@@ -710,7 +712,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     await window.handleCreateWorkspaceSubmit(null);
     assert.equal(name.value, 'Segundo negócio');
     assert.equal(agenda.checked, false);
-    assert.deepEqual(sent[0], { name: 'Segundo negócio', businessNiche: 'general', modules: { agenda:false } });
+    assert.deepEqual(sent[0], { name: 'Segundo negócio', modules: { agenda:false, health: false } });
     assert.match(window.document.getElementById('createWsErrorText')!.textContent, /Free.*1 negócio ativo/);
     assert.equal(link.getAttribute('href'), '/u_test/ws_own#plan');
     assert.equal(link.classList.contains('hidden'), false);
@@ -779,7 +781,7 @@ test('Modal de criação usa um template e pré-preenche nicho e Agenda', async 
     const payloads: unknown[] = [];
     window.fetch = (async (url: string, init?: RequestInit) => {
       if (url === '/api/templates') return new window.Response(JSON.stringify({
-        templates: [{ id: 'template-1', name: 'Playbook de cursos', businessNiche: 'sales_infoproduct', modules: { agenda: false } }],
+        templates: [{ id: 'template-1', name: 'Playbook de cursos', modules: { agenda: false, health: true } }],
       }));
       assert.equal(url, '/api/workspaces');
       payloads.push(JSON.parse(String(init?.body)));
@@ -791,11 +793,11 @@ test('Modal de criação usa um template e pré-preenche nicho e Agenda', async 
     assert.equal(template.disabled, false);
     template.value = 'template-1';
     template.dispatchEvent(new window.Event('change'));
-    assert.equal((window.document.getElementById('newWorkspaceNiche') as any).value, 'sales_infoproduct');
+    assert.equal((window.document.getElementById('newWorkspaceHealth') as any).checked, true);
     assert.equal((window.document.getElementById('newWorkspaceAgenda') as any).checked, false);
     (window.document.getElementById('newWorkspaceName') as any).value = 'Negócio novo';
     await window.handleCreateWorkspaceSubmit(null);
-    assert.deepEqual(payloads[0], { name: 'Negócio novo', businessNiche: 'sales_infoproduct', modules: { agenda: false }, templateId: 'template-1' });
+    assert.deepEqual(payloads[0], { name: 'Negócio novo', modules: { agenda: false, health: true }, templateId: 'template-1' });
   } finally { await window.happyDOM.close(); }
 });
 

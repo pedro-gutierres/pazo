@@ -1,4 +1,4 @@
-import { businessNiches, isHealthNiche } from '../workspace-modules';
+export {};
 
 let currentAccess = null;
 const getCurrentUser = () => (typeof window !== 'undefined' && window.currentUser) ? window.currentUser : (typeof currentUser !== 'undefined' ? currentUser : null);
@@ -62,11 +62,13 @@ function setOnboardingRefreshNotice(message) {
 function renderOnboarding() {
   const access = currentAccess;
   if (!access) return;
-  const niche = businessNiches[access.businessNiche] || businessNiches.general;
+  const profileLabel = access.modules?.health ? 'Saúde' : 'Negócio';
   const canManage = getCurrentUser()?.canManageWorkspace === true;
   const agenda = access.modules?.agenda === true;
-  document.getElementById('businessProfileLabel').textContent = niche;
-  document.getElementById('businessSubtitle').textContent = niche;
+  const lbl = document.getElementById('businessProfileLabel');
+  if (lbl) lbl.textContent = profileLabel;
+  const sub = document.getElementById('businessSubtitle');
+  if (sub) sub.textContent = profileLabel;
   document.getElementById('automaticServiceCard').classList.toggle('hidden', !canManage);
   document.getElementById('agendaReadinessItem').classList.toggle('hidden', !agenda);
   const details = document.getElementById('agendaModeDetails');
@@ -96,8 +98,8 @@ function renderOnboarding() {
   button.textContent = access.operational_enabled ? 'Pausar IA' : 'Ativar IA';
   button.disabled = onboardingBusy || !canManage || (!access.operational_enabled && !ready);
   document.getElementById('saveAgendaReadinessBtn').disabled = onboardingBusy || !canManage;
-  for (const element of document.querySelectorAll('[data-health-only]')) {
-    element.classList.toggle('hidden', !isHealthNiche(access.businessNiche));
+  for (const element of document.querySelectorAll('[data-module="health"]')) {
+    element.classList.toggle('hidden', access.modules?.health !== true);
   }
   for (const element of document.querySelectorAll('[data-agenda-only]')) {
     element.classList.toggle('hidden', !agenda);

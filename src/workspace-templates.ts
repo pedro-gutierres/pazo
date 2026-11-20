@@ -3,14 +3,13 @@ import { tenantConfig } from './access';
 import { BUSINESS_FIELDS, CHANNEL_FIELDS } from './channel-config';
 import { jsonResponse } from './http';
 import { isSuperAdminAuthorized } from './auth';
-import { parseWorkspaceModules, type BusinessNiche } from './workspace-modules';
+import { parseWorkspaceModules } from './workspace-modules';
 import type { BotConfig, ChannelAttendanceConfig, Env, Tenant } from './types';
 
 type Template = {
   id: string;
   name: string;
   description: string | null;
-  business_niche: BusinessNiche;
   modules_json: string;
   bot_config_json: string;
   created_at: string;
@@ -69,7 +68,6 @@ function templateSummary(template: Omit<Template, 'bot_config_json'>) {
     id: template.id,
     name: template.name,
     description: template.description,
-    businessNiche: template.business_niche,
     modules: parseWorkspaceModules(template),
     createdAt: template.created_at,
   };
@@ -86,13 +84,13 @@ export async function applyWorkspaceTemplate(env: Env, tenant: Tenant, userId: n
   const template = await getWorkspaceTemplate(env.DB, userId, input.templateId);
   if (!template) return jsonResponse({ error: 'Template não encontrado.' }, 404);
   const modules = parseWorkspaceModules(template);
-  const result = await env.DB.prepare(`UPDATE tenants SET bot_config=?1,business_niche=?2,modules_json=?3,
+  const result = await env.DB.prepare(`UPDATE tenants SET bot_config=?1,modules_json=?2,
       operational_enabled=0,agenda_ready_at=NULL
-    WHERE id=?4 AND active=1 AND bot_config IS ?5 AND modules_json IS ?6
-      AND EXISTS (SELECT 1 FROM workspace_templates WHERE id=?7 AND owner_user_id=?8)
-      AND (owner_user_id=?8 OR EXISTS (SELECT 1 FROM workspace_members
-        WHERE workspace_id=?4 AND user_id=?8 AND role IN ('owner','admin')))`)
-    .bind(JSON.stringify(templateConfig(template, tenant.name, tenantConfig(tenant))), template.business_niche,
+    WHERE id=?3 AND active=1 AND bot_config IS ?4 AND modules_json IS ?5
+      AND EXISTS (SELECT 1 FROM workspace_templates WHERE id=?6 AND owner_user_id=?7)
+      AND (owner_user_id=?7 OR EXISTS (SELECT 1 FROM workspace_members
+        WHERE workspace_id=?3 AND user_id=?7 AND role IN ('owner','admin')))`)
+    .bind(JSON.stringify(templateConfig(template, tenant.name, tenantConfig(tenant))),
       JSON.stringify(modules), tenant.id, tenant.bot_config, tenant.modules_json ?? null, template.id, userId).run();
   if (!result.meta.changes) return jsonResponse({ error: 'O negócio mudou. Atualize e tente novamente.' }, 409);
   return jsonResponse({ success: true });
@@ -107,7 +105,7 @@ export async function handleTemplateRoutes(request: Request, env: Env, url: URL)
   if (isSuperAdminAuthorized(user.email, user.role, env)) return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
 
   if (path === '/api/templates' && request.method === 'GET') {
-    const { results } = await env.DB.prepare(`SELECT id,name,description,business_niche,modules_json,created_at
+    const { results } = await env.DB.prepare(`SELECT id,name,description,modules_json,created_at
       FROM workspace_templates WHERE owner_user_id=?1 ORDER BY created_at DESC,id`)
       .bind(user.id).all<Omit<Template, 'bot_config_json'>>();
     return jsonResponse({ templates: results.map(templateSummary) }, 200, { 'Cache-Control': 'no-store' });
@@ -124,14 +122,13 @@ export async function handleTemplateRoutes(request: Request, env: Env, url: URL)
     if (!source.canManageWorkspace) return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     const template: Template = {
       id: crypto.randomUUID(), name: body.name.trim(), description: body.description?.trim() || null,
-      business_niche: source.tenant.business_niche || 'general',
       modules_json: JSON.stringify(parseWorkspaceModules(source.tenant)),
       bot_config_json: JSON.stringify(snapshot(tenantConfig(source.tenant))), created_at: new Date().toISOString(),
     };
     await env.DB.prepare(`INSERT INTO workspace_templates
-        (id,owner_user_id,name,description,business_niche,modules_json,bot_config_json,created_at)
-        VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`)
-      .bind(template.id, user.id, template.name, template.description, template.business_niche,
+        (id,owner_user_id,name,description,modules_json,bot_config_json,created_at)
+        VALUES (?1,?2,?3,?4,?5,?6,?7)`)
+      .bind(template.id, user.id, template.name, template.description,
         template.modules_json, template.bot_config_json, template.created_at).run();
     return jsonResponse({ template: templateSummary(template) }, 201);
   }

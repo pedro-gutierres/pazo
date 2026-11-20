@@ -1,5 +1,3 @@
-import type { BusinessNiche } from './workspace-modules';
-
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
 
 export interface Env {
@@ -139,7 +137,6 @@ export interface Tenant {
   plan_price_id?: string | null;
   auto_renew?: number;
   commercial_status?: 'free' | 'active' | 'ended';
-  business_niche?: BusinessNiche;
   modules_json?: string;
   agenda_ready_at?: string | null;
   schedule_mode?: 'pazo' | 'dedicated' | 'external_manual' | 'request' | null;

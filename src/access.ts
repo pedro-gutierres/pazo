@@ -39,7 +39,6 @@ export function commercialAccess(tenant: Tenant, now = Date.now(), channel: Supp
     can_read_history: active,
     readiness,
     modules,
-    businessNiche: tenant.business_niche || 'general',
     schedule_mode: tenant.schedule_mode ?? null,
   };
 }

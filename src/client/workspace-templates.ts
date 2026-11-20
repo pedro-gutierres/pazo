@@ -2,8 +2,7 @@ type TemplateSummary = {
   id: string;
   name: string;
   description?: string;
-  businessNiche: string;
-  modules: { agenda: boolean };
+  modules: { agenda: boolean; health?: boolean };
 };
 
 async function templateRequest(path = '/api/templates', method = 'GET', body?: object) {
@@ -31,7 +30,7 @@ export async function loadTemplatePicker(picker: HTMLSelectElement | null, messa
       const option = document.createElement('option');
       option.value = template.id;
       option.textContent = template.name;
-      option.dataset.niche = template.businessNiche;
+      option.dataset.health = String(template.modules?.health === true);
       option.dataset.agenda = String(template.modules.agenda);
       picker.append(option);
     }
@@ -47,10 +46,10 @@ const createPicker = (document.getElementById('createWorkspaceTemplate') as unkn
 createPicker?.addEventListener('change', () => {
   const selected = createPicker.options[createPicker.selectedIndex];
   if (!selected) return;
-  const niche = (document.getElementById('newWorkspaceNiche') as unknown as HTMLSelectElement | null);
   const agenda = (document.getElementById('newWorkspaceAgenda') as unknown as HTMLInputElement | null);
-  if (niche) niche.value = selected.dataset.niche || 'general';
+  const health = (document.getElementById('newWorkspaceHealth') as unknown as HTMLInputElement | null);
   if (agenda) agenda.checked = selected.dataset.agenda !== 'false';
+  if (health) health.checked = selected.dataset.health === 'true';
 });
 
 export async function loadAccountTemplates() {
@@ -147,7 +146,7 @@ apply?.addEventListener('submit', async event => {
   event.preventDefault();
   const templateId = applyPicker?.value;
   if (!templateId || !applyButton) return;
-  if (!window.confirm('Aplicar o template substituirá o playbook, o nicho e os módulos deste negócio e pausará a IA. Confirma?')) return;
+  if (!window.confirm('Aplicar o template substituirá o playbook e os módulos deste negócio e pausará a IA. Confirma?')) return;
   applyButton.disabled = true;
   applyPicker.disabled = true;
   try {

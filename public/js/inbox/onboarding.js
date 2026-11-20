@@ -1,20 +1,5 @@
 "use strict";
 (() => {
-  // src/workspace-modules.ts
-  var businessNiches = {
-    general: "Geral",
-    dentistry: "Odontologia",
-    aesthetics: "Est\xE9tica",
-    health: "Sa\xFAde",
-    local_service: "Servi\xE7os locais",
-    sales_infoproduct: "Vendas e infoprodutos",
-    real_estate: "Im\xF3veis",
-    law: "Advocacia"
-  };
-  function isHealthNiche(niche) {
-    return niche === "dentistry" || niche === "aesthetics" || niche === "health";
-  }
-
   // src/client/onboarding-page.ts
   var currentAccess = null;
   var getCurrentUser = () => typeof window !== "undefined" && window.currentUser ? window.currentUser : typeof currentUser !== "undefined" ? currentUser : null;
@@ -86,11 +71,13 @@
   function renderOnboarding() {
     const access = currentAccess;
     if (!access) return;
-    const niche = businessNiches[access.businessNiche] || businessNiches.general;
+    const profileLabel = access.modules?.health ? "Sa\xFAde" : "Neg\xF3cio";
     const canManage = getCurrentUser()?.canManageWorkspace === true;
     const agenda = access.modules?.agenda === true;
-    document.getElementById("businessProfileLabel").textContent = niche;
-    document.getElementById("businessSubtitle").textContent = niche;
+    const lbl = document.getElementById("businessProfileLabel");
+    if (lbl) lbl.textContent = profileLabel;
+    const sub = document.getElementById("businessSubtitle");
+    if (sub) sub.textContent = profileLabel;
     document.getElementById("automaticServiceCard").classList.toggle("hidden", !canManage);
     document.getElementById("agendaReadinessItem").classList.toggle("hidden", !agenda);
     const details = document.getElementById("agendaModeDetails");
@@ -118,8 +105,8 @@
     button.textContent = access.operational_enabled ? "Pausar IA" : "Ativar IA";
     button.disabled = onboardingBusy || !canManage || !access.operational_enabled && !ready;
     document.getElementById("saveAgendaReadinessBtn").disabled = onboardingBusy || !canManage;
-    for (const element of document.querySelectorAll("[data-health-only]")) {
-      element.classList.toggle("hidden", !isHealthNiche(access.businessNiche));
+    for (const element of document.querySelectorAll('[data-module="health"]')) {
+      element.classList.toggle("hidden", access.modules?.health !== true);
     }
     for (const element of document.querySelectorAll("[data-agenda-only]")) {
       element.classList.toggle("hidden", !agenda);
