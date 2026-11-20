@@ -38,7 +38,7 @@ function snapshot(config: BotConfig): Partial<BotConfig> {
   for (const key of ['procedure_items','custom_procedures'] as const) {
     if (Array.isArray(business[key])) {
       business[key] = business[key].filter(item => item && typeof item === 'object').map(item =>
-        pick(item, ['name','category','duration','price','note','checked']));
+        pick(item, ['name','category','kind','duration','price','note','checked']));
     }
   }
   if (business.initial_consultation && typeof business.initial_consultation === 'object') {

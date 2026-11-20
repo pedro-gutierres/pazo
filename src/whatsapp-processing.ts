@@ -11,6 +11,7 @@ import { connectedInstagramForConversation, instagramConnectionMatches, invalida
 import { askClaude, type ChatTurn, type ImageAttachment } from './claude';
 import { buildSystemPromptParts } from './prompt';
 import { resolveAttendance } from './channel-config';
+import { bookableOffers } from './business-rules';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, createAppointment,
   getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from './auth';
@@ -298,14 +299,22 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
       const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
       const contactWaId = job.channel === 'instagram' ? null : job.from;
       if (book) {
-        const professional = findProfessional(await listProfessionals(env.DB, tenant.id, true), book);
-        const context = await currentReply(env, job, run, draft.signature);
-        if (!context) return null;
-        const created = await createAppointment(env.DB, tenant.id, contactWaId,
-          field(book.patient_name, context.conversation.contact_name || 'Contato'), field(book.procedure, 'Atendimento'),
-          field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
-          field(book.duration, '30 min', 40), professional?.id, professional?.name, 'IA', phoneId, source);
-        if (!created.success) text = 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+        const offers = bookableOffers(config);
+        const name = field(book.procedure).toLocaleLowerCase('pt-BR');
+        const offer = name ? offers.find(item => item.name.trim().toLocaleLowerCase('pt-BR') === name)
+          : offers.length === 1 ? offers[0] : undefined;
+        if (!offer?.duration) {
+          text = schedulingUnavailable;
+        } else {
+          const professional = findProfessional(await listProfessionals(env.DB, tenant.id, true), book);
+          const context = await currentReply(env, job, run, draft.signature);
+          if (!context) return null;
+          const created = await createAppointment(env.DB, tenant.id, contactWaId,
+            field(book.patient_name, context.conversation.contact_name || 'Contato'), offer.name,
+            field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
+            offer.duration, professional?.id, professional?.name, 'IA', phoneId, source);
+          if (!created.success) text = 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+        }
       } else if (!await confirmUpcomingAppointmentForContact(env.DB, tenant.id, contactWaId ?? '', phoneId, source)) {
         text = 'A equipe pode ajudar a verificar o agendamento.';
       }

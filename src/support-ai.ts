@@ -3,6 +3,7 @@ import { tenantConfig } from "./access";
 import { askSupportClaude, type ChatTurn } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
 import { channelConfig, conversionUrl, playbookLimits } from './channel-config';
+import type { SupportedChannel } from './channels';
 import type { BotConfig, Env, Tenant } from "./types";
 
 const SUPPORT_PROMPT = `Você responde em português brasileiro a dúvidas gerais sobre o Pazo.
@@ -48,9 +49,9 @@ function withoutActionTags(text: string): string {
   return text.replace(/<<<[\s\S]*?(?:>>>|$)/g, "").trim().slice(0, 5000);
 }
 
-function simulationConfig(tenant: Tenant): BotConfig {
-  const config = (tenantConfig(tenant) || {}) as Partial<BotConfig>;
-  const attendance = channelConfig(config as BotConfig, 'whatsapp');
+function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig {
+  const config = tenantConfig(tenant);
+  const attendance = channelConfig(config, channel);
   const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
   const custom = Array.isArray(config.custom_procedures) ? config.custom_procedures.slice(0, 100) : [];
   return {
@@ -72,7 +73,7 @@ function simulationConfig(tenant: Tenant): BotConfig {
     procedure_items: procedures.flatMap(item => {
       const name = shorten(item?.name, 160);
       if (!name) return [];
-      return { name, checked: item.checked !== false, duration: shorten(item.duration, 40), price: shorten(item.price, 120), note: shorten(item.note) };
+      return { name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40), price: shorten(item.price, 120), note: shorten(item.note) };
     }),
     custom_procedures: custom.flatMap(item => {
       const name = shorten(item?.name, 160);
@@ -93,10 +94,11 @@ function simulationConfig(tenant: Tenant): BotConfig {
     delay_tolerance: shorten(config.delay_tolerance),
     emergency_contact: typeof config.emergency_contact === "string" ? redactSecrets(config.emergency_contact).slice(0, 240) : undefined,
     clinical_rules: shorten(config.clinical_rules, 700),
-    channels: { whatsapp: {
+    channels: { [channel]: {
       voice_replies: attendance.voice_replies === true,
       objective: attendance.objective,
       conversion_url: conversionUrl(shorten(attendance.conversion_url, 2048)),
+      conversion_guidance: shorten(attendance.conversion_guidance, 500),
       handoff_rules: shorten(attendance.handoff_rules, 2000),
       advanced_prompt: shorten(attendance.advanced_prompt, 4000),
       tone: shorten(attendance.tone), price_strategy: shorten(attendance.price_strategy),
@@ -109,9 +111,9 @@ function simulationConfig(tenant: Tenant): BotConfig {
   };
 }
 
-export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[]): Promise<string> {
+export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp'): Promise<string> {
   const modules = parseWorkspaceModules(tenant);
-  const system = buildSystemPromptParts(simulationConfig(tenant), { simulation: true, modules, agendaEnabled: modules.agenda });
+  const system = buildSystemPromptParts(simulationConfig(tenant, channel), { simulation: true, modules, agendaEnabled: modules.agenda }, channel);
   const text = await askSupportClaude(env, "simulation", system, cleanHistory(history));
   const reply = redactSecrets(withoutActionTags(text));
   if (!reply) throw new Error("CLAUDE_EMPTY_RESPONSE");

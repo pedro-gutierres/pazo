@@ -11,7 +11,9 @@ const tenant: Tenant = {
   paddle_customer_id: "private-paddle-id", responsible_name: "Dado Pessoal",
   bot_config: JSON.stringify({
     clinic_name: "Clínica Fictícia", hours: "Terça a sexta", initial_consultation: { duration: "45 min", price: "R$ 100" },
-    channels: { whatsapp: { tone: "acolhedor" } }, procedure_items: [{ name: "Avaliação", checked: true, duration: "45 min" }],
+    channels: { whatsapp: { objective: "schedule", tone: "acolhedor" },
+      instagram: { objective: "sell_link", conversion_url: "https://example.test/comprar" } },
+    procedure_items: [{ name: "Avaliação", checked: true, duration: "45 min" }],
     internal_token: "out-of-scope",
   }),
 };
@@ -66,6 +68,20 @@ test("simulation reuses saved contact behavior without real booking tags or tool
   try {
     assert.equal(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero agendar" }]),
       "Este horário é um exemplo.");
+  } finally { network.restore(); }
+});
+
+test("simulação do Instagram usa o objetivo e o link do próprio canal", async () => {
+  const network = mockClaude(body => {
+    const prompt = body.system.map((block: any) => block.text).join("\n");
+    assert.match(prompt, /Instagram Direct/);
+    assert.match(prompt, /https:\/\/example\.test\/comprar/);
+    assert.doesNotMatch(prompt, /Agendar horário|<<<AGENDAR:/);
+    return { content: [{ type: "text", text: "Use o link de compra." }] };
+  });
+  try {
+    assert.equal(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero comprar" }], "instagram"),
+      "Use o link de compra.");
   } finally { network.restore(); }
 });
 

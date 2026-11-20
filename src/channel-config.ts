@@ -4,7 +4,7 @@ export const CHANNEL_FIELDS = [
   'tone', 'voice_replies', 'voice_id', 'price_strategy', 'prices_note',
   'unfilled_fallback', 'send_secondary_contact_on_finish',
   'message_style', 'emoji_style', 'booking_guidance', 'custom_instructions',
-  'objective', 'conversion_url', 'handoff_rules', 'advanced_prompt', 'response_delay_seconds', 'split_messages',
+  'objective', 'conversion_url', 'conversion_guidance', 'handoff_rules', 'advanced_prompt', 'response_delay_seconds', 'split_messages',
 ] as const;
 
 export const BUSINESS_FIELDS = [
@@ -55,6 +55,11 @@ function validText(value: unknown, limit: number): value is string {
 
 export function normalizeStudioPatch(patch: Record<string, unknown>, area: 'business' | 'channel') {
   if (area === 'business') {
+    const offers = patch.procedure_items;
+    if (offers != null && (!Array.isArray(offers) || offers.some(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
+      return item.kind !== undefined && !['physical', 'digital', 'service'].includes(item.kind);
+    }))) throw new Error('Informe um tipo válido para cada oferta.');
     for (const field of Object.keys(playbookLimits) as (keyof typeof playbookLimits)[]) {
       const value = patch[field];
       if (value == null) continue;
@@ -84,7 +89,7 @@ export function normalizeStudioPatch(patch: Record<string, unknown>, area: 'busi
     if (!normalized) throw new Error('Informe um link HTTP ou HTTPS válido.');
     patch.conversion_url = normalized;
   }
-  for (const [key, limit] of [['advanced_prompt', 4000], ['handoff_rules', 2000], ['voice_id', 128]] as const) {
+  for (const [key, limit] of [['advanced_prompt', 4000], ['handoff_rules', 2000], ['conversion_guidance', 500], ['voice_id', 128]] as const) {
     const value = patch[key];
     if (value == null) continue;
     if (typeof value !== 'string' || value.length > limit) throw new Error(`Campo ${key} inválido.`);

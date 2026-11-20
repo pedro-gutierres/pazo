@@ -1,6 +1,7 @@
 import type { BotConfig, ProfessionalRecord } from "./types";
 import { resolveAttendance } from './channel-config';
 import type { WorkspaceModules } from './workspace-modules';
+import { bookableOffers } from './business-rules';
 
 export interface PromptContext {
   nowBrasiliaStr?: string;
@@ -65,7 +66,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     "",
     "MISSÃO PRINCIPAL: ATENDER E ORIENTAR",
     "- Responda às dúvidas com os dados do negócio. Oriente sobre serviços ou ofertas e indique o próximo passo.",
-    attendance.objective === 'schedule'
+    agenda
       ? "- Objetivo: Agendar horário. Confirme o nome, o serviço e o melhor dia e período."
       : "- Encaminhe dúvidas de disponibilidade à equipe. Evite oferecer, registrar ou confirmar horários."
   );
@@ -78,6 +79,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       linhas.push(attendance.conversion_url
         ? `- Objetivo: Orientar a compra pelo link cadastrado: ${attendance.conversion_url}. Compartilhe esse link no momento oportuno e não invente outros endereços.`
         : "- Objetivo: Orientar a compra. O link de conversão está pendente. Explique como falar com a equipe.");
+      if (attendance.conversion_url && attendance.conversion_guidance) {
+        linhas.push(`- Quando enviar o link de compra: ${attendance.conversion_guidance}`);
+      }
       break;
     case 'support_triage':
       linhas.push("- Objetivo: Triagem de suporte. Identifique o problema, responda com a base de conhecimento e descreva o próximo passo.");
@@ -150,7 +154,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     linhas.push(`- Estacionamento: ${cfg.parking}`);
   }
   if (cfg.hours) {
-    linhas.push(`- Horários e dias de atendimento: ${cfg.hours}`);
+    linhas.push(`- Horários em que a equipe pode assumir conversas: ${cfg.hours}`);
   }
   if (cfg.holiday_service !== undefined) {
     linhas.push(
@@ -169,9 +173,12 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     const ativos = cfg.procedure_items.filter(p => p.checked !== false);
     if (ativos.length > 0) {
       linhas.push("", "SERVIÇOS E OFERTAS:");
+      const bookable = new Set(agenda ? bookableOffers(cfg) : []);
       for (const p of ativos) {
         let det = `- ${p.name}`;
-        if (p.duration) det += ` (Duração aproximada: ${p.duration})`;
+        if (p.kind === 'physical') det += ' (Produto físico)';
+        else if (p.kind === 'digital') det += ' (Produto digital)';
+        else if (bookable.has(p)) det += ` (Agendável, duração: ${p.duration})`;
         if (p.price) det += ` [Preço: ${p.price}]`;
         if (p.note) det += ` [Observações: ${p.note}]`;
         linhas.push(det);
@@ -239,6 +246,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   if (!simulation && agenda) linhas.push(
     "",
     "SISTEMA DE AGENDAMENTO AUTOMÁTICO & CONTROLE DE HORÁRIOS",
+    "- Agende somente ofertas marcadas como agendáveis. Use o nome e a duração cadastrados.",
     "- REGRA DE CONFLITO: Sempre consulte os horários ocupados informados no contexto dinâmico antes de sugerir ou aceitar um horário. Cada procedimento ocupa o horário de início mais sua duração.",
     "- Se o horário solicitado pelo paciente já estiver ocupado ou fora do expediente/dia de atendimento do profissional (ou no intervalo de almoço), avise com gentileza e ofereça as alternativas livres mais próximas.",
     "- Quando você e o contato alinharem e confirmarem dia, horário, serviço" +

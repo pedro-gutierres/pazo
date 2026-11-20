@@ -219,6 +219,8 @@ export interface ClinicWhatsAppStatus {
   };
 }
 
+export type OfferKind = 'physical' | 'digital' | 'service';
+
 export interface ProcedureItem {
   name: string;
   checked: boolean;
@@ -226,6 +228,7 @@ export interface ProcedureItem {
   price?: string;
   note?: string;
   category?: string;
+  kind?: OfferKind;
 }
 
 export interface CustomProcedure {
@@ -251,6 +254,7 @@ export interface ChannelAttendanceConfig {
   voice_id?: string;
   objective?: AttendanceObjective;
   conversion_url?: string;
+  conversion_guidance?: string;
   handoff_rules?: string;
   advanced_prompt?: string;
   response_delay_seconds?: number;
