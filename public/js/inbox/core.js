@@ -907,7 +907,7 @@
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
       if (tab === "followup") item.hidden = !followupEnabled;
-      if (["reports", "attendance-base", "painel", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
+      if (["reports", "attendance-base", "offers", "painel", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
     if (!hasWs && pendingTab === "followup" && !followupEnabled) selectNavigationTab("overview");
