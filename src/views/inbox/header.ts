@@ -72,6 +72,7 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
     <button class="pazo-nav-item" data-nav-tab="agency" hidden onclick="selectNavigationTab('agency')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Torre de Controle</span></button>
     ${channelMenu('whatsapp',!isMultiWorkspace)}
     ${channelMenu('instagram')}
+    <button class="pazo-nav-item" data-nav-tab="attendance-base" hidden aria-label="Base de Atendimento" title="Base de Atendimento" onclick="selectNavigationTab('attendance-base')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Base de Atendimento</span></button>
     <button class="pazo-nav-item" data-nav-tab="agenda" hidden aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm" hidden aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
     <button class="pazo-nav-item" data-nav-tab="reports" hidden onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>

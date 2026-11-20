@@ -507,3 +507,76 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     assert.ok((await call(base+'/messages')).ok);
   } finally { globalThis.fetch=original; }
 });
+
+test('migration 0035 unifies procedure categories and 3-screen independent configuration generates accurate prompt', async () => {
+  const db = new MockD1Database();
+  for (const file of fs.readdirSync(migrations).filter(f => f.endsWith('.sql') && f < '0035_').sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join(migrations, file), 'utf8'));
+  }
+  const legacyConfig = {
+    clinic_name: 'Negócio 3 Telas',
+    hours: 'Segunda a Sexta, das 09h às 18h',
+    initial_consultation: { duration: '30 min', price: 'R$ 150', details: 'Atendimento inicial completo' },
+    procedure_items: [
+      { name: 'Limpeza Dental', checked: true, duration: '40 min', category: 'odonto' },
+      { name: 'Harmonização', checked: true, duration: '60 min', category: 'estetica' },
+      { name: 'Consultoria', checked: true, duration: '50 min', category: 'general' },
+    ],
+  };
+  await db.prepare('INSERT INTO tenants(id, name, phone_number_id, bot_config) VALUES(?1, ?2, ?3, ?4)')
+    .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(legacyConfig)).run();
+
+  db.sqlite.exec(fs.readFileSync(path.join(migrations, '0035_unify_procedure_items.sql'), 'utf8'));
+
+  const migrated = await getTenantConfig(db as any, 't-3telas');
+  assert.ok(migrated);
+  assert.equal(migrated.procedure_items?.[0].category, 'Odontologia');
+  assert.equal(migrated.procedure_items?.[1].category, 'Estética');
+  assert.equal(migrated.procedure_items?.[2].category, '');
+
+  // 1. Tela 1 (Dados do Negócio): Atualiza dados factuais sem alterar playbook nem canal
+  const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {
+    address: 'Av. Paulista, 1000',
+    extra: 'Estacionamento com manobrista no subsolo.',
+    procedure_items: [
+      { name: 'Consultoria Premium', checked: true, duration: '60 min', price: 'R$ 500', category: 'Estratégia' },
+    ],
+  });
+  assert.equal(afterTela1.address, 'Av. Paulista, 1000');
+  assert.equal(afterTela1.procedure_items?.[0].category, 'Estratégia');
+
+  // 2. Tela 2 (Base de Atendimento): Atualiza playbook sem sobrescrever dados da Tela 1
+  const afterTela2 = await patchTenantConfig(db as any, 't-3telas', 'business', {
+    qualification_questions: ['Qual é o seu objetivo principal?'],
+    objections: [{ trigger: 'Achei caro', response: 'Parcelamos em até 12x sem juros.' }],
+    faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
+  });
+  assert.equal(afterTela2.address, 'Av. Paulista, 1000');
+  assert.deepEqual(afterTela2.qualification_questions, ['Qual é o seu objetivo principal?']);
+  assert.equal(afterTela2.objections?.[0].trigger, 'Achei caro');
+  assert.equal(afterTela2.faq_items?.[0].question, 'Tem estacionamento?');
+
+  // 3. Tela 3 (Configuração por Canal): Atualiza tom e regras específicas do WhatsApp
+  const afterTela3 = await patchTenantConfig(db as any, 't-3telas', 'channel', {
+    tone: 'acolhedor',
+    response_delay_seconds: 15,
+    custom_instructions: 'Sempre mencione o café na recepção.',
+  }, 'whatsapp');
+  assert.equal(afterTela3.address, 'Av. Paulista, 1000');
+  assert.deepEqual(afterTela3.qualification_questions, ['Qual é o seu objetivo principal?']);
+  assert.equal(channelConfig(afterTela3, 'whatsapp').tone, 'acolhedor');
+  assert.equal(channelConfig(afterTela3, 'whatsapp').custom_instructions, 'Sempre mencione o café na recepção.');
+
+  // 4. Verificação de geração do Prompt
+  const promptParts = buildSystemPromptParts(afterTela3, { nowBrasiliaStr: '2026-11-20 10:00' });
+  const fullPrompt = promptParts.staticPrompt;
+  assert.ok(fullPrompt.includes('Av. Paulista, 1000'));
+  assert.ok(fullPrompt.includes('Consultoria Premium'));
+  assert.ok(fullPrompt.includes('PERGUNTAS DE QUALIFICAÇÃO'));
+  assert.ok(fullPrompt.includes('Qual é o seu objetivo principal?'));
+  assert.ok(fullPrompt.includes('OBJEÇÕES'));
+  assert.ok(fullPrompt.includes('Parcelamos em até 12x sem juros.'));
+  assert.ok(fullPrompt.includes('BASE DE CONHECIMENTO'));
+  assert.ok(fullPrompt.includes('Sim, no subsolo com manobrista.'));
+  assert.ok(fullPrompt.includes('Sempre mencione o café na recepção.'));
+});

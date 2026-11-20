@@ -129,7 +129,8 @@ type ChatChannel = import('../channels').SupportedChannel;
       settings: { title:'Seu WhatsApp de atendimento', view:'viewSettings' },
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
-      'workspace-settings': { title:'Configurações do Negócio', view:'viewWorkspaceSettings' }
+      'workspace-settings': { title:'Configurações do Negócio', view:'viewWorkspaceSettings' },
+      'attendance-base': { title:'Base de Atendimento', view:'viewAttendanceBase' }
     };
     function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
       const { channelPages, channelTab } = window.pazoData.navigation;
@@ -207,7 +208,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           return;
         }
         if (tower && tabId !== 'agency') {
-          if (requestedWorkspace && (route || ['followup','reports','workspace-settings'].includes(tabId))) {
+          if (requestedWorkspace && (route || ['followup','reports','workspace-settings','attendance-base'].includes(tabId))) {
             const hash = route?.tab || tabId;
             location.assign(workspacePage(requestedWorkspace.slug || requestedWorkspace.id,'#' + hash));
           } else if (['home','account','support'].includes(tabId) && userSlug) {
@@ -292,6 +293,9 @@ type ChatChannel = import('../channels').SupportedChannel;
           loadWorkspaceSettingsView();
           loadClinicConfig();
           loadClinicProfile();
+        }
+        else if (tabId==='attendance-base' && hasWorkspace) {
+          loadClinicConfig();
         }
         else if (tabId==='support') { if (hasWorkspace) initSupportView(simulate ? 'simulation' : 'support'); }
         else if (tabId==='chat' && hasWorkspace && window.currentAccess?.can_read_history) {
@@ -863,6 +867,7 @@ function syncWorkspaceGatingUI() {
     if (item.dataset.navTab === 'tracking') item.hidden = !canManage || !trackingEnabled;
     if (item.dataset.navTab === 'crm') item.hidden=!crmEnabled;
     if (item.dataset.navTab === 'followup') item.hidden=!followupEnabled;
+    if (item.dataset.navTab === 'attendance-base') item.hidden = !canManage;
     if (item.dataset.navTab === 'onboarding') item.hidden = hasWs && !canManage;
   }
   if (document.body.dataset.view === 'tracking' && (!canManage || !trackingEnabled)) selectNavigationTab(hasWs ? 'chat' : 'home');
@@ -880,7 +885,7 @@ function syncWorkspaceGatingUI() {
     homeActiveWs.classList.toggle('hidden', !hasWs);
   }
 
-  const operationalViewIds = ['viewChat', 'viewAgenda', 'viewConfig', 'viewSettings', 'viewInstagramSettings', 'viewSupport', 'viewPlan', 'viewWorkspaceSettings'];
+  const operationalViewIds = ['viewChat', 'viewAgenda', 'viewConfig', 'viewSettings', 'viewInstagramSettings', 'viewSupport', 'viewPlan', 'viewWorkspaceSettings', 'viewAttendanceBase'];
   for (const viewId of operationalViewIds) {
     const view = document.getElementById(viewId);
     const gate = document.getElementById(viewId + 'NoWsGate');

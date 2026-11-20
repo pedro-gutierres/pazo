@@ -249,7 +249,7 @@
       return missing;
     }
     if (!cfg || !cfg.initial_consultation || !cfg.initial_consultation.duration || !cfg.initial_consultation.duration.trim()) {
-      missing.push("Dura\xE7\xE3o da primeira avalia\xE7\xE3o");
+      missing.push("Dura\xE7\xE3o do atendimento inicial");
     }
     if (!cfg || !Array.isArray(cfg.procedure_items)) {
       missing.push("Servi\xE7os e dura\xE7\xF5es");
@@ -260,7 +260,7 @@
       } else {
         const invalidCount = activeItems.filter((p) => !p.name || !p.name.trim() || !p.duration || !p.duration.trim()).length;
         if (invalidCount > 0) {
-          missing.push(invalidCount + " procedimento(s) selecionado(s) sem Nome ou Tempo de Dura\xE7\xE3o");
+          missing.push(invalidCount + " servi\xE7o(s) selecionado(s) sem Nome ou Tempo de Dura\xE7\xE3o");
         }
       }
     }
@@ -424,16 +424,16 @@
     const procAlertEl = document.getElementById("proceduresCrucialAlert");
     if (procRows.length > 0 && checkedProcCount === 0) {
       if (procAlertEl) {
-        procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Selecione (marque) pelo menos 1 procedimento oferecido pela cl\xEDnica com seu respectivo tempo de dura\xE7\xE3o.</span>';
+        procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Selecione (marque) pelo menos 1 servi\xE7o ou oferta com seu respectivo tempo de dura\xE7\xE3o.</span>';
         procAlertEl.classList.remove("hidden");
       }
-      missingLive.push({ action: "scrollToMissingField('odontoList')", label: "Pelo menos um servi\xE7o selecionado" });
+      missingLive.push({ action: "scrollToMissingField('generalServicesList')", label: "Pelo menos um servi\xE7o selecionado" });
     } else if (invalidProcCount > 0) {
       if (procAlertEl) {
-        procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Existem <strong>' + invalidProcCount + " procedimento(s) marcado(s) em vermelho</strong> sem Nome ou Tempo de Dura\xE7\xE3o. Preencha ou desmarque-os.</span>";
+        procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Existem <strong>' + invalidProcCount + " servi\xE7o(s) marcado(s) em vermelho</strong> sem Nome ou Tempo de Dura\xE7\xE3o. Preencha ou desmarque-os.</span>";
         procAlertEl.classList.remove("hidden");
       }
-      missingLive.push({ action: "scrollToFirstInvalidProcedure()", label: invalidProcCount + " procedimento(s) selecionado(s) sem Nome ou Tempo de Dura\xE7\xE3o" });
+      missingLive.push({ action: "scrollToFirstInvalidProcedure()", label: invalidProcCount + " servi\xE7o(s) selecionado(s) sem Nome ou Tempo de Dura\xE7\xE3o" });
     } else if (procAlertEl) {
       procAlertEl.classList.add("hidden");
     }
@@ -527,20 +527,30 @@
     renderConversationList();
     if (typeof applyCommercialLocks === "function") applyCommercialLocks();
   }
-  function createProcedureRowHtml(proc, category) {
+  function normalizeCategory(category) {
+    if (!category) return "";
+    const trimmed = category.trim();
+    if (trimmed === "odonto") return "Odontologia";
+    if (trimmed === "estetica") return "Est\xE9tica";
+    if (trimmed === "general") return "";
+    return trimmed;
+  }
+  function createProcedureRowHtml(proc, category = "") {
     const isChecked = proc.checked !== false;
     const name = proc.name || "";
     const duration = proc.duration || "";
     const price = proc.price || "";
     const note = proc.note || "";
+    const cat = normalizeCategory(proc.category || category);
     return `
-        <div class="proc-row flex flex-col md:flex-row md:items-start gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 hover:border-neutral-300 dark:hover:border-neutral-600 transition" data-category="${category}">
-          <!-- Checkbox + Nome -->
+        <div class="proc-row flex flex-col md:flex-row md:items-start gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 hover:border-neutral-300 dark:hover:border-neutral-600 transition" data-category="${escapeHtml(cat)}">
+          <!-- Checkbox + Nome + Categoria -->
           <div class="flex items-start gap-2 md:w-5/12 min-w-0 md:pt-1.5">
             <input type="checkbox" class="proc-checkbox rounded text-[var(--pazo-accent)] focus:ring-0 w-4 h-4 shrink-0 cursor-pointer mt-0.5" ${isChecked ? "checked" : ""}>
-            <div class="w-full">
+            <div class="w-full space-y-1.5">
               <input type="text" class="proc-name w-full bg-transparent font-bold text-xs text-neutral-800 dark:text-neutral-100 border-b border-transparent hover:border-neutral-300 focus:border-[var(--pazo-accent)] focus:outline-none px-1" value="${escapeHtml(name)}" placeholder="Nome do servi\xE7o ou oferta">
-              <span class="proc-name-err hidden text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-0.5 block">Informe o nome do servi\xE7o.</span>
+              <span class="proc-name-err hidden text-[10px] font-bold text-rose-600 dark:text-rose-400 block">Informe o nome do servi\xE7o.</span>
+              <input type="text" class="proc-category w-full px-2 py-1 text-[11px] bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-700 dark:text-neutral-300 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)]" placeholder="Categoria (opcional, ex: Odontologia)" value="${escapeHtml(cat)}">
             </div>
           </div>
           
@@ -564,21 +574,11 @@
       `;
   }
   function renderProceduresLists(savedItems = []) {
-    const niche = currentAccess?.businessNiche || "general";
-    const categories = [
-      { category: "general", id: "generalServicesList", enabled: true, defaults: [] },
-      { category: "odonto", id: "odontoList", enabled: niche === "dentistry", defaults: DEFAULT_ODONTO_SERVICES },
-      { category: "estetica", id: "esteticaList", enabled: niche === "aesthetics", defaults: DEFAULT_ESTETICA_SERVICES }
-    ];
-    const enabled = new Set(categories.filter((item) => item.enabled).map((item) => item.category));
-    for (const { category, id, enabled: visible, defaults } of categories) {
-      const container = document.getElementById(id);
-      if (!container) continue;
-      container.parentElement.classList.toggle("hidden", !visible);
-      const saved = (savedItems || []).filter((item) => (enabled.has(item.category) ? item.category : "general") === category);
-      const rows = visible ? saved.length ? saved : defaults.map((item) => ({ ...item, checked: false })) : [];
-      container.innerHTML = rows.map((item) => createProcedureRowHtml(item, category)).join("");
-    }
+    const container = document.getElementById("generalServicesList");
+    if (!container) return;
+    container.parentElement?.classList.remove("hidden");
+    const items = Array.isArray(savedItems) ? savedItems : [];
+    container.innerHTML = items.map((item) => createProcedureRowHtml(item, item.category || "")).join("");
     syncTrainingDurations();
     updateTrainingValidationHighlights();
   }
@@ -690,12 +690,13 @@
     if (btn) btn.disabled = true;
     const procedureItems = [];
     document.querySelectorAll(".proc-row").forEach((row) => {
-      const isChecked = row.querySelector(".proc-checkbox").checked;
-      const name = row.querySelector(".proc-name").value.trim();
-      const duration = row.querySelector(".proc-duration").value.trim();
+      const isChecked = row.querySelector(".proc-checkbox")?.checked;
+      const name = row.querySelector(".proc-name")?.value.trim();
+      const duration = row.querySelector(".proc-duration")?.value.trim();
       const price = row.querySelector(".proc-price")?.value.trim();
-      const note = row.querySelector(".proc-note").value.trim();
-      const category = row.dataset.category || "odonto";
+      const note = row.querySelector(".proc-note")?.value.trim();
+      const categoryInput = row.querySelector(".proc-category");
+      const category = categoryInput ? categoryInput.value.trim() || void 0 : row.dataset?.category || void 0;
       if (name || isChecked) {
         procedureItems.push({
           name,
@@ -717,25 +718,23 @@
     const configPayload = {
       schedule_days: unstructuredHours ? void 0 : trainingScheduleDays(),
       clinic_name: clinicNameVal,
-      doctor_name: document.getElementById("cfgDoctorName").value.trim() || void 0,
-      doctor_cro: document.getElementById("cfgDoctorCro").value.trim() || void 0,
       specialties: document.getElementById("cfgSpecialties").value.split(",").map((v) => v.trim()).filter(Boolean),
       initial_consultation: initialConsultation,
       procedure_items: procedureItems,
       procedures: procedureItems.filter((p) => p.checked && p.name).map((p) => p.name),
-      payment_methods: document.getElementById("cfgPaymentMethods").value.trim() || void 0,
-      insurance: document.getElementById("cfgInsurance").value.trim() || void 0,
-      hours: document.getElementById("cfgHours").value.trim() || void 0,
+      payment_methods: document.getElementById("cfgPaymentMethods")?.value.trim() || void 0,
+      hours: document.getElementById("cfgHours")?.value.trim() || void 0,
       holiday_service: holidayService,
-      delay_tolerance: document.getElementById("cfgDelayTolerance").value.trim() || void 0,
-      address: document.getElementById("cfgAddress").value.trim() || void 0,
-      parking: document.getElementById("cfgParking").value.trim() || void 0,
-      clinical_rules: document.getElementById("cfgClinicalRules").value.trim() || void 0,
-      emergency_contact: document.getElementById("cfgEmergencyContact").value.trim() || void 0,
-      extra: document.getElementById("cfgExtra").value.trim() || void 0
+      delay_tolerance: document.getElementById("cfgDelayTolerance")?.value.trim() || void 0,
+      address: document.getElementById("cfgAddress")?.value.trim() || void 0,
+      parking: document.getElementById("cfgParking")?.value.trim() || void 0,
+      emergency_contact: document.getElementById("cfgEmergencyContact")?.value.trim() || void 0,
+      extra: document.getElementById("cfgExtra")?.value.trim() || void 0
     };
     try {
-      const businessPayload = Object.fromEntries(Object.entries({ ...configPayload, ...readPlaybook() }).map(([key, value]) => [key, value === void 0 ? null : value]));
+      const businessPayload = Object.fromEntries(
+        Object.entries(configPayload).map(([key, value]) => [key, value === void 0 ? null : value])
+      );
       const res = await configApi.saveBusiness(businessPayload);
       const data = await res.json();
       if (data.success) {
@@ -763,6 +762,32 @@
       showToast(err.message || "N\xE3o foi poss\xEDvel salvar os dados do neg\xF3cio.", "rose");
     } finally {
       if (btnText) btnText.innerText = "Salvar dados do neg\xF3cio";
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function saveAttendanceBaseConfig() {
+    const btn = document.getElementById("btnSaveAttendanceBase");
+    const btnText = document.getElementById("btnSaveAttendanceBaseText");
+    if (btnText) btnText.innerText = "Salvando base...";
+    if (btn) btn.disabled = true;
+    try {
+      const payload = readPlaybook();
+      const businessPayload = Object.fromEntries(
+        Object.entries(payload).map(([key, value]) => [key, value === void 0 ? null : value])
+      );
+      const res = await configApi.saveBusiness(businessPayload);
+      const data = await res.json();
+      if (data.success) {
+        dashboardState.currentConfig = data.config;
+        loadPlaybook(dashboardState.currentConfig);
+        showToast("Base de atendimento salva com sucesso.", "emerald");
+      } else {
+        alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+      }
+    } catch (err) {
+      showToast(err.message || "N\xE3o foi poss\xEDvel salvar a base de atendimento.", "rose");
+    } finally {
+      if (btnText) btnText.innerText = "Salvar base de atendimento";
       if (btn) btn.disabled = false;
     }
   }
@@ -866,28 +891,32 @@
     document.getElementById("cfgInitEvalDuration").value = config.initial_consultation?.duration || "";
     document.getElementById("cfgDelayTolerance").value = config.delay_tolerance || "";
     renderTrainingSchedule(config);
-    const cro = config.doctor_cro || "", match = cro.match(/^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/);
-    document.getElementById("trainingCouncil").innerHTML = '<div class="pazo-council-fields"><label>Conselho<select id="trainingCouncilType">' + trainingOptions(["CRO", "CRM", "CRBM", "COREN", "COFFITO"], match?.[1] || "", "N\xE3o informar") + '</select></label><label>UF<select id="trainingCouncilState">' + trainingOptions("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" "), match?.[2] || "SP") + '</select></label><label>N\xFAmero<input id="trainingCouncilNumber" maxlength="30" value="' + escapeHtml(match?.[3] || "") + '"></label></div><p id="unstructuredCouncil" class="pazo-field-hint"></p>';
-    document.getElementById("trainingCouncilType").value = match?.[1] || "";
-    document.getElementById("trainingCouncilState").value = match?.[2] || "SP";
-    document.getElementById("cfgDoctorCro").value = cro;
-    if (cro && !match) document.getElementById("unstructuredCouncil").textContent = "Registro anterior preservado: " + cro;
-    const syncCouncil = () => {
-      const type = document.getElementById("trainingCouncilType").value, uf = document.getElementById("trainingCouncilState").value, num = document.getElementById("trainingCouncilNumber").value.trim();
-      document.getElementById("cfgDoctorCro").value = type && uf && num ? type + "-" + uf + " " + num : "";
-      document.getElementById("unstructuredCouncil").textContent = "";
-      document.getElementById("trainingCouncilState").disabled = !type;
-      document.getElementById("trainingCouncilNumber").disabled = !type;
-      document.getElementById("trainingCouncilState").parentElement.hidden = !type;
-      document.getElementById("trainingCouncilNumber").parentElement.hidden = !type;
-      window.pazoUI?.refresh();
-    };
-    document.getElementById("trainingCouncil").oninput = syncCouncil;
-    document.getElementById("trainingCouncil").onchange = syncCouncil;
-    document.getElementById("trainingCouncilState").parentElement.hidden = !match;
-    document.getElementById("trainingCouncilNumber").parentElement.hidden = !match;
-    document.getElementById("trainingCouncilState").disabled = !match;
-    document.getElementById("trainingCouncilNumber").disabled = !match;
+    const councilEl = document.getElementById("trainingCouncil");
+    if (councilEl) {
+      const cro = config.doctor_cro || "", match = cro.match(/^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/);
+      councilEl.innerHTML = '<div class="pazo-council-fields"><label>Conselho<select id="trainingCouncilType">' + trainingOptions(["CRO", "CRM", "CRBM", "COREN", "COFFITO"], match?.[1] || "", "N\xE3o informar") + '</select></label><label>UF<select id="trainingCouncilState">' + trainingOptions("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" "), match?.[2] || "SP") + '</select></label><label>N\xFAmero<input id="trainingCouncilNumber" maxlength="30" value="' + escapeHtml(match?.[3] || "") + '"></label></div><p id="unstructuredCouncil" class="pazo-field-hint"></p>';
+      document.getElementById("trainingCouncilType").value = match?.[1] || "";
+      document.getElementById("trainingCouncilState").value = match?.[2] || "SP";
+      const cfgDocCro = document.getElementById("cfgDoctorCro");
+      if (cfgDocCro) cfgDocCro.value = cro;
+      if (cro && !match) document.getElementById("unstructuredCouncil").textContent = "Registro anterior preservado: " + cro;
+      const syncCouncil = () => {
+        const type = document.getElementById("trainingCouncilType").value, uf = document.getElementById("trainingCouncilState").value, num = document.getElementById("trainingCouncilNumber").value.trim();
+        if (cfgDocCro) cfgDocCro.value = type && uf && num ? type + "-" + uf + " " + num : "";
+        document.getElementById("unstructuredCouncil").textContent = "";
+        document.getElementById("trainingCouncilState").disabled = !type;
+        document.getElementById("trainingCouncilNumber").disabled = !type;
+        document.getElementById("trainingCouncilState").parentElement.hidden = !type;
+        document.getElementById("trainingCouncilNumber").parentElement.hidden = !type;
+        window.pazoUI?.refresh();
+      };
+      councilEl.oninput = syncCouncil;
+      councilEl.onchange = syncCouncil;
+      document.getElementById("trainingCouncilState").parentElement.hidden = !match;
+      document.getElementById("trainingCouncilNumber").parentElement.hidden = !match;
+      document.getElementById("trainingCouncilState").disabled = !match;
+      document.getElementById("trainingCouncilNumber").disabled = !match;
+    }
     const installments = ["At\xE9 2x", "At\xE9 3x", "At\xE9 6x", "At\xE9 10x", "At\xE9 12x", "At\xE9 18x", "At\xE9 24x"];
     const payment = config.payment_methods || "", install = installments.find((v) => payment.includes("Parcelamento no Cart\xE3o (" + v + ")"));
     renderTrainingChecks("trainingPayments", ["Pix", "Dinheiro", "Cart\xE3o de D\xE9bito", "Cart\xE3o de Cr\xE9dito \xE0 vista", "Parcelamento no Cart\xE3o"], payment.replace(/Parcelamento no Cartão \(Até \d+x\)/, "Parcelamento no Cart\xE3o"), "cfgPaymentMethods");
@@ -907,18 +936,22 @@
     };
     paymentContainer.onchange = syncPayment;
     select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el) => el.checked && el.value === "Parcelamento no Cart\xE3o");
-    const insuranceOptions = ["Atendimento exclusivamente particular", "Particular com emiss\xE3o de recibo/nota para reembolso", "Atendemos planos e conv\xEAnios"];
-    const insurance = config.insurance || "", mode = insuranceOptions.find((v) => insurance.startsWith(v)) || insurance;
-    document.getElementById("trainingInsurance").innerHTML = '<label>Modalidade<select id="trainingInsuranceMode">' + trainingOptions(insuranceOptions, mode) + '</select></label><label id="trainingInsuranceNamesLabel">Nomes dos conv\xEAnios<input id="trainingInsuranceNames" maxlength="500" value="' + escapeHtml(insurance.startsWith(insuranceOptions[2] + ": ") ? insurance.slice(insuranceOptions[2].length + 2) : "") + '"></label>';
-    document.getElementById("trainingInsuranceMode").value = mode;
-    const syncInsurance = () => {
-      const mode2 = document.getElementById("trainingInsuranceMode").value;
-      document.getElementById("trainingInsuranceNamesLabel").hidden = mode2 !== insuranceOptions[2];
-      document.getElementById("cfgInsurance").value = mode2 + (mode2 === insuranceOptions[2] && document.getElementById("trainingInsuranceNames").value.trim() ? ": " + document.getElementById("trainingInsuranceNames").value.trim() : "");
-    };
-    document.getElementById("trainingInsurance").onchange = syncInsurance;
-    document.getElementById("trainingInsurance").oninput = syncInsurance;
-    syncInsurance();
+    const insuranceEl = document.getElementById("trainingInsurance");
+    if (insuranceEl) {
+      const insuranceOptions = ["Atendimento exclusivamente particular", "Particular com emiss\xE3o de recibo/nota para reembolso", "Atendemos planos e conv\xEAnios"];
+      const insurance = config.insurance || "", mode = insuranceOptions.find((v) => insurance.startsWith(v)) || insurance;
+      insuranceEl.innerHTML = '<label>Modalidade<select id="trainingInsuranceMode">' + trainingOptions(insuranceOptions, mode) + '</select></label><label id="trainingInsuranceNamesLabel">Nomes dos conv\xEAnios<input id="trainingInsuranceNames" maxlength="500" value="' + escapeHtml(insurance.startsWith(insuranceOptions[2] + ": ") ? insurance.slice(insuranceOptions[2].length + 2) : "") + '"></label>';
+      document.getElementById("trainingInsuranceMode").value = mode;
+      const syncInsurance = () => {
+        const mode2 = document.getElementById("trainingInsuranceMode").value;
+        document.getElementById("trainingInsuranceNamesLabel").hidden = mode2 !== insuranceOptions[2];
+        const cfgIns = document.getElementById("cfgInsurance");
+        if (cfgIns) cfgIns.value = mode2 + (mode2 === insuranceOptions[2] && document.getElementById("trainingInsuranceNames").value.trim() ? ": " + document.getElementById("trainingInsuranceNames").value.trim() : "");
+      };
+      insuranceEl.onchange = syncInsurance;
+      insuranceEl.oninput = syncInsurance;
+      syncInsurance();
+    }
     renderTrainingChecks("trainingParking", ["Estacionamento pr\xF3prio gratuito", "Estacionamento conveniado", "Servi\xE7o de Valet / Manobrista", "F\xE1cil estacionamento no local", "Pr\xF3ximo a metr\xF4 / transporte p\xFAblico", "Acessibilidade para mobilidade reduzida"], config.parking, "cfgParking");
     const name = document.getElementById("cfgClinicName"), profileName = document.getElementById("spClinicName");
     name.oninput = () => {
@@ -943,5 +976,5 @@
   document.getElementById("viewConfig")?.addEventListener("click", (event) => {
     if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab("support-simular");
   });
-  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
 })();

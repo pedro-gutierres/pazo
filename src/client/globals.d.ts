@@ -127,6 +127,7 @@ declare global {
   const selectChat: (phone: string) => void;
   const loadConversations: (arg?: any) => Promise<void>;
   const loadClinicConfig: () => Promise<void>;
+  const saveAttendanceBaseConfig: () => Promise<void>;
   const updateTrainingValidationHighlights: () => void;
   const loadClinicSettingsView: () => Promise<void>;
   const loadWorkspaceSettingsView: () => Promise<void>;

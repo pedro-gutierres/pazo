@@ -17,7 +17,7 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         return missing;
       }
       if (!cfg || !cfg.initial_consultation || !cfg.initial_consultation.duration || !cfg.initial_consultation.duration.trim()) {
-        missing.push('Duração da primeira avaliação');
+        missing.push('Duração do atendimento inicial');
       }
       if (!cfg || !Array.isArray(cfg.procedure_items)) {
         missing.push('Serviços e durações');
@@ -28,7 +28,7 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         } else {
           const invalidCount = activeItems.filter(p => !p.name || !p.name.trim() || !p.duration || !p.duration.trim()).length;
           if (invalidCount > 0) {
-            missing.push(invalidCount + ' procedimento(s) selecionado(s) sem Nome ou Tempo de Duração');
+            missing.push(invalidCount + ' serviço(s) selecionado(s) sem Nome ou Tempo de Duração');
           }
         }
       }
@@ -244,16 +244,16 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       const procAlertEl = document.getElementById('proceduresCrucialAlert');
       if (procRows.length > 0 && checkedProcCount === 0) {
         if (procAlertEl) {
-          procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Selecione (marque) pelo menos 1 procedimento oferecido pela clínica com seu respectivo tempo de duração.</span>';
+          procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Selecione (marque) pelo menos 1 serviço ou oferta com seu respectivo tempo de duração.</span>';
           procAlertEl.classList.remove('hidden');
         }
-        missingLive.push({ action: "scrollToMissingField('odontoList')", label: 'Pelo menos um serviço selecionado' });
+        missingLive.push({ action: "scrollToMissingField('generalServicesList')", label: 'Pelo menos um serviço selecionado' });
       } else if (invalidProcCount > 0) {
         if (procAlertEl) {
-          procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Existem <strong>' + invalidProcCount + ' procedimento(s) marcado(s) em vermelho</strong> sem Nome ou Tempo de Duração. Preencha ou desmarque-os.</span>';
+          procAlertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500 shrink-0"></i><span>Existem <strong>' + invalidProcCount + ' serviço(s) marcado(s) em vermelho</strong> sem Nome ou Tempo de Duração. Preencha ou desmarque-os.</span>';
           procAlertEl.classList.remove('hidden');
         }
-        missingLive.push({ action: "scrollToFirstInvalidProcedure()", label: invalidProcCount + ' procedimento(s) selecionado(s) sem Nome ou Tempo de Duração' });
+        missingLive.push({ action: "scrollToFirstInvalidProcedure()", label: invalidProcCount + ' serviço(s) selecionado(s) sem Nome ou Tempo de Duração' });
       } else if (procAlertEl) {
         procAlertEl.classList.add('hidden');
       }
@@ -369,22 +369,33 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       if (typeof applyCommercialLocks === "function") applyCommercialLocks();
     }
 
-    // 6. QUESTIONÁRIO DE CONFIGURAÇÃO & TREINAMENTO DA IA (ODONTO & ESTÉTICA REFINADO)
-    function createProcedureRowHtml(proc, category) {
+    // 6. QUESTIONÁRIO DE CONFIGURAÇÃO & TREINAMENTO DA IA (CATÁLOGO DE SERVIÇOS UNIFICADO)
+    function normalizeCategory(category?: string): string {
+      if (!category) return '';
+      const trimmed = category.trim();
+      if (trimmed === 'odonto') return 'Odontologia';
+      if (trimmed === 'estetica') return 'Estética';
+      if (trimmed === 'general') return '';
+      return trimmed;
+    }
+
+    function createProcedureRowHtml(proc, category = '') {
       const isChecked = proc.checked !== false;
       const name = proc.name || '';
       const duration = proc.duration || '';
       const price = proc.price || '';
       const note = proc.note || '';
+      const cat = normalizeCategory(proc.category || category);
 
       return `
-        <div class="proc-row flex flex-col md:flex-row md:items-start gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 hover:border-neutral-300 dark:hover:border-neutral-600 transition" data-category="${category}">
-          <!-- Checkbox + Nome -->
+        <div class="proc-row flex flex-col md:flex-row md:items-start gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 hover:border-neutral-300 dark:hover:border-neutral-600 transition" data-category="${escapeHtml(cat)}">
+          <!-- Checkbox + Nome + Categoria -->
           <div class="flex items-start gap-2 md:w-5/12 min-w-0 md:pt-1.5">
             <input type="checkbox" class="proc-checkbox rounded text-[var(--pazo-accent)] focus:ring-0 w-4 h-4 shrink-0 cursor-pointer mt-0.5" ${isChecked ? 'checked' : ''}>
-            <div class="w-full">
+            <div class="w-full space-y-1.5">
               <input type="text" class="proc-name w-full bg-transparent font-bold text-xs text-neutral-800 dark:text-neutral-100 border-b border-transparent hover:border-neutral-300 focus:border-[var(--pazo-accent)] focus:outline-none px-1" value="${escapeHtml(name)}" placeholder="Nome do serviço ou oferta">
-              <span class="proc-name-err hidden text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-0.5 block">Informe o nome do serviço.</span>
+              <span class="proc-name-err hidden text-[10px] font-bold text-rose-600 dark:text-rose-400 block">Informe o nome do serviço.</span>
+              <input type="text" class="proc-category w-full px-2 py-1 text-[11px] bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-700 dark:text-neutral-300 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)]" placeholder="Categoria (opcional, ex: Odontologia)" value="${escapeHtml(cat)}">
             </div>
           </div>
           
@@ -408,12 +419,11 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       `;
     }
 
-    function addNewProcedureRow(category) {
-      const containerId = { odonto: 'odontoList', estetica: 'esteticaList', general: 'generalServicesList' }[category];
-      const container = document.getElementById(containerId);
+    function addNewProcedureRow(category = '') {
+      const container = document.getElementById('generalServicesList');
       if (!container) return;
 
-      const newRowHtml = createProcedureRowHtml({ name: '', checked: true, duration: '', price: '', note: '' }, category);
+      const newRowHtml = createProcedureRowHtml({ name: '', checked: true, duration: '', price: '', note: '', category }, category);
       container.insertAdjacentHTML('beforeend', newRowHtml);
       syncTrainingDurations();
 
@@ -422,7 +432,7 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       const rows = container.querySelectorAll('.proc-row');
       const lastRow = rows[rows.length - 1];
       if (lastRow) {
-        const inputName = lastRow.querySelector('.proc-name');
+        const inputName: any = lastRow.querySelector('.proc-name');
         if (inputName) inputName.focus();
       }
     }
@@ -434,21 +444,11 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
     }
 
     function renderProceduresLists(savedItems = []) {
-      const niche = currentAccess?.businessNiche || 'general';
-      const categories = [
-        { category: 'general', id: 'generalServicesList', enabled: true, defaults: [] },
-        { category: 'odonto', id: 'odontoList', enabled: niche === 'dentistry', defaults: DEFAULT_ODONTO_SERVICES },
-        { category: 'estetica', id: 'esteticaList', enabled: niche === 'aesthetics', defaults: DEFAULT_ESTETICA_SERVICES },
-      ];
-      const enabled = new Set(categories.filter(item => item.enabled).map(item => item.category));
-      for (const { category, id, enabled: visible, defaults } of categories) {
-        const container = document.getElementById(id);
-        if (!container) continue;
-        container.parentElement.classList.toggle('hidden', !visible);
-        const saved = (savedItems || []).filter(item => (enabled.has(item.category) ? item.category : 'general') === category);
-        const rows = visible ? (saved.length ? saved : defaults.map(item => ({ ...item, checked: false }))) : [];
-        container.innerHTML = rows.map(item => createProcedureRowHtml(item, category)).join('');
-      }
+      const container = document.getElementById('generalServicesList');
+      if (!container) return;
+      container.parentElement?.classList.remove('hidden');
+      const items = Array.isArray(savedItems) ? savedItems : [];
+      container.innerHTML = items.map(item => createProcedureRowHtml(item, item.category || '')).join('');
       syncTrainingDurations();
       updateTrainingValidationHighlights();
     }
@@ -571,14 +571,15 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       if (btn) btn.disabled = true;
 
       // Colhe procedimentos de todas as linhas verticais
-      const procedureItems = [];
+      const procedureItems: any[] = [];
       document.querySelectorAll('.proc-row').forEach(row => {
-        const isChecked = row.querySelector('.proc-checkbox').checked;
-        const name = row.querySelector('.proc-name').value.trim();
-        const duration = row.querySelector('.proc-duration').value.trim();
-        const price = row.querySelector('.proc-price')?.value.trim();
-        const note = row.querySelector('.proc-note').value.trim();
-        const category = row.dataset.category || 'odonto';
+        const isChecked = (row.querySelector('.proc-checkbox') as any)?.checked;
+        const name = (row.querySelector('.proc-name') as any)?.value.trim();
+        const duration = (row.querySelector('.proc-duration') as any)?.value.trim();
+        const price = (row.querySelector('.proc-price') as any)?.value.trim();
+        const note = (row.querySelector('.proc-note') as any)?.value.trim();
+        const categoryInput: any = row.querySelector('.proc-category');
+        const category = categoryInput ? categoryInput.value.trim() || undefined : ((row as any).dataset?.category || undefined);
 
         if (name || isChecked) {
           procedureItems.push({
@@ -592,39 +593,37 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         }
       });
 
-      const holidayService = document.getElementById('cfgHolidayService')?.checked || false;
+      const holidayService = (document.getElementById('cfgHolidayService') as any)?.checked || false;
 
       const initialConsultation = {
-        duration: document.getElementById('cfgInitEvalDuration')?.value.trim() || undefined,
-        price: document.getElementById('cfgInitEvalPrice')?.value.trim() || undefined,
-        details: document.getElementById('cfgInitEvalDetails')?.value.trim() || undefined,
+        duration: (document.getElementById('cfgInitEvalDuration') as any)?.value.trim() || undefined,
+        price: (document.getElementById('cfgInitEvalPrice') as any)?.value.trim() || undefined,
+        details: (document.getElementById('cfgInitEvalDetails') as any)?.value.trim() || undefined,
       };
 
-      const clinicNameVal = document.getElementById('cfgClinicName').value.trim();
+      const clinicNameVal = (document.getElementById('cfgClinicName') as any).value.trim();
 
       const configPayload = {
-        schedule_days:unstructuredHours?undefined:trainingScheduleDays(),
+        schedule_days: unstructuredHours ? undefined : trainingScheduleDays(),
         clinic_name: clinicNameVal,
-        doctor_name: document.getElementById('cfgDoctorName').value.trim() || undefined,
-        doctor_cro: document.getElementById('cfgDoctorCro').value.trim() || undefined,
-        specialties: document.getElementById('cfgSpecialties').value.split(',').map(v=>v.trim()).filter(Boolean),
+        specialties: (document.getElementById('cfgSpecialties') as any).value.split(',').map((v: string)=>v.trim()).filter(Boolean),
         initial_consultation: initialConsultation,
         procedure_items: procedureItems,
         procedures: procedureItems.filter(p => p.checked && p.name).map(p => p.name),
-        payment_methods: document.getElementById('cfgPaymentMethods').value.trim() || undefined,
-        insurance: document.getElementById('cfgInsurance').value.trim() || undefined,
-        hours: document.getElementById('cfgHours').value.trim() || undefined,
+        payment_methods: (document.getElementById('cfgPaymentMethods') as any)?.value.trim() || undefined,
+        hours: (document.getElementById('cfgHours') as any)?.value.trim() || undefined,
         holiday_service: holidayService,
-        delay_tolerance: document.getElementById('cfgDelayTolerance').value.trim() || undefined,
-        address: document.getElementById('cfgAddress').value.trim() || undefined,
-        parking: document.getElementById('cfgParking').value.trim() || undefined,
-        clinical_rules: document.getElementById('cfgClinicalRules').value.trim() || undefined,
-        emergency_contact: document.getElementById('cfgEmergencyContact').value.trim() || undefined,
-        extra: document.getElementById('cfgExtra').value.trim() || undefined,
+        delay_tolerance: (document.getElementById('cfgDelayTolerance') as any)?.value.trim() || undefined,
+        address: (document.getElementById('cfgAddress') as any)?.value.trim() || undefined,
+        parking: (document.getElementById('cfgParking') as any)?.value.trim() || undefined,
+        emergency_contact: (document.getElementById('cfgEmergencyContact') as any)?.value.trim() || undefined,
+        extra: (document.getElementById('cfgExtra') as any)?.value.trim() || undefined,
       };
 
       try {
-        const businessPayload=Object.fromEntries(Object.entries({ ...configPayload, ...readPlaybook() }).map(([key,value])=>[key,value===undefined?null:value]));
+        const businessPayload = Object.fromEntries(
+          Object.entries(configPayload).map(([key,value])=>[key,value===undefined?null:value])
+        );
         const res = await configApi.saveBusiness(businessPayload);
         const data = await res.json();
 
@@ -654,6 +653,35 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         showToast(err.message || "Não foi possível salvar os dados do negócio.", "rose");
       } finally {
         if (btnText) btnText.innerText = "Salvar dados do negócio";
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function saveAttendanceBaseConfig() {
+      const btn = document.getElementById('btnSaveAttendanceBase') as HTMLButtonElement | null;
+      const btnText = document.getElementById('btnSaveAttendanceBaseText');
+      if (btnText) btnText.innerText = "Salvando base...";
+      if (btn) btn.disabled = true;
+
+      try {
+        const payload = readPlaybook();
+        const businessPayload = Object.fromEntries(
+          Object.entries(payload).map(([key, value]) => [key, value === undefined ? null : value])
+        );
+        const res = await configApi.saveBusiness(businessPayload);
+        const data = await res.json();
+
+        if (data.success) {
+          dashboardState.currentConfig = data.config;
+          loadPlaybook(dashboardState.currentConfig);
+          showToast("Base de atendimento salva com sucesso.", "emerald");
+        } else {
+          alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+        }
+      } catch (err: any) {
+        showToast(err.message || "Não foi possível salvar a base de atendimento.", "rose");
+      } finally {
+        if (btnText) btnText.innerText = "Salvar base de atendimento";
         if (btn) btn.disabled = false;
       }
     }
@@ -739,26 +767,33 @@ function loadStructuredTraining(config){
   document.getElementById('cfgInitEvalDuration').value=config.initial_consultation?.duration||'';
   document.getElementById('cfgDelayTolerance').value=config.delay_tolerance||'';
   renderTrainingSchedule(config);
-  const cro=config.doctor_cro||'',match=cro.match(/^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/);
-  document.getElementById('trainingCouncil').innerHTML='<div class="pazo-council-fields"><label>Conselho<select id="trainingCouncilType">'+trainingOptions(['CRO','CRM','CRBM','COREN','COFFITO'],match?.[1]||'','Não informar')+'</select></label><label>UF<select id="trainingCouncilState">'+trainingOptions('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '),match?.[2]||'SP')+'</select></label><label>Número<input id="trainingCouncilNumber" maxlength="30" value="'+escapeHtml(match?.[3]||'')+'"></label></div><p id="unstructuredCouncil" class="pazo-field-hint"></p>';
-  document.getElementById('trainingCouncilType').value=match?.[1]||'';
-  document.getElementById('trainingCouncilState').value=match?.[2]||'SP';
-  document.getElementById('cfgDoctorCro').value=cro;
-  if(cro&&!match)document.getElementById('unstructuredCouncil').textContent='Registro anterior preservado: '+cro;
-  const syncCouncil=()=>{const type=document.getElementById('trainingCouncilType').value,uf=document.getElementById('trainingCouncilState').value,num=document.getElementById('trainingCouncilNumber').value.trim();document.getElementById('cfgDoctorCro').value=type&&uf&&num?type+'-'+uf+' '+num:'';document.getElementById('unstructuredCouncil').textContent='';document.getElementById('trainingCouncilState').disabled=!type;document.getElementById('trainingCouncilNumber').disabled=!type;document.getElementById('trainingCouncilState').parentElement.hidden=!type;document.getElementById('trainingCouncilNumber').parentElement.hidden=!type;window.pazoUI?.refresh();};
-  document.getElementById('trainingCouncil').oninput=syncCouncil;document.getElementById('trainingCouncil').onchange=syncCouncil;
-  document.getElementById('trainingCouncilState').parentElement.hidden=!match;document.getElementById('trainingCouncilNumber').parentElement.hidden=!match;
-  document.getElementById('trainingCouncilState').disabled=!match;document.getElementById('trainingCouncilNumber').disabled=!match;
+  const councilEl = document.getElementById('trainingCouncil');
+  if (councilEl) {
+    const cro=config.doctor_cro||'',match=cro.match(/^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/);
+    councilEl.innerHTML='<div class="pazo-council-fields"><label>Conselho<select id="trainingCouncilType">'+trainingOptions(['CRO','CRM','CRBM','COREN','COFFITO'],match?.[1]||'','Não informar')+'</select></label><label>UF<select id="trainingCouncilState">'+trainingOptions('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '),match?.[2]||'SP')+'</select></label><label>Número<input id="trainingCouncilNumber" maxlength="30" value="'+escapeHtml(match?.[3]||'')+'"></label></div><p id="unstructuredCouncil" class="pazo-field-hint"></p>';
+    document.getElementById('trainingCouncilType').value=match?.[1]||'';
+    document.getElementById('trainingCouncilState').value=match?.[2]||'SP';
+    const cfgDocCro = document.getElementById('cfgDoctorCro') as HTMLInputElement | null;
+    if (cfgDocCro) cfgDocCro.value=cro;
+    if(cro&&!match)document.getElementById('unstructuredCouncil').textContent='Registro anterior preservado: '+cro;
+    const syncCouncil=()=>{const type=(document.getElementById('trainingCouncilType') as any).value,uf=(document.getElementById('trainingCouncilState') as any).value,num=(document.getElementById('trainingCouncilNumber') as any).value.trim();if (cfgDocCro) cfgDocCro.value=type&&uf&&num?type+'-'+uf+' '+num:'';document.getElementById('unstructuredCouncil').textContent='';(document.getElementById('trainingCouncilState') as any).disabled=!type;(document.getElementById('trainingCouncilNumber') as any).disabled=!type;(document.getElementById('trainingCouncilState') as any).parentElement.hidden=!type;(document.getElementById('trainingCouncilNumber') as any).parentElement.hidden=!type;window.pazoUI?.refresh();};
+    councilEl.oninput=syncCouncil;councilEl.onchange=syncCouncil;
+    document.getElementById('trainingCouncilState').parentElement.hidden=!match;document.getElementById('trainingCouncilNumber').parentElement.hidden=!match;
+    document.getElementById('trainingCouncilState').disabled=!match;document.getElementById('trainingCouncilNumber').disabled=!match;
+  }
   const installments=['Até 2x','Até 3x','Até 6x','Até 10x','Até 12x','Até 18x','Até 24x'];
   const payment=config.payment_methods||'',install=installments.find(v=>payment.includes('Parcelamento no Cartão ('+v+')'));
   renderTrainingChecks('trainingPayments',['Pix','Dinheiro','Cartão de Débito','Cartão de Crédito à vista','Parcelamento no Cartão'],payment.replace(/Parcelamento no Cartão \(Até \d+x\)/,'Parcelamento no Cartão'),'cfgPaymentMethods');
   const paymentContainer: any=document.getElementById('trainingPayments');const label: any=document.createElement('label');label.textContent='Parcelas ';const select: any=document.createElement('select');select.id='trainingInstallments';select.innerHTML=installments.map(v=>'<option'+(v===(install||'Até 3x')?' selected':'')+'>'+v+'</option>').join('');select.value=install||'Até 3x';label.append(select);paymentContainer.append(label);
   const syncPayment=()=>{select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');document.getElementById('cfgPaymentMethods').value=[...paymentContainer.querySelectorAll('input')].filter(el=>el.checked).map(el=>el.value==='Parcelamento no Cartão'?el.value+' ('+select.value+')':el.value).join(' | ');window.pazoUI?.refresh();};paymentContainer.onchange=syncPayment;select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');
-  const insuranceOptions=['Atendimento exclusivamente particular','Particular com emissão de recibo/nota para reembolso','Atendemos planos e convênios'];
-  const insurance=config.insurance||'',mode=insuranceOptions.find(v=>insurance.startsWith(v))||insurance;
-  document.getElementById('trainingInsurance').innerHTML='<label>Modalidade<select id="trainingInsuranceMode">'+trainingOptions(insuranceOptions,mode)+'</select></label><label id="trainingInsuranceNamesLabel">Nomes dos convênios<input id="trainingInsuranceNames" maxlength="500" value="'+escapeHtml(insurance.startsWith(insuranceOptions[2]+': ')?insurance.slice(insuranceOptions[2].length+2):'')+'"></label>';
-  document.getElementById('trainingInsuranceMode').value=mode;
-  const syncInsurance=()=>{const mode=document.getElementById('trainingInsuranceMode').value;document.getElementById('trainingInsuranceNamesLabel').hidden=mode!==insuranceOptions[2];document.getElementById('cfgInsurance').value=mode+(mode===insuranceOptions[2]&&document.getElementById('trainingInsuranceNames').value.trim()?': '+document.getElementById('trainingInsuranceNames').value.trim():'');};document.getElementById('trainingInsurance').onchange=syncInsurance;document.getElementById('trainingInsurance').oninput=syncInsurance;syncInsurance();
+  const insuranceEl = document.getElementById('trainingInsurance');
+  if (insuranceEl) {
+    const insuranceOptions=['Atendimento exclusivamente particular','Particular com emissão de recibo/nota para reembolso','Atendemos planos e convênios'];
+    const insurance=config.insurance||'',mode=insuranceOptions.find(v=>insurance.startsWith(v))||insurance;
+    insuranceEl.innerHTML='<label>Modalidade<select id="trainingInsuranceMode">'+trainingOptions(insuranceOptions,mode)+'</select></label><label id="trainingInsuranceNamesLabel">Nomes dos convênios<input id="trainingInsuranceNames" maxlength="500" value="'+escapeHtml(insurance.startsWith(insuranceOptions[2]+': ')?insurance.slice(insuranceOptions[2].length+2):'')+'"></label>';
+    document.getElementById('trainingInsuranceMode').value=mode;
+    const syncInsurance=()=>{const mode=(document.getElementById('trainingInsuranceMode') as any).value;(document.getElementById('trainingInsuranceNamesLabel') as any).hidden=mode!==insuranceOptions[2];const cfgIns: any = document.getElementById('cfgInsurance');if(cfgIns)cfgIns.value=mode+(mode===insuranceOptions[2]&&(document.getElementById('trainingInsuranceNames') as any).value.trim()?': '+(document.getElementById('trainingInsuranceNames') as any).value.trim():'');};insuranceEl.onchange=syncInsurance;insuranceEl.oninput=syncInsurance;syncInsurance();
+  }
   renderTrainingChecks('trainingParking',['Estacionamento próprio gratuito','Estacionamento conveniado','Serviço de Valet / Manobrista','Fácil estacionamento no local','Próximo a metrô / transporte público','Acessibilidade para mobilidade reduzida'],config.parking,'cfgParking');
   const name=document.getElementById('cfgClinicName'),profileName=document.getElementById('spClinicName');name.oninput=()=>{profileName.value=name.value;updateTrainingValidationHighlights();};profileName.oninput=()=>{name.value=profileName.value;};
   window.pazoUI?.refresh();
@@ -775,4 +810,4 @@ document.getElementById('viewConfig')?.addEventListener('click', event => {
   if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab('support-simular');
 });
 
-Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });

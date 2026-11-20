@@ -112,17 +112,23 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'scheduleMode','cfgClinicName','wsEditName','wsEditNiche','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 16);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 17);
   }finally{await window.happyDOM.close();}
 });
 
-test('business fields and WhatsApp instructions live in their respective pages',async()=>{
+test('business fields, attendance base and WhatsApp instructions live in their respective pages',async()=>{
   const window=await dom(INBOX_HTML,[]);
   try {
     const business=window.document.getElementById('viewWorkspaceSettings')!;
+    const attendanceBase=window.document.getElementById('viewAttendanceBase')!;
     const whatsapp=window.document.getElementById('viewConfig')!;
-    for(const id of ['cfgClinicName','cfgInitEvalDuration','odontoList','esteticaList','trainingSchedule','cfgAddress','cfgClinicalRules','cfgEmergencyContact','cfgExtra','spCnpj'])
+    for(const id of ['cfgClinicName','cfgInitEvalDuration','generalServicesList','trainingSchedule','cfgAddress','cfgEmergencyContact','cfgExtra','spCnpj'])
       assert.ok(business.querySelector('#'+id),id);
+    for(const key of ['qualification_questions','objections','faq_items'])
+      assert.ok(attendanceBase.querySelector(`[data-playbook-list="${key}"]`),key);
+    for(const id of ['odontoList','esteticaList','cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
+      assert.equal(business.querySelector('#'+id),null);
+    assert.equal(business.querySelector('[data-playbook-list]'),null);
     for(const id of ['cfgTone','cfgVoiceReplies','cfgPricesNote','cfgMessageStyle','cfgEmojiStyle','cfgBookingGuidance','cfgChannelInstructions','cfgSendSecondaryContact'])
       assert.ok(whatsapp.querySelector('#'+id),id);
     assert.equal(whatsapp.querySelector('#cfgAddress'),null);
@@ -460,7 +466,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,16);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,17);
  }finally{await window.happyDOM.close();}
 });
 
@@ -489,7 +495,9 @@ test('Structured training loads niche-specific services, weekly hours, durations
  window.renderProceduresLists([{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]);
  window.loadStructuredTraining({hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},doctor_cro:'CRO-SP 102450'});
  const el=(id:string)=>window.document.getElementById(id) as any;
- assert.ok(!el('odontoList').parentElement.classList.contains('hidden'));
+ assert.ok(!el('generalServicesList').parentElement.classList.contains('hidden'));
+ assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Avaliação');
+ assert.equal(el('generalServicesList').querySelector('.proc-category').value,'Odontologia');
  assert.equal(window.document.querySelectorAll('[data-training-day]').length,7);
  const monday=window.document.querySelector('[data-training-day="1"]')!;
  const saturday=window.document.querySelector('[data-training-day="6"]')!;
@@ -504,18 +512,17 @@ test('Structured training loads niche-specific services, weekly hours, durations
  assert.equal(window.document.querySelector('.proc-duration')!.tagName,'SELECT');assert.equal((window.document.querySelector('.proc-duration') as any).value,'35 min');
  assert.ok([...el('cfgInitEvalDuration').options].some((o:any)=>o.value==='1h 15min'));
  window.currentAccess.businessNiche='aesthetics';
- window.renderProceduresLists();
- assert.ok(el('odontoList').parentElement.classList.contains('hidden'));
- assert.ok(!el('esteticaList').parentElement.classList.contains('hidden'));
+ window.renderProceduresLists([{name:'Botox',duration:'45 min',category:'estetica',checked:true}]);
+ assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Botox');
+ assert.equal(el('generalServicesList').querySelector('.proc-category').value,'Estética');
  window.currentAccess.businessNiche='general';
  window.currentAccess.modules.agenda=false;
  window.renderProceduresLists([{name:'Projeto',checked:true}]);
- assert.ok(el('esteticaList').parentElement.classList.contains('hidden'));
  assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Projeto');
  assert.ok(el('generalServicesList').querySelector('.proc-duration').parentElement.classList.contains('hidden'));
- assert.equal(el('cfgDoctorCro').value,'CRO-SP 102450');
+ assert.equal(el('cfgDoctorCro'), null);
  const pix=window.document.querySelector('#trainingPayments input') as any;pix.checked=true;el('trainingPayments').onchange();assert.ok(el('cfgPaymentMethods').value.includes('Pix'));
- el('trainingInsuranceMode').value='Atendemos planos e convênios';el('trainingInsuranceNames').value='Plano Exemplo';el('trainingInsurance').onchange();assert.equal(el('cfgInsurance').value,'Atendemos planos e convênios: Plano Exemplo');
+ assert.equal(el('cfgInsurance'), null);
  window.loadStructuredTraining({hours:'Terças das 09:15 às 17:45',payment_methods:'Condição antiga',parking:'Entrada lateral',initial_consultation:{duration:'35 min'}});assert.equal(el('cfgHours').value,'Terças das 09:15 às 17:45');assert.equal(el('cfgPaymentMethods').value,'Condição antiga');assert.equal(el('cfgParking').value,'Entrada lateral');
  }finally{await window.happyDOM.close();}
 });

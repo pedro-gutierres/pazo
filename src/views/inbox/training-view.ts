@@ -39,8 +39,8 @@ export const INBOX_TRAINING_VIEW_HTML = `
               <label class="flex items-start gap-2.5 p-3 rounded-xl border border-neutral-200 dark:border-neutral-700/60 bg-white/70 dark:bg-neutral-900/60 cursor-pointer hover:border-neutral-500 transition">
                 <input type="radio" name="unfilledFallbackRadio" value="avaliacao" checked class="mt-0.5 text-[var(--pazo-accent)] focus:ring-0">
                 <div class="text-[11px] leading-snug">
-                  <span class="font-bold text-neutral-900 dark:text-white block mb-0.5">Orientar uma avaliação</span>
-                  <span class="text-neutral-500 dark:text-neutral-400">Explica que a dúvida será esclarecida na avaliação.</span>
+                  <span class="font-bold text-neutral-900 dark:text-white block mb-0.5">Orientar um atendimento inicial</span>
+                  <span class="text-neutral-500 dark:text-neutral-400">Explica que a dúvida será esclarecida no atendimento inicial.</span>
                 </div>
               </label>
 
@@ -88,8 +88,8 @@ export const INBOX_TRAINING_VIEW_HTML = `
             <label class="flex items-start gap-3 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 cursor-pointer hover:border-neutral-500 transition">
               <input type="radio" name="priceStrategyRadio" value="avaliacao" checked class="mt-0.5 text-[var(--pazo-accent)] focus:ring-0">
               <div>
-                <span class="font-bold text-neutral-900 dark:text-white block">🔒 Apenas Avaliação Presencial (Padrão Ouro Recomendado)</span>
-                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">A IA nunca dá preços na conversa. Explica com elegância que cada anatomia é única e induz o agendamento da consulta.</span>
+                <span class="font-bold text-neutral-900 dark:text-white block">🔒 Apenas no atendimento inicial (Recomendado)</span>
+                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">A IA nunca dá preços na conversa. Explica com elegância que cada caso é único e conduz ao atendimento inicial.</span>
               </div>
             </label>
 
@@ -97,7 +97,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
               <input type="radio" name="priceStrategyRadio" value="a_partir_de" class="mt-0.5 text-[var(--pazo-accent)] focus:ring-0">
               <div>
                 <span class="font-bold text-neutral-900 dark:text-white block">📊 Informar Faixa Inicial ("A partir de R$...")</span>
-                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">A IA passa um valor base de referência mas reforça que a consulta presencial é indispensável para o plano definitivo.</span>
+                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">A IA passa um valor base de referência mas reforça que o atendimento inicial é indispensável para a proposta definitiva.</span>
               </div>
             </label>
 
@@ -112,12 +112,12 @@ export const INBOX_TRAINING_VIEW_HTML = `
 
           <div class="pt-2">
             <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300 text-xs">
-              Orientações para comunicar preços no WhatsApp
+              Orientações para comunicar preços neste canal
             </label>
             <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">
               Explique como apresentar os preços já cadastrados no negócio, sem alterar valores ou condições.
             </p>
-            <textarea id="cfgPricesNote" rows="4" placeholder="Explique quando informar os preços cadastrados e quando orientar uma avaliação."
+            <textarea id="cfgPricesNote" rows="4" placeholder="Explique quando informar os preços cadastrados e quando orientar o atendimento inicial."
               class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white text-xs focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
           </div>
         </div></details>

@@ -64,39 +64,42 @@
     }
 
     function populateProcedureSelect(selectedProc = '') {
-      const select = document.getElementById('appProcedure');
+      const select: any = document.getElementById('appProcedure');
       if (!select) return;
 
-      let odontoList = [];
-      let esteticaList = [];
-
-      if (currentConfig && Array.isArray(currentConfig.procedure_items) && currentConfig.procedure_items.length > 0) {
-        odontoList = currentConfig.procedure_items.filter(p => p.checked !== false && (p.category === 'odonto' || !p.category)).map(p => p.name);
-        esteticaList = currentConfig.procedure_items.filter(p => p.checked !== false && p.category === 'estetica').map(p => p.name);
-      } else {
-        odontoList = DEFAULT_ODONTO_SERVICES.map(p => p.name);
-        esteticaList = DEFAULT_ESTETICA_SERVICES.map(p => p.name);
-      }
-
       let optionsHtml = '';
-      optionsHtml += '<optgroup label="Consulta / Avaliação">';
-      optionsHtml += '<option value="Avaliação Inicial / Consulta">Avaliação Inicial / Consulta</option>';
+      optionsHtml += '<optgroup label="Atendimento inicial">';
+      optionsHtml += '<option value="Atendimento inicial">Atendimento inicial</option>';
+      optionsHtml += '<option value="Avaliação Inicial / Consulta" hidden>Avaliação Inicial / Consulta</option>';
       optionsHtml += '</optgroup>';
 
-      if (odontoList.length > 0) {
-        optionsHtml += '<optgroup label="Procedimentos Odontológicos">';
-        odontoList.forEach(name => {
-          optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
-        });
-        optionsHtml += '</optgroup>';
-      }
+      const activeItems = (currentConfig && Array.isArray(currentConfig.procedure_items))
+        ? currentConfig.procedure_items.filter(p => p.checked !== false && p.name)
+        : [];
 
-      if (esteticaList.length > 0) {
-        optionsHtml += '<optgroup label="Estética & Harmonização">';
-        esteticaList.forEach(name => {
-          optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
-        });
-        optionsHtml += '</optgroup>';
+      if (activeItems.length > 0) {
+        const categoriesMap = new Map<string, string[]>();
+        for (const item of activeItems) {
+          const cat = item.category?.trim() || 'Serviços';
+          if (!categoriesMap.has(cat)) categoriesMap.set(cat, []);
+          categoriesMap.get(cat)!.push(item.name);
+        }
+        for (const [cat, names] of categoriesMap) {
+          optionsHtml += `<optgroup label="${escapeHtml(cat)}">`;
+          for (const name of names) {
+            optionsHtml += `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
+          }
+          optionsHtml += '</optgroup>';
+        }
+      } else {
+        const defaults = (DEFAULT_ODONTO_SERVICES || []).concat(DEFAULT_ESTETICA_SERVICES || []);
+        if (defaults.length > 0) {
+          optionsHtml += '<optgroup label="Serviços">';
+          for (const p of defaults) {
+            optionsHtml += `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`;
+          }
+          optionsHtml += '</optgroup>';
+        }
       }
 
       select.innerHTML = optionsHtml;
