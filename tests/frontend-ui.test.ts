@@ -489,11 +489,15 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
       'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','whatsapp','instagram','attendance-base',
-      'agenda','crm','reports','tracking','support','workspace-settings','sidebarCollapseTrigger',
+      'agenda','crm','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
     assert.ok(entries[1].querySelector('.fa-table-cells-large'));
     assert.ok(entries[4].querySelector('.fa-house'));
+    const settings = sidebar.querySelector('[data-nav-tab="workspace-settings"]')!;
+    assert.equal(window.document.getElementById('verticalMenuDropdown')!.lastElementChild, settings);
+    assert.equal(settings.textContent, 'Configurações do negócio');
+    assert.ok(settings.querySelector('.fa-gear'));
   } finally { await window.happyDOM.close(); }
 });
 
@@ -509,7 +513,7 @@ test('Menu sem negócio usa os mesmos submenus e mantém todas as seções acess
     assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
       'overview','painel','whatsapp-conversas','whatsapp-parametros','whatsapp-conexao','followup',
       'instagram-conversas','instagram-parametros','instagram-conexao','attendance-base',
-      'agenda','crm','reports','tracking','support','workspace-settings',
+      'agenda','crm','reports','tracking','workspace-settings','support',
     ]);
     for (const channel of ['whatsapp','instagram']) {
       const toggle=doc.getElementById(channel+'MenuToggle')!;

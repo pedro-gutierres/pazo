@@ -79,12 +79,13 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
     <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
     <button class="pazo-nav-item" data-nav-tab="reports"${workspaceHidden} aria-label="Relatórios" title="Relatórios" onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>
     <button class="pazo-nav-item" data-nav-tab="tracking"${workspaceHidden} aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
+    <button id="workspaceSettingsIconBtn" type="button" class="pazo-nav-item" data-nav-tab="workspace-settings"${workspaceHidden} aria-label="Configurações do negócio" title="Configurações do negócio" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>Configurações do negócio</span></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>
   <div class="hidden"><div id="topClinicNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>
-  <nav id="sidebarSupportNavigation" class="pazo-sidebar-support flex items-center justify-between gap-1" aria-label="Ajuda e Negócio">
-    <button type="button" class="pazo-nav-item flex-1" data-nav-tab="support" aria-label="Suporte" title="Suporte" onclick="selectNavigationTab('support')"><i class="fa-solid fa-headset" aria-hidden="true"></i><span>Suporte</span></button>
-    <button id="workspaceSettingsIconBtn" type="button" data-nav-tab="workspace-settings"${workspaceHidden} class="pazo-icon-button pazo-sidebar-gear p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white rounded-xl transition" aria-label="Configurações do negócio" title="Configurações do negócio" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
+  <nav id="sidebarSupportNavigation" class="pazo-sidebar-support" aria-label="Ajuda">
+    <div class="pazo-nav-divider" role="separator"></div>
+    <button type="button" class="pazo-nav-item" data-nav-tab="support" aria-label="Suporte" title="Suporte" onclick="selectNavigationTab('support')"><i class="fa-solid fa-headset" aria-hidden="true"></i><span>Suporte</span></button>
   </nav>
   <div class="pazo-sidebar-footer">
     <button id="sidebarCollapseTrigger" type="button" class="pazo-icon-button pazo-sidebar-collapse" onclick="toggleSidebarCollapse()" aria-label="Recolher menu" aria-expanded="true" aria-controls="verticalMenuDropdown sidebarSupportNavigation" title="Recolher menu"><span class="pazo-sidebar-mode-icon" aria-hidden="true"></span></button>
