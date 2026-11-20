@@ -75,12 +75,7 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
         </div>
       </section>
 
-<section class="pazo-card space-y-3 text-xs">
-  <h3 class="text-sm font-semibold">Meus Templates</h3>
-  <ul id="accountTemplatesList" aria-live="polite"></ul>
-</section>
-
-<section id="settingsPanelInvites" class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm overflow-hidden">
+      <section id="settingsPanelInvites" class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm overflow-hidden">
         <div class="p-5 border-b border-neutral-200 dark:border-neutral-800">
           <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-envelope text-neutral-500"></i>Convites <span id="accountInvitesCount" class="hidden rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-[10px]"></span></h3>
           <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Convites para acessar negócios enviados ao seu e-mail.</p>

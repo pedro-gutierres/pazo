@@ -8,11 +8,8 @@ import { jsonResponse } from "./http";
 import { accountOffer, effectiveAccountOfferId } from "./plans";
 import { defaultWorkspaceModules, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
 
-import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
 import { handleTrackingRoutes } from './routes/tracking';
 import { workspaceCrmRoutes } from './routes/crm';
-
-class WorkspaceTemplateError extends Error {}
 
 class WorkspaceLimitError extends Error {
   constructor(plan: string, limit: number) {
@@ -84,17 +81,12 @@ export async function listUserWorkspaces(db: D1Database, userId: number): Promis
 
 export async function createWorkspace(db: D1Database, userId: number, body: unknown) {
   const { name, modules } = workspaceInput(body);
-  const { templateId } = body as { templateId?: unknown };
-  if (templateId !== undefined && (typeof templateId !== 'string' || !templateId)) throw new Error('Template inválido.');
   if (!name) throw new Error('Informe o nome do negócio.');
   const user = await getUserById(db, userId);
   if (!user || user.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
-  const template = templateId ? await getWorkspaceTemplate(db, userId, templateId) : null;
-  if (templateId && !template) throw new WorkspaceTemplateError('Template não encontrado.');
-  const config = template ? templateConfig(template, name) : { clinic_name: name };
-  const inheritedModules = template ? parseWorkspaceModules(template) : { ...defaultWorkspaceModules, agenda: false };
-  const workspaceModules = { ...inheritedModules, ...modules };
+  const config = { clinic_name: name };
+  const workspaceModules = { ...defaultWorkspaceModules, agenda: false, ...modules };
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
@@ -314,9 +306,6 @@ export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL
       if (method === 'GET') return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
       if (method === 'PATCH') return jsonResponse(await updateWorkspace(env.DB, tenant, await request.json()));
     }
-    if (path === '/api/workspace/apply-template' && method === 'POST') {
-      return await applyWorkspaceTemplate(env, tenant, user.id, request);
-    }
     if (path === '/api/workspace/operational') {
       return await handleAttendanceActivation(request, env, tenant, user.id);
     }
@@ -333,7 +322,6 @@ export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL
     }
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {
-    if (error instanceof WorkspaceTemplateError) return jsonResponse({ error: error.message }, 404);
     if (error instanceof WorkspaceLimitError) {
       return jsonResponse({ error: error.message, code: 'WORKSPACE_LIMIT_REACHED' }, 403);
     }

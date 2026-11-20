@@ -89,11 +89,11 @@ const objectives = {
 function readinessAction(blocker: Blocker, channel: SupportedChannel): JourneyAction {
   const parameters = channelTab(channel, 'parametros');
   const actions: Record<Blocker, JourneyAction> = {
-    first_offer: { label: 'Cadastrar a primeira oferta', tab: 'workspace-settings', focus: 'addBusinessOffer',
+    first_offer: { label: 'Cadastrar a primeira oferta', tab: 'offers', focus: 'addBusinessOffer',
       hint: 'Informe o nome e uma breve descrição do que você vende. Os dois canais usam essa oferta.' },
     business_info: { label: 'Adicionar informações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule',
       hint: 'Informe horários da equipe, formas de pagamento, endereço ou outra informação que a IA pode comunicar.' },
-    bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'workspace-settings', focus: 'addBusinessOffer' },
+    bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'offers', focus: 'addBusinessOffer' },
     objective: { label: 'Definir o objetivo do canal', tab: parameters, focus: 'cfgObjective',
       hint: 'Escolha o resultado que a IA deve buscar nas conversas deste canal.' },
     agenda_setup: { label: 'Habilitar Agenda', tab: 'workspace-settings', focus: 'wsEditAgenda' },
@@ -240,8 +240,11 @@ function renderChannelStatus(access: WorkspaceAccess, canManage: boolean) {
   if (!card) return;
   card.hidden = !canManage;
   const active = attendanceChannels.filter(channel => access.channels[channel].can_operate);
-  document.getElementById('onboardingStatus').textContent = active.length
-    ? 'Atendimento automático ativo em ' + active.map(channel => channelNames[channel]).join(' e ') + '.' : '';
+  const statusEl = document.getElementById('onboardingStatus');
+  if (statusEl) {
+    statusEl.textContent = active.length
+      ? 'Atendimento automático ativo em ' + active.map(channel => channelNames[channel]).join(' e ') + '.' : '';
+  }
   for (const channel of attendanceChannels) {
     const state = access.channels[channel];
     const status = document.getElementById(channel + 'AttendanceStatus');

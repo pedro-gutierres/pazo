@@ -70,6 +70,7 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
     ${channelMenu('whatsapp',hasWorkspace)}
     ${channelMenu('instagram',hasWorkspace)}
     <button class="pazo-nav-item" data-nav-tab="attendance-base"${workspaceHidden} aria-label="Base de Atendimento" title="Base de Atendimento" onclick="selectNavigationTab('attendance-base')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Base de Atendimento</span></button>
+    <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Ofertas/Produtos" title="Ofertas/Produtos" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Ofertas/Produtos</span></button>
     <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
     <button class="pazo-nav-item" data-nav-tab="reports"${workspaceHidden} aria-label="Relatórios" title="Relatórios" onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>

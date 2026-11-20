@@ -9,6 +9,7 @@ import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
 import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
 import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
+import { INBOX_OFFERS_VIEW_HTML } from "./inbox/offers-view";
 import { INBOX_ATTENDANCE_BASE_VIEW_HTML } from "./inbox/attendance-base-view";
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
@@ -62,6 +63,7 @@ ${INBOX_TRAINING_VIEW_HTML}
 ${INBOX_SETTINGS_VIEW_HTML}
 ${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
+${INBOX_OFFERS_VIEW_HTML}
 ${INBOX_ATTENDANCE_BASE_VIEW_HTML}
 ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_TRACKING_VIEW_HTML}

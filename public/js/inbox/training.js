@@ -447,19 +447,6 @@
       if (document.getElementById("cfgHolidayService")) {
         document.getElementById("cfgHolidayService").checked = !!dashboardState.currentConfig.holiday_service;
       }
-      const evalDurEl = document.getElementById("cfgInitEvalDuration");
-      const evalPriceEl = document.getElementById("cfgInitEvalPrice");
-      const evalDetailsEl = document.getElementById("cfgInitEvalDetails");
-      if (dashboardState.currentConfig.initial_consultation) {
-        const ic = dashboardState.currentConfig.initial_consultation;
-        if (evalDurEl) evalDurEl.value = ic.duration || "";
-        if (evalPriceEl) evalPriceEl.value = ic.price || "";
-        if (evalDetailsEl) evalDetailsEl.value = ic.details || "";
-      } else {
-        if (evalDurEl) evalDurEl.value = "";
-        if (evalPriceEl) evalPriceEl.value = "";
-        if (evalDetailsEl) evalDetailsEl.value = "";
-      }
       renderProceduresLists(dashboardState.currentConfig.procedure_items);
       loadStructuredTraining(dashboardState.currentConfig);
       updateCrucialTrainingLockUI();
@@ -495,18 +482,12 @@
     const btnText = document.getElementById("btnSaveBusinessConfigText");
     if (btnText) btnText.innerText = "Salvando neg\xF3cio...";
     if (btn) btn.disabled = true;
-    const procedureItems = readOfferRows();
+    const procedureItems = readOfferRows().length > 0 ? readOfferRows() : dashboardState.currentConfig?.procedure_items || [];
     const holidayService = document.getElementById("cfgHolidayService")?.checked || false;
-    const initialConsultation = {
-      duration: document.getElementById("cfgInitEvalDuration")?.value.trim() || void 0,
-      price: document.getElementById("cfgInitEvalPrice")?.value.trim() || void 0,
-      details: document.getElementById("cfgInitEvalDetails")?.value.trim() || void 0
-    };
     const configPayload = {
       ...unstructuredHours ? {} : { schedule_days: trainingScheduleDays() },
       doctor_name: document.getElementById("cfgDoctorName")?.value.trim() || void 0,
       doctor_cro: document.getElementById("cfgDoctorCro")?.value.trim() || void 0,
-      initial_consultation: initialConsultation,
       procedure_items: procedureItems,
       procedures: procedureItems.filter((p) => p.checked && p.name).map((p) => p.name),
       payment_methods: document.getElementById("cfgPaymentMethods")?.value.trim() || void 0,
@@ -546,6 +527,36 @@
       showToast(err.message || "N\xE3o foi poss\xEDvel salvar os dados do neg\xF3cio.", "rose");
     } finally {
       if (btnText) btnText.innerText = "Salvar dados do neg\xF3cio";
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function saveOffersConfig() {
+    const btn = document.getElementById("btnSaveOffersConfig");
+    const btnText = document.getElementById("btnSaveOffersConfigText");
+    if (btnText) btnText.innerText = "Salvando ofertas...";
+    if (btn) btn.disabled = true;
+    const procedureItems = readOfferRows();
+    const payload = {
+      procedure_items: procedureItems,
+      procedures: procedureItems.filter((p) => p.checked && p.name).map((p) => p.name)
+    };
+    try {
+      const res = await configApi.saveBusiness(payload);
+      const data = await res.json();
+      if (data.success) {
+        await loadOnboarding();
+        dashboardState.currentConfig = data.config;
+        renderProceduresLists(dashboardState.currentConfig.procedure_items);
+        updateCrucialTrainingLockUI();
+        updateTrainingValidationHighlights();
+        showToast("Ofertas e produtos salvos com sucesso.", "emerald");
+      } else {
+        alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+      }
+    } catch (err) {
+      showToast(err.message || "N\xE3o foi poss\xEDvel salvar as ofertas e produtos.", "rose");
+    } finally {
+      if (btnText) btnText.innerText = "Salvar ofertas e produtos";
       if (btn) btn.disabled = false;
     }
   }
@@ -671,9 +682,7 @@
   function loadStructuredTraining(config) {
     document.getElementById("cfgPaymentMethods").value = config.payment_methods || "";
     document.getElementById("cfgParking").value = config.parking || "";
-    document.getElementById("cfgInitEvalDuration").innerHTML = trainingOptions(TRAINING_DURATIONS, config.initial_consultation?.duration || "", "Selecione a dura\xE7\xE3o");
     document.getElementById("cfgDelayTolerance").innerHTML = trainingOptions(["Toler\xE2ncia de 10 minutos", "Toler\xE2ncia de 15 minutos", "Toler\xE2ncia de 20 minutos", "Toler\xE2ncia de 30 minutos", "Sem toler\xE2ncia para atrasos (sujeito a reagendamento)"], config.delay_tolerance || "");
-    document.getElementById("cfgInitEvalDuration").value = config.initial_consultation?.duration || "";
     document.getElementById("cfgDelayTolerance").value = config.delay_tolerance || "";
     renderTrainingSchedule(config);
     const councilEl = document.getElementById("trainingCouncil");
@@ -750,6 +759,10 @@
     event.preventDefault();
     saveClinicConfig();
   });
+  document.getElementById("offersConfigForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveOffersConfig();
+  });
   document.getElementById("viewConfig")?.addEventListener("click", (event) => {
     if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab(simulationTab(studioChannel));
   });
@@ -765,5 +778,5 @@
     row.querySelector("[data-offer-duration]").classList.toggle("hidden", kind !== "service" || currentAccess?.modules?.agenda === false);
     row.querySelector(".proc-note").placeholder = offerDescriptionHint(kind);
   });
-  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveOffersConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
 })();

@@ -332,10 +332,6 @@ export const INBOX_MODALS_HTML = `
             class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
         </div>
 
-        <label class="pazo-field">Usar Template salvo
-          <select id="createWorkspaceTemplate" disabled aria-describedby="createWorkspaceTemplateStatus"><option value="">Começar sem template</option></select>
-        </label>
-        <p id="createWorkspaceTemplateStatus" class="pazo-field-hint" aria-live="polite"></p>
         <label class="flex items-center gap-2">
           <input type="checkbox" id="newWorkspaceAgenda"> Agenda e Profissionais
         </label>

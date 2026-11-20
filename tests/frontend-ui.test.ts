@@ -106,24 +106,30 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired',
+    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired','viewOffers',
       'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
       'wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 17);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 18);
   }finally{await window.happyDOM.close();}
 });
 
-test('business fields, attendance base and WhatsApp instructions live in their respective pages',async()=>{
+test('business fields, attendance base, offers and WhatsApp instructions live in their respective pages',async()=>{
   const window=await dom(INBOX_HTML,[]);
   try {
     const business=window.document.getElementById('viewWorkspaceSettings')!;
+    const offers=window.document.getElementById('viewOffers')!;
     const attendanceBase=window.document.getElementById('viewAttendanceBase')!;
     const whatsapp=window.document.getElementById('viewConfig')!;
-    for(const id of ['wsEditName','cfgInitEvalDuration','generalServicesList','trainingSchedule','cfgAddress','spCnpj'])
+    for(const id of ['wsEditName','trainingSchedule','cfgAddress','spCnpj'])
       assert.ok(business.querySelector('#'+id),id);
+    for(const id of ['generalServicesList','addBusinessOffer','btnSaveOffersConfig'])
+      assert.ok(offers.querySelector('#'+id),id);
+    assert.equal(business.querySelector('#generalServicesList'),null);
+    assert.equal(business.querySelector('#addBusinessOffer'),null);
+    assert.equal(business.querySelector('#cfgInitEvalDuration'),null);
     for(const key of ['qualification_questions','objections','faq_items'])
       assert.ok(attendanceBase.querySelector(`[data-playbook-list="${key}"]`),key);
     for(const id of ['odontoList','esteticaList','wsSettingsHeading','cfgClinicName','cfgSpecialties','cfgEmergencyContact','cfgExtra','businessProfessionalsList'])
@@ -260,7 +266,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/channels/whatsapp/config':{config:{}},
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageWorkspace:true},
     '/api/channels/whatsapp/conversations':{conversations:[]},'/api/clinic/whatsapp/status':{whatsapp,canManageWorkspace:true},'/api/time':{server_time:Date.now()},
-    '/api/workspaces':{workspaces:[],userSlug:'u_test'},'/api/templates':{templates:[]},
+    '/api/workspaces':{workspaces:[],userSlug:'u_test'},
     '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null}}
   };
   const requests:string[]=[];
@@ -668,7 +674,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,17);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,18);
  }finally{await window.happyDOM.close();}
 });
 
@@ -760,7 +766,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
       'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','conversas','whatsapp','instagram','attendance-base',
-      'agenda','crm','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
+      'offers','agenda','crm','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
     assert.ok(entries[1].querySelector('.fa-table-cells-large'));
@@ -783,7 +789,7 @@ test('Menu sem negócio usa os mesmos submenus e mantém todas as seções acess
     const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
     assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
       'overview','painel','conversas','whatsapp-parametros','whatsapp-conexao','followup',
-      'instagram-parametros','instagram-conexao','attendance-base',
+      'instagram-parametros','instagram-conexao','attendance-base','offers',
       'agenda','crm','reports','tracking','workspace-settings','support',
     ]);
     for (const channel of ['whatsapp','instagram']) {
@@ -950,9 +956,7 @@ test('Structured training loads niche-specific services, weekly hours, durations
  (monday.querySelector('[data-part="endHour"]') as any).value='07';window.syncTrainingSchedule();assert.equal(el('cfgHours').value,'');
  (monday.querySelector('[data-part="endHour"]') as any).value='18';window.syncTrainingSchedule();
  const saved=window.trainingScheduleDays();window.renderTrainingSchedule({schedule_days:saved});assert.equal((window.document.querySelector('[data-training-day="6"] input') as any).checked,true);
- assert.equal(el('cfgInitEvalDuration').tagName,'SELECT');assert.equal(el('cfgInitEvalDuration').value,'35 min');
  assert.equal(window.document.querySelector('.proc-duration')!.tagName,'SELECT');assert.equal((window.document.querySelector('.proc-duration') as any).value,'35 min');
- assert.ok([...el('cfgInitEvalDuration').options].some((o:any)=>o.value==='1h 15min'));
  window.currentAccess.modules.health=true;
  window.renderProceduresLists([{name:'Botox',duration:'45 min',category:'estetica',checked:true}]);
  assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Botox');
@@ -1259,33 +1263,6 @@ test('Estúdio exibe campos compartilhados, configura espera e salva objetivo e 
     assert.equal(requests[0].response_delay_seconds, 15);
     assert.equal(requests[0].split_messages, true);
     assert.equal(requests[0].voice_id, 'voz-do-cliente');
-  } finally { await window.happyDOM.close(); }
-});
-
-test('Modal de criação usa um template e pré-preenche nicho e Agenda', async () => {
-  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/settings.js']);
-  try {
-    const payloads: unknown[] = [];
-    window.fetch = (async (url: string, init?: RequestInit) => {
-      if (url === '/api/templates') return new window.Response(JSON.stringify({
-        templates: [{ id: 'template-1', name: 'Playbook de cursos', modules: { agenda: false, health: true } }],
-      }));
-      assert.equal(url, '/api/workspaces');
-      if (!init?.method) return window.Response.json({workspaces:[]});
-      payloads.push(JSON.parse(String(init?.body)));
-      return new window.Response(JSON.stringify({ workspace: null }), { status: 201 });
-    }) as any;
-    window.openCreateWorkspaceModal();
-    await window.happyDOM.whenAsyncComplete();
-    const template = window.document.getElementById('createWorkspaceTemplate') as any;
-    assert.equal(template.disabled, false);
-    template.value = 'template-1';
-    template.dispatchEvent(new window.Event('change'));
-    assert.equal((window.document.getElementById('newWorkspaceHealth') as any).checked, true);
-    assert.equal((window.document.getElementById('newWorkspaceAgenda') as any).checked, false);
-    (window.document.getElementById('newWorkspaceName') as any).value = 'Negócio novo';
-    await window.handleCreateWorkspaceSubmit(null);
-    assert.deepEqual(payloads[0], { name: 'Negócio novo', modules: { agenda: false, health: true }, templateId: 'template-1' });
   } finally { await window.happyDOM.close(); }
 });
 

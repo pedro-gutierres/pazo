@@ -1,7 +1,6 @@
 import { loadInstagramStatus } from './instagram-connect';
 // Workspace Settings, Team & WhatsApp Page Controller
 import * as waConnect from './whatsapp-connect';
-import { loadAccountTemplates, loadTemplatePicker, loadWorkspaceTemplates } from './workspace-templates';
 
 async function loadWorkspaceSettingsView() {
   try {
@@ -45,7 +44,6 @@ async function loadWorkspaceSettingsView() {
     if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
 
     renderWorkspaceMembers(data.members || [], data.invites || []);
-    void loadWorkspaceTemplates();
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
@@ -322,5 +320,5 @@ async function acceptAccountWorkspaceInvite(button) {
 // Expose on window for inbox HTML and frontend tests
 Object.assign(window, waConnect, {
   loadInstagramStatus,
-  loadAccountTemplates, loadTemplatePicker, loadWorkspaceSettingsView, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
+  loadWorkspaceSettingsView, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
 });

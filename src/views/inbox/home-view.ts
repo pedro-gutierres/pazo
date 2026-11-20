@@ -5,11 +5,7 @@ export function inboxHomeViewHtml(isHidden: boolean) {
   return `
 <main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
   <div id="homeWorkspaceActiveContainer" class="pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
-    <section class="pazo-card pazo-welcome">
-      <p id="businessProfileLabel" class="pazo-eyebrow"></p>
-      <h2 id="homeWorkspaceName">Meu negócio</h2>
-      <p id="onboardingStatus" class="pazo-description" aria-live="polite"></p>
-    </section>
+    <p id="onboardingStatus" class="sr-only" aria-live="polite"></p>
 
     <section id="attendanceSetup" class="pazo-card space-y-4" aria-labelledby="attendanceSetupHeading" hidden>
       <div class="pazo-attendance-head">
@@ -38,7 +34,7 @@ export function inboxHomeViewHtml(isHidden: boolean) {
         </div>
       </div>
       <div class="flex flex-wrap gap-3">
-        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings', { focus: 'addBusinessOffer' })">Editar ofertas</button>
+        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('offers', { focus: 'addBusinessOffer' })">Editar ofertas</button>
         <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings', { focus: 'trainingSchedule' })">Editar informações do negócio</button>
         <button id="attendanceSetupEditChannel" type="button" class="pazo-text-button">Editar parâmetros do canal</button>
         <button id="attendanceSetupQualification" type="button" class="pazo-text-button" onclick="selectNavigationTab('attendance-base', { focus: 'attendanceQualificationQuestions' })" hidden>Editar perguntas de qualificação</button>

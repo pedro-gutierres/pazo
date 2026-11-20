@@ -98,7 +98,8 @@ type ChatChannel = import('../channels').SupportedChannel;
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
-      'attendance-base': { title:'Base de Atendimento', view:'viewAttendanceBase' }
+      'attendance-base': { title:'Base de Atendimento', view:'viewAttendanceBase' },
+      offers: { title:'Ofertas / Produtos', view:'viewOffers' }
     };
     function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
       const { channelPages, conversationTab } = window.pazoData.navigation;
@@ -327,7 +328,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           if (simulate) window.openAttendanceSimulation?.(simulationChannel);
           else loadOnboarding();
         }
-        else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); window.loadAccountTemplates?.(); }
+        else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); }
         else if (tabId==='agenda' && hasWorkspace) { loadProfessionals(); loadAppointments(); focusField(); }
         else if (tabId==='overview') { void window.loadOverviewView?.(); }
         else if (tabId==='reports') { void window.loadReportsView?.(); }
@@ -348,6 +349,9 @@ type ChatChannel = import('../channels').SupportedChannel;
           void Promise.all([settings, config]).then(() => focusField());
         }
         else if (tabId==='attendance-base' && hasWorkspace) {
+          void Promise.resolve(loadClinicConfig()).then(() => focusField());
+        }
+        else if (tabId==='offers' && hasWorkspace) {
           void Promise.resolve(loadClinicConfig()).then(() => focusField());
         }
         else if (tabId==='support') { if (hasWorkspace) initSupportView(); }
@@ -986,7 +990,6 @@ function openCreateWorkspaceModal() {
   const health = document.getElementById('newWorkspaceHealth') as HTMLInputElement | null;
   if (agenda) agenda.checked = false;
   if (health) health.checked = false;
-  void window.loadTemplatePicker?.(document.getElementById('createWorkspaceTemplate'), document.getElementById('createWorkspaceTemplateStatus'));
   const nameInput = document.getElementById('newWorkspaceName');
   if (nameInput) {
     nameInput.value = '';
@@ -1010,7 +1013,6 @@ async function handleCreateWorkspaceSubmit(event) {
 
   const name = (nameInput?.value || '').trim();
   const modules = { agenda: agendaInput?.checked ?? false, health: healthInput?.checked ?? false };
-  const templateId = (document.getElementById('createWorkspaceTemplate') as any)?.value;
   planLink?.classList.add('hidden');
 
   if (name.length < 2 || name.length > 120) {
@@ -1031,7 +1033,7 @@ async function handleCreateWorkspaceSubmit(event) {
     const res = await fetch('/api/workspaces', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name, modules, ...(templateId ? { templateId } : {}) })
+      body: JSON.stringify({ name, modules })
     });
     const data = await res.json();
     if (!res.ok) {

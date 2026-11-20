@@ -92,52 +92,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         </form></div></details>
       <form id="businessConfigForm" onsubmit="event.preventDefault(); saveBusinessConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
         <div id="configCrucialStatusBanner" class="pazo-note" hidden></div>
-        <!-- Catálogo de serviços -->
-        <details class="pazo-training-section" open><summary>Ofertas do negócio</summary><div class="pazo-training-body">
-
-          <!-- CARD EXCLUSIVO: ATENDIMENTO INICIAL -->
-          <div id="cardInitEvalContainer" data-agenda-only class="p-5 rounded-2xl border-2 border-neutral-500/30 bg-neutral-50/40 dark:bg-neutral-950/20 space-y-3 transition-all">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-neutral-500 text-white flex items-center justify-center text-sm font-bold shadow-sm shadow-neutral-500/20">
-                  <i class="fa-solid fa-calendar-check"></i>
-                </div>
-                <div>
-                  <h4 class="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Atendimento inicial</h4>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              <div>
-                <label id="lblCfgInitEvalDuration" class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300 flex items-center justify-between">
-                  <span>Duração do atendimento inicial</span>
-                </label>
-                <select id="cfgInitEvalDuration" aria-label="Duração do atendimento inicial"></select>
-              </div>
-              <div>
-                <label class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300">
-                  Preço do atendimento inicial
-                  <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal ml-1">*(Deixe vazio se for gratuito)*</span>
-                </label>
-                <input type="text" id="cfgInitEvalPrice" placeholder="Valor ou condição do atendimento inicial"
-                  class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-              </div>
-            </div>
-
-            <div>
-              <label class="block font-semibold text-[11px] mb-1 text-neutral-700 dark:text-neutral-300">Como funciona o atendimento inicial?</label>
-              <textarea id="cfgInitEvalDetails" rows="3" placeholder="Descreva o atendimento inicial."
-                class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)] leading-relaxed resize-none"></textarea>
-            </div>
-          </div>
-
-          <div class="space-y-3">
-            <button type="button" id="addBusinessOffer" class="pazo-secondary">Adicionar oferta</button>
-            <div id="generalServicesList" class="space-y-2"></div>
-          </div>
-        </div></details>
-
         <!-- SEÇÃO CONDICIONAL: MÓDULO DE SAÚDE -->
         <details data-module="health" class="pazo-training-section hidden" open><summary>Profissional responsável e saúde</summary><div class="pazo-training-body space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -206,24 +160,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <div class="pazo-save-bar"><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar dados do negócio</span></button></div>
       </form>
     </section>
-    <details id="workspaceTemplateTools" class="pazo-card hidden">
-      <summary class="text-sm font-semibold">Templates do negócio</summary>
-      <div class="pazo-disclosure-content grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-        <form id="saveWorkspaceTemplateForm" class="space-y-3">
-          <label class="pazo-field">Nome do template<input name="name" required maxlength="120"></label>
-          <label class="pazo-field">Descrição (opcional)<textarea name="description" rows="2" maxlength="500"></textarea></label>
-          <button type="submit" class="pazo-primary">Salvar como Template</button>
-        </form>
-        <form id="applyWorkspaceTemplateForm" class="space-y-3">
-          <label class="pazo-field">Aplicar template salvo
-            <select id="applyWorkspaceTemplate" required disabled><option value="">Selecionar template</option></select>
-          </label>
-          <p class="pazo-field-hint">O template substitui o playbook, o nicho e os módulos e pausa a IA para revisão.</p>
-          <p id="applyWorkspaceTemplateStatus" class="pazo-field-hint" aria-live="polite"></p>
-          <button type="submit" class="pazo-secondary" disabled>Aplicar template</button>
-        </form>
-      </div>
-    </details>
     <!-- Card: Gestão de Acessos de Outros Usuários -->
     <section class="pazo-card p-6 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm space-y-6 text-xs">
       <div>

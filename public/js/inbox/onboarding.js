@@ -106,7 +106,7 @@
     const actions = {
       first_offer: {
         label: "Cadastrar a primeira oferta",
-        tab: "workspace-settings",
+        tab: "offers",
         focus: "addBusinessOffer",
         hint: "Informe o nome e uma breve descri\xE7\xE3o do que voc\xEA vende. Os dois canais usam essa oferta."
       },
@@ -116,7 +116,7 @@
         focus: "trainingSchedule",
         hint: "Informe hor\xE1rios da equipe, formas de pagamento, endere\xE7o ou outra informa\xE7\xE3o que a IA pode comunicar."
       },
-      bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "workspace-settings", focus: "addBusinessOffer" },
+      bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "offers", focus: "addBusinessOffer" },
       objective: {
         label: "Definir o objetivo do canal",
         tab: parameters,
@@ -253,7 +253,10 @@
     if (!card) return;
     card.hidden = !canManage;
     const active = attendanceChannels.filter((channel) => access.channels[channel].can_operate);
-    document.getElementById("onboardingStatus").textContent = active.length ? "Atendimento autom\xE1tico ativo em " + active.map((channel) => channelNames[channel]).join(" e ") + "." : "";
+    const statusEl = document.getElementById("onboardingStatus");
+    if (statusEl) {
+      statusEl.textContent = active.length ? "Atendimento autom\xE1tico ativo em " + active.map((channel) => channelNames[channel]).join(" e ") + "." : "";
+    }
     for (const channel of attendanceChannels) {
       const state = access.channels[channel];
       const status = document.getElementById(channel + "AttendanceStatus");

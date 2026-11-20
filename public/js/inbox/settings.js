@@ -785,160 +785,8 @@
     document.getElementById("numberScenarioHint").textContent = existing ? "A conex\xE3o de n\xFAmeros existentes ainda precisa ser validada. N\xE3o prossiga sem confirmar as consequ\xEAncias para seu aplicativo e hist\xF3rico." : "Recomendamos um n\xFAmero dedicado a novos interessados.";
   }
 
-  // src/client/workspace-templates.ts
-  async function templateRequest(path = "/api/templates", method = "GET", body) {
-    const response = await fetch(path, {
-      method,
-      ...body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel acessar os templates.");
-    return data;
-  }
-  function loadTemplates() {
-    return templateRequest().then((data) => Array.isArray(data.templates) ? data.templates : []);
-  }
-  async function loadTemplatePicker(picker, message) {
-    if (!picker) return;
-    while (picker.options.length > 1) picker.remove(1);
-    picker.disabled = true;
-    if (message) message.textContent = "Carregando templates\u2026";
-    try {
-      const templates = await loadTemplates();
-      for (const template of templates) {
-        const option = document.createElement("option");
-        option.value = template.id;
-        option.textContent = template.name;
-        option.dataset.health = String(template.modules?.health === true);
-        option.dataset.agenda = String(template.modules.agenda);
-        picker.append(option);
-      }
-      if (message) message.textContent = templates.length ? "" : "Sua conta ainda n\xE3o tem templates.";
-    } catch (err) {
-      if (message) message.textContent = err.message;
-    } finally {
-      picker.disabled = picker.options.length < 2;
-    }
-  }
-  var createPicker = document.getElementById("createWorkspaceTemplate");
-  createPicker?.addEventListener("change", () => {
-    const selected = createPicker.options[createPicker.selectedIndex];
-    if (!selected) return;
-    const agenda = document.getElementById("newWorkspaceAgenda");
-    const health = document.getElementById("newWorkspaceHealth");
-    if (agenda) agenda.checked = selected.dataset.agenda === "true";
-    if (health) health.checked = selected.dataset.health === "true";
-  });
-  async function loadAccountTemplates() {
-    const target = document.getElementById("accountTemplatesList");
-    if (!target) return;
-    target.textContent = "Carregando templates\u2026";
-    try {
-      const templates = await loadTemplates();
-      if (!templates.length) {
-        target.textContent = "Voc\xEA ainda n\xE3o salvou templates.";
-        return;
-      }
-      target.replaceChildren(...templates.map((template) => {
-        const row = document.createElement("li");
-        row.className = "flex items-start justify-between gap-3 py-2 border-b border-neutral-500/20";
-        const copy = document.createElement("div");
-        copy.className = "min-w-0 break-words";
-        const name = document.createElement("strong");
-        name.textContent = template.name;
-        copy.append(name);
-        if (template.description) {
-          const description = document.createElement("p");
-          description.className = "pazo-field-hint";
-          description.textContent = template.description;
-          copy.append(description);
-        }
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "pazo-text-button";
-        remove.textContent = "Excluir";
-        remove.setAttribute("aria-label", "Excluir template " + template.name);
-        remove.addEventListener("click", async () => {
-          if (!window.confirm("Excluir o template \u201C" + template.name + "\u201D?")) return;
-          remove.disabled = true;
-          try {
-            await templateRequest("/api/templates/" + encodeURIComponent(template.id), "DELETE");
-            row.remove();
-            if (!target.children.length) target.textContent = "Voc\xEA ainda n\xE3o salvou templates.";
-          } catch (err) {
-            showToast(err.message, "rose");
-            remove.disabled = false;
-          }
-        });
-        row.append(copy, remove);
-        return row;
-      }));
-    } catch (err) {
-      target.textContent = err.message;
-    }
-  }
-  var save = document.getElementById("saveWorkspaceTemplateForm");
-  var apply = document.getElementById("applyWorkspaceTemplateForm");
-  var applyPicker = document.getElementById("applyWorkspaceTemplate");
-  var applyButton = apply?.querySelector('button[type="submit"]');
-  function refreshApplyButton() {
-    if (applyButton) applyButton.disabled = !applyPicker?.value;
-  }
-  async function loadWorkspaceTemplates() {
-    const section = document.getElementById("workspaceTemplateTools");
-    if (!section) return;
-    section.classList.toggle("hidden", !currentUser?.canManageWorkspace);
-    if (!currentUser?.canManageWorkspace) return;
-    refreshApplyButton();
-    await loadTemplatePicker(applyPicker, document.getElementById("applyWorkspaceTemplateStatus"));
-    refreshApplyButton();
-  }
-  save?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const sourceWorkspaceSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
-    if (!sourceWorkspaceSlug) return;
-    const values = new FormData(save);
-    const button = save.querySelector('button[type="submit"]');
-    if (button) button.disabled = true;
-    try {
-      await templateRequest("/api/templates", "POST", {
-        sourceWorkspaceSlug,
-        name: values.get("name"),
-        description: values.get("description")
-      });
-      save.reset();
-      await loadWorkspaceTemplates();
-      showToast("Template salvo na sua conta.", "emerald");
-    } catch (err) {
-      showToast(err.message, "rose");
-    } finally {
-      if (button) button.disabled = false;
-    }
-  });
-  applyPicker?.addEventListener("change", refreshApplyButton);
-  apply?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const templateId = applyPicker?.value;
-    if (!templateId || !applyButton) return;
-    if (!window.confirm("Aplicar o template substituir\xE1 o playbook e os m\xF3dulos deste neg\xF3cio e pausar\xE1 a IA. Confirma?")) return;
-    applyButton.disabled = true;
-    applyPicker.disabled = true;
-    try {
-      await templateRequest("/api/workspace/apply-template", "POST", { templateId });
-      apply.reset();
-      await loadOnboarding();
-      await Promise.all([loadClinicConfig(), loadWorkspaceSettingsView(), loadSidebarWorkspaces()]);
-      showToast("Template aplicado. Revise as configura\xE7\xF5es antes de reativar a IA.", "emerald");
-    } catch (err) {
-      showToast(err.message, "rose");
-    } finally {
-      applyPicker.disabled = applyPicker.options.length < 2;
-      refreshApplyButton();
-    }
-  });
-
   // src/client/settings-page.ts
-  async function loadWorkspaceSettingsView2() {
+  async function loadWorkspaceSettingsView() {
     try {
       const res = await fetch("/api/workspace/settings");
       if (res.status === 401) {
@@ -978,7 +826,6 @@
       const statCreated = document.getElementById("wsStatCreatedAt");
       if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
       renderWorkspaceMembers(data.members || [], data.invites || []);
-      void loadWorkspaceTemplates();
     } catch (err) {
       console.error("Erro ao carregar configura\xE7\xF5es do workspace:", err);
       showToast("Erro de conex\xE3o ao carregar neg\xF3cio", "rose");
@@ -1049,7 +896,7 @@
       if (!res.ok) throw new Error(data.error || "Erro ao atualizar nome do neg\xF3cio.");
       await loadOnboarding();
       await loadClinicConfig();
-      await loadWorkspaceSettingsView2();
+      await loadWorkspaceSettingsView();
       await loadSidebarWorkspaces();
       showToast("Configura\xE7\xF5es do neg\xF3cio salvas.", "emerald");
       const topBadge = document.getElementById("topClinicNameBadge");
@@ -1089,7 +936,7 @@
       }
       showToast(data.message || "Convite enviado!", "emerald");
       emailInput.value = "";
-      loadWorkspaceSettingsView2();
+      loadWorkspaceSettingsView();
     } catch (err) {
       if (feedback) {
         feedback.className = "p-2.5 rounded-lg text-xs bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800";
@@ -1111,7 +958,7 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao revogar acesso.");
       showToast("Acesso revogado com sucesso.", "emerald");
-      loadWorkspaceSettingsView2();
+      loadWorkspaceSettingsView();
     } catch (err) {
       showToast(err.message, "rose");
     }
@@ -1208,9 +1055,7 @@
   }
   Object.assign(window, whatsapp_connect_exports, {
     loadInstagramStatus,
-    loadAccountTemplates,
-    loadTemplatePicker,
-    loadWorkspaceSettingsView: loadWorkspaceSettingsView2,
+    loadWorkspaceSettingsView,
     workspaceDisplayName,
     formatWorkspaceDate,
     renderWorkspaceMembers,

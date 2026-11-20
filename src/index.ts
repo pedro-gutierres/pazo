@@ -2,7 +2,6 @@
 import { paddleWebhook, processPaddleInbox } from './billing';
 import { purgeExpiredSupportData } from './support-chat';
 import type { Env, QueueJob } from './types';
-import { handleTemplateRoutes } from './workspace-templates';
 import { handleWorkspaceRoutes } from './workspace';
 import { preflightApi } from './api-access';
 import { handlePageRoutes } from './routes/pages';
@@ -23,64 +22,106 @@ import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrat
 import { processFollowups, purgeFollowups } from './followup-processing';
 import { flushWhatsAppAlerts } from './whatsapp-health';
 import { createRequestLimiter } from './limited-fetch';
+import { htmlResponse, jsonResponse } from './http';
 export { runDayBeforeConfirmations } from './confirmations';
 
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-    const isSecure = url.protocol === "https:";
-    if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request, env, ctx);
-    const instagramWebhook = await handleInstagramWebhook(request,env,url);
-    if (instagramWebhook) return instagramWebhook;
-    const instagramMedia = await serveInstagramMedia(request,env,url);
-    if (instagramMedia) return instagramMedia;
-    const instagramConnect = await handleInstagramConnect(request,env,url);
-    if (instagramConnect) return instagramConnect;
-    const agency = await handleAgencyRoutes(request,env,url);
-    if (agency) return agency;
-    // APIs de Workspace (/api/workspaces, /api/workspace/*)
-    const wsRes = await handleWorkspaceRoutes(request, env, url);
-    if (wsRes) return wsRes;
-    const templatesResponse = await handleTemplateRoutes(request, env, url);
-    if (templatesResponse) return templatesResponse;
-    const preflight = await preflightApi(request, env, url, ctx);
-    if (preflight) return preflight;
+    try {
+      const url = new URL(request.url);
+      const isSecure = url.protocol === "https:";
+      if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request, env, ctx);
+      const instagramWebhook = await handleInstagramWebhook(request,env,url);
+      if (instagramWebhook) return instagramWebhook;
+      const instagramMedia = await serveInstagramMedia(request,env,url);
+      if (instagramMedia) return instagramMedia;
+      const instagramConnect = await handleInstagramConnect(request,env,url);
+      if (instagramConnect) return instagramConnect;
+      const agency = await handleAgencyRoutes(request,env,url);
+      if (agency) return agency;
+      // APIs de Workspace (/api/workspaces, /api/workspace/*)
+      const wsRes = await handleWorkspaceRoutes(request, env, url);
+      if (wsRes) return wsRes;
+      const preflight = await preflightApi(request, env, url, ctx);
+      if (preflight) return preflight;
 
-    const pageResponse = await handlePageRoutes(request, env, url, isSecure);
-    if (pageResponse) return pageResponse;
+      const pageResponse = await handlePageRoutes(request, env, url, isSecure);
+      if (pageResponse) return pageResponse;
 
-    const accountResponse = await handleAccountRoutes(request, env, url, isSecure);
-    if (accountResponse) return accountResponse;
+      const accountResponse = await handleAccountRoutes(request, env, url, isSecure);
+      if (accountResponse) return accountResponse;
 
-    // -------------------------------------------------------------------------
-    // APIS DE CONFIGURAÇÕES DA CLÍNICA & EQUIPE
-    // -------------------------------------------------------------------------
-    const clinicResponse = await handleClinicRoutes(request, env, url, isSecure);
-    if (clinicResponse) return clinicResponse;
+      // -------------------------------------------------------------------------
+      // APIS DE CONFIGURAÇÕES DA CLÍNICA & EQUIPE
+      // -------------------------------------------------------------------------
+      const clinicResponse = await handleClinicRoutes(request, env, url, isSecure);
+      if (clinicResponse) return clinicResponse;
 
-    // -------------------------------------------------------------------------
-    // APIS DE CONEXÃO E DIAGNÓSTICO DO WHATSAPP (META)
-    // -------------------------------------------------------------------------
-    const waConnectResponse = await handleWhatsAppConnectRoutes(request, env, url, isSecure);
-    if (waConnectResponse) return waConnectResponse;
+      // -------------------------------------------------------------------------
+      // APIS DE CONEXÃO E DIAGNÓSTICO DO WHATSAPP (META)
+      // -------------------------------------------------------------------------
+      const waConnectResponse = await handleWhatsAppConnectRoutes(request, env, url, isSecure);
+      if (waConnectResponse) return waConnectResponse;
 
-    const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url, ctx);
-    if (handleAgendaRoutesResult) return handleAgendaRoutesResult;
+      const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url, ctx);
+      if (handleAgendaRoutesResult) return handleAgendaRoutesResult;
 
-    const handleConfigRoutesResult = await handleConfigRoutes(request, env, url);
-    if (handleConfigRoutesResult) return handleConfigRoutesResult;
+      const handleConfigRoutesResult = await handleConfigRoutes(request, env, url);
+      if (handleConfigRoutesResult) return handleConfigRoutesResult;
 
-    const handleMediaRoutesResult = await handleMediaRoutes(request, env, url);
-    if (handleMediaRoutesResult) return handleMediaRoutesResult;
+      const handleMediaRoutesResult = await handleMediaRoutes(request, env, url);
+      if (handleMediaRoutesResult) return handleMediaRoutesResult;
 
-    // -------------------------------------------------------------------------
-    // FALLBACK EXPLÍCITO PARA ASSETS ESTÁTICOS (/js/*) E WEBHOOK DA META
-    // -------------------------------------------------------------------------
-    if (env.ASSETS && (request.method === "GET" || request.method === "HEAD") && (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/"))) {
-      return env.ASSETS.fetch(request);
+      // -------------------------------------------------------------------------
+      // FALLBACK EXPLÍCITO PARA ASSETS ESTÁTICOS (/js/*) E WEBHOOK DA META
+      // -------------------------------------------------------------------------
+      if (env.ASSETS && (request.method === "GET" || request.method === "HEAD") && (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/"))) {
+        return env.ASSETS.fetch(request);
+      }
+
+      return await handleWhatsAppWebhook(request, env, url);
+    } catch (err) {
+      console.error('[UNHANDLED_WORKER_ERROR]', {
+        url: request.url,
+        method: request.method,
+        error: err instanceof Error ? { message: err.message, stack: err.stack, name: err.name } : String(err),
+      });
+
+      let isApi = false;
+      try {
+        const parsedUrl = new URL(request.url);
+        const accept = request.headers.get('accept') || '';
+        isApi = parsedUrl.pathname.startsWith('/api/') || accept.includes('application/json');
+      } catch {}
+
+      if (isApi) {
+        return jsonResponse({ error: 'Erro interno temporário no servidor.', code: 'INTERNAL_ERROR' }, 500);
+      }
+
+      return htmlResponse(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Instabilidade temporária | Pazo</title>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0b0f17; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+    .card { max-width: 28rem; width: 100%; background: #111827; border: 1px solid #1f2937; border-radius: 0.75rem; padding: 2rem; text-align: center; }
+    h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.75rem; color: #f8fafc; }
+    p { font-size: 0.875rem; color: #94a3b8; line-height: 1.5; margin: 0 0 1.5rem; }
+    .btn { display: inline-block; background: #34d399; color: #022c22; font-weight: 600; text-decoration: none; padding: 0.625rem 1.25rem; border-radius: 0.5rem; font-size: 0.875rem; border: none; cursor: pointer; }
+    .btn:hover { background: #10b981; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Instabilidade temporária</h1>
+    <p>Ocorreu uma falha ao processar a solicitação. Nossa equipe de monitoramento foi notificada. Por favor, tente novamente em alguns instantes.</p>
+    <button class="btn" onclick="location.reload()">Recarregar página</button>
+  </div>
+</body>
+</html>`, 500);
     }
-
-    return handleWhatsAppWebhook(request, env, url);
   },
 
   async queue(batch: MessageBatch<QueueJob>, env: Env, ctx?: ExecutionContext): Promise<void> {

@@ -747,109 +747,44 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
   assert.match((await downgraded.json() as any).error, /Free.*1 negócio ativo/);
 });
 
-test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à conta criadora", async () => {
+import { createSessionToken, makeSessionCookie } from "../src/auth";
+
+test("Global error boundary catches unhandled worker exceptions and returns friendly 500", async () => {
   const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), "migrations"));
   const env = createTestEnv(db);
-  const ownerEmail = "agencia-templates@example.com";
-  const registration = await registerTestAccount(env, ownerEmail);
-  const otherRegistration = await registerTestAccount(env, "outra-agencia@example.com");
-  const cookie = (response: Response) => response.headers.get("set-cookie")!.split(";")[0];
+  const brokenDbEnv = {
+    ...env,
+    DB: {
+      prepare: () => {
+        throw new Error("Simulated D1 connection error");
+      },
+    } as any,
+  };
 
-  function request(pathname: string, method = "GET", body?: unknown, slug?: string, session = cookie(registration)) {
-    return worker.fetch(new Request("https://pazo.test" + pathname, {
-      method, headers: { cookie: session, "content-type": "application/json", ...(slug ? { "X-Workspace-Slug": slug } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    }), env);
-  }
+  // Page request to "/" throws in publishedOffers(env.DB) -> returns 500 HTML
+  const pageRes = await worker.fetch(new Request("https://pazo.test/"), brokenDbEnv);
+  assert.equal(pageRes.status, 500);
+  assert.equal(pageRes.headers.get("content-type"), "text/html; charset=utf-8");
+  const pageHtml = await pageRes.text();
+  assert.ok(pageHtml.includes("Instabilidade temporária"));
 
-  const sourceResponse = await request("/api/workspaces", "POST", { name: "Negócio da fonte",
-      modules: { agenda: false, crm: true, followup: true, tracking: false, health: true } });
-  assert.equal(sourceResponse.status, 201);
-  const { workspace: source } = await sourceResponse.json() as any;
-  assert.equal((await request("/api/business/config", "PATCH", {
-    address: "Endereço fonte", hours: "Horário fonte", emergency_contact: "Contato fonte",
-    qualification_questions: ["Qual sua meta?"],
-    procedure_items: [{ name: "Curso principal", checked: true }],
-    objections: [{ trigger: "Demora?", response: "Acesso imediato." }],
-    faq_items: [{ question: "Tem suporte?", answer: "De segunda a fonte." }],
-  }, source.slug)).status, 200);
-  assert.equal((await request("/api/channels/whatsapp/config", "PATCH", {
-    voice_replies: true, voice_id: "voz-whatsapp-fonte", objective: "sell_link", conversion_url: "https://cliente-fonte.example/checkout",
-    response_delay_seconds: 30, split_messages: true,
-  }, source.slug)).status, 200);
-  assert.equal((await request("/api/channels/instagram/config", "PATCH", {
-    voice_replies: false, voice_id: "voz-instagram-fonte", advanced_prompt: "Use {{nome_negocio}}.",
-  }, source.slug)).status, 200);
-
-  const copied = await request("/api/templates", "POST", { name: "Venda de cursos", description: "Playbook para cursos", sourceWorkspaceSlug: source.slug });
-  assert.equal(copied.status, 201);
-  const { template } = await copied.json() as any;
-  assert.equal(template.name, "Venda de cursos");
-  assert.equal(template.modules.health, true);
-  assert.equal(template.modules.agenda, false);
-  const saved = await db.prepare("SELECT bot_config_json FROM workspace_templates WHERE id=?1").bind(template.id).first<string>("bot_config_json");
-  const snapshot = JSON.parse(saved!);
-  for (const field of ["clinic_name", "address", "hours", "emergency_contact"]) assert.equal(snapshot[field], undefined);
-  assert.deepEqual(snapshot.qualification_questions, ["Qual sua meta?"]);
-  assert.equal(snapshot.procedure_items[0].name, "Curso principal");
-  assert.ok(snapshot.objections.length && snapshot.faq_items.length);
-  assert.deepEqual(snapshot.channels.whatsapp, { voice_replies: true, objective: "sell_link", response_delay_seconds: 30, split_messages: true });
-  assert.deepEqual(snapshot.channels.instagram, { voice_replies: false, advanced_prompt: "Use {{nome_negocio}}." });
-  const ownList = await (await request("/api/templates")).json() as any;
-  assert.deepEqual(ownList.templates, [template]);
-
-  const other = cookie(otherRegistration);
-  assert.deepEqual((await (await request("/api/templates", "GET", undefined, undefined, other)).json() as any).templates, []);
-  assert.equal((await request("/api/templates/" + template.id, "DELETE", undefined, undefined, other)).status, 404);
-  assert.equal((await request("/api/workspaces", "POST", { name: "Template alheio", templateId: template.id }, undefined, other)).status, 404);
-  const foreignWorkspace = await request("/api/workspaces", "POST", { name: "Negócio de outra agência" }, undefined, other);
-  assert.equal(foreignWorkspace.status, 201);
-  const foreignSlug = (await foreignWorkspace.json() as any).workspace.slug;
-  assert.equal((await request("/api/workspace/apply-template", "POST", { templateId: template.id }, foreignSlug, other)).status, 404);
-  assert.equal((await request("/api/templates", "POST", { name: "Workspace alheio", sourceWorkspaceSlug: source.slug }, undefined, other)).status, 403);
-
-  const restricted = await request("/api/workspaces", "POST", { name: "Segundo negócio", templateId: template.id });
-  assert.equal(restricted.status, 403);
-  assert.equal((await restricted.json() as any).code, "WORKSPACE_LIMIT_REACHED");
-  await db.prepare("UPDATE users SET plan_tier='pro',plan_offer_id='pro-v1',subscription_ends_at=?1 WHERE email=?2")
-    .bind(new Date(Date.now() + 86_400_000).toISOString(), ownerEmail).run();
-  const cloned = await request("/api/workspaces", "POST", { name: "Negócio da cópia", templateId: template.id });
-  assert.equal(cloned.status, 201);
-  const { workspace: destination } = await cloned.json() as any;
-  const clone = (await getTenantById(env.DB, destination.id))!;
-  assert.equal(clone.whatsapp_ai_enabled, 0);
-  assert.deepEqual(JSON.parse(clone.modules_json!), template.modules);
-  assert.deepEqual(JSON.parse(clone.bot_config), { ...snapshot, clinic_name: "Negócio da cópia" });
-
-  await request("/api/business/config", "PATCH", { address: "Endereço destino", hours: "Horário destino", emergency_contact: "Contato destino",
-    qualification_questions: ["Pergunta que será substituída"] }, destination.slug);
-  await request("/api/channels/whatsapp/config", "PATCH", { conversion_url: "https://cliente-destino.example/", voice_id: "voz-destino" }, destination.slug);
-  await db.prepare("UPDATE tenants SET phone_number_id='destino-wa',wa_display_phone='9999',agenda_ready_at='2026-01-01' WHERE id=?1").bind(destination.id).run();
-  await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=1 WHERE id=?1').bind(destination.id).run();
-  await db.prepare("INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES (?1,'whatsapp','destino-wa')").bind(destination.id).run();
-  await db.prepare(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_msg_id,reply_scheduled_for)
-    SELECT 'historico',tenant_id,channel,id,'contato',99,9999999999999 FROM channel_accounts WHERE tenant_id=?1`).bind(destination.id).run();
-  await db.prepare(`INSERT INTO messages(id,tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,direction,body,status)
-    SELECT 99,tenant_id,channel,channel_account_id,id,'contato','contato','in','Histórico local','received' FROM conversations WHERE id='historico'`).run();
-
-  const applied = await request("/api/workspace/apply-template", "POST", { templateId: template.id }, destination.slug);
-  assert.equal(applied.status, 200);
-  const updated = (await getTenantById(env.DB, destination.id))!;
-  const updatedConfig = JSON.parse(updated.bot_config);
-  assert.equal(updated.name, "Negócio da cópia");
-  assert.equal(updated.phone_number_id, "destino-wa");
-  assert.equal(updated.wa_display_phone, "9999");
-  assert.equal(updated.whatsapp_ai_enabled, 0);
-  assert.equal(updated.agenda_ready_at, null);
-  assert.equal(updatedConfig.address, "Endereço destino");
-  assert.equal(updatedConfig.hours, "Horário destino");
-  assert.equal(updatedConfig.emergency_contact, "Contato destino");
-  assert.deepEqual(updatedConfig.qualification_questions, snapshot.qualification_questions);
-  assert.deepEqual(updatedConfig.channels.whatsapp, { ...snapshot.channels.whatsapp, voice_id: "voz-destino", conversion_url: "https://cliente-destino.example/" });
-  assert.equal(await db.prepare("SELECT body FROM messages WHERE id=99").first("body"), "Histórico local");
-  assert.equal(await db.prepare("SELECT status FROM messages WHERE id=99").first("status"), "answered");
-  assert.equal(await db.prepare("SELECT reply_scheduled_for FROM conversations WHERE id='historico'").first("reply_scheduled_for"), null);
-  assert.equal((await request("/api/templates/" + template.id, "DELETE")).status, 200);
-  assert.deepEqual((await (await request("/api/templates")).json() as any).templates, []);
+  // Authenticated API request throws when accessing DB -> returns 500 JSON
+  const token = await createSessionToken(
+    { userId: 1, userSlug: "u_test", tenantId: "t1", activeWorkspaceSlug: "ws1", email: "a@b.com", name: "User", role: "user" },
+    env.AUTH_SECRET
+  );
+  const apiRes = await worker.fetch(
+    new Request("https://pazo.test/api/business/config", {
+      headers: {
+        cookie: makeSessionCookie(token, false),
+        "X-Workspace-Slug": "ws1",
+      },
+    }),
+    brokenDbEnv
+  );
+  assert.equal(apiRes.status, 500);
+  assert.equal(apiRes.headers.get("content-type"), "application/json; charset=utf-8");
+  const apiJson = (await apiRes.json()) as any;
+  assert.equal(apiJson.code, "INTERNAL_ERROR");
 });
+

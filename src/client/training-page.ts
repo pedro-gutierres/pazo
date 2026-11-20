@@ -279,21 +279,6 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
           document.getElementById('cfgHolidayService').checked = !!dashboardState.currentConfig.holiday_service;
         }
 
-        // Avaliação Inicial / Consulta
-        const evalDurEl = document.getElementById('cfgInitEvalDuration');
-        const evalPriceEl = document.getElementById('cfgInitEvalPrice');
-        const evalDetailsEl = document.getElementById('cfgInitEvalDetails');
-        if (dashboardState.currentConfig.initial_consultation) {
-          const ic = dashboardState.currentConfig.initial_consultation;
-          if (evalDurEl) evalDurEl.value = ic.duration || '';
-          if (evalPriceEl) evalPriceEl.value = ic.price || '';
-          if (evalDetailsEl) evalDetailsEl.value = ic.details || '';
-        } else {
-          if (evalDurEl) evalDurEl.value = '';
-          if (evalPriceEl) evalPriceEl.value = '';
-          if (evalDetailsEl) evalDetailsEl.value = '';
-        }
-
         // Renderiza listas verticais detalhadas de procedimentos e atualiza destaques
         renderProceduresLists(dashboardState.currentConfig.procedure_items);
         loadStructuredTraining(dashboardState.currentConfig);
@@ -334,21 +319,14 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
       if (btnText) btnText.innerText = "Salvando negócio...";
       if (btn) btn.disabled = true;
 
-      const procedureItems = readOfferRows();
+      const procedureItems = readOfferRows().length > 0 ? readOfferRows() : (dashboardState.currentConfig?.procedure_items || []);
 
       const holidayService = (document.getElementById('cfgHolidayService') as any)?.checked || false;
-
-      const initialConsultation = {
-        duration: (document.getElementById('cfgInitEvalDuration') as any)?.value.trim() || undefined,
-        price: (document.getElementById('cfgInitEvalPrice') as any)?.value.trim() || undefined,
-        details: (document.getElementById('cfgInitEvalDetails') as any)?.value.trim() || undefined,
-      };
 
       const configPayload = {
         ...(unstructuredHours ? {} : { schedule_days: trainingScheduleDays() }),
         doctor_name: (document.getElementById('cfgDoctorName') as any)?.value.trim() || undefined,
         doctor_cro: (document.getElementById('cfgDoctorCro') as any)?.value.trim() || undefined,
-        initial_consultation: initialConsultation,
         procedure_items: procedureItems,
         procedures: procedureItems.filter(p => p.checked && p.name).map(p => p.name),
         payment_methods: (document.getElementById('cfgPaymentMethods') as any)?.value.trim() || undefined,
@@ -391,6 +369,41 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
         showToast(err.message || "Não foi possível salvar os dados do negócio.", "rose");
       } finally {
         if (btnText) btnText.innerText = "Salvar dados do negócio";
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function saveOffersConfig() {
+      const btn = document.getElementById('btnSaveOffersConfig') as HTMLButtonElement | null;
+      const btnText = document.getElementById('btnSaveOffersConfigText');
+
+      if (btnText) btnText.innerText = "Salvando ofertas...";
+      if (btn) btn.disabled = true;
+
+      const procedureItems = readOfferRows();
+      const payload = {
+        procedure_items: procedureItems,
+        procedures: procedureItems.filter(p => p.checked && p.name).map(p => p.name),
+      };
+
+      try {
+        const res = await configApi.saveBusiness(payload);
+        const data = await res.json();
+
+        if (data.success) {
+          await loadOnboarding();
+          dashboardState.currentConfig = data.config;
+          renderProceduresLists(dashboardState.currentConfig.procedure_items);
+          updateCrucialTrainingLockUI();
+          updateTrainingValidationHighlights();
+          showToast("Ofertas e produtos salvos com sucesso.", "emerald");
+        } else {
+          alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+        }
+      } catch (err: any) {
+        showToast(err.message || "Não foi possível salvar as ofertas e produtos.", "rose");
+      } finally {
+        if (btnText) btnText.innerText = "Salvar ofertas e produtos";
         if (btn) btn.disabled = false;
       }
     }
@@ -501,9 +514,7 @@ function renderTrainingChecks(container,options,current,target){
 function loadStructuredTraining(config){
   document.getElementById('cfgPaymentMethods').value=config.payment_methods||'';
   document.getElementById('cfgParking').value=config.parking||'';
-  document.getElementById('cfgInitEvalDuration').innerHTML=trainingOptions(TRAINING_DURATIONS,config.initial_consultation?.duration||'','Selecione a duração');
   document.getElementById('cfgDelayTolerance').innerHTML=trainingOptions(['Tolerância de 10 minutos','Tolerância de 15 minutos','Tolerância de 20 minutos','Tolerância de 30 minutos','Sem tolerância para atrasos (sujeito a reagendamento)'],config.delay_tolerance||'');
-  document.getElementById('cfgInitEvalDuration').value=config.initial_consultation?.duration||'';
   document.getElementById('cfgDelayTolerance').value=config.delay_tolerance||'';
   renderTrainingSchedule(config);
   const councilEl = document.getElementById('trainingCouncil');
@@ -544,6 +555,10 @@ document.getElementById('clinicConfigForm')?.addEventListener('submit', event =>
   event.preventDefault();
   saveClinicConfig();
 });
+document.getElementById('offersConfigForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  saveOffersConfig();
+});
 document.getElementById('viewConfig')?.addEventListener('click', event => {
   if (event.target.closest('[data-config-nav="simulation"]')) selectNavigationTab(simulationTab(studioChannel));
 });
@@ -560,4 +575,4 @@ document.getElementById('generalServicesList')?.addEventListener('change', event
   row.querySelector('.proc-note').placeholder = offerDescriptionHint(kind);
 });
 
-Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveOffersConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });

@@ -135,7 +135,8 @@
     support: { title: "Suporte", view: "viewSupport" },
     account: { title: "Conta", view: "viewAccount" },
     "workspace-settings": { title: "Configura\xE7\xF5es do neg\xF3cio", view: "viewWorkspaceSettings" },
-    "attendance-base": { title: "Base de Atendimento", view: "viewAttendanceBase" }
+    "attendance-base": { title: "Base de Atendimento", view: "viewAttendanceBase" },
+    offers: { title: "Ofertas / Produtos", view: "viewOffers" }
   };
   function channelRoute(tabId) {
     const { channelPages, conversationTab } = window.pazoData.navigation;
@@ -362,7 +363,6 @@
       } else if (tabId === "account") {
         loadAccountWorkspaces();
         loadAccountInvites();
-        window.loadAccountTemplates?.();
       } else if (tabId === "agenda" && hasWorkspace) {
         loadProfessionals();
         loadAppointments();
@@ -388,6 +388,8 @@
         loadClinicProfile();
         void Promise.all([settings, config]).then(() => focusField2());
       } else if (tabId === "attendance-base" && hasWorkspace) {
+        void Promise.resolve(loadClinicConfig()).then(() => focusField2());
+      } else if (tabId === "offers" && hasWorkspace) {
         void Promise.resolve(loadClinicConfig()).then(() => focusField2());
       } else if (tabId === "support") {
         if (hasWorkspace) initSupportView();
@@ -969,7 +971,6 @@
     const health = document.getElementById("newWorkspaceHealth");
     if (agenda) agenda.checked = false;
     if (health) health.checked = false;
-    void window.loadTemplatePicker?.(document.getElementById("createWorkspaceTemplate"), document.getElementById("createWorkspaceTemplateStatus"));
     const nameInput = document.getElementById("newWorkspaceName");
     if (nameInput) {
       nameInput.value = "";
@@ -990,7 +991,6 @@
     const errorText = document.getElementById("createWsErrorText");
     const name = (nameInput?.value || "").trim();
     const modules = { agenda: agendaInput?.checked ?? false, health: healthInput?.checked ?? false };
-    const templateId = document.getElementById("createWorkspaceTemplate")?.value;
     planLink?.classList.add("hidden");
     if (name.length < 2 || name.length > 120) {
       if (errorBox && errorText) {
@@ -1008,7 +1008,7 @@
       const res = await fetch("/api/workspaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, modules, ...templateId ? { templateId } : {} })
+        body: JSON.stringify({ name, modules })
       });
       const data = await res.json();
       if (!res.ok) {
