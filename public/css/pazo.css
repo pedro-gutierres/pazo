@@ -305,9 +305,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar .pazo-nav-item span{flex-shrink:0}
   .pazo-sidebar .pazo-nav-label{max-height:48px;overflow:hidden;white-space:nowrap;transition:max-height .55s cubic-bezier(.22,1,.36,1),padding .55s cubic-bezier(.22,1,.36,1),opacity .3s ease,visibility 0s linear .3s}
   .pazo-sidebar .pazo-brand-name,.pazo-sidebar .pazo-nav-item span{transition:opacity .3s ease,visibility 0s linear;white-space:nowrap}
-  #sidebarWorkspaceBtn{transition:padding-inline var(--pazo-sidebar-transition),gap var(--pazo-sidebar-transition),background-color .15s,border-color .15s}
-  #sidebarWsLabel{transition:opacity .3s ease}
-  #sidebarWsChevron{width:9px;text-align:center}
+  #sidebarWorkspaceBtn{justify-content:center;transition:padding-inline var(--pazo-sidebar-transition),gap var(--pazo-sidebar-transition),background-color .15s,border-color .15s}
+  #sidebarWsLabel{transition:flex-grow var(--pazo-sidebar-transition),opacity .3s ease}
+  #sidebarWsChevron{width:10px;text-align:center;overflow:hidden;transition:width var(--pazo-sidebar-transition),opacity .3s ease,transform .15s}
   /* Hover expands the fixed sidebar over the space already allocated to the page. */
   .pazo-dashboard.pazo-sidebar-collapsed{padding-left:var(--pazo-sidebar-collapsed-width)}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])){width:var(--pazo-sidebar-collapsed-width)}
@@ -318,7 +318,8 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) .pazo-nav-item{width:44px;gap:0;padding:11px 13px;overflow:hidden}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) .pazo-nav-submenu{display:none}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWorkspaceBtn{padding-inline:2px;gap:0}
-  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsLabel{opacity:0}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsLabel{flex-grow:0;opacity:0}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsChevron{width:0;opacity:0}
 }
 
 .pazo-dashboard-page-header{position:relative;height:48px;flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}
