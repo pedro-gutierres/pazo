@@ -29,11 +29,11 @@ function setup(includeMigration=true) {
   return {db,env};
 }
 
-async function tenant(db:MockD1Database,env:Env,id='a',tracking=true) {
+async function tenant(db:MockD1Database,env:Env,id='a',tracking=true,activationColumn='whatsapp_ai_enabled') {
   const config={clinic_name:'Estúdio',hours:'Segunda 09h',services:[{name:'Avaliação'}],
-    channels:{whatsapp:{tone:'acolhedor',objective:'handoff'}},
-    initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}]};
-  db.sqlite.prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,operational_enabled,modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
+    channels:{whatsapp:{tone:'acolhedor',objective:'qualify_handoff'}},
+    initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min',note:'Primeiro atendimento.'}]};
+  db.sqlite.prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
     VALUES(?,'Estúdio',?, ?,1,?, ?,datetime('now'),?)`).run(id,id==='a'?phone:'20202',waba,
       JSON.stringify({agenda:false,crm:true,followup:true,tracking}),JSON.stringify(config),await encryptTenantTokenForEnv('dev-token',env));
 }
@@ -54,7 +54,7 @@ async function inbound(env:Env,id:string,fields:Partial<InboundJob>={},eligible=
   const job={phoneNumberId:phone,from:patient,contactName:'Marina',waMessageId:id,type:'text',text:'Tenho interesse',
     timestamp:Math.floor(fakeTime/1000)-60,...fields};
   const conversation=await ensureConversation(env.DB,'a','whatsapp',phone,job.from);
-  const row=await recordWhatsAppInbound(env.DB,conversation,job,job.text,0,eligible);
+  const row=await recordWhatsAppInbound(env.DB,conversation,job,job.text,0,eligible,0);
   return {conversationId:conversation.id,messageId:row!.id};
 }
 
@@ -84,13 +84,13 @@ async function consentAndDraft(db:MockD1Database,env:Env,messageId='inbound',ste
 
 test('0032 seeds existing and new workspaces and preserves historical contacts without a follow-up anchor',async()=>{
   const {db,env}=setup(false);
-  await tenant(db,env);
+  await tenant(db,env,'a',true,'operational_enabled');
   db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','10101');
     INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id) VALUES('old','a','whatsapp',1,'5511910000000');
     INSERT INTO messages(tenant_id,channel,conversation_id,contact_wa_id,direction,created_at)
       VALUES('a','whatsapp','old','5511910000000','in','2026-11-01 14:00:00')`);
   db.sqlite.exec(readFileSync('migrations/'+migration,'utf8'));
-  await tenant(db,env,'b');
+  await tenant(db,env,'b',true,'operational_enabled');
   assert.deepEqual(db.sqlite.prepare("SELECT name FROM crm_stages WHERE tenant_id='a' ORDER BY position").all().map(row=>row.name),
     ['Novo','Qualificando','Agendado','Fechado','Perdido']);
   assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM crm_stages WHERE tenant_id='b'").get()?.n,5);
@@ -276,11 +276,11 @@ test('pausing operational mode cancels the cycle and reactivating does not reins
   t.mock.method(Date,'now',()=>fakeTime);
   const {db,env}=setup();await tenant(db,env);
   const draft=await consentAndDraft(db,env,'pause');
-  db.sqlite.exec("UPDATE tenants SET operational_enabled=0 WHERE id='a'");
+  db.sqlite.exec("UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id='a'");
   assert.equal(db.sqlite.prepare('SELECT cancel_reason FROM followup_jobs').get()?.cancel_reason,'workspace_paused');
   assert.equal((await draft.owner(draft.target,'PATCH',{followup_paused:true})).status,200);
   assert.equal((await draft.owner(draft.target,'PATCH',{followup_paused:false})).status,200);
-  db.sqlite.exec("UPDATE tenants SET operational_enabled=1 WHERE id='a'");
+  db.sqlite.exec("UPDATE tenants SET whatsapp_ai_enabled=1 WHERE id='a'");
   await processFollowups(env,undefined,()=>fakeTime+120_000);
   assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status,'canceled');
 });

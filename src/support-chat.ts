@@ -114,7 +114,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
   }
   const channel = kind === 'simulation' ? body.channel ?? 'whatsapp' : 'whatsapp';
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) return supportResponse({ error: 'Canal indisponível para simulação.' }, 400);
-  if (kind === 'simulation' && !commercialAccess(business.tenant, Date.now(), channel).readiness.training) {
+  if (kind === 'simulation' && !commercialAccess(business.tenant, Date.now(), channel).can_simulate) {
     return supportResponse({ error: 'Preencha as informações necessárias para simular o atendimento deste canal.', code: 'TRAINING_REQUIRED' }, 409);
   }
 
@@ -127,7 +127,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
   const metadata: unknown[] = [kind, requestedThread, safeMessage, simulationHistory, channel];
   if (file) metadata.push([file.mime, await digest(file.bytes)]);
   // Distinguish the simulation result envelope from older text-only retries.
-  if (kind === 'simulation') metadata.push('attendance');
+  if (kind === 'simulation') metadata.push('attendance-journey');
   const hash = await digest(new TextEncoder().encode(JSON.stringify(metadata)));
   const existing = await readRequest(env.DB, principal, requestId);
   if (existing && (existing.kind !== kind || existing.payload_hash !== hash)) {
@@ -185,14 +185,14 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
     const media = await prepareSimulationMedia(env, file);
     const mediaLabel = file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
     const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
-    const result = thread
-      ? await askSupportAssistant(env,
-        (await getSupportMessages(env.DB, thread.id, 12))
-          .map(turn => ({ role: turn.role, content: turn.content })))
+    const simulation = thread ? undefined
       : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: userContext }], channel, media.attachment);
-    const reply = result.trim();
+    const reply = simulation?.reply ?? (thread
+      ? (await askSupportAssistant(env, (await getSupportMessages(env.DB, thread.id, 12))
+        .map(turn => ({ role: turn.role, content: turn.content })))).trim()
+      : '');
     if (!reply) throw new Error('SUPPORT_EMPTY_REPLY');
-    const simulation = { reply, userContext:userContext.slice(0, MAX_MESSAGE_CHARS), transcript:media.transcript };
+    const simulationResult = { ...simulation, userContext:userContext.slice(0, MAX_MESSAGE_CHARS), transcript:media.transcript };
     const updated = await env.DB.prepare(`UPDATE support_chat_requests SET status='completed',updated_at=?6,reply=?7
       WHERE ${REQUEST_FIELDS} AND lease=?5 AND status='pending'
         AND (thread_id IS NULL OR EXISTS(SELECT 1 FROM support_threads th WHERE th.id=thread_id AND th.active=1))
@@ -201,12 +201,12 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
           WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
           AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
       .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId, reservation.lease,
-        Date.now(), kind === 'simulation' ? JSON.stringify(simulation) : reply).run();
+        Date.now(), kind === 'simulation' ? JSON.stringify(simulationResult) : reply).run();
     if (!updated.meta.changes) {
       await failRequest(env.DB, reservation);
       return threadChanged();
     }
-    if (kind === 'simulation') return supportResponse(simulation);
+    if (kind === 'simulation') return supportResponse(simulationResult);
     return supportResponse(await getSupportState(env.DB, principal));
   } catch (error) {
     await failRequest(env.DB, reservation);

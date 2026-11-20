@@ -85,7 +85,9 @@ export async function patchTenantConfig(
 // -----------------------------------------------------------------------------
 export async function listAdminOverview(db: D1Database) {
   const { results } = await db.prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
-    t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,t.operational_enabled,
+    t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,
+    (t.whatsapp_ai_enabled=1 OR EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
+      AND a.channel='instagram' AND a.status='connected' AND a.ai_enabled=1)) AS ai_enabled,
     u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
@@ -102,7 +104,7 @@ export async function listAdminOverview(db: D1Database) {
   });
   return { tenants, stats: {
     tenants_total: tenants.length,
-    preparing: tenants.filter(t => !t.operational_enabled).length,
+    preparing: tenants.filter(t => !t.ai_enabled).length,
     active: tenants.filter(t => t.commercial_status === 'active').length,
     tenants_whatsapp_connected: tenants.filter(t => t.whatsapp_configured).length,
   } };

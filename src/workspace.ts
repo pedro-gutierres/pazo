@@ -1,12 +1,11 @@
-import { instagramAccountForWorkspace } from './repositories/instagram-accounts';
+import { handleAttendanceActivation } from './attendance-activation';
 import type { Env, Tenant, WorkspaceMemberItem, WorkspaceRole, WorkspaceSummary } from "./types";
 import { generateWorkspaceSlug } from "./slug";
-import { getTenantById, getUserByEmail, getUserById } from "./db";
+import { getUserByEmail, getUserById } from "./db";
 import { authenticateAccount, requireSession } from "./api-auth";
 import { isSuperAdminAuthorized } from "./auth";
 import { jsonResponse } from "./http";
 import { accountOffer, effectiveAccountOfferId } from "./plans";
-import { loadWorkspaceAccess, publicWorkspaceAccess } from "./onboarding";
 import { defaultWorkspaceModules, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
 
 import { applyWorkspaceTemplate, getWorkspaceTemplate, templateConfig } from './workspace-templates';
@@ -273,40 +272,6 @@ async function revokeWorkspaceMember(db: D1Database, tenant: Tenant, userId: num
   return { success: true, message: 'Acesso revogado com sucesso.' };
 }
 
-async function updateOperational(request: Request, env: Env, tenant: Tenant) {
-  const body = await request.json() as { enabled?: unknown; channels?: unknown } | null;
-  if (typeof body?.enabled !== 'boolean') return jsonResponse({ error: 'enabled deve ser booleano.' }, 400);
-  const instagram = body.enabled ? await instagramAccountForWorkspace(env.DB,tenant.id) : null;
-  const access = publicWorkspaceAccess(tenant, instagram);
-  if (body.enabled && !access.can_activate) {
-    return jsonResponse({ error: 'Conclua os itens pendentes antes de ativar a IA.', access }, 409);
-  }
-  if (body.enabled) {
-    const ready = (['whatsapp', 'instagram'] as const).filter(channel => access.channels[channel].ready);
-    const channels = body.channels;
-    if (!Array.isArray(channels) || channels.length !== ready.length || !ready.every(channel => channels.includes(channel))) {
-      return jsonResponse({ error: 'Revise os canais que vão começar a responder.', access }, 409);
-    }
-  }
-  const result = body.enabled
-    ? await env.DB.prepare(`UPDATE tenants SET operational_enabled=1 WHERE id=?1 AND active=1
-        AND bot_config IS ?2 AND modules_json IS ?3 AND agenda_ready_at IS ?4 AND schedule_mode IS ?5
-        AND phone_number_id IS ?6 AND access_token_enc IS ?7 AND whatsapp_diagnosed_at IS ?8
-        AND (?9 IS NULL OR EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=?9 AND a.tenant_id=tenants.id
-          AND a.channel='instagram' AND a.status='connected' AND a.connection_version=?10 AND a.access_token_enc <> ''))
-        AND NOT EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
-          AND a.status='connected' AND a.access_token_enc <> '' AND a.id IS NOT ?9)`)
-        .bind(tenant.id, tenant.bot_config, tenant.modules_json ?? null, tenant.agenda_ready_at ?? null,
-          tenant.schedule_mode ?? null, tenant.phone_number_id, tenant.access_token_enc ?? null, tenant.whatsapp_diagnosed_at ?? null,
-          access.channels.instagram.connected ? instagram?.id : null,
-          access.channels.instagram.connected ? instagram?.connection_version : null).run()
-    : await env.DB.prepare('UPDATE tenants SET operational_enabled=0 WHERE id=?1 AND active=1').bind(tenant.id).run();
-  const updated = await getTenantById(env.DB, tenant.id);
-  const updatedAccess = await loadWorkspaceAccess(env.DB,updated ?? tenant);
-  if (!result.meta.changes) return jsonResponse({ error: 'O negócio mudou. Confira os dados e tente novamente.', access: updatedAccess }, 409);
-  return jsonResponse({ success: true, access: updatedAccess });
-}
-
 export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
   const path = url.pathname;
   if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
@@ -352,8 +317,8 @@ export async function handleWorkspaceRoutes(request: Request, env: Env, url: URL
     if (path === '/api/workspace/apply-template' && method === 'POST') {
       return await applyWorkspaceTemplate(env, tenant, user.id, request);
     }
-    if (path === '/api/workspace/operational' && method === 'POST') {
-      return await updateOperational(request, env, tenant);
+    if (path === '/api/workspace/operational') {
+      return await handleAttendanceActivation(request, env, tenant, user.id);
     }
     if (path === '/api/workspace/members') {
       if (method === 'GET') return jsonResponse({ members: await listWorkspaceMembers(env.DB, tenant.id) });

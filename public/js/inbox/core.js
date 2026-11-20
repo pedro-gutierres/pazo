@@ -259,8 +259,19 @@
           tabId = "overview";
           route = null;
         }
+      }, focusField2 = function() {
+        if (!options?.focus || document.body.dataset.view !== tabId || route && document.body.dataset.channel !== route.channel) return;
+        const target = document.getElementById(options.focus);
+        if (!target) return;
+        for (let parent = target; parent; parent = parent.parentElement) {
+          if (parent instanceof HTMLDetailsElement) parent.open = true;
+        }
+        const control = target.matches("input, button, select, textarea") ? target : target.querySelector("input:not([type=hidden]), button, select, textarea") || target;
+        const trigger = control.classList.contains("pazo-native-control") ? control.parentElement?.querySelector(".pazo-control-trigger") : null;
+        (trigger || target).scrollIntoView({ block: "center" });
+        (trigger || control).focus?.({ preventScroll: true });
       };
-      var fallback = fallback2;
+      var fallback = fallback2, focusField = focusField2;
       const hasWorkspace = isWorkspaceSelected();
       let route = channelRoute(tabId);
       if (tabId === "overview" && hasWorkspace) {
@@ -304,7 +315,10 @@
       const pageHeader = document.getElementById("dashboardPageHeader");
       if (pageHeader) pageHeader.textContent = title;
       document.title = title + " | Pazo";
-      if (document.body.dataset.view === "painel" && tabId !== "painel") window.pauseAttendanceSimulation?.();
+      if (document.body.dataset.view === "painel" && tabId !== "painel") {
+        window.pauseAttendanceSimulation?.();
+        window.closeAttendanceReview?.();
+      }
       document.body.dataset.view = needsWorkspace ? "workspace-required" : tabId;
       if (route && !needsWorkspace) document.body.dataset.channel = route.channel;
       else delete document.body.dataset.channel;
@@ -349,11 +363,10 @@
         loadAccountWorkspaces();
         loadAccountInvites();
         window.loadAccountTemplates?.();
-      } else if (tabId === "agenda") {
-        if (hasWorkspace) {
-          loadProfessionals();
-          loadAppointments();
-        }
+      } else if (tabId === "agenda" && hasWorkspace) {
+        loadProfessionals();
+        loadAppointments();
+        focusField2();
       } else if (tabId === "overview") {
         void window.loadOverviewView?.();
       } else if (tabId === "reports") {
@@ -365,28 +378,17 @@
       } else if (tabId === "followup") {
         void window.loadFollowupView?.();
       } else if (tabId === "config" && hasWorkspace && route) {
-        void window.loadChannelConfig?.(route.channel);
+        void Promise.resolve(window.loadChannelConfig?.(route.channel)).then(() => focusField2());
       } else if (tabId === "settings" && hasWorkspace && route) {
-        if (route.channel === "instagram") void window.loadInstagramStatus?.();
-        else void loadClinicSettingsView();
+        const loaded = route.channel === "instagram" ? window.loadInstagramStatus?.() : loadClinicSettingsView();
+        void Promise.resolve(loaded).then(() => focusField2());
       } else if (tabId === "workspace-settings" && hasWorkspace) {
         const settings = loadWorkspaceSettingsView();
         const config = loadClinicConfig();
         loadClinicProfile();
-        if (options?.focus) {
-          void Promise.all([settings, config]).then(() => {
-            if (document.body.dataset.view !== "workspace-settings") return;
-            const target = document.getElementById(options.focus);
-            if (!target) return;
-            for (let parent = target.parentElement; parent; parent = parent.parentElement) {
-              if (parent instanceof HTMLDetailsElement) parent.open = true;
-            }
-            target.scrollIntoView({ block: "center" });
-            (target.querySelector("button, input, select") || target).focus?.({ preventScroll: true });
-          });
-        }
+        void Promise.all([settings, config]).then(() => focusField2());
       } else if (tabId === "attendance-base" && hasWorkspace) {
-        loadClinicConfig();
+        void Promise.resolve(loadClinicConfig()).then(() => focusField2());
       } else if (tabId === "support") {
         if (hasWorkspace) initSupportView();
       } else if (tabId === "chat" && route) {

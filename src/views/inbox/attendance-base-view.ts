@@ -14,7 +14,7 @@ export const INBOX_ATTENDANCE_BASE_VIEW_HTML = `
         ['objections', 'Como responder a objeções de compra?', 'Cadastre o que a equipe costuma explicar quando há uma objeção.', 'Adicionar objeção', 20],
         ['faq_items', 'Quais dúvidas a IA pode responder?', 'Cadastre respostas que a IA pode usar no atendimento.', 'Adicionar pergunta', 30],
       ].map(([key, title, hint, action, limit]) => `
-        <details class="pazo-training-section" open><summary>${title}</summary><div class="pazo-training-body space-y-3">
+        <details ${key === 'qualification_questions' ? 'id="attendanceQualificationQuestions"' : ''} class="pazo-training-section" open><summary>${title}</summary><div class="pazo-training-body space-y-3">
           <p class="pazo-field-hint">${hint} Até ${limit} itens.</p>
           <div data-playbook-list="${key}" class="space-y-2"></div>
           <button type="button" class="pazo-secondary" data-playbook-add="${key}">${action}</button>

@@ -107,7 +107,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
     for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired',
-      'readyWhatsapp','readyInstagram','workspaceOperationalButton','conversationChannel',
+      'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
       'wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
@@ -243,8 +243,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   window.history.replaceState(null,'','/u_test/test');
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
-  const access={operational_enabled:false,can_operate:false,can_prepare:true,can_read_history:true,
-    channels:{whatsapp:{connected:false},instagram:{connected:true}},
+  const state = (connected: boolean) => ({
+    connected, ready:false, enabled:false, can_operate:false, can_simulate:false, objective:'qualify_handoff',
+    objective_configured:false, account_label:'', blockers:['first_offer','business_info','objective'],
+    readiness:{training:false},
+  });
+  const access={can_operate:false,can_prepare:true,can_read_history:true,
+    setup:{has_offer:false,has_business_info:false},
+    channels:{whatsapp:state(false),instagram:state(true)},
     modules:{agenda:true,crm:true,followup:false,tracking:true,health:false},readiness:{training:false,whatsapp:false,agenda:false}};
   const fixtures:Record<string,unknown>={
     '/api/auth/me':{user:{name:'Pessoa',email:'pessoa@example.test',tenantId:'test',canManageWorkspace:true,canManageBilling:true,workspaceRole:'owner'},access},
@@ -263,8 +269,19 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const path=String(input).split('?')[0];requests.push(path);
     if(path==='/api/auth/me')assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'test');
     if (path === '/api/workspace/operational') {
-      activations.push(JSON.parse(String(options?.body)));
-      return window.Response.json({ access:{ ...access, operational_enabled:true, can_operate:true } });
+      if (!options?.body) {
+        const channel = new URL(String(input),window.location.origin).searchParams.get('channel');
+        return window.Response.json({ access, review:{channel,id:channel+'-review'} });
+      }
+      const update = JSON.parse(String(options.body));
+      activations.push(update);
+      const channel = access.channels[update.channel as 'whatsapp' | 'instagram'];
+      channel.enabled = channel.can_operate = update.enabled;
+      access.can_operate = access.channels.whatsapp.enabled || access.channels.instagram.enabled;
+      return window.Response.json({ access });
+    }
+    if (path === '/api/attendance/simulation') {
+      return window.Response.json({ reply:'Vou encaminhar seu pedido.', action:'handoff' });
     }
     assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});
   }) as any;
@@ -278,8 +295,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const doc=window.document;
     const home=doc.getElementById('viewOnboarding')!;
     assert.doesNotMatch(home.textContent,/Abrir conversas do WhatsApp|Módulos e Recursos|Acesse e gerencie as configurações do seu negócio|WhatsApp Oficial|Dados do negócio|Agenda e profissionais|Preparar Agenda/);
-    const operationalStatus=doc.getElementById('operationalStatus')!;
-    assert.equal(operationalStatus.textContent,'IA desabilitada');
+    assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'Com pendências');
     const statusTrigger=doc.getElementById('connectionStatusTrigger')!;
     const notificationsTrigger=doc.getElementById('notificationsTrigger')!;
     assert.ok(!doc.querySelector('#menuWhatsappStatusDot, #menuInstagramStatusDot'));
@@ -326,55 +342,72 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Atendimento IA');
     }
-    Object.assign(access,{readiness:{training:true,agenda:true,whatsapp:false}});
-    await window.loadOnboarding();
-    assert.equal(window.document.getElementById('readyWhatsapp')!.textContent,'Pendente');
-    assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,true);
-    Object.assign(access,{readiness:{training:true,agenda:false,whatsapp:true}});
-    await window.loadOnboarding();
-    assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,true);
-    Object.assign(access,{readiness:{training:true,agenda:true,whatsapp:true}});
-    await window.loadOnboarding();
-    assert.equal((window.document.getElementById('workspaceOperationalButton') as any).disabled,false);
-
-    const setup = { has_offer:false, has_business_info:false };
-    const instagram = { connected:true, ready:true, objective:'qualify_handoff', objective_configured:false,
-      account_label:'@solar.norte', blockers:[], readiness:{ training:true } };
-    Object.assign(access,{setup,can_activate:true,channels:{
-      whatsapp:{ connected:true, ready:true, objective:'sell_link', objective_configured:true,
-        account_label:'5511000000000', blockers:[], readiness:{ training:true } },
-      instagram,
-    }});
-    await window.loadOnboarding();
+    const whatsappState = access.channels.whatsapp;
+    const instagram = access.channels.instagram;
     const next = doc.getElementById('attendanceSetupNext')!;
     const channel = doc.querySelector<HTMLSelectElement>('#attendanceSetupChannel')!;
+    const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
     assert.equal(next.textContent,'Cadastrar a primeira oferta');
-    setup.has_offer = true;
+    assert.equal(doc.querySelector('[aria-current=step]')?.dataset.status,'current');
+    access.setup.has_offer = true;
+    whatsappState.blockers.shift();
+    instagram.blockers.shift();
     await window.loadOnboarding();
     assert.equal(next.textContent,'Adicionar informações do negócio');
-    setup.has_business_info = true;
-    channel.value = 'instagram';
-    channel.dispatchEvent(new window.Event('change',{bubbles:true}));
+    access.setup.has_business_info = true;
+    whatsappState.blockers.shift();
+    instagram.blockers.shift();
     await window.loadOnboarding();
     assert.equal(next.textContent,'Definir o objetivo do canal');
-    instagram.objective_configured = true;
+    Object.assign(whatsappState,{objective_configured:true,can_simulate:true,blockers:['whatsapp_connection']});
     await window.loadOnboarding();
-    assert.match(doc.getElementById('attendanceSetupHeading')!.textContent,/Instagram.*Qualificar/);
-    doc.getElementById('attendanceSetupSimulation')!.click();
-    assert.equal(window.location.hash,'#painel/simular/instagram');
-    assert.equal(channel.value,'instagram');
-    assert.equal(doc.getElementById('simulationChannelLabel')!.textContent,'Instagram');
-    assert.equal(doc.getElementById('attendanceSimulation')!.hidden,false);
-    window.selectNavigationTab('painel');
-    await window.happyDOM.whenAsyncComplete();
+    assert.equal(next.textContent,'Testar com mensagem sugerida');
     next.click();
+    assert.equal(window.location.hash,'#painel/simular/whatsapp');
+    assert.match(simulationInput.value,/Tenho interesse/);
+    simulationInput.value = 'Olá, quero pedir informações';
+    simulationInput.dispatchEvent(new window.Event('input',{bubbles:true}));
+    doc.getElementById('simulationForm')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await window.happyDOM.whenAsyncComplete();
+    assert.match(doc.getElementById('simulationMessages')!.textContent,/Encaminhamento simulado/);
+    assert.equal(next.textContent,'Conectar ou verificar WhatsApp');
+    Object.assign(whatsappState,{connected:true,ready:true,blockers:[],account_label:'5511000000000'});
+    await window.loadOnboarding();
+    next.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('activationReview')!.hidden,false);
-    assert.deepEqual([...doc.querySelectorAll('#activationReviewChannels li')].map(item=>item.textContent),
-      ['WhatsApp · 5511000000000', 'Instagram · @solar.norte']);
+    assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'5511000000000');
+    assert.equal(doc.getElementById('confirmWorkspaceActivation')!.textContent,'Ativar WhatsApp');
     assert.deepEqual(activations,[]);
     doc.getElementById('confirmWorkspaceActivation')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(activations,[{enabled:true,channels:['whatsapp','instagram']}]);
+    assert.deepEqual(activations,[{enabled:true,channel:'whatsapp',reviewId:'whatsapp-review'}]);
+    assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
+
+    channel.value = 'instagram';
+    channel.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.equal(next.textContent,'Definir o objetivo do canal');
+    Object.assign(instagram,{objective:'sell_link',objective_configured:true,can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
+    await window.loadOnboarding();
+    assert.match(doc.getElementById('attendanceSetupHeading')!.textContent,/Instagram.*Enviar link/);
+    assert.equal(next.textContent,'Testar com mensagem sugerida');
+    doc.getElementById('attendanceSetupSkip')!.click();
+    assert.equal(next.textContent,'Revisar ativação do Instagram');
+    next.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'@solar.norte');
+    assert.equal(doc.getElementById('confirmWorkspaceActivation')!.textContent,'Ativar Instagram');
+    doc.getElementById('confirmWorkspaceActivation')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    doc.getElementById('instagramOperationalButton')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(activations,[
+      {enabled:true,channel:'whatsapp',reviewId:'whatsapp-review'},
+      {enabled:true,channel:'instagram',reviewId:'instagram-review'},
+      {enabled:false,channel:'instagram'},
+    ]);
+    assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
+    assert.equal(doc.getElementById('instagramAttendanceStatus')!.textContent,'IA desabilitada');
     access.modules.agenda = false;
     window.currentUser = { ...window.currentUser, workspaceRole:'admin', canManageBilling:false };
     await window.loadOnboarding();

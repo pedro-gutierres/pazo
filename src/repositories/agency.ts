@@ -132,11 +132,11 @@ const windowFilter = (alias: string) => `((${alias}.graceOnly=0 AND
   OR p.reserved_at>=${alias}.grace)`;
 
 type InstagramHealth = { status: 'connected' | 'disconnected' | 'error'; updated_at: string | null };
-type OverviewTenant = Tenant & { instagram_status: InstagramHealth['status'] | null; instagram_updated_at: string | null };
+type OverviewTenant = Tenant & { instagram_status: InstagramHealth['status'] | null; instagram_updated_at: string | null; instagram_ai_enabled: number | null };
 
 export async function agencyOverview(db: D1Database, userId: number, period: Period, now: number) {
   const [workspaces,metrics] = await Promise.all([
-    db.prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at
+    db.prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
@@ -174,7 +174,7 @@ export async function agencyOverview(db: D1Database, userId: number, period: Per
       agenda:parseWorkspaceModules(tenant).agenda,
       whatsapp:health, health_updated_at:tenant.wa_health_updated_at,
       instagram:tenant.instagram_status ?? 'unconfigured', instagram_updated_at:tenant.instagram_updated_at,
-      ai_paused:tenant.operational_enabled!==1,
+      ai_paused:tenant.whatsapp_ai_enabled!==1 && tenant.instagram_ai_enabled!==1,
       quota:{ limit,used,reset_at:usageWindows[index].reset_at,
         state:limit===null?'ok':used>=limit?'exhausted':used>=limit*0.8?'warning':'ok' } };
   });

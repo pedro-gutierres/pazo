@@ -53,7 +53,7 @@ test("support and simulation fail closed without the API key", async () => {
   await assert.rejects(askPatientSimulation(noKey, tenant, history), notConfigured);
 });
 
-test("simulation reuses saved contact behavior without real booking tags or tools", async () => {
+test("simulation reuses saved contact behavior with fictional booking markers and without tools", async () => {
   const network = mockClaude((body, headers) => {
     const prompt = body.system.map((block: any) => block.text).join("\n");
     assert.equal(headers.get("x-api-key"), "whatsapp-test-key");
@@ -62,12 +62,13 @@ test("simulation reuses saved contact behavior without real booking tags or tool
     assert.match(prompt, /Terça a sexta/);
     assert.match(prompt, /45 min/);
     assert.match(prompt, /contato fictício/);
-    assert.doesNotMatch(prompt, /<<<AGENDAR|GRADE DE HORÁRIOS ATUALIZADA|out-of-scope/);
-    return { stop_reason: "end_turn", content: [{ type: "text", text: "Este horário é um exemplo. <<<AGENDAR: {}>>> " }] };
+    assert.match(prompt, /horários claramente fictícios/);
+    assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope/);
+    return { stop_reason: "end_turn", content: [{ type: "text", text: 'Este horário é um exemplo. <<<AGENDAR: {"scheduled_at":"2030-01-05 10:00"}>>> ' }] };
   });
   try {
-    assert.equal(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero agendar" }]),
-      "Este horário é um exemplo.");
+    assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero agendar" }]),
+      { reply: "Este horário é um exemplo.", action: "schedule" });
   } finally { network.restore(); }
 });
 
@@ -80,8 +81,8 @@ test("simulação do Instagram usa o objetivo e o link do próprio canal", async
     return { content: [{ type: "text", text: "Use o link de compra." }] };
   });
   try {
-    assert.equal(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero comprar" }], "instagram"),
-      "Use o link de compra.");
+    assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero comprar" }], "instagram"),
+      { reply:"Use o link de compra." });
   } finally { network.restore(); }
 });
 
@@ -162,7 +163,8 @@ test("Playbook do Estúdio segue objetivo, módulos e interpolação de passagem
   assert.match(support, /Transfira erros de cobrança/);
   assert.match(support, /<<<TRANSFERIR:/);
   const simulated = build("schedule", true, true, "Transfira erros de cobrança.");
-  assert.doesNotMatch(simulated.staticPrompt, /<<<(?:AGENDAR|CONFIRMAR|TRANSFERIR):/);
-  assert.match(simulated.staticPrompt, /a equipe assumiria o atendimento/);
+  assert.match(simulated.staticPrompt, /horários claramente fictícios/);
+  assert.doesNotMatch(simulated.staticPrompt, /GRADE DE HORÁRIOS ATUALIZADA|professional_id/);
+  assert.match(simulated.staticPrompt, /simule a mensagem de transição/);
   assert.equal(simulated.dynamicContext, "");
 });

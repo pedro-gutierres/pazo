@@ -472,7 +472,7 @@ test("Invites stay pending through registration and an accepted adm can invite o
   assert.equal(invited.workspaceRole, 'admin');
   assert.equal(invited.canManageWorkspace, true);
   assert.equal(invited.canManageBilling, false);
-  assert.equal((await adminRequest('/api/workspace/operational', workspaceSlug, 'POST', { enabled: false })).status, 200);
+  assert.equal((await adminRequest('/api/workspace/operational', workspaceSlug, 'POST', { channel: 'whatsapp', enabled: false })).status, 200);
   const own = await adminRequest('/api/workspaces', workspaceSlug, 'POST', { name: 'Negócio próprio' });
   assert.equal(own.status, 201);
   const ownSlug = (await own.json() as any).workspace.slug;
@@ -818,14 +818,15 @@ test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à con
   assert.equal(cloned.status, 201);
   const { workspace: destination } = await cloned.json() as any;
   const clone = (await getTenantById(env.DB, destination.id))!;
-  assert.equal(clone.operational_enabled, 0);
+  assert.equal(clone.whatsapp_ai_enabled, 0);
   assert.deepEqual(JSON.parse(clone.modules_json!), template.modules);
   assert.deepEqual(JSON.parse(clone.bot_config), { ...snapshot, clinic_name: "Negócio da cópia" });
 
   await request("/api/business/config", "PATCH", { address: "Endereço destino", hours: "Horário destino", emergency_contact: "Contato destino",
     qualification_questions: ["Pergunta que será substituída"] }, destination.slug);
   await request("/api/channels/whatsapp/config", "PATCH", { conversion_url: "https://cliente-destino.example/", voice_id: "voz-destino" }, destination.slug);
-  await db.prepare("UPDATE tenants SET operational_enabled=1,phone_number_id='destino-wa',wa_display_phone='9999',agenda_ready_at='2026-01-01' WHERE id=?1").bind(destination.id).run();
+  await db.prepare("UPDATE tenants SET phone_number_id='destino-wa',wa_display_phone='9999',agenda_ready_at='2026-01-01' WHERE id=?1").bind(destination.id).run();
+  await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=1 WHERE id=?1').bind(destination.id).run();
   await db.prepare("INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES (?1,'whatsapp','destino-wa')").bind(destination.id).run();
   await db.prepare(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_msg_id,reply_scheduled_for)
     SELECT 'historico',tenant_id,channel,id,'contato',99,9999999999999 FROM channel_accounts WHERE tenant_id=?1`).bind(destination.id).run();
@@ -839,7 +840,7 @@ test("Templates copiam o playbook, limpam a voz de cada canal e pertencem à con
   assert.equal(updated.name, "Negócio da cópia");
   assert.equal(updated.phone_number_id, "destino-wa");
   assert.equal(updated.wa_display_phone, "9999");
-  assert.equal(updated.operational_enabled, 0);
+  assert.equal(updated.whatsapp_ai_enabled, 0);
   assert.equal(updated.agenda_ready_at, null);
   assert.equal(updatedConfig.address, "Endereço destino");
   assert.equal(updatedConfig.hours, "Horário destino");

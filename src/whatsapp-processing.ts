@@ -1,3 +1,4 @@
+import { attendanceAction } from './attendance-actions';
 import { observeWhatsAppSend, recordWhatsAppHealth } from './whatsapp-health';
 import { commercialAccess, tenantConfig } from './access';
 import { reservePlanUsage, finishPlanUsage, effectivePlan, graceUntil } from './plans';
@@ -19,7 +20,7 @@ import { mimeToExtension } from './media';
 import { channelAccountExternalId, conversationForTenant, ensureConversation, ensureInstagramConversation,
   lastInstagramInboundMs, setInstagramContact, type StoredMedia } from './repositories/channel-conversations';
 import { beginReplyPart, claimMedia, claimReply, completeMedia, confirmReplyPart, releaseMedia, recordReplyOptOut,
-  finishReply, pendingReplyMessages, recordInstagramInbound, recordWhatsAppInbound, replyKey, retryReply, saveReplyDelivery,
+  finishReply, pendingReplyMessages, recordInstagramInbound, recordWhatsAppInbound, releaseCanceledReplyUsage, replyKey, retryReply, saveReplyDelivery,
   type InboundRow, type ReplyRun } from './repositories/whatsapp-replies';
 
 const { downloadMedia, sendText, sendAudio } = whatsappTransport;
@@ -69,14 +70,15 @@ async function ingest(env: Env, job: ChannelInboundJob, attempt: number) {
     await setInstagramContact(env.DB,conversation,contact?.name ?? null,contact?.username ?? null);
   }
 
-  const access = commercialAccess(tenant,Date.now(),channel,Boolean(account));
+  const access = commercialAccess(tenant,Date.now(),channel,account);
   const delay = resolveAttendance(tenantConfig(tenant),channel,access.modules.agenda).response_delay_seconds;
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body = job.text?.trim() || (type === 'audio' || type === 'voice' ? '[Mensagem de áudio recebida]' : type === 'image' ? '[Imagem recebida]' : null);
   const scheduledFor = Date.now() + delay * 1000;
   const message = instagram
-    ? await recordInstagramInbound(env.DB,conversation,job,body,scheduledFor,access.can_operate && Date.now() - job.timestampMs < instagramWindowMs)
-    : await recordWhatsAppInbound(env.DB,conversation,job,body,scheduledFor,access.can_operate);
+    ? await recordInstagramInbound(env.DB,conversation,job,body,scheduledFor,
+      access.can_operate && Date.now() - job.timestampMs < instagramWindowMs, account?.ai_version ?? 0)
+    : await recordWhatsAppInbound(env.DB,conversation,job,body,scheduledFor,access.can_operate,tenant.whatsapp_ai_version ?? 0);
   if (!message) return;
   if (!instagram && tenant.wa_health_status === 'unknown') await recordWhatsAppHealth(env,tenant,'inbound');
 
@@ -196,7 +198,7 @@ async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expec
     || context.conversation.last_inbound_msg_id !== job.triggerMessageId
     || context.conversation.reply_epoch !== run.reply_epoch || context.conversation.reply_scheduled_for == null
     || context.conversation.ai_paused
-    || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',Boolean(context.account)).can_operate) return null;
+    || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',context.account).can_operate) return null;
   if (job.channel === 'instagram' && Date.now() - await lastInstagramInboundMs(env.DB,job.conversationId,job.tenantId) >= instagramWindowMs) return null;
   if (signature(context.tenant,job.channel) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
   return context;
@@ -215,7 +217,7 @@ async function replyHistory(env: Env, job: ChannelReplyJob, rows: InboundRow[]) 
   return history;
 }
 
-async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: InboundRow[]) {
+async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: InboundRow[], run: ReplyRun, expected: string) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
   let image: ImageAttachment | undefined;
   const newestImage = rows.filter(row => row.media_type === 'image' && row.media_key).at(-1);
@@ -250,19 +252,13 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: 
       'Opcionalmente classifique o assunto comercial em até três tags curtas, sem nomes, telefone ou dados sensíveis. ' +
       'Use apenas metadados que você inferiu das mensagens novas. Ao final use <<<CRM: {"tags":["interesse"],"opt_out":false}>>>. Nunca exponha esses metadados na resposta.';
   }
-  const text = await askClaude(env, prompt, await replyHistory(env, job, rows), image, undefined, job.channel);
+  const history = await replyHistory(env, job, rows);
+  if (!await currentReply(env, job, run, expected)) return null;
+  const text = await askClaude(env, prompt, history, image, undefined, job.channel);
   if (image) await finishPlanUsage(env, tenant.id, 'images', replyKey(job), !text);
   return text || waitForTeam;
 }
 
-function action(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 'CONFIRMAR' | 'CRM') {
-  const match = new RegExp(`<<<${name}:\\s*([\\s\\S]*?)>>>`, 'i').exec(text);
-  if (!match) return null;
-  try {
-    const value: unknown = JSON.parse(match[1]);
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
-  } catch { return null; }
-}
 
 function field(value: unknown, fallback = '', max = 160) {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0,max) : fallback;
@@ -278,13 +274,13 @@ function findProfessional(professionals: ProfessionalRecord[], input: Record<str
 async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, draft: Delivery, rows: InboundRow[]) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
   const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda);
-  const transition = action(draft.text, 'TRANSFERIR');
+  const transition = attendanceAction(draft.text, 'TRANSFERIR');
   const reason = attendance.canHandoff ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
   const hasBookingTag = /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
   const hasHandoffTag = /<<<TRANSFERIR\b/i.test(draft.text);
-  const book = action(draft.text, 'AGENDAR');
-  const confirm = action(draft.text, 'CONFIRMAR');
-  const crm = access.modules.crm || access.modules.followup ? action(draft.text, 'CRM') : null;
+  const book = attendanceAction(draft.text, 'AGENDAR');
+  const confirm = attendanceAction(draft.text, 'CONFIRMAR');
+  const crm = access.modules.crm || access.modules.followup ? attendanceAction(draft.text, 'CRM') : null;
   if (job.channel !== 'instagram' && crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
   const tags = access.modules.crm && Array.isArray(crm?.tags) ? crm.tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
   let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
@@ -390,8 +386,17 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         return;
       }
       if (!delivery) {
-        delivery = { signature:expected, text:await draftReply(env, job, context.tenant, rows) };
-        if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) return;
+        const text = await draftReply(env, job, context.tenant, rows, run, expected);
+        if (text === null) {
+          await finishReply(env.DB, job, run, { throughTrigger:false });
+          await releaseCanceledReplyUsage(env.DB, job);
+          return;
+        }
+        delivery = { signature:expected, text };
+        if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) {
+          await releaseCanceledReplyUsage(env.DB, job);
+          return;
+        }
       }
       if (!await currentReply(env, job, run, expected)) {
         await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
@@ -402,7 +407,10 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
         return;
       }
-      if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) return;
+      if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) {
+        await releaseCanceledReplyUsage(env.DB, job);
+        return;
+      }
     }
     const parts = delivery.parts!;
     const voice = delivery.voiceKey && env.MEDIA_BUCKET ? await env.MEDIA_BUCKET.get(delivery.voiceKey) : null;

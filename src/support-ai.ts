@@ -1,8 +1,9 @@
+import { attendanceAction, type SimulationAction } from './attendance-actions';
 import { parseWorkspaceModules } from './workspace-modules';
 import { tenantConfig } from "./access";
 import { askSupportClaude, type ChatTurn, type SimulationAttachment } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
-import { channelConfig, conversionUrl, playbookLimits } from './channel-config';
+import { channelConfig, conversionUrl, playbookLimits, resolveAttendance } from './channel-config';
 import type { SupportedChannel } from './channels';
 import type { BotConfig, Env, Tenant } from "./types";
 
@@ -111,14 +112,22 @@ function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig 
   };
 }
 
-export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment): Promise<string> {
+export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment): Promise<{ reply: string; action?: SimulationAction }> {
   const modules = parseWorkspaceModules(tenant);
-  const system = buildSystemPromptParts(simulationConfig(tenant, channel), { simulation: true, modules, agendaEnabled: modules.agenda }, channel);
+  const config = simulationConfig(tenant, channel);
+  const attendance = resolveAttendance(config, channel, modules.agenda);
+  const system = buildSystemPromptParts(config, { simulation: true, modules, agendaEnabled: modules.agenda }, channel);
   const latest = history.at(-1);
   const recent = cleanHistory(history);
   if (latest?.role === 'user' && recent.length) recent[recent.length - 1].content = redactSupportText(latest.content).trim();
   const text = await askSupportClaude(env, "simulation", system, recent, attachment);
   const reply = redactSecrets(withoutActionTags(text));
   if (!reply) throw new Error("CLAUDE_EMPTY_RESPONSE");
-  return reply;
+  const reason = attendanceAction(text, 'TRANSFERIR')?.reason;
+  const time = attendanceAction(text, 'AGENDAR')?.scheduled_at;
+  const name = attendanceAction(text, 'CONFIRMAR')?.patient_name;
+  if (attendance.canHandoff && typeof reason === 'string' && reason.trim()) return { reply, action:'handoff' };
+  if (attendance.canSchedule && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) return { reply, action:'schedule' };
+  if (attendance.canSchedule && typeof name === 'string' && name.trim()) return { reply, action:'confirm' };
+  return { reply };
 }

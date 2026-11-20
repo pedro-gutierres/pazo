@@ -1,4 +1,5 @@
 import { getTenantById } from './business';
+import { refreshAgendaAfterProfessionalChange } from '../agenda-readiness';
 import { whatsappConversation } from './conversations';
 import { validLocalDate, durationMinutes, appointmentEnd } from '../dates';
 import type { ProfessionalRecord } from '../types';
@@ -66,7 +67,7 @@ export async function createProfessional(
     Array.isArray(input.workingDays) && input.workingDays.length > 0 ? input.workingDays : [1, 2, 3, 4, 5]
   );
   const proceduresJson = JSON.stringify(Array.isArray(input.procedures) ? input.procedures : []);
-  const res = await db
+  const insert = db
     .prepare(
       `INSERT INTO professionals
          (tenant_id, name, specialty, cro_crm, working_days, start_hour, end_hour, break_start, break_end, procedures_json, color, active)
@@ -85,8 +86,8 @@ export async function createProfessional(
       proceduresJson,
       input.color || "#10b981",
       input.active === false ? 0 : 1
-    )
-    .run();
+    );
+  const [res] = await db.batch([insert, refreshAgendaAfterProfessionalChange(db, tenantId)]);
   return res.meta?.last_row_id ?? 0;
 }
 
@@ -164,7 +165,7 @@ export async function updateProfessional(
   const update = db.prepare(`UPDATE professionals SET ${sets.join(", ")} WHERE id = ?${idx++} AND tenant_id = ?${idx}`)
     .bind(...bindings);
   const name = typeof updates.name === "string" ? updates.name.trim() : "";
-  const statements = [update];
+  const statements = [update, refreshAgendaAfterProfessionalChange(db, tenantId)];
   if (name) {
     statements.push(db.prepare(`UPDATE appointments SET professional_name=?1
       WHERE professional_id=?2 AND tenant_id=?3 AND EXISTS (
@@ -183,6 +184,7 @@ export async function deleteProfessional(db: D1Database, tenantId: string, id: n
   await db.batch([
     db.prepare("UPDATE appointments SET professional_id = NULL WHERE professional_id = ?1 AND tenant_id = ?2").bind(id, tenantId),
     db.prepare("DELETE FROM professionals WHERE id = ?1 AND tenant_id = ?2").bind(id, tenantId),
+    refreshAgendaAfterProfessionalChange(db, tenantId),
   ]);
 }
 
@@ -379,10 +381,13 @@ const currentAiWindow = (conversation: string, trigger: string, token: string) =
   WHERE c.id=${conversation} AND c.tenant_id=?1 AND c.ai_paused=0 AND c.reply_scheduled_for IS NOT NULL
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
-    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.operational_enabled=1
+    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.agenda_ready_at IS NOT NULL
+      AND ((c.channel='whatsapp' AND t.whatsapp_ai_enabled=1) OR (c.channel='instagram' AND EXISTS (
+        SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
+          AND a.status='connected' AND a.ai_enabled=1)))
       AND t.schedule_mode IS NOT 'request'
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
-      AND COALESCE(json_extract(t.bot_config,'$.channels.' || c.channel || '.objective'),'schedule')='schedule'))`;
+      AND json_extract(t.bot_config,'$.channels.' || c.channel || '.objective')='schedule'))`;
 
 export async function createAppointment(
   db: D1Database,

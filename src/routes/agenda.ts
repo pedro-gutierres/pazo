@@ -1,9 +1,8 @@
 import type { Env } from '../types';
-import { getTenantById, getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
+import { getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
   createAppointment, createAppointmentFromConversation, updateAppointmentDetails, deleteAppointment,
   listProfessionals, getProfessionalById, createProfessional, updateProfessional, deleteProfessional } from '../db';
 import { requireSession } from '../api-auth';
-import { refreshAgendaReadiness } from '../agenda-readiness';
 import { runDayBeforeConfirmations } from '../confirmations';
 import { jsonResponse } from '../http';
 import { startIntegrationDeliveries } from '../integration-deliveries';
@@ -16,9 +15,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
       const auth = await requireSession(request, env);
       if ("response" in auth) return auth.response;
       const tenantId = auth.session.tenantId;
-
-      const previousTenant = await getTenantById(env.DB, tenantId);
-
       if (request.method === "GET") {
         const activeOnly = url.searchParams.get("active_only") === "1";
         const professionals = await listProfessionals(env.DB, tenantId, activeOnly);
@@ -81,7 +77,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             color: body.color,
             active: body.active,
           });
-          await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
           return jsonResponse({ success: true, id });
         } catch (err) {
           console.error("Erro em POST /api/professionals:", String(err));
@@ -123,7 +118,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
           if (!updated) {
             return jsonResponse({ error: "Profissional não encontrado." }, 404);
           }
-          await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
           return jsonResponse({ success: true });
         } catch (err) {
           console.error("Erro em PATCH /api/professionals:", String(err));
@@ -139,7 +133,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             return jsonResponse({ error: "id obrigatório" }, 400);
           }
           await deleteProfessional(env.DB, tenantId, id);
-          await refreshAgendaReadiness(env.DB, tenantId, previousTenant?.schedule_mode === 'pazo' || Boolean(previousTenant?.agenda_ready_at));
           return jsonResponse({ success: true });
         } catch (err) {
           if (String(err).includes('PROFESSIONAL_IN_USE')) return jsonResponse({error:'Este profissional possui consultas ou bloqueios. Reorganize os horários antes de remover; você também pode pausá-lo.'},409);

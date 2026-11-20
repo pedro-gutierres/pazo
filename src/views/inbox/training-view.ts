@@ -21,7 +21,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
           <div data-attendance-objective="qualify_handoff" class="hidden space-y-2">
             <label class="pazo-field">Quando a equipe deve assumir?<textarea id="cfgHandoffRules" rows="3" maxlength="2000" placeholder="Ex.: depois de coletar cidade e média da conta de luz"></textarea></label>
             <p class="pazo-field-hint">A IA pausa ao encaminhar e a equipe assume na própria conversa.</p>
-            <button type="button" class="pazo-text-button" onclick="selectNavigationTab('attendance-base')">Editar perguntas compartilhadas</button>
+            <button type="button" class="pazo-text-button" onclick="selectNavigationTab('attendance-base', { focus: 'attendanceQualificationQuestions' })">Editar perguntas compartilhadas</button>
           </div>
           <div data-attendance-objective="schedule" class="hidden space-y-2">
             <label class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Inclua orientações sobre local ou link de reunião, quando aplicável"></textarea></label>
@@ -147,7 +147,6 @@ export const INBOX_TRAINING_VIEW_HTML = `
           </label>
         </div></details>
 
-        <p class="pazo-note" data-attendance-active-notice hidden>O atendimento está ativo neste negócio. Se este salvamento resolver a última pendência do canal, ele pode começar a responder.</p>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <button type="button" data-config-nav="simulation" class="pazo-secondary">Simular atendimento</button>
           <button type="submit" id="btnSaveConfig" disabled class="pazo-primary"><span id="btnSaveConfigText">Salvar parâmetros</span></button>

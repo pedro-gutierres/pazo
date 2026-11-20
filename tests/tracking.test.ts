@@ -56,7 +56,7 @@ async function login(db: MockD1Database, env: Env, role: 'owner' | 'admin' | 'me
 async function inbound(env: Env, messageId: string, fields: Partial<InboundJob> = {}) {
   const job = { phoneNumberId: phoneId, from: phone, waMessageId: messageId, type: 'text', text: 'olá', ...fields };
   const conversation = await ensureConversation(env.DB, 'a', 'whatsapp', phoneId, job.from);
-  await recordWhatsAppInbound(env.DB, conversation, job, job.text, Date.now(), false);
+  await recordWhatsAppInbound(env.DB, conversation, job, job.text, Date.now(), false, 0);
   return conversation.id;
 }
 

@@ -264,7 +264,10 @@ type ChatChannel = import('../channels').SupportedChannel;
         const pageHeader = document.getElementById('dashboardPageHeader');
         if (pageHeader) pageHeader.textContent = title;
         document.title=title+' | Pazo';
-        if (document.body.dataset.view === 'painel' && tabId !== 'painel') window.pauseAttendanceSimulation?.();
+        if (document.body.dataset.view === 'painel' && tabId !== 'painel') {
+          window.pauseAttendanceSimulation?.();
+          window.closeAttendanceReview?.();
+        }
         document.body.dataset.view=needsWorkspace ? 'workspace-required' : tabId;
         if (route && !needsWorkspace) document.body.dataset.channel=route.channel;
         else delete document.body.dataset.channel;
@@ -303,6 +306,21 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
 
         const options = params[0] as { conversationId?: string; focus?: string } | undefined;
+        function focusField() {
+          if (!options?.focus || document.body.dataset.view !== tabId
+            || (route && document.body.dataset.channel !== route.channel)) return;
+          const target = document.getElementById(options.focus);
+          if (!target) return;
+          for (let parent = target; parent; parent = parent.parentElement) {
+            if (parent instanceof HTMLDetailsElement) parent.open = true;
+          }
+          const control = target.matches('input, button, select, textarea') ? target
+            : target.querySelector('input:not([type=hidden]), button, select, textarea') || target;
+          const trigger = control.classList.contains('pazo-native-control')
+            ? control.parentElement?.querySelector('.pazo-control-trigger') : null;
+          (trigger || target).scrollIntoView({ block:'center' });
+          (trigger || control).focus?.({ preventScroll:true });
+        }
         let chatLoad: Promise<void> | undefined;
         if (tabId==='plan') { if (hasWorkspace) loadBilling(); }
         else if (tabId==='painel') {
@@ -310,36 +328,27 @@ type ChatChannel = import('../channels').SupportedChannel;
           else loadOnboarding();
         }
         else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); window.loadAccountTemplates?.(); }
-        else if (tabId==='agenda') { if (hasWorkspace) { loadProfessionals(); loadAppointments(); } }
+        else if (tabId==='agenda' && hasWorkspace) { loadProfessionals(); loadAppointments(); focusField(); }
         else if (tabId==='overview') { void window.loadOverviewView?.(); }
         else if (tabId==='reports') { void window.loadReportsView?.(); }
         else if (tabId==='tracking') { void window.loadTrackingView?.(); }
         else if (tabId==='crm') { void window.loadCrmView?.(); }
         else if (tabId==='followup') { void window.loadFollowupView?.(); }
-        else if (tabId==='config' && hasWorkspace && route) { void window.loadChannelConfig?.(route.channel); }
+        else if (tabId==='config' && hasWorkspace && route) {
+          void Promise.resolve(window.loadChannelConfig?.(route.channel)).then(() => focusField());
+        }
         else if (tabId==='settings' && hasWorkspace && route) {
-          if (route.channel === 'instagram') void window.loadInstagramStatus?.();
-          else void loadClinicSettingsView();
+          const loaded = route.channel === 'instagram' ? window.loadInstagramStatus?.() : loadClinicSettingsView();
+          void Promise.resolve(loaded).then(() => focusField());
         }
         else if (tabId==='workspace-settings' && hasWorkspace) {
           const settings = loadWorkspaceSettingsView();
           const config = loadClinicConfig();
           loadClinicProfile();
-          if (options?.focus) {
-            void Promise.all([settings, config]).then(() => {
-              if (document.body.dataset.view !== 'workspace-settings') return;
-              const target = document.getElementById(options.focus);
-              if (!target) return;
-              for (let parent = target.parentElement; parent; parent = parent.parentElement) {
-                if (parent instanceof HTMLDetailsElement) parent.open = true;
-              }
-              target.scrollIntoView({ block:'center' });
-              (target.querySelector('button, input, select') || target).focus?.({ preventScroll:true });
-            });
-          }
+          void Promise.all([settings, config]).then(() => focusField());
         }
         else if (tabId==='attendance-base' && hasWorkspace) {
-          loadClinicConfig();
+          void Promise.resolve(loadClinicConfig()).then(() => focusField());
         }
         else if (tabId==='support') { if (hasWorkspace) initSupportView(); }
         else if (tabId==='chat' && route) {

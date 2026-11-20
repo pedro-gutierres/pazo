@@ -139,9 +139,11 @@ export interface Tenant {
   commercial_status?: 'free' | 'active' | 'ended';
   modules_json?: string;
   agenda_ready_at?: string | null;
+  agenda_reviewed_at?: string | null;
   schedule_mode?: 'pazo' | 'dedicated' | 'external_manual' | 'request' | null;
   whatsapp_diagnosed_at?: string | null;
-  operational_enabled?: number;
+  whatsapp_ai_enabled?: number;
+  whatsapp_ai_version?: number;
   subscription_ends_at?: string | null;
   paddle_customer_id?: string | null;
   paddle_subscription_id?: string | null;

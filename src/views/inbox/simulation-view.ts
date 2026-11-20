@@ -24,7 +24,7 @@ export const INBOX_SIMULATION_VIEW_HTML = `
         <div class="pazo-simulation-actions">
           <button type="button" id="simulationCancelRecording" class="pazo-text-button" hidden>Descartar gravação</button>
           <button type="button" id="simulationRetry" class="pazo-text-button" hidden>Tentar novamente</button>
-          <button type="button" id="simulationEdit" class="pazo-text-button" hidden>Editar informações do negócio</button>
+          <button type="button" id="simulationEdit" class="pazo-text-button" hidden>Concluir configuração do canal</button>
         </div>`,
     })}
   </section>`;

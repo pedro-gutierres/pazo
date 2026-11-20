@@ -1,6 +1,6 @@
 import { freeTextWindow, metaDay, scheduleFollowup, utcEpoch, type FollowupJob, type FollowupRule } from '../followup-contract';
 
-export const followupWorkspaceEnabled = "t.active=1 AND t.operational_enabled=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.followup'),0)=1";
+export const followupWorkspaceEnabled = "t.active=1 AND t.whatsapp_ai_enabled=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.followup'),0)=1";
 
 const cycleTables = `FROM conversations c JOIN tenants t ON t.id=c.tenant_id
   JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id AND a.channel='whatsapp'

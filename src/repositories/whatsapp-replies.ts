@@ -18,7 +18,7 @@ export type InboundRow = {
 const inboundColumns = 'id,body,status,media_key,media_mime,media_type,media_prepared';
 
 export async function recordWhatsAppInbound(db: D1Database, conversation: ChannelConversation, job: InboundJob,
-  body: string | null, scheduledFor: number, eligible: boolean) {
+  body: string | null, scheduledFor: number, eligible: boolean, activationVersion: number) {
   const isText = job.type === 'text' && typeof job.text === 'string' && Boolean(job.text.trim());
   let rulesVersion = '[]';
   let rule: TextTrackingRule | undefined;
@@ -37,11 +37,12 @@ export async function recordWhatsAppInbound(db: D1Database, conversation: Channe
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,
         direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,c.external_contact_id,?2,
-        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.operational_enabled=1 THEN 'received' ELSE 'answered' END,?6,?8,?9
+        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.whatsapp_ai_enabled=1 AND t.whatsapp_ai_version=?10
+          THEN 'received' ELSE 'answered' END,?6,?8,?9
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
       .bind(conversation.id, job.contactName ?? null, job.waMessageId, body, eligible ? 1 : 0, job.mediaId ? 0 : 1, job.phoneNumberId,
-        providerAt, explicitFollowupOptOut(job.text) ? 1 : 0),
+        providerAt, explicitFollowupOptOut(job.text) ? 1 : 0, activationVersion),
     db.prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
       SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
       .bind(crypto.randomUUID(), conversation.tenant_id, conversation.id, job.waMessageId, occurredAt, isText ? 1 : 0,
@@ -58,19 +59,19 @@ export async function recordWhatsAppInbound(db: D1Database, conversation: Channe
 }
 
 export async function recordInstagramInbound(db: D1Database, conversation: ChannelConversation, job: InstagramInboundJob,
-  body: string | null, scheduledFor: number, eligible: boolean) {
+  body: string | null, scheduledFor: number, eligible: boolean, activationVersion: number) {
   const providerAt = new Date(Math.min(job.timestampMs,Date.now())).toISOString();
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,
         external_message_id,body,status,media_prepared,provider_received_at)
       SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,c.contact_name,'in',?2,?3,
-        CASE WHEN ?4=1 AND c.ai_paused=0 AND t.operational_enabled=1 THEN 'received' ELSE 'answered' END,?5,?6
+        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6
         FROM conversations c JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id
         WHERE c.id=?1 AND t.active=1 AND a.id=?7 AND a.tenant_id=?8 AND a.channel='instagram'
           AND a.status='connected' AND a.connection_version=?9`)
       .bind(conversation.id,job.externalMessageId,body,Number(eligible),Number(!job.attachments.length),providerAt,
-        job.channelAccountId,job.tenantId,job.connectionVersion),
+        job.channelAccountId,job.tenantId,job.connectionVersion,activationVersion),
     db.prepare(`UPDATE conversations SET
       last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2),
       reply_scheduled_for=?3,updated_at=datetime('now')
@@ -115,6 +116,12 @@ export async function pendingReplyMessages(db: D1Database, job: ChannelReplyJob)
 }
 
 export const replyKey = (job: ChannelReplyJob) => `reply:${job.conversationId}:${job.triggerMessageId}`;
+
+export async function releaseCanceledReplyUsage(db: D1Database, job: ChannelReplyJob) {
+  await db.prepare(`UPDATE plan_usage SET status='released' WHERE tenant_id=?1 AND request_id=?2 AND status='reserved'
+    AND EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?3 AND trigger_message_id=?4 AND terminal=1)`)
+    .bind(job.tenantId, replyKey(job), job.conversationId, job.triggerMessageId).run();
+}
 
 export type ReplyRun = {
   lease_token: string;
@@ -161,10 +168,10 @@ export async function beginReplyPart(db: D1Database, job: ChannelReplyJob, run: 
     AND sending_part IS NULL AND confirmed_parts=?4
     AND EXISTS (SELECT 1 FROM conversations c JOIN tenants t ON t.id=c.tenant_id WHERE c.id=?1
       AND c.last_inbound_msg_id=?2 AND c.reply_scheduled_for IS NOT NULL AND c.ai_paused=0
-      AND c.reply_epoch=whatsapp_reply_runs.reply_epoch AND t.active=1 AND t.operational_enabled=1
-      AND c.channel=?7 AND ((?7='whatsapp' AND t.phone_number_id=?6) OR (?7='instagram' AND EXISTS (
+      AND c.reply_epoch=whatsapp_reply_runs.reply_epoch AND t.active=1
+      AND c.channel=?7 AND ((?7='whatsapp' AND t.phone_number_id=?6 AND t.whatsapp_ai_enabled=1) OR (?7='instagram' AND EXISTS (
         SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel=c.channel
-          AND a.external_account_id=?6 AND a.status='connected' AND a.connection_version=?8 AND a.id=?9))))`)
+          AND a.external_account_id=?6 AND a.status='connected' AND a.ai_enabled=1 AND a.connection_version=?8 AND a.id=?9))))`)
     .bind(job.conversationId,job.triggerMessageId,run.lease_token,part,Date.now()+LEASE_MS,
       job.channel === 'instagram' ? job.externalAccountId : job.phoneNumberId,job.channel ?? 'whatsapp',
       job.channel === 'instagram' ? job.connectionVersion : null,job.channel === 'instagram' ? job.channelAccountId : null).run();

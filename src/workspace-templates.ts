@@ -84,14 +84,17 @@ export async function applyWorkspaceTemplate(env: Env, tenant: Tenant, userId: n
   const template = await getWorkspaceTemplate(env.DB, userId, input.templateId);
   if (!template) return jsonResponse({ error: 'Template não encontrado.' }, 404);
   const modules = parseWorkspaceModules(template);
-  const result = await env.DB.prepare(`UPDATE tenants SET bot_config=?1,modules_json=?2,
-      operational_enabled=0,agenda_ready_at=NULL
+  const [result] = await env.DB.batch([env.DB.prepare(`UPDATE tenants SET bot_config=?1,modules_json=?2,
+      whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1,agenda_ready_at=NULL,agenda_reviewed_at=NULL
     WHERE id=?3 AND active=1 AND bot_config IS ?4 AND modules_json IS ?5
       AND EXISTS (SELECT 1 FROM workspace_templates WHERE id=?6 AND owner_user_id=?7)
       AND (owner_user_id=?7 OR EXISTS (SELECT 1 FROM workspace_members
         WHERE workspace_id=?3 AND user_id=?7 AND role IN ('owner','admin')))`)
     .bind(JSON.stringify(templateConfig(template, tenant.name, tenantConfig(tenant))),
-      JSON.stringify(modules), tenant.id, tenant.bot_config, tenant.modules_json ?? null, template.id, userId).run();
+      JSON.stringify(modules), tenant.id, tenant.bot_config, tenant.modules_json ?? null, template.id, userId),
+    env.DB.prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
+      WHERE tenant_id=?1 AND channel='instagram' AND changes()=1`).bind(tenant.id),
+  ]);
   if (!result.meta.changes) return jsonResponse({ error: 'O negócio mudou. Atualize e tente novamente.' }, 409);
   return jsonResponse({ success: true });
 }

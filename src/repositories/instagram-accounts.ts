@@ -11,9 +11,11 @@ export interface InstagramAccount {
   last_error: string | null;
   connected_at: string | null;
   connection_version: number;
+  ai_enabled: number;
+  ai_version: number;
 }
 
-const accountFields = 'id,tenant_id,external_account_id,access_token_enc,username,display_name,status,last_error,connected_at,connection_version';
+const accountFields = 'id,tenant_id,external_account_id,access_token_enc,username,display_name,status,last_error,connected_at,connection_version,ai_enabled,ai_version';
 
 export function instagramAccountForWorkspace(db: D1Database, tenantId: string) {
   return db.prepare(`SELECT ${accountFields} FROM channel_accounts WHERE tenant_id=?1 AND channel='instagram'

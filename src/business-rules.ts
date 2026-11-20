@@ -8,6 +8,14 @@ function hasText(value: unknown): boolean {
 
 export type BusinessDataBlocker = 'business_data' | 'business_hours' | 'bookable_offer';
 
+export function businessSetup(config: BotConfig) {
+  return {
+    has_offer: Array.isArray(config.procedure_items) && config.procedure_items.some(offer =>
+      offer && offer.checked !== false && hasText(offer.name) && hasText(offer.note)),
+    has_business_info: [config.hours, config.address, config.payment_methods, config.extra].some(hasText),
+  };
+}
+
 export function businessDataBlockers(cfg: BotConfig | null | undefined, agenda: boolean): BusinessDataBlocker[] {
   if (!cfg || !hasText(cfg.clinic_name)) return ['business_data'];
 

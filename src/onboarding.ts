@@ -1,14 +1,15 @@
 import { instagramAccountForWorkspace, type InstagramAccount } from './repositories/instagram-accounts';
 import type { Env, Tenant } from './types';
-import { commercialAccess, tenantConfig } from './access';
+import { commercialAccess } from './access';
 import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
-import { getTenantById, getUserByEmail, isConfiguredPhoneNumberId, listProfessionals } from './db';
+import { getTenantById, getUserByEmail } from './db';
 import { jsonResponse } from './http';
 import { generateUserSlug } from './slug';
 import { accountOverviewPath } from './dashboard-navigation';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
 import { requireSession } from './api-auth';
 import { parseWorkspaceModules } from './workspace-modules';
+import { validAgendaAvailability } from './agenda-readiness';
 
 export async function registerAccount(request: Request, env: Env) {
   try {
@@ -72,35 +73,9 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
     if (['dedicated', 'external_manual'].includes(body.mode) && body.maintenanceAcknowledged !== true) {
       return jsonResponse({ error: 'Confirme como manterá os horários externos atualizados ou reservados.' }, 400);
     }
-    const professionals = await listProfessionals(env.DB, tenant.id, true);
-    if (!professionals.length) return jsonResponse({ error: 'Cadastre pelo menos um profissional e seu expediente na Agenda.' }, 409);
-    const minutes = (time: string | null) => {
-      if (!time || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
-      return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-    };
-    for (const professional of professionals) {
-      let days: unknown;
-      try {
-        days = JSON.parse(professional.working_days);
-      } catch {
-        days = null;
-      }
-      const start = minutes(professional.start_hour),
-        end = minutes(professional.end_hour);
-      const pauseStart = minutes(professional.break_start),
-        pauseEnd = minutes(professional.break_end);
-      if (
-        !Array.isArray(days) ||
-        !days.length ||
-        !days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6) ||
-        start === null ||
-        end === null ||
-        start >= end ||
-        ((professional.break_start || professional.break_end) && (pauseStart === null || pauseEnd === null || pauseStart >= pauseEnd || pauseStart < start || pauseEnd > end))
-      )
-        return jsonResponse({ error: `Revise dias, expediente e intervalo de ${professional.name}.` }, 409);
-    }
-    await env.DB.prepare('UPDATE tenants SET schedule_mode=?2,agenda_ready_at=?3 WHERE id=?1').bind(tenant.id, body.mode, new Date().toISOString()).run();
+    const result = await env.DB.prepare(`UPDATE tenants SET schedule_mode=?2,agenda_reviewed_at=?3,agenda_ready_at=?3
+      WHERE id=?1 AND (${validAgendaAvailability})`).bind(tenant.id, body.mode, new Date().toISOString()).run();
+    if (!result.meta.changes) return jsonResponse({ error: 'Confira os dias e expedientes dos profissionais ativos na Agenda.' }, 409);
     const updated = await getTenantById(env.DB, tenant.id);
     return jsonResponse({ access: await loadWorkspaceAccess(env.DB,updated ?? tenant) });
   }
@@ -109,33 +84,29 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
 
 export function publicWorkspaceAccess(tenant: Tenant, instagramAccount?: InstagramAccount | null) {
   const now = Date.now();
-  const config = tenantConfig(tenant);
-  const instagramConnected = instagramAccount?.status === 'connected' && Boolean(instagramAccount.access_token_enc);
-  const { plan, status, ready, objective, requires_agenda, blockers, ...access } = commercialAccess(tenant,now);
-  const instagram = commercialAccess(tenant,now,'instagram',instagramConnected);
-  const whatsappConnected = isConfiguredPhoneNumberId(tenant.phone_number_id) && Boolean(tenant.access_token_enc?.trim())
-    && (tenant.wa_health_status === 'connected' || ((tenant.wa_health_status ?? 'unknown') === 'unknown' && access.readiness.whatsapp));
+  const whatsapp = commercialAccess(tenant,now);
+  const instagram = commercialAccess(tenant,now,'instagram',instagramAccount);
+  const channelState = (access: typeof whatsapp, account_label: string | null) => ({
+    ready: access.ready, enabled: access.enabled, can_operate: access.can_operate,
+    connected: access.connected, account_label,
+    objective: access.objective, objective_configured: access.objective_configured,
+    can_simulate: access.can_simulate, requires_agenda: access.requires_agenda,
+    blockers: access.blockers, readiness: access.readiness,
+  });
   return {
-    ...access,
-    can_activate: ready || instagram.ready,
-    can_operate: access.can_operate || instagram.can_operate,
-    setup: {
-      has_offer: Array.isArray(config.procedure_items) && config.procedure_items.some(offer =>
-        offer && offer.checked !== false && typeof offer.name === 'string' && !!offer.name.trim()
-        && typeof offer.note === 'string' && !!offer.note.trim()),
-      has_business_info: [config.hours, config.address, config.payment_methods, config.extra].some(
-        value => typeof value === 'string' && !!value.trim()),
-    },
+    can_prepare: whatsapp.can_prepare,
+    can_read_history: whatsapp.can_read_history,
+    can_operate: whatsapp.can_operate || instagram.can_operate,
+    readiness: whatsapp.readiness,
+    modules: whatsapp.modules,
+    schedule_mode: whatsapp.schedule_mode,
+    setup: whatsapp.setup,
     channels: {
-      whatsapp: { ready, can_operate: access.can_operate, connected: whatsappConnected,
-        account_label: tenant.wa_display_phone || tenant.wa_verified_name || null,
-        objective, objective_configured: Boolean(config.channels?.whatsapp?.objective),
-        requires_agenda, blockers, readiness: access.readiness },
-      instagram: { ready: instagram.ready, can_operate: instagram.can_operate, connected: instagramConnected,
-        account_label: instagramAccount?.username ? '@' + instagramAccount.username : instagramAccount?.display_name || null,
-        conversion: instagram.readiness.conversion, objective: instagram.objective,
-        objective_configured: Boolean(config.channels?.instagram?.objective), requires_agenda: instagram.requires_agenda,
-        blockers: instagram.blockers, readiness: instagram.readiness },
+      whatsapp: channelState(whatsapp, whatsapp.connected
+        ? tenant.wa_display_phone || tenant.wa_verified_name || 'Número ' + tenant.phone_number_id : null),
+      instagram: channelState(instagram, instagram.connected && instagramAccount
+        ? instagramAccount.username ? '@' + instagramAccount.username : instagramAccount.display_name || 'Conta ' + instagramAccount.external_account_id
+        : null),
     },
   };
 }
