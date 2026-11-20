@@ -335,7 +335,7 @@
         const toggle = document.getElementById(channel + "MenuToggle");
         const submenu = document.getElementById(channel + "Submenu");
         if (!toggle || !submenu) continue;
-        const active = tabId !== "chat" && route?.channel === channel || channel === "whatsapp" && tabId === "followup";
+        const active = tabId !== "chat" && route?.channel === channel;
         if (active) submenu.hidden = false;
         toggle.setAttribute("aria-expanded", String(!submenu.hidden));
         toggle.classList.toggle("pazo-nav-group-current", active);
@@ -384,9 +384,7 @@
         void Promise.resolve(loaded).then(() => focusField2());
       } else if (tabId === "workspace-settings" && hasWorkspace) {
         const settings = loadWorkspaceSettingsView();
-        const config = loadClinicConfig();
-        loadClinicProfile();
-        void Promise.all([settings, config]).then(() => focusField2());
+        void Promise.resolve(settings).then(() => focusField2());
       } else if (tabId === "attendance-base" && hasWorkspace) {
         void Promise.resolve(loadClinicConfig()).then(() => focusField2());
       } else if (tabId === "offers" && hasWorkspace) {
@@ -911,7 +909,7 @@
     }
     const activeTab = document.body.dataset.view;
     if (!hasWs && pendingTab === "followup" && !followupEnabled) selectNavigationTab("overview");
-    if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled)) selectNavigationTab("chat");
+    if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled || !canManage && ["reports", "workspace-settings"].includes(activeTab))) selectNavigationTab("chat");
     window.syncChatTrackingView?.();
     for (const item of document.querySelectorAll(".pazo-simulation-shortcut,[data-manage-workspace],[data-whatsapp-only]")) {
       item.classList.toggle("hidden", !canManage || item.hasAttribute("data-whatsapp-only") && document.body.dataset.channel === "instagram");
@@ -967,9 +965,7 @@
     const errorBox = document.getElementById("createWsErrorMessage");
     if (errorBox) errorBox.classList.add("hidden");
     document.getElementById("createWsPlanLink")?.classList.add("hidden");
-    const agenda = document.getElementById("newWorkspaceAgenda");
     const health = document.getElementById("newWorkspaceHealth");
-    if (agenda) agenda.checked = false;
     if (health) health.checked = false;
     const nameInput = document.getElementById("newWorkspaceName");
     if (nameInput) {
@@ -984,13 +980,12 @@
     if (event) event.preventDefault();
     const btn = document.getElementById("btnSubmitCreateWorkspace");
     const nameInput = document.getElementById("newWorkspaceName");
-    const agendaInput = document.getElementById("newWorkspaceAgenda");
     const healthInput = document.getElementById("newWorkspaceHealth");
     const planLink = document.getElementById("createWsPlanLink");
     const errorBox = document.getElementById("createWsErrorMessage");
     const errorText = document.getElementById("createWsErrorText");
     const name = (nameInput?.value || "").trim();
-    const modules = { agenda: agendaInput?.checked ?? false, health: healthInput?.checked ?? false };
+    const modules = { agenda: true, tracking: true, crm: true, followup: true, health: healthInput?.checked ?? false };
     planLink?.classList.add("hidden");
     if (name.length < 2 || name.length > 120) {
       if (errorBox && errorText) {

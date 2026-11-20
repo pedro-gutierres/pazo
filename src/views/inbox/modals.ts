@@ -332,11 +332,9 @@ export const INBOX_MODALS_HTML = `
             class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
         </div>
 
-        <label class="flex items-center gap-2">
-          <input type="checkbox" id="newWorkspaceAgenda"> Agenda e Profissionais
-        </label>
-        <label class="flex items-center gap-2">
-          <input type="checkbox" id="newWorkspaceHealth"> Módulo de Saúde (consultas, CRO, convênios)
+        <label class="flex items-center gap-2 cursor-pointer font-medium text-neutral-800 dark:text-neutral-200">
+          <input type="checkbox" id="newWorkspaceHealth" class="rounded text-[var(--pazo-accent)] focus:ring-0">
+          <span>O negócio faz parte do nicho de saúde?</span>
         </label>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">

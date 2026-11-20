@@ -109,7 +109,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired','viewOffers',
       'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
-      'wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
+      'wsEditName','wsEditHealth','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
     assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 18);
@@ -123,8 +123,10 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     const offers=window.document.getElementById('viewOffers')!;
     const attendanceBase=window.document.getElementById('viewAttendanceBase')!;
     const whatsapp=window.document.getElementById('viewConfig')!;
-    for(const id of ['wsEditName','trainingSchedule','cfgAddress','spCnpj'])
+    for(const id of ['wsEditName','wsEditHealth'])
       assert.ok(business.querySelector('#'+id),id);
+    for(const id of ['cfgAddress','spCnpj','trainingSchedule','cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules','wsStatOwner','wsStatCreatedAt','wsEditAgenda'])
+      assert.equal(business.querySelector('#'+id),null);
     for(const id of ['generalServicesList','addBusinessOffer','btnSaveOffersConfig'])
       assert.ok(offers.querySelector('#'+id),id);
     assert.equal(business.querySelector('#generalServicesList'),null);
@@ -135,8 +137,6 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     for(const id of ['odontoList','esteticaList','wsSettingsHeading','cfgClinicName','cfgSpecialties','cfgEmergencyContact','cfgExtra','businessProfessionalsList'])
       assert.equal(business.querySelector('#'+id),null);
     assert.doesNotMatch(business.textContent,/Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/);
-    for(const id of ['cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
-      assert.ok(business.querySelector('#'+id),id);
     assert.equal(business.querySelector('[data-playbook-list]'),null);
     for(const id of ['cfgTone','cfgVoiceReplies','cfgPricesNote','cfgMessageStyle','cfgEmojiStyle','cfgBookingGuidance','cfgChannelInstructions','cfgSendSecondaryContact'])
       assert.ok(whatsapp.querySelector('#'+id),id);
@@ -648,9 +648,10 @@ test('Client sidebar separates operation and account controls without an adminis
  const sidebar=window.document.getElementById('verticalMenuContainer')!;
  const whatsappToggle=window.document.getElementById('whatsappMenuToggle')!;
  const whatsappSubmenu=window.document.getElementById('whatsappSubmenu')!;
- assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
- assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Parâmetros','Conexão','Follow-up']);
- assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
+  assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
+  assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Parâmetros','Conexão']);
+  assert.ok(sidebar.querySelector('#verticalMenuDropdown > [data-nav-tab="followup"]'));
+  assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
  assert.equal(whatsappSubmenu.hidden,true);
  window.toggleChannelMenu('whatsapp');
  assert.equal(whatsappToggle.getAttribute('aria-expanded'),'true');
@@ -766,7 +767,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
       'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','conversas','whatsapp','instagram','attendance-base',
-      'offers','agenda','crm','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
+      'offers','agenda','crm','followup','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
     assert.ok(entries[1].querySelector('.fa-table-cells-large'));
@@ -788,9 +789,9 @@ test('Menu sem negócio usa os mesmos submenus e mantém todas as seções acess
     const doc=window.document;
     const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
     assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
-      'overview','painel','conversas','whatsapp-parametros','whatsapp-conexao','followup',
+      'overview','painel','conversas','whatsapp-parametros','whatsapp-conexao',
       'instagram-parametros','instagram-conexao','attendance-base','offers',
-      'agenda','crm','reports','tracking','workspace-settings','support',
+      'agenda','crm','followup','reports','tracking','workspace-settings','support',
     ]);
     for (const channel of ['whatsapp','instagram']) {
       const toggle=doc.getElementById(channel+'MenuToggle')!;
@@ -935,27 +936,16 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
 });
 
 
-test('Structured training loads niche-specific services, weekly hours, durations and quick choices',async()=>{
+test('Structured training loads niche-specific services and durations in offers page',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
  window.eval(fs.readFileSync('public/js/inbox/core.js','utf8')+'\n'+fs.readFileSync('public/js/inbox/training.js','utf8'));
  window.updateTrainingValidationHighlights=()=>{};window.showToast=()=>{};
- window.eval("currentAccess={modules:{agenda:true,health:true}};currentConfig={clinic_name:'Clínica Quiz',hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},procedure_items:[{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]};");
+ window.eval("currentAccess={modules:{agenda:true,health:true}};currentConfig={clinic_name:'Clínica Quiz',procedure_items:[{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]};");
  window.renderProceduresLists([{name:'Avaliação',duration:'35 min',category:'odonto',checked:true}]);
- window.loadStructuredTraining({hours:'Segunda a Sexta, das 08:00 às 18:00',initial_consultation:{duration:'35 min'},doctor_cro:'CRO-SP 102450'});
  const el=(id:string)=>window.document.getElementById(id) as any;
  assert.ok(!el('generalServicesList').parentElement.classList.contains('hidden'));
  assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Avaliação');
  assert.equal(el('generalServicesList').querySelector('.proc-category').value,'Odontologia');
- assert.equal(window.document.querySelectorAll('[data-training-day]').length,7);
- const monday=window.document.querySelector('[data-training-day="1"]')!;
- const saturday=window.document.querySelector('[data-training-day="6"]')!;
- assert.equal(monday.querySelectorAll('select')[0].options.length,24);assert.equal(monday.querySelectorAll('select')[1].options.length,6);
- assert.ok(saturday.classList.contains('is-disabled'));assert.equal((saturday.querySelector('.pazo-day-times') as any).hidden,true);
- assert.ok(el('cfgHours').value.includes('Segunda-feira: 08:00 às 18:00'),JSON.stringify({hours:el('cfgHours').value,days:window.trainingScheduleDays()}));
- (saturday.querySelector('input') as any).checked=true;window.syncTrainingSchedule();assert.ok(el('cfgHours').value.includes('Sábado'));assert.ok(!saturday.classList.contains('is-disabled'));
- (monday.querySelector('[data-part="endHour"]') as any).value='07';window.syncTrainingSchedule();assert.equal(el('cfgHours').value,'');
- (monday.querySelector('[data-part="endHour"]') as any).value='18';window.syncTrainingSchedule();
- const saved=window.trainingScheduleDays();window.renderTrainingSchedule({schedule_days:saved});assert.equal((window.document.querySelector('[data-training-day="6"] input') as any).checked,true);
  assert.equal(window.document.querySelector('.proc-duration')!.tagName,'SELECT');assert.equal((window.document.querySelector('.proc-duration') as any).value,'35 min');
  window.currentAccess.modules.health=true;
  window.renderProceduresLists([{name:'Botox',duration:'45 min',category:'estetica',checked:true}]);
@@ -966,20 +956,14 @@ test('Structured training loads niche-specific services, weekly hours, durations
  window.renderProceduresLists([{name:'Projeto',checked:true}]);
  assert.equal(el('generalServicesList').querySelector('.proc-name').value,'Projeto');
  assert.ok(el('generalServicesList').querySelector('.proc-duration').parentElement.classList.contains('hidden'));
- assert.ok(el('cfgDoctorCro'));
- const pix=window.document.querySelector('#trainingPayments input') as any;pix.checked=true;el('trainingPayments').onchange();assert.ok(el('cfgPaymentMethods').value.includes('Pix'));
- assert.ok(el('cfgInsurance'));
- window.loadStructuredTraining({hours:'Terças das 09:15 às 17:45',payment_methods:'Condição antiga',parking:'Entrada lateral',initial_consultation:{duration:'35 min'}});assert.equal(el('cfgHours').value,'Terças das 09:15 às 17:45');assert.equal(el('cfgPaymentMethods').value,'Condição antiga');assert.equal(el('cfgParking').value,'Entrada lateral');
  }finally{await window.happyDOM.close();}
 });
 
 
-test('Salvar dados do negócio preserva os campos retirados da página e oculta o aviso de conclusão',async()=>{
+test('Salvar ofertas e produtos envia os itens para o endpoint de configuração',async()=>{
   const window=await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/training.js']);
   try {
-    const savedFields={clinic_name:'Negócio',specialties:['Consultoria'],emergency_contact:'Equipe de apoio',extra:'Informação anterior'};
-    const savedConfig={...savedFields,hours:'Terças das 09:15 às 17:45',initial_consultation:{duration:'30 min'},
-      procedure_items:[{name:'Consultoria',duration:'30 min',checked:true}]};
+    const savedConfig={procedure_items:[{name:'Consultoria',duration:'30 min',checked:true}]};
     const readiness={training:false};
     window.currentAccess={modules:{agenda:true},readiness};
     window.renderConversationList=()=>{};
@@ -991,19 +975,12 @@ test('Salvar dados do negócio preserva os campos retirados da página e oculta 
       if(init?.method!=='PATCH')return window.Response.json({config:savedConfig});
       submitted=true;
       const patch=JSON.parse(String(init.body));
-      for(const key of Object.keys(savedFields))assert.equal(Object.hasOwn(patch,key),false,key);
-      assert.equal(Object.hasOwn(patch,'schedule_days'),false);
-      assert.equal(patch.hours,savedConfig.hours);
-      assert.equal(patch.address,'Novo endereço');
       assert.deepEqual(patch.procedure_items.map(({kind,duration}:any)=>[kind,duration]),
         [['service','30 min'],['physical',undefined]]);
       return window.Response.json({success:true,config:{...savedConfig,...patch}});
     }) as any;
     await window.loadClinicConfig();
     const doc=window.document;
-    const banner=doc.getElementById('configCrucialStatusBanner')!;
-    assert.equal(banner.hidden,false);
-    assert.match(banner.textContent,/Salve os dados do negócio/);
     doc.getElementById('addBusinessOffer')!.click();
     const offer = doc.querySelector('#generalServicesList .proc-row:last-child')!;
     const kind = offer.querySelector<HTMLSelectElement>('.proc-kind')!;
@@ -1012,12 +989,8 @@ test('Salvar dados do negócio preserva os campos retirados da página e oculta 
     assert.ok(offer.querySelector('[data-offer-duration]')!.classList.contains('hidden'));
     offer.querySelector<HTMLInputElement>('.proc-name')!.value = 'Álbum impresso';
     offer.querySelector<HTMLTextAreaElement>('.proc-note')!.value = 'Entregue por correio.';
-    (doc.getElementById('cfgAddress') as any).value='Novo endereço';
-    await window.saveBusinessConfig();
+    await window.saveOffersConfig();
     assert.equal(submitted,true);
-    assert.equal(banner.hidden,true);
-    assert.equal(banner.textContent,'');
-    assert.equal(window.pazoState.currentConfig.clinic_name,savedFields.clinic_name);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1030,7 +1003,7 @@ test('Automatic status refresh handles transport failures without false save err
  assert.equal(await window.loadOnboarding({background:true}),false);assert.deepEqual(toasts,[]);
  window.fetch=(async()=>new window.Response(JSON.stringify({access:{can_read_history:false}}),{status:200})) as any;
  assert.equal(await window.loadOnboarding(),true);billingCalls=0;
- const field=window.document.getElementById('cfgAddress') as any;field.value='Alteração ainda não salva';
+ const field=window.document.getElementById('wsEditName') as any;field.value='Alteração ainda não salva';
  window.fetch=(async()=>{throw new TypeError('Failed to fetch');}) as any;
  assert.equal(await window.loadOnboarding({background:true}),false);assert.deepEqual(toasts,[]);
  assert.ok(window.document.getElementById('onboardingRefreshNotice')!.textContent.includes('temporariamente indisponível'));
@@ -1196,14 +1169,14 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     }) as any;
     window.openCreateWorkspaceModal();
     const name = window.document.getElementById('newWorkspaceName') as any;
-    const agenda = window.document.getElementById('newWorkspaceAgenda') as any;
+    const health = window.document.getElementById('newWorkspaceHealth') as any;
     const link = window.document.getElementById('createWsPlanLink') as any;
     name.value = 'Segundo negócio';
-    agenda.checked = false;
+    health.checked = false;
     await window.handleCreateWorkspaceSubmit(null);
     assert.equal(name.value, 'Segundo negócio');
-    assert.equal(agenda.checked, false);
-    assert.deepEqual(sent[0], { name: 'Segundo negócio', modules: { agenda:false, health: false } });
+    assert.equal(health.checked, false);
+    assert.deepEqual(sent[0], { name: 'Segundo negócio', modules: { agenda: true, tracking: true, crm: true, followup: true, health: false } });
     assert.match(window.document.getElementById('createWsErrorText')!.textContent, /Free.*1 negócio ativo/);
     assert.equal(link.getAttribute('href'), '/u_test/ws_own#plan');
     assert.equal(link.classList.contains('hidden'), false);
@@ -1649,13 +1622,13 @@ test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados ed
     }) as any;
     await window.loadClinicConfig();
     const field = (id:string) => window.document.getElementById(id) as any;
-    field('cfgAddress').value='Edição em andamento';
+    field('wsEditName').value='Edição em andamento';
     window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
     window.selectNavigationTab('instagram-parametros');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash,'#instagram-parametros');
     assert.equal(window.document.getElementById('studioChannel'),null);
-    assert.equal(field('cfgAddress').value,'Edição em andamento');
+    assert.equal(field('wsEditName').value,'Edição em andamento');
     assert.equal(field('studioVoiceOptions').hidden,true);
     assert.equal(field('cfgTone').value,'clinico');
     await window.saveClinicConfig();

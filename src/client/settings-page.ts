@@ -21,27 +21,13 @@ async function loadWorkspaceSettingsView() {
     }
 
     const ws = data.workspace;
-    const editName = document.getElementById('wsEditName');
+    const editName = document.getElementById('wsEditName') as HTMLInputElement | null;
     if (editName) editName.value = ws.name || '';
     const editHealth = document.getElementById('wsEditHealth') as HTMLInputElement | null;
     if (editHealth) editHealth.checked = ws.modules?.health === true;
     for (const element of document.querySelectorAll('[data-module="health"]')) {
       element.classList.toggle('hidden', ws.modules?.health !== true);
     }
-    const editAgenda = document.getElementById('wsEditAgenda') as HTMLInputElement | null;
-    if (editAgenda) editAgenda.checked = ws.modules?.agenda === true;
-    const editTracking = document.getElementById('wsEditTracking') as HTMLInputElement | null;
-    if (editTracking) editTracking.checked = ws.modules?.tracking === true;
-    const editCrm = document.getElementById('wsEditCrm') as HTMLInputElement | null;
-    if (editCrm) editCrm.checked = ws.modules?.crm === true;
-    const editFollowup = document.getElementById('wsEditFollowup') as HTMLInputElement | null;
-    if (editFollowup) editFollowup.checked = ws.modules?.followup === true;
-    const statOwner = document.getElementById('wsStatOwner');
-    if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || 'Você');
-    const statOwnerEmail = document.getElementById('wsStatOwnerEmail');
-    if (statOwnerEmail) statOwnerEmail.textContent = ws.owner_email || '';
-    const statCreated = document.getElementById('wsStatCreatedAt');
-    if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
 
     renderWorkspaceMembers(data.members || [], data.invites || []);
   } catch (err) {
@@ -116,10 +102,10 @@ async function handleUpdateWorkspaceName(event) {
       body: JSON.stringify({
         name: nameInput.value.trim(),
         modules: {
-          agenda: (document.getElementById('wsEditAgenda') as HTMLInputElement)?.checked ?? true,
-          tracking: (document.getElementById('wsEditTracking') as HTMLInputElement)?.checked ?? true,
-          crm: (document.getElementById('wsEditCrm') as HTMLInputElement)?.checked ?? true,
-          followup: (document.getElementById('wsEditFollowup') as HTMLInputElement)?.checked ?? false,
+          agenda: true,
+          tracking: true,
+          crm: true,
+          followup: true,
           health: (document.getElementById('wsEditHealth') as HTMLInputElement)?.checked ?? false,
         },
       })

@@ -441,9 +441,11 @@
         if (field) field.value = value || "";
       }
       if (dashboardState.currentConfig.clinic_name) {
-        document.getElementById("topClinicNameBadge").innerText = dashboardState.currentConfig.clinic_name;
+        const topBadge = document.getElementById("topClinicNameBadge");
+        if (topBadge) topBadge.innerText = dashboardState.currentConfig.clinic_name;
       }
-      document.getElementById("cfgHours").value = dashboardState.currentConfig.hours || "";
+      const cfgHoursEl = document.getElementById("cfgHours");
+      if (cfgHoursEl) cfgHoursEl.value = dashboardState.currentConfig.hours || "";
       if (document.getElementById("cfgHolidayService")) {
         document.getElementById("cfgHolidayService").checked = !!dashboardState.currentConfig.holiday_service;
       }
@@ -627,7 +629,7 @@
     return '<option value="">' + empty + "</option>" + [.../* @__PURE__ */ new Set([...values, ...current && !values.includes(current) ? [current] : []])].map((v) => '<option value="' + escapeHtml(v) + '"' + (v === current ? " selected" : "") + ">" + escapeHtml(v) + "</option>").join("");
   }
   function trainingScheduleDays() {
-    return [...document.querySelectorAll("[data-training-day]")].map((row) => ({ day: Number(row.dataset.trainingDay), enabled: row.querySelector("input").checked, ...Object.fromEntries([...row.querySelectorAll("select")].map((el) => [el.dataset.part, el.value])) }));
+    return [...document.querySelectorAll("[data-training-day]")].map((row) => ({ day: Number(row.dataset.trainingDay), enabled: row.querySelector("input")?.checked, ...Object.fromEntries([...row.querySelectorAll("select")].map((el) => [el.dataset.part, el.value])) }));
   }
   function syncTrainingSchedule() {
     unstructuredHours = null;
@@ -636,8 +638,10 @@
     const text = [];
     for (const day of days) {
       const row = document.querySelector('[data-training-day="' + day.day + '"]');
+      if (!row) continue;
       row.classList.toggle("is-disabled", !day.enabled);
-      row.querySelector(".pazo-day-times").hidden = !day.enabled;
+      const dt = row.querySelector(".pazo-day-times");
+      if (dt) dt.hidden = !day.enabled;
       for (const select of row.querySelectorAll("select")) select.disabled = !day.enabled;
       if (day.enabled) {
         const start = day.startHour + ":" + day.startMinute, end = day.endHour + ":" + day.endMinute;
@@ -645,16 +649,20 @@
         text.push(TRAINING_DAYS.find((d) => d[0] === day.day)[1] + ": " + start + " \xE0s " + end);
       }
     }
-    document.getElementById("cfgHours").value = invalid ? "" : text.join(" | ");
-    document.getElementById("trainingScheduleError").textContent = invalid ? "O hor\xE1rio final deve ser maior que o inicial em todos os dias marcados." : !text.length ? "Marque pelo menos um dia de atendimento." : "";
+    const cfgHours = document.getElementById("cfgHours");
+    if (cfgHours) cfgHours.value = invalid ? "" : text.join(" | ");
+    const schedErr = document.getElementById("trainingScheduleError");
+    if (schedErr) schedErr.textContent = invalid ? "O hor\xE1rio final deve ser maior que o inicial em todos os dias marcados." : !text.length ? "Marque pelo menos um dia de atendimento." : "";
     updateTrainingValidationHighlights();
     window.pazoUI?.refresh();
   }
   function renderTrainingSchedule(config) {
+    const schedEl = document.getElementById("trainingSchedule");
+    if (!schedEl) return;
     const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")), minutes = ["00", "10", "20", "30", "40", "50"];
     const stored = Array.isArray(config.schedule_days) ? config.schedule_days : null;
     const hasStandardHours = /^Segunda a Sexta, das 08:00 às 18:00$/i.test(config.hours || "");
-    document.getElementById("trainingSchedule").innerHTML = TRAINING_DAYS.map(([day, label]) => {
+    schedEl.innerHTML = TRAINING_DAYS.map(([day, label]) => {
       const value = stored?.find((d) => d.day === day) || { enabled: hasStandardHours && Number(day) > 0 && Number(day) < 6, startHour: "08", startMinute: "00", endHour: "18", endMinute: "00" };
       const fields = ["startHour", "startMinute", "endHour", "endMinute"].map((part, i) => '<label><span class="pazo-sr-only">' + label + " " + part + '</span><select data-part="' + part + '" aria-label="' + label + " " + part + '" onchange="syncTrainingSchedule()">' + (part.endsWith("Hour") ? hours : minutes).map((v) => '<option value="' + v + '"' + (v === value[part] ? " selected" : "") + ">" + v + "</option>").join("") + "</select></label>");
       return '<div class="pazo-training-day" data-training-day="' + day + '"><label class="pazo-day-label"><input type="checkbox" onchange="syncTrainingSchedule()" ' + (value.enabled ? "checked" : "") + "> " + label + '</label><div class="pazo-day-times"><span>Das</span>' + fields[0] + ":" + fields[1] + "<span>\xE0s</span>" + fields[2] + ":" + fields[3] + "</div></div>";
@@ -666,24 +674,35 @@
     syncTrainingSchedule();
     if (!stored && config.hours && !hasStandardHours) {
       unstructuredHours = config.hours;
-      document.getElementById("cfgHours").value = config.hours;
-      document.getElementById("trainingScheduleError").textContent = "Texto anterior preservado: " + config.hours + ". Revise os dias abaixo para substituir pelos hor\xE1rios estruturados.";
+      const cfgH = document.getElementById("cfgHours");
+      if (cfgH) cfgH.value = config.hours;
+      const errEl = document.getElementById("trainingScheduleError");
+      if (errEl) errEl.textContent = "Texto anterior preservado: " + config.hours + ". Revise os dias abaixo para substituir pelos hor\xE1rios estruturados.";
     }
   }
   function renderTrainingChecks(container, options, current, target) {
+    const box = document.getElementById(container);
+    if (!box) return;
     const saved = (current || "").split(" | ");
     const known = options.filter((v) => saved.includes(v));
     const extra = saved.filter((v) => v && !options.includes(v));
-    document.getElementById(container).innerHTML = [...options, ...extra].map((v) => '<label class="pazo-quick-choice"><input type="checkbox" value="' + escapeHtml(v) + '" ' + (known.includes(v) || extra.includes(v) ? "checked" : "") + "> " + escapeHtml(v) + "</label>").join("");
-    document.getElementById(container).onchange = () => {
-      document.getElementById(target).value = [...document.getElementById(container).querySelectorAll("input")].filter((e) => e.checked).map((e) => e.value).join(" | ");
+    box.innerHTML = [...options, ...extra].map((v) => '<label class="pazo-quick-choice"><input type="checkbox" value="' + escapeHtml(v) + '" ' + (known.includes(v) || extra.includes(v) ? "checked" : "") + "> " + escapeHtml(v) + "</label>").join("");
+    box.onchange = () => {
+      const targetEl = document.getElementById(target);
+      if (targetEl) targetEl.value = [...box.querySelectorAll("input")].filter((e) => e.checked).map((e) => e.value).join(" | ");
     };
   }
   function loadStructuredTraining(config) {
-    document.getElementById("cfgPaymentMethods").value = config.payment_methods || "";
-    document.getElementById("cfgParking").value = config.parking || "";
-    document.getElementById("cfgDelayTolerance").innerHTML = trainingOptions(["Toler\xE2ncia de 10 minutos", "Toler\xE2ncia de 15 minutos", "Toler\xE2ncia de 20 minutos", "Toler\xE2ncia de 30 minutos", "Sem toler\xE2ncia para atrasos (sujeito a reagendamento)"], config.delay_tolerance || "");
-    document.getElementById("cfgDelayTolerance").value = config.delay_tolerance || "";
+    const el = (id) => document.getElementById(id);
+    const payEl = el("cfgPaymentMethods");
+    if (payEl) payEl.value = config.payment_methods || "";
+    const parkEl = el("cfgParking");
+    if (parkEl) parkEl.value = config.parking || "";
+    const delayEl = el("cfgDelayTolerance");
+    if (delayEl) {
+      delayEl.innerHTML = trainingOptions(["Toler\xE2ncia de 10 minutos", "Toler\xE2ncia de 15 minutos", "Toler\xE2ncia de 20 minutos", "Toler\xE2ncia de 30 minutos", "Sem toler\xE2ncia para atrasos (sujeito a reagendamento)"], config.delay_tolerance || "");
+      delayEl.value = config.delay_tolerance || "";
+    }
     renderTrainingSchedule(config);
     const councilEl = document.getElementById("trainingCouncil");
     if (councilEl) {
@@ -711,25 +730,30 @@
       document.getElementById("trainingCouncilState").disabled = !match;
       document.getElementById("trainingCouncilNumber").disabled = !match;
     }
-    const installments = ["At\xE9 2x", "At\xE9 3x", "At\xE9 6x", "At\xE9 10x", "At\xE9 12x", "At\xE9 18x", "At\xE9 24x"];
-    const payment = config.payment_methods || "", install = installments.find((v) => payment.includes("Parcelamento no Cart\xE3o (" + v + ")"));
-    renderTrainingChecks("trainingPayments", ["Pix", "Dinheiro", "Cart\xE3o de D\xE9bito", "Cart\xE3o de Cr\xE9dito \xE0 vista", "Parcelamento no Cart\xE3o"], payment.replace(/Parcelamento no Cartão \(Até \d+x\)/, "Parcelamento no Cart\xE3o"), "cfgPaymentMethods");
-    const paymentContainer = document.getElementById("trainingPayments");
-    const label = document.createElement("label");
-    label.textContent = "Parcelas ";
-    const select = document.createElement("select");
-    select.id = "trainingInstallments";
-    select.innerHTML = installments.map((v) => "<option" + (v === (install || "At\xE9 3x") ? " selected" : "") + ">" + v + "</option>").join("");
-    select.value = install || "At\xE9 3x";
-    label.append(select);
-    paymentContainer.append(label);
-    const syncPayment = () => {
-      select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el) => el.checked && el.value === "Parcelamento no Cart\xE3o");
-      document.getElementById("cfgPaymentMethods").value = [...paymentContainer.querySelectorAll("input")].filter((el) => el.checked).map((el) => el.value === "Parcelamento no Cart\xE3o" ? el.value + " (" + select.value + ")" : el.value).join(" | ");
-      window.pazoUI?.refresh();
-    };
-    paymentContainer.onchange = syncPayment;
-    select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el) => el.checked && el.value === "Parcelamento no Cart\xE3o");
+    if (document.getElementById("trainingPayments")) {
+      const installments = ["At\xE9 2x", "At\xE9 3x", "At\xE9 6x", "At\xE9 10x", "At\xE9 12x", "At\xE9 18x", "At\xE9 24x"];
+      const payment = config.payment_methods || "", install = installments.find((v) => payment.includes("Parcelamento no Cart\xE3o (" + v + ")"));
+      renderTrainingChecks("trainingPayments", ["Pix", "Dinheiro", "Cart\xE3o de D\xE9bito", "Cart\xE3o de Cr\xE9dito \xE0 vista", "Parcelamento no Cart\xE3o"], payment.replace(/Parcelamento no Cartão \(Até \d+x\)/, "Parcelamento no Cart\xE3o"), "cfgPaymentMethods");
+      const paymentContainer = document.getElementById("trainingPayments");
+      if (paymentContainer) {
+        const label = document.createElement("label");
+        label.textContent = "Parcelas ";
+        const select = document.createElement("select");
+        select.id = "trainingInstallments";
+        select.innerHTML = installments.map((v) => "<option" + (v === (install || "At\xE9 3x") ? " selected" : "") + ">" + v + "</option>").join("");
+        select.value = install || "At\xE9 3x";
+        label.append(select);
+        paymentContainer.append(label);
+        const syncPayment = () => {
+          select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el2) => el2.checked && el2.value === "Parcelamento no Cart\xE3o");
+          const cfgPay = document.getElementById("cfgPaymentMethods");
+          if (cfgPay) cfgPay.value = [...paymentContainer.querySelectorAll("input")].filter((el2) => el2.checked).map((el2) => el2.value === "Parcelamento no Cart\xE3o" ? el2.value + " (" + select.value + ")" : el2.value).join(" | ");
+          window.pazoUI?.refresh();
+        };
+        paymentContainer.onchange = syncPayment;
+        select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el2) => el2.checked && el2.value === "Parcelamento no Cart\xE3o");
+      }
+    }
     const insuranceEl = document.getElementById("trainingInsurance");
     if (insuranceEl) {
       const insuranceOptions = ["Atendimento exclusivamente particular", "Particular com emiss\xE3o de recibo/nota para reembolso", "Atendemos planos e conv\xEAnios"];
@@ -746,7 +770,9 @@
       insuranceEl.oninput = syncInsurance;
       syncInsurance();
     }
-    renderTrainingChecks("trainingParking", ["Estacionamento pr\xF3prio gratuito", "Estacionamento conveniado", "Servi\xE7o de Valet / Manobrista", "F\xE1cil estacionamento no local", "Pr\xF3ximo a metr\xF4 / transporte p\xFAblico", "Acessibilidade para mobilidade reduzida"], config.parking, "cfgParking");
+    if (document.getElementById("trainingParking")) {
+      renderTrainingChecks("trainingParking", ["Estacionamento pr\xF3prio gratuito", "Estacionamento conveniado", "Servi\xE7o de Valet / Manobrista", "F\xE1cil estacionamento no local", "Pr\xF3ximo a metr\xF4 / transporte p\xFAblico", "Acessibilidade para mobilidade reduzida"], config.parking, "cfgParking");
+    }
     window.pazoUI?.refresh();
   }
   function syncTrainingDurations() {

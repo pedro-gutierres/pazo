@@ -811,20 +811,6 @@
       for (const element of document.querySelectorAll('[data-module="health"]')) {
         element.classList.toggle("hidden", ws.modules?.health !== true);
       }
-      const editAgenda = document.getElementById("wsEditAgenda");
-      if (editAgenda) editAgenda.checked = ws.modules?.agenda === true;
-      const editTracking = document.getElementById("wsEditTracking");
-      if (editTracking) editTracking.checked = ws.modules?.tracking === true;
-      const editCrm = document.getElementById("wsEditCrm");
-      if (editCrm) editCrm.checked = ws.modules?.crm === true;
-      const editFollowup = document.getElementById("wsEditFollowup");
-      if (editFollowup) editFollowup.checked = ws.modules?.followup === true;
-      const statOwner = document.getElementById("wsStatOwner");
-      if (statOwner) statOwner.textContent = workspaceDisplayName(ws.owner_name || "Voc\xEA");
-      const statOwnerEmail = document.getElementById("wsStatOwnerEmail");
-      if (statOwnerEmail) statOwnerEmail.textContent = ws.owner_email || "";
-      const statCreated = document.getElementById("wsStatCreatedAt");
-      if (statCreated) statCreated.textContent = formatWorkspaceDate(ws.created_at);
       renderWorkspaceMembers(data.members || [], data.invites || []);
     } catch (err) {
       console.error("Erro ao carregar configura\xE7\xF5es do workspace:", err);
@@ -884,10 +870,10 @@
         body: JSON.stringify({
           name: nameInput.value.trim(),
           modules: {
-            agenda: document.getElementById("wsEditAgenda")?.checked ?? true,
-            tracking: document.getElementById("wsEditTracking")?.checked ?? true,
-            crm: document.getElementById("wsEditCrm")?.checked ?? true,
-            followup: document.getElementById("wsEditFollowup")?.checked ?? false,
+            agenda: true,
+            tracking: true,
+            crm: true,
+            followup: true,
             health: document.getElementById("wsEditHealth")?.checked ?? false
           }
         })

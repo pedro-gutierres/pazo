@@ -32,7 +32,7 @@ export const FOLLOWUP_VIEW_HTML = `
   <div class="mx-auto max-w-5xl space-y-5">
     <section class="pazo-card space-y-4" aria-labelledby="followupRulesHeading">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="followupRulesHeading" class="font-bold">Cadência de WhatsApp</h2>
+        <h2 id="followupRulesHeading" class="font-bold">Cadência de Follow-up</h2>
         <button id="followupLoadTemplates" type="button" class="pazo-secondary">Carregar templates aprovados</button>
       </div>
       <p class="pazo-field-hint">Fuso de envio America/Sao_Paulo. Cada passo conta a partir do último envio confirmado.</p>

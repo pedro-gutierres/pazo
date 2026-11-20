@@ -272,11 +272,13 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
 
         // Preenche campos
         if (dashboardState.currentConfig.clinic_name) {
-          document.getElementById('topClinicNameBadge').innerText = dashboardState.currentConfig.clinic_name;
+          const topBadge = document.getElementById('topClinicNameBadge');
+          if (topBadge) topBadge.innerText = dashboardState.currentConfig.clinic_name;
         }
-        document.getElementById('cfgHours').value = dashboardState.currentConfig.hours || '';
+        const cfgHoursEl = document.getElementById('cfgHours') as HTMLInputElement | null;
+        if (cfgHoursEl) cfgHoursEl.value = dashboardState.currentConfig.hours || '';
         if (document.getElementById('cfgHolidayService')) {
-          document.getElementById('cfgHolidayService').checked = !!dashboardState.currentConfig.holiday_service;
+          (document.getElementById('cfgHolidayService') as HTMLInputElement).checked = !!dashboardState.currentConfig.holiday_service;
         }
 
         // Renderiza listas verticais detalhadas de procedimentos e atualiza destaques
@@ -476,21 +478,25 @@ let unstructuredHours=null;
 function trainingOptions(values,current,empty='Não especificar') {
   return '<option value="">'+empty+'</option>'+[...new Set([...values,...(current&&!values.includes(current)?[current]:[])])].map(v=>'<option value="'+escapeHtml(v)+'"'+(v===current?' selected':'')+'>'+escapeHtml(v)+'</option>').join('');
 }
-function trainingScheduleDays(): any[]{return [...document.querySelectorAll('[data-training-day]')].map((row: any)=>({day:Number(row.dataset.trainingDay),enabled:row.querySelector('input').checked,...Object.fromEntries([...row.querySelectorAll('select')].map((el: any)=>[el.dataset.part,el.value]))}));}
+function trainingScheduleDays(): any[]{return [...document.querySelectorAll('[data-training-day]')].map((row: any)=>({day:Number(row.dataset.trainingDay),enabled:row.querySelector('input')?.checked,...Object.fromEntries([...row.querySelectorAll('select')].map((el: any)=>[el.dataset.part,el.value]))}));}
 function syncTrainingSchedule(){
   unstructuredHours=null;const days=trainingScheduleDays();let invalid=false;const text=[];
-  for(const day of days){const row=document.querySelector('[data-training-day="'+day.day+'"]');row.classList.toggle('is-disabled',!day.enabled);row.querySelector('.pazo-day-times').hidden=!day.enabled;
-    for(const select of row.querySelectorAll('select'))select.disabled=!day.enabled;
+  for(const day of days){const row=document.querySelector('[data-training-day="'+day.day+'"]');if (!row) continue;row.classList.toggle('is-disabled',!day.enabled);const dt = row.querySelector('.pazo-day-times') as any; if (dt) dt.hidden=!day.enabled;
+    for(const select of row.querySelectorAll('select'))(select as any).disabled=!day.enabled;
     if(day.enabled){const start=day.startHour+':'+day.startMinute,end=day.endHour+':'+day.endMinute;if(start>=end)invalid=true;text.push(TRAINING_DAYS.find(d=>d[0]===day.day)[1]+': '+start+' às '+end);}}
-  document.getElementById('cfgHours').value=invalid?'':text.join(' | ');
-  document.getElementById('trainingScheduleError').textContent=invalid?'O horário final deve ser maior que o inicial em todos os dias marcados.':!text.length?'Marque pelo menos um dia de atendimento.':'';
+  const cfgHours = document.getElementById('cfgHours') as HTMLInputElement | null;
+  if (cfgHours) cfgHours.value=invalid?'':text.join(' | ');
+  const schedErr = document.getElementById('trainingScheduleError');
+  if (schedErr) schedErr.textContent=invalid?'O horário final deve ser maior que o inicial em todos os dias marcados.':!text.length?'Marque pelo menos um dia de atendimento.':'';
   updateTrainingValidationHighlights();window.pazoUI?.refresh();
 }
 function renderTrainingSchedule(config){
+  const schedEl = document.getElementById('trainingSchedule');
+  if (!schedEl) return;
   const hours=Array.from({length:24},(_,i)=>String(i).padStart(2,'0')),minutes=['00','10','20','30','40','50'];
   const stored=Array.isArray(config.schedule_days)?config.schedule_days:null;
   const hasStandardHours = /^Segunda a Sexta, das 08:00 às 18:00$/i.test(config.hours || '');
-  document.getElementById('trainingSchedule').innerHTML=TRAINING_DAYS.map(([day,label])=>{
+  schedEl.innerHTML=TRAINING_DAYS.map(([day,label])=>{
     const value=stored?.find(d=>d.day===day)||{enabled:hasStandardHours&&Number(day)>0&&Number(day)<6,startHour:'08',startMinute:'00',endHour:'18',endMinute:'00'};
     const fields=['startHour','startMinute','endHour','endMinute'].map((part,i)=>'<label><span class="pazo-sr-only">'+label+' '+part+'</span><select data-part="'+part+'" aria-label="'+label+' '+part+'" onchange="syncTrainingSchedule()">'+(part.endsWith('Hour')?hours:minutes).map(v=>'<option value="'+v+'"'+(v===value[part]?' selected':'')+'>'+v+'</option>').join('')+'</select></label>');
     return '<div class="pazo-training-day" data-training-day="'+day+'"><label class="pazo-day-label"><input type="checkbox" onchange="syncTrainingSchedule()" '+(value.enabled?'checked':'')+'> '+label+'</label><div class="pazo-day-times"><span>Das</span>'+fields[0]+':'+fields[1]+'<span>às</span>'+fields[2]+':'+fields[3]+'</div></div>';
@@ -501,21 +507,33 @@ function renderTrainingSchedule(config){
   }
   syncTrainingSchedule();
   if(!stored&&config.hours&&!hasStandardHours){
-    unstructuredHours=config.hours;document.getElementById('cfgHours').value=config.hours;
-    document.getElementById('trainingScheduleError').textContent='Texto anterior preservado: '+config.hours+'. Revise os dias abaixo para substituir pelos horários estruturados.';
+    unstructuredHours=config.hours;
+    const cfgH = document.getElementById('cfgHours') as HTMLInputElement | null;
+    if (cfgH) cfgH.value=config.hours;
+    const errEl = document.getElementById('trainingScheduleError');
+    if (errEl) errEl.textContent='Texto anterior preservado: '+config.hours+'. Revise os dias abaixo para substituir pelos horários estruturados.';
   }
 }
 function renderTrainingChecks(container,options,current,target){
+  const box = document.getElementById(container);
+  if (!box) return;
   const saved=(current||'').split(' | ');const known=options.filter(v=>saved.includes(v));
   const extra=saved.filter(v=>v&&!options.includes(v));
-  document.getElementById(container).innerHTML=[...options,...extra].map(v=>'<label class="pazo-quick-choice"><input type="checkbox" value="'+escapeHtml(v)+'" '+(known.includes(v)||extra.includes(v)?'checked':'')+'> '+escapeHtml(v)+'</label>').join('');
-  document.getElementById(container).onchange=()=>{document.getElementById(target).value=[...document.getElementById(container).querySelectorAll('input')].filter(e=>e.checked).map(e=>e.value).join(' | ');};
+  box.innerHTML=[...options,...extra].map(v=>'<label class="pazo-quick-choice"><input type="checkbox" value="'+escapeHtml(v)+'" '+(known.includes(v)||extra.includes(v)?'checked':'')+'> '+escapeHtml(v)+'</label>').join('');
+  box.onchange=()=>{
+    const targetEl = document.getElementById(target) as HTMLInputElement | null;
+    if (targetEl) targetEl.value=[...box.querySelectorAll('input')].filter(e=>e.checked).map(e=>e.value).join(' | ');
+  };
 }
 function loadStructuredTraining(config){
-  document.getElementById('cfgPaymentMethods').value=config.payment_methods||'';
-  document.getElementById('cfgParking').value=config.parking||'';
-  document.getElementById('cfgDelayTolerance').innerHTML=trainingOptions(['Tolerância de 10 minutos','Tolerância de 15 minutos','Tolerância de 20 minutos','Tolerância de 30 minutos','Sem tolerância para atrasos (sujeito a reagendamento)'],config.delay_tolerance||'');
-  document.getElementById('cfgDelayTolerance').value=config.delay_tolerance||'';
+  const el = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+  const payEl = el('cfgPaymentMethods'); if (payEl) payEl.value=config.payment_methods||'';
+  const parkEl = el('cfgParking'); if (parkEl) parkEl.value=config.parking||'';
+  const delayEl = el('cfgDelayTolerance');
+  if (delayEl) {
+    delayEl.innerHTML=trainingOptions(['Tolerância de 10 minutos','Tolerância de 15 minutos','Tolerância de 20 minutos','Tolerância de 30 minutos','Sem tolerância para atrasos (sujeito a reagendamento)'],config.delay_tolerance||'');
+    delayEl.value=config.delay_tolerance||'';
+  }
   renderTrainingSchedule(config);
   const councilEl = document.getElementById('trainingCouncil');
   if (councilEl) {
@@ -531,11 +549,16 @@ function loadStructuredTraining(config){
     document.getElementById('trainingCouncilState').parentElement.hidden=!match;document.getElementById('trainingCouncilNumber').parentElement.hidden=!match;
     document.getElementById('trainingCouncilState').disabled=!match;document.getElementById('trainingCouncilNumber').disabled=!match;
   }
-  const installments=['Até 2x','Até 3x','Até 6x','Até 10x','Até 12x','Até 18x','Até 24x'];
-  const payment=config.payment_methods||'',install=installments.find(v=>payment.includes('Parcelamento no Cartão ('+v+')'));
-  renderTrainingChecks('trainingPayments',['Pix','Dinheiro','Cartão de Débito','Cartão de Crédito à vista','Parcelamento no Cartão'],payment.replace(/Parcelamento no Cartão \(Até \d+x\)/,'Parcelamento no Cartão'),'cfgPaymentMethods');
-  const paymentContainer: any=document.getElementById('trainingPayments');const label: any=document.createElement('label');label.textContent='Parcelas ';const select: any=document.createElement('select');select.id='trainingInstallments';select.innerHTML=installments.map(v=>'<option'+(v===(install||'Até 3x')?' selected':'')+'>'+v+'</option>').join('');select.value=install||'Até 3x';label.append(select);paymentContainer.append(label);
-  const syncPayment=()=>{select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');document.getElementById('cfgPaymentMethods').value=[...paymentContainer.querySelectorAll('input')].filter(el=>el.checked).map(el=>el.value==='Parcelamento no Cartão'?el.value+' ('+select.value+')':el.value).join(' | ');window.pazoUI?.refresh();};paymentContainer.onchange=syncPayment;select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');
+  if (document.getElementById('trainingPayments')) {
+    const installments=['Até 2x','Até 3x','Até 6x','Até 10x','Até 12x','Até 18x','Até 24x'];
+    const payment=config.payment_methods||'',install=installments.find(v=>payment.includes('Parcelamento no Cartão ('+v+')'));
+    renderTrainingChecks('trainingPayments',['Pix','Dinheiro','Cartão de Débito','Cartão de Crédito à vista','Parcelamento no Cartão'],payment.replace(/Parcelamento no Cartão \(Até \d+x\)/,'Parcelamento no Cartão'),'cfgPaymentMethods');
+    const paymentContainer: any=document.getElementById('trainingPayments');
+    if (paymentContainer) {
+      const label: any=document.createElement('label');label.textContent='Parcelas ';const select: any=document.createElement('select');select.id='trainingInstallments';select.innerHTML=installments.map(v=>'<option'+(v===(install||'Até 3x')?' selected':'')+'>'+v+'</option>').join('');select.value=install||'Até 3x';label.append(select);paymentContainer.append(label);
+      const syncPayment=()=>{select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');const cfgPay = document.getElementById('cfgPaymentMethods') as HTMLInputElement | null; if (cfgPay) cfgPay.value=[...paymentContainer.querySelectorAll('input')].filter(el=>el.checked).map(el=>el.value==='Parcelamento no Cartão'?el.value+' ('+select.value+')':el.value).join(' | ');window.pazoUI?.refresh();};paymentContainer.onchange=syncPayment;select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');
+    }
+  }
   const insuranceEl = document.getElementById('trainingInsurance');
   if (insuranceEl) {
     const insuranceOptions=['Atendimento exclusivamente particular','Particular com emissão de recibo/nota para reembolso','Atendemos planos e convênios'];
@@ -544,7 +567,9 @@ function loadStructuredTraining(config){
     document.getElementById('trainingInsuranceMode').value=mode;
     const syncInsurance=()=>{const mode=(document.getElementById('trainingInsuranceMode') as any).value;(document.getElementById('trainingInsuranceNamesLabel') as any).hidden=mode!==insuranceOptions[2];const cfgIns: any = document.getElementById('cfgInsurance');if(cfgIns)cfgIns.value=mode+(mode===insuranceOptions[2]&&(document.getElementById('trainingInsuranceNames') as any).value.trim()?': '+(document.getElementById('trainingInsuranceNames') as any).value.trim():'');};insuranceEl.onchange=syncInsurance;insuranceEl.oninput=syncInsurance;syncInsurance();
   }
-  renderTrainingChecks('trainingParking',['Estacionamento próprio gratuito','Estacionamento conveniado','Serviço de Valet / Manobrista','Fácil estacionamento no local','Próximo a metrô / transporte público','Acessibilidade para mobilidade reduzida'],config.parking,'cfgParking');
+  if (document.getElementById('trainingParking')) {
+    renderTrainingChecks('trainingParking',['Estacionamento próprio gratuito','Estacionamento conveniado','Serviço de Valet / Manobrista','Fácil estacionamento no local','Próximo a metrô / transporte público','Acessibilidade para mobilidade reduzida'],config.parking,'cfgParking');
+  }
   window.pazoUI?.refresh();
 }
 

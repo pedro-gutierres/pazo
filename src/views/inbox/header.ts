@@ -21,7 +21,6 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
     <div id="${channel}Submenu" class="pazo-nav-submenu" hidden>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin${adminHidden} aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
-      ${channel === 'whatsapp' ? `<button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="followup" hidden onclick="selectNavigationTab('followup')">Follow-up</button>` : ''}
     </div>
   </div>`;
 }
@@ -73,6 +72,7 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
     <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Ofertas/Produtos" title="Ofertas/Produtos" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Ofertas/Produtos</span></button>
     <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
+    <button class="pazo-nav-item" data-nav-tab="followup"${workspaceHidden} aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Follow-up</span></button>
     <button class="pazo-nav-item" data-nav-tab="reports"${workspaceHidden} aria-label="Relatórios" title="Relatórios" onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>
     <button class="pazo-nav-item" data-nav-tab="tracking"${workspaceHidden} aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
     <button id="workspaceSettingsIconBtn" type="button" class="pazo-nav-item" data-nav-tab="workspace-settings"${workspaceHidden} aria-label="Configurações do negócio" title="Configurações do negócio" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>Configurações do negócio</span></button>
