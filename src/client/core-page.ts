@@ -124,16 +124,25 @@ type ChatChannel = import('../channels').SupportedChannel;
       trigger.setAttribute('aria-expanded', String(!collapsed));
       trigger.setAttribute('aria-label', label);
       trigger.title = label;
+      closeWorkspaceDropdown();
       closeAccountMenu();
     }
     const sidebar = document.getElementById('verticalMenuContainer');
+    const desktopSidebar = window.matchMedia('(min-width:861px)');
+    function isDynamicSidebarEnabled() {
+      return desktopSidebar.matches && document.body.classList.contains('pazo-sidebar-collapsed');
+    }
     sidebar?.addEventListener('pointerover', event => {
-      if (event.pointerType === 'mouse' && document.body.classList.contains('pazo-sidebar-collapsed')) {
-        sidebar.classList.toggle('pazo-sidebar-peek', !event.target.closest('#sidebarCollapseTrigger'));
+      if (event.pointerType === 'mouse' && isDynamicSidebarEnabled()) {
+        const expanded = !event.target.closest('#sidebarCollapseTrigger');
+        if (!expanded) closeWorkspaceDropdown();
+        sidebar.classList.toggle('pazo-sidebar-peek', expanded);
       }
     });
     sidebar?.addEventListener('pointerleave', event => {
-      if (event.pointerType === 'mouse') sidebar.classList.remove('pazo-sidebar-peek');
+      if (event.pointerType !== 'mouse') return;
+      if (isDynamicSidebarEnabled()) closeWorkspaceDropdown();
+      sidebar.classList.remove('pazo-sidebar-peek');
     });
     function toggleVerticalMenu(event) {
       event.stopPropagation();

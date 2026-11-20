@@ -482,6 +482,51 @@ test('Client sidebar separates operation and account controls without an adminis
  }finally{await window.happyDOM.close();}
 });
 
+test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+  try {
+    const doc = window.document;
+    const sidebar = doc.getElementById('verticalMenuContainer')!;
+    const selector = doc.getElementById('sidebarWorkspaceBtn')!;
+    const dropdown = doc.getElementById('sidebarWorkspaceDropdown')!;
+    const collapse = doc.getElementById('sidebarCollapseTrigger')!;
+    const enter = (target: HTMLElement) => target.dispatchEvent(new window.PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
+    const leave = (pointerType: string) => sidebar.dispatchEvent(new window.PointerEvent('pointerleave',{pointerType}));
+    const assertOpen = (open: boolean) => {
+      assert.equal(dropdown.classList.contains('hidden'),!open);
+      assert.equal(selector.getAttribute('aria-expanded'),String(open));
+      assert.equal(doc.getElementById('sidebarWsChevron')!.style.transform,open ? 'rotate(180deg)' : 'rotate(0deg)');
+    };
+
+    selector.click();
+    leave('mouse');
+    assertOpen(true);
+
+    collapse.click();
+    enter(selector);
+    selector.click();
+    assertOpen(true);
+    leave('touch');
+    assertOpen(true);
+    leave('mouse');
+    assertOpen(false);
+    assert.ok(!sidebar.classList.contains('pazo-sidebar-peek'));
+
+    enter(selector);
+    assertOpen(false);
+    selector.click();
+    assertOpen(true);
+    enter(collapse);
+    assertOpen(false);
+    assert.ok(!sidebar.classList.contains('pazo-sidebar-peek'));
+
+    await window.happyDOM.setViewport({width:390,height:760});
+    selector.click();
+    leave('mouse');
+    assertOpen(true);
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Menu lateral segue a ordem da Visão geral até o botão de recolher', async () => {
   const window = await dom(inboxHtml(undefined,'u_test','test'),[]);
   try {
