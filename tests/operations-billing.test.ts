@@ -204,17 +204,80 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
 
 test('Cadastro libera Suporte e simulação imediatamente',async()=>{
   const {env}=setup();const user=await account(env);const network=mockNetwork();try{
-    assert.equal((await api(env,'/api/support/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,200);
+    assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,200);
     assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'Como funciona?',requestId:crypto.randomUUID()})).status,200);
     assert.equal(network.calls.length,2);assert.ok(!JSON.stringify(network.calls[0].body).includes('CRO'));
   }finally{network.restore();}
+});
+
+test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em retentativas', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  const path = '/api/attendance/simulation';
+  let transcriptions = 0;
+  env.AI = { run: async (_model, input) => {
+    transcriptions++;
+    assert.ok(input.audio);
+    return { text:'Transcrição exclusiva' };
+  } } as Env['AI'];
+  const send = (channel: string, file: File, requestId = crypto.randomUUID(), message = '') => {
+    const data = new FormData();
+    data.set('data', JSON.stringify({ channel, requestId, message }));
+    data.set('file', file);
+    return worker.fetch(new Request('https://pazo.test' + path, { method:'POST', headers:{ cookie:user.cookie }, body:data }), env);
+  };
+  const network = mockNetwork();
+  try {
+    await api(env, '/api/channels/whatsapp/config', user.cookie, { custom_instructions:'MARCADOR_WA' }, 'PATCH');
+    await api(env, '/api/channels/instagram/config', user.cookie, { custom_instructions:'MARCADOR_IG' }, 'PATCH');
+    const txt = await send('instagram', new File(['Conteúdo do TXT'], 'arquivo.txt', { type:'text/plain' }));
+    assert.equal(txt.status, 200);
+    const txtPrompt = JSON.stringify(network.calls.at(-1)?.body);
+    assert.match(txtPrompt, /Conteúdo do TXT/);
+    assert.match(txtPrompt, /MARCADOR_IG/);
+    assert.doesNotMatch(txtPrompt, /MARCADOR_WA/);
+
+    const pdf = await send('whatsapp', new File(['%PDF-1.4\n%%EOF'], 'exemplo.pdf', { type:'application/pdf' }));
+    assert.equal(pdf.status, 200);
+    assert.equal(network.calls.at(-1)?.body.messages.at(-1).content[0].type, 'document');
+    assert.match(JSON.stringify(network.calls.at(-1)?.body), /MARCADOR_WA/);
+
+    const pngBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBGcAAAAASUVORK5CYII=', 'base64');
+    const photo = await send('instagram', new File([pngBytes], 'exemplo.png', { type:'image/png' }));
+    assert.equal(photo.status, 200);
+    assert.equal(network.calls.at(-1)?.body.messages.at(-1).content[0].type, 'image');
+
+    const bytes = Buffer.alloc(44 + 3200);
+    bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8);
+    bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+    bytes.writeUInt32LE(16000, 24); bytes.writeUInt32LE(32000, 28);
+    bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(3200, 40);
+    const wav = new File([bytes], 'exemplo.wav', { type:'audio/wav' });
+    const requestId = crypto.randomUUID();
+    const audio = await send('instagram', wav, requestId, 'Olá');
+    assert.equal(audio.status, 200);
+    const result = await audio.json() as { transcript:string; userContext:string };
+    assert.equal(result.transcript, 'Transcrição exclusiva');
+    assert.match(result.userContext, /Olá.*Transcrição exclusiva/s);
+    assert.deepEqual(await (await send('instagram', wav, requestId, 'Olá')).json(), result);
+    assert.equal(transcriptions, 1);
+    assert.equal((await send('whatsapp', wav, requestId, 'Olá')).status, 409);
+    assert.equal((await send('instagram', new File(['inválido'], 'ruim.pdf', { type:'application/pdf' }))).status, 400);
+    assert.equal((await send('instagram', new File([Buffer.alloc(33 * 1024)], 'grande.txt', { type:'text/plain' }))).status, 413);
+    assert.equal((await api(env, '/api/support/simulation', user.cookie, {})).status, 404);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM messages').first('n'), 0);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 0);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM support_messages').first('n'), 0);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM plan_usage').first('n'), 0);
+    assert.equal(network.calls.length, 4);
+  } finally { network.restore(); }
 });
 test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar WhatsApp',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id);
   await db.prepare("INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'paciente','Dado sigiloso','2030-01-01 10:00','agendado',id,'2030-01-01 10:30' FROM professionals WHERE tenant_id=?1").bind(user.id).run();
   const network=mockNetwork('Simulação <<<AGENDAR: {"patient_name":"Falso","scheduled_at":"2030-01-01 11:00"}>>> <<<CONFIRMAR: {"appointment_id":1}>>>');
   try {
-    for(const path of ['/api/support/chat','/api/support/simulation']) {
+    for(const path of ['/api/support/chat','/api/attendance/simulation']) {
       const res=await api(env,path,user.cookie,{message:'Agende',requestId:crypto.randomUUID()});
       assert.equal(res.status,200);
       const data=await res.json() as any;
@@ -227,7 +290,7 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
 test('Suporte é idempotente e simulação usa uma conversa independente',async()=>{
   const {db,env}=setup();const user=await account(env);const requestId=crypto.randomUUID();const network=mockNetwork();
   try{for(let i=0;i<2;i++)assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,200);
-    assert.equal(network.calls.length,1);assert.equal((await api(env,'/api/support/simulation',user.cookie,{message:'mais',requestId:crypto.randomUUID()})).status,200);
+    assert.equal(network.calls.length,1);assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'mais',requestId:crypto.randomUUID()})).status,200);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM plan_usage').first('n'),0);
   }finally{network.restore();}
 });
@@ -258,8 +321,8 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
     await db.prepare('UPDATE tenants SET owner_user_id=NULL WHERE id=?1').bind(user.id).run();
     await db.prepare("UPDATE workspace_members SET role='member' WHERE workspace_id=?1 AND user_id=?2").bind(user.id,user.userId).run();
     const state=await (await api(env,'/api/support',user.cookie)).json() as any;
-    assert.deepEqual(state.messages,[]); assert.equal(state.canSimulate,false);
-    assert.equal((await api(env,'/api/support/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,403);
+    assert.deepEqual(state.messages,[]);
+    assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,403);
     assert.equal((await api(env,'/api/support/chat',user.cookie,{threadId:null,message:'Sou da recepção',requestId:crypto.randomUUID()})).status,200);
   } finally { network.restore(); }
 });
@@ -268,23 +331,23 @@ test('Rajada e concorrência são limitadas sem dificultar o reenvio idempotente
   const {env}=setup(); const user=await account(env); const network=mockNetwork();
   try {
     const attempt={message:'oi',requestId:crypto.randomUUID()};
-    const racing=await Promise.all(Array.from({length:4},()=>api(env,'/api/support/simulation',user.cookie,attempt)));
+    const racing=await Promise.all(Array.from({length:4},()=>api(env,'/api/attendance/simulation',user.cookie,attempt)));
     assert.ok(racing.every(response=>[200,409].includes(response.status)));
     assert.equal(network.calls.length,1);
     for (let i=0;i<11;i++) {
-      assert.equal((await api(env,'/api/support/simulation',user.cookie,{...attempt,requestId:crypto.randomUUID()})).status,200);
+      assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{...attempt,requestId:crypto.randomUUID()})).status,200);
     }
-    const denied=await api(env,'/api/support/simulation',user.cookie,{...attempt,requestId:crypto.randomUUID()});
+    const denied=await api(env,'/api/attendance/simulation',user.cookie,{...attempt,requestId:crypto.randomUUID()});
     assert.equal(denied.status,429); assert.ok(denied.headers.get('retry-after'));
-    assert.equal((await api(env,'/api/support/simulation',user.cookie,attempt)).status,200);
-    assert.equal((await api(env,'/api/support/simulation',user.cookie,{...attempt,message:'outra pergunta'})).status,409);
+    assert.equal((await api(env,'/api/attendance/simulation',user.cookie,attempt)).status,200);
+    assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{...attempt,message:'outra pergunta'})).status,409);
     assert.equal(network.calls.length,12);
   } finally { network.restore(); }
 });
 
 test('Suporte e simulação exigem autenticação e uma mensagem válida',async()=>{
   const {env}=setup();const user=await account(env);
-  for(const route of ['/api/support/chat','/api/support/simulation']) {
+  for(const route of ['/api/support/chat','/api/attendance/simulation']) {
     assert.equal((await api(env,route,'',{message:'oi',requestId:crypto.randomUUID()})).status,401);
     assert.equal((await api(env,route,user.cookie,{message:'',requestId:crypto.randomUUID()})).status,400);
   }
@@ -408,7 +471,7 @@ test('Worker sandbox exige ambiente de testes e recusa atendimento, Meta e admin
   configureBilling(env);
   const health=await sandboxWorker.fetch(new Request('https://sandbox.test/health'),env);
   assert.equal(health.status,200);assert.equal(health.headers.get('x-robots-tag'),'noindex, nofollow');
-  for(const path of ['/webhook','/api/channels/whatsapp/conversations/missing/send','/api/channels/whatsapp/conversations/missing/pause','/api/appointments','/api/clinic/whatsapp/manual','/api/admin/overview','/api/support/simulation','/api/support','/api/support/chat']){
+  for(const path of ['/webhook','/api/channels/whatsapp/conversations/missing/send','/api/channels/whatsapp/conversations/missing/pause','/api/appointments','/api/clinic/whatsapp/manual','/api/admin/overview','/api/attendance/simulation','/api/support','/api/support/chat']){
     assert.equal((await sandboxWorker.fetch(new Request('https://sandbox.test'+path,{method:'POST'}),env)).status,403,path);
   }
   const html=await sandboxWorker.fetch(new Request('https://sandbox.test/checkout'),env);

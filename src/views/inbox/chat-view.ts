@@ -1,3 +1,5 @@
+import { CHAT_AVATAR_CLASS, CHAT_HEADER_CLASS, CHAT_LOG_CLASS, chatComposerHtml } from './chat-surface';
+
 export const INBOX_CHAT_VIEW_HTML = `
   <!-- ======================================================================= -->
   <!-- VIEW 1: CENTRAL DE ATENDIMENTO                                         -->
@@ -39,9 +41,9 @@ export const INBOX_CHAT_VIEW_HTML = `
     <section class="flex-1 flex flex-col relative transition-colors duration-200 min-w-0">
       
       <!-- SUB-BARRA DA CONVERSA SELECIONADA (ESTILO WHATSAPP) -->
-      <div id="chatHeader" class="h-14 bg-white dark:bg-[#171717] border-b border-neutral-200 dark:border-neutral-800/80 px-4 flex items-center justify-between shrink-0 shadow-sm transition-colors">
+      <div id="chatHeader" class="${CHAT_HEADER_CLASS}">
         <div class="flex items-center gap-3">
-          <div id="activeAvatar" class="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200 flex items-center justify-center font-bold text-xs uppercase">
+          <div id="activeAvatar" class="${CHAT_AVATAR_CLASS}">
             ?
           </div>
           <div>
@@ -104,16 +106,16 @@ export const INBOX_CHAT_VIEW_HTML = `
         <span data-handoff-reason></span>
       </div>
       <!-- ÁREA DE MENSAGENS COM SCROLL -->
-      <div id="messagesArea" class="flex-1 overflow-y-auto custom-scroll p-4 md:p-6 space-y-3 bg-[var(--pazo-bg)] transition-all">
+      <div id="messagesArea" class="${CHAT_LOG_CLASS}">
         <div class="h-full flex flex-col items-center justify-center text-neutral-400 dark:text-neutral-500 text-xs p-6 text-center">
           <div class="w-16 h-16 rounded-2xl bg-white/60 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 flex items-center justify-center text-2xl text-neutral-300 dark:text-neutral-600 mb-3">
             <i id="chatEmptyChannelIcon" class="fa-brands fa-whatsapp"></i>
           </div>
           <p class="font-medium text-neutral-700 dark:text-neutral-300 mb-1">Selecione um contato na lista ao lado para ver o histórico.</p>
-          <p data-whatsapp-only class="pazo-simulation-shortcut text-[11px] text-neutral-500 dark:text-neutral-400 max-w-sm mb-4">
-            Você pode simular uma conversa antes de conectar seu número.
+          <p class="pazo-simulation-shortcut text-[11px] text-neutral-500 dark:text-neutral-400 max-w-sm mb-4">
+            Você pode simular uma conversa antes de conectar o canal.
           </p>
-          <button type="button" data-chat-nav="simulation" data-manage-workspace data-whatsapp-only
+          <button type="button" data-chat-nav="simulation" data-manage-workspace
             class="pazo-simulation-shortcut px-4 py-2 rounded-xl bg-neutral-600 hover:bg-neutral-700 text-white font-bold text-xs shadow-md shadow-neutral-500/20 flex items-center gap-2 transition">
             <i class="fa-solid fa-flask-vial"></i>
             <span>Simular atendimento</span>
@@ -122,23 +124,15 @@ export const INBOX_CHAT_VIEW_HTML = `
       </div>
 
       <!-- INPUT DA RECEPCIONISTA (RESPOSTA MANUAL) -->
-      <div id="inputBar" class="bg-white dark:bg-[#171717] border-t border-neutral-200 dark:border-neutral-800/80 p-3 shrink-0 flex flex-col gap-1 transition-colors">
-        <form id="chatSendForm" class="flex items-center gap-2">
-          <input type="text" id="messageInput" disabled placeholder="Escreva sua mensagem" 
-            class="flex-1 px-4 py-2.5 text-xs rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] disabled:opacity-50 transition">
-          <button type="button" id="chatAttachButton" hidden disabled class="pazo-secondary" aria-label="Anexar foto ou áudio"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button>
-          <input type="file" id="chatAttachInput" hidden accept=".jpg,.jpeg,.png,.aac,.m4a,.wav,image/jpeg,image/png,audio/aac,audio/mp4,audio/wav">
-          <button type="submit" id="sendBtn" disabled 
-            class="px-4 py-2.5 rounded-xl pazo-filled disabled:opacity-40 font-semibold text-xs flex items-center gap-1.5 transition shadow-sm">
-            <span>Enviar</span>
-            <i class="fa-solid fa-paper-plane text-[10px]"></i>
-          </button>
-        </form>
-        <p id="chatAttachmentStatus" class="pazo-field-hint" role="status" hidden></p>
-        <p class="text-[10px] text-neutral-400 dark:text-neutral-500 px-1">
+      ${chatComposerHtml({
+        bar:'inputBar', form:'chatSendForm', input:'messageInput', attach:'chatAttachButton',
+        file:'chatAttachInput', send:'sendBtn', status:'chatAttachmentStatus', hideAttachment:true,
+        accept:'.jpg,.jpeg,.png,.aac,.m4a,.wav,image/jpeg,image/png,audio/aac,audio/mp4,audio/wav',
+        attachmentLabel:'Anexar foto ou áudio',
+        footer:`<p class="text-[10px] text-neutral-400 dark:text-neutral-500 px-1">
           💡 Sempre que você enviar uma mensagem manual, a IA será pausada para que você assuma o controle e só responderá novamente caso você a reative.
-        </p>
-      </div>
+        </p>`,
+      })}
 
     </section>
 

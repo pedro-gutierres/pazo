@@ -18,7 +18,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "69";
+const ASSET_VERSION = "70";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -83,6 +83,7 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/training.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/settings.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
+  <script src="/js/inbox/simulation.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/tracking.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/crm.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/followup.js?v=${ASSET_VERSION}"></script>

@@ -1,8 +1,8 @@
 import { isSupportedChannel } from '../channels';
 import { InstagramManualError, sendInstagramFromChat } from '../instagram-outbound';
-import { instagramMediaLimit, readBounded } from '../instagram';
+import { instagramMediaLimit } from '../instagram';
 import type { Env } from '../types';
-import { jsonResponse } from '../http';
+import { jsonResponse, readBounded } from '../http';
 import { sendChannelText } from '../channel-conversations';
 import {
   conversationForTenant,

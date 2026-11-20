@@ -1,5 +1,5 @@
 import type { Env, InstagramAttachment, InstagramMessage } from './types';
-import { SECURITY_HEADERS } from './http';
+import { readBounded, SECURITY_HEADERS } from './http';
 
 export const instagramGraph = 'https://graph.facebook.com/v27.0';
 export const instagramWindowMs = 24 * 60 * 60 * 1000;
@@ -30,32 +30,6 @@ function metaMediaUrl(url: string) {
     return parsed.protocol === 'https:' && !parsed.port && !parsed.username && !parsed.password
       && domains.some(domain => parsed.hostname === domain || parsed.hostname.endsWith('.' + domain));
   } catch { return false; }
-}
-
-export async function readBounded(body: ReadableStream<Uint8Array> | null, max: number): Promise<ArrayBuffer> {
-  const reader = body?.getReader();
-  if (!reader) return new ArrayBuffer(0);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > max) {
-        await reader.cancel();
-        throw new RangeError('Conteúdo maior que o limite permitido.');
-      }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes.buffer;
 }
 
 export function extractInstagramJobs(payload: unknown): InstagramMessage[] {

@@ -30,7 +30,7 @@ export function landingHtml(offers?:Record<string,PlanOffer>) { return `<!DOCTYP
   <section id="como-funciona" class="pazo-public-section" aria-labelledby="howTitle">
     <p class="pazo-eyebrow">CONFIGURAÇÃO DO ATENDIMENTO</p><h2 id="howTitle">Comece a usar em 3 passos simples</h2>
     <div class="pazo-feature-grid">
-      <div><div class="pazo-feature-index">01 · EXPERIMENTE</div><h3>Simule na hora</h3><p>Crie um negócio, salve seus dados básicos e use o simulador em Suporte para conferir como a IA responde.</p></div>
+      <div><div class="pazo-feature-index">01 · EXPERIMENTE</div><h3>Simule na hora</h3><p>Crie um negócio, salve seus dados básicos e use o simulador em Atendimento IA para conferir como a IA responde.</p></div>
       <div><div class="pazo-feature-index">02 · PERSONALIZE</div><h3>Personalize sua rotina</h3><p>Cadastre serviços, ofertas e políticas de atendimento. Convide a equipe e escolha se o negócio vai usar a Agenda.</p></div>
       <div><div class="pazo-feature-index">03 · ATIVE QUANDO QUISER</div><h3>Conecte seu WhatsApp e ative o atendimento</h3><p>Vincule seu número na API Oficial da Meta e comece com até 50 respostas automáticas da IA por mês no plano Free.</p></div>
     </div>
@@ -52,7 +52,7 @@ export function landingHtml(offers?:Record<string,PlanOffer>) { return `<!DOCTYP
   <section id="duvidas" class="pazo-public-section" aria-labelledby="faqTitle">
     <p class="pazo-eyebrow">PODE PERGUNTAR</p><h2 id="faqTitle">Tudo claro antes de começar</h2>
     <div class="pazo-faq">
-      <details><summary>Preciso cadastrar cartão para começar?</summary><p>O plano Free é grátis e sem vencimento. Você pode simular o atendimento em Suporte e ativar o WhatsApp após salvar os dados do negócio, diagnosticar a conexão e preparar a Agenda, quando habilitada.</p></details>
+      <details><summary>Preciso cadastrar cartão para começar?</summary><p>O plano Free é grátis e sem vencimento. Você pode simular em Atendimento IA e ativar o WhatsApp após salvar os dados do negócio, verificar a conexão e preparar a Agenda quando o objetivo for agendar.</p></details>
       <details><summary>E se o negócio já usar outro sistema de agenda?</summary><p>Você escolhe entre usar a agenda completa do Pazo, reservar faixas de horários dedicadas para a IA ou manter sua agenda externa e importar os horários ocupados como bloqueios via CSV. Nos dois últimos modos, sua equipe mantém as disponibilidades atualizadas no Pazo; não há sincronização automática com outro sistema.</p></details>
       <details><summary>A IA pode informar valores de serviços e ofertas?</summary><p>Você pode configurar quando a IA informa valores cadastrados, divulga preços de referência ou encaminha a dúvida para a equipe.</p></details>
       <details><summary>Posso usar no mesmo número de WhatsApp que já tenho hoje?</summary><p>Sim, desde que o número atenda aos requisitos da API Oficial da Meta. Você pode migrar seu número para a Cloud API ou usar um número dedicado. Manter o aplicativo WhatsApp Business junto com a API depende da elegibilidade da conta e da disponibilidade do fluxo de coexistência na conexão Meta. Confira essa opção antes de migrar: a migração convencional pode interromper o uso do número no aplicativo.</p></details>

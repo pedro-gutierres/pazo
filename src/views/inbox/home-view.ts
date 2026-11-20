@@ -1,3 +1,5 @@
+import { INBOX_SIMULATION_VIEW_HTML } from './simulation-view';
+
 export function inboxHomeViewHtml(isHidden: boolean) {
   return `
 <main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
@@ -29,6 +31,8 @@ export function inboxHomeViewHtml(isHidden: boolean) {
         <button id="attendanceSetupEditChannel" type="button" class="pazo-text-button">Editar parâmetros do canal</button>
       </div>
     </section>
+
+    ${INBOX_SIMULATION_VIEW_HTML}
 
     <section id="automaticServiceCard" class="pazo-card space-y-4" aria-labelledby="automaticServiceHeading">
       <div class="pazo-step-heading">

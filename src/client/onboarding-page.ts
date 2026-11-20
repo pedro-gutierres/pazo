@@ -98,11 +98,23 @@ function renderChannelReadinessActions(access: WorkspaceAccess, canManage: boole
 const setupChannelSelect = document.getElementById('attendanceSetupChannel');
 let setupChannel: SupportedChannel | undefined;
 const setupChannelKey = () => 'pazo_attendance_channel:' + (window.__PAZO_CONTEXT__?.workspaceSlug || getCurrentUser()?.tenantId || '');
-setupChannelSelect?.addEventListener('change', () => {
-  setupChannel = setupChannelSelect.value === 'instagram' ? 'instagram' : 'whatsapp';
+function selectSetupChannel(channel: SupportedChannel) {
+  setupChannel = channel;
   try { sessionStorage.setItem(setupChannelKey(), setupChannel); } catch {}
   if (currentAccess) renderAttendanceSetup(currentAccess, getCurrentUser()?.canManageWorkspace === true);
+}
+setupChannelSelect?.addEventListener('change', () => {
+  selectSetupChannel(setupChannelSelect.value === 'instagram' ? 'instagram' : 'whatsapp');
 });
+window.openAttendanceSimulation = async channel => {
+  selectSetupChannel(channel);
+  const section = document.getElementById('attendanceSimulation');
+  if (section?.hidden) await loadOnboarding();
+  else void loadOnboarding();
+  if (!section || section.hidden || document.body.dataset.view !== 'painel' || setupChannel !== channel) return;
+  section.scrollIntoView({ block:'start' });
+  document.getElementById('simulationHeading')?.focus({ preventScroll:true });
+};
 
 function setupNextAction(access: WorkspaceAccess, channel: SupportedChannel): { label: string; tab?: string; focus?: string } {
   const state = access.channels[channel];
@@ -116,8 +128,13 @@ function setupNextAction(access: WorkspaceAccess, channel: SupportedChannel): { 
 
 function renderAttendanceSetup(access: WorkspaceAccess, canManage: boolean) {
   const section = document.getElementById('attendanceSetup');
+  const user = getCurrentUser();
+  const workspace = [user?.userId, user?.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(':');
   section.hidden = !canManage || !access.setup;
-  if (section.hidden) return;
+  if (section.hidden) {
+    window.syncAttendanceSimulation?.('whatsapp', false, false, workspace);
+    return;
+  }
 
   let savedChannel: string | null = null;
   try { savedChannel = sessionStorage.getItem(setupChannelKey()); } catch {}
@@ -126,6 +143,7 @@ function renderAttendanceSetup(access: WorkspaceAccess, canManage: boolean) {
     ? 'instagram' : 'whatsapp');
   setupChannelSelect.value = channel;
   const state = access.channels[channel];
+  window.syncAttendanceSimulation?.(channel, state.readiness.training, canManage, workspace);
   const parameters = channelTab(channel, 'parametros');
   const objective = {
     qualify_handoff: ['Qualificar e encaminhar à equipe', 'A IA segue as perguntas da Base de Atendimento. A equipe assume na própria conversa.'],
@@ -145,8 +163,8 @@ function renderAttendanceSetup(access: WorkspaceAccess, canManage: boolean) {
   button.textContent = action.label;
   button.onclick = () => action.tab ? selectNavigationTab(action.tab, action) : toggleWorkspaceOperational();
   const simulation = document.getElementById('attendanceSetupSimulation');
-  simulation.hidden = !access.setup.has_offer || !access.setup.has_business_info || !state.objective_configured || !state.readiness.training;
-  simulation.classList.toggle('hidden', simulation.hidden);
+  simulation.hidden = false;
+  simulation.classList.remove('hidden');
   simulation.onclick = () => selectNavigationTab(simulationTab(channel));
   document.getElementById('attendanceSetupEditChannel').onclick = () => selectNavigationTab(parameters);
 }

@@ -10,7 +10,12 @@
     return channel === "instagram" ? "conversas/instagram" : "conversas";
   }
   function simulationTab(channel) {
-    return channel === "instagram" ? "support-simular/instagram" : "support-simular";
+    return "painel/simular/" + channel;
+  }
+  function simulationRoute(tab) {
+    if (tab === simulationTab("whatsapp")) return "whatsapp";
+    if (tab === simulationTab("instagram")) return "instagram";
+    return null;
   }
   function accountOverviewPath(userSlug) {
     return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : "/home";
@@ -97,6 +102,6 @@
     chat: chatApi,
     config: configApi,
     bookableOffers,
-    navigation: { accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationTab }
+    navigation: { accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationRoute }
   });
 })();

@@ -1,8 +1,9 @@
 import { isSupportedChannel } from './channels';
-import type { ChatTurn } from './claude';
+import { ClaudeRequestError, type ChatTurn } from './claude';
 import { askPatientSimulation, askSupportAssistant, redactSupportText } from './support-ai';
 import { commercialAccess } from './access';
 import { jsonResponse } from './http';
+import { prepareSimulationMedia, readSimulationInput, SimulationMediaError } from './simulation-upload';
 import {
   ensureSupportThread, getActiveSupportThread, getSupportMessages, getSupportState,
   resetSupportThread, supportBody, supportResponse, type SupportPrincipal,
@@ -29,8 +30,7 @@ function supportPrincipal(business: SupportBusiness): SupportPrincipal {
   return { tenantId: business.tenant.id, userId: business.user.id, canSimulate: business.canManageWorkspace };
 }
 
-async function payloadHash(payload: unknown) {
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+async function digest(bytes: BufferSource) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -70,14 +70,11 @@ export async function handleSupport(request: Request, env: Env, business: Suppor
       if (before !== undefined && (!Number.isSafeInteger(before) || before < 1)) {
         return supportResponse({ error: 'Página inválida.' }, 400);
       }
-      return supportResponse(await getSupportState(env.DB, principal, business.tenant, before));
+      return supportResponse(await getSupportState(env.DB, principal, before));
     }
     if (request.method === 'POST') {
-      if (url.pathname === '/api/support/reset') return await resetSupportThread(request, env.DB, principal, business.tenant);
-      if (url.pathname === '/api/support/chat' || url.pathname === '/api/support/simulation') {
-        const kind = url.pathname === '/api/support/simulation' ? 'simulation' : 'support';
-        return await handleSupportChat(request, env, business, principal, kind);
-      }
+      if (url.pathname === '/api/support/reset') return await resetSupportThread(request, env.DB, principal);
+      if (url.pathname === '/api/support/chat') return await handleSupportChat(request, env, business, principal, 'support');
     }
     return supportResponse({ error: 'Rota de suporte indisponível.' }, 404);
   } catch {
@@ -86,18 +83,35 @@ export async function handleSupport(request: Request, env: Env, business: Suppor
   }
 }
 
+export async function handleAttendanceSimulation(request: Request, env: Env, business: SupportBusiness) {
+  if (!business.canManageWorkspace) return supportResponse({ error:'Acesso permitido apenas ao administrador.' },403);
+  if (request.method !== 'POST') return supportResponse({ error:'Método não permitido.' },405);
+  try {
+    return await handleSupportChat(request, env, business, supportPrincipal(business), 'simulation');
+  } catch {
+    console.error('[SIMULATION] request could not be completed');
+    return supportResponse({ error:'Não foi possível acessar o simulador agora. Tente novamente.' },503);
+  }
+}
+
+async function readTurnInput(request: Request, kind: RequestKind) {
+  if (kind === 'simulation') return readSimulationInput(request);
+  const body = await supportBody(request, 16_000);
+  return body instanceof Response ? body : { body, file:null };
+}
+
 async function handleSupportChat(request: Request, env: Env, business: SupportBusiness, principal: SupportPrincipal, kind: RequestKind) {
-  const body = await supportBody(request, kind === 'simulation' ? 96_000 : 16_000);
-  if (body instanceof Response) return body;
+  const parsed = await readTurnInput(request, kind);
+  if (parsed instanceof Response) return parsed;
+  const { body, file } = parsed;
   const requestId = body.requestId;
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   const requestedThread = body.threadId ?? null;
   if (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(requestId)
-    || !message || message.length > MAX_MESSAGE_CHARS
+    || (!message && !file) || message.length > MAX_MESSAGE_CHARS
     || (requestedThread !== null && (typeof requestedThread !== 'string' || requestedThread.length > 100))) {
     return supportResponse({ error: 'Envie uma mensagem válida com até 2.000 caracteres.' }, 400);
   }
-  if (kind === 'simulation' && !principal.canSimulate) return supportResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
   const channel = kind === 'simulation' ? body.channel ?? 'whatsapp' : 'whatsapp';
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) return supportResponse({ error: 'Canal indisponível para simulação.' }, 400);
   if (kind === 'simulation' && !commercialAccess(business.tenant, Date.now(), channel).readiness.training) {
@@ -110,7 +124,11 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
       && typeof turn.content === 'string' && turn.content.trim()
       ? [{ role: turn.role, content: redactSupportText(turn.content.trim().slice(0, MAX_MESSAGE_CHARS)) }] : [])
     : [];
-  const hash = await payloadHash([kind, requestedThread, safeMessage, simulationHistory, channel]);
+  const metadata: unknown[] = [kind, requestedThread, safeMessage, simulationHistory, channel];
+  if (file) metadata.push([file.mime, await digest(file.bytes)]);
+  // Distinguish the simulation result envelope from older text-only retries.
+  if (kind === 'simulation') metadata.push('attendance');
+  const hash = await digest(new TextEncoder().encode(JSON.stringify(metadata)));
   const existing = await readRequest(env.DB, principal, requestId);
   if (existing && (existing.kind !== kind || existing.payload_hash !== hash)) {
     return supportResponse({ error: 'Identificador já usado para outra mensagem.', code: 'REQUEST_MISMATCH' }, 409);
@@ -119,8 +137,8 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
   if ((existing?.thread_id && activeThread?.id !== existing.thread_id)
     || (requestedThread && activeThread?.id !== requestedThread)) return threadChanged();
   if (existing?.status === 'completed') {
-    if (kind === 'simulation') return supportResponse({ reply: existing.reply });
-    return supportResponse(await getSupportState(env.DB, principal, business.tenant));
+    if (kind === 'simulation') return supportResponse(JSON.parse(existing.reply ?? '{}'));
+    return supportResponse(await getSupportState(env.DB, principal));
   }
   const now = Date.now();
   if (existing?.status === 'pending' && existing.lease_until > now) return pending();
@@ -130,6 +148,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
       WHERE thread_id=?1 AND role='user' ORDER BY id DESC LIMIT 1`).bind(thread.id).first<string>('request_id');
     if (latest !== requestId) return threadChanged();
   }
+  const leaseUntil = now + (file?.kind === 'audio' ? 90_000 : REQUEST_LEASE_MS);
   const reservation: Reservation = { principal, id: requestId, lease: crypto.randomUUID() };
   try {
     const operation = existing
@@ -141,14 +160,14 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
           WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
             AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
         .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId,
-          'pending', reservation.lease, now + REQUEST_LEASE_MS, now)
+          'pending', reservation.lease, leaseUntil, now)
       : env.DB.prepare(`INSERT INTO support_chat_requests
           (tenant_id,user_id,access_level,request_id,kind,thread_id,payload_hash,message,status,lease,lease_until,updated_at)
           VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
           ON CONFLICT(tenant_id,user_id,access_level,request_id) DO NOTHING`)
         .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId, kind, thread?.id ?? null,
           hash, kind === 'support' ? safeMessage : null, 'pending',
-          reservation.lease, now + REQUEST_LEASE_MS, now);
+          reservation.lease, leaseUntil, now);
     if (!(await operation.run()).meta.changes) return pending();
   } catch (error) {
     const reason = String(error);
@@ -163,13 +182,17 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
   }
 
   try {
+    const media = await prepareSimulationMedia(env, file);
+    const mediaLabel = file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
+    const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
     const result = thread
       ? await askSupportAssistant(env,
         (await getSupportMessages(env.DB, thread.id, 12))
           .map(turn => ({ role: turn.role, content: turn.content })))
-      : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: safeMessage }], channel);
+      : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: userContext }], channel, media.attachment);
     const reply = result.trim();
     if (!reply) throw new Error('SUPPORT_EMPTY_REPLY');
+    const simulation = { reply, userContext:userContext.slice(0, MAX_MESSAGE_CHARS), transcript:media.transcript };
     const updated = await env.DB.prepare(`UPDATE support_chat_requests SET status='completed',updated_at=?6,reply=?7
       WHERE ${REQUEST_FIELDS} AND lease=?5 AND status='pending'
         AND (thread_id IS NULL OR EXISTS(SELECT 1 FROM support_threads th WHERE th.id=thread_id AND th.active=1))
@@ -178,15 +201,22 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
           WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
           AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
       .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId, reservation.lease,
-        Date.now(), reply).run();
+        Date.now(), kind === 'simulation' ? JSON.stringify(simulation) : reply).run();
     if (!updated.meta.changes) {
       await failRequest(env.DB, reservation);
       return threadChanged();
     }
-    if (kind === 'simulation') return supportResponse({ reply });
-    return supportResponse(await getSupportState(env.DB, principal, business.tenant));
-  } catch {
+    if (kind === 'simulation') return supportResponse(simulation);
+    return supportResponse(await getSupportState(env.DB, principal));
+  } catch (error) {
     await failRequest(env.DB, reservation);
+    if (error instanceof SimulationMediaError) return supportResponse({ error:error.message }, error.status);
+    if (file && (file.kind === 'pdf' || file.kind === 'image') && error instanceof ClaudeRequestError
+      && [400, 413, 422].includes(error.status ?? 0)) {
+      const message = file.kind === 'pdf' ? 'Não foi possível ler o PDF. Envie um PDF válido e sem senha.'
+        : 'Não foi possível ler a imagem. Envie outro JPEG ou PNG.';
+      return supportResponse({ error:message },422);
+    }
     console.warn('[SUPPORT_CHAT] response unavailable', kind);
     return unavailable(Boolean(thread));
   }

@@ -1,6 +1,4 @@
-import { commercialAccess } from './access';
 import { jsonResponse } from './http';
-import type { Tenant } from './types';
 
 export interface SupportPrincipal {
   tenantId: string;
@@ -23,9 +21,13 @@ export function supportResponse(data: unknown, status = 200) {
   return jsonResponse(data, status, { 'Cache-Control': 'no-store' });
 }
 
-export async function supportBody(request: Request, maxBytes = 8192): Promise<Record<string, unknown> | Response> {
+export function sameOriginRequest(request: Request) {
   const origin = request.headers.get('origin');
-  if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') {
+  return (!origin || origin === new URL(request.url).origin) && request.headers.get('sec-fetch-site') !== 'cross-site';
+}
+
+export async function supportBody(request: Request, maxBytes = 8192): Promise<Record<string, unknown> | Response> {
+  if (!sameOriginRequest(request)) {
     return supportResponse({ error: 'Origem da solicitação inválida.' }, 403);
   }
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
@@ -93,22 +95,18 @@ export async function getSupportMessages(db: D1Database, threadId: string, limit
   return results.reverse();
 }
 
-export async function getSupportState(db: D1Database, principal: SupportPrincipal, tenant: Tenant, before?: number) {
+export async function getSupportState(db: D1Database, principal: SupportPrincipal, before?: number) {
   const thread = await getActiveSupportThread(db, principal);
   const messages = thread ? await getSupportMessages(db, thread.id, 101, before) : [];
   const hasMore = messages.length > 100;
   if (hasMore) messages.shift();
   return {
-    threadId: thread?.id ?? null, messages, canSimulate: principal.canSimulate,
-    simulationReady: {
-      whatsapp: principal.canSimulate && commercialAccess(tenant, Date.now(), 'whatsapp').readiness.training,
-      instagram: principal.canSimulate && commercialAccess(tenant, Date.now(), 'instagram').readiness.training,
-    },
+    threadId: thread?.id ?? null, messages,
     before: hasMore ? messages[0].id : null,
   };
 }
 
-export async function resetSupportThread(request: Request, db: D1Database, principal: SupportPrincipal, tenant: Tenant) {
+export async function resetSupportThread(request: Request, db: D1Database, principal: SupportPrincipal) {
   const body = await supportBody(request);
   if (body instanceof Response) return body;
   const current = await getActiveSupportThread(db, principal);
@@ -118,5 +116,5 @@ export async function resetSupportThread(request: Request, db: D1Database, princ
   if (current) {
     await db.prepare('UPDATE support_threads SET active=0 WHERE id=?1 AND active=1').bind(current.id).run();
   }
-  return supportResponse(await getSupportState(db, principal, tenant));
+  return supportResponse(await getSupportState(db, principal));
 }

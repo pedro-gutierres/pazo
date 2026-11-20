@@ -31,7 +31,7 @@
 
   // src/dashboard-navigation.ts
   function simulationTab(channel) {
-    return channel === "instagram" ? "support-simular/instagram" : "support-simular";
+    return "painel/simular/" + channel;
   }
 
   // src/client/config-api.ts

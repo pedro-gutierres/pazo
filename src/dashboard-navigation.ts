@@ -13,7 +13,13 @@ export function conversationTab(channel: SupportedChannel) {
 }
 
 export function simulationTab(channel: SupportedChannel) {
-  return channel === 'instagram' ? 'support-simular/instagram' : 'support-simular';
+  return 'painel/simular/' + channel;
+}
+
+export function simulationRoute(tab: string): SupportedChannel | null {
+  if (tab === simulationTab('whatsapp')) return 'whatsapp';
+  if (tab === simulationTab('instagram')) return 'instagram';
+  return null;
 }
 
 export function accountOverviewPath(userSlug: string | undefined) {

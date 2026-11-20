@@ -1,6 +1,5 @@
 import { instagramTransport } from '../channel-transport';
-import { SECURITY_HEADERS } from '../http';
-import { readBounded } from '../instagram';
+import { SECURITY_HEADERS, readBounded } from '../http';
 import { connectedInstagramByExternalId } from '../repositories/instagram-accounts';
 import type { Env, InstagramInboundJob } from '../types';
 

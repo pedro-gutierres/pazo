@@ -1,6 +1,6 @@
 import type { Env } from './types';
 import { authenticatedBusiness, handleOnboarding } from './onboarding';
-import { handleSupport } from './support-chat';
+import { handleAttendanceSimulation, handleSupport } from './support-chat';
 import { handleBilling } from './billing';
 import { agendaImport } from './agenda-import';
 import { agendaBlocks } from './agenda-blocks';
@@ -23,6 +23,7 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
     return handleBilling(request, env, tenant, canManageBilling, tenant.owner_user_id ?? business.user.id);
   }
   if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, business);
+  if (path === '/api/attendance/simulation') return handleAttendanceSimulation(request, env, business);
 
   const agendaRoute = path === '/api/professionals' || path.startsWith('/api/appointments')
     || path.startsWith('/api/agenda/') || path === '/api/onboarding/agenda';

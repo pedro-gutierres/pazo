@@ -206,7 +206,7 @@ type ChatChannel = import('../channels').SupportedChannel;
 
     function navigationTabFromHash() {
       const tab = location.hash.slice(1);
-      if (channelRoute(tab) || Object.hasOwn(pazoPages,tab) || ['simulator','support-simular','support-simular/instagram'].includes(tab)) return tab;
+      if (channelRoute(tab) || Object.hasOwn(pazoPages,tab) || window.pazoData.navigation.simulationRoute(tab)) return tab;
       return isWorkspaceSelected() ? 'painel' : 'overview';
     }
 
@@ -223,11 +223,10 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
 
         if (route) tabId = route.view;
-        const simulationRequested = ['simulator','support-simular','support-simular/instagram'].includes(tabId);
-        const simulationChannel = tabId === 'support-simular/instagram' ? 'instagram' : 'whatsapp';
-        const simulationTab = window.pazoData.navigation.simulationTab(simulationChannel);
-        const simulate = simulationRequested && hasWorkspace && currentUser?.canManageWorkspace === true;
-        if (simulationRequested) tabId = 'support';
+        const simulationTab = tabId;
+        const simulationChannel = window.pazoData.navigation.simulationRoute(tabId);
+        const simulate = simulationChannel && hasWorkspace && currentUser?.canManageWorkspace === true;
+        if (simulationChannel) tabId = 'painel';
         if (!Object.hasOwn(pazoPages, tabId)) return;
         function fallback() {
           if (hasWorkspace) {
@@ -249,7 +248,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         const menuTab = tabId === 'chat' ? 'conversas' : currentTab;
         const needsWorkspace = !hasWorkspace && tabId !== 'overview' && tabId !== 'account';
         const wasChoosingFollowup = pendingTab === 'followup';
-        pendingTab = needsWorkspace ? (simulationRequested ? simulationTab : currentTab) : null;
+        pendingTab = needsWorkspace ? (simulationChannel ? simulationTab : currentTab) : null;
         if (wasChoosingFollowup !== (pendingTab === 'followup')) renderSidebarWorkspaces();
         const page = pazoPages[tabId];
         const visibleView = needsWorkspace ? 'viewWorkspaceRequired'
@@ -265,6 +264,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         const pageHeader = document.getElementById('dashboardPageHeader');
         if (pageHeader) pageHeader.textContent = title;
         document.title=title+' | Pazo';
+        if (document.body.dataset.view === 'painel' && tabId !== 'painel') window.pauseAttendanceSimulation?.();
         document.body.dataset.view=needsWorkspace ? 'workspace-required' : tabId;
         if (route && !needsWorkspace) document.body.dataset.channel=route.channel;
         else delete document.body.dataset.channel;
@@ -279,14 +279,15 @@ type ChatChannel = import('../channels').SupportedChannel;
           const toggle = document.getElementById(channel+'MenuToggle');
           const submenu = document.getElementById(channel+'Submenu');
           if (!toggle || !submenu) continue;
-          const active = (tabId !== 'chat' && route?.channel === channel) || (channel === 'whatsapp' && (tabId === 'followup' || simulate));
+          const active = (tabId !== 'chat' && route?.channel === channel) || (channel === 'whatsapp' && tabId === 'followup');
           if (active) submenu.hidden = false;
           toggle.setAttribute('aria-expanded',String(!submenu.hidden));
           toggle.classList.toggle('pazo-nav-group-current',active);
         }
         const hash = pendingTab ? '#' + pendingTab
+          : simulate ? '#' + simulationTab
           : tabId === 'overview' || tabId === 'painel' ? ''
-          : '#' + (simulate ? simulationTab : currentTab);
+          : '#' + currentTab;
         lastNavHash = hash;
         if (location.hash !== hash) {
           history.replaceState(null,'',location.pathname+location.search+hash);
@@ -304,7 +305,10 @@ type ChatChannel = import('../channels').SupportedChannel;
         const options = params[0] as { conversationId?: string; focus?: string } | undefined;
         let chatLoad: Promise<void> | undefined;
         if (tabId==='plan') { if (hasWorkspace) loadBilling(); }
-        else if (tabId==='painel') { loadOnboarding(); }
+        else if (tabId==='painel') {
+          if (simulate) window.openAttendanceSimulation?.(simulationChannel);
+          else loadOnboarding();
+        }
         else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); window.loadAccountTemplates?.(); }
         else if (tabId==='agenda') { if (hasWorkspace) { loadProfessionals(); loadAppointments(); } }
         else if (tabId==='overview') { void window.loadOverviewView?.(); }
@@ -337,7 +341,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         else if (tabId==='attendance-base' && hasWorkspace) {
           loadClinicConfig();
         }
-        else if (tabId==='support') { if (hasWorkspace) initSupportView(simulate ? 'simulation' : 'support', simulationChannel); }
+        else if (tabId==='support') { if (hasWorkspace) initSupportView(); }
         else if (tabId==='chat' && route) {
           if (conversationChannel) conversationChannel.value = route.channel;
           chatLoad = window.openChannelChat?.(route.channel,options?.conversationId);

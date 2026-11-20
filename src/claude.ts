@@ -11,6 +11,7 @@ export interface ImageAttachment {
   mimeType: string;
   base64Data: string;
 }
+export type SimulationAttachment = ImageAttachment;
 
 type VisionMime = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 interface TextBlock {
@@ -21,7 +22,11 @@ interface ImageBlock {
   type: "image";
   source: { type: "base64"; media_type: VisionMime; data: string };
 }
-type ClaudeMessage = { role: ChatTurn["role"]; content: string | (TextBlock | ImageBlock)[] };
+interface PdfBlock {
+  type: "document";
+  source: { type: "base64"; media_type: "application/pdf"; data: string };
+}
+type ClaudeMessage = { role: ChatTurn["role"]; content: string | (TextBlock | ImageBlock | PdfBlock)[] };
 
 interface TokenUsage {
   input_tokens?: number;
@@ -155,6 +160,7 @@ export async function askSupportClaude(
   channel: "support" | "simulation",
   system: string | SystemPromptParts,
   history: ChatTurn[],
+  attachment?: SimulationAttachment,
 ): Promise<string> {
   const apiKey = (env.ANTHROPIC_API_KEY || env.ANTHROPIC_SUPPORT_API_KEY)?.trim();
   if (!apiKey) throw new ClaudeRequestError("CLAUDE_SUPPORT_NOT_CONFIGURED");
@@ -168,7 +174,18 @@ export async function askSupportClaude(
     signal: AbortSignal.timeout(25_000),
     channel,
   };
-  const result = await createMessage(options, system, history);
+  const messages: ClaudeMessage[] = [...history];
+  const latest = history.at(-1);
+  if (channel === "simulation" && attachment && latest?.role === "user") {
+    const mime = normalizeVisionMime(attachment.mimeType);
+    const block: ImageBlock | PdfBlock | undefined = mime
+      ? { type:"image", source:{ type:"base64", media_type:mime, data:attachment.base64Data } }
+      : attachment.mimeType === "application/pdf"
+        ? { type:"document", source:{ type:"base64", media_type:"application/pdf", data:attachment.base64Data } }
+        : undefined;
+    if (block) messages[messages.length - 1] = { role:"user", content:[block, { type:"text", text:latest.content }] };
+  }
+  const result = await createMessage(options, system, messages);
   if (result.stop_reason && result.stop_reason !== "end_turn" && result.stop_reason !== "stop_sequence") {
     throw new ClaudeRequestError("CLAUDE_UNFINISHED_RESPONSE");
   }

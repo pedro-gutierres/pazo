@@ -97,7 +97,10 @@ declare global {
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;
     syncChatTrackingView?: () => void;
-    initSupportView?: (mode: string, channel?: import('../channels').SupportedChannel) => void;
+    initSupportView?: () => void;
+    openAttendanceSimulation?: (channel: import('../channels').SupportedChannel) => Promise<void>;
+    syncAttendanceSimulation?: (channel: import('../channels').SupportedChannel, ready: boolean, manage: boolean, workspace: string) => void;
+    pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;
     loadOnboarding?: (opts?: any) => Promise<boolean>;

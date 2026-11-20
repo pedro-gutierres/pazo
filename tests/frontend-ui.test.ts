@@ -255,7 +255,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageWorkspace:true},
     '/api/channels/whatsapp/conversations':{conversations:[]},'/api/clinic/whatsapp/status':{whatsapp,canManageWorkspace:true},'/api/time':{server_time:Date.now()},
     '/api/workspaces':{workspaces:[],userSlug:'u_test'},'/api/templates':{templates:[]},
-    '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null},canSimulate:true,simulationReady:{whatsapp:true,instagram:true}}
+    '/api/support':{threadId:null,messages:[],ticket:null,hours:{open:false,nextOpening:null}}
   };
   const requests:string[]=[];
   const activations: unknown[] = [];
@@ -269,7 +269,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});
   }) as any;
   try{
-    const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support'];
+    const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support','inbox/simulation'];
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
     await window.init();await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.title,'Atendimento IA | Pazo');
@@ -304,10 +304,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
     (window.document.querySelector('[data-chat-nav="simulation"]') as any).click();
-    assert.equal(window.location.hash,'#support-simular');
+    assert.equal(window.location.hash,'#painel/simular/whatsapp');
     window.selectNavigationTab('config');
     (window.document.querySelector('[data-config-nav="simulation"]') as any).click();
-    assert.equal(window.location.hash,'#support-simular');
+    assert.equal(window.location.hash,'#painel/simular/whatsapp');
     window.selectNavigationTab('chat');
     assert.ok(window.document.getElementById('conversationList'));
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas');
@@ -318,11 +318,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
-    window.history.replaceState(null, '', '#simulator');
+    window.history.replaceState(null, '', '#painel/simular/whatsapp');
     await window.init();await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#support-simular');
-    assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'), 'support');
-    assert.equal(window.document.getElementById('simulationModeButton')?.getAttribute('aria-pressed'), 'true');
+    assert.equal(window.location.hash, '#painel/simular/whatsapp');
+    assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'), 'painel');
     for(const hash of ['#invalid','#constructor','#toString']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Atendimento IA');
@@ -362,8 +361,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.loadOnboarding();
     assert.match(doc.getElementById('attendanceSetupHeading')!.textContent,/Instagram.*Qualificar/);
     doc.getElementById('attendanceSetupSimulation')!.click();
-    assert.equal(window.location.hash,'#support-simular/instagram');
-    assert.equal(doc.querySelector<HTMLSelectElement>('#simulationChannel')!.value,'instagram');
+    assert.equal(window.location.hash,'#painel/simular/instagram');
+    assert.equal(channel.value,'instagram');
+    assert.equal(doc.getElementById('simulationChannelLabel')!.textContent,'Instagram');
+    assert.equal(doc.getElementById('attendanceSimulation')!.hidden,false);
     window.selectNavigationTab('painel');
     await window.happyDOM.whenAsyncComplete();
     next.click();
@@ -406,11 +407,11 @@ test('Falha ao carregar a conta interrompe a inicialização do painel',async()=
   }finally{await window.happyDOM.close();}
 });
 
-test('Support keeps simulated and real conversations separate and retries safely', async () => {
+test('Suporte geral preserva histórico e retenta envios com segurança', async () => {
   const window = await dom(INBOX_HTML, []);
   const field = (id: string) => window.document.getElementById(id) as any;
   const now = '2026-11-13T22:00:00.000Z';
-  const base = { threadId: 'thread-1', messages: [] as object[], canSimulate: true, simulationReady: {whatsapp:true,instagram:true} };
+  const base = { threadId: 'thread-1', messages: [] as object[] };
   const thread = { ...base, before: 'm1', messages: [
     { id: 'm1', role: 'user', content: 'Posso usar uma agenda externa?', createdAt: now },
     { id: 'm2', role: 'assistant', content: '<script>exemplo literal</script>', createdAt: now },
@@ -440,7 +441,6 @@ test('Support keeps simulated and real conversations separate and retries safely
           response = thread;
         }
       } else if (path === '/api/support?before=m1') response = { ...base, before: null, messages: [{ id: 'm0', role: 'assistant', content: 'Mensagem anterior', createdAt: now }] };
-      else if (path === '/api/support/simulation') response = { reply: 'Resposta simulada' };
       else if (path === '/api/support/reset') state = response = { ...base, threadId: null };
       else assert.equal(path, '/api/support');
       return new window.Response(JSON.stringify(response), { status });
@@ -474,30 +474,120 @@ test('Support keeps simulated and real conversations separate and retries safely
     assert.match(field('supportMessagesArea').firstElementChild.textContent, /Mensagem anterior/);
     assert.equal(field('supportHistoryButton').hidden, true);
 
-    window.selectNavigationTab('support-simular');
-    await window.happyDOM.whenAsyncComplete();
-    assert.equal(field('supportMessagesArea').textContent, '');
-    field('supportMessageInput').value = 'Quero uma avaliação.';
-    await window.handleSupportSubmit({ preventDefault() {} });
-    assert.deepEqual(calls.find(call => call.path === '/api/support/simulation')?.body.history, []);
-    assert.match(field('supportMessagesArea').textContent, /Resposta simulada/);
-    window.selectNavigationTab('support');
-    await window.happyDOM.whenAsyncComplete();
-    assert.match(field('supportMessagesArea').textContent, /Posso usar uma agenda externa/);
-    assert.match(field('supportMessagesArea').firstElementChild.textContent, /Mensagem anterior/);
-    assert.doesNotMatch(field('supportMessagesArea').textContent, /Resposta simulada/);
+    assert.equal(field('viewSupport').querySelector('#attendanceSimulation'), null);
+    assert.doesNotMatch(field('viewSupport').textContent, /Simular atendimento/);
 
     await window.resetSupportConversation();
     assert.deepEqual(calls.find(call => call.path === '/api/support/reset')?.body, { threadId: 'thread-1' });
     assert.equal(field('supportMessagesArea').textContent, '');
     assert.equal(field('supportMessageInput').disabled, false);
 
-    state = { ...base, canSimulate: false };
-    window.eval('currentUser={tenantId:"tenant-a",userId:2,canManageWorkspace:false};');
-    window.selectNavigationTab('support-simular');
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Simulador isola o histórico por canal, reinicia envios pendentes e mantém o anexo para retentar', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/simulation.js']);
+  const field = (id: string) => window.document.getElementById(id) as any;
+  const calls: Array<{
+    body: { channel: string; requestId: string; message: string; history: unknown[] };
+    file?: File; resolve: (response: unknown) => void;
+  }> = [];
+  try {
+    window.fetch = ((path: string, init: RequestInit) => {
+      assert.equal(path, '/api/attendance/simulation');
+      const data = init.body as FormData;
+      const body = JSON.parse(typeof init.body === 'string' ? init.body : String(data.get('data')));
+      return new Promise(resolve => calls.push({ body, file:typeof init.body === 'string' ? undefined : data.get('file') as File, resolve }));
+    }) as any;
+    const choose = (channel: 'whatsapp' | 'instagram') => window.syncAttendanceSimulation(channel, true, true, 'test');
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    const send = (text: string) => {
+      field('simulationInput').value = text;
+      field('simulationInput').dispatchEvent(new window.Event('input', { bubbles:true }));
+      field('simulationForm').dispatchEvent(new window.Event('submit', { cancelable:true }));
+    };
+    const respond = async (index: number, data: unknown, status = 200) => {
+      calls[index].resolve(window.Response.json(data, { status }));
+      await tick();
+    };
+    choose('whatsapp');
+    send('Mensagem WA');
+    assert.equal(calls[0].body.channel, 'whatsapp');
+    choose('instagram');
+    send('Mensagem IG');
+    await respond(0, { reply:'Resposta WA' });
+    assert.doesNotMatch(field('simulationMessages').textContent, /Resposta WA/);
+    await respond(1, { reply:'Resposta IG' });
+    assert.match(field('simulationMessages').textContent, /Resposta IG/);
+    choose('whatsapp');
+    assert.match(field('simulationMessages').textContent, /Resposta WA/);
+    send('Mensagem que será descartada');
+    assert.deepEqual(calls[2].body.history, [
+      { role:'user', content:'Mensagem WA' }, { role:'assistant', content:'Resposta WA' },
+    ]);
+    field('simulationReset').click();
+    await respond(2, { reply:'Resposta atrasada' });
+    assert.doesNotMatch(field('simulationMessages').textContent, /Resposta atrasada|Resposta WA/);
+    choose('instagram');
+    assert.match(field('simulationMessages').textContent, /Resposta IG/);
+
+    const input = field('simulationFile');
+    Object.defineProperty(input, 'files', { configurable:true, value:[new window.File(['Conteúdo'], 'instruções.txt', { type:'text/plain' })] });
+    input.dispatchEvent(new window.Event('change', { bubbles:true }));
+    assert.match(field('simulationAttachment').textContent, /instruções.txt/);
+    send('Veja o documento');
+    assert.equal(calls[3].file?.name, 'instruções.txt');
+    await respond(3, { error:'Falha temporária' }, 502);
+    assert.equal(field('simulationRetry').hidden, false);
+    field('simulationRetry').click();
+    assert.equal(calls[4].body.requestId, calls[3].body.requestId);
+    await respond(4, { reply:'Documento lido' });
+    assert.match(field('simulationMessages').textContent, /Documento lido/);
+
+    Object.defineProperty(window, 'MediaRecorder', { configurable:true, value:class {} });
+    Object.defineProperty(window, 'OfflineAudioContext', { configurable:true, value:class {} });
+    Object.defineProperty(window.navigator, 'mediaDevices', { configurable:true, value:{
+      getUserMedia:async () => { throw new DOMException('Permissão negada', 'NotAllowedError'); },
+    } });
+    field('simulationRecord').click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#support');
-    assert.equal(field('supportModes').hidden, true);
+    assert.match(field('simulationNotice').textContent, /microfone.*permissão/);
+    assert.equal(field('simulationAttach').disabled, false);
+
+    let stoppedTracks = 0;
+    Object.defineProperty(window.navigator, 'mediaDevices', { configurable:true, value:{
+      getUserMedia:async () => ({ getTracks:() => [{ stop:() => { stoppedTracks++; } }] }),
+    } });
+    Object.defineProperty(window, 'MediaRecorder', { configurable:true, value:class {
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable?: (event: { data: Blob }) => void;
+      onstop?: () => void;
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data:new window.Blob(['áudio de teste']) as unknown as Blob });
+        this.onstop?.();
+      }
+    } });
+    Object.defineProperty(window, 'OfflineAudioContext', { configurable:true, value:class {
+      length = 3200;
+      async decodeAudioData() {
+        return { length:1600, numberOfChannels:1, getChannelData:() => new Float32Array(1600) };
+      }
+    } });
+    field('simulationRecord').click();
+    await tick();
+    assert.equal(field('simulationRecord').getAttribute('aria-label'), 'Concluir gravação');
+    field('simulationRecord').click();
+    await tick();
+    assert.ok(stoppedTracks);
+    assert.ok(field('simulationAttachment').querySelector('audio'));
+    send('');
+    assert.equal(calls[5].file?.type, 'audio/wav');
+    await respond(5, { reply:'Áudio recebido', transcript:'Oi, quero ajuda' });
+    assert.match(field('simulationMessages').textContent, /Oi, quero ajuda/);
+    assert.ok(field('simulationMessages').querySelector('[data-chat-action="play"]'));
   } finally { await window.happyDOM.close(); }
 });
 
