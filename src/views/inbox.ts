@@ -4,7 +4,7 @@ import type { PlanOffer } from "../plans";
 import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
 import { inboxHomeViewHtml } from "./inbox/home-view";
 import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
-import { inboxChatViewHtml } from "./inbox/chat-view";
+import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";
 import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
 import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
 import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
@@ -15,26 +15,25 @@ import { INBOX_MODALS_HTML } from "./inbox/modals";
 import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
-import { AGENCY_VIEW_HTML, REPORTS_VIEW_HTML } from "./inbox/agency-view";
+import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
+import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "60";
+const ASSET_VERSION = "61";
 
-export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string,
-  tower?: { workspaceSlug: string | null; invalidSelection: boolean }) {
-  const isMultiWorkspace = Boolean(userSlug);
-  const initialTitle = tower ? "Torre de Controle" : isMultiWorkspace ? "Início" : "Conversas do WhatsApp";
+export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
+  const hasWorkspace = Boolean(workspaceSlug);
+  const initialTitle = hasWorkspace ? "Painel do negócio" : "Visão geral";
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Seu atendimento | Pazo</title>
+  <title>${initialTitle} | Pazo</title>
   <script>
     window.__PAZO_CONTEXT__ = {
       userSlug: ${JSON.stringify(userSlug || "")},
       workspaceSlug: ${JSON.stringify(workspaceSlug || "")},
-      userName: ${JSON.stringify(userName || "")},
-      tower: ${JSON.stringify(tower ?? null)}
+      userName: ${JSON.stringify(userName || "")}
     };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
   </script>
@@ -46,13 +45,13 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
   ${PAZO_STYLE_LINKS}
 </head>
 <body class="pazo-dashboard h-screen flex flex-col overflow-hidden">
-${inboxHeaderHtml(userName, userSlug, workspaceSlug)}
+${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle)}
   <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName)}</header>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
-${inboxHomeViewHtml(!isMultiWorkspace, Boolean(workspaceSlug))}
+${inboxHomeViewHtml(!hasWorkspace)}
 ${inboxPlanView(offers)}
-${inboxChatViewHtml(isMultiWorkspace)}
+${INBOX_CHAT_VIEW_HTML}
 ${INBOX_AGENDA_VIEW_HTML}
 ${INBOX_TRAINING_VIEW_HTML}
 ${INBOX_SETTINGS_VIEW_HTML}
@@ -63,7 +62,8 @@ ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
 ${FOLLOWUP_VIEW_HTML}
-${AGENCY_VIEW_HTML}
+${inboxOverviewViewHtml(hasWorkspace)}
+${WORKSPACE_REQUIRED_VIEW_HTML}
 ${REPORTS_VIEW_HTML}
 ${INBOX_MODALS_HTML}
   <script src="/js/ui.js?v=6"></script>

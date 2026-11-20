@@ -1,18 +1,6 @@
 import { INBOX_BLOCKS_VIEW_HTML } from "./blocks-view";
 export const INBOX_AGENDA_VIEW_HTML = `
 <main id="viewAgenda" class="hidden flex-1 overflow-y-auto relative">
-  <!-- GATE QUANDO NENHUM NEGÓCIO ESTÁ SELECIONADO -->
-  <div id="viewAgendaNoWsGate" class="pazo-no-ws-gate hidden">
-    <div class="max-w-md w-full space-y-3 text-center">
-      <div class="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl text-neutral-400 mx-auto mb-2"><i class="fa-solid fa-cubes-stacked"></i></div>
-      <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um negócio para começar</h2>
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">A agenda e a equipe de profissionais são vinculadas ao negócio ativo.</p>
-      <div class="pt-2 flex items-center justify-center gap-2">
-        <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
-        <button type="button" onclick="openSelectWorkspaceModal()" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
-      </div>
-    </div>
-  </div>
   <div class="pazo-view-content max-w-7xl mx-auto space-y-6">
   <div class="pazo-page-heading"><div><h2>Agendamentos e disponibilidade</h2><p class="pazo-description">Veja os compromissos do dia e organize os horários do seu atendimento.</p></div><div class="flex flex-wrap gap-2"><button data-manage-workspace onclick="openProfessionalsModal()" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></button><button id="btnNewAppointmentAgenda" onclick="openAppointmentModal()" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button></div></div>
   <p id="agendaAccessNotice" class="pazo-field-hint"></p>

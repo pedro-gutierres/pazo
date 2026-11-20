@@ -134,18 +134,18 @@ const windowFilter = (alias: string) => `((${alias}.graceOnly=0 AND
 type InstagramHealth = { status: 'connected' | 'disconnected' | 'error'; updated_at: string | null };
 type OverviewTenant = Tenant & { instagram_status: InstagramHealth['status'] | null; instagram_updated_at: string | null };
 
-export async function agencyOverview(db: D1Database, userId: number, period: Period, now: number, workspaceId?: string) {
+export async function agencyOverview(db: D1Database, userId: number, period: Period, now: number) {
   const [workspaces,metrics] = await Promise.all([
     db.prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
-      WHERE ${managed.replaceAll(/\bt\./g,'tenants.')} ${workspaceId ? 'AND tenants.id=?2' : ''}
-      ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(...(workspaceId ? [userId,workspaceId] : [userId])).all<OverviewTenant>(),
-    aggregateMetrics(db,workspaceId ? {workspaceId} : {userId},period),
+      WHERE ${managed.replaceAll(/\bt\./g,'tenants.')}
+      ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(userId).all<OverviewTenant>(),
+    aggregateMetrics(db,{userId},period),
   ]);
-  const owned = !workspaceId && workspaces.results.find(row => row.owner_user_id===userId);
+  const owned = workspaces.results.find(row => row.owner_user_id===userId);
   const accountWindow = owned ? responseWindow(owned,now) : null;
   const usageWindows = workspaces.results.map(tenant => responseWindow(tenant,now));
   const workspaceUsage = db.prepare(`WITH windows AS (

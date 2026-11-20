@@ -1,4 +1,4 @@
-import { channelTab, towerPath } from '../dashboard-navigation';
+import { channelTab } from '../dashboard-navigation';
 import { publishedOffers } from '../plans';
 import type { Env, Tenant } from '../types';
 import { getUserById } from '../db';
@@ -149,7 +149,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
     }
 
     // 4.1) ROTEAMENTO DINÂMICO DE SLUGS: /:userSlug/home E /:userSlug/:workspaceSlug
-    const homeMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/home(?:\/(torre-de-controle))?\/?$/);
+    const homeMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/home\/?$/);
     if (homeMatch) {
       const routeUserSlug = homeMatch[1];
       const session = await getSessionFromRequest(request, env.AUTH_SECRET);
@@ -168,14 +168,6 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         userSlug = generateUserSlug();
         await env.DB.prepare("UPDATE users SET slug = ?1 WHERE id = ?2").bind(userSlug, dbUser.id).run();
         dbUser.slug = userSlug;
-      }
-      if (homeMatch[2]) {
-        const workspace = url.searchParams.get('negocio') || '';
-        const period = url.searchParams.get('periodo') || '';
-        if (routeUserSlug !== userSlug) return Response.redirect(url.origin + towerPath(userSlug,workspace,period),302);
-        const workspaceSlug = /^[a-zA-Z0-9_-]+$/.test(workspace) ? workspace : null;
-        const tower = { workspaceSlug, invalidSelection:Boolean(workspace && !workspaceSlug) };
-        return htmlResponse(inboxHtml(await publishedOffers(env.DB),userSlug,'',dbUser.name,tower),200,{ 'Cache-Control':'no-store' });
       }
       if (routeUserSlug !== userSlug) {
         return Response.redirect(`${url.origin}/${userSlug}/home`, 302);
@@ -229,7 +221,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         if ('response' in context) {
           const message = context.response.status === 404 ? 'Negócio não encontrado ou inativo' : 'Acesso não autorizado';
           return htmlResponse(`<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2>
-            <a href="/${userSlug}/home">Ir para a Home</a></body></html>`, context.response.status);
+            <a href="/${userSlug}/home">Ir para a Visão geral</a></body></html>`, context.response.status);
         }
         const { tenant: workspace } = context;
 

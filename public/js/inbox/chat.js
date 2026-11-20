@@ -1061,8 +1061,6 @@
   }, true);
   document.getElementById("viewChat")?.addEventListener("click", (event) => {
     const action = event.target.closest("[data-chat-nav]")?.dataset.chatNav;
-    if (action === "create-workspace") openCreateWorkspaceModal();
-    if (action === "select-workspace") openSelectWorkspaceModal();
     if (action === "business-config") goToTrainingAndHighlightMissing();
     if (action === "simulation") selectNavigationTab("support-simular");
   });

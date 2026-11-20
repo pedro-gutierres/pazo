@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Window } from 'happy-dom';
-import { INBOX_HTML } from '../src/views/inbox';
+import { INBOX_HTML, inboxHtml } from '../src/views/inbox';
 import { INBOX_BLOCKS_VIEW_HTML } from '../src/views/inbox/blocks-view';
 import { REGISTER_HTML } from '../src/views/register';
 import { LOGIN_HTML } from '../src/views/login';
@@ -106,13 +106,13 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup',
+    for (const id of ['viewChat','viewAgenda','viewConfig','viewSettings','viewSupport','viewOnboarding','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired',
       'readyTraining','readyWhatsapp','readyAgenda','scheduleExplanation','workspaceOperationalButton',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','saveAgendaReadinessBtn',
       'scheduleMode','cfgClinicName','wsEditName','wsEditHealth','wsEditAgenda','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 17);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 18);
   }finally{await window.happyDOM.close();}
 });
 
@@ -237,7 +237,9 @@ test('Login page supports forgot password and reset password transitions and val
   }
 });
 test('The actual dashboard initializes and navigates all eight pages with offline API fixtures',async()=>{
-  const window=await dom(INBOX_HTML,[]);const errors:string[]=[];
+  const window=await dom(inboxHtml(undefined,'u_test','test'),[]);const errors:string[]=[];
+  window.__PAZO_CONTEXT__={userSlug:'u_test',workspaceSlug:'test'};
+  window.history.replaceState(null,'','/u_test/test');
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
   const access={operational_enabled:false,can_operate:false,can_prepare:true,can_read_history:true,
@@ -258,9 +260,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support'];
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
     await window.init();await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp','Initialization without a hash keeps the default page');
+    assert.equal(window.document.title,'Painel do negócio | Pazo');
+    assert.equal(window.document.querySelector('h1')?.textContent,'Painel do negócio');
+    assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'home');
     const expectedTab = (page:string) => ({ chat:'whatsapp-conversas',config:'whatsapp-parametros',settings:'whatsapp-conexao' }[page] || page);
-    for(const page of ['onboarding','plan','config','settings','agenda','account','support','chat']){
+    for(const page of ['home','plan','config','settings','agenda','account','support','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
     (window.document.querySelector('[data-chat-nav="simulation"]') as any).click();
@@ -274,7 +278,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
-    for(const tab of ['support','onboarding','plan','config','settings','agenda','account','chat']){
+    for(const tab of ['support','home','plan','config','settings','agenda','account','chat']){
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
@@ -285,7 +289,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.getElementById('simulationModeButton')?.getAttribute('aria-pressed'), 'true');
     for(const hash of ['#invalid','#constructor','#toString']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas do WhatsApp');
+      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Painel do negócio');
     }
     Object.assign(access,{can_prepare:true,schedule_mode:'pazo',readiness:{training:true,agenda:true,whatsapp:false}});
     await window.loadOnboarding();
@@ -428,7 +432,7 @@ test('Support keeps simulated and real conversations separate and retries safely
 
 
 test('Client sidebar separates operation and account controls without an administrative entry',async()=>{
- const window=await dom(INBOX_HTML,[]);try{
+ const window=await dom(inboxHtml(undefined,'u_test','test'),[]);try{
  assert.equal(window.document.getElementById('superAdminNavBtn'),null);assert.equal(window.document.querySelector('.pazo-topbar'),null);
  const footer=window.document.querySelector('.pazo-sidebar-footer')!;
  assert.deepEqual([...footer.querySelectorAll('button')].map(button=>button.id),['sidebarCollapseTrigger']);
@@ -447,6 +451,8 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(!window.document.querySelector('#verticalMenuDropdown .pazo-nav-label'));
  assert.deepEqual([...whatsappSubmenu.querySelectorAll('[data-nav-tab]')].map(item=>item.textContent),['Conversas','Parâmetros','Conexão','Follow-up']);
  assert.equal(whatsappSubmenu.querySelectorAll('i').length,0);
+ assert.equal(whatsappSubmenu.hidden,true);
+ window.toggleChannelMenu('whatsapp');
  assert.equal(whatsappToggle.getAttribute('aria-expanded'),'true');
  window.toggleChannelMenu('whatsapp');
  assert.equal(whatsappSubmenu.hidden,true);
@@ -468,8 +474,131 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,17);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,18);
  }finally{await window.happyDOM.close();}
+});
+
+test('Menu lateral segue a ordem da Visão geral até o botão de recolher', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test','test'),[]);
+  try {
+    const sidebar = window.document.getElementById('verticalMenuContainer')!;
+    const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
+    assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
+      'pazo-brand','overview','separator','sidebarWorkspaceBtn','home','whatsapp','instagram','attendance-base',
+      'agenda','crm','reports','tracking','support','workspace-settings','sidebarCollapseTrigger',
+    ]);
+    assert.equal(entries[0].getAttribute('href'),'/u_test/home');
+    assert.ok(entries[1].querySelector('.fa-table-cells-large'));
+    assert.ok(entries[4].querySelector('.fa-house'));
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Menu sem negócio mostra todas as seções e os dois submenus sem permissões de negócio', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+  try {
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.currentUser = {canManageWorkspace:false,canManageBilling:false};
+    window.currentAccess = {modules:{agenda:false,crm:false,tracking:false,followup:false}};
+    window.syncWorkspaceGatingUI();
+    const doc=window.document;
+    const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
+    assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
+      'overview','home','whatsapp-conversas','whatsapp-parametros','whatsapp-conexao','followup',
+      'instagram-conversas','instagram-parametros','instagram-conexao','attendance-base',
+      'agenda','crm','reports','tracking','support','workspace-settings',
+    ]);
+    for (const item of items) assert.equal(item.closest('[hidden],.hidden'),null,item.getAttribute('data-nav-tab')!);
+    assert.equal(doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.getAttribute('hidden'),'');
+    assert.equal(doc.querySelectorAll('[aria-current="page"]').length,1);
+    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Agenda sem negócio pede uma escolha e preserva a seção ao navegar pelas duas listas', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+  try {
+    const doc=window.document;
+    const destinations:string[]=[];
+    const requests:string[]=[];
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.history.replaceState(null,'','/u_test/home');
+    window.location.assign=(url:string)=>{ destinations.push(url); };
+    window.loadAccountWorkspaces=()=>{};
+    window.loadAccountInvites=()=>{};
+    window.fetch=(async (url:string)=>{
+      requests.push(url);
+      assert.equal(url,'/api/workspaces');
+      return window.Response.json({workspaces:[
+        {id:'a',slug:'consultorio',name:'Consultório <b>Centro</b>',is_owner:true},
+        {id:'b',slug:'estudio',name:'Estúdio Sul',role:'member'},
+      ]});
+    }) as any;
+    await window.loadSidebarWorkspaces();
+    const nav=(tab:string)=>doc.querySelector<HTMLButtonElement>('[data-nav-tab="'+tab+'"]')!;
+    const selector=doc.getElementById('sidebarWorkspaceBtn')!;
+    const sidebarList=doc.getElementById('sidebarWorkspacesList')!;
+    const required=doc.getElementById('viewWorkspaceRequired')!;
+    const list=doc.getElementById('workspaceRequiredList')!;
+    const search=doc.getElementById('workspaceRequiredSearch') as any;
+    assert.equal(doc.getElementById('sidebarWsLabel')!.textContent,'Selecione um negócio');
+    selector.click();
+    assert.deepEqual([...sidebarList.querySelectorAll('button')].map(button=>button.dataset.workspaceSlug),['consultorio','estudio']);
+    assert.doesNotMatch(sidebarList.textContent,/Todos os negócios/);
+
+    nav('agenda').click();
+    assert.deepEqual(destinations,[]);
+    assert.deepEqual(requests,['/api/workspaces']);
+    assert.deepEqual([...doc.querySelectorAll('main:not(.hidden)')].map(view=>view.id),['viewWorkspaceRequired']);
+    assert.equal(doc.querySelector('h1')?.textContent,'Escolha um negócio');
+    assert.equal(required.querySelector('p')?.textContent,'Para abrir Agenda, selecione o negócio que você quer gerenciar.');
+    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'agenda');
+    assert.equal(doc.querySelectorAll('[aria-current="page"]').length,1);
+    assert.equal(doc.activeElement?.id,'workspaceRequiredSearch');
+    assert.equal(selector.getAttribute('aria-expanded'),'false');
+    assert.equal(list.querySelector('b'),null);
+    assert.match(list.textContent,/Consultório <b>Centro<\/b>/);
+    search.value='ESTÚDIO';
+    search.dispatchEvent(new window.Event('input',{bubbles:true}));
+    assert.deepEqual([...list.querySelectorAll('button')].map(button=>button.dataset.workspaceSlug),['estudio']);
+    list.querySelector('button')!.click();
+    selector.click();
+    sidebarList.querySelector<HTMLButtonElement>('[data-workspace-slug="consultorio"]')!.click();
+    assert.deepEqual(destinations,['/u_test/estudio#agenda','/u_test/consultorio#agenda']);
+
+    nav('account').click();
+    assert.equal(doc.body.dataset.view,'account');
+    assert.ok(required.classList.contains('hidden'));
+    selector.click();
+    sidebarList.querySelector('button')!.click();
+    assert.equal(destinations.at(-1),'/u_test/consultorio');
+    nav('agenda').click();
+    nav('overview').click();
+    assert.equal(window.location.hash,'');
+    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
+    window.selectNavigationTab('plan');
+    assert.equal(doc.body.dataset.view,'overview');
+    assert.ok(required.classList.contains('hidden'));
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Visão geral oferece o modal de primeiro negócio após confirmar a lista vazia', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+  try {
+    window.__PAZO_CONTEXT__={userSlug:'u_test',workspaceSlug:''};
+    const doc=window.document;
+    const empty=doc.getElementById('overviewEmptyState')!;
+    window.fetch=(async ()=>new window.Response(null,{status:503})) as any;
+    await window.loadSidebarWorkspaces();
+    assert.equal(empty.hidden,true);
+    window.fetch=(async ()=>window.Response.json({workspaces:[]})) as any;
+    await window.loadSidebarWorkspaces();
+    assert.equal(empty.hidden,false);
+    assert.equal(doc.getElementById('overviewContent')!.hidden,true);
+    const create=empty.querySelector('button')!;
+    assert.equal(create.textContent,'Criar primeiro negócio');
+    create.click();
+    assert.ok(!doc.getElementById('modalCreateWorkspace')!.classList.contains('hidden'));
+  } finally { await window.happyDOM.close(); }
 });
 
 
@@ -593,7 +722,7 @@ test('Plans and payment controls belong to their own page',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
  const home=window.document.getElementById('viewOnboarding')!,plan=window.document.getElementById('viewPlan')!;
  for(const id of ['plano','billingAvailability','billingValidity','checkout-free','checkout-pro','checkout-ultra','billingPortal']){assert.ok(plan.querySelector('#'+id));assert.equal(home.querySelector('#'+id),null);}
- assert.equal(window.document.querySelector('[data-nav-tab="onboarding"] span')!.textContent,'Início');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
+ assert.equal(window.document.querySelector('[data-nav-tab="home"] span')!.textContent,'Painel do negócio');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
  }finally{await window.happyDOM.close();}
 });
 
@@ -784,6 +913,7 @@ test('Modal de criação usa um template e pré-preenche nicho e Agenda', async 
         templates: [{ id: 'template-1', name: 'Playbook de cursos', modules: { agenda: false, health: true } }],
       }));
       assert.equal(url, '/api/workspaces');
+      if (!init?.method) return window.Response.json({workspaces:[]});
       payloads.push(JSON.parse(String(init?.body)));
       return new window.Response(JSON.stringify({ workspace: null }), { status: 201 });
     }) as any;
@@ -945,47 +1075,56 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
   } finally {await window.happyDOM.close();}
 });
 
-test('Torre de Controle abre sem workspace e protege edição de teto e relatórios por papel', async () => {
-  const window = await dom(INBOX_HTML,['public/js/inbox/core.js']);
+test('Visão geral abre na conta e preserva permissões de teto e relatórios', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.history.replaceState(null,'','/u_test/home');
     window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
-    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'',tower:{workspaceSlug:null,invalidSelection:false}};
-    window.pazoState.currentUser = {canManageWorkspace:false};
     const requests: string[] = [];
-    window.fetch = (async (raw:string) => {
-      requests.push(raw);
-      if (raw.startsWith('/api/agency/overview')) return window.Response.json({
+    window.fetch = (async (url:string) => {
+      requests.push(url);
+      if (url === '/api/auth/me') return window.Response.json({user:{slug:'u_test',tenantId:'',canManageWorkspace:false},access:null});
+      if (url === '/api/time') return window.Response.json({});
+      if (url === '/api/workspaces') return window.Response.json({workspaces:[{slug:'ws_client',name:'Cliente A',role:'admin'}]});
+      assert.equal(url,'/api/agency/overview?period=30d');
+      return window.Response.json({
         totals:{leads:4,paid:2,organic:1,appointments:3,confirmed:2,sales:1,revenue_cents:24000},pool:null,
         workspaces:[{slug:'ws_client',name:'Cliente A',owns:false,whatsapp:'disconnected',ai_paused:false,
           metrics:{leads:4,paid:2,appointments:3,confirmed:2,sales:1,revenue_cents:24000},quota:{used:1,limit:2,state:'ok'}}],
         alerts:[{slug:'ws_client',kind:'disconnected'}],
       });
-      if (raw.startsWith('/api/workspace/reports')) return window.Response.json({reports:[],modules:{agenda:true,crm:false,tracking:true}});
-      return window.Response.json({workspaces:[{slug:'ws_client',role:'admin'},{slug:'ws_other',is_owner:true}]});
     }) as any;
-    await window.loadSidebarWorkspaces();
-    window.selectNavigationTab('agency');
+    await window.init();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.body.dataset.view,'agency');
-    assert.equal(window.document.getElementById('homeAgencyShortcut')!.hidden,false);
-    assert.match(window.document.getElementById('agencyAlerts')!.textContent,/Cliente A.*Desconectado/s);
-    assert.ok(!window.document.querySelector('[data-agency-quota]'));
-    assert.equal(window.document.querySelector('#agencyRows a[href$="#reports"]')?.getAttribute('href'),'/u_test/ws_client#reports');
-    assert.equal(requests.filter(url=>url.startsWith('/api/agency/overview')).length,1);
+    const doc=window.document;
+    assert.equal(doc.body.dataset.view,'overview');
+    assert.equal(doc.title,'Visão geral | Pazo');
+    assert.equal(doc.querySelector('h1')?.textContent,'Visão geral');
+    assert.equal(doc.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'overview');
+    assert.equal(window.location.hash,'');
+    assert.match(doc.getElementById('agencyAlerts')!.textContent,/Cliente A.*Desconectado/s);
+    assert.equal(doc.querySelector('[data-agency-quota]'),null);
+    assert.equal(doc.querySelector('#agencyRows th a')?.getAttribute('href'),'/u_test/ws_client');
+    assert.equal(doc.querySelector('#agencyRows a[href$="#reports"]')?.getAttribute('href'),'/u_test/ws_client#reports');
+    assert.equal(requests.filter(url=>url.startsWith('/api/agency/')).length,1);
+    doc.querySelector('[data-nav-tab="reports"]')!.click();
+    assert.equal(doc.body.dataset.view,'workspace-required');
+    assert.match(doc.getElementById('workspaceRequiredDescription')!.textContent,/Relatórios/);
+    assert.ok(!requests.includes('/api/workspace/reports'));
 
-    assert.ok(window.document.querySelector('[data-nav-channel="whatsapp"]')!.hidden);
-    assert.equal(window.document.querySelector('#agencyRows th a')?.getAttribute('href'),'/u_test/home/torre-de-controle?negocio=ws_client');
-    window.selectNavigationTab('reports');
-    assert.equal(window.document.body.dataset.view,'agency');
-    window.__PAZO_CONTEXT__.tower=null;
     window.__PAZO_CONTEXT__.workspaceSlug='ws_client';
     window.pazoState.currentUser={canManageWorkspace:true};
+    window.fetch = (async (url:string) => {
+      assert.equal(url,'/api/workspace/reports');
+      return window.Response.json({reports:[],modules:{agenda:true,crm:false,tracking:true}});
+    }) as any;
     window.selectNavigationTab('reports');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.body.dataset.view,'reports');
-    assert.equal(window.document.querySelector('[data-report-module="crm"]')?.getAttribute('hidden'),'');
-    assert.match(window.document.getElementById('workspaceReportLinks')!.textContent,/Nenhum link criado/);
+    assert.equal(doc.body.dataset.view,'reports');
+    assert.equal(doc.querySelector('[data-report-module="crm"]')?.getAttribute('hidden'),'');
+    assert.match(doc.getElementById('workspaceReportLinks')!.textContent,/Nenhum link criado/);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1086,41 +1225,73 @@ test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados ed
   } finally { await window.happyDOM.close(); }
 });
 
-test('Torre omite dados gerais no detalhe e libera os dois menus para o negócio filtrado', async () => {
-  const window = await dom(INBOX_HTML,['public/js/inbox/core.js']);
+test('Visão geral agrega negócios e mantém filtros, alertas, teto e marca', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
-    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'',tower:{workspaceSlug:'ws_a',invalidSelection:false}};
-    window.history.replaceState(null,'','/u_test/home/torre-de-controle?negocio=ws_a&periodo=7d');
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
+    window.history.replaceState(null,'','/u_test/home');
     window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
     const requests:string[] = [];
     const totals = {leads:5,paid:1,organic:0,appointments:0,confirmed:0,sales:0,revenue_cents:0};
-    window.fetch = (async (path: string) => {
-      requests.push(path);
-      if (path==='/api/workspaces') return window.Response.json({workspaces:[
-        {slug:'ws_a',name:'Negócio A',role:'admin'}, {slug:'ws_b',name:'Negócio B',role:'member'},
+    let onlyMember = false;
+    window.fetch = (async (url: string) => {
+      requests.push(url);
+      if (onlyMember) {
+        if (url==='/api/workspaces') return window.Response.json({workspaces:[{slug:'ws_c',name:'Negócio C',role:'member'}]});
+        assert.equal(url,'/api/agency/overview?period=7d');
+        return window.Response.json({totals:{...totals,leads:0,paid:0},pool:null,alerts:[],workspaces:[]});
+      }
+      if (url==='/api/workspaces') return window.Response.json({workspaces:[
+        {slug:'ws_a',name:'Negócio A',role:'admin'}, {slug:'ws_b',name:'Negócio B',role:'owner'},
+        {slug:'ws_c',name:'Negócio C',role:'member'},
       ]});
-      assert.equal(path,'/api/agency/workspaces/ws_a/overview?period=7d');
-      return window.Response.json({totals,pool:null,alerts:[{slug:'ws_a',kind:'error',channel:'instagram'}],
-        workspaces:[{slug:'ws_a',name:'Negócio A',owns:false,whatsapp:'connected',instagram:'error',metrics:totals,quota:{limit:10,used:5,state:'ok'}}]});
+      if (url==='/api/agency/branding') return window.Response.json({agency_name:'Minha agência'});
+      assert.match(url,/^\/api\/agency\/overview\?period=(30d|7d)$/);
+      return window.Response.json({totals,pool:{used:2,limit:10,allocated:10},alerts:[{slug:'ws_a',kind:'error',channel:'instagram'}],
+        workspaces:[
+          {slug:'ws_a',name:'Negócio A',owns:false,whatsapp:'connected',instagram:'error',metrics:totals,quota:{limit:null,used:2,state:'ok'}},
+          {slug:'ws_b',name:'Negócio B',owns:true,whatsapp:'disconnected',instagram:'unconfigured',metrics:totals,quota:{limit:10,used:0,state:'ok'}},
+        ]});
     }) as any;
     await window.loadSidebarWorkspaces();
-    window.selectNavigationTab('agency');
+    window.selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
-    assert.equal(doc.getElementById('agencyScopeHeading')!.textContent,'Negócio A');
-    assert.equal(doc.getElementById('agencyAllWorkspaces')!.getAttribute('href'),'/u_test/home/torre-de-controle?periodo=7d');
-    assert.ok(doc.getElementById('agencyClientsPanel')!.hidden);
-    assert.ok(doc.getElementById('agencyPoolPanel')!.hidden);
-    assert.ok(doc.getElementById('agencyBrandPanel')!.hidden);
-    assert.match(doc.getElementById('agencyWorkspaceOperation')!.textContent,/WhatsApp · Conectado/);
-    assert.match(doc.getElementById('agencyWorkspaceOperation')!.textContent,/Instagram · Falha na conexão/);
+    const rowLinks = () => [...doc.querySelectorAll('#agencyRows th a')].map(link => link.getAttribute('href'));
+    assert.deepEqual(rowLinks(),['/u_test/ws_a','/u_test/ws_b']);
+    assert.match(doc.getElementById('agencyRows')!.textContent,/Instagram · Falha na conexão/);
     assert.equal(doc.querySelector('#agencyAlerts a')?.getAttribute('href'),'/u_test/ws_a#instagram-conexao');
-    assert.ok(!doc.getElementById('sidebarWorkspacesList')!.textContent.includes('Negócio B'));
-    assert.ok(!doc.querySelector('[data-nav-channel="whatsapp"]')!.hidden);
-    assert.ok(!doc.querySelector('[data-nav-channel="instagram"]')!.hidden);
-    assert.equal(doc.querySelector('[data-nav-tab="instagram-parametros"]')!.hidden,false);
-    assert.ok(!requests.some(path=>path.startsWith('/api/agency/overview')));
+    assert.equal(doc.querySelector('#agencyRows [data-agency-quota]')?.getAttribute('data-agency-quota'),'ws_b');
+    assert.equal(doc.getElementById('agencyPoolPanel')!.hidden,false);
+    assert.equal(doc.getElementById('agencyBrandPanel')!.hidden,false);
+    assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent,/Negócio C/);
+
+    const search=doc.getElementById('agencySearch') as any;
+    search.value='negócio b';
+    search.dispatchEvent(new window.Event('input'));
+    assert.deepEqual(rowLinks(),['/u_test/ws_b']);
+    search.value='';
+    const status=doc.getElementById('agencyFilter') as any;
+    status.value='alerts';
+    status.dispatchEvent(new window.Event('change'));
+    assert.deepEqual(rowLinks(),['/u_test/ws_a']);
+    const period=doc.getElementById('agencyPeriod') as any;
+    period.value='7d';
+    period.dispatchEvent(new window.Event('change'));
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(requests.filter(url=>url.startsWith('/api/agency/')),[
+      '/api/agency/overview?period=30d','/api/agency/branding','/api/agency/overview?period=7d',
+    ]);
+    assert.equal(window.location.href,'https://unit.invalid/u_test/home');
+
+    onlyMember = true;
+    await window.loadSidebarWorkspaces();
+    await window.loadOverviewView();
+    assert.equal(doc.getElementById('overviewEmptyState')!.hidden,true);
+    assert.match(doc.getElementById('agencyStatus')!.textContent,/Você ainda não gerencia nenhum negócio/);
+    assert.deepEqual(rowLinks(),[]);
+    assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent,/Negócio C/);
   } finally { await window.happyDOM.close(); }
 });
 

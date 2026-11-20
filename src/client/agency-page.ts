@@ -1,4 +1,4 @@
-import { channelNames, channelTab, towerPath } from '../dashboard-navigation';
+import { channelNames, channelTab } from '../dashboard-navigation';
 import type { SupportedChannel } from '../channels';
 import { escapeHtml } from '../http';
 import type { agencyOverview } from '../repositories/agency';
@@ -55,13 +55,6 @@ function quotaMeter(used: number, limit: number | null, state = 'ok') {
 }
 
 const channels = ['whatsapp','instagram'] as const;
-const towerSelection = () => window.__PAZO_CONTEXT__?.tower;
-
-function overviewPath(slug = '') {
-  const ui = window.__PAZO_CONTEXT__;
-  const period = node<HTMLSelectElement>('agencyPeriod').value;
-  return towerPath(ui?.userSlug || '',slug,period);
-}
 
 function connectionPath(slug: string, channel: SupportedChannel) {
   return workspacePath(slug,channelTab(channel,'conexao'));
@@ -83,22 +76,8 @@ function channelActions(row: Workspace, channel: SupportedChannel) {
       ? `<button class="pazo-text-button" type="button" data-agency-diagnose="${escapeHtml(row.slug)}">Verificar WhatsApp</button>` : '');
 }
 
-function renderWorkspaceDetails(row: Workspace) {
-  node('agencyScopeHeading').textContent = row.name;
-  node('agencyWorkspaceOperation').innerHTML = `
-    <ul class="pazo-agency-list">${channels.map(channel => `<li>${channelHealth(row,channel)}<div class="pazo-agency-actions">${channelActions(row,channel)}</div></li>`).join('')}</ul>
-    <div class="mt-3"><strong>Subcota do negócio</strong> ${quotaMeter(row.quota.used,row.quota.limit,row.quota.state)}
-    <div class="pazo-agency-actions">
-      ${row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${escapeHtml(row.slug)}">Editar teto</button>` : ''}
-      <a class="pazo-text-button" href="${workspacePath(row.slug)}">Abrir painel do negócio</a>
-      <a class="pazo-text-button" href="${workspacePath(row.slug,'reports')}">Gerar relatório</a>
-    </div></div>`;
-  node('agencyWorkspaceDetails').hidden = false;
-  status('agencyStatus');
-}
-
 function renderRows() {
-  if (!overview || towerSelection()?.workspaceSlug) return;
+  if (!overview) return;
   const search = node<HTMLInputElement>('agencySearch').value.toLocaleLowerCase('pt-BR').trim();
   const filter = node<HTMLSelectElement>('agencyFilter').value;
   const alerts = new Set(overview.alerts.map(alert => alert.slug));
@@ -109,7 +88,7 @@ function renderRows() {
     && (filter!=='paused' || row.ai_paused));
   node('agencyRows').innerHTML = rows.map(row => {
     const slug = escapeHtml(row.slug);
-    return `<tr><th scope="row"><a class="pazo-text-button" href="${overviewPath(row.slug)}">${escapeHtml(row.name)}</a>
+    return `<tr><th scope="row"><a class="pazo-text-button" href="${workspacePath(row.slug)}">${escapeHtml(row.name)}</a>
       ${row.ai_paused ? '<small>IA pausada</small>' : ''}</th>
       <td>${channels.map(channel => `<div>${channelHealth(row,channel)}</div>`).join('')}</td>
       <td>${number.format(row.metrics.leads)}<small>${number.format(row.metrics.paid)} via anúncio</small></td>
@@ -154,35 +133,19 @@ function renderOverview() {
       ${connection ? `<a class="pazo-text-button" href="${connectionPath(row.slug,channel)}">Reconectar ${channelNames[channel]}</a>`
         : row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${escapeHtml(row.slug)}">Editar teto</button>` : ''}</li>`;
   }).join('');
-  const scoped = towerSelection()?.workspaceSlug;
-  if (scoped && overview.workspaces[0]) renderWorkspaceDetails(overview.workspaces[0]);
-  else renderRows();
+  renderRows();
 }
 
-async function loadAgencyView(background = false) {
+async function loadOverviewView(background = false) {
   if (background && (overviewRequest || node<HTMLDialogElement>('agencyQuotaDialog').open
-    || document.querySelector('#agencyRows button:disabled,#agencyWorkspaceDetails button:disabled'))) return;
-  const selection = towerSelection();
-  const scoped = Boolean(selection?.workspaceSlug || selection?.invalidSelection);
-  node('agencyClientsPanel').hidden = scoped;
-  const all = node<HTMLAnchorElement>('agencyAllWorkspaces');
-  all.hidden = !scoped;
-  all.href = overviewPath();
-  if (scoped && !overview) node('agencyScopeHeading').textContent = 'Negócio selecionado';
-  if (selection?.invalidSelection) {
-    status('agencyStatus','O endereço do negócio é inválido.');
-    return;
-  }
+    || document.querySelector('#agencyRows button:disabled'))) return;
   overviewRequest?.abort();
   const controller = new AbortController();
   overviewRequest = controller;
-  if (!overview) status('agencyStatus',scoped ? 'Carregando negócio…' : 'Carregando negócios…');
+  if (!overview) status('agencyStatus','Carregando negócios…');
   try {
     const period = node<HTMLSelectElement>('agencyPeriod').value;
-    const path = selection?.workspaceSlug
-      ? '/api/agency/workspaces/'+encodeURIComponent(selection.workspaceSlug)+'/overview'
-      : '/api/agency/overview';
-    const result: Overview = await (await request(path+'?period='+encodeURIComponent(period),{signal:controller.signal})).json();
+    const result: Overview = await (await request('/api/agency/overview?period='+encodeURIComponent(period),{signal:controller.signal})).json();
     if (controller.signal.aborted) return;
     if (JSON.stringify(overview)!==JSON.stringify(result) || node('agencyStatus').dataset.error) {
       overview = result;
@@ -198,13 +161,6 @@ async function loadAgencyView(background = false) {
     }
   } catch (error) {
     if (!controller.signal.aborted) {
-      if (scoped) {
-        overview = null;
-        node('agencyMetrics').replaceChildren();
-        node('agencyAlertPanel').hidden = true;
-        node('agencyWorkspaceDetails').hidden = true;
-        node('agencyScopeHeading').textContent = 'Negócio indisponível';
-      }
       node('agencyStatus').dataset.error = 'true';
       status('agencyStatus',message(error));
     }
@@ -227,7 +183,7 @@ async function diagnose(button: HTMLButtonElement, slug: string) {
   try {
     const r = await request('/api/clinic/whatsapp/diagnose',{method:'POST',headers:{'X-Workspace-Slug':slug}});
     const {summary} = await r.json();
-    await loadAgencyView();
+    await loadOverviewView();
     window.showToast?.(summary==='ok' ? 'Conexão verificada.' : 'Confira o diagnóstico nas configurações do WhatsApp.',summary==='ok' ? 'green' : 'amber');
   } catch (error) {
     status('agencyStatus',message(error));
@@ -305,22 +261,18 @@ function setFormAction(id: string, action: (form: HTMLFormElement) => Promise<vo
   });
 }
 
-if (node('viewAgency')) {
-  window.loadAgencyView = loadAgencyView;
+if (node('viewOverview')) {
+  window.loadOverviewView = loadOverviewView;
   window.loadReportsView = loadReportsView;
   setInterval(() => {
-    if (!document.hidden && document.body.dataset.view==='agency') void loadAgencyView(true);
+    if (!document.hidden && document.body.dataset.view==='overview') void loadOverviewView(true);
   },10_000);
   const period = node<HTMLSelectElement>('agencyPeriod');
-  const selectedPeriod = new URLSearchParams(location.search).get('periodo');
-  period.value = selectedPeriod && Array.from(period.options).some(option => option.value === selectedPeriod) ? selectedPeriod : '30d';
-  period.addEventListener('change',() => {
-    if (towerSelection() && !towerSelection()?.invalidSelection) history.replaceState(null,'',overviewPath(towerSelection()?.workspaceSlug ?? ''));
-    void loadAgencyView();
-  });
+  period.value = '30d';
+  period.addEventListener('change',() => { void loadOverviewView(); });
   node('agencySearch').addEventListener('input',renderRows);
   node('agencyFilter').addEventListener('change',renderRows);
-  node('viewAgency').addEventListener('click',event => {
+  node('viewOverview').addEventListener('click',event => {
     const button = (event.target as Element).closest('button[data-agency-quota],button[data-agency-diagnose]') as unknown as HTMLButtonElement | null;
     if (!button) return;
     if (button.dataset.agencyDiagnose) void diagnose(button,button.dataset.agencyDiagnose);
@@ -337,7 +289,7 @@ if (node('viewAgency')) {
       await request('/api/agency/workspaces/'+encodeURIComponent(quotaWorkspace.slug)+'/quota',
         json('PATCH',{monthly_responses_limit:value===''?null:Number(value)}));
       node<HTMLDialogElement>('agencyQuotaDialog').close();
-      await loadAgencyView();
+      await loadOverviewView();
     } catch (error) { status('agencyQuotaStatus',message(error)); }
   });
   setFormAction('agencyBrandForm',async form => {

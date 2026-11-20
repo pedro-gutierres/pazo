@@ -6,13 +6,6 @@
   function channelTab(channel, page) {
     return `${channel}-${page}`;
   }
-  function towerPath(userSlug, workspaceSlug = "", period = "") {
-    const path = `/${encodeURIComponent(userSlug)}/home/torre-de-controle`;
-    const query = new URLSearchParams();
-    if (workspaceSlug) query.set("negocio", workspaceSlug);
-    if (period && period !== "30d") query.set("periodo", period);
-    return query.size ? path + "?" + query.toString() : path;
-  }
 
   // src/client/chat-api.ts
   var base = (channel) => `/api/channels/${channel}/conversations`;
@@ -73,5 +66,5 @@
   };
 
   // src/client/index.ts
-  window.pazoData = Object.freeze({ chat: chatApi, config: configApi, navigation: { channelNames, channelPages, channelTab, towerPath } });
+  window.pazoData = Object.freeze({ chat: chatApi, config: configApi, navigation: { channelNames, channelPages, channelTab } });
 })();

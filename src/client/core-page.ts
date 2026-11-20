@@ -85,10 +85,9 @@ type ChatChannel = import('../channels').SupportedChannel;
     // 2. SELETOR DE MÓDULOS (MENU VERTICAL)
     const pazoPages = {
       plan: { title:'Plano', view:'viewPlan' },
-      home: { title:'Início', view:'viewOnboarding' },
-      agency: { title:'Torre de Controle', view:'viewAgency' },
+      home: { title:'Painel do negócio', view:'viewOnboarding' },
+      overview: { title:'Visão geral', view:'viewOverview' },
       reports: { title:'Relatórios', view:'viewReports' },
-      onboarding: { title:'Início', view:'viewOnboarding' },
       chat: { title:'Conversas do WhatsApp', view:'viewChat' },
       agenda: { title:'Agenda', view:'viewAgenda' },
       crm: { title:'Funil', view:'viewCrm' },
@@ -98,7 +97,7 @@ type ChatChannel = import('../channels').SupportedChannel;
       settings: { title:'Seu WhatsApp de atendimento', view:'viewSettings' },
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
-      'workspace-settings': { title:'Configurações do Negócio', view:'viewWorkspaceSettings' },
+      'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
       'attendance-base': { title:'Base de Atendimento', view:'viewAttendanceBase' }
     };
     function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
@@ -153,78 +152,70 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
         closeWorkspaceDropdown();
         closeCreateWorkspaceModal();
-        const homeList = document.getElementById('homeWorkspaceList');
-        if (homeList && !homeList.classList.contains('hidden')) {
-          closeSelectWorkspaceModal();
-          document.getElementById('homeWorkspacePickerButton')?.focus();
-        }
       }
     });
     let lastNavHash = typeof location !== 'undefined' ? location.hash : '';
     let isNavigating = false;
+    let pendingTab: string | null = null;
+
+    function navigationTabFromHash() {
+      const tab = location.hash.slice(1);
+      if (channelRoute(tab) || Object.hasOwn(pazoPages,tab) || ['simulator','support-simular'].includes(tab)) return tab;
+      return isWorkspaceSelected() ? 'home' : 'overview';
+    }
 
     function selectNavigationTab(tabId: string, ...params: unknown[]) {
       if (isNavigating) return;
       isNavigating = true;
       try {
-        const tower = window.__PAZO_CONTEXT__?.tower;
-        const userSlug = window.__PAZO_CONTEXT__?.userSlug || currentUser?.slug;
+        const hasWorkspace = isWorkspaceSelected();
         let route = channelRoute(tabId);
-        const requestedWorkspace = tower ? towerWorkspace() : null;
-        if (tabId === 'agency' && !tower && userSlug) {
-          const slug = currentUser?.canManageWorkspace ? window.__PAZO_CONTEXT__?.workspaceSlug : '';
-          location.assign(window.pazoData.navigation.towerPath(userSlug,slug));
-          return;
-        }
-        if (tower && tabId !== 'agency') {
-          if (requestedWorkspace && (route || ['followup','reports','workspace-settings','attendance-base'].includes(tabId))) {
-            const hash = route?.tab || tabId;
-            location.assign(workspacePage(requestedWorkspace.slug || requestedWorkspace.id,'#' + hash));
-          } else if (['home','account','support'].includes(tabId) && userSlug) {
-            location.assign('/' + encodeURIComponent(userSlug) + '/home' + (tabId === 'home' ? '' : '#' + tabId));
-          }
+        if (tabId === 'overview' && hasWorkspace) {
+          location.assign(workspacePage('home') || '/home');
           return;
         }
 
         if (route) tabId = route.view;
-        const simulate = (tabId === 'simulator' || tabId === 'support-simular') && currentUser?.canManageWorkspace === true;
-        if (tabId === 'simulator' || tabId === 'support-simular') tabId = 'support';
+        const simulationRequested = tabId === 'simulator' || tabId === 'support-simular';
+        const simulate = simulationRequested && hasWorkspace && currentUser?.canManageWorkspace === true;
+        if (simulationRequested) tabId = 'support';
         if (!Object.hasOwn(pazoPages, tabId)) return;
-        const hasWorkspace = isWorkspaceSelected();
         function fallback() {
           if (hasWorkspace) {
             tabId = 'chat';
             route = channelRoute(window.pazoData.navigation.channelTab(route?.channel || 'whatsapp','conversas'));
-          } else { tabId = 'home'; route = null; }
+          } else { tabId = 'overview'; route = null; }
         }
-        if (tabId === 'plan' && !currentUser?.canManageBilling) fallback();
-        if (tabId === 'reports' && (!hasWorkspace || !currentUser?.canManageWorkspace)) fallback();
-        if (route && !hasWorkspace && userSlug) fallback();
-        if (hasWorkspace && !currentUser?.canManageWorkspace && !['chat','agenda','support','account','crm','agency'].includes(tabId)) fallback();
-        if (hasWorkspace && tabId === 'agenda' && window.currentAccess?.modules?.agenda !== true) fallback();
-        if (tabId === 'tracking' && (!hasWorkspace || !currentUser?.canManageWorkspace || !window.currentAccess?.modules?.tracking)) fallback();
-        if ((tabId==='crm' && (!hasWorkspace || !window.currentAccess?.modules?.crm))
-          || (tabId==='followup' && (!hasWorkspace || !currentUser?.canManageWorkspace || !window.currentAccess?.modules?.followup))) fallback();
-        const isHomeTab = tabId === 'home' || tabId === 'onboarding';
+        if (tabId === 'plan' && (!hasWorkspace || !currentUser?.canManageBilling)) fallback();
+        if (hasWorkspace) {
+          const modules = window.currentAccess?.modules;
+          if (!currentUser?.canManageWorkspace && !['chat','agenda','support','account','crm'].includes(tabId)) fallback();
+          if (['agenda','tracking','crm','followup'].includes(tabId) && modules?.[tabId] !== true) fallback();
+        }
+        const currentTab = route?.tab || tabId;
+        const needsWorkspace = !hasWorkspace && tabId !== 'overview' && tabId !== 'account';
+        pendingTab = needsWorkspace ? (simulationRequested ? 'support-simular' : currentTab) : null;
         const page = pazoPages[tabId];
-        const visibleView = tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
+        const visibleView = needsWorkspace ? 'viewWorkspaceRequired'
+          : tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
         const channelName = route && window.pazoData.navigation.channelNames[route.channel];
-        const title = route
+        const sectionTitle = route
           ? (tabId === 'chat' ? 'Conversas' : tabId === 'config' ? 'Parâmetros' : 'Conexão') + ' do ' + channelName
           : page.title;
-        closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown();closeSelectWorkspaceModal(); window.pazoUI?.close();
+        const title = needsWorkspace ? 'Escolha um negócio' : sectionTitle;
+        closeAccountMenu();closeVerticalMenu();closeWorkspaceDropdown(); window.pazoUI?.close();
         document.getElementById('selectedMenuLabel').textContent=title;
         const pageHeader = document.getElementById('dashboardPageHeader');
         if (pageHeader) pageHeader.textContent = title;
         document.title=title+' | Pazo';
-        document.body.dataset.view=tabId;
-        if (route) document.body.dataset.channel=route.channel;
+        document.body.dataset.view=needsWorkspace ? 'workspace-required' : tabId;
+        if (route && !needsWorkspace) document.body.dataset.channel=route.channel;
         else delete document.body.dataset.channel;
-        for (const id of [...Object.values(pazoPages).map(item => item.view),'viewInstagramSettings']) {
+        for (const id of [...Object.values(pazoPages).map(item => item.view),'viewInstagramSettings','viewWorkspaceRequired']) {
           document.getElementById(id)?.classList.toggle('hidden',id !== visibleView);
         }
         for (const item of document.querySelectorAll('[data-nav-tab]')) {
-          const isCurrent = item.dataset.navTab === (route?.tab || tabId) || (isHomeTab && item.dataset.navTab === 'onboarding');
+          const isCurrent = item.dataset.navTab === currentTab;
           if (isCurrent) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
         }
         for (const channel of ['whatsapp','instagram']) {
@@ -236,19 +227,30 @@ type ChatChannel = import('../channels').SupportedChannel;
           toggle.setAttribute('aria-expanded',String(!submenu.hidden));
           toggle.classList.toggle('pazo-nav-group-current',active);
         }
-        const hash = tower || isHomeTab ? '' : '#' + (simulate ? 'support-simular' : route?.tab || tabId);
+        const hash = pendingTab ? '#' + pendingTab
+          : tabId === 'overview' || tabId === 'home' ? ''
+          : '#' + (simulate ? 'support-simular' : currentTab);
+        lastNavHash = hash;
         if (location.hash !== hash) {
-          lastNavHash = hash;
           history.replaceState(null,'',location.pathname+location.search+hash);
+        }
+        if (needsWorkspace) {
+          document.getElementById('workspaceRequiredDescription').textContent =
+            'Para abrir ' + sectionTitle + ', selecione o negócio que você quer gerenciar.';
+          const search = document.getElementById('workspaceRequiredSearch') as HTMLInputElement;
+          search.value = '';
+          renderRequiredWorkspaces();
+          search.focus();
+          return;
         }
 
         const options = params[0] as { conversationId?: string } | undefined;
         let chatLoad: Promise<void> | undefined;
         if (tabId==='plan') { if (hasWorkspace) loadBilling(); }
-        else if (isHomeTab) { if (hasWorkspace) loadOnboarding(); }
+        else if (tabId==='home') { loadOnboarding(); }
         else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); window.loadAccountTemplates?.(); }
         else if (tabId==='agenda') { if (hasWorkspace) { loadProfessionals(); loadAppointments(); } }
-        else if (tabId==='agency') { void window.loadAgencyView?.(); }
+        else if (tabId==='overview') { void window.loadOverviewView?.(); }
         else if (tabId==='reports') { void window.loadReportsView?.(); }
         else if (tabId==='tracking') { void window.loadTrackingView?.(); }
         else if (tabId==='crm') { void window.loadCrmView?.(); }
@@ -281,13 +283,13 @@ type ChatChannel = import('../channels').SupportedChannel;
     window.addEventListener('hashchange',() => {
       if (location.hash === lastNavHash) return;
       lastNavHash = location.hash;
-      if (currentUser && !window.__PAZO_CONTEXT__?.tower) selectNavigationTab(location.hash.slice(1) || 'home');
+      if (currentUser) selectNavigationTab(navigationTabFromHash());
     });
 
     // 3. INICIALIZAÇÃO GERAL
     async function loadCurrentUser() {
       try {
-        const res = await fetch(window.__PAZO_CONTEXT__?.tower ? '/api/auth/me?scope=account' : '/api/auth/me');
+        const res = await fetch('/api/auth/me');
         if (res.status === 401) {
           window.location.href = '/login';
           return false;
@@ -322,16 +324,6 @@ type ChatChannel = import('../channels').SupportedChannel;
     async function init() {
       initTheme();
 
-      // Determina a aba ativa e sincroniza imediatamente para evitar flash visual
-      const rawHash = location.hash.slice(1);
-      const requestedTab = (rawHash === 'home' || rawHash === 'onboarding') ? 'home' : rawHash;
-      const route = channelRoute(requestedTab) || Object.hasOwn(pazoPages, requestedTab) || ['simulator', 'support-simular'].includes(requestedTab);
-      const isWorkspaceContext = Boolean(window.__PAZO_CONTEXT__?.workspaceSlug);
-      const isHomePath = typeof window !== 'undefined' && window.location && window.location.pathname.endsWith('/home');
-      const defaultTab = (isWorkspaceContext || isHomePath) ? 'home' : 'chat';
-      const activeTab = window.__PAZO_CONTEXT__?.tower ? 'agency'
-        : new URLSearchParams(location.search).has('instagram_connection') ? 'instagram-conexao'
-        : route ? requestedTab : defaultTab;
       const ok = await loadCurrentUser();
       if (!ok) return;
       startLiveBrasiliaSync();
@@ -339,7 +331,8 @@ type ChatChannel = import('../channels').SupportedChannel;
       if (isWorkspaceSelected()) {
         if (window.currentAccess?.can_read_history) startPolling();
       }
-      selectNavigationTab(activeTab);
+      selectNavigationTab(isWorkspaceSelected() && new URLSearchParams(location.search).has('instagram_connection')
+        ? 'instagram-conexao' : navigationTabFromHash());
       revealAccountEntry();
       syncWorkspaceGatingUI();
       if (onboardingRefreshInterval) clearInterval(onboardingRefreshInterval);
@@ -656,11 +649,11 @@ function updateAccountThemeLabel(){const label=document.getElementById('accountT
 // =========================================================================
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
 // =========================================================================
-let availableWorkspaces = [];
-let currentActiveWorkspace = null;
+type SidebarWorkspace = { id: string; slug: string; name: string; is_owner: boolean };
+let availableWorkspaces: SidebarWorkspace[] | null = null;
+let currentActiveWorkspace: SidebarWorkspace | null = null;
 
 function isWorkspaceSelected() {
-  if (window.__PAZO_CONTEXT__?.tower) return false;
   const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
   if (window.__PAZO_CONTEXT__ && typeof window.__PAZO_CONTEXT__.workspaceSlug === 'string') {
     if (window.__PAZO_CONTEXT__.workspaceSlug !== '') return true;
@@ -673,147 +666,78 @@ function isWorkspaceSelected() {
 async function loadSidebarWorkspaces() {
   try {
     const res = await fetch('/api/workspaces');
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('Falha ao consultar os negócios (' + res.status + ').');
     const data = await res.json();
-    availableWorkspaces = data.workspaces || [];
+    if (!Array.isArray(data.workspaces)) throw new Error('Resposta inválida ao consultar os negócios.');
+    availableWorkspaces = data.workspaces;
     if (data.userSlug && window.__PAZO_CONTEXT__) {
       window.__PAZO_CONTEXT__.userSlug = data.userSlug;
     }
     renderSidebarWorkspaces();
-    renderHomeWorkspaceList();
-    syncWorkspaceGatingUI();
+    const empty = availableWorkspaces.length === 0;
+    document.getElementById('overviewEmptyState').hidden = !empty;
+    document.getElementById('overviewContent').hidden = empty;
+    if (pendingTab) renderRequiredWorkspaces();
   } catch (err) {
     console.debug('Falha ao carregar workspaces:', err);
   }
 }
 
-function managedWorkspaces() {
-  return availableWorkspaces.filter(workspace => workspace.is_owner || workspace.role === 'admin');
-}
-
-function towerWorkspace() {
-  const slug = window.__PAZO_CONTEXT__?.tower?.workspaceSlug;
-  return slug ? managedWorkspaces().find(workspace => workspace.slug === slug || workspace.id === slug) : null;
-}
-
 function renderSidebarWorkspaces() {
   const currentSlug = window.__PAZO_CONTEXT__?.workspaceSlug || '';
-  const tower = window.__PAZO_CONTEXT__?.tower;
-  if (tower) {
-    currentActiveWorkspace = towerWorkspace();
-  } else if (isWorkspaceSelected()) {
-    currentActiveWorkspace = availableWorkspaces.find(w => w.slug === currentSlug || w.id === currentSlug) || null;
-  } else {
-    currentActiveWorkspace = null;
-  }
+  const workspaces = availableWorkspaces ?? [];
+  currentActiveWorkspace = currentSlug
+    ? workspaces.find(ws => ws.slug === currentSlug || ws.id === currentSlug) ?? null
+    : null;
 
   const labelEl = document.getElementById('sidebarWsLabel');
   const iconEl = document.getElementById('sidebarWsIcon');
 
   if (labelEl) {
     if (currentActiveWorkspace) {
-      labelEl.textContent = currentActiveWorkspace.name || 'Meu Negócio';
+      labelEl.textContent = currentActiveWorkspace.name || 'Meu negócio';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>';
     } else {
-      labelEl.textContent = tower ? 'Todos os negócios' : 'Selecione um negócio';
+      labelEl.textContent = 'Selecione um negócio';
       if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
     }
   }
 
-  const homeWsTitle = document.getElementById('homeWorkspaceTitle');
-  if (homeWsTitle) {
-    homeWsTitle.textContent = currentActiveWorkspace?.name ? currentActiveWorkspace.name : 'Painel do Negócio';
-  }
+  const workspaceName = document.getElementById('homeWorkspaceName');
+  if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || 'Meu negócio';
 
-  const listEl = document.getElementById('sidebarWorkspacesList');
-  if (listEl) {
-    const shownWorkspaces = tower ? managedWorkspaces() : availableWorkspaces;
-    if (!tower && !shownWorkspaces.length) {
-      listEl.innerHTML = '<p class="p-2.5 text-center text-[11px] text-neutral-400">Nenhum negócio encontrado.</p>';
-    } else {
-      const all = tower ? `<button type="button" class="pazo-nav-item" onclick="selectWorkspaceFromSidebar('')">Todos os negócios</button>` : '';
-      listEl.innerHTML = all + shownWorkspaces.map(ws => {
-        const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
-        return `
-          <button type="button" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 transition ${isCurrent ? 'bg-neutral-100/90 dark:bg-neutral-800/90 font-bold border-l-2 border-[var(--pazo-accent)]' : 'text-neutral-700 dark:text-neutral-200'}" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')">
-            <span class="min-w-0 flex-1 truncate text-xs ${isCurrent ? 'text-neutral-900 dark:text-white font-bold' : 'text-neutral-800 dark:text-neutral-200'}">${escapeHtml(ws.name)}</span>
-            ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs shrink-0"></i>' : ''}
-          </button>
-        `;
-      }).join('');
-    }
-  }
-
-  const gearBtn = document.getElementById('workspaceSettingsIconBtn');
-  if (gearBtn) {
-    gearBtn.classList.toggle('hidden', !currentUser?.canManageWorkspace);
-  }
-}
-
-function openSelectWorkspaceModal() {
-  closeWorkspaceDropdown();
-  closeCreateWorkspaceModal();
-  selectNavigationTab('home');
-  // O clique no atalho termina antes de abrir a lista, para não fechá-la no listener global.
-  setTimeout(() => {
-    if (document.body.dataset.view === 'home') openHomeWorkspaceList();
-    else toggleWorkspaceDropdown();
-  }, 0);
-}
-
-function toggleHomeWorkspaceList() {
-  const list = document.getElementById('homeWorkspaceList');
+  const list = document.getElementById('sidebarWorkspacesList');
   if (!list) return;
-  if (list.classList.contains('hidden')) openHomeWorkspaceList();
-  else closeSelectWorkspaceModal();
+  list.innerHTML = workspaces.length ? workspaces.map(ws => {
+    const isCurrent = currentActiveWorkspace === ws;
+    return `<button type="button" class="pazo-workspace-option${isCurrent ? ' is-selected' : ''}" data-workspace-slug="${escapeHtml(ws.slug || ws.id)}">
+      <span class="min-w-0 flex-1 truncate">${escapeHtml(ws.name)}</span>
+      ${isCurrent ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}
+    </button>`;
+  }).join('') : '<p class="pazo-field-hint p-2">Nenhum negócio encontrado.</p>';
 }
 
-function openHomeWorkspaceList() {
-  const list = document.getElementById('homeWorkspaceList');
-  const button = document.getElementById('homeWorkspacePickerButton');
-  if (!list || !button) return;
-  const search = document.getElementById('homeWorkspaceSearch');
-  if (search) search.value = '';
-  renderHomeWorkspaceList();
-  list.classList.remove('hidden');
-  button.setAttribute('aria-expanded', 'true');
-  search?.focus();
-}
-
-function closeSelectWorkspaceModal() {
-  const list = document.getElementById('homeWorkspaceList');
-  if (list) list.classList.add('hidden');
-  document.getElementById('homeWorkspacePickerButton')?.setAttribute('aria-expanded', 'false');
-}
-
-function renderHomeWorkspaceList(query = '') {
-  const list = document.getElementById('homeWorkspaceListItems');
-  if (!list) return;
-  const normalized = query.toLocaleLowerCase('pt-BR').trim();
-  const workspaces = availableWorkspaces.filter(ws => !normalized || (ws.name || '').toLocaleLowerCase('pt-BR').includes(normalized));
-  if (!workspaces.length) {
-    list.innerHTML = `<p class="px-2 py-4 text-center text-xs text-neutral-400">${normalized ? 'Nenhum negócio encontrado para a busca.' : 'Nenhum negócio disponível.'}</p>`;
+function renderRequiredWorkspaces() {
+  const search = document.getElementById('workspaceRequiredSearch') as HTMLInputElement;
+  const list = document.getElementById('workspaceRequiredList');
+  if (!availableWorkspaces) {
+    list.innerHTML = '<p class="pazo-field-hint">Não foi possível carregar os negócios.</p>';
     return;
   }
-  list.innerHTML = workspaces.map(ws => {
-    const isCurrent = currentActiveWorkspace && (currentActiveWorkspace.id === ws.id || currentActiveWorkspace.slug === ws.slug);
-    const role = ws.is_owner || ws.role === 'admin' ? 'Adm' : 'Membro';
-    return `<button type="button" onclick="selectWorkspaceFromSidebar('${escapeHtml(ws.slug || ws.id)}')" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200">
-      <span class="min-w-0"><span class="block truncate text-xs font-bold">${escapeHtml(ws.name)}</span><span class="block text-[10px] text-neutral-400">${role}</span></span>
-      ${isCurrent ? '<i class="fa-solid fa-check text-[var(--pazo-accent)] text-xs" aria-hidden="true"></i>' : ''}
-    </button>`;
-  }).join('');
+  const query = search.value.toLocaleLowerCase('pt-BR').trim();
+  const workspaces = availableWorkspaces.filter(ws => ws.name.toLocaleLowerCase('pt-BR').includes(query));
+  list.innerHTML = workspaces.length ? workspaces.map(ws =>
+    `<button type="button" class="pazo-workspace-option" data-workspace-slug="${escapeHtml(ws.slug || ws.id)}">${escapeHtml(ws.name)}</button>`
+  ).join('') : `<p class="pazo-field-hint">${query ? 'Nenhum negócio encontrado para a busca.' : 'Nenhum negócio disponível.'}</p>`;
 }
 
 function syncWorkspaceGatingUI() {
   const hasWs = isWorkspaceSelected();
   const canManage = hasWs && currentUser?.canManageWorkspace === true;
-  const trackingEnabled = hasWs && window.currentAccess?.modules?.tracking === true;
-  const crmEnabled=hasWs && window.currentAccess?.modules?.crm===true;
-  const selectedInTower = towerWorkspace();
-  const hasChannelWorkspace = hasWs || Boolean(selectedInTower);
-  const canManageChannel = canManage || Boolean(selectedInTower);
-  const managedCount = managedWorkspaces().length;
+  const modules = window.currentAccess?.modules;
+  const trackingEnabled = canManage && modules?.tracking === true;
+  const crmEnabled = modules?.crm === true;
+  const followupEnabled = canManage && modules?.followup === true;
   for (const channel of ['whatsapp','instagram'] as const) {
     const connected = window.currentAccess?.channels?.[channel]?.connected;
     const dot = document.getElementById(channel === 'whatsapp' ? 'menuWhatsappStatusDot' : 'menuInstagramStatusDot');
@@ -823,52 +747,25 @@ function syncWorkspaceGatingUI() {
       dot.title = connected ? 'Conectado' : 'Conexão pendente';
     }
   }
-  const shortcut = document.getElementById('homeAgencyShortcut');
-  if (shortcut) shortcut.hidden = managedCount<2;
-  const followupEnabled=canManage && window.currentAccess?.modules?.followup===true;
-  for (const group of document.querySelectorAll('[data-nav-channel]')) group.hidden = !hasChannelWorkspace;
-  for (const item of document.querySelectorAll('[data-channel-admin]')) item.hidden = !canManageChannel;
+  for (const item of document.querySelectorAll('[data-channel-admin]')) item.hidden = hasWs && !canManage;
   for (const item of document.querySelectorAll('[data-nav-tab]')) {
-    if (item.dataset.navTab === 'agency') item.hidden = !managedCount;
-    if (item.dataset.navTab === 'reports') item.hidden = !canManage;
-    if (item.dataset.navTab === 'plan') item.hidden = !currentUser?.canManageBilling;
-    if (item.dataset.navTab === 'agenda') item.hidden = !hasWs || window.currentAccess?.modules?.agenda !== true;
-    if (item.dataset.navTab === 'tracking') item.hidden = !canManage || !trackingEnabled;
-    if (item.dataset.navTab === 'crm') item.hidden=!crmEnabled;
-    if (item.dataset.navTab === 'followup') item.hidden=!followupEnabled;
-    if (item.dataset.navTab === 'attendance-base') item.hidden = !canManage;
-    if (item.dataset.navTab === 'onboarding') item.hidden = hasWs && !canManage;
+    const tab = item.dataset.navTab;
+    if (tab === 'plan') item.hidden = !hasWs || !currentUser?.canManageBilling;
+    if (tab === 'agenda') item.hidden = hasWs && modules?.agenda !== true;
+    if (tab === 'tracking') item.hidden = hasWs && !trackingEnabled;
+    if (tab === 'crm') item.hidden = hasWs && !crmEnabled;
+    if (tab === 'followup') item.hidden = hasWs && !followupEnabled;
+    if (['reports','attendance-base','home','workspace-settings'].includes(tab)) item.hidden = hasWs && !canManage;
   }
-  if (document.body.dataset.view === 'tracking' && (!canManage || !trackingEnabled)) selectNavigationTab(hasWs ? 'chat' : 'home');
-  if ((document.body.dataset.view==='crm' && !crmEnabled) || (document.body.dataset.view==='followup' && !followupEnabled)) selectNavigationTab(hasWs?'chat':'home');
+  const activeTab = document.body.dataset.view;
+  if (hasWs && ((activeTab === 'tracking' && !trackingEnabled) || (activeTab === 'crm' && !crmEnabled)
+    || (activeTab === 'followup' && !followupEnabled))) selectNavigationTab('chat');
   window.syncChatTrackingView?.();
   for (const item of document.querySelectorAll('.pazo-simulation-shortcut,[data-manage-workspace],[data-whatsapp-only]')) {
     item.classList.toggle('hidden', !canManage || (item.hasAttribute('data-whatsapp-only') && document.body.dataset.channel === 'instagram'));
   }
   const emptyChatIcon = document.getElementById('chatEmptyChannelIcon');
   if (emptyChatIcon) emptyChatIcon.className = 'fa-brands fa-' + (document.body.dataset.channel === 'instagram' ? 'instagram' : 'whatsapp');
-  const homeNoWs = document.getElementById('homeNoWorkspaceState');
-  const homeActiveWs = document.getElementById('homeWorkspaceActiveContainer');
-  if (homeNoWs && homeActiveWs) {
-    homeNoWs.classList.toggle('hidden', hasWs);
-    homeActiveWs.classList.toggle('hidden', !hasWs);
-  }
-
-  const operationalViewIds = ['viewChat', 'viewAgenda', 'viewConfig', 'viewSettings', 'viewInstagramSettings', 'viewSupport', 'viewPlan', 'viewWorkspaceSettings', 'viewAttendanceBase'];
-  for (const viewId of operationalViewIds) {
-    const view = document.getElementById(viewId);
-    const gate = document.getElementById(viewId + 'NoWsGate');
-    if (gate) gate.classList.toggle('hidden', hasWs);
-    if (view) {
-      const content = view.querySelector('.pazo-view-content');
-      if (content) content.classList.toggle('hidden', !hasWs);
-    }
-  }
-
-  const gearBtn = document.getElementById('workspaceSettingsIconBtn');
-  if (gearBtn) {
-    gearBtn.classList.toggle('hidden', !canManage);
-  }
 }
 
 function toggleWorkspaceDropdown(event?: any) {
@@ -892,32 +789,28 @@ function closeWorkspaceDropdown() {
   }
 }
 
-function selectWorkspaceFromSidebar(targetSlug) {
+function selectWorkspaceFromSidebar(targetSlug: string) {
   closeWorkspaceDropdown();
-  closeSelectWorkspaceModal();
-  if (window.__PAZO_CONTEXT__?.tower) {
-    const userSlug = window.__PAZO_CONTEXT__.userSlug;
-    const period = document.getElementById('agencyPeriod')?.value;
-    if (userSlug) location.assign(window.pazoData.navigation.towerPath(userSlug,targetSlug,period));
-    return;
-  }
-  switchWorkspace(targetSlug);
+  const target = workspacePage(targetSlug, pendingTab ? '#' + pendingTab : '');
+  if (target) location.assign(target);
 }
+
+for (const listId of ['sidebarWorkspacesList','workspaceRequiredList']) {
+  document.getElementById(listId)?.addEventListener('click', event => {
+    const slug = event.target.closest('button[data-workspace-slug]')?.dataset.workspaceSlug;
+    if (slug) selectWorkspaceFromSidebar(slug);
+  });
+}
+document.getElementById('workspaceRequiredSearch')?.addEventListener('input',renderRequiredWorkspaces);
 
 function workspacePage(slug, hash = '') {
   const userSlug = window.__PAZO_CONTEXT__?.userSlug || currentUser?.slug;
   return userSlug && slug ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(slug)}${hash}` : '';
 }
 
-function switchWorkspace(targetSlug) {
-  const target = workspacePage(targetSlug, location.hash);
-  if (target) location.assign(target);
-}
-
 function triggerCreateWorkspaceFromSidebar(event) {
   if (event) event.stopPropagation();
   closeWorkspaceDropdown();
-  if (!window.__PAZO_CONTEXT__?.tower) selectNavigationTab('home');
   openCreateWorkspaceModal();
 }
 
@@ -983,7 +876,7 @@ async function handleCreateWorkspaceSubmit(event) {
     if (!res.ok) {
       if (res.status === 403 && data.code === 'WORKSPACE_LIMIT_REACHED') {
         await loadSidebarWorkspaces();
-        const ownWorkspace = currentActiveWorkspace?.is_owner ? currentActiveWorkspace : availableWorkspaces.find(ws => ws.is_owner);
+        const ownWorkspace = currentActiveWorkspace?.is_owner ? currentActiveWorkspace : availableWorkspaces?.find(ws => ws.is_owner);
         const destination = workspacePage(ownWorkspace?.slug, '#plan');
         if (planLink && destination) {
           planLink.href = destination;
@@ -996,7 +889,7 @@ async function handleCreateWorkspaceSubmit(event) {
     showToast('Negócio criado com sucesso!', 'emerald');
     await loadSidebarWorkspaces();
     if (data.workspace && data.workspace.slug) {
-      switchWorkspace(data.workspace.slug);
+      selectWorkspaceFromSidebar(data.workspace.slug);
     }
   } catch (err) {
     if (errorBox && errorText) {
@@ -1014,9 +907,6 @@ async function handleCreateWorkspaceSubmit(event) {
 document.addEventListener('click', event => {
   if (!event.target.closest('#sidebarWorkspaceWrapper')) {
     closeWorkspaceDropdown();
-  }
-  if (!event.target.closest('#homeWorkspacePicker')) {
-    closeSelectWorkspaceModal();
   }
 });
 
@@ -1049,10 +939,6 @@ Object.assign(window, {
   set pollingInterval(v) { pollingInterval = v; },
   get onboardingRefreshInterval() { return onboardingRefreshInterval; },
   set onboardingRefreshInterval(v) { onboardingRefreshInterval = v; },
-  get availableWorkspaces() { return availableWorkspaces; },
-  set availableWorkspaces(v) { availableWorkspaces = v; },
-  get currentActiveWorkspace() { return currentActiveWorkspace; },
-  set currentActiveWorkspace(v) { currentActiveWorkspace = v; },
   initTheme,
   toggleTheme,
   toggleChannelMenu,
@@ -1086,17 +972,9 @@ Object.assign(window, {
   updateAccountThemeLabel,
   isWorkspaceSelected,
   loadSidebarWorkspaces,
-  renderSidebarWorkspaces,
-  openSelectWorkspaceModal,
-  toggleHomeWorkspaceList,
-  openHomeWorkspaceList,
-  closeSelectWorkspaceModal,
-  renderHomeWorkspaceList,
   syncWorkspaceGatingUI,
   toggleWorkspaceDropdown,
   closeWorkspaceDropdown,
-  selectWorkspaceFromSidebar,
-  switchWorkspace,
   triggerCreateWorkspaceFromSidebar,
   openCreateWorkspaceModal,
   closeCreateWorkspaceModal,

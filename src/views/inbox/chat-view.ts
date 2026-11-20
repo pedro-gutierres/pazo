@@ -1,22 +1,8 @@
-export function inboxChatViewHtml(isHidden: boolean = false) {
-  return `
+export const INBOX_CHAT_VIEW_HTML = `
   <!-- ======================================================================= -->
   <!-- VIEW 1: CENTRAL DE ATENDIMENTO MULTI-CHAT WHATSAPP                      -->
   <!-- ======================================================================= -->
-  <main id="viewChat" class="${isHidden ? 'hidden ' : ''}flex-1 flex overflow-hidden relative w-full">
-    <!-- GATE QUANDO NENHUM WORKSPACE ESTÁ SELECIONADO -->
-    <div id="viewChatNoWsGate" class="pazo-no-ws-gate hidden">
-      <div class="max-w-md w-full space-y-3 text-center">
-        <div class="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl text-neutral-400 mx-auto mb-2"><i class="fa-solid fa-cubes-stacked"></i></div>
-        <h2 class="text-xl font-bold text-neutral-900 dark:text-white">Selecione ou crie um negócio para começar</h2>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">As conversas e o atendimento da IA são vinculados ao negócio ativo.</p>
-        <div class="pt-2 flex items-center justify-center gap-2">
-          <button type="button" data-chat-nav="create-workspace" class="pazo-primary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Criar novo negócio</button>
-          <button type="button" data-chat-nav="select-workspace" class="pazo-secondary px-4 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Escolher negócio</button>
-        </div>
-      </div>
-    </div>
-    
+  <main id="viewChat" class="hidden flex-1 flex overflow-hidden relative w-full">
     <div class="pazo-view-content flex-1 flex overflow-hidden w-full">
     <!-- COLUNA 1: LISTA DE CONVERSAS (ESQUERDA) -->
     <aside class="w-80 md:w-96 bg-white dark:bg-[#171717] border-r border-neutral-200 dark:border-neutral-800/80 flex flex-col shrink-0 transition-colors">
@@ -234,5 +220,3 @@ export function inboxChatViewHtml(isHidden: boolean = false) {
 
   </main>
 `;
-}
-export const INBOX_CHAT_VIEW_HTML = inboxChatViewHtml(false);

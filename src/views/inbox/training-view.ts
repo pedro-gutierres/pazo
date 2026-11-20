@@ -1,6 +1,5 @@
 export const INBOX_TRAINING_VIEW_HTML = `
 <main id="viewConfig" class="flex-1 overflow-y-auto custom-scroll p-4 lg:p-8 hidden bg-neutral-50 dark:bg-[#101010] relative">
-  <div id="viewConfigNoWsGate" class="pazo-no-ws-gate hidden"><div class="max-w-md w-full text-center"><h2>Selecione um negócio para começar</h2></div></div>
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
     <div class="pazo-page-heading"><div><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
     <p id="studioChannelStatus" class="pazo-field-hint" role="status" hidden></p>

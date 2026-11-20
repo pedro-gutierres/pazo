@@ -62,16 +62,6 @@
         renderClinicProfileCard();
         applyCommercialLocks();
 
-        // Atualizar visibilidade das configurações do negócio
-        const isAdmin = !!data.isOwner || currentActiveWorkspace?.role === 'admin';
-        const gearBtn = document.getElementById('workspaceSettingsIconBtn');
-        if (gearBtn) {
-          gearBtn.classList.toggle('hidden', !isAdmin);
-        }
-        if (data.userSlug) {
-          const homeLink = document.getElementById('accountHomeLink');
-          if (homeLink) homeLink.href = '/' + data.userSlug + '/home';
-        }
       } catch (err) {
         console.error('Erro ao carregar perfil da clínica:', err);
         showToast('Erro de conexão ao carregar configurações', 'rose');

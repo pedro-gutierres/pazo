@@ -164,6 +164,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-sidebar .pazo-nav-item{gap:9px;padding:11px 10px;font-size:12px}
 .pazo-sidebar .pazo-nav-item>i{flex-shrink:0}
 #verticalMenuDropdown{min-height:0;overflow-y:auto;overflow-x:hidden}
+.pazo-nav-divider{height:2px;flex-shrink:0;background:var(--pazo-line);margin:8px 0 12px}
+.pazo-sidebar .pazo-nav-group-label:hover{background:none;color:var(--pazo-muted)}
+.pazo-sidebar-gear[aria-current=page]{background:var(--pazo-accent-soft);color:var(--pazo-accent)}
 .pazo-nav-submenu[hidden]{display:none}
 .pazo-sidebar .pazo-nav-subitem{min-height:36px;margin:0;padding:8px 10px 8px 37px}
 .pazo-sidebar .pazo-nav-group-toggle .pazo-nav-chevron{width:auto;margin-left:2px;font-size:10px;transition:transform .2s ease}
@@ -217,7 +220,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 @media(max-width:860px){.pazo-onboarding-hub .pazo-welcome{grid-template-columns:minmax(0,1fr);gap:20px}.pazo-hub-pricing{grid-template-columns:minmax(0,1fr)}.pazo-hub-pricing .pazo-pricing-detail{min-height:0}.pazo-agenda-mode>summary{padding:18px 20px}.pazo-agenda-mode .pazo-disclosure-content{padding:20px}}
 @media(max-width:600px){.pazo-onboarding-hub .pazo-step-card{display:flex;padding-left:20px}.pazo-onboarding-hub .pazo-step-index{position:static;margin-bottom:14px}.pazo-onboarding-hub .pazo-step-actions{align-self:stretch;align-items:stretch;margin-top:0;padding-top:18px}.pazo-onboarding-hub .pazo-step-actions>.pazo-text-button{align-self:flex-start}.pazo-step-heading{justify-content:space-between}.pazo-welcome-actions{align-items:stretch}.pazo-welcome-actions>.pazo-primary{width:100%}.pazo-activation-actions{align-items:stretch;flex-direction:column}.pazo-hub-pricing .pazo-pricing-card{padding:20px}.pazo-hub-pricing .pazo-price-value{font-size:34px}.pazo-agenda-mode>summary{align-items:flex-start}}
 .pazo-sidebar .pazo-topbar-title{display:none}
-@media(max-width:860px){.pazo-sidebar .pazo-topbar-title{display:flex;position:fixed;top:8px;left:calc(100% + 12px);background:var(--pazo-panel);border:1px solid var(--pazo-line);padding:6px;border-radius:10px;white-space:nowrap;z-index:46}.pazo-sidebar{overflow:visible}.pazo-sidebar .pazo-topbar-title h1{font-size:12px}.pazo-nav-open .pazo-sidebar .pazo-topbar-title{left:12px}.pazo-nav-open .pazo-sidebar{padding-top:68px}}
+@media(max-width:860px){.pazo-sidebar .pazo-topbar-title{display:flex;position:fixed;top:8px;left:calc(100% + 12px);background:var(--pazo-panel);border:1px solid var(--pazo-line);padding:6px;border-radius:10px;white-space:nowrap;z-index:46}.pazo-sidebar{overflow:visible}.pazo-sidebar .pazo-topbar-title .pazo-page-title{font-size:12px}.pazo-nav-open .pazo-sidebar .pazo-topbar-title{left:12px}.pazo-nav-open .pazo-sidebar{padding-top:68px}}
 .pazo-quiz-layout{max-width:640px;margin:48px auto 80px;padding:0 24px}.pazo-quiz-card{position:relative;padding:40px;min-height:390px}.pazo-quiz-card h1{font-size:30px;line-height:1.3;letter-spacing:-1px;margin:24px 0 12px;font-weight:650;outline:none}.pazo-quiz-card section>p{font-size:14px;color:var(--pazo-muted);line-height:1.8;margin:0 0 28px}.pazo-quiz-card input:not([type=radio]):not([type=checkbox]):not([type=hidden]){width:100%;padding:12px;min-height:48px}.pazo-quiz-card .pazo-field{margin:18px 0 8px}.pazo-quiz-name{display:flex;align-items:center;gap:12px}.pazo-quiz-name input{min-width:0}.pazo-quiz-name button{min-width:48px;min-height:48px;font-size:22px}.pazo-quiz-options{border:0;padding:0;margin:0;display:grid;gap:12px}.pazo-quiz-option{display:flex;align-items:flex-start;gap:14px;padding:20px;border:1px solid var(--pazo-line);border-radius:12px;cursor:pointer}.pazo-quiz-option:has(input:checked){border-color:var(--pazo-accent);background:var(--pazo-accent-soft)}.pazo-quiz-option input{margin:4px 0 0;accent-color:var(--pazo-accent);flex-shrink:0}.pazo-quiz-option strong{font-size:14px}.pazo-quiz-option small{display:block;color:var(--pazo-muted);font-size:12px;line-height:1.8;margin-top:6px}.pazo-quiz-navigation{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:32px}.pazo-quiz-page [hidden]{display:none!important}.pazo-quiz-note{text-align:center;color:var(--pazo-muted);font-size:11px;line-height:1.9;margin-top:24px}.pazo-sr-only{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.pazo-quiz-card form{transition:filter 450ms ease,opacity 450ms ease,transform 450ms ease}.pazo-quiz-card form.is-preparing{filter:blur(10px);opacity:0;transform:scale(.98);pointer-events:none}.pazo-account-preparation{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:32px;animation:pazo-preparation-in 450ms ease}.pazo-account-preparation h2{font-size:19px;line-height:1.6;max-width:360px;margin:30px 0 8px}.pazo-account-preparation>p{color:var(--pazo-muted);font-size:12px}.pazo-preparation-mark{position:relative;width:66px;height:66px;display:grid;place-items:center;color:var(--pazo-accent);font-size:40px;font-weight:700}.pazo-preparation-mark:before,.pazo-preparation-mark:after{content:'';position:absolute;inset:-6px;border:1px solid var(--pazo-accent);border-radius:50%;animation:pazo-ring 2.4s ease-in-out infinite}.pazo-preparation-mark:after{inset:-17px;animation-delay:.6s;opacity:.4}@keyframes pazo-ring{50%{transform:scale(1.12);opacity:.2}}@keyframes pazo-preparation-in{from{opacity:0}to{opacity:1}}html.pazo-entry-pending{background:var(--pazo-bg)}html.pazo-entry-pending body.pazo-dashboard{opacity:0;filter:blur(14px);transform:scale(1.01)}html.pazo-entry-revealing body.pazo-dashboard{opacity:1;filter:blur(0);transform:scale(1);transition:opacity 550ms cubic-bezier(.22,1,.36,1),filter 550ms cubic-bezier(.22,1,.36,1),transform 550ms cubic-bezier(.22,1,.36,1)}@media(max-width:600px){.pazo-quiz-layout{margin:24px auto 40px;padding:0 20px}.pazo-quiz-card{padding:24px;min-height:380px}.pazo-quiz-card h1{font-size:26px}}@media(prefers-reduced-motion:reduce){html.pazo-entry-pending body.pazo-dashboard,html.pazo-entry-revealing body.pazo-dashboard{opacity:1;filter:none;transform:none;transition:none}.pazo-quiz-card form.is-preparing{transform:none;filter:none}.pazo-preparation-mark:before,.pazo-preparation-mark:after{animation:none}}
 .pazo-training-profile{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:20px}.pazo-training-profile fieldset{border:1px solid var(--pazo-line);border-radius:12px;padding:16px;display:flex;flex-wrap:wrap;gap:14px}.pazo-training-profile legend{font-size:12px;font-weight:600;padding:0 5px}.pazo-training-profile label{font-size:12px;display:flex;align-items:center;gap:7px}.pazo-training-day{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid var(--pazo-line)}.pazo-training-day.is-disabled{opacity:.45}.pazo-day-label{min-width:140px;font-size:12px;display:flex;gap:9px;align-items:center}.pazo-day-times{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}.pazo-day-times[hidden]{display:none!important}.pazo-day-times .pazo-control{width:68px}.pazo-day-times select{max-width:68px}.pazo-day-times .pazo-control-trigger{padding:8px}.pazo-council-fields{display:grid;grid-template-columns:1fr 80px 1fr;gap:10px}.pazo-council-fields label{display:flex;flex-direction:column;gap:7px;font-size:11px}.pazo-quick-choice{display:flex;gap:9px;align-items:flex-start;margin:10px 0;font-size:12px;line-height:1.6}.pazo-quick-choice input{margin-top:3px}#trainingSchedule{width:100%}#trainingInsurance label{display:block;margin:12px 0}#trainingInsurance label[hidden]{display:none}#viewConfig .proc-duration{width:100%;min-height:36px;border:1px solid var(--pazo-line);border-radius:8px;background:var(--pazo-panel);color:var(--pazo-text)}@media(max-width:600px){.pazo-training-profile{grid-template-columns:1fr}.pazo-council-fields{grid-template-columns:1fr 70px}.pazo-council-fields label:last-child{grid-column:1/-1}.pazo-day-times{gap:4px}.pazo-day-times .pazo-control{width:57px}.pazo-day-times .pazo-control-trigger{font-size:11px;padding:7px 5px}.pazo-training-day{gap:10px}.pazo-day-label{width:100%}}
 .pazo-training-hours-column{grid-column:1/-1}.pazo-council-fields label[hidden]{display:none!important}@media(max-width:600px){.pazo-day-times .pazo-control{width:48px}.pazo-day-times .pazo-control-trigger svg{width:10px}.pazo-day-times select{max-width:48px}}
@@ -292,11 +295,12 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-brand-name,.pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-item span{transition-delay:0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-label{max-height:18px;padding:0;transition-delay:0s,0s,0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-item{width:44px;gap:0;padding:11px 13px;overflow:hidden}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-divider{width:24px;margin-inline:auto}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-nav-submenu{display:none}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) .pazo-sidebar-ws-wrapper{padding-left:0;padding-right:0}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceBtn{padding:6px;justify-content:center}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceBtn .min-w-0,.pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWsChevron{display:none}
-  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceDropdown{position:fixed;left:76px;top:60px;width:260px;z-index:55}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek) #sidebarWorkspaceDropdown{position:fixed;left:76px;top:auto;width:260px;z-index:55}
 }
 
 .pazo-dashboard-page-header{position:relative;height:48px;flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}
@@ -378,28 +382,13 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-report-table th,.pazo-report-table td{padding:12px;text-align:left;border-bottom:1px solid var(--pazo-line)}
 .pazo-report-table th{background:var(--pazo-soft)}
 
-/* Tela de bloqueio limpa quando nenhum workspace está selecionado */
-.pazo-no-ws-gate {
-  position: absolute;
-  inset: 0;
-  width: 100% !important;
-  max-width: 100% !important;
-  height: 100%;
-  min-height: 100%;
-  background: var(--pazo-bg) !important;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-.pazo-no-ws-gate>div {
-  max-width: 460px;
-  width: 100%;
-}
-
-
 .pazo-dashboard [data-nav-tab][hidden]{display:none}
+.pazo-dashboard>main>.pazo-workspace-picker{width:min(100%,32rem);margin-inline:auto;display:grid;gap:1rem}
+.pazo-workspace-picker .pazo-primary{justify-self:start}
+.pazo-workspace-option{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.65rem .75rem;text-align:left;border-radius:8px;color:var(--pazo-text);font-size:.85rem;font-weight:600;overflow-wrap:anywhere}
+.pazo-workspace-option:hover,.pazo-workspace-option:focus-visible{background:var(--pazo-soft)}
+.pazo-workspace-option.is-selected{color:var(--pazo-accent);background:var(--pazo-accent-soft)}
+#workspaceRequiredList .pazo-workspace-option+button{margin-top:.25rem}
 
 [data-response-delay][aria-pressed="true"]{border-color:var(--pazo-accent);color:var(--pazo-accent);font-weight:700}
 
@@ -432,7 +421,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 
 .pazo-agency{max-width:85rem;margin:auto;display:grid;gap:1rem}
 .pazo-agency-reports{max-width:58rem}
-.pazo-agency [hidden],.pazo-agency-shortcut[hidden]{display:none!important}
+.pazo-agency [hidden],#overviewContent[hidden],#overviewEmptyState[hidden]{display:none!important}
 .pazo-agency h2,.pazo-report-preview h2{font-size:1rem;font-weight:700;margin:0 0 .65rem}
 .pazo-agency-toolbar,.pazo-agency-form,.pazo-agency-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
 .pazo-agency-toolbar{align-items:end;margin-bottom:.75rem}

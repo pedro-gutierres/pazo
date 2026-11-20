@@ -10,31 +10,35 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
-function channelMenu(channel: SupportedChannel, expanded = false) {
+function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
   const label = channel === 'whatsapp' ? 'Whatsapp' : 'Instagram';
+  const adminHidden = hasWorkspace ? ' hidden' : '';
+  const heading = `<i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><span id="menu${label}StatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" aria-hidden="true"></span>`;
   return `
-  <div data-nav-channel="${channel}" hidden>
-    <button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="${expanded}" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')"><i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><span id="menu${label}StatusDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300 ml-auto" aria-hidden="true"></span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>
-    <div id="${channel}Submenu" class="pazo-nav-submenu"${expanded ? '' : ' hidden'}>
+  <div data-nav-channel="${channel}">
+    ${hasWorkspace
+      ? `<button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="false" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')">${heading}<i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i></button>`
+      : `<div class="pazo-nav-item pazo-nav-group-label">${heading}</div>`}
+    <div id="${channel}Submenu" class="pazo-nav-submenu"${adminHidden}>
       <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conversas')}" aria-label="Conversas do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conversas')}')">Conversas</button>
-      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin hidden aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
-      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin hidden aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
-      ${channel === 'whatsapp' ? `<button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="followup" hidden onclick="selectNavigationTab('followup')">Follow-up</button>` : ''}
+      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin${adminHidden} aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
+      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
+      ${channel === 'whatsapp' ? `<button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="followup"${adminHidden} onclick="selectNavigationTab('followup')">Follow-up</button>` : ''}
     </div>
   </div>`;
 }
 
-export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceSlug?: string): string {
-  const safeName = userName ? escapeHtml(userName) : "";
-  const isMultiWorkspace = Boolean(userSlug);
-  const initialTitle = isMultiWorkspace ? "Início" : "Conversas do WhatsApp";
-  const homeAriaCurrent = isMultiWorkspace ? ' aria-current="page"' : "";
-  const brandHref = userSlug ? (workspaceSlug ? `/${userSlug}/${workspaceSlug}` : `/${userSlug}/home`) : "/home";
+export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: boolean, initialTitle: string): string {
+  const current = ' aria-current="page"';
+  const workspaceHidden = hasWorkspace ? ' hidden' : '';
+  const brandHref = userSlug ? `/${encodeURIComponent(userSlug)}/home` : "/home";
   return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">
-  <a href="${brandHref}" onclick="selectNavigationTab('home'); return false;" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
+  <a href="${brandHref}" class="pazo-brand" aria-label="Pazo, Visão geral"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
+  <button type="button" class="pazo-nav-item" data-nav-tab="overview"${hasWorkspace ? '' : current} aria-label="Visão geral" title="Visão geral" onclick="selectNavigationTab('overview')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Visão geral</span></button>
+  <div class="pazo-nav-divider" role="separator"></div>
 
   <!-- Seletor interativo de Negócio no Menu Lateral -->
   <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper relative mb-3">
@@ -68,26 +72,25 @@ export function inboxHeaderHtml(userName?: string, userSlug?: string, workspaceS
   </div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
-    <button class="pazo-nav-item" data-nav-tab="onboarding"${homeAriaCurrent} aria-label="Início" title="Início" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Início</span></button>
-    <button class="pazo-nav-item" data-nav-tab="agency" hidden onclick="selectNavigationTab('agency')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Torre de Controle</span></button>
-    ${channelMenu('whatsapp',!isMultiWorkspace)}
-    ${channelMenu('instagram')}
-    <button class="pazo-nav-item" data-nav-tab="attendance-base" hidden aria-label="Base de Atendimento" title="Base de Atendimento" onclick="selectNavigationTab('attendance-base')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Base de Atendimento</span></button>
-    <button class="pazo-nav-item" data-nav-tab="agenda" hidden aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
-    <button class="pazo-nav-item" data-nav-tab="crm" hidden aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
-    <button class="pazo-nav-item" data-nav-tab="reports" hidden onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>
-    <button class="pazo-nav-item" data-nav-tab="tracking" hidden aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
+    <button type="button" class="pazo-nav-item" data-nav-tab="home"${hasWorkspace ? current : ''} aria-label="Painel do negócio" title="Painel do negócio" onclick="selectNavigationTab('home')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Painel do negócio</span></button>
+    ${channelMenu('whatsapp',hasWorkspace)}
+    ${channelMenu('instagram',hasWorkspace)}
+    <button class="pazo-nav-item" data-nav-tab="attendance-base"${workspaceHidden} aria-label="Base de Atendimento" title="Base de Atendimento" onclick="selectNavigationTab('attendance-base')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Base de Atendimento</span></button>
+    <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
+    <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
+    <button class="pazo-nav-item" data-nav-tab="reports"${workspaceHidden} aria-label="Relatórios" title="Relatórios" onclick="selectNavigationTab('reports')"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Relatórios</span></button>
+    <button class="pazo-nav-item" data-nav-tab="tracking"${workspaceHidden} aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>
   <div class="hidden"><div id="topClinicNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>
   <nav id="sidebarSupportNavigation" class="pazo-sidebar-support flex items-center justify-between gap-1" aria-label="Ajuda e Negócio">
     <button type="button" class="pazo-nav-item flex-1" data-nav-tab="support" aria-label="Suporte" title="Suporte" onclick="selectNavigationTab('support')"><i class="fa-solid fa-headset" aria-hidden="true"></i><span>Suporte</span></button>
-    <button id="workspaceSettingsIconBtn" type="button" class="pazo-icon-button pazo-sidebar-gear hidden p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white rounded-xl transition" aria-label="Configurações do Negócio" title="Configurações do Negócio" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
+    <button id="workspaceSettingsIconBtn" type="button" data-nav-tab="workspace-settings"${workspaceHidden} class="pazo-icon-button pazo-sidebar-gear p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white rounded-xl transition" aria-label="Configurações do negócio" title="Configurações do negócio" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
   </nav>
   <div class="pazo-sidebar-footer">
     <button id="sidebarCollapseTrigger" type="button" class="pazo-icon-button pazo-sidebar-collapse" onclick="toggleSidebarCollapse()" aria-label="Recolher menu" aria-expanded="true" aria-controls="verticalMenuDropdown sidebarSupportNavigation" title="Recolher menu"><span class="pazo-sidebar-mode-icon" aria-hidden="true"></span></button>
   </div>
-  <div class="pazo-topbar-title"><button id="verticalMenuTrigger" class="pazo-icon-button pazo-menu-toggle" onclick="toggleVerticalMenu(event)" aria-label="Abrir navegação" aria-expanded="false" aria-controls="verticalMenuContainer"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><span id="selectedMenuIcon" hidden></span><h1 id="selectedMenuLabel" class="pazo-page-title">${initialTitle}</h1></div>
+  <div class="pazo-topbar-title"><button id="verticalMenuTrigger" class="pazo-icon-button pazo-menu-toggle" onclick="toggleVerticalMenu(event)" aria-label="Abrir navegação" aria-expanded="false" aria-controls="verticalMenuContainer"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><span id="selectedMenuLabel" class="pazo-page-title" aria-hidden="true">${initialTitle}</span></div>
 </aside>
 <div id="accountQuickMenu" class="pazo-account-menu hidden" aria-label="Opções da conta"><button data-nav-tab="account" onclick="accountMenuNavigate('account')"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Conta</span></button><button data-nav-tab="plan" hidden onclick="accountMenuNavigate('plan')"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><span>Plano</span></button><button onclick="toggleTheme();updateAccountThemeLabel()"><i id="themeIcon" class="fa-solid fa-moon" aria-hidden="true"></i><span id="accountThemeLabel">Modo escuro</span></button><button onclick="closeAccountMenu();handleLogout()"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Sair</span></button></div>
 `;
@@ -102,6 +105,3 @@ export function inboxAccountActionsHtml(userName?: string): string {
   </div>
 `;
 }
-
-export const INBOX_HEADER_HTML = inboxHeaderHtml();
-export const INBOX_ACCOUNT_ACTIONS_HTML = inboxAccountActionsHtml();

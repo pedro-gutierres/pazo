@@ -1,10 +1,10 @@
-export const AGENCY_VIEW_HTML = `
-<main id="viewAgency" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
-  <div class="pazo-agency">
-    <div class="pazo-agency-toolbar">
-      <h2 id="agencyScopeHeading">Todos os negócios</h2>
-      <a id="agencyAllWorkspaces" class="pazo-secondary" hidden>Todos os negócios</a>
-    </div>
+export function inboxOverviewViewHtml(isHidden: boolean) { return `
+<main id="viewOverview" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto p-4 lg:p-8">
+  <div id="overviewEmptyState" class="pazo-workspace-picker pazo-card" hidden>
+    <p>Você ainda não tem negócios.</p>
+    <button type="button" class="pazo-primary" onclick="openCreateWorkspaceModal()">Criar primeiro negócio</button>
+  </div>
+  <div id="overviewContent" class="pazo-agency">
     <p id="agencyStatus" role="status" class="pazo-field-hint"></p>
     <section id="agencyAlertPanel" class="pazo-card" aria-labelledby="agencyAlertHeading" hidden>
       <h2 id="agencyAlertHeading">Alertas operacionais</h2>
@@ -20,10 +20,6 @@ export const AGENCY_VIEW_HTML = `
     <section id="agencyPoolPanel" class="pazo-card" aria-labelledby="agencyPoolHeading" hidden>
       <h2 id="agencyPoolHeading">Cota de respostas da conta</h2>
       <div id="agencyPool"></div>
-    </section>
-    <section id="agencyWorkspaceDetails" class="pazo-card" hidden aria-labelledby="agencyWorkspaceDetailsHeading">
-      <h2 id="agencyWorkspaceDetailsHeading">Operação do negócio</h2>
-      <div id="agencyWorkspaceOperation"></div>
     </section>
     <section id="agencyClientsPanel" class="pazo-card" aria-labelledby="agencyClientsHeading">
       <div class="pazo-agency-toolbar">
@@ -61,7 +57,7 @@ export const AGENCY_VIEW_HTML = `
       <div class="pazo-agency-actions"><button class="pazo-secondary" id="agencyQuotaCancel" type="button">Cancelar</button><button class="pazo-primary" type="submit">Salvar teto</button></div>
     </form>
   </dialog>
-</main>`;
+</main>`; }
 
 export const REPORTS_VIEW_HTML = `
 <main id="viewReports" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">

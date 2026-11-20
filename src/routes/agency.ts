@@ -262,21 +262,12 @@ export async function handleAgencyRoutes(request: Request, env: Env, url: URL) {
     if ('response' in auth) return auth.response;
     const { user } = auth;
     if (isSuperAdminAuthorized(user.email,user.role,env)) return denied();
-    const scopedOverview = /^\/api\/agency\/workspaces\/([a-zA-Z0-9_-]+)\/overview$/.exec(path);
-    if (path==='/api/agency/overview' || scopedOverview) {
+    if (path==='/api/agency/overview') {
       if (request.method!=='GET') return wrongMethod();
       const now = Date.now();
       const period = periodRange(url.searchParams.get('period') ?? '30d',now);
       if (!period) return invalid('Período inválido.');
-      let workspaceId: string | undefined;
-      if (scopedOverview) {
-        const workspace = await authorizeWorkspace(env.DB,scopedOverview[1],user.id);
-        if ('response' in workspace) return workspace.response;
-        if (!workspace.canManageWorkspace) return denied();
-        workspaceId = workspace.tenant.id;
-      }
-      const result = await agencyOverview(env.DB,user.id,period,now,workspaceId);
-      if (workspaceId && !result.workspaces.length) return denied();
+      const result = await agencyOverview(env.DB,user.id,period,now);
       return jsonResponse(result,200,noStore);
     }
     if (path==='/api/agency/branding' || path==='/api/agency/branding/logo')

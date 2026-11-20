@@ -185,15 +185,6 @@
       canManageWorkspaceState = !!data.canManageWorkspace;
       renderClinicProfileCard();
       applyCommercialLocks();
-      const isAdmin = !!data.isOwner || currentActiveWorkspace?.role === "admin";
-      const gearBtn = document.getElementById("workspaceSettingsIconBtn");
-      if (gearBtn) {
-        gearBtn.classList.toggle("hidden", !isAdmin);
-      }
-      if (data.userSlug) {
-        const homeLink = document.getElementById("accountHomeLink");
-        if (homeLink) homeLink.href = "/" + data.userSlug + "/home";
-      }
     } catch (err) {
       console.error("Erro ao carregar perfil da cl\xEDnica:", err);
       showToast("Erro de conex\xE3o ao carregar configura\xE7\xF5es", "rose");

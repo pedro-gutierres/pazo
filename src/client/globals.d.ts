@@ -62,7 +62,6 @@ declare global {
     __PAZO_CONTEXT__?: {
       workspaceSlug?: string;
       userSlug?: string;
-      tower?: { workspaceSlug: string | null; invalidSelection: boolean } | null;
     };
     FB?: any;
     fbAsyncInit?: () => void;
@@ -79,7 +78,6 @@ declare global {
     currentTenant?: any;
     currentWorkspaces?: any[];
     currentWorkspace?: any;
-    currentActiveWorkspace?: any;
     activeConversationId?: string | null;
     activeChannel?: import('../channels').SupportedChannel;
     readonly channelRevision?: number;
@@ -93,7 +91,7 @@ declare global {
     loadClinicSettingsView?: () => Promise<void>;
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
-    loadAgencyView?: () => Promise<void>;
+    loadOverviewView?: () => Promise<void>;
     loadReportsView?: () => Promise<void>;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;

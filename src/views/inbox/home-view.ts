@@ -1,44 +1,11 @@
-export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolean = true) {
+export function inboxHomeViewHtml(isHidden: boolean) {
   return `
 <main id="viewOnboarding" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
-  <!-- ESTADO SEM NEGÓCIO SELECIONADO (HOME INICIAL) -->
-  <div id="homeNoWorkspaceState" class="${hasWorkspace ? 'hidden ' : ''}max-w-2xl mx-auto py-16 px-4 text-center">
-    <div class="w-16 h-16 rounded-2xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-2xl text-neutral-400 dark:text-neutral-300 mb-6 mx-auto shadow-sm">
-      <i class="fa-solid fa-cubes-stacked"></i>
-    </div>
-    <h2 class="text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">Selecione ou crie um negócio para começar</h2>
-    <p class="text-neutral-500 dark:text-neutral-400 text-sm mt-3 max-w-md mx-auto leading-relaxed">
-      Cada negócio é vinculado a um sistema de automação independente com sua própria IA, conversas, agenda e conexão de WhatsApp.
-    </p>
-
-    <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-      <button type="button" onclick="openCreateWorkspaceModal()" class="pazo-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold shadow-md transition">
-        <i class="fa-solid fa-plus"></i>
-        <span>Criar Novo Negócio</span>
-      </button>
-      <div id="homeWorkspacePicker" class="relative w-full sm:w-auto">
-        <button id="homeWorkspacePickerButton" type="button" onclick="toggleHomeWorkspaceList()" aria-expanded="false" aria-controls="homeWorkspaceList" class="pazo-secondary w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition">
-          <i class="fa-solid fa-layer-group"></i>
-          <span>Escolher da lista</span>
-          <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
-        </button>
-        <div id="homeWorkspaceList" class="hidden absolute top-full right-0 mt-2 z-50 w-full sm:w-80 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#171717] p-2 shadow-xl text-left">
-          <label for="homeWorkspaceSearch" class="sr-only">Buscar negócio</label>
-          <input id="homeWorkspaceSearch" type="search" placeholder="Buscar negócio..." oninput="renderHomeWorkspaceList(this.value)" class="w-full px-3 py-2 mb-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/50 text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-          <div id="homeWorkspaceListItems" class="max-h-64 overflow-y-auto space-y-1"></div>
-          <button type="button" onclick="closeSelectWorkspaceModal(); openCreateWorkspaceModal()" class="w-full mt-2 pt-2 border-t border-neutral-100 dark:border-neutral-800 text-left text-xs font-bold text-[var(--pazo-accent)]"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Criar novo negócio</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ESTADO COM NEGÓCIO SELECIONADO: PAINEL OPERACIONAL DO NEGÓCIO -->
-  <div id="homeAgencyShortcut" class="pazo-agency-shortcut max-w-5xl mx-auto px-4 pb-4" hidden><button class="pazo-secondary" type="button" onclick="selectNavigationTab('agency')">Abrir Torre de Controle</button></div>
-  <div id="homeWorkspaceActiveContainer" class="${!hasWorkspace ? 'hidden ' : ''}pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
+  <div id="homeWorkspaceActiveContainer" class="pazo-onboarding-hub max-w-5xl mx-auto space-y-6">
     <section class="pazo-card pazo-welcome">
       <div>
         <p id="businessProfileLabel" class="pazo-eyebrow"></p>
-        <h2 id="homeWorkspaceTitle">Painel do Negócio</h2>
+        <h2 id="homeWorkspaceName">Meu negócio</h2>
         <p id="onboardingStatus" class="pazo-description" aria-live="polite"></p>
       </div>
       <div class="pazo-welcome-actions">
@@ -100,6 +67,3 @@ export function inboxHomeViewHtml(isHidden: boolean = true, hasWorkspace: boolea
   </div>
 </main>`;
 }
-
-export const INBOX_HOME_VIEW_HTML = inboxHomeViewHtml(true, false);
-export const INBOX_ONBOARDING_VIEW_HTML = INBOX_HOME_VIEW_HTML;

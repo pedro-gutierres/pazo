@@ -1,13 +1,5 @@
 export const INBOX_ATTENDANCE_BASE_VIEW_HTML = `
 <main id="viewAttendanceBase" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
-  <div id="viewAttendanceBaseNoWsGate" class="pazo-no-ws-gate hidden">
-    <div class="max-w-md w-full text-center">
-      <h2 class="text-xl font-bold text-neutral-900 dark:text-white mb-2">Selecione um negócio para começar</h2>
-      <p class="text-xs text-neutral-500 mb-6">Escolha o negócio no seletor do menu lateral para configurar a base de atendimento.</p>
-      <button type="button" class="pazo-primary" onclick="openSelectWorkspaceModal()">Selecionar negócio</button>
-    </div>
-  </div>
-
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
     <div class="pazo-page-heading">
       <div>

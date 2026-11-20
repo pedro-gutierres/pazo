@@ -609,7 +609,7 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   assert.equal(billingData.usage.used.responses, 3000);
 });
 
-test("Home empty state and sidebar workspace selector UI structure", async () => {
+test("Visão geral sem negócios, seletor lateral e tela de escolha", async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.join(process.cwd(), "migrations"));
   const env = createTestEnv(db);
@@ -639,18 +639,14 @@ test("Home empty state and sidebar workspace selector UI structure", async () =>
   assert.ok(homeHtml.includes('id="newWorkspaceName"'));
   assert.ok(homeHtml.includes('id="btnSubmitCreateWorkspace"'));
 
-  // Home empty state exists with required prompt
-  assert.ok(homeHtml.includes('id="homeNoWorkspaceState"'));
-  assert.ok(homeHtml.includes("Selecione ou crie um negócio para começar") || homeHtml.includes("Selecione ou crie um workspace para começar"));
-
-  // Operational view gates exist
-  assert.ok(homeHtml.includes('id="viewChatNoWsGate"'));
-  assert.ok(homeHtml.includes('id="viewAgendaNoWsGate"'));
-  assert.ok(homeHtml.includes('id="viewConfigNoWsGate"'));
-  assert.ok(homeHtml.includes('id="viewSettingsNoWsGate"'));
-  assert.ok(homeHtml.includes('id="viewSupportNoWsGate"'));
-  assert.ok(homeHtml.includes('id="viewPlanNoWsGate"'));
-  assert.ok(homeHtml.includes('id="viewWorkspaceSettingsNoWsGate"'));
+  assert.match(homeHtml, /<h1 id="dashboardPageHeader">Visão geral<\/h1>/);
+  assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);
+  assert.match(homeHtml, /<main id="viewOnboarding" class="hidden /);
+  assert.ok(homeHtml.includes('id="overviewEmptyState"'));
+  assert.ok(homeHtml.includes('Criar primeiro negócio'));
+  assert.equal((homeHtml.match(/id="viewWorkspaceRequired"/g) ?? []).length, 1);
+  assert.ok(homeHtml.includes('id="workspaceRequiredSearch"'));
+  assert.ok(homeHtml.includes('id="workspaceRequiredList"'));
 
   // 2. Create a workspace
   const createWs = await worker.fetch(
@@ -674,6 +670,10 @@ test("Home empty state and sidebar workspace selector UI structure", async () =>
   );
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
+  assert.match(wsHtml, /<title>Painel do negócio \| Pazo<\/title>/);
+  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Painel do negócio<\/h1>/);
+  assert.match(wsHtml, /<main id="viewOnboarding" class="flex-1 /);
+  assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
   assert.ok(wsHtml.includes('id="homeWorkspaceActiveContainer"'));
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
 });
