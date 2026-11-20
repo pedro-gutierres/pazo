@@ -151,19 +151,42 @@
     submenu.hidden = !submenu.hidden;
     toggle.setAttribute("aria-expanded", String(!submenu.hidden));
   }
-  function toggleSidebarCollapse() {
-    const collapsed = document.body.classList.toggle("pazo-sidebar-collapsed");
-    if (!collapsed) document.getElementById("verticalMenuContainer").classList.remove("pazo-sidebar-peek");
+  var sidebar = document.getElementById("verticalMenuContainer");
+  var desktopSidebar = window.matchMedia("(min-width:861px)");
+  var sidebarModeStorageKey = "pazo_sidebar_mode";
+  function setSidebarMode(collapsed) {
+    document.body.classList.toggle("pazo-sidebar-collapsed", collapsed);
+    sidebar?.classList.remove("pazo-sidebar-peek");
     const trigger = document.getElementById("sidebarCollapseTrigger");
     const label = collapsed ? "Expandir menu" : "Recolher menu";
-    trigger.setAttribute("aria-expanded", String(!collapsed));
-    trigger.setAttribute("aria-label", label);
-    trigger.title = label;
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", String(!collapsed));
+      trigger.setAttribute("aria-label", label);
+      trigger.title = label;
+    }
     closeWorkspaceDropdown();
     closeAccountMenu();
   }
-  var sidebar = document.getElementById("verticalMenuContainer");
-  var desktopSidebar = window.matchMedia("(min-width:861px)");
+  function restoreSidebarMode() {
+    let collapsed = document.body.classList.contains("pazo-sidebar-collapsed");
+    try {
+      collapsed = localStorage.getItem(sidebarModeStorageKey) === "dynamic";
+    } catch {
+    }
+    setSidebarMode(collapsed);
+  }
+  function toggleSidebarCollapse() {
+    const collapsed = !document.body.classList.contains("pazo-sidebar-collapsed");
+    setSidebarMode(collapsed);
+    try {
+      localStorage.setItem(sidebarModeStorageKey, collapsed ? "dynamic" : "fixed");
+    } catch {
+    }
+  }
+  restoreSidebarMode();
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) restoreSidebarMode();
+  });
   function isDynamicSidebarEnabled() {
     return desktopSidebar.matches && document.body.classList.contains("pazo-sidebar-collapsed");
   }

@@ -527,6 +527,42 @@ test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async 
   } finally { await window.happyDOM.close(); }
 });
 
+test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Visão geral', async () => {
+  const sidebarModeStorageKey = 'pazo_sidebar_mode';
+  const core = fs.readFileSync('public/js/inbox/core.js','utf8');
+  const modeButton = (window: Window) => window.document.getElementById('sidebarCollapseTrigger')!;
+  const overview = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+  try {
+    assert.equal(modeButton(overview).getAttribute('aria-expanded'),'true');
+    modeButton(overview).click();
+    const savedMode = overview.localStorage.getItem(sidebarModeStorageKey);
+    assert.equal(savedMode,'dynamic');
+
+    const html = inboxHtml(undefined,'u_test','loja');
+    const bootstrap = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(match => match[1].includes(sidebarModeStorageKey));
+    assert.ok(bootstrap);
+    const workspace = await dom(html,[]);
+    try {
+      workspace.localStorage.setItem(sidebarModeStorageKey,savedMode);
+      workspace.eval(bootstrap[1]);
+      assert.ok(workspace.document.body.classList.contains('pazo-sidebar-collapsed'));
+      workspace.eval(core);
+      assert.equal(modeButton(workspace).getAttribute('aria-expanded'),'false');
+      assert.equal(modeButton(workspace).getAttribute('aria-label'),'Expandir menu');
+
+      modeButton(workspace).click();
+      const fixedMode = workspace.localStorage.getItem(sidebarModeStorageKey);
+      assert.equal(fixedMode,'fixed');
+      overview.localStorage.setItem(sidebarModeStorageKey,fixedMode);
+      const restored = Object.assign(new overview.Event('pageshow'),{persisted:true});
+      overview.dispatchEvent(restored);
+      assert.ok(!overview.document.body.classList.contains('pazo-sidebar-collapsed'));
+      assert.equal(modeButton(overview).getAttribute('aria-expanded'),'true');
+      assert.equal(modeButton(overview).getAttribute('aria-label'),'Recolher menu');
+    } finally { await workspace.happyDOM.close(); }
+  } finally { await overview.happyDOM.close(); }
+});
+
 test('Menu lateral segue a ordem da Visão geral até o botão de recolher', async () => {
   const window = await dom(inboxHtml(undefined,'u_test','test'),[]);
   try {
