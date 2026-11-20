@@ -41,16 +41,12 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
 
   <!-- Seletor interativo de Negócio no Menu Lateral -->
   <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper relative mb-3">
-    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700/60 transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Negócio">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span id="sidebarWsIcon" class="w-7 h-7 rounded-lg bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-xs shrink-0 text-neutral-700 dark:text-neutral-200 font-bold">
-          <i class="fa-solid fa-layer-group"></i>
-        </span>
-        <div class="min-w-0">
-          <div id="sidebarWsLabel" class="text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um negócio</div>
-        </div>
-      </div>
-      <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-200 transition-transform shrink-0"></i>
+    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700/60 transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Negócio">
+      <span id="sidebarWsIcon" class="w-7 h-7 rounded-lg bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-xs shrink-0 text-neutral-700 dark:text-neutral-200 font-bold" aria-hidden="true">
+        <i class="fa-solid fa-layer-group"></i>
+      </span>
+      <span id="sidebarWsLabel" class="min-w-0 flex-1 text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um negócio</span>
+      <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-200 transition-transform shrink-0" aria-hidden="true"></i>
     </button>
 
     <!-- Lista suspensa de Negócios acessíveis -->
