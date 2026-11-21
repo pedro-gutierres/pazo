@@ -21,7 +21,7 @@ export function inboxHomeViewHtml(isHidden: boolean) {
         </label>
       </div>
       <ol id="attendanceSetupSteps" class="pazo-attendance-steps" aria-label="Progresso da configuração">
-        ${['Oferta', 'Informações do negócio', 'Objetivo do canal', 'Simulação', 'Conexão', 'Ativação']
+        ${['Funil do canal', 'Informações do negócio', 'Pré-requisitos', 'Simulação', 'Conexão', 'Ativação']
           .map(label => `<li><span data-step-mark aria-hidden="true"></span><span>${label}</span><span data-step-status class="sr-only"></span></li>`).join('')}
       </ol>
       <div class="pazo-note pazo-attendance-next">
@@ -34,10 +34,10 @@ export function inboxHomeViewHtml(isHidden: boolean) {
         </div>
       </div>
       <div class="flex flex-wrap gap-3">
-        <button type="button" class="pazo-text-button" onclick="selectNavigationTab('offers', { focus: 'addBusinessOffer' })">Editar ofertas</button>
+        <button type="button" id="attendanceSetupOffers" class="pazo-text-button hidden" hidden onclick="selectNavigationTab('offers', { focus: 'addBusinessOffer' })">Editar ofertas</button>
         <button type="button" class="pazo-text-button" onclick="selectNavigationTab('workspace-settings', { focus: 'trainingSchedule' })">Editar informações do negócio</button>
         <button id="attendanceSetupEditChannel" type="button" class="pazo-text-button">Editar parâmetros do canal</button>
-        <button id="attendanceSetupQualification" type="button" class="pazo-text-button" onclick="selectNavigationTab('attendance-base', { focus: 'attendanceQualificationQuestions' })" hidden>Editar perguntas de qualificação</button>
+        <button id="attendanceSetupEditFunnel" type="button" class="pazo-text-button hidden" hidden>Editar funil</button>
       </div>
     </section>
 

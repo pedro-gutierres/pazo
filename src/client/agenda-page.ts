@@ -161,6 +161,10 @@
       openAppointmentModal('', calSelectedDate, '09:00');
     }
 
+    function appointmentLabel(appointment, fallback = 'Atendimento') {
+      return appointment.appointment_type === 'closer_meeting' ? 'Reunião com closer' : appointment.procedure || fallback;
+    }
+
     function renderCalendar() {
       const titleEl = document.getElementById('calendarMonthTitle');
       if (titleEl) {
@@ -206,16 +210,19 @@
 
         let badgeHtml = '';
         if (dayAppointments.length > 0) {
-          const count = dayAppointments.length;
+          const meetings = dayAppointments.filter(item => item.appointment_type === 'closer_meeting').length;
+          const count = dayAppointments.length - meetings;
+          const totals = [
+            count ? count + (count === 1 ? ' atendimento' : ' atendimentos') : '',
+            meetings ? meetings + (meetings === 1 ? ' reunião' : ' reuniões') : '',
+          ].filter(Boolean);
           let color = 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300';
           if (hasConfirmed && !hasScheduled) {
             color = 'bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-300';
           }
           badgeHtml = `
-            <div class="mt-1 flex items-center justify-center">
-              <span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${color} truncate max-w-full">
-                ${count} ${count === 1 ? 'consulta' : 'consultas'}
-              </span>
+            <div class="mt-1 flex flex-col items-center gap-1">
+              ${totals.map(label => `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${color} truncate max-w-full">${label}</span>`).join('')}
             </div>
           `;
         }
@@ -301,8 +308,8 @@
             '</div>',
             '<div class="flex items-center justify-between gap-2 text-xs pt-1 border-t border-neutral-200/60 dark:border-neutral-700/40 text-neutral-600 dark:text-neutral-300">',
               '<div class="flex items-center gap-1.5 truncate">',
-                '<i class="fa-solid fa-tooth text-neutral-400 text-[10px]"></i>',
-                '<span class="font-medium">' + escapeHtml(a.procedure || 'Consulta') + '</span>',
+                '<i aria-hidden="true" class="fa-solid ' + (a.appointment_type === 'closer_meeting' ? 'fa-handshake' : 'fa-calendar') + ' text-neutral-400 text-[10px]"></i>',
+                '<span class="font-medium">' + escapeHtml(appointmentLabel(a, 'Consulta')) + '</span>',
               '</div>',
               profBadge ? '<div class="shrink-0">' + profBadge + '</div>' : '',
             '</div>',
@@ -369,7 +376,7 @@
               '<div class="text-[10px] text-neutral-400 font-mono">' + escapeHtml(a.contact_wa_id) + '</div>',
             '</td>',
             '<td class="py-3 px-4">',
-              '<div class="font-semibold text-neutral-800 dark:text-neutral-200">' + escapeHtml(a.procedure || 'Avaliação Inicial') + '</div>',
+              '<div class="font-semibold text-neutral-800 dark:text-neutral-200">' + escapeHtml(appointmentLabel(a, 'Avaliação Inicial')) + '</div>',
               profBadge ? '<div class="mt-1">' + profBadge + '</div>' : '',
             '</td>',
             '<td class="py-3 px-4 font-medium text-neutral-700 dark:text-neutral-300">',
@@ -768,7 +775,7 @@
       document.getElementById('detAppId').value = id;
       document.getElementById('detPatientName').innerText = app.patient_name || '-';
       document.getElementById('detPatientPhone').innerText = app.contact_wa_id || '-';
-      document.getElementById('detProcedure').innerText = app.procedure || 'Avaliação Inicial';
+      document.getElementById('detProcedure').innerText = appointmentLabel(app, 'Avaliação Inicial');
 
       const dur = app.duration || getProcedureDuration(app.procedure);
       document.getElementById('detDuration').innerText = dur ? dur + ' estimada' : 'Tempo padrão';

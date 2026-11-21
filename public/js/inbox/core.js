@@ -135,7 +135,7 @@
     support: { title: "Suporte", view: "viewSupport" },
     account: { title: "Conta", view: "viewAccount" },
     "workspace-settings": { title: "Configura\xE7\xF5es do neg\xF3cio", view: "viewWorkspaceSettings" },
-    "attendance-base": { title: "Base de Atendimento", view: "viewAttendanceBase" },
+    funis: { title: "Funis de atendimento", view: "viewFunnels" },
     offers: { title: "Ofertas / Produtos", view: "viewOffers" }
   };
   function channelRoute(tabId) {
@@ -244,7 +244,7 @@
     }
   });
   function navigationTabFromHash() {
-    const tab = location.hash.slice(1);
+    const tab = location.hash === "#attendance-base" ? "funis" : location.hash.slice(1);
     if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || window.pazoData.navigation.simulationRoute(tab)) return tab;
     return isWorkspaceSelected() ? "painel" : "overview";
   }
@@ -381,7 +381,7 @@
       } else if (tabId === "followup") {
         void window.loadFollowupView?.();
       } else if (tabId === "config" && hasWorkspace && route) {
-        void Promise.resolve(window.loadChannelConfig?.(route.channel)).then(() => focusField2());
+        void Promise.resolve(window.loadChannelConfig?.(route.channel, options?.funnelSelection)).then(() => focusField2());
       } else if (tabId === "settings" && hasWorkspace && route) {
         const loaded = route.channel === "instagram" ? window.loadInstagramStatus?.() : loadClinicSettingsView();
         void Promise.resolve(loaded).then(() => focusField2());
@@ -390,8 +390,8 @@
         const config = loadClinicConfig();
         loadClinicProfile();
         void Promise.all([settings, config]).then(() => focusField2());
-      } else if (tabId === "attendance-base" && hasWorkspace) {
-        void Promise.resolve(loadClinicConfig()).then(() => focusField2());
+      } else if (tabId === "funis" && hasWorkspace) {
+        void Promise.resolve(window.loadFunnelsView?.(options)).then(() => focusField2());
       } else if (tabId === "offers" && hasWorkspace) {
         void Promise.resolve(loadClinicConfig()).then(() => focusField2());
       } else if (tabId === "support") {
@@ -930,7 +930,7 @@
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
       if (tab === "followup") item.hidden = !followupEnabled;
-      if (["reports", "attendance-base", "offers", "painel", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
+      if (["reports", "funis", "offers", "painel", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
     if (!hasWs && pendingTab === "followup" && !followupEnabled) selectNavigationTab("overview");

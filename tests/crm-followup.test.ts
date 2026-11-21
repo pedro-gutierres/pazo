@@ -1,3 +1,4 @@
+import { handoffFunnel, seedFunnel } from './funnel-fixtures';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -31,11 +32,12 @@ function setup(includeMigration=true) {
 
 async function tenant(db:MockD1Database,env:Env,id='a',tracking=true,activationColumn='whatsapp_ai_enabled') {
   const config={clinic_name:'Estúdio',hours:'Segunda 09h',services:[{name:'Avaliação'}],
-    channels:{whatsapp:{tone:'acolhedor',objective:'qualify_handoff'}},
+    channels:{whatsapp:{tone:'acolhedor',...(activationColumn === 'whatsapp_ai_enabled' ? { funnel_id: id + '-qualify_handoff' } : {})}},
     initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min',note:'Primeiro atendimento.'}]};
   db.sqlite.prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
     VALUES(?,'Estúdio',?, ?,1,?, ?,datetime('now'),?)`).run(id,id==='a'?phone:'20202',waba,
       JSON.stringify({agenda:false,crm:true,followup:true,tracking}),JSON.stringify(config),await encryptTenantTokenForEnv('dev-token',env));
+  if (activationColumn === 'whatsapp_ai_enabled') await seedFunnel(env.DB, id, handoffFunnel);
 }
 
 async function login(db:MockD1Database,env:Env,role:'owner'|'member',workspace='a') {

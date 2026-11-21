@@ -11,6 +11,7 @@ import { handleClinicRoutes } from './routes/clinic';
 import { handleWhatsAppConnectRoutes } from './routes/whatsapp-connect';
 import { handleAgendaRoutes } from './routes/agenda';
 import { handleConfigRoutes } from './routes/config';
+import { handleFunnelRoutes } from './routes/funnels';
 import { handleMediaRoutes } from './routes/media';
 import { handleInstagramConnect } from './routes/instagram-connect';
 import { handleInstagramWebhook } from './routes/instagram-webhook';
@@ -65,6 +66,9 @@ export default {
 
       const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url, ctx);
       if (handleAgendaRoutesResult) return handleAgendaRoutesResult;
+
+      const funnels = await handleFunnelRoutes(request, env, url);
+      if (funnels) return funnels;
 
       const handleConfigRoutesResult = await handleConfigRoutes(request, env, url);
       if (handleConfigRoutesResult) return handleConfigRoutesResult;

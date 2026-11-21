@@ -1,10 +1,14 @@
+import { funnelCanScheduleSql } from './funnels';
 import { getTenantById } from './business';
 import { refreshAgendaAfterProfessionalChange } from '../agenda-readiness';
 import { whatsappConversation } from './conversations';
 import { validLocalDate, durationMinutes, appointmentEnd } from '../dates';
 import type { ProfessionalRecord } from '../types';
 
+export type AppointmentType = 'service' | 'closer_meeting';
+
 export interface AppointmentRecord {
+  appointment_type?: AppointmentType;
   id: number;
   tenant_id: string;
   contact_wa_id: string | null;
@@ -264,7 +268,7 @@ export async function checkAppointmentConflict(
   durationStr?: string | null,
   excludeId?: number,
   professionalId?: number | null
-): Promise<{ conflict: boolean; reason?: string; conflictWith?: AppointmentRecord }> {
+): Promise<{ conflict: boolean; reason?: string; conflictWith?: AppointmentRecord; outsideHours?: boolean }> {
   const targetInterval = parseAppointmentTimeInterval(scheduledAt, durationStr);
   if (!targetInterval) {
     return { conflict: true, reason: "Informe uma data e um horário válidos." };
@@ -296,6 +300,7 @@ export async function checkAppointmentConflict(
         const daysLabel = workingDays.map((d) => WEEKDAY_SHORT_PT[d] ?? "").filter(Boolean).join(", ");
         return {
           conflict: true,
+          outsideHours: true,
           reason: `${prof.name} não atende neste dia (${WEEKDAY_SHORT_PT[dayOfWeek]}). Dias de atendimento: ${daysLabel || "não configurados"}.`,
         };
       }
@@ -308,6 +313,7 @@ export async function checkAppointmentConflict(
         if (targetInterval.startMin < shiftStart || targetInterval.endMin > shiftEnd) {
           return {
             conflict: true,
+            outsideHours: true,
             reason: `Horário fora do expediente de ${prof.name} (${prof.start_hour} às ${prof.end_hour}).`,
           };
         }
@@ -319,6 +325,7 @@ export async function checkAppointmentConflict(
         if (targetInterval.startMin < breakEnd && targetInterval.endMin > breakStart) {
           return {
             conflict: true,
+            outsideHours: true,
             reason: `Horário coincide com o intervalo de ${prof.name} (${prof.break_start} às ${prof.break_end}).`,
           };
         }
@@ -367,6 +374,7 @@ export interface CreateAppointmentResult {
   id?: number;
   conflict?: boolean;
   message?: string;
+  outsideHours?: boolean;
 }
 
 export interface AiAgendaAction {
@@ -375,9 +383,11 @@ export interface AiAgendaAction {
   triggerMessageId: number;
   lease: string;
   channel?: 'whatsapp' | 'instagram';
+  funnelId: string;
+  funnelVersion: string;
 }
 
-const currentAiWindow = (conversation: string, trigger: string, token: string) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
+const currentAiWindow = (conversation: string, trigger: string, token: string, funnelId: string, version: string, booking = false) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
   WHERE c.id=${conversation} AND c.tenant_id=?1 AND c.ai_paused=0 AND c.reply_scheduled_for IS NOT NULL
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
@@ -387,7 +397,8 @@ const currentAiWindow = (conversation: string, trigger: string, token: string) =
           AND a.status='connected' AND a.ai_enabled=1)))
       AND t.schedule_mode IS NOT 'request'
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
-      AND json_extract(t.bot_config,'$.channels.' || c.channel || '.objective')='schedule'))`;
+      AND ${funnelCanScheduleSql({ channel: 'c.channel', tenant: 't', id: funnelId, version,
+        ...(booking ? { kind: '?18', professional: '?9', duration: '?8' } : {}) })}))`;
 
 export async function createAppointment(
   db: D1Database,
@@ -404,11 +415,14 @@ export async function createAppointment(
   createdByName: string | null = null,
   phoneNumberId?: string,
   aiAction?: AiAgendaAction,
+  appointmentType: AppointmentType = 'service',
 ): Promise<CreateAppointmentResult> {
+  const funnelRevision = aiAction ? JSON.stringify([aiAction.funnelId, aiAction.funnelVersion]) : null;
   if (aiAction) {
-    const existing = await db.prepare('SELECT id FROM appointments WHERE tenant_id=?1 AND ai_reply_key=?2')
-      .bind(tenantId, aiAction.key).first<number>('id');
-    if (existing) return { success: true, id: existing };
+    const existing = await db.prepare('SELECT id,ai_funnel_revision FROM appointments WHERE tenant_id=?1 AND ai_reply_key=?2')
+      .bind(tenantId, aiAction.key).first<{ id: number; ai_funnel_revision: string }>();
+    if (existing) return existing.ai_funnel_revision === funnelRevision
+      ? { success: true, id: existing.id } : { success: false, conflict: true };
   }
   if (status !== 'cancelado' && !professionalId)
     return { success:false, conflict:true, message:'Escolha o profissional para validar o expediente.' };
@@ -416,7 +430,7 @@ export async function createAppointment(
   const conflictCheck = await checkAppointmentConflict(db, tenantId, scheduledAt, duration, undefined, professionalId);
   if (conflictCheck.conflict) {
     if (conflictCheck.reason) {
-      return { success: false, conflict: true, message: conflictCheck.reason };
+      return { success: false, conflict: true, message: conflictCheck.reason, outsideHours: conflictCheck.outsideHours };
     }
     if (conflictCheck.conflictWith) {
       const c = conflictCheck.conflictWith;
@@ -438,10 +452,10 @@ export async function createAppointment(
     .bind(tenantId,phone,phoneNumberId ?? null).first<string>('id') : null;
   const result = await db
     .prepare(
-      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by)
+      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,appointment_type,ai_funnel_revision)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
-         CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END
-       WHERE ?15 IS NULL OR ${currentAiWindow('?13','?15','?16')}`
+         CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?18,?21
+       WHERE ?15 IS NULL OR ${currentAiWindow('?13','?15','?16','?19','?20',true)}`
     )
     .bind(
       tenantId,
@@ -458,6 +472,7 @@ export async function createAppointment(
       createdByName,
       aiAction?.conversationId ?? origin,
       aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null, aiAction?.channel ?? 'whatsapp',
+      appointmentType, aiAction?.funnelId ?? null, aiAction?.funnelVersion ?? null, funnelRevision,
     )
     .run();
   if (!result.meta.changes) return { success:false, conflict:true, message:'A conversa mudou.' };
@@ -603,8 +618,8 @@ export async function confirmUpcomingAppointmentForContact(
         AND status IN ('agendado','pre_agendado') AND (?7='instagram' OR date(scheduled_at)=date('now','-3 hours','+1 day'))
         AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
         ORDER BY scheduled_at,id LIMIT 1)
-      AND ${currentAiWindow('?3','?5','?6')}`).bind(tenantId,contactWaId,aiAction.conversationId,
-        aiAction.key,aiAction.triggerMessageId,aiAction.lease,aiAction.channel ?? 'whatsapp').run();
+      AND ${currentAiWindow('?3','?5','?6','?8','?9')}`).bind(tenantId,contactWaId,aiAction.conversationId,
+        aiAction.key,aiAction.triggerMessageId,aiAction.lease,aiAction.channel ?? 'whatsapp',aiAction.funnelId,aiAction.funnelVersion).run();
     return result.meta.changes > 0;
   }
   const origin = await whatsappConversation(db,tenantId,contactWaId,phoneNumberId);

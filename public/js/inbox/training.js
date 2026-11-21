@@ -30,6 +30,7 @@
   }
 
   // src/dashboard-navigation.ts
+  var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function simulationTab(channel) {
     return "painel/simular/" + channel;
   }
@@ -37,16 +38,16 @@
   // src/client/config-api.ts
   var business = "/api/business/config";
   var channelPath = (channel) => `/api/channels/${channel}/config`;
-  var patch = (url, value) => fetch(url, {
+  var patch = (url, value, workspace) => fetch(url, {
     method: "PATCH",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...workspace ? { "X-Workspace-Slug": workspace } : {} },
     body: JSON.stringify(value)
   });
   var configApi = {
     business: () => fetch(business),
-    channel: (channel) => fetch(channelPath(channel)),
+    channel: (channel, workspace) => fetch(channelPath(channel), { headers: { "X-Workspace-Slug": workspace } }),
     saveBusiness: (value) => patch(business, value),
-    saveChannel: (channel, value) => patch(channelPath(channel), value)
+    saveChannel: (channel, value, workspace) => patch(channelPath(channel), value, workspace)
   };
 
   // src/client/state.ts
@@ -77,141 +78,144 @@
     }
   });
 
-  // src/channel-config.ts
-  var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30 };
+  // src/funnel-contract.ts
+  var funnelDescriptions = {
+    schedule_paid: {
+      label: "Agendar atendimento pago",
+      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda.",
+      example: "Ol\xE1! Quanto custa o atendimento? Quero marcar um hor\xE1rio."
+    },
+    schedule_free: {
+      label: "Agendar atendimento gratuito",
+      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda.",
+      example: "Ol\xE1! Como fa\xE7o para marcar uma avalia\xE7\xE3o gratuita?"
+    },
+    qualify_handoff: {
+      label: "Qualificar e encaminhar",
+      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe.",
+      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
+    },
+    sell_link: {
+      label: "Enviar link de pagamento",
+      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento.",
+      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
+    },
+    support_triage: {
+      label: "Fazer triagem de suporte",
+      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra.",
+      example: "Oi! Estou com um problema e preciso de ajuda."
+    }
+  };
+  var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
 
   // src/client/studio-fields.ts
-  var groups = [
-    { key: "qualification_questions", fields: ["Pergunta de qualifica\xE7\xE3o"] },
-    { key: "objections", fields: ["Obje\xE7\xE3o do contato", "Resposta sugerida"] },
-    { key: "faq_items", fields: ["Pergunta frequente", "Resposta"] }
-  ];
-  function playbookList(key) {
-    return document.querySelector(`[data-playbook-list="${key}"]`);
-  }
-  function addPlaybookRow(key, values = []) {
-    const list = playbookList(key);
-    const group = groups.find((item) => item.key === key);
-    if (!list || !group || list.childElementCount >= playbookLimits[key]) return;
-    const row = document.createElement("div");
-    row.className = "rounded-xl border border-neutral-500/20 p-3 space-y-2";
-    group.fields.forEach((caption, index) => {
-      const label = document.createElement("label");
-      label.className = "pazo-field";
-      label.textContent = caption;
-      const field = document.createElement("textarea");
-      field.rows = index === 0 ? 1 : 2;
-      field.maxLength = index === 0 ? 300 : 1e3;
-      field.value = values[index] || "";
-      label.append(field);
-      row.append(label);
-    });
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "pazo-text-button";
-    remove.textContent = "Remover";
-    const add = list.parentElement?.querySelector("[data-playbook-add]");
-    remove.addEventListener("click", () => {
-      row.remove();
-      if (add) add.disabled = false;
-    });
-    row.append(remove);
-    list.append(row);
-    if (add) add.disabled = list.childElementCount >= playbookLimits[key];
-    return row.querySelector("textarea");
-  }
-  function loadPlaybook(config) {
-    for (const { key } of groups) {
-      const list = playbookList(key);
-      if (!list) continue;
-      list.replaceChildren();
-      const add = list.parentElement?.querySelector("[data-playbook-add]");
-      if (add) add.disabled = false;
-    }
-    for (const question of config.qualification_questions || []) addPlaybookRow("qualification_questions", [question]);
-    for (const item of config.objections || []) addPlaybookRow("objections", [item.trigger, item.response]);
-    for (const item of config.faq_items || []) addPlaybookRow("faq_items", [item.question, item.answer]);
-  }
-  function readPlaybook() {
-    function read(key) {
-      const list = playbookList(key);
-      if (!list) return void 0;
-      return [...list.children].map((row) => {
-        const fields = [...row.querySelectorAll("textarea")];
-        const values = fields.map((field) => field.value.trim());
-        if (values.some(Boolean) && values.some((value) => !value)) {
-          const section = list.closest("details");
-          if (section) section.open = true;
-          fields[values.indexOf("")].focus();
-          throw new Error("Preencha os dois campos ou remova a linha do playbook.");
-        }
-        return values;
-      }).filter((values) => values.some(Boolean));
-    }
-    return {
-      qualification_questions: read("qualification_questions")?.map(([question]) => question),
-      objections: read("objections")?.map(([trigger, response]) => ({ trigger, response })),
-      faq_items: read("faq_items")?.map(([question, answer]) => ({ question, answer }))
-    };
-  }
-  var objective = document.getElementById("cfgObjective");
-  var conversion = document.getElementById("cfgConversionUrl");
+  var groups = {
+    qualification_questions: [{ key: "question", title: "Pergunta de qualifica\xE7\xE3o", limit: funnelTextLimits.short }],
+    objections: [
+      { key: "trigger", title: "Obje\xE7\xE3o do contato", limit: funnelTextLimits.short },
+      { key: "response", title: "Resposta sugerida", limit: funnelTextLimits.answer }
+    ],
+    faq_items: [
+      { key: "question", title: "Pergunta frequente", limit: funnelTextLimits.short },
+      { key: "answer", title: "Resposta", limit: funnelTextLimits.answer }
+    ],
+    conversion_offers: [
+      { key: "name", title: "Nome do produto ou plano", limit: funnelTextLimits.name },
+      { key: "url", title: "Link de pagamento", limit: funnelTextLimits.url },
+      { key: "guidance", title: "Quando enviar (opcional)", limit: funnelTextLimits.guidance, optional: true }
+    ]
+  };
   var delay = document.getElementById("cfgResponseDelay");
   var split = document.getElementById("cfgSplitMessages");
   var studioTextFields = {
-    conversion_url: conversion,
-    conversion_guidance: document.getElementById("cfgConversionGuidance"),
-    handoff_rules: document.getElementById("cfgHandoffRules"),
     advanced_prompt: document.getElementById("cfgAdvancedPrompt"),
     voice_id: document.getElementById("cfgVoiceId")
   };
-  function updateObjectiveFields() {
-    const selected = objective?.value;
-    if (conversion) conversion.disabled = selected !== "sell_link";
-    for (const field of document.querySelectorAll("[data-attendance-objective]")) {
-      field.classList.toggle("hidden", field.dataset.attendanceObjective !== selected);
-    }
-  }
   var presets = Array.from(document.querySelectorAll("[data-response-delay]"));
   function updatePresets() {
     for (const button of presets) button.setAttribute("aria-pressed", String(button.dataset.responseDelay === delay?.value));
   }
-  function loadStudioChannel(config, savedObjective) {
-    if (objective) objective.value = savedObjective || "";
+  function loadStudioChannel(config) {
     for (const [key, field] of Object.entries(studioTextFields)) {
       if (field) field.value = config[key] || "";
     }
     if (delay) delay.value = String(config.response_delay_seconds ?? 90);
     if (split) split.checked = config.split_messages === true;
-    updateObjectiveFields();
     updatePresets();
   }
   function readStudioChannel() {
-    if (!objective || !delay || !split) return {};
+    if (!delay || !split) return {};
     return {
-      objective: objective.value || null,
       response_delay_seconds: delay.valueAsNumber,
       split_messages: split.checked,
       ...Object.fromEntries(Object.entries(studioTextFields).map(([key, field]) => [key, field?.value.trim() || null]))
     };
   }
-  for (const { key } of groups) {
-    document.querySelector(`[data-playbook-add="${key}"]`)?.addEventListener("click", () => addPlaybookRow(key)?.focus());
+  function bindStudioChannelFields() {
+    delay?.addEventListener("input", updatePresets);
+    for (const button of presets) {
+      button.addEventListener("click", () => {
+        if (delay) delay.value = button.dataset.responseDelay || "90";
+        updatePresets();
+      });
+    }
   }
-  objective?.addEventListener("change", updateObjectiveFields);
-  delay?.addEventListener("input", updatePresets);
-  for (const button of presets) {
-    button.addEventListener("click", () => {
-      if (delay) delay.value = button.dataset.responseDelay || "90";
-      updatePresets();
+
+  // src/client/funnels-api.ts
+  function funnelWorkspace() {
+    return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || "";
+  }
+  var path = "/api/funnels";
+  var headers = (workspace) => ({ "content-type": "application/json", "X-Workspace-Slug": workspace });
+  var funnelsApi = {
+    async list(workspace) {
+      const response = await fetch(path, { headers: headers(workspace) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar os funis.");
+      return result.funnels;
+    },
+    async get(workspace, id) {
+      const response = await fetch(path + "/" + encodeURIComponent(id), { headers: headers(workspace) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar o funil.");
+      return result.funnel;
+    },
+    write(workspace, id, method, body) {
+      return fetch(id ? path + "/" + encodeURIComponent(id) : path, {
+        method,
+        headers: headers(workspace),
+        body: JSON.stringify(body)
+      });
+    },
+    async professionals(workspace) {
+      const response = await fetch("/api/professionals?active_only=1", { headers: headers(workspace) });
+      const result = await response.json();
+      if (!response.ok) throw new Error("Habilite a Agenda nas Configura\xE7\xF5es do neg\xF3cio para selecionar um profissional.");
+      return result.professionals;
+    }
+  };
+  function confirmFunnelAction(title, message, action) {
+    const dialog = document.getElementById("funnelConfirmDialog");
+    if (!dialog?.showModal) return Promise.resolve(window.confirm(message));
+    dialog.querySelector("h2").textContent = title;
+    dialog.querySelector("p").textContent = message;
+    dialog.querySelector('[value="confirm"]').textContent = action;
+    dialog.returnValue = "";
+    return new Promise((resolve) => {
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+      dialog.showModal();
     });
+  }
+  function confirmFunnelImpact(result) {
+    const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o o funil atualizado."));
+    return confirmFunnelAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
   }
 
   // src/client/training-page.ts
   function requiresSchedulingData(channel) {
     const channels = currentAccess?.channels;
     if (!channels) return currentAccess?.modules?.agenda !== false;
-    return channel ? channels[channel].requires_agenda : Object.values(channels).some((item) => item.requires_agenda);
+    return channel ? channels[channel].requires_catalog : Object.values(channels).some((item) => item.requires_catalog);
   }
   function getMissingListFromConfig(cfg, agenda = requiresSchedulingData()) {
     if (!cfg?.clinic_name?.trim()) return ["Nome do neg\xF3cio"];
@@ -365,8 +369,44 @@
   }
   var studioChannel = "whatsapp";
   var studioLoad = 0;
-  function renderStudioAttendance(attendance, savedObjective) {
-    loadStudioChannel(attendance, savedObjective);
+  var studioFunnels = [];
+  var savedFunnel = null;
+  var studioFunnel = document.getElementById("cfgFunnel");
+  function renderFunnelHint() {
+    const selected = studioFunnels.find((funnel) => funnel.id === studioFunnel?.value);
+    const message = document.getElementById("studioFunnelHint");
+    if (message) {
+      const hint = selected ? funnelDescriptions[selected.objective_type].label : studioFunnels.length ? "Selecione um funil para preparar o atendimento." : "Crie um funil para usar neste canal.";
+      const changed = (studioFunnel?.value || null) !== savedFunnel;
+      message.textContent = hint + (changed ? " Salve os par\xE2metros para aplicar a sele\xE7\xE3o." : "");
+    }
+    const priceHint = document.getElementById("studioPriceHint");
+    if (priceHint) {
+      const price = selected?.objective_type === "schedule_paid" ? "Neste funil, o valor do atendimento \xE9 definido no wizard." : selected?.objective_type === "schedule_free" ? "Neste funil, a IA apresenta o atendimento como cortesia." : "";
+      priceHint.textContent = price;
+      priceHint.hidden = !price;
+    }
+    const edit = document.querySelector('[data-studio-funnel="edit"]');
+    if (edit) {
+      edit.hidden = !selected;
+      edit.classList.toggle("hidden", !selected);
+    }
+  }
+  function renderStudioFunnel(value) {
+    if (!studioFunnel) return;
+    studioFunnel.replaceChildren();
+    for (const funnel of [{ id: "", name: "Sem funil selecionado" }, ...studioFunnels]) {
+      const option = document.createElement("option");
+      option.value = funnel.id;
+      option.textContent = funnel.name;
+      studioFunnel.append(option);
+    }
+    studioFunnel.value = value && studioFunnels.some((funnel) => funnel.id === value) ? value : "";
+    renderFunnelHint();
+  }
+  studioFunnel?.addEventListener("change", renderFunnelHint);
+  function renderStudioAttendance(attendance) {
+    loadStudioChannel(attendance);
     document.getElementById("cfgTone").value = attendance.tone || "acolhedor";
     document.getElementById("cfgPricesNote").value = attendance.prices_note || "";
     document.getElementById("cfgVoiceReplies").checked = Boolean(attendance.voice_replies);
@@ -383,7 +423,8 @@
       for (const radio of document.getElementsByName(name)) radio.checked = radio.value === (value || "avaliacao");
     }
   }
-  async function loadChannelConfig(channel) {
+  async function loadChannelConfig(channel, funnelSelection) {
+    const workspace = funnelWorkspace();
     const revision = ++studioLoad;
     const button = document.getElementById("btnSaveConfig");
     const status = document.getElementById("studioChannelStatus");
@@ -393,21 +434,24 @@
     status.hidden = false;
     status.textContent = "Carregando atendimento\u2026";
     try {
-      const response = await configApi.channel(channel);
+      const [response, funnels] = await Promise.all([configApi.channel(channel, workspace), funnelsApi.list(workspace)]);
       const data = await response.json();
-      if (revision !== studioLoad) return;
+      if (revision !== studioLoad || workspace !== funnelWorkspace()) return;
       if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel carregar o canal.");
       studioChannel = channel;
       dashboardState.currentConfig = {
         ...dashboardState.currentConfig,
         channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config }
       };
-      renderStudioAttendance(data.config, data.savedObjective);
+      studioFunnels = funnels.filter((funnel) => funnel.active);
+      savedFunnel = data.config.funnel_id ?? null;
+      renderStudioAttendance(data.config);
+      renderStudioFunnel(funnelSelection || savedFunnel);
       form.hidden = false;
       button.disabled = false;
       status.hidden = true;
     } catch {
-      if (revision !== studioLoad) return;
+      if (revision !== studioLoad || workspace !== funnelWorkspace()) return;
       status.textContent = "N\xE3o foi poss\xEDvel carregar os par\xE2metros deste canal. Reabra a p\xE1gina para tentar novamente.";
     }
   }
@@ -417,7 +461,6 @@
       if (!response.ok) throw new Error("N\xE3o foi poss\xEDvel carregar os dados do neg\xF3cio.");
       const data = await response.json();
       dashboardState.currentConfig = data.config || {};
-      loadPlaybook(dashboardState.currentConfig);
       for (const [id, value] of Object.entries({
         cfgDoctorName: dashboardState.currentConfig.doctor_name,
         cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
@@ -577,41 +620,18 @@
       if (btn) btn.disabled = false;
     }
   }
-  async function saveAttendanceBaseConfig() {
-    const btn = document.getElementById("btnSaveAttendanceBase");
-    const btnText = document.getElementById("btnSaveAttendanceBaseText");
-    if (btnText) btnText.innerText = "Salvando base...";
-    if (btn) btn.disabled = true;
-    try {
-      const payload = readPlaybook();
-      const businessPayload = Object.fromEntries(
-        Object.entries(payload).map(([key, value]) => [key, value === void 0 ? null : value])
-      );
-      const res = await configApi.saveBusiness(businessPayload);
-      const data = await res.json();
-      if (data.success) {
-        dashboardState.currentConfig = data.config;
-        loadPlaybook(dashboardState.currentConfig);
-        showToast("Base de atendimento salva com sucesso.", "emerald");
-      } else {
-        alert("Erro ao salvar: " + (data.error || "Tente novamente"));
-      }
-    } catch (err) {
-      showToast(err.message || "N\xE3o foi poss\xEDvel salvar a base de atendimento.", "rose");
-    } finally {
-      if (btnText) btnText.innerText = "Salvar base de atendimento";
-      if (btn) btn.disabled = false;
-    }
-  }
   async function saveClinicConfig() {
     const btn = document.getElementById("btnSaveConfig");
     if (btn?.disabled) return;
     const channel = studioChannel;
     const revision = studioLoad;
+    const workspace = funnelWorkspace();
+    const current = () => revision === studioLoad && workspace === funnelWorkspace();
     if (btn) btn.disabled = true;
     const selected = (name) => [...document.getElementsByName(name)].find((r) => r.checked)?.value;
     const patch2 = {
       ...readStudioChannel(),
+      ...(studioFunnel?.value || null) !== savedFunnel ? { funnel_id: studioFunnel.value || null, previous_funnel_id: savedFunnel } : {},
       tone: document.getElementById("cfgTone").value,
       ...channel === "whatsapp" ? { voice_replies: document.getElementById("cfgVoiceReplies").checked } : {},
       price_strategy: selected("priceStrategyRadio") || "avaliacao",
@@ -625,16 +645,25 @@
     };
     try {
       if (channel === "instagram") delete patch2.voice_id;
-      const res = await configApi.saveChannel(channel, patch2);
-      const data = await res.json();
+      let res = await configApi.saveChannel(channel, patch2, workspace);
+      let data = await res.json();
+      if (!current()) return;
+      if (data.code === "FUNNEL_CONFIRMATION") {
+        if (!await confirmFunnelImpact(data) || !current()) return;
+        res = await configApi.saveChannel(channel, { ...patch2, confirmation: data.confirmation }, workspace);
+        data = await res.json();
+      }
+      if (!current()) return;
       if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar os par\xE2metros.");
+      savedFunnel = data.config.funnel_id ?? null;
+      renderFunnelHint();
       dashboardState.currentConfig = { ...dashboardState.currentConfig, channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config } };
       await loadOnboarding();
       showToast("Par\xE2metros do canal salvos.", "emerald");
     } catch (err) {
-      showToast(err.message, "rose");
+      if (current()) showToast(err.message, "rose");
     } finally {
-      if (btn && revision === studioLoad) btn.disabled = false;
+      if (btn && current()) btn.disabled = false;
     }
   }
   var TRAINING_DURATIONS = ["15 min", "20 min", "30 min", "40 min", "45 min", "50 min", "1h", "1h 15min", "1h 30min", "2h", "2h 30min", "3h", "4h"];
@@ -819,5 +848,12 @@
     row.querySelector("[data-offer-duration]").classList.toggle("hidden", kind !== "service" || currentAccess?.modules?.agenda === false);
     row.querySelector(".proc-note").placeholder = offerDescriptionHint(kind);
   });
-  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveOffersConfig, saveAttendanceBaseConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+  Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, loadChannelConfig, saveBusinessConfig, saveOffersConfig, saveClinicConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+  Array.from(document.querySelectorAll("[data-studio-funnel]")).forEach((button) => button.addEventListener("click", () => {
+    const edit = button.dataset.studioFunnel === "edit";
+    const funnelId = studioFunnel?.value;
+    if (edit && !funnelId) return;
+    selectNavigationTab("funis", edit ? { funnelId, returnChannel: studioChannel } : { createFunnel: true, returnChannel: studioChannel });
+  }));
+  bindStudioChannelFields();
 })();

@@ -1,7 +1,8 @@
 import { isSupportedChannel } from './channels';
 import { ClaudeRequestError, type ChatTurn } from './claude';
 import { askPatientSimulation, askSupportAssistant, redactSupportText } from './support-ai';
-import { commercialAccess } from './access';
+import { loadCommercialAccess } from './access';
+import { funnelReference } from './repositories/funnels';
 import { jsonResponse } from './http';
 import { prepareSimulationMedia, readSimulationInput, SimulationMediaError } from './simulation-upload';
 import {
@@ -114,7 +115,8 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
   }
   const channel = kind === 'simulation' ? body.channel ?? 'whatsapp' : 'whatsapp';
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) return supportResponse({ error: 'Canal indisponível para simulação.' }, 400);
-  if (kind === 'simulation' && !commercialAccess(business.tenant, Date.now(), channel).can_simulate) {
+  const access = kind === 'simulation' ? await loadCommercialAccess(env.DB, business.tenant, channel) : null;
+  if (access && !access.can_simulate) {
     return supportResponse({ error: 'Preencha as informações necessárias para simular o atendimento deste canal.', code: 'TRAINING_REQUIRED' }, 409);
   }
 
@@ -127,7 +129,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
   const metadata: unknown[] = [kind, requestedThread, safeMessage, simulationHistory, channel];
   if (file) metadata.push([file.mime, await digest(file.bytes)]);
   // Distinguish the simulation result envelope from older text-only retries.
-  if (kind === 'simulation') metadata.push('attendance-journey');
+  if (kind === 'simulation') metadata.push('attendance-funnel', funnelReference(access?.funnel));
   const hash = await digest(new TextEncoder().encode(JSON.stringify(metadata)));
   const existing = await readRequest(env.DB, principal, requestId);
   if (existing && (existing.kind !== kind || existing.payload_hash !== hash)) {
@@ -186,7 +188,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
     const mediaLabel = file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
     const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
     const simulation = thread ? undefined
-      : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: userContext }], channel, media.attachment);
+      : await askPatientSimulation(env, business.tenant, [...simulationHistory, { role: 'user', content: userContext }], channel, media.attachment, access?.funnel);
     const reply = simulation?.reply ?? (thread
       ? (await askSupportAssistant(env, (await getSupportMessages(env.DB, thread.id, 12))
         .map(turn => ({ role: turn.role, content: turn.content })))).trim()

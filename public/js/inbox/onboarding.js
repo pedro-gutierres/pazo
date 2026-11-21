@@ -1,5 +1,34 @@
 "use strict";
 (() => {
+  // src/funnel-contract.ts
+  var funnelDescriptions = {
+    schedule_paid: {
+      label: "Agendar atendimento pago",
+      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda.",
+      example: "Ol\xE1! Quanto custa o atendimento? Quero marcar um hor\xE1rio."
+    },
+    schedule_free: {
+      label: "Agendar atendimento gratuito",
+      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda.",
+      example: "Ol\xE1! Como fa\xE7o para marcar uma avalia\xE7\xE3o gratuita?"
+    },
+    qualify_handoff: {
+      label: "Qualificar e encaminhar",
+      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe.",
+      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
+    },
+    sell_link: {
+      label: "Enviar link de pagamento",
+      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento.",
+      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
+    },
+    support_triage: {
+      label: "Fazer triagem de suporte",
+      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra.",
+      example: "Oi! Estou com um problema e preciso de ajuda."
+    }
+  };
+
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function channelTab(channel, page) {
@@ -79,37 +108,9 @@
     }
   }
   var attendanceChannels = ["whatsapp", "instagram"];
-  var objectives = {
-    qualify_handoff: {
-      label: "Qualificar e encaminhar \xE0 equipe",
-      summary: "A IA faz as perguntas salvas na Base de Atendimento e encaminha a conversa para a equipe assumir.",
-      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
-    },
-    sell_link: {
-      label: "Enviar link de compra",
-      summary: "A IA responde \xE0s d\xFAvidas e compartilha o link de compra salvo conforme suas orienta\xE7\xF5es.",
-      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
-    },
-    schedule: {
-      label: "Agendar um hor\xE1rio",
-      summary: "A IA oferece os servi\xE7os agend\xE1veis e consulta a disponibilidade antes de reservar um hor\xE1rio.",
-      example: "Ol\xE1! Quero marcar um hor\xE1rio. Quais dias t\xEAm disponibilidade?"
-    },
-    support_triage: {
-      label: "Fazer triagem de suporte",
-      summary: "A IA identifica o problema e orienta o cliente com as respostas da Base de Atendimento.",
-      example: "Oi! Estou com um problema e preciso de ajuda."
-    }
-  };
   function readinessAction(blocker, channel) {
     const parameters = channelTab(channel, "parametros");
     const actions = {
-      first_offer: {
-        label: "Cadastrar a primeira oferta",
-        tab: "offers",
-        focus: "addBusinessOffer",
-        hint: "Informe o nome e uma breve descri\xE7\xE3o do que voc\xEA vende. Os dois canais usam essa oferta."
-      },
       business_info: {
         label: "Adicionar informa\xE7\xF5es do neg\xF3cio",
         tab: "workspace-settings",
@@ -117,15 +118,20 @@
         hint: "Informe hor\xE1rios da equipe, formas de pagamento, endere\xE7o ou outra informa\xE7\xE3o que a IA pode comunicar."
       },
       bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "offers", focus: "addBusinessOffer" },
-      objective: {
-        label: "Definir o objetivo do canal",
+      funnel: {
+        label: "Selecionar o funil do canal",
         tab: parameters,
-        focus: "cfgObjective",
-        hint: "Escolha o resultado que a IA deve buscar nas conversas deste canal."
+        focus: "cfgFunnel",
+        hint: "Escolha um funil salvo ou crie um pelos par\xE2metros do canal."
       },
       agenda_setup: { label: "Habilitar Agenda", tab: "workspace-settings", focus: "wsEditAgenda" },
       agenda: { label: "Configurar disponibilidade na Agenda", tab: "agenda", focus: "agendaProfessionalsLink" },
-      purchase_link: { label: "Adicionar link de compra", tab: parameters, focus: "cfgConversionUrl" },
+      closer_professional: {
+        label: "Revisar o profissional do funil",
+        tab: parameters,
+        focus: "cfgFunnel",
+        hint: "Abra o funil para selecionar um profissional ativo na Agenda."
+      },
       whatsapp_connection: { label: "Conectar ou verificar WhatsApp", tab: "whatsapp-conexao", focus: "waNumberScenario" },
       instagram_connection: { label: "Conectar Instagram", tab: "instagram-conexao", focus: "settingsInstagramConnect" }
     };
@@ -143,7 +149,7 @@
       if (saved === "whatsapp" || saved === "instagram") return saved;
     } catch {
     }
-    return access.channels.instagram.objective_configured && !access.channels.whatsapp.objective_configured ? "instagram" : "whatsapp";
+    return access.channels.instagram.funnel && !access.channels.whatsapp.funnel ? "instagram" : "whatsapp";
   }
   function selectSetupChannel(channel) {
     if (currentAccess && selectedChannel(currentAccess) !== channel) {
@@ -196,13 +202,22 @@
     }
     const channel = selectedChannel(access);
     const state = access.channels[channel];
-    const objective = objectives[state.objective];
+    const objective = state.funnel && funnelDescriptions[state.funnel.objective_type];
     const blocker = configurationBlocker(state);
     setupChannelSelect.value = channel;
-    window.syncAttendanceSimulation?.(channel, state.can_simulate, canManage, workspace);
+    window.syncAttendanceSimulation?.(
+      channel,
+      state.can_simulate,
+      canManage,
+      workspace,
+      Object.fromEntries(attendanceChannels.map((key) => {
+        const funnel = access.channels[key].funnel;
+        return [key, funnel ? funnel.id + ":" + funnel.updated_at : ""];
+      }))
+    );
     const simulation = window.attendanceSimulationProgress?.(channel) ?? "pending";
     const states = [
-      access.setup.has_offer ? "done" : "pending",
+      state.funnel ? "done" : "pending",
       access.setup.has_business_info ? "done" : "pending",
       state.can_simulate ? "done" : "pending",
       simulation === "tested" ? "done" : simulation === "skipped" || state.enabled ? "optional" : "pending",
@@ -212,9 +227,9 @@
     const currentStep = states.indexOf("pending");
     const optionalSimulation = currentStep === 3;
     const connection = channel === "whatsapp" ? "whatsapp_connection" : "instagram_connection";
-    const action = blocker ? readinessAction(blocker, channel) : optionalSimulation ? { label: "Testar com mensagem sugerida", hint: objective.example } : !state.ready ? readinessAction(connection, channel) : state.can_operate ? { label: "Abrir conversas", tab: conversationTab(channel) } : { label: "Revisar ativa\xE7\xE3o do " + channelNames[channel] };
-    document.getElementById("attendanceSetupHeading").textContent = state.objective_configured ? channelNames[channel] + " \xB7 " + objective.label : "Configurar atendimento";
-    document.getElementById("attendanceSetupSummary").textContent = state.objective_configured ? objective.summary : "Prepare como a IA vai atender neste canal.";
+    const action = blocker ? readinessAction(blocker, channel) : optionalSimulation ? { label: "Testar com mensagem sugerida", hint: objective?.example } : !state.ready ? readinessAction(connection, channel) : state.can_operate ? { label: "Abrir conversas", tab: conversationTab(channel) } : { label: "Revisar ativa\xE7\xE3o do " + channelNames[channel] };
+    document.getElementById("attendanceSetupHeading").textContent = state.funnel ? channelNames[channel] + " \xB7 " + state.funnel.name : "Configurar atendimento";
+    document.getElementById("attendanceSetupSummary").textContent = objective ? objective.summary : "Prepare como a IA vai atender neste canal.";
     for (const [index, item] of [...section.querySelectorAll("#attendanceSetupSteps li")].entries()) {
       const status = states[index];
       item.dataset.status = index === currentStep ? "current" : status;
@@ -233,7 +248,7 @@
       if (action.tab) selectNavigationTab(action.tab, action);
       else if (optionalSimulation) {
         selectNavigationTab(simulationTab(channel));
-        window.prepareAttendanceSimulation?.(objective.example);
+        if (objective) window.prepareAttendanceSimulation?.(objective.example);
       } else void operateChannel(channel, next);
     };
     const skip = document.getElementById("attendanceSetupSkip");
@@ -243,7 +258,13 @@
     simulate.hidden = !state.can_simulate || optionalSimulation;
     simulate.onclick = () => selectNavigationTab(simulationTab(channel));
     document.getElementById("attendanceSetupEditChannel").onclick = () => selectNavigationTab(channelTab(channel, "parametros"));
-    document.getElementById("attendanceSetupQualification").hidden = !state.objective_configured || state.objective !== "qualify_handoff";
+    const editFunnel = document.getElementById("attendanceSetupEditFunnel");
+    editFunnel.hidden = !state.funnel;
+    editFunnel.classList.toggle("hidden", !state.funnel);
+    editFunnel.onclick = () => selectNavigationTab("funis", { funnelId: state.funnel?.id });
+    const offers = document.getElementById("attendanceSetupOffers");
+    offers.hidden = !state.requires_catalog;
+    offers.classList.toggle("hidden", !state.requires_catalog);
   }
   window.refreshAttendanceJourney = () => {
     if (currentAccess) renderAttendanceSetup(currentAccess, getCurrentUser()?.canManageWorkspace === true);
@@ -364,12 +385,13 @@
         return;
       }
       const state = currentAccess.channels[channel];
-      const objective = objectives[state.objective];
+      const objective = state.funnel && funnelDescriptions[state.funnel.objective_type];
+      if (!objective) return;
       review = data.review;
       reviewSource = trigger;
       document.getElementById("activationReviewTitle").textContent = "Revisar ativa\xE7\xE3o do " + channelNames[channel];
       document.getElementById("activationReviewAccount").textContent = state.account_label;
-      document.getElementById("activationReviewObjective").textContent = objective.label;
+      document.getElementById("activationReviewObjective").textContent = state.funnel.name + " \xB7 " + objective.label;
       document.getElementById("activationReviewSummary").textContent = objective.summary + " A IA come\xE7a a responder \xE0s pr\xF3ximas mensagens reais quando voc\xEA confirmar.";
       document.getElementById("confirmWorkspaceActivation").textContent = "Ativar " + channelNames[channel];
       const panel = document.getElementById("activationReview");

@@ -1,3 +1,4 @@
+import { sameAttendanceSnapshot, type attendanceSnapshot } from '../funnel-changes';
 import type { Tenant, BotConfig } from '../types';
 import { tenantOfferSelect, tenantOfferFrom } from '../plans';
 import { BUSINESS_FIELDS, CHANNEL_FIELDS, normalizeStudioPatch } from '../channel-config';
@@ -36,12 +37,27 @@ export async function getTenantConfig(db: D1Database, tenantId: string): Promise
   }
 }
 
+export interface ChannelConfigGuard {
+  snapshot: ReturnType<typeof attendanceSnapshot>;
+  funnelId: string | null;
+  funnelVersion: string | null;
+  closerId: number | null;
+  closerActive: boolean;
+  pauseWhatsApp: boolean;
+  pauseInstagramId: number | null;
+}
+
+export class ConfigChangedError extends Error {
+  constructor() { super('A configuração ou o funil mudou. Revise a seleção antes de salvar.'); }
+}
+
 export async function patchTenantConfig(
   db: D1Database,
   tenantId: string,
   area: 'business' | 'channel',
   patch: Record<string, unknown>,
   channel = 'whatsapp',
+  guard?: ChannelConfigGuard,
 ): Promise<BotConfig> {
   const allowed = new Set<string>(area === 'business' ? BUSINESS_FIELDS : CHANNEL_FIELDS);
   if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.has(key))) {
@@ -72,6 +88,21 @@ export async function patchTenantConfig(
     }
     const clinicName = typeof next.clinic_name === 'string' && next.clinic_name.trim() ? next.clinic_name.trim() : row.name;
     next.clinic_name = clinicName;
+    if (guard) {
+      const pause = guard.pauseWhatsApp ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1' : '';
+      const statements = [db.prepare(`UPDATE tenants AS t SET bot_config=?1${pause}
+        WHERE t.id=?2 AND (?3 IS NULL OR EXISTS (
+          SELECT 1 FROM funnels f WHERE f.tenant_id=?2 AND f.id=?3 AND f.updated_at=?4 AND f.active=1))
+        AND (?5 IS NULL OR ?6=EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=?2 AND p.id=?5 AND p.active=1))
+        AND ${sameAttendanceSnapshot(7)}`).bind(JSON.stringify(next), tenantId,
+          guard.funnelId, guard.funnelVersion, guard.closerId, +guard.closerActive, ...guard.snapshot)];
+      if (guard.pauseInstagramId !== null) statements.push(db.prepare(`UPDATE channel_accounts
+        SET ai_enabled=0,ai_version=ai_version+1 WHERE id=?1 AND tenant_id=?2 AND changes()=1`)
+        .bind(guard.pauseInstagramId, tenantId));
+      const [result] = await db.batch(statements);
+      if (!result.meta.changes) throw new ConfigChangedError();
+      return next;
+    }
     const result = await db.prepare(`UPDATE tenants SET bot_config=?1,name=?2
       WHERE id=?3 AND bot_config=?4 AND modules_json=?5`)
       .bind(JSON.stringify(next), clinicName, tenantId, row.bot_config, row.modules_json).run();

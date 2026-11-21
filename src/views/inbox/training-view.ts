@@ -4,29 +4,16 @@ export const INBOX_TRAINING_VIEW_HTML = `
     <div class="pazo-page-heading"><div><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
     <p id="studioChannelStatus" class="pazo-field-hint" role="status" hidden></p>
     <form id="clinicConfigForm"  class="space-y-6">
-        <details class="pazo-training-section" open><summary>Objetivo do atendimento</summary><div class="pazo-training-body space-y-4">
-          <label class="pazo-field">O que a IA deve fazer quando alguém demonstra interesse neste canal?
-            <select id="cfgObjective">
-              <option value="">Escolha um objetivo</option>
-              <option value="schedule">Agendar um horário</option>
-              <option value="qualify_handoff">Qualificar e encaminhar à equipe</option>
-              <option value="sell_link">Enviar link de compra</option>
-              <option value="support_triage">Fazer triagem de suporte</option>
-            </select>
+        <details class="pazo-training-section" open><summary>Funil de atendimento</summary><div class="pazo-training-body space-y-3">
+          <label class="pazo-field">Funil deste canal
+            <select id="cfgFunnel" aria-describedby="studioFunnelHint"><option value="">Sem funil selecionado</option></select>
           </label>
-          <div data-attendance-objective="sell_link" class="hidden space-y-3">
-            <label class="pazo-field">Link de compra<input id="cfgConversionUrl" type="url" maxlength="2048" placeholder="https://"></label>
-            <label class="pazo-field">Quando a IA deve enviar o link?<textarea id="cfgConversionGuidance" rows="2" maxlength="500"></textarea></label>
+          <p id="studioFunnelHint" class="pazo-field-hint" aria-live="polite"></p>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" data-studio-funnel="create" class="pazo-secondary">Criar funil</button>
+            <button type="button" data-studio-funnel="edit" class="pazo-text-button hidden" hidden>Editar funil</button>
           </div>
-          <div data-attendance-objective="qualify_handoff" class="hidden space-y-2">
-            <label class="pazo-field">Quando a equipe deve assumir?<textarea id="cfgHandoffRules" rows="3" maxlength="2000" placeholder="Ex.: depois de coletar cidade e média da conta de luz"></textarea></label>
-            <p class="pazo-field-hint">A IA pausa ao encaminhar e a equipe assume na própria conversa.</p>
-            <button type="button" class="pazo-text-button" onclick="selectNavigationTab('attendance-base', { focus: 'attendanceQualificationQuestions' })">Editar perguntas compartilhadas</button>
-          </div>
-          <div data-attendance-objective="schedule" class="hidden space-y-2">
-            <label class="pazo-field">Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Inclua orientações sobre local ou link de reunião, quando aplicável"></textarea></label>
-            <p class="pazo-field-hint">Salve o objetivo e conclua a disponibilidade em Atendimento IA.</p>
-          </div>
+          <label class="pazo-field" data-agenda-only>Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Oriente como apresentar horários e confirmar o atendimento."></textarea></label>
         </div></details>
         <details class="pazo-training-section" open><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
           <label class="pazo-field">Tempo de espera antes de responder (segundos)
@@ -38,7 +25,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
         </div></details>
         <details class="pazo-training-section" open><summary>Prompt Avançado</summary><div class="pazo-training-body space-y-2">
           <label class="pazo-field">Instruções avançadas<textarea id="cfgAdvancedPrompt" rows="6" maxlength="4000" aria-describedby="cfgAdvancedPromptHint"></textarea></label>
-          <p id="cfgAdvancedPromptHint" class="pazo-field-hint">Variáveis disponíveis <code>{{nome_negocio}}</code>, <code>{{horarios}}</code>, <code>{{endereco}}</code> e <code>{{link}}</code>.</p>
+          <p id="cfgAdvancedPromptHint" class="pazo-field-hint">Variáveis disponíveis <code>{{nome_negocio}}</code>, <code>{{horarios}}</code>, <code>{{endereco}}</code> e <code>{{link}}</code> quando o funil de pagamento tem uma única oferta.</p>
         </div></details>
         <div class="pazo-card space-y-4"><h3 class="text-sm font-semibold">Quando faltar uma informação</h3><p class="pazo-description">Escolha como a IA deve encaminhar perguntas sem resposta nos dados do negócio.</p>
           <div class="pt-3 border-t border-neutral-500/20 space-y-2">
@@ -92,6 +79,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
         </div></details>
         <!-- CARD 3: ESTRATÉGIA COMERCIAL DE PREÇOS & AVALIAÇÃO -->
         <details class="pazo-training-section" open><summary>Como falar sobre preços</summary><div class="pazo-training-body">
+          <p id="studioPriceHint" class="pazo-field-hint mb-3" hidden></p>
 
           <div class="space-y-2.5 text-xs">
             <label class="flex items-start gap-3 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 cursor-pointer hover:border-neutral-500 transition">

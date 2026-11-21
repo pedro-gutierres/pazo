@@ -6,6 +6,7 @@ import { agendaImport } from './agenda-import';
 import { agendaBlocks } from './agenda-blocks';
 import { handleChannelConversationApi } from './channel-conversations';
 import { jsonResponse } from './http';
+import { loadCommercialAccess } from './access';
 
 export async function preflightApi(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
   const path = url.pathname;
@@ -40,7 +41,7 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   if (path === '/api/agenda/blocks') return agendaBlocks(request, env, tenant, canManageWorkspace);
   if (path.startsWith('/api/onboarding')) return handleOnboarding(request, env, tenant, canManageWorkspace);
 
-  if (path === '/api/appointments/run-confirmations' && !access.can_operate) {
+  if (path === '/api/appointments/run-confirmations' && !(await loadCommercialAccess(env.DB, tenant)).can_operate) {
     return jsonResponse({ error: 'Ative o atendimento automático para enviar confirmações.' }, 403);
   }
   if (['/api/clinic/whatsapp/manual','/api/clinic/whatsapp/embedded-signup'].includes(path) && request.method === 'POST') {

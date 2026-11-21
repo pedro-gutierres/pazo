@@ -1,3 +1,4 @@
+import { paidFunnel, handoffFunnel, seedFunnel } from './funnel-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -332,7 +333,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
     initial_consultation:{ duration:'30 min' },procedure_items:[{ name:'Consulta',duration:'30 min',note:'Consulta inicial.' }],
     channels:{ whatsapp:{ custom_instructions:'MARCADOR_WHATSAPP' },
-      instagram:{ objective:'schedule',custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } },
+      instagram:{ funnel_id:'a-schedule_paid',custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } },
   };
   db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
@@ -343,6 +344,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
+  await seedFunnel(db as unknown as D1Database, 'a', paidFunnel);
   const queue: QueueJob[] = [];
   const objects = new Map<string,{ bytes:ArrayBuffer; contentType:string }>();
   const env = {
@@ -549,17 +551,15 @@ test('migration 0035 unifies procedure categories and 3-screen independent confi
   assert.equal(afterTela1.address, 'Av. Paulista, 1000');
   assert.equal(afterTela1.procedure_items?.[0].category, 'Estratégia');
 
-  // 2. Tela 2 (Base de Atendimento): Atualiza playbook sem sobrescrever dados da Tela 1
-  const afterTela2 = await patchTenantConfig(db as any, 't-3telas', 'business', {
-    qualification_questions: ['Qual é o seu objetivo principal?'],
-    objections: [{ trigger: 'Achei caro', response: 'Parcelamos em até 12x sem juros.' }],
-    faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
-  });
-  assert.equal(afterTela2.address, 'Av. Paulista, 1000');
-  assert.deepEqual(afterTela2.qualification_questions, ['Qual é o seu objetivo principal?']);
-  assert.equal(afterTela2.objections?.[0].trigger, 'Achei caro');
-  assert.equal(afterTela2.faq_items?.[0].question, 'Tem estacionamento?');
-
+  const funnel = {
+    ...handoffFunnel,
+    steps: {
+      ...handoffFunnel.steps,
+      qualification_questions: ['Qual é o seu objetivo principal?'],
+      objections: [{ trigger: 'Achei caro', response: 'Parcelamos em até 12x sem juros.' }],
+      faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
+    },
+  };
   // 3. Tela 3 (Configuração por Canal): Atualiza tom e regras específicas do WhatsApp
   const afterTela3 = await patchTenantConfig(db as any, 't-3telas', 'channel', {
     tone: 'acolhedor',
@@ -567,12 +567,11 @@ test('migration 0035 unifies procedure categories and 3-screen independent confi
     custom_instructions: 'Sempre mencione o café na recepção.',
   }, 'whatsapp');
   assert.equal(afterTela3.address, 'Av. Paulista, 1000');
-  assert.deepEqual(afterTela3.qualification_questions, ['Qual é o seu objetivo principal?']);
   assert.equal(channelConfig(afterTela3, 'whatsapp').tone, 'acolhedor');
   assert.equal(channelConfig(afterTela3, 'whatsapp').custom_instructions, 'Sempre mencione o café na recepção.');
 
   // 4. Verificação de geração do Prompt
-  const promptParts = buildSystemPromptParts(afterTela3, { nowBrasiliaStr: '2026-11-20 10:00' });
+  const promptParts = buildSystemPromptParts(afterTela3, { nowBrasiliaStr: '2026-11-20 10:00', funnel });
   const fullPrompt = promptParts.staticPrompt;
   assert.ok(fullPrompt.includes('Av. Paulista, 1000'));
   assert.ok(fullPrompt.includes('Consultoria Premium'));

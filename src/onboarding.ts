@@ -1,6 +1,6 @@
 import { instagramAccountForWorkspace, type InstagramAccount } from './repositories/instagram-accounts';
 import type { Env, Tenant } from './types';
-import { commercialAccess } from './access';
+import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
 import { getTenantById, getUserByEmail } from './db';
 import { jsonResponse } from './http';
@@ -10,6 +10,7 @@ import { registrationTokenValid, validRegistrationEmail } from './registration-v
 import { requireSession } from './api-auth';
 import { parseWorkspaceModules } from './workspace-modules';
 import { validAgendaAvailability } from './agenda-readiness';
+import { funnelSummary, loadWorkspaceFunnels } from './repositories/funnels';
 
 export async function registerAccount(request: Request, env: Env) {
   try {
@@ -82,14 +83,15 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
   return jsonResponse({ error: 'Rota não encontrada.' }, 404);
 }
 
-export function publicWorkspaceAccess(tenant: Tenant, instagramAccount?: InstagramAccount | null) {
+export function publicWorkspaceAccess(tenant: Tenant, instagramAccount: InstagramAccount | null,
+  funnels: Awaited<ReturnType<typeof loadWorkspaceFunnels>>) {
   const now = Date.now();
-  const whatsapp = commercialAccess(tenant,now);
-  const instagram = commercialAccess(tenant,now,'instagram',instagramAccount);
+  const whatsapp = commercialAccess(tenant,now,'whatsapp',null,funnels.whatsapp);
+  const instagram = commercialAccess(tenant,now,'instagram',instagramAccount,funnels.instagram);
   const channelState = (access: typeof whatsapp, account_label: string | null) => ({
     ready: access.ready, enabled: access.enabled, can_operate: access.can_operate,
     connected: access.connected, account_label,
-    objective: access.objective, objective_configured: access.objective_configured,
+    funnel: access.funnel ? funnelSummary(access.funnel) : null, requires_catalog: access.requires_catalog,
     can_simulate: access.can_simulate, requires_agenda: access.requires_agenda,
     blockers: access.blockers, readiness: access.readiness,
   });
@@ -112,8 +114,10 @@ export function publicWorkspaceAccess(tenant: Tenant, instagramAccount?: Instagr
 }
 
 export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
-  const instagram = await instagramAccountForWorkspace(db,tenant.id);
-  return publicWorkspaceAccess(tenant, instagram);
+  const [instagram, funnels] = await Promise.all([
+    instagramAccountForWorkspace(db,tenant.id), loadWorkspaceFunnels(db,tenant.id,tenantConfig(tenant)),
+  ]);
+  return publicWorkspaceAccess(tenant, instagram, funnels);
 }
 
 export async function authenticatedBusiness(request: Request, env: Env) {

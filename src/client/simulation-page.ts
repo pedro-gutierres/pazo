@@ -34,6 +34,7 @@ if (root) {
   const players = createChatAudioPlayers(() => messages);
   const sessions = { whatsapp:newSession(), instagram:newSession() };
   let owner = '';
+  let revisions: Partial<Record<SupportedChannel, string>> = {};
   let channel: SupportedChannel = 'whatsapp';
   let ready = false;
   let canManage = false;
@@ -46,7 +47,7 @@ if (root) {
   const active = () => sessions[channel];
   const time = () => new Intl.DateTimeFormat('pt-BR', { timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit' }).format(new Date());
   const visible = (element: HTMLElement, show: boolean) => { element.hidden = !show; element.classList.toggle('hidden', !show); };
-  const progressKey = (target: SupportedChannel) => 'pazo_attendance_test:' + owner + ':' + target;
+  const progressKey = (target: SupportedChannel) => 'pazo_attendance_test:' + owner + ':' + target + ':' + (revisions[target] || '');
 
   function rememberProgress(target: SupportedChannel, progress: Progress) {
     sessions[target].progress = progress;
@@ -115,7 +116,7 @@ if (root) {
     field('simulationSend').disabled = !editable || Boolean(recording) || (!state.draft.trim() && !state.attachment);
     reset.disabled = !state.turns.length && !state.draft && !state.attachment && !state.sending && !recording && !state.error;
     visible(reset, ready || !reset.disabled);
-    const status = !ready ? 'Conclua os dados e o objetivo do canal para começar o teste.'
+    const status = !ready ? 'Conclua os dados do negócio e selecione o funil do canal para começar o teste.'
       : recording ? (recording.converting ? 'Preparando áudio…' : recording.stop ? 'Gravando…' : 'Aguardando acesso ao microfone…')
         : state.sending ? 'A IA está respondendo…' : state.error;
     notice.textContent = status;
@@ -275,19 +276,25 @@ if (root) {
     }
   };
 
-  window.syncAttendanceSimulation = (nextChannel: SupportedChannel, nextReady: boolean, manage: boolean, workspace: string) => {
-    if (workspace !== owner || manage !== canManage) {
-      discardRecording();
-      closeMedia();
-      owner = workspace;
-      for (const key of ['whatsapp','instagram'] as const) {
-        clearSession(sessions[key]);
-        sessions[key] = newSession();
-        try {
-          const saved = manage ? sessionStorage.getItem(progressKey(key)) : null;
-          if (saved === 'tested' || saved === 'skipped') sessions[key].progress = saved;
-        } catch {}
+  window.syncAttendanceSimulation = (nextChannel: SupportedChannel, nextReady: boolean, manage: boolean,
+    workspace: string, nextRevisions: Partial<Record<SupportedChannel, string>> = {}) => {
+    const scopeChanged = workspace !== owner || manage !== canManage;
+    const previous = revisions;
+    owner = workspace;
+    revisions = nextRevisions;
+    for (const key of ['whatsapp', 'instagram'] as const) {
+      if (!scopeChanged && previous[key] === revisions[key]) continue;
+      if (key === channel) {
+        discardRecording();
+        closeMedia();
+        fileInput.value = '';
       }
+      clearSession(sessions[key]);
+      sessions[key] = newSession();
+      try {
+        const saved = manage ? sessionStorage.getItem(progressKey(key)) : null;
+        if (saved === 'tested' || saved === 'skipped') sessions[key].progress = saved;
+      } catch {}
     }
     if (channel !== nextChannel) {
       discardRecording();

@@ -3,8 +3,9 @@ import { parseWorkspaceModules } from './workspace-modules';
 import { tenantConfig } from "./access";
 import { askSupportClaude, type ChatTurn, type SimulationAttachment } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
-import { channelConfig, conversionUrl, playbookLimits, resolveAttendance } from './channel-config';
+import { channelConfig, resolveAttendance } from './channel-config';
 import type { SupportedChannel } from './channels';
+import { funnelMeeting, type FunnelDefinition } from './funnel-contract';
 import type { BotConfig, Env, Tenant } from "./types";
 
 const SUPPORT_PROMPT = `Você responde em português brasileiro a dúvidas gerais sobre o Pazo.
@@ -57,16 +58,6 @@ function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig 
   const custom = Array.isArray(config.custom_procedures) ? config.custom_procedures.slice(0, 100) : [];
   return {
     clinic_name: shorten(config.clinic_name, 160) || "nosso negócio",
-    qualification_questions: config.qualification_questions?.slice(0, playbookLimits.qualification_questions)
-      .flatMap(question => shorten(question, 300) || []),
-    objections: config.objections?.slice(0, playbookLimits.objections).flatMap(item => {
-      const trigger = shorten(item.trigger, 300), response = shorten(item.response, 1000);
-      return trigger && response ? [{ trigger, response }] : [];
-    }),
-    faq_items: config.faq_items?.slice(0, playbookLimits.faq_items).flatMap(item => {
-      const question = shorten(item.question, 300), answer = shorten(item.answer, 1000);
-      return question && answer ? [{ question, answer }] : [];
-    }),
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
     specialties: Array.isArray(config.specialties) ? config.specialties.slice(0, 30).flatMap(value => shorten(value, 120) || []) : [],
@@ -97,10 +88,6 @@ function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig 
     clinical_rules: shorten(config.clinical_rules, 700),
     channels: { [channel]: {
       voice_replies: attendance.voice_replies === true,
-      objective: attendance.objective,
-      conversion_url: conversionUrl(shorten(attendance.conversion_url, 2048)),
-      conversion_guidance: shorten(attendance.conversion_guidance, 500),
-      handoff_rules: shorten(attendance.handoff_rules, 2000),
       advanced_prompt: shorten(attendance.advanced_prompt, 4000),
       tone: shorten(attendance.tone), price_strategy: shorten(attendance.price_strategy),
       unfilled_fallback: shorten(attendance.unfilled_fallback), prices_note: shorten(attendance.prices_note, 700),
@@ -112,11 +99,26 @@ function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig 
   };
 }
 
-export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment): Promise<{ reply: string; action?: SimulationAction }> {
+function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | null {
+  if (!funnel) return null;
+  const sanitize = (value: unknown): unknown => {
+    if (typeof value === 'string') return withoutActionTags(redactSupportText(value));
+    if (Array.isArray(value)) return value.map(sanitize);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitize(item)]));
+    }
+    return value;
+  };
+  // Sanitizing strings preserves the validated structure, including its discriminator.
+  return { objective_type: funnel.objective_type, steps: sanitize(funnel.steps) } as FunnelDefinition;
+}
+
+export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment, selectedFunnel: FunnelDefinition | null = null): Promise<{ reply: string; action?: SimulationAction }> {
   const modules = parseWorkspaceModules(tenant);
   const config = simulationConfig(tenant, channel);
-  const attendance = resolveAttendance(config, channel, modules.agenda);
-  const system = buildSystemPromptParts(config, { simulation: true, modules, agendaEnabled: modules.agenda }, channel);
+  const funnel = simulationFunnel(selectedFunnel);
+  const attendance = resolveAttendance(config, channel, modules.agenda, funnel);
+  const system = buildSystemPromptParts(config, { simulation: true, modules, agendaEnabled: modules.agenda, funnel }, channel);
   const latest = history.at(-1);
   const recent = cleanHistory(history);
   if (latest?.role === 'user' && recent.length) recent[recent.length - 1].content = redactSupportText(latest.content).trim();
@@ -127,7 +129,10 @@ export async function askPatientSimulation(env: Env, tenant: Tenant, history: Ch
   const time = attendanceAction(text, 'AGENDAR')?.scheduled_at;
   const name = attendanceAction(text, 'CONFIRMAR')?.patient_name;
   if (attendance.canHandoff && typeof reason === 'string' && reason.trim()) return { reply, action:'handoff' };
-  if (attendance.canSchedule && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) return { reply, action:'schedule' };
+  if (attendance.canSchedule && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) {
+    const withRoom = funnelMeeting(funnel)?.attendance_mode === 'local_agenda_with_room_link';
+    return { reply: withRoom ? reply + '\n\nLink da sala (exemplo): https://example.com/sala' : reply, action:'schedule' };
+  }
   if (attendance.canSchedule && typeof name === 'string' && name.trim()) return { reply, action:'confirm' };
   return { reply };
 }

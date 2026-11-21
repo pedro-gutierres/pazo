@@ -10,7 +10,7 @@ import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
 import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
 import { INBOX_OFFERS_VIEW_HTML } from "./inbox/offers-view";
-import { INBOX_ATTENDANCE_BASE_VIEW_HTML } from "./inbox/attendance-base-view";
+import { INBOX_FUNNELS_VIEW_HTML } from "./inbox/funnels-view";
 import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
 import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
@@ -19,7 +19,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "71";
+const ASSET_VERSION = "72";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -64,7 +64,7 @@ ${INBOX_SETTINGS_VIEW_HTML}
 ${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_OFFERS_VIEW_HTML}
-${INBOX_ATTENDANCE_BASE_VIEW_HTML}
+${INBOX_FUNNELS_VIEW_HTML}
 ${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
@@ -83,6 +83,7 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/professionals.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/agenda.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/training.js?v=${ASSET_VERSION}"></script>
+  <script src="/js/inbox/funnels.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/settings.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/simulation.js?v=${ASSET_VERSION}"></script>

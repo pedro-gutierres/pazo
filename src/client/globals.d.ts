@@ -70,7 +70,8 @@ declare global {
     escapeHtml?: (str: string | null | undefined) => string;
     updateChatComposer?: () => void;
     openChannelChat?: (channel: import('../channels').SupportedChannel, conversationId?: string) => Promise<void>;
-    loadChannelConfig?: (channel: import('../channels').SupportedChannel) => Promise<void>;
+    loadChannelConfig?: (channel: import('../channels').SupportedChannel, funnelSelection?: string) => Promise<void>;
+    loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; returnChannel?: import('../channels').SupportedChannel }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
     currentUser?: any;
@@ -105,7 +106,7 @@ declare global {
     correctAttendanceSimulationSetup?: () => void;
     closeAttendanceReview?: () => void;
     openAttendanceSimulation?: (channel: import('../channels').SupportedChannel) => Promise<void>;
-    syncAttendanceSimulation?: (channel: import('../channels').SupportedChannel, ready: boolean, manage: boolean, workspace: string) => void;
+    syncAttendanceSimulation?: (channel: import('../channels').SupportedChannel, ready: boolean, manage: boolean, workspace: string, revisions?: Partial<Record<import('../channels').SupportedChannel, string>>) => void;
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;

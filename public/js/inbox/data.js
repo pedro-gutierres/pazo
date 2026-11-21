@@ -67,16 +67,16 @@
   // src/client/config-api.ts
   var business = "/api/business/config";
   var channelPath = (channel) => `/api/channels/${channel}/config`;
-  var patch = (url, value) => fetch(url, {
+  var patch = (url, value, workspace) => fetch(url, {
     method: "PATCH",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...workspace ? { "X-Workspace-Slug": workspace } : {} },
     body: JSON.stringify(value)
   });
   var configApi = {
     business: () => fetch(business),
-    channel: (channel) => fetch(channelPath(channel)),
+    channel: (channel, workspace) => fetch(channelPath(channel), { headers: { "X-Workspace-Slug": workspace } }),
     saveBusiness: (value) => patch(business, value),
-    saveChannel: (channel, value) => patch(channelPath(channel), value)
+    saveChannel: (channel, value, workspace) => patch(channelPath(channel), value, workspace)
   };
 
   // src/dates.ts

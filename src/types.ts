@@ -249,16 +249,13 @@ export interface InitialConsultationConfig {
 }
 
 // O que cada clínica configura (fica em tenants.bot_config)
-export type AttendanceObjective = 'schedule' | 'qualify_handoff' | 'sell_link' | 'support_triage';
+export type { AttendanceObjective } from './funnel-contract';
 
 export interface ChannelAttendanceConfig {
   tone?: string;
   voice_replies?: boolean;
   voice_id?: string;
-  objective?: AttendanceObjective;
-  conversion_url?: string;
-  conversion_guidance?: string;
-  handoff_rules?: string;
+  funnel_id?: string;
   advanced_prompt?: string;
   response_delay_seconds?: number;
   split_messages?: boolean;
@@ -273,9 +270,6 @@ export interface ChannelAttendanceConfig {
 }
 
 export interface BotConfig {
-  qualification_questions?: string[];
-  objections?: Array<{ trigger: string; response: string }>;
-  faq_items?: Array<{ question: string; answer: string }>;
   schedule_days?: Array<{day:number;enabled:boolean;startHour:string;startMinute:string;endHour:string;endMinute:string}>;
   clinic_name: string;
   doctor_name?: string;

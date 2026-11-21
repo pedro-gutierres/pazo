@@ -98,7 +98,7 @@ type ChatChannel = import('../channels').SupportedChannel;
       support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
-      'attendance-base': { title:'Base de Atendimento', view:'viewAttendanceBase' },
+      funis: { title:'Funis de atendimento', view:'viewFunnels' },
       offers: { title:'Ofertas / Produtos', view:'viewOffers' }
     };
     function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
@@ -206,7 +206,7 @@ type ChatChannel = import('../channels').SupportedChannel;
     });
 
     function navigationTabFromHash() {
-      const tab = location.hash.slice(1);
+      const tab = location.hash === '#attendance-base' ? 'funis' : location.hash.slice(1);
       if (channelRoute(tab) || Object.hasOwn(pazoPages,tab) || window.pazoData.navigation.simulationRoute(tab)) return tab;
       return isWorkspaceSelected() ? 'painel' : 'overview';
     }
@@ -307,7 +307,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           return;
         }
 
-        const options = params[0] as { conversationId?: string; focus?: string } | undefined;
+        const options = params[0] as { conversationId?: string; focus?: string; funnelSelection?: string; funnelId?: string; createFunnel?: boolean; returnChannel?: ChatChannel } | undefined;
         function focusField() {
           if (!options?.focus || document.body.dataset.view !== tabId
             || (route && document.body.dataset.channel !== route.channel)) return;
@@ -337,7 +337,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         else if (tabId==='crm') { void window.loadCrmView?.(); }
         else if (tabId==='followup') { void window.loadFollowupView?.(); }
         else if (tabId==='config' && hasWorkspace && route) {
-          void Promise.resolve(window.loadChannelConfig?.(route.channel)).then(() => focusField());
+          void Promise.resolve(window.loadChannelConfig?.(route.channel,options?.funnelSelection)).then(() => focusField());
         }
         else if (tabId==='settings' && hasWorkspace && route) {
           const loaded = route.channel === 'instagram' ? window.loadInstagramStatus?.() : loadClinicSettingsView();
@@ -349,8 +349,8 @@ type ChatChannel = import('../channels').SupportedChannel;
           loadClinicProfile();
           void Promise.all([settings, config]).then(() => focusField());
         }
-        else if (tabId==='attendance-base' && hasWorkspace) {
-          void Promise.resolve(loadClinicConfig()).then(() => focusField());
+        else if (tabId==='funis' && hasWorkspace) {
+          void Promise.resolve(window.loadFunnelsView?.(options)).then(() => focusField());
         }
         else if (tabId==='offers' && hasWorkspace) {
           void Promise.resolve(loadClinicConfig()).then(() => focusField());
@@ -942,7 +942,7 @@ function syncWorkspaceGatingUI() {
     if (tab === 'tracking') item.hidden = hasWs && !trackingEnabled;
     if (tab === 'crm') item.hidden = hasWs && !crmEnabled;
     if (tab === 'followup') item.hidden = !followupEnabled;
-    if (['reports','attendance-base','offers','painel','workspace-settings'].includes(tab)) item.hidden = hasWs && !canManage;
+    if (['reports','funis','offers','painel','workspace-settings'].includes(tab)) item.hidden = hasWs && !canManage;
   }
   const activeTab = document.body.dataset.view;
   if (!hasWs && pendingTab === 'followup' && !followupEnabled) selectNavigationTab('overview');

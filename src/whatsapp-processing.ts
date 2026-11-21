@@ -1,3 +1,5 @@
+import { closerMeetingLabel, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
+import { funnelReference, loadChannelFunnel } from './repositories/funnels';
 import { attendanceAction } from './attendance-actions';
 import { observeWhatsAppSend, recordWhatsAppHealth } from './whatsapp-health';
 import { commercialAccess, tenantConfig } from './access';
@@ -43,10 +45,10 @@ export class DeferredWhatsAppReply extends Error {
   }
 }
 
-function signature(tenant: Tenant, channel: ChannelReplyJob['channel']) {
+function signature(tenant: Tenant, channel: ChannelReplyJob['channel'], funnel: ResolvedFunnel | null) {
   const { channels, ...business } = tenantConfig(tenant);
   const config = { ...business, channels: { [channel ?? 'whatsapp']: channels?.[channel ?? 'whatsapp'] } };
-  return JSON.stringify([config, tenant.modules_json, tenant.schedule_mode, effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
+  return JSON.stringify([config, funnelReference(funnel), tenant.modules_json, tenant.schedule_mode, effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
 }
 
 export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<void> {
@@ -70,8 +72,10 @@ async function ingest(env: Env, job: ChannelInboundJob, attempt: number) {
     await setInstagramContact(env.DB,conversation,contact?.name ?? null,contact?.username ?? null);
   }
 
-  const access = commercialAccess(tenant,Date.now(),channel,account);
-  const delay = resolveAttendance(tenantConfig(tenant),channel,access.modules.agenda).response_delay_seconds;
+  const config = tenantConfig(tenant);
+  const funnel = await loadChannelFunnel(env.DB, tenant.id, config, channel);
+  const access = commercialAccess(tenant, Date.now(), channel, account, funnel);
+  const delay = resolveAttendance(config, channel, access.modules.agenda).response_delay_seconds;
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body = job.text?.trim() || (type === 'audio' || type === 'voice' ? '[Mensagem de áudio recebida]' : type === 'image' ? '[Imagem recebida]' : null);
   const scheduledFor = Date.now() + delay * 1000;
@@ -182,14 +186,15 @@ async function getReplyContext(env: Env, job: ChannelReplyJob) {
   ]);
   const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
   if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
+  const funnel = await loadChannelFunnel(env.DB, tenant.id, tenantConfig(tenant), channel);
   if (job.channel === 'instagram') {
     const account = await connectedInstagramForConversation(env.DB,job.tenantId,conversation.channel_account_id);
     if (!instagramConnectionMatches(account,job,job.externalAccountId)) return null;
-    return { conversation,tenant,account };
+    return { conversation, tenant, account, funnel };
   }
   const accountId = await channelAccountExternalId(env.DB,job.tenantId,conversation.channel_account_id);
   if (accountId !== job.phoneNumberId) return null;
-  return { conversation,tenant,account: null };
+  return { conversation, tenant, account: null, funnel };
 }
 
 async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expected: string) {
@@ -198,9 +203,9 @@ async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expec
     || context.conversation.last_inbound_msg_id !== job.triggerMessageId
     || context.conversation.reply_epoch !== run.reply_epoch || context.conversation.reply_scheduled_for == null
     || context.conversation.ai_paused
-    || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',context.account).can_operate) return null;
+    || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',context.account,context.funnel).can_operate) return null;
   if (job.channel === 'instagram' && Date.now() - await lastInstagramInboundMs(env.DB,job.conversationId,job.tenantId) >= instagramWindowMs) return null;
-  if (signature(context.tenant,job.channel) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
+  if (signature(context.tenant,job.channel,context.funnel) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
   return context;
 }
 
@@ -217,7 +222,7 @@ async function replyHistory(env: Env, job: ChannelReplyJob, rows: InboundRow[]) 
   return history;
 }
 
-async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: InboundRow[], run: ReplyRun, expected: string) {
+async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel: ResolvedFunnel | null, rows: InboundRow[], run: ReplyRun, expected: string) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
   let image: ImageAttachment | undefined;
   const newestImage = rows.filter(row => row.media_type === 'image' && row.media_key).at(-1);
@@ -233,12 +238,13 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, rows: 
   const usefulText = rows.some(row => row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
   if (!image && !usefulText) return unsupportedMessage;
 
-  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda);
+  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda, funnel);
   const [appointments, professionals] = attendance.canSchedule ? await Promise.all([
     getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
   ]) : [[], []];
   const prompt = buildSystemPromptParts(config, {
     modules: access.modules,
+    funnel,
     agendaEnabled: access.modules.agenda,
     nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
     existingAppointments: appointments.map(item => ({
@@ -271,9 +277,18 @@ function findProfessional(professionals: ProfessionalRecord[], input: Record<str
     || (professionals.length === 1 ? professionals[0] : undefined);
 }
 
-async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, draft: Delivery, rows: InboundRow[]) {
+async function outsideHoursReply(env: Env, job: ChannelReplyJob, rows: InboundRow[], instruction: string) {
+  const staticPrompt = 'Responda em português. O horário pedido está fora do expediente. Avise que o horário não foi reservado. '
+    + 'Use a orientação do negócio para informar o que o contato deve esperar. Não prometa reserva, não sugira outro horário e não adicione ações ou links.';
+  const text = await askClaude(env, { staticPrompt, dynamicContext: 'Orientação do negócio: ' + instruction },
+    await replyHistory(env, job, rows), undefined, undefined, job.channel);
+  const reply = text?.trim();
+  return reply && !reply.includes('<<<') ? reply : 'Esse horário está fora do expediente do especialista. A equipe pode orientar você.';
+}
+
+async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, funnel: ResolvedFunnel | null, draft: Delivery, rows: InboundRow[]) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
-  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda);
+  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda, funnel);
   const transition = attendanceAction(draft.text, 'TRANSFERIR');
   const reason = attendance.canHandoff ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
   const hasBookingTag = /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
@@ -283,33 +298,45 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   const crm = access.modules.crm || access.modules.followup ? attendanceAction(draft.text, 'CRM') : null;
   if (job.channel !== 'instagram' && crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
   const tags = access.modules.crm && Array.isArray(crm?.tags) ? crm.tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
+  let meetingRoom: string | undefined;
   let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
   if (reason) text ||= waitForTeam;
   else if (hasHandoffTag) text = 'A equipe pode ajudar com essa solicitação.';
   else if (hasBookingTag) {
-    if (!attendance.canSchedule || tenant.schedule_mode === 'request' || (!book && !confirm)) {
+    if (!funnel || !attendance.canSchedule || tenant.schedule_mode === 'request' || (!book && !confirm)) {
       text = schedulingUnavailable;
     } else {
       const source = { key:replyKey(job), conversationId:job.conversationId, triggerMessageId:job.triggerMessageId,
-        lease:run.lease_token, channel:job.channel ?? 'whatsapp' };
+        lease:run.lease_token, channel:job.channel ?? 'whatsapp', funnelId:funnel.id, funnelVersion:funnel.updated_at };
       const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
       const contactWaId = job.channel === 'instagram' ? null : job.from;
       if (book) {
-        const offers = bookableOffers(config);
+        const meeting = funnelMeeting(funnel);
+        const offers = meeting ? [] : bookableOffers(config);
         const name = field(book.procedure).toLocaleLowerCase('pt-BR');
         const offer = name ? offers.find(item => item.name.trim().toLocaleLowerCase('pt-BR') === name)
           : offers.length === 1 ? offers[0] : undefined;
-        if (!offer?.duration) {
+        const duration = meeting?.duration ?? offer?.duration;
+        const procedure = meeting ? closerMeetingLabel : offer?.name;
+        if (!duration || !procedure) {
           text = schedulingUnavailable;
         } else {
-          const professional = findProfessional(await listProfessionals(env.DB, tenant.id, true), book);
+          const professionals = await listProfessionals(env.DB, tenant.id, true);
+          const professional = meeting ? professionals.find(item => item.id === meeting.professional_id) : findProfessional(professionals, book);
           const context = await currentReply(env, job, run, draft.signature);
           if (!context) return null;
           const created = await createAppointment(env.DB, tenant.id, contactWaId,
-            field(book.patient_name, context.conversation.contact_name || 'Contato'), offer.name,
+            field(book.patient_name, context.conversation.contact_name || 'Contato'), procedure,
             field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
-            offer.duration, professional?.id, professional?.name, 'IA', phoneId, source);
-          if (!created.success) text = 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+            duration, professional?.id, professional?.name, 'IA', phoneId, source, meeting ? 'closer_meeting' : 'service');
+          if (!created.success) {
+            text = created.outsideHours && meeting?.outside_hours_instruction
+              ? await outsideHoursReply(env, job, rows, meeting.outside_hours_instruction)
+              : 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+          } else if (meeting?.attendance_mode === 'local_agenda_with_room_link') {
+            meetingRoom = 'Link da sala: ' + meeting.room_link;
+            text ||= 'Horário reservado.';
+          }
         }
       } else if (!await confirmUpcomingAppointmentForContact(env.DB, tenant.id, contactWaId ?? '', phoneId, source)) {
         text = 'A equipe pode ajudar a verificar o agendamento.';
@@ -319,13 +346,22 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
 
   text = text.trim().slice(0,4000) || waitForTeam;
   let voiceKey: string | undefined;
-  if (job.channel !== 'instagram' && attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
+  if (job.channel !== 'instagram' && !meetingRoom && attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
     try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, config))?.key; }
     catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
   }
   const paragraphs = attendance.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];
   const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
-  return { signature: draft.signature, text, parts: job.channel === 'instagram' ? parts.flatMap(splitInstagramText) : parts, voiceKey, handoff: reason || undefined, tags };
+  if (job.channel === 'instagram') {
+    const instagramParts = parts.flatMap(splitInstagramText);
+    if (meetingRoom) instagramParts.push(meetingRoom);
+    return { signature: draft.signature, text, parts: instagramParts, handoff: reason || undefined, tags };
+  }
+  if (meetingRoom) {
+    const last = parts.length - 1;
+    parts[last] = parts[last].slice(0, 4000 - meetingRoom.length - 2).trim() + '\n\n' + meetingRoom;
+  }
+  return { signature: draft.signature, text, parts, voiceKey, handoff: reason || undefined, tags };
 }
 
 async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
@@ -355,7 +391,7 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         confirmed:true, followup:commercialAccess(initial.tenant).modules.followup });
       return;
     }
-    const expected = signature(initial.tenant,job.channel);
+    const expected = signature(initial.tenant,job.channel,initial.funnel);
     const context = await currentReply(env, job, run, expected);
     if (!context) {
       await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });
@@ -386,7 +422,7 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         return;
       }
       if (!delivery) {
-        const text = await draftReply(env, job, context.tenant, rows, run, expected);
+        const text = await draftReply(env, job, context.tenant, context.funnel, rows, run, expected);
         if (text === null) {
           await finishReply(env.DB, job, run, { throughTrigger:false });
           await releaseCanceledReplyUsage(env.DB, job);
@@ -402,7 +438,7 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
         return;
       }
-      delivery = await prepareDelivery(env, job, run, context.tenant, delivery, rows);
+      delivery = await prepareDelivery(env, job, run, context.tenant, context.funnel, delivery, rows);
       if (!delivery) {
         await finishReply(env.DB, job, run, { throughTrigger:confirmed > 0 });
         return;

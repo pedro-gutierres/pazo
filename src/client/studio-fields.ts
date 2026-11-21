@@ -1,140 +1,138 @@
-import { playbookLimits } from '../channel-config';
-import type { BotConfig, ChannelAttendanceConfig } from '../types';
+import { funnelTextLimits as limits, playbookLimits } from '../funnel-contract';
+import type { ChannelAttendanceConfig } from '../types';
 
-const groups = [
-  { key: 'qualification_questions', fields: ['Pergunta de qualificação'] },
-  { key: 'objections', fields: ['Objeção do contato', 'Resposta sugerida'] },
-  { key: 'faq_items', fields: ['Pergunta frequente', 'Resposta'] },
-] as const;
+const groups = {
+  qualification_questions: [{ key: 'question', title: 'Pergunta de qualificação', limit: limits.short }],
+  objections: [
+    { key: 'trigger', title: 'Objeção do contato', limit: limits.short },
+    { key: 'response', title: 'Resposta sugerida', limit: limits.answer },
+  ],
+  faq_items: [
+    { key: 'question', title: 'Pergunta frequente', limit: limits.short },
+    { key: 'answer', title: 'Resposta', limit: limits.answer },
+  ],
+  conversion_offers: [
+    { key: 'name', title: 'Nome do produto ou plano', limit: limits.name },
+    { key: 'url', title: 'Link de pagamento', limit: limits.url },
+    { key: 'guidance', title: 'Quando enviar (opcional)', limit: limits.guidance, optional: true },
+  ],
+};
+type Group = keyof typeof groups;
+type Row = string | Record<string, string>;
 
-function playbookList(key: string) {
-  return (document.querySelector(`[data-playbook-list="${key}"]`) as unknown as HTMLElement | null);
+function rowInputs(row: { querySelectorAll: HTMLElement['querySelectorAll'] }) {
+  return Array.from(row.querySelectorAll('[data-playbook-field]')) as unknown as (HTMLInputElement | HTMLTextAreaElement)[];
 }
 
-function addPlaybookRow(key: keyof typeof playbookLimits, values: readonly string[] = []) {
-  const list = playbookList(key);
-  const group = groups.find(item => item.key === key);
-  if (!list || !group || list.childElementCount >= playbookLimits[key]) return;
+function updateRowRequired(row: HTMLElement, required: boolean) {
+  const inputs = rowInputs(row);
+  const filled = required || inputs.some(input => Boolean(input.value.trim()));
+  for (const input of inputs) input.required = filled && input.dataset.optional !== 'true';
+}
 
+function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
+  const list = section.querySelector('[data-playbook-list]') as unknown as HTMLElement;
+  const button = section.querySelector('[data-playbook-add]') as unknown as HTMLButtonElement;
+  if (list.childElementCount >= playbookLimits[key]) return;
   const row = document.createElement('div');
   row.className = 'rounded-xl border border-neutral-500/20 p-3 space-y-2';
-  group.fields.forEach((caption, index) => {
+  for (const field of groups[key]) {
     const label = document.createElement('label');
     label.className = 'pazo-field';
-    label.textContent = caption;
-    const field = document.createElement('textarea');
-    field.rows = index === 0 ? 1 : 2;
-    field.maxLength = index === 0 ? 300 : 1000;
-    field.value = values[index] || '';
-    label.append(field);
+    label.textContent = field.title;
+    const input = field.key === 'url' ? document.createElement('input') : document.createElement('textarea');
+    if (input instanceof HTMLInputElement) { input.type = 'url'; input.placeholder = 'https://'; }
+    else input.rows = field.limit > limits.short ? 2 : 1;
+    input.maxLength = field.limit;
+    input.dataset.playbookField = field.key;
+    input.dataset.optional = String('optional' in field);
+    input.value = typeof value === 'string' ? value : value?.[field.key] || '';
+    label.append(input);
     row.append(label);
-  });
-
+  }
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'pazo-text-button';
-  remove.textContent = 'Remover';
-  const add = list.parentElement?.querySelector('[data-playbook-add]') as unknown as HTMLButtonElement | null;
+  remove.textContent = 'Remover item';
   remove.addEventListener('click', () => {
     row.remove();
-    if (add) add.disabled = false;
+    if (!list.childElementCount && section.dataset.required === 'true') addPlaybookRow(section, key);
+    button.disabled = false;
+    button.focus();
   });
   row.append(remove);
   list.append(row);
-  if (add) add.disabled = list.childElementCount >= playbookLimits[key];
-  return row.querySelector('textarea');
+  const update = () => updateRowRequired(row, section.dataset.required === 'true');
+  row.addEventListener('input', update);
+  update();
+  button.disabled = list.childElementCount >= playbookLimits[key];
+  return rowInputs(row)[0];
 }
 
-export function loadPlaybook(config: BotConfig) {
-  for (const { key } of groups) {
-    const list = playbookList(key);
-    if (!list) continue;
+export function loadPlaybook(root: HTMLElement, config: Partial<Record<Group, Row[]>>) {
+  for (const section of Array.from(root.querySelectorAll('[data-playbook-group]')) as unknown as HTMLElement[]) {
+    const key = section.dataset.playbookGroup as Group;
+    const list = section.querySelector('[data-playbook-list]') as unknown as HTMLElement;
+    const button = section.querySelector('[data-playbook-add]') as unknown as HTMLButtonElement;
     list.replaceChildren();
-    const add = list.parentElement?.querySelector('[data-playbook-add]') as unknown as HTMLButtonElement | null;
-    if (add) add.disabled = false;
+    button.disabled = false;
+    const values = config[key] || [];
+    for (const row of values) addPlaybookRow(section, key, row);
+    if (!values.length && section.dataset.required === 'true') addPlaybookRow(section, key);
+    button.onclick = () => addPlaybookRow(section, key)?.focus();
   }
-  for (const question of config.qualification_questions || []) addPlaybookRow('qualification_questions', [question]);
-  for (const item of config.objections || []) addPlaybookRow('objections', [item.trigger, item.response]);
-  for (const item of config.faq_items || []) addPlaybookRow('faq_items', [item.question, item.answer]);
 }
 
-export function readPlaybook(): Partial<BotConfig> {
-  function read(key: keyof typeof playbookLimits) {
-    const list = playbookList(key);
-    if (!list) return undefined;
-    return [...list.children].map(row => {
-      const fields = [...row.querySelectorAll('textarea')];
+export function readPlaybook(root: HTMLElement) {
+  const result: Partial<Record<Group, Row[]>> = {};
+  for (const section of Array.from(root.querySelectorAll('[data-playbook-group]')) as unknown as HTMLElement[]) {
+    const key = section.dataset.playbookGroup as Group;
+    result[key] = Array.from(section.querySelector('[data-playbook-list]').children).map(row => {
+      const fields = rowInputs(row);
       const values = fields.map(field => field.value.trim());
-      if (values.some(Boolean) && values.some(value => !value)) {
-        const section = list.closest('details');
-        if (section) section.open = true;
-        fields[values.indexOf('')].focus();
-        throw new Error('Preencha os dois campos ou remova a linha do playbook.');
-      }
-      return values;
-    }).filter(values => values.some(Boolean));
+      if (!values.some(Boolean)) return null;
+      return key === 'qualification_questions' ? values[0] : Object.fromEntries(fields.map((field, index) => [field.dataset.playbookField, values[index]]));
+    }).filter(Boolean);
   }
-  return {
-    qualification_questions: read('qualification_questions')?.map(([question]) => question),
-    objections: read('objections')?.map(([trigger, response]) => ({ trigger, response })),
-    faq_items: read('faq_items')?.map(([question, answer]) => ({ question, answer })),
-  };
+  return result;
 }
 
-const objective = (document.getElementById('cfgObjective') as unknown as HTMLSelectElement | null);
-const conversion = (document.getElementById('cfgConversionUrl') as unknown as HTMLInputElement | null);
-const delay = (document.getElementById('cfgResponseDelay') as unknown as HTMLInputElement | null);
-const split = (document.getElementById('cfgSplitMessages') as unknown as HTMLInputElement | null);
+const delay = document.getElementById('cfgResponseDelay') as HTMLInputElement;
+const split = document.getElementById('cfgSplitMessages') as HTMLInputElement;
 const studioTextFields = {
-  conversion_url: conversion,
-  conversion_guidance: document.getElementById('cfgConversionGuidance'),
-  handoff_rules: (document.getElementById('cfgHandoffRules') as unknown as HTMLTextAreaElement | null),
-  advanced_prompt: (document.getElementById('cfgAdvancedPrompt') as unknown as HTMLTextAreaElement | null),
-  voice_id: (document.getElementById('cfgVoiceId') as unknown as HTMLInputElement | null),
+  advanced_prompt: document.getElementById('cfgAdvancedPrompt') as HTMLTextAreaElement,
+  voice_id: document.getElementById('cfgVoiceId') as HTMLInputElement,
 };
-
-function updateObjectiveFields() {
-  const selected = objective?.value;
-  if (conversion) conversion.disabled = selected !== 'sell_link';
-  for (const field of document.querySelectorAll('[data-attendance-objective]')) {
-    field.classList.toggle('hidden', field.dataset.attendanceObjective !== selected);
-  }
-}
-
 const presets = Array.from(document.querySelectorAll('[data-response-delay]')) as unknown as HTMLButtonElement[];
+
 function updatePresets() {
   for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.responseDelay === delay?.value));
 }
 
-export function loadStudioChannel(config: ChannelAttendanceConfig, savedObjective?: ChannelAttendanceConfig['objective']) {
-  if (objective) objective.value = savedObjective || '';
+export function loadStudioChannel(config: ChannelAttendanceConfig) {
   for (const [key, field] of Object.entries(studioTextFields)) {
     if (field) field.value = config[key as keyof typeof studioTextFields] || '';
   }
   if (delay) delay.value = String(config.response_delay_seconds ?? 90);
   if (split) split.checked = config.split_messages === true;
-  updateObjectiveFields();
   updatePresets();
 }
 
 export function readStudioChannel() {
-  if (!objective || !delay || !split) return {};
+  if (!delay || !split) return {};
   return {
-    objective: objective.value || null,
     response_delay_seconds: delay.valueAsNumber,
     split_messages: split.checked,
     ...Object.fromEntries(Object.entries(studioTextFields).map(([key, field]) => [key, field?.value.trim() || null])),
   };
 }
 
-for (const { key } of groups) {
-  document.querySelector(`[data-playbook-add="${key}"]`)?.addEventListener('click', () => addPlaybookRow(key)?.focus());
-}
-objective?.addEventListener('change', updateObjectiveFields);
-delay?.addEventListener('input', updatePresets);
-for (const button of presets) {
-  button.addEventListener('click', () => {
-    if (delay) delay.value = button.dataset.responseDelay || '90';
-    updatePresets();
-  });
+export function bindStudioChannelFields() {
+  delay?.addEventListener('input', updatePresets);
+  for (const button of presets) {
+    button.addEventListener('click', () => {
+      if (delay) delay.value = button.dataset.responseDelay || '90';
+      updatePresets();
+    });
+  }
 }

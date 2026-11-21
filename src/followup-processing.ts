@@ -1,4 +1,4 @@
-import { commercialAccess } from './access';
+import { loadCommercialAccess } from './access';
 import { askClaude } from './claude';
 import { getTenantById } from './db';
 import { freeTextWindow, metaDay, nextBusinessTime, utcEpoch, type FollowupJob, type TemplateVariable } from './followup-contract';
@@ -112,7 +112,7 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
   const attempt = job.attempts+1;
   try {
     const [context,tenant] = await Promise.all([followupContext(env.DB,job),getTenantById(env.DB,job.tenant_id)]);
-    if (!context || !tenant || !commercialAccess(tenant).can_operate || tenant.phone_number_id!==context.phone_number_id
+    if (!context || !tenant || !(await loadCommercialAccess(env.DB, tenant)).can_operate || tenant.phone_number_id!==context.phone_number_id
       || tenant.waba_id!==context.waba_id) {
       await settle(env.DB,job,clock(),'canceled','conversation_ineligible').run();
       return;

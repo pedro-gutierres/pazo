@@ -121,7 +121,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
   try {
     const business=window.document.getElementById('viewWorkspaceSettings')!;
     const offers=window.document.getElementById('viewOffers')!;
-    const attendanceBase=window.document.getElementById('viewAttendanceBase')!;
+    const funnels=window.document.getElementById('viewFunnels')!;
     const whatsapp=window.document.getElementById('viewConfig')!;
     for(const id of ['wsEditName','wsEditHealth','trainingSchedule','cfgAddress'])
       assert.ok(business.querySelector('#'+id),id);
@@ -136,8 +136,8 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     assert.equal(business.querySelector('#generalServicesList'),null);
     assert.equal(business.querySelector('#addBusinessOffer'),null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'),null);
-    for(const key of ['qualification_questions','objections','faq_items'])
-      assert.ok(attendanceBase.querySelector(`[data-playbook-list="${key}"]`),key);
+    assert.equal(funnels.querySelectorAll('input[name="objective"]').length, 5);
+    assert.ok(whatsapp.querySelector('#cfgFunnel'));
     for(const id of ['odontoList','esteticaList','wsSettingsHeading','cfgClinicName','cfgSpecialties','cfgEmergencyContact','cfgExtra','businessProfessionalsList'])
       assert.equal(business.querySelector('#'+id),null);
     assert.doesNotMatch(business.textContent,/Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/);
@@ -254,8 +254,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
   const state = (connected: boolean) => ({
-    connected, ready:false, enabled:false, can_operate:false, can_simulate:false, objective:'qualify_handoff',
-    objective_configured:false, account_label:'', blockers:['first_offer','business_info','objective'],
+    connected, ready:false, enabled:false, can_operate:false, can_simulate:false, funnel:null,
+    requires_catalog:false, account_label:'', blockers:['funnel','business_info'],
     readiness:{training:false},
   });
   const access={can_operate:false,can_prepare:true,can_read_history:true,
@@ -267,7 +267,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/onboarding':{access},'/api/billing':{enabled:false,has_subscription:false,plan:'free',plans:PLANS},
     '/api/professionals':{professionals:[]},'/api/appointments':{appointments:[]},'/api/agenda/blocks':{blocks:[]},
     '/api/business/config':{config:{clinic_name:'Negócio',hours:'',procedure_items:[],initial_consultation:{}}},
-    '/api/channels/whatsapp/config':{config:{}},
+    '/api/channels/whatsapp/config':{config:{}},'/api/funnels':{funnels:[]},
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageWorkspace:true},
     '/api/channels/whatsapp/conversations':{conversations:[]},'/api/clinic/whatsapp/status':{whatsapp,canManageWorkspace:true},'/api/time':{server_time:Date.now()},
     '/api/workspaces':{workspaces:[],userSlug:'u_test'},
@@ -357,19 +357,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const next = doc.getElementById('attendanceSetupNext')!;
     const channel = doc.querySelector<HTMLSelectElement>('#attendanceSetupChannel')!;
     const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
-    assert.equal(next.textContent,'Cadastrar a primeira oferta');
+    assert.equal(next.textContent,'Selecionar o funil do canal');
     assert.equal(doc.querySelector('[aria-current=step]')?.dataset.status,'current');
-    access.setup.has_offer = true;
-    whatsappState.blockers.shift();
-    instagram.blockers.shift();
+    Object.assign(whatsappState,{funnel:{id:'wa',name:'Qualificar',objective_type:'qualify_handoff',updated_at:'1'},blockers:['business_info']});
     await window.loadOnboarding();
     assert.equal(next.textContent,'Adicionar informações do negócio');
     access.setup.has_business_info = true;
-    whatsappState.blockers.shift();
-    instagram.blockers.shift();
-    await window.loadOnboarding();
-    assert.equal(next.textContent,'Definir o objetivo do canal');
-    Object.assign(whatsappState,{objective_configured:true,can_simulate:true,blockers:['whatsapp_connection']});
+    instagram.blockers = ['funnel'];
+    Object.assign(whatsappState,{can_simulate:true,blockers:['whatsapp_connection']});
     await window.loadOnboarding();
     assert.equal(next.textContent,'Testar com mensagem sugerida');
     next.click();
@@ -396,8 +391,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
 
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change',{bubbles:true}));
-    assert.equal(next.textContent,'Definir o objetivo do canal');
-    Object.assign(instagram,{objective:'sell_link',objective_configured:true,can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
+    assert.equal(next.textContent,'Selecionar o funil do canal');
+    Object.assign(instagram,{funnel:{id:'ig',name:'Enviar link',objective_type:'sell_link',updated_at:'1'},can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
     await window.loadOnboarding();
     assert.match(doc.getElementById('attendanceSetupHeading')!.textContent,/Instagram.*Enviar link/);
     assert.equal(next.textContent,'Testar com mensagem sugerida');
@@ -770,7 +765,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
-      'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','conversas','whatsapp','instagram','attendance-base',
+      'pazo-brand','overview','separator','sidebarWorkspaceBtn','painel','conversas','whatsapp','instagram','funis',
       'offers','agenda','crm','followup','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
@@ -794,7 +789,7 @@ test('Menu sem negócio usa os mesmos submenus e mantém todas as seções acess
     const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
     assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
       'overview','painel','conversas','whatsapp-parametros','whatsapp-conexao',
-      'instagram-parametros','instagram-conexao','attendance-base','offers',
+      'instagram-parametros','instagram-conexao','funis','offers',
       'agenda','crm','followup','reports','tracking','workspace-settings','support',
     ]);
     for (const channel of ['whatsapp','instagram']) {
@@ -1195,48 +1190,39 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
   } finally { await window.happyDOM.close(); }
 });
 
-test('Estúdio exibe campos compartilhados, configura espera e salva objetivo e voz do canal', async () => {
+test('Estúdio seleciona funis ativos e salva a configuração do canal', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js']);
   try {
     window.currentAccess = { modules: { agenda: false } };
     window.loadOnboarding = async () => true;
     const requests: any[] = [];
-    const settings = { objective: 'sell_link', conversion_url: 'https://cliente.example/', response_delay_seconds: 90, voice_replies: true, voice_id: 'voz-do-cliente' };
+    const settings = { funnel_id: 'vender', response_delay_seconds: 90, voice_replies: true, voice_id: 'voz-do-cliente' };
+    const funnels = [
+      { id: 'vender', name: 'Venda', objective_type: 'sell_link', active: true },
+      { id: 'suporte', name: 'Suporte', objective_type: 'support_triage', active: true },
+      { id: 'inativo', name: 'Desativado', objective_type: 'schedule_free', active: false },
+    ];
     window.fetch = (async (url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         requests.push(patch);
-        return new window.Response(JSON.stringify({ success: true, config: patch }));
+        return window.Response.json({ success: true, config: patch });
       }
-      const data = url === '/api/business/config'
-        ? { config: { clinic_name: 'Negócio', qualification_questions: ['Qual a sua meta?'] } }
-        : { config: settings, savedObjective: settings.objective };
-      return new window.Response(JSON.stringify(data));
+      return window.Response.json(url === '/api/funnels' ? { funnels } : { config: settings });
     }) as any;
-    await window.loadClinicConfig();
     await window.loadChannelConfig('whatsapp');
     const field = (id: string) => window.document.getElementById(id) as any;
-    assert.equal(field('cfgObjective').value, 'sell_link');
-    assert.equal(field('cfgObjective').querySelector('option[value=schedule]').disabled, false);
-    assert.equal(field('cfgConversionUrl').disabled, false);
+    assert.equal(field('cfgFunnel').value, 'vender');
+    assert.equal(field('cfgFunnel').querySelector('option[value=inativo]'), null);
     assert.equal(field('cfgVoiceId').value, 'voz-do-cliente');
     assert.equal(field('cfgVoiceReplies').checked, true);
-    const questions = window.document.querySelector('[data-playbook-list="qualification_questions"]')!;
-    assert.equal((questions.querySelector('textarea') as any).value, 'Qual a sua meta?');
-    const addQuestion = window.document.querySelector('[data-playbook-add="qualification_questions"]') as any;
-    addQuestion.click();
-    assert.equal(questions.children.length, 2);
-    (questions.children[1].querySelector('button') as any).click();
-    assert.equal(questions.children.length, 1);
-
     (window.document.querySelector('[data-response-delay="15"]') as any).click();
-    assert.equal(field('cfgResponseDelay').value, '15');
-    field('cfgObjective').value = 'support_triage';
-    field('cfgObjective').dispatchEvent(new window.Event('change'));
-    assert.equal(field('cfgConversionUrl').disabled, true);
+    field('cfgFunnel').value = 'suporte';
+    field('cfgFunnel').dispatchEvent(new window.Event('change'));
+    assert.match(field('studioFunnelHint').textContent, /Salve os parâmetros/);
     field('cfgSplitMessages').checked = true;
     await window.saveClinicConfig();
-    assert.equal(requests[0].objective, 'support_triage');
+    assert.equal(requests[0].funnel_id, 'suporte');
     assert.equal(requests[0].response_delay_seconds, 15);
     assert.equal(requests[0].split_messages, true);
     assert.equal(requests[0].voice_id, 'voz-do-cliente');
@@ -1621,6 +1607,7 @@ test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados ed
         return window.Response.json({ config:patch });
       }
       if (url === '/api/business/config') return window.Response.json({ config:{ clinic_name:'Negócio' } });
+      if (url === '/api/funnels') return window.Response.json({ funnels:[] });
       return window.Response.json({ config:url.includes('/instagram/') ? { tone:'clinico',response_delay_seconds:15 }
         : { tone:'acolhedor',voice_replies:true,voice_id:'voz-test' } });
     }) as any;

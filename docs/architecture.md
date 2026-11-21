@@ -3,9 +3,8 @@
 ## Estado operacional
 
 O Atendimento suporta WhatsApp e Instagram Direct. O negócio tem uma agenda compartilhada
-e conversas independentes por canal, conta e contato. Cada canal tem sua própria prontidão
-para responder com IA. A chave de ativação do workspace pode ser ligada quando pelo menos
-um canal estiver pronto.
+e conversas independentes por canal, conta e contato. Cada canal usa um funil escolhido
+manualmente pelo titular ou administrador e tem sua própria prontidão e ativação.
 
 O WhatsApp usa as credenciais existentes em `tenants`. O Instagram usa uma conta
 profissional ativa por workspace, com credencial criptografada em `channel_accounts`.
@@ -14,8 +13,10 @@ para leitura no histórico.
 
 ## Contratos atuais
 
-- `tenants.bot_config` guarda fatos e políticas do negócio. As instruções de
-  atendimento ficam em `bot_config.channels.<canal>`.
+- `tenants.bot_config` guarda fatos e políticas do negócio. Em `bot_config.channels.<canal>`
+  ficam as preferências de comunicação e o `funnel_id` da seleção manual.
+- `/api/funnels` gerencia os funis de atendimento por negócio. Cada objetivo guarda suas
+  respostas, objeções e FAQ em `funnels.steps_json`.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados.
   `GET`/`PATCH /api/channels/<canal>/config` lê e grava os parâmetros de WhatsApp ou Instagram.
 - `/api/channels/<canal>/conversations` lista conversas. A identidade persistida
@@ -30,7 +31,7 @@ para leitura no histórico.
 O webhook da Meta valida a assinatura e envia o trabalho para a fila. O consumidor
 identifica negócio e conversa, deduplica a mensagem, grava ou recupera mídia,
 consulta pausa e permissão de operação, monta o prompt com negócio, canal e agenda,
-chama a IA e envia/grava a resposta. Falhas transitórias retornam à fila. O mesmo
+chama a IA e verifica a versão do funil antes de gravar ações ou enviar a resposta. Falhas transitórias retornam à fila. O mesmo
 histórico aparece no painel e pode ser pausado para atendimento humano.
 
 As rotas `/webhook` e `/webhook/instagram` usam a mesma fila. O consumidor aceita jobs
@@ -78,5 +79,6 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 
 ## Banco de Dados e Migrações
 
-O repositório contém migrações D1 de `0001` a `0034`. Aplique as migrações
-pendentes em ordem em cada ambiente antes de publicar um Worker que dependa delas.
+Aplique as migrações D1 pendentes em ordem antes de publicar um Worker que dependa delas.
+A migração `0040_attendance_funnels.sql` substitui os campos antigos de atendimento e
+pausa os canais. Os negócios de teste precisam selecionar um funil e rever a ativação.
