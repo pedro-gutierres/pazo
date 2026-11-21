@@ -25,7 +25,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 
     <section id="businessConfiguration" class="space-y-6">
       <form id="businessConfigForm" onsubmit="event.preventDefault(); saveBusinessConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
-        <div id="configCrucialStatusBanner" class="pazo-note" hidden></div>
         <!-- SEÇÃO CONDICIONAL: MÓDULO DE SAÚDE -->
         <details data-module="health" class="pazo-training-section hidden" open><summary>Profissional responsável e saúde</summary><div class="pazo-training-body space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -49,7 +48,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         </div></details>
 
         <!-- Formas de pagamento -->
-        <details class="pazo-training-section"><summary>Formas de pagamento</summary><div class="pazo-training-body">
+        <details class="pazo-training-section" open><summary>Formas de pagamento</summary><div class="pazo-training-body">
 
           <div class="text-xs">
             <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Condições de Pagamento & Parcelamento</label>

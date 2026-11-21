@@ -236,17 +236,8 @@
   function updateTrainingValidationHighlights() {
     const banner = document.getElementById("configCrucialStatusBanner");
     if (!banner) return;
-    const agenda = requiresSchedulingData();
-    const draft = {
-      ...dashboardState.currentConfig,
-      clinic_name: "Neg\xF3cio",
-      hours: document.getElementById("cfgHours")?.value,
-      procedure_items: readOfferRows()
-    };
-    const missing = getMissingListFromConfig(draft, agenda);
-    const savedComplete = getMissingListFromConfig(dashboardState.currentConfig, agenda).length === 0 && isCrucialTrainingComplete();
-    banner.hidden = missing.length === 0 && savedComplete;
-    banner.textContent = missing.length ? "Preencha para configurar o atendimento: " + missing.join(" e ") + "." : savedComplete ? "" : "Salve os dados do neg\xF3cio para continuar.";
+    banner.hidden = true;
+    banner.textContent = "";
   }
   function updateCrucialTrainingLockUI() {
     const missingSaved = getMissingListFromConfig(dashboardState.currentConfig, requiresSchedulingData(dashboardState.activeChannel));

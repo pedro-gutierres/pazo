@@ -39,16 +39,8 @@ import { loadPlaybook, loadStudioChannel, readPlaybook, readStudioChannel } from
     function updateTrainingValidationHighlights() {
       const banner = document.getElementById('configCrucialStatusBanner');
       if (!banner) return;
-      const agenda = requiresSchedulingData();
-      const draft = { ...dashboardState.currentConfig, clinic_name: 'Negócio',
-        hours: document.getElementById('cfgHours')?.value, procedure_items: readOfferRows() };
-      const missing = getMissingListFromConfig(draft, agenda);
-      const savedComplete = getMissingListFromConfig(dashboardState.currentConfig, agenda).length === 0
-        && isCrucialTrainingComplete();
-      banner.hidden = missing.length === 0 && savedComplete;
-      banner.textContent = missing.length
-        ? 'Preencha para configurar o atendimento: ' + missing.join(' e ') + '.'
-        : savedComplete ? '' : 'Salve os dados do negócio para continuar.';
+      banner.hidden = true;
+      banner.textContent = '';
     }
 
     function updateCrucialTrainingLockUI() {

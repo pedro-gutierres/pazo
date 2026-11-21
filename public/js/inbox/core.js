@@ -311,6 +311,9 @@
       closeHeaderPopover();
       closeVerticalMenu();
       closeWorkspaceDropdown();
+      document.querySelectorAll("main details, .pazo-view-content details, .pazo-dashboard details").forEach((d) => {
+        d.open = true;
+      });
       window.pazoUI?.close(document.body.dataset.view === tabId && (tabId === "chat" || simulate));
       document.getElementById("selectedMenuLabel").textContent = title;
       const pageHeader = document.getElementById("dashboardPageHeader");
@@ -752,6 +755,26 @@
     }
   });
   window.addEventListener("resize", closeAccountMenu);
+  document.addEventListener("click", (event) => {
+    const summary = event.target?.closest?.("details > summary");
+    if (summary && summary.closest(".pazo-dashboard, .pazo-view-content, main")) {
+      event.preventDefault();
+    }
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === " " || event.key === "Enter") {
+      const summary = event.target?.closest?.("details > summary");
+      if (summary && summary.closest(".pazo-dashboard, .pazo-view-content, main")) {
+        event.preventDefault();
+      }
+    }
+  }, true);
+  document.addEventListener("toggle", (event) => {
+    const details = event.target;
+    if (details && details.matches && details.matches("details") && details.closest(".pazo-dashboard, .pazo-view-content, main")) {
+      if (!details.open) details.open = true;
+    }
+  }, true);
   function updateAccountThemeLabel() {
     const label = document.getElementById("accountThemeLabel");
     if (label) label.textContent = document.documentElement.classList.contains("dark") ? "Modo claro" : "Modo escuro";

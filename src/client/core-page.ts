@@ -260,6 +260,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           : page.title;
         const title = needsWorkspace ? 'Escolha um negócio' : sectionTitle;
         closeAccountMenu();closeHeaderPopover();closeVerticalMenu();closeWorkspaceDropdown();
+        document.querySelectorAll('main details, .pazo-view-content details, .pazo-dashboard details').forEach((d: any) => { d.open = true; });
         window.pazoUI?.close(document.body.dataset.view === tabId && (tabId === 'chat' || simulate));
         document.getElementById('selectedMenuLabel').textContent=title;
         const pageHeader = document.getElementById('dashboardPageHeader');
@@ -734,6 +735,29 @@ function accountMenuNavigate(tab,plan=false){selectNavigationTab(tab);if(plan)do
 document.addEventListener('click',event=>{if(!event.target.closest('#accountQuickMenu,#accountMenuTrigger'))closeAccountMenu();});
 document.addEventListener('keydown',event=>{const menu=document.getElementById('accountQuickMenu');if(!menu||menu.classList.contains('hidden'))return;if(event.key==='Escape'){closeAccountMenu();document.getElementById('accountMenuTrigger').focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const items=[...menu.querySelectorAll('button')] as any[];let i=items.indexOf(document.activeElement);i=event.key==='Home'?0:event.key==='End'?items.length-1:(i+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;items[i].focus();}});
 window.addEventListener('resize',closeAccountMenu);
+
+document.addEventListener('click', (event: any) => {
+  const summary = event.target?.closest?.('details > summary');
+  if (summary && summary.closest('.pazo-dashboard, .pazo-view-content, main')) {
+    event.preventDefault();
+  }
+}, true);
+
+document.addEventListener('keydown', (event: any) => {
+  if (event.key === ' ' || event.key === 'Enter') {
+    const summary = event.target?.closest?.('details > summary');
+    if (summary && summary.closest('.pazo-dashboard, .pazo-view-content, main')) {
+      event.preventDefault();
+    }
+  }
+}, true);
+
+document.addEventListener('toggle', (event: any) => {
+  const details = event.target as HTMLDetailsElement | null;
+  if (details && details.matches && details.matches('details') && details.closest('.pazo-dashboard, .pazo-view-content, main')) {
+    if (!details.open) details.open = true;
+  }
+}, true);
 
 function updateAccountThemeLabel(){const label=document.getElementById('accountThemeLabel');if(label)label.textContent=document.documentElement.classList.contains('dark')?'Modo claro':'Modo escuro';}
 

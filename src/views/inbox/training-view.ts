@@ -28,7 +28,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
             <p class="pazo-field-hint">Salve o objetivo e conclua a disponibilidade em Atendimento IA.</p>
           </div>
         </div></details>
-        <details class="pazo-training-section"><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
+        <details class="pazo-training-section" open><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
           <label class="pazo-field">Tempo de espera antes de responder (segundos)
             <input id="cfgResponseDelay" type="number" min="0" max="180" step="1" value="90" required aria-describedby="cfgResponseDelayHint">
           </label>
@@ -36,7 +36,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
           <div class="flex flex-wrap gap-2">${[0,15,30,60,90].map(seconds => `<button type="button" class="pazo-secondary" data-response-delay="${seconds}" aria-pressed="${seconds === 90}">${seconds}s</button>`).join('')}</div>
           <label class="pazo-checkbox-line"><input id="cfgSplitMessages" type="checkbox">Dividir respostas em até três mensagens curtas de texto</label>
         </div></details>
-        <details class="pazo-training-section"><summary>Prompt Avançado</summary><div class="pazo-training-body space-y-2">
+        <details class="pazo-training-section" open><summary>Prompt Avançado</summary><div class="pazo-training-body space-y-2">
           <label class="pazo-field">Instruções avançadas<textarea id="cfgAdvancedPrompt" rows="6" maxlength="4000" aria-describedby="cfgAdvancedPromptHint"></textarea></label>
           <p id="cfgAdvancedPromptHint" class="pazo-field-hint">Variáveis disponíveis <code>{{nome_negocio}}</code>, <code>{{horarios}}</code>, <code>{{endereco}}</code> e <code>{{link}}</code>.</p>
         </div></details>
@@ -85,13 +85,13 @@ export const INBOX_TRAINING_VIEW_HTML = `
               <label class="pazo-field mt-3">ID da voz (ElevenLabs)<input id="cfgVoiceId" type="text" maxlength="128" autocomplete="off"></label>
               <p class="pazo-field-hint">Deixe o ID em branco para usar a voz padrão. Disponível nos planos Pro e Ultra, dentro do limite mensal. Ao atingir o limite, a IA responde em texto.</p></div>
             </div></div></details>
-        <details class="pazo-training-section"><summary>Formato e condução da conversa</summary><div class="pazo-training-body grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <details class="pazo-training-section" open><summary>Formato e condução da conversa</summary><div class="pazo-training-body grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <label class="pazo-field">Tamanho e formato das mensagens<textarea id="cfgMessageStyle" rows="2" placeholder="Ex: mensagens curtas, uma pergunta por vez"></textarea></label>
           <label class="pazo-field">Uso de emojis<textarea id="cfgEmojiStyle" rows="2" placeholder="Ex: poucos emojis, somente quando fizer sentido"></textarea></label>
           <label class="pazo-field">Instruções adicionais do canal<textarea id="cfgChannelInstructions" rows="2" placeholder="Orientações específicas deste canal"></textarea></label>
         </div></details>
         <!-- CARD 3: ESTRATÉGIA COMERCIAL DE PREÇOS & AVALIAÇÃO -->
-        <details class="pazo-training-section"><summary>Como falar sobre preços</summary><div class="pazo-training-body">
+        <details class="pazo-training-section" open><summary>Como falar sobre preços</summary><div class="pazo-training-body">
 
           <div class="space-y-2.5 text-xs">
             <label class="flex items-start gap-3 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 cursor-pointer hover:border-neutral-500 transition">
@@ -132,7 +132,7 @@ export const INBOX_TRAINING_VIEW_HTML = `
         </div></details>
 
         <!-- CARD 7: ENCAMINHAMENTO DE CONTATO PÓS-AGENDAMENTO -->
-        <details data-agenda-only class="pazo-training-section"><summary>Contato após o agendamento</summary><div class="pazo-training-body">
+        <details data-agenda-only class="pazo-training-section" open><summary>Contato após o agendamento</summary><div class="pazo-training-body">
 
           <label class="flex items-start gap-3 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 cursor-pointer hover:border-neutral-500 transition">
             <input type="checkbox" id="cfgSendSecondaryContact" class="mt-0.5 rounded text-[var(--pazo-accent)] focus:ring-0 w-4 h-4 cursor-pointer">
