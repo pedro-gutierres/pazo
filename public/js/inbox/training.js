@@ -508,6 +508,30 @@
       const res = await configApi.saveBusiness(businessPayload);
       const data = await res.json();
       if (data.success) {
+        const wsNameEl = document.getElementById("wsEditName");
+        if (wsNameEl && wsNameEl.value.trim()) {
+          try {
+            const wsRes = await fetch("/api/workspace/settings", {
+              method: "PATCH",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                name: wsNameEl.value.trim(),
+                modules: {
+                  agenda: true,
+                  tracking: true,
+                  crm: true,
+                  followup: true,
+                  health: document.getElementById("wsEditHealth")?.checked ?? false
+                }
+              })
+            });
+            if (wsRes.ok) {
+              const topBadge = document.getElementById("topClinicNameBadge");
+              if (topBadge) topBadge.innerText = wsNameEl.value.trim();
+            }
+          } catch (_) {
+          }
+        }
         await loadOnboarding();
         dashboardState.currentConfig = data.config;
         if (data.config.clinic_name) {

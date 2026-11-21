@@ -123,12 +123,14 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     const offers=window.document.getElementById('viewOffers')!;
     const attendanceBase=window.document.getElementById('viewAttendanceBase')!;
     const whatsapp=window.document.getElementById('viewConfig')!;
-    for(const id of ['wsEditName','wsEditHealth','trainingSchedule','cfgAddress','spCnpj'])
+    for(const id of ['wsEditName','wsEditHealth','trainingSchedule','cfgAddress'])
       assert.ok(business.querySelector('#'+id),id);
     for(const id of ['cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
       assert.ok(business.querySelector('#'+id),id);
-    for(const id of ['wsStatOwner','wsStatCreatedAt','wsEditAgenda'])
+    for(const id of ['wsStatOwner','wsStatCreatedAt','wsEditAgenda','spCnpj','spLegalName','btnSaveWsName'])
       assert.equal(business.querySelector('#'+id),null);
+    assert.equal(business.querySelector('#businessRegistrationDetails'),null);
+    assert.ok(business.querySelector('#btnSaveBusinessConfig'));
     for(const id of ['generalServicesList','addBusinessOffer','btnSaveOffersConfig'])
       assert.ok(offers.querySelector('#'+id),id);
     assert.equal(business.querySelector('#generalServicesList'),null);

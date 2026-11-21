@@ -87,13 +87,15 @@ function renderWorkspaceMembers(members, invites = []) {
 }
 
 async function handleUpdateWorkspaceName(event) {
-  event.preventDefault();
-  const btn = document.getElementById('btnSaveWsName');
-  const nameInput = document.getElementById('wsEditName');
+  if (event) event.preventDefault();
+  const btn = document.getElementById('btnSaveWsName') as HTMLButtonElement | null;
+  const nameInput = document.getElementById('wsEditName') as HTMLInputElement | null;
   if (!nameInput) return;
 
-  btn.disabled = true;
-  btn.textContent = 'Salvando...';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Salvando...';
+  }
 
   try {
     const res = await fetch('/api/workspace/settings', {
@@ -122,8 +124,10 @@ async function handleUpdateWorkspaceName(event) {
   } catch (err) {
     showToast(err.message, 'rose');
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Salvar';
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Salvar';
+    }
   }
 }
 

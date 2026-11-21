@@ -16,69 +16,14 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <label class="pazo-field">Nome do negócio<input id="wsEditName" required minlength="2" maxlength="120"></label>
         <div class="pt-1">
           <label class="flex items-center gap-2 cursor-pointer font-medium text-neutral-800 dark:text-neutral-200">
-            <input type="checkbox" id="wsEditHealth" class="rounded text-[var(--pazo-accent)] focus:ring-0">
+            <input type="checkbox" id="wsEditHealth" class="rounded text-[var(--pazo-accent)] focus:ring-0" onchange="for (const el of document.querySelectorAll('[data-module=\'health\']')) el.classList.toggle('hidden', !this.checked)">
             <span>O negócio faz parte do nicho de saúde?</span>
           </label>
         </div>
-        <button id="btnSaveWsName" type="submit" class="pazo-primary">Salvar</button>
       </form>
     </section>
 
     <section id="businessConfiguration" class="space-y-6">
-      <h3 class="text-lg font-bold">Dados e políticas do negócio</h3>
-      <details id="businessRegistrationDetails" class="pazo-card"><summary class="text-sm font-semibold">Dados cadastrais do negócio</summary><div class="pazo-disclosure-content"><form id="clinicProfileForm" onsubmit="handleSaveClinicProfile(event)"
-          class="lg:col-span-7 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 shadow-sm space-y-4 text-xs">
-          <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-            <div>
-              <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
-                <i class="fa-solid fa-hospital text-neutral-500"></i>
-                <span>Dados cadastrais do negócio</span>
-              </h3>
-              <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Informações empresariais, CNPJ e contato administrativo da sua conta.</p>
-            </div>
-          </div>
-
-          <div id="profileStaffReadOnlyNotice" class="hidden p-3 rounded-xl bg-neutral-100 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700 text-[11px] text-neutral-600 dark:text-neutral-300 flex items-center gap-2">
-            <i class="fa-solid fa-lock text-amber-500"></i>
-            <span>Somente leitura: apenas administradores da clínica podem alterar os dados cadastrais. Você pode alterar sua própria senha ao lado.</span>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Razão Social</label>
-              <input type="text" id="spLegalName" maxlength="160" placeholder="Ex: Studio Norte LTDA"
-                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">CNPJ ou CPF</label>
-              <input type="text" id="spCnpj" maxlength="25" placeholder="00.000.000/0001-00"
-                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl font-mono focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Responsável pela Conta</label>
-              <input type="text" id="spResponsibleName" maxlength="120" placeholder="Ex: Dra. Fernanda Alves"
-                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">WhatsApp / Tel. Administrativo</label>
-              <input type="text" id="spAdminPhone" maxlength="30" placeholder="(11) 99999-9999"
-                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">E-mail Administrativo / Financeiro</label>
-              <input type="email" id="spContactEmail" maxlength="160" placeholder="financeiro@suaclinica.com.br"
-                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-          </div>
-
-          <div class="flex items-center justify-end pt-3 border-t border-neutral-100 dark:border-neutral-800">
-            <button type="submit" id="btnSaveClinicProfile"
-              class="px-5 py-2.5 rounded-xl pazo-filled disabled:opacity-50 font-bold shadow-sm transition flex items-center gap-2">
-              <i class="fa-solid fa-floppy-disk"></i>
-              <span>Salvar cadastro</span>
-            </button>
-          </div>
-        </form></div></details>
       <form id="businessConfigForm" onsubmit="event.preventDefault(); saveBusinessConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
         <div id="configCrucialStatusBanner" class="pazo-note" hidden></div>
         <!-- SEÇÃO CONDICIONAL: MÓDULO DE SAÚDE -->
@@ -146,7 +91,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </div></details>
 
-        <div class="pazo-save-bar"><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar dados do negócio</span></button></div>
+        <div class="pt-2"><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar dados do negócio</span></button></div>
       </form>
     </section>
     <!-- Card: Gestão de Acessos de Outros Usuários -->
