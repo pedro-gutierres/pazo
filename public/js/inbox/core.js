@@ -384,7 +384,9 @@
         void Promise.resolve(loaded).then(() => focusField2());
       } else if (tabId === "workspace-settings" && hasWorkspace) {
         const settings = loadWorkspaceSettingsView();
-        void Promise.resolve(settings).then(() => focusField2());
+        const config = loadClinicConfig();
+        loadClinicProfile();
+        void Promise.all([settings, config]).then(() => focusField2());
       } else if (tabId === "attendance-base" && hasWorkspace) {
         void Promise.resolve(loadClinicConfig()).then(() => focusField2());
       } else if (tabId === "offers" && hasWorkspace) {

@@ -344,7 +344,9 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
         else if (tabId==='workspace-settings' && hasWorkspace) {
           const settings = loadWorkspaceSettingsView();
-          void Promise.resolve(settings).then(() => focusField());
+          const config = loadClinicConfig();
+          loadClinicProfile();
+          void Promise.all([settings, config]).then(() => focusField());
         }
         else if (tabId==='attendance-base' && hasWorkspace) {
           void Promise.resolve(loadClinicConfig()).then(() => focusField());

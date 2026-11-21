@@ -23,6 +23,132 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <button id="btnSaveWsName" type="submit" class="pazo-primary">Salvar</button>
       </form>
     </section>
+
+    <section id="businessConfiguration" class="space-y-6">
+      <h3 class="text-lg font-bold">Dados e políticas do negócio</h3>
+      <details id="businessRegistrationDetails" class="pazo-card"><summary class="text-sm font-semibold">Dados cadastrais do negócio</summary><div class="pazo-disclosure-content"><form id="clinicProfileForm" onsubmit="handleSaveClinicProfile(event)"
+          class="lg:col-span-7 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 shadow-sm space-y-4 text-xs">
+          <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+            <div>
+              <h3 class="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                <i class="fa-solid fa-hospital text-neutral-500"></i>
+                <span>Dados cadastrais do negócio</span>
+              </h3>
+              <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Informações empresariais, CNPJ e contato administrativo da sua conta.</p>
+            </div>
+          </div>
+
+          <div id="profileStaffReadOnlyNotice" class="hidden p-3 rounded-xl bg-neutral-100 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700 text-[11px] text-neutral-600 dark:text-neutral-300 flex items-center gap-2">
+            <i class="fa-solid fa-lock text-amber-500"></i>
+            <span>Somente leitura: apenas administradores da clínica podem alterar os dados cadastrais. Você pode alterar sua própria senha ao lado.</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Razão Social</label>
+              <input type="text" id="spLegalName" maxlength="160" placeholder="Ex: Studio Norte LTDA"
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">CNPJ ou CPF</label>
+              <input type="text" id="spCnpj" maxlength="25" placeholder="00.000.000/0001-00"
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl font-mono focus:outline-none focus:border-[var(--pazo-accent)]">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Responsável pela Conta</label>
+              <input type="text" id="spResponsibleName" maxlength="120" placeholder="Ex: Dra. Fernanda Alves"
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">WhatsApp / Tel. Administrativo</label>
+              <input type="text" id="spAdminPhone" maxlength="30" placeholder="(11) 99999-9999"
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">E-mail Administrativo / Financeiro</label>
+              <input type="email" id="spContactEmail" maxlength="160" placeholder="financeiro@suaclinica.com.br"
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[var(--pazo-accent)]">
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end pt-3 border-t border-neutral-100 dark:border-neutral-800">
+            <button type="submit" id="btnSaveClinicProfile"
+              class="px-5 py-2.5 rounded-xl pazo-filled disabled:opacity-50 font-bold shadow-sm transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i>
+              <span>Salvar cadastro</span>
+            </button>
+          </div>
+        </form></div></details>
+      <form id="businessConfigForm" onsubmit="event.preventDefault(); saveBusinessConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
+        <div id="configCrucialStatusBanner" class="pazo-note" hidden></div>
+        <!-- SEÇÃO CONDICIONAL: MÓDULO DE SAÚDE -->
+        <details data-module="health" class="pazo-training-section hidden" open><summary>Profissional responsável e saúde</summary><div class="pazo-training-body space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <label class="pazo-field">Doutor(a) / Responsável Técnico
+              <input type="text" id="cfgDoctorName" maxlength="120" placeholder="Ex: Dr. Roberto Silva">
+            </label>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Registro Profissional (CRO / CRM)</label>
+              <input type="hidden" id="cfgDoctorCro"><div id="trainingCouncil"></div>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Planos e Convênios</label>
+              <input type="hidden" id="cfgInsurance"><div id="trainingInsurance"></div>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Regras Clínicas e Biossegurança</label>
+              <textarea id="cfgClinicalRules" rows="3" placeholder="Ex: Obrigatório uso de máscara, trazer exames anteriores..."
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
+            </div>
+          </div>
+        </div></details>
+
+        <!-- Formas de pagamento -->
+        <details class="pazo-training-section"><summary>Formas de pagamento</summary><div class="pazo-training-body">
+
+          <div class="text-xs">
+            <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Condições de Pagamento & Parcelamento</label>
+            <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Descontos no Pix/à vista, parcelas no cartão, boleto ou financiamento.</p>
+            <input type="hidden" id="cfgPaymentMethods"><div id="trainingPayments"></div>
+          </div>
+        </div></details>
+
+        <!-- Horários, localização e estacionamento -->
+        <details class="pazo-training-section" open><summary>Horários e localização</summary><div class="pazo-training-body">
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div class="pazo-training-hours-column">
+              <div class="flex items-center justify-between mb-1">
+                <label id="lblCfgHours" class="block font-semibold text-neutral-700 dark:text-neutral-300 flex items-center gap-2">
+                  <span>Horários da equipe</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer text-neutral-600 dark:text-neutral-400 font-bold text-[11px]">
+                  <input type="checkbox" id="cfgHolidayService" class="rounded text-[var(--pazo-accent)] focus:ring-0">
+                  <span>Atende em Feriados</span>
+                </label>
+              </div>
+              <p class="pazo-field-hint">Informe quando alguém da equipe pode assumir uma conversa.</p>
+              <input type="hidden" id="cfgHours"><div id="trainingSchedule"></div><p id="trainingScheduleError" class="pazo-field-hint" role="status"></p>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Tolerância para Atrasos & Políticas de Comparecimento</label>
+              <select id="cfgDelayTolerance" aria-label="Tolerância para atrasos"></select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Endereço Completo & Pontos de Referência</label>
+              <textarea id="cfgAddress" rows="3" placeholder="Endereço completo e uma referência, se necessário."
+                class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 rounded-xl text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] leading-relaxed"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Estacionamento, Valet & Logística de Chegada</label>
+              <input type="hidden" id="cfgParking"><div id="trainingParking"></div>
+            </div>
+          </div>
+        </div></details>
+
+        <div class="pazo-save-bar"><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar dados do negócio</span></button></div>
+      </form>
+    </section>
     <!-- Card: Gestão de Acessos de Outros Usuários -->
     <section class="pazo-card p-6 bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm space-y-6 text-xs">
       <div>
