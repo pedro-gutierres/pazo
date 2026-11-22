@@ -5,7 +5,7 @@ import test from "node:test";
 import { askClaude, ClaudeRequestError } from "../src/claude";
 import { buildSystemPromptParts } from "../src/prompt";
 import { askPatientSimulation } from "../src/simulation-ai";
-import { askSupportAssistant } from "../src/support-ai";
+import { answerSupportWithTitle, askSupportAssistant } from "../src/support-ai";
 import { redactAssistantText } from "../src/assistant-text";
 import type { Env, Tenant } from "../src/types";
 
@@ -125,6 +125,18 @@ test("support answers without tools or clinic data", async () => {
   try {
     assert.equal(await askSupportAssistant(env, [{ role: "user", content: "Onde vejo a agenda? token: fake-secret-123" }]), "Abra Agenda.");
     assert.equal(network.calls(), 1);
+  } finally { network.restore(); }
+});
+
+test("support preserves a usable answer when the generated title fails validation", async () => {
+  const network = mockClaude(() => ({
+    content: [{ type:"text",text:JSON.stringify({ reply:"Abra a Agenda.", title:"x".repeat(70) }) }],
+    stop_reason:"end_turn",
+  }));
+  try {
+    const reply = await answerSupportWithTitle(env,[{role:"user",content:"Como abro a Agenda?"}],"Como abro a Agenda?");
+    assert.deepEqual(reply,{reply:"Abra a Agenda.",title:null});
+    assert.equal(network.calls(),1);
   } finally { network.restore(); }
 });
 

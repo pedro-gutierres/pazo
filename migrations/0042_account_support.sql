@@ -55,6 +55,18 @@ WHEN NEW.status='pending' BEGIN
   INSERT INTO attendance_simulation_attempts(tenant_id,user_id,at) VALUES(NEW.tenant_id,NEW.user_id,NEW.updated_at);
 END;
 
+-- Keep the existing history while replacing the workspace-scoped tables.
+CREATE TABLE support_threads_before_account AS
+SELECT id,user_id,updated_at,
+  CASE WHEN active=1 AND ROW_NUMBER() OVER (
+    PARTITION BY user_id ORDER BY active DESC,updated_at DESC,id DESC
+  )=1 THEN 1 ELSE 0 END AS active
+FROM support_threads;
+
+CREATE TABLE support_messages_before_account AS
+SELECT id,thread_id,role,content,COALESCE(request_id,'legacy-' || id) AS request_id,created_at
+FROM support_messages;
+
 DROP TABLE support_chat_requests;
 DROP TABLE support_chat_attempts;
 DROP TABLE support_messages;
@@ -79,6 +91,15 @@ CREATE TABLE support_messages (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX support_messages_thread ON support_messages(thread_id,id);
+INSERT INTO support_threads(id,user_id,active,updated_at)
+SELECT id,user_id,active,updated_at FROM support_threads_before_account;
+
+INSERT INTO support_messages(id,thread_id,role,content,request_id,created_at)
+SELECT id,thread_id,role,content,request_id,created_at FROM support_messages_before_account;
+
+DROP TABLE support_messages_before_account;
+DROP TABLE support_threads_before_account;
+
 CREATE TRIGGER support_message_activity AFTER INSERT ON support_messages BEGIN
   UPDATE support_threads SET updated_at=NEW.created_at WHERE id=NEW.thread_id;
 END;

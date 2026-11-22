@@ -1,3 +1,4 @@
+import { purgeExpiredSupportData } from '../src/support-store';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -254,17 +255,25 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
       const page = await api(env, `/${user.userSlug}/${slug}`, user.cookie);
       assert.equal(page.status,200);
       const cookie = page.headers.get('set-cookie')!.split(';')[0];
-      assert.deepEqual(await (await api(env, '/api/support', cookie)).json(), state);
+      assert.deepEqual(await (await api(env, '/api/support?threadId=' + state.threadId, cookie)).json(), state);
     }
     assert.deepEqual(await (await api(env, '/api/support?workspace=outro', another.cookie)).json(),
       { threadId: null, messages: [], before: null });
-    assert.equal((await api(env, '/api/support/reset', another.cookie, { threadId: state.threadId })).status, 409);
-    assert.equal((await api(env, '/api/support/reset', user.cookie, { threadId: state.threadId })).status, 200);
-    assert.deepEqual(await (await api(env, '/api/support', user.cookie)).json(), { threadId: null, messages: [], before: null });
+    assert.equal((await api(env, '/api/support?threadId=' + state.threadId, another.cookie)).status, 404);
+    assert.deepEqual(await (await api(env, '/api/support/conversations', another.cookie)).json(), { conversations: [], before: null });
+    const secondId = crypto.randomUUID();
+    const second = await api(env, '/api/support/chat', user.cookie, {
+      threadId: secondId, newThread: true, message: 'Outra pergunta', requestId: crypto.randomUUID(),
+    });
+    assert.equal(second.status, 200);
+    const { conversations } = await (await api(env, '/api/support/conversations', user.cookie)).json() as any;
+    assert.deepEqual(conversations.map(item => item.id), [secondId, state.threadId]);
+    assert.equal((await api(env, '/api/support/reset', user.cookie, { threadId: state.threadId })).status, 404);
+    assert.deepEqual(await (await api(env, '/api/support?threadId=' + state.threadId, user.cookie)).json(), state);
   } finally { network.restore(); }
 });
 
-test('Migração do suporte limpa o histórico antigo e preserva o resultado de simulações', async () => {
+test('Migração do suporte preserva o histórico antigo e o resultado de simulações', async () => {
   const db = new MockD1Database();
   const migration = '0042_account_support.sql';
   const migrations = fs.readdirSync('migrations').filter(file => file.endsWith('.sql')).sort();
@@ -276,15 +285,90 @@ test('Migração do suporte limpa o histórico antigo e preserva o resultado de 
   await db.prepare("INSERT INTO support_threads(id,tenant_id,user_id,access_level) VALUES('legacy',?1,?2,1)")
     .bind(user.id,user.userId).run();
   await db.prepare("INSERT INTO support_messages(thread_id,role,content) VALUES('legacy','user','Mensagem antiga')").run();
+  const otherWorkspace = await account(env);
+  await db.prepare("INSERT INTO support_threads(id,tenant_id,user_id,access_level,updated_at) VALUES('older',?1,?2,1,'2026-01-01T00:00:00.000Z')")
+    .bind(otherWorkspace.id,user.userId).run();
+  await db.prepare("INSERT INTO support_messages(thread_id,role,content,request_id,created_at) VALUES('older','assistant','Resposta antiga','kept-id','2026-01-01T00:00:00.000Z')").run();
   await db.prepare(`INSERT INTO support_chat_requests(tenant_id,user_id,access_level,request_id,kind,payload_hash,status,lease,lease_until,updated_at,reply)
     VALUES(?1,?2,1,'simulation-request','simulation','hash','completed','lease',0,0,'resultado')`)
     .bind(user.id,user.userId).run();
 
   db.sqlite.exec(fs.readFileSync(path.join('migrations',migration),'utf8'));
-  assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM support_messages').first('count'),0);
-  assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM support_threads').first('count'),0);
+  const { results: threads } = await db.prepare('SELECT id,active,user_id FROM support_threads ORDER BY id').all();
+  assert.deepEqual(threads.map(row => ({...row})),[
+    { id:'legacy',active:1,user_id:user.userId }, { id:'older',active:0,user_id:user.userId },
+  ]);
+  const { results: messages } = await db.prepare('SELECT thread_id,content,request_id FROM support_messages ORDER BY id').all();
+  assert.deepEqual(messages.map(row => ({...row})),[
+    { thread_id:'legacy',content:'Mensagem antiga',request_id:'legacy-1' },
+    { thread_id:'older',content:'Resposta antiga',request_id:'kept-id' },
+  ]);
   assert.equal(await db.prepare('SELECT reply FROM attendance_simulation_requests').first('reply'),'resultado');
   assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
+test('Migração 0043 preserva conversas ativas e arquivadas, mensagens e chaves estrangeiras', async () => {
+  const db = new MockD1Database();
+  const migration = '0043_support_conversations.sql';
+  for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations',file),'utf8'));
+  }
+  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
+  const user = await registerAccount(env);
+  for (const [id, active] of [['active-chat',1],['archived-chat',0]] as const) {
+    await db.prepare('INSERT INTO support_threads(id,user_id,active) VALUES(?1,?2,?3)').bind(id,user.userId,active).run();
+    await db.prepare("INSERT INTO support_messages(thread_id,role,content,request_id) VALUES(?1,'user',?2,'old-turn')")
+      .bind(id,'Pergunta de ' + id).run();
+  }
+  db.sqlite.exec(fs.readFileSync(path.join('migrations',migration),'utf8'));
+  const { conversations } = await (await api(env, '/api/support/conversations', user.cookie)).json() as any;
+  assert.deepEqual(conversations.map(row => row.title).sort(), ['Pergunta de active-chat','Pergunta de archived-chat']);
+  const archived = await (await api(env, '/api/support?threadId=archived-chat', user.cookie)).json() as any;
+  assert.equal(archived.messages[0].content,'Pergunta de archived-chat');
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
+test('Histórico de suporte pagina por atividade e esconde conversas vencidas antes da limpeza', async () => {
+  const { db, env } = setup();
+  const user = await registerAccount(env);
+  const now = Date.now();
+  for (let i=0; i<32; i++) {
+    const id = 'conversa-' + String(i).padStart(2,'0');
+    await db.prepare('INSERT INTO support_threads(id,user_id,updated_at) VALUES(?1,?2,?3)')
+      .bind(id,user.userId,new Date(now - (i === 31 ? 366 : 1) * 86_400_000).toISOString()).run();
+  }
+  const first = await (await api(env, '/api/support/conversations', user.cookie)).json() as any;
+  assert.equal(first.conversations.length,30);
+  assert.ok(first.before);
+  const second = await (await api(env, '/api/support/conversations?before=' + encodeURIComponent(first.before), user.cookie)).json() as any;
+  assert.deepEqual(second.conversations.map(row => row.id),['conversa-00']);
+  assert.equal(second.before,null);
+  assert.equal((await api(env, '/api/support?threadId=conversa-31',user.cookie)).status,404);
+  assert.equal((await api(env, '/api/support/chat',user.cookie,{threadId:'conversa-31',message:'oi',requestId:crypto.randomUUID()})).status,404);
+  await purgeExpiredSupportData(env.DB,now);
+  assert.equal(await db.prepare("SELECT id FROM support_threads WHERE id='conversa-31'").first(),null);
+});
+
+test('Título da primeira resposta permanece ao retomar a conversa', async () => {
+  const { env } = setup();
+  const user = await registerAccount(env);
+  const network = mockNetwork(JSON.stringify({ reply:'Abra a Agenda.', title:'Configurar a Agenda' }));
+  let threadId: string;
+  try {
+    const response = await api(env,'/api/support/chat',user.cookie,{message:'Onde ajusto horários?',requestId:crypto.randomUUID()});
+    assert.equal(response.status,200);
+    const state = await response.json() as any;
+    assert.equal(state.messages.at(-1).content,'Abra a Agenda.');
+    threadId = state.threadId;
+    assert.equal(network.calls.length,1);
+  } finally { network.restore(); }
+  const next = mockNetwork('Abra Conversas.');
+  try {
+    assert.equal((await api(env,'/api/support/chat',user.cookie,{threadId,message:'Onde vejo mensagens?',requestId:crypto.randomUUID()})).status,200);
+    const { conversations } = await (await api(env, '/api/support/conversations', user.cookie)).json() as any;
+    assert.equal(conversations[0].title,'Configurar a Agenda');
+    assert.doesNotMatch(JSON.stringify(next.calls[0].body),/Responda em JSON/);
+  } finally { next.restore(); }
 });
 
 test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em retentativas', async () => {
@@ -372,13 +456,57 @@ test('Suporte é idempotente e simulação usa uma conversa independente',async(
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM plan_usage').first('n'),0);
   }finally{network.restore();}
 });
+test('A conta pode ler outros chats enquanto a resposta pendente fica ligada à origem', async () => {
+  const { db, env } = setup();
+  const user = await registerAccount(env);
+  const original = globalThis.fetch;
+  let signalStarted: () => void;
+  let release: () => void;
+  const started = new Promise<void>(resolve => { signalStarted = resolve; });
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  globalThis.fetch = async () => {
+    signalStarted();
+    await paused;
+    return Response.json({content:[{type:'text',text:'Resposta pendente'}],stop_reason:'end_turn'});
+  };
+  const first = 'pendente';
+  const other = 'outro-chat';
+  await db.prepare('INSERT INTO support_threads(id,user_id) VALUES(?1,?2)').bind(other,user.userId).run();
+  const send = api(env,'/api/support/chat',user.cookie,{threadId:first,newThread:true,requestId:crypto.randomUUID(),message:'Dúvida'});
+  try {
+    await Promise.race([started, send.then(response => { throw new Error('Envio terminou antes da IA: ' + response.status); })]);
+    const pending = await (await api(env,'/api/support?threadId='+first,user.cookie)).json() as any;
+    assert.equal(pending.turn.status,'pending');
+    assert.deepEqual(pending.messages.map(message=>message.content),['Dúvida']);
+    const elsewhere = await (await api(env,'/api/support?threadId='+other,user.cookie)).json() as any;
+    assert.equal(elsewhere.turn,null);
+    assert.deepEqual(elsewhere.messages,[]);
+    const busy = await api(env,'/api/support/chat',user.cookie,{
+      threadId:'terceiro-chat',newThread:true,requestId:crypto.randomUUID(),message:'Pergunta simultânea',
+    });
+    assert.equal(busy.status,429);
+    assert.equal(await db.prepare("SELECT id FROM support_threads WHERE id='terceiro-chat'").first(),null);
+  } finally {
+    release();
+    await send;
+    globalThis.fetch = original;
+  }
+  const final = await (await api(env,'/api/support?threadId='+first,user.cookie)).json() as any;
+  assert.deepEqual(final.messages.map(message=>message.content),['Dúvida','Resposta pendente']);
+  assert.equal(final.turn,null);
+});
+
 test('Falha da IA permite repetir sem duplicar a mensagem no histórico',async()=>{
-  const {env}=setup();const user=await account(env);const requestId=crypto.randomUUID();const network=mockNetwork('',true);
-  try{assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,502);
+  const {env}=setup();const user=await account(env);const requestId=crypto.randomUUID();const threadId=crypto.randomUUID();
+  const network=mockNetwork('',true);
+  try{assert.equal((await api(env,'/api/support/chat',user.cookie,{threadId,newThread:true,message:'oi',requestId})).status,502);
   }finally{network.restore();}
-  const success=mockNetwork();try{assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,200);
-    const body = await (await api(env,'/api/support',user.cookie)).json() as any;
+  const failed = await (await api(env,'/api/support?threadId='+threadId,user.cookie)).json() as any;
+  assert.equal(failed.turn.status,'failed');
+  const success=mockNetwork();try{assert.equal((await api(env,'/api/support/chat',user.cookie,{threadId,requestId})).status,200);
+    const body = await (await api(env,'/api/support?threadId='+threadId,user.cookie)).json() as any;
     assert.deepEqual(body.messages.map(({role}:any)=>role), ['user','assistant']);
+    assert.equal(body.turn,null);
   }finally{success.restore();}
 });
 test('Suporte expira somente a proteção temporária, atravessa 30 respostas e não aceita histórico forjado', async () => {
@@ -394,11 +522,11 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
       assert.equal(state.messages.length, 2*(i+1));
     }
     const another = await account(env);
-    assert.equal((await api(env,'/api/support/chat',another.cookie,{threadId,message:'Outro cadastro',requestId:crypto.randomUUID()})).status,409);
+    assert.equal((await api(env,'/api/support/chat',another.cookie,{threadId,message:'Outro cadastro',requestId:crypto.randomUUID()})).status,404);
     assert.ok(!JSON.stringify(network.calls).includes('FORGED_CONTEXT'));
     await db.prepare('UPDATE tenants SET owner_user_id=NULL WHERE id=?1').bind(user.id).run();
     await db.prepare("UPDATE workspace_members SET role='member' WHERE workspace_id=?1 AND user_id=?2").bind(user.id,user.userId).run();
-    const state=await (await api(env,'/api/support',user.cookie)).json() as any;
+    const state=await (await api(env,'/api/support?threadId='+threadId,user.cookie)).json() as any;
     assert.equal(state.threadId,threadId);
     assert.equal(state.messages.length,64);
     assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,403);

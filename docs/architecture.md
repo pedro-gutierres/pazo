@@ -82,3 +82,9 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 Aplique as migrações D1 pendentes em ordem antes de publicar um Worker que dependa delas.
 A migração `0040_attendance_funnels.sql` substitui os campos antigos de atendimento e
 pausa os canais. Os negócios de teste precisam selecionar um funil e rever a ativação.
+
+A migração `0042_account_support.sql` transfere o histórico de suporte dos negócios
+para as contas. A migração `0043_support_conversations.sql` preserva as conversas de suporte existentes e
+habilita várias conversas por conta. Aplique-a no mesmo rollout da nova versão do Worker,
+imediatamente antes da publicação. A versão anterior consulta a coluna `active` e a
+restrição de conversa única que a migração remove.

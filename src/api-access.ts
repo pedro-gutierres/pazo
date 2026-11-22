@@ -14,7 +14,7 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/admin/')
     || ['/api/time','/api/clinic/email','/api/clinic/password'].includes(path)) return null;
 
-  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, url);
+  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, url, ctx);
 
   const business = await authenticatedBusiness(request, env);
   if ('response' in business) return business.response;
