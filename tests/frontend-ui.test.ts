@@ -215,7 +215,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'wsEditName','wsEditHealth','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 13);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 14);
   }finally{await window.happyDOM.close();}
 });
 
@@ -418,6 +418,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const form = doc.getElementById('simulationForm')!;
     const notice = doc.getElementById('simulationNotice')!;
     assert.ok(home.contains(simulator));
+    assert.equal(home.contains(doc.getElementById('automaticServiceCard')), false);
+    assert.ok(doc.getElementById('viewAttendanceAI')!.contains(doc.getElementById('automaticServiceCard')));
     assert.equal(simulator.hidden, false);
     assert.equal(form.hidden, true);
     assert.match(notice.textContent, /Vincule um funil/);
@@ -459,7 +461,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
     assert.deepEqual(destinations,['/u_test/dashboard']);
     const expectedTab = (page:string) => ({ chat:'conversas',painel:'funis',settings:'whatsapp-conexao' }[page] || page);
-    for(const page of ['painel','plan','funis','settings','agenda','account','chat']){
+    for(const page of ['painel','plan','funis','atendimento-ia','settings','agenda','account','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
     assert.ok(doc.body.classList.contains('pazo-support-open'));
@@ -476,7 +478,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
-    for(const tab of ['painel','plan','funis','settings','agenda','account','chat']){
+    for(const tab of ['painel','plan','funis','atendimento-ia','settings','agenda','account','chat']){
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
@@ -511,6 +513,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.match(doc.getElementById('whatsappReadinessActions')!.textContent, /Conectar ou verificar WhatsApp/);
     Object.assign(whatsappState,{connected:true,ready:true,blockers:[],account_label:'5511000000000'});
     await window.loadOnboarding();
+    window.selectNavigationTab('atendimento-ia');
+    await window.happyDOM.whenAsyncComplete();
     doc.getElementById('whatsappOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('activationReview')!.hidden,false);
@@ -522,6 +526,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.deepEqual(activations,[{enabled:true,channel:'whatsapp',reviewId:'whatsapp-review'}]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
 
+    window.selectNavigationTab('funis');
+    await window.happyDOM.whenAsyncComplete();
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change',{bubbles:true}));
     await window.happyDOM.whenAsyncComplete();
@@ -531,6 +537,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.loadOnboarding();
     assert.equal(doc.getElementById('simulationFunnel')!.textContent,'Enviar link');
     assert.equal(form.hidden, false);
+    window.selectNavigationTab('atendimento-ia');
+    await window.happyDOM.whenAsyncComplete();
     doc.getElementById('instagramOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'@solar.norte');
@@ -557,6 +565,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.currentUser = { ...window.currentUser, workspaceRole:'member', canManageWorkspace:false };
     window.renderOnboarding();
     window.selectNavigationTab('funis');
+    assert.equal(window.document.body.dataset.view,'chat');
+    window.selectNavigationTab('atendimento-ia');
     assert.equal(window.document.body.dataset.view,'chat');
     assert.match(window.location.hash, /^#conversas/);
     assert.equal(simulator.hidden, true);
@@ -887,7 +897,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,13);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,14);
  }finally{await window.happyDOM.close();}
 });
 
@@ -1017,7 +1027,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
-      'pazo-brand','overview','separator','sidebarWorkspaceBtn','funis','conversas','whatsapp-conexao','instagram-conexao',
+      'pazo-brand','overview','separator','sidebarWorkspaceBtn','funis','atendimento-ia','conversas','whatsapp-conexao','instagram-conexao',
       'offers','agenda','crm','followup','tracking','workspace-settings','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
@@ -1472,6 +1482,35 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
   } finally { await window.happyDOM.close(); }
 });
 
+test('Editar funil vinculado retorna ao canal de origem', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
+  ]);
+  try {
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: {} };
+    window.fetch = (async (path: string) => {
+      const funnel = { id: 'f1', name: 'Funil', objective_type: 'schedule_free', active: true, channels: [], steps: {} };
+      if (path === '/api/funnels') return window.Response.json({ funnels: [funnel] });
+      if (path === '/api/funnels/f1') return window.Response.json({ funnel });
+      return window.Response.json({ config: { funnel_id: 'f1' } });
+    }) as any;
+    for (const channel of ['whatsapp', 'instagram']) {
+      window.selectNavigationTab('atendimento-ia');
+      await window.happyDOM.whenAsyncComplete();
+      const suffix = channel === 'instagram' ? '-instagram' : '';
+      window.document.querySelector<HTMLButtonElement>('#funnelBindingForm' + suffix + ' [data-edit-linked-funnel]')!.click();
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(window.location.hash, '#funis');
+      assert.equal(window.document.getElementById('funnelEditor')!.hidden, false);
+      window.document.querySelector<HTMLButtonElement>('#funnelObjectiveForm [data-funnel-cancel]')!.click();
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(window.location.hash, '#atendimento-ia');
+      assert.equal(window.document.activeElement?.id, 'channelFunnel' + suffix);
+    }
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
@@ -1923,9 +1962,9 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
     const field = (id:string) => window.document.getElementById(id) as any;
     field('wsEditName').value='Edição em andamento';
     window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('atendimento-ia');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash,'#funis');
+    assert.equal(window.location.hash,'#atendimento-ia');
     assert.equal(window.document.getElementById('studioChannel'),null);
     assert.equal(field('wsEditName').value,'Edição em andamento');
     field('channelFunnel-instagram').value = 'ig';

@@ -8,6 +8,7 @@ import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
 import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
 import { INBOX_OFFERS_VIEW_HTML } from "./inbox/offers-view";
+import { FUNNEL_CHANNELS_HTML } from './inbox/funnel-channel-view';
 import { INBOX_FUNNELS_VIEW_HTML } from "./inbox/funnels-view";
 import { INBOX_SUPPORT_PANEL_HTML } from "./inbox/support-panel";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
@@ -16,7 +17,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
 import { inboxOverviewViewHtml } from "./inbox/agency-view";
 
-const ASSET_VERSION = "83";
+const ASSET_VERSION = "84";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -68,6 +69,9 @@ ${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_OFFERS_VIEW_HTML}
 ${INBOX_FUNNELS_VIEW_HTML}
+<main id="viewAttendanceAI" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
+  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">${FUNNEL_CHANNELS_HTML}</div>
+</main>
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
 ${FOLLOWUP_VIEW_HTML}

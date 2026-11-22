@@ -544,11 +544,11 @@
     for (const { channel } of channels) {
       const link2 = document.createElement("a");
       link2.className = "pazo-text-button block";
-      link2.href = "#funis";
+      link2.href = "#atendimento-ia";
       link2.textContent = "Editar v\xEDnculo do " + channelNames[channel];
       link2.addEventListener("click", (event) => {
         event.preventDefault();
-        selectNavigationTab("funis", { focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
+        selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
       });
       notice.append(link2);
     }
@@ -641,7 +641,7 @@
     });
     document.querySelectorAll("[data-funnel-cancel]").forEach((button) => button.addEventListener("click", async () => {
       if (writing || dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
-      if (origin) selectNavigationTab("funis", { focus: "channelFunnel" + (origin === "instagram" ? "-instagram" : "") });
+      if (origin) selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (origin === "instagram" ? "-instagram" : "") });
       else {
         await loadDirectory();
         document.getElementById("createFunnel").focus();
@@ -703,7 +703,7 @@
         void loadOnboarding();
         if (returnChannel && document.body.dataset.view === "funis") {
           showToast("Funil salvo.", "emerald");
-          selectNavigationTab("funis", { focus: "channelFunnel" + (returnChannel === "instagram" ? "-instagram" : "") });
+          selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (returnChannel === "instagram" ? "-instagram" : "") });
         } else await loadDirectory("Funil salvo.");
       } catch (error) {
         if (current()) showError(error.message);

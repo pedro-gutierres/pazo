@@ -70,7 +70,7 @@ function readinessAction(blocker: ReadinessBlocker, channel: SupportedChannel): 
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'offers', focus: 'addBusinessOffer' },
     agenda_setup: { label: 'Habilitar Agenda', tab: 'workspace-settings', focus: 'wsEditAgenda' },
     agenda: { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
-    closer_professional: { label: 'Revisar o profissional do funil', tab: 'funis', focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') },
+    closer_professional: { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') },
     whatsapp_connection: { label: 'Conectar ou verificar WhatsApp', tab: 'whatsapp-conexao', focus: 'waNumberScenario' },
     instagram_connection: { label: 'Conectar Instagram', tab: 'instagram-conexao', focus: 'settingsInstagramConnect' },
   };
@@ -184,7 +184,7 @@ async function operateChannel(channel: SupportedChannel, trigger?: HTMLElement, 
       onboardingRequestId++;
       currentAccess = data.access;
     }
-    if (version !== reviewVersion || document.body.dataset.view !== 'funis') return;
+    if (version !== reviewVersion || document.body.dataset.view !== 'atendimento-ia') return;
     if (!response.ok) throw new Error(data.error);
     if (!opening) {
       message.textContent = enabled ? 'Atendimento ativado no ' + channelNames[channel] + '.'
@@ -213,7 +213,7 @@ async function operateChannel(channel: SupportedChannel, trigger?: HTMLElement, 
   } finally {
     onboardingBusy = false;
     renderOnboarding();
-    if (!opening && version === reviewVersion && document.body.dataset.view === 'funis') {
+    if (!opening && version === reviewVersion && document.body.dataset.view === 'atendimento-ia') {
       const button = document.getElementById(channel + 'OperationalButton');
       if (!button.hidden) button.focus({ preventScroll: true });
     }

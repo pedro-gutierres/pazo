@@ -132,6 +132,7 @@
     account: { title: "Conta", view: "viewAccount" },
     "workspace-settings": { title: "Configura\xE7\xF5es do neg\xF3cio", view: "viewWorkspaceSettings" },
     funis: { title: "Funis de atendimento", view: "viewFunnels" },
+    "atendimento-ia": { title: "Atendimento por IA", view: "viewAttendanceAI" },
     offers: { title: "Ofertas / Produtos", view: "viewOffers" },
     "unavailable": { title: "P\xE1gina indispon\xEDvel", view: "viewUnavailable" }
   };
@@ -308,8 +309,8 @@
       document.title = title + " | Pazo";
       if (previousView === "funis" && tabId !== "funis") {
         window.pauseAttendanceSimulation?.();
-        window.closeAttendanceReview?.();
       }
+      if (previousView === "atendimento-ia" && tabId !== "atendimento-ia") window.closeAttendanceReview?.();
       document.body.dataset.view = tabId;
       if (route) document.body.dataset.channel = route.channel;
       else delete document.body.dataset.channel;
@@ -351,12 +352,9 @@
         loadClinicProfile();
         void Promise.all([settings, config]).then(() => focusField2());
       } else if (tabId === "funis" && hasWorkspace) {
-        void Promise.all([
-          window.loadFunnelsView?.(options),
-          previousView !== "funis" ? window.loadFunnelChannels?.() : void 0
-        ]).then(() => {
-          if (options?.focus && document.body.dataset.view === "funis" && location.hash === "#funis") focusField2();
-        });
+        void Promise.all([window.loadFunnelsView?.(options), previousView !== "funis" ? window.loadFunnelChannels?.() : void 0]).then(() => focusField2());
+      } else if (tabId === "atendimento-ia" && hasWorkspace) {
+        void Promise.resolve(window.loadFunnelChannels?.()).then(() => focusField2());
       } else if (tabId === "offers" && hasWorkspace) {
         void Promise.resolve(loadClinicConfig()).then(() => focusField2());
       } else if (tabId === "chat" && route) {
@@ -895,7 +893,7 @@
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
       if (tab === "followup") item.hidden = !followupEnabled;
-      if (["funis", "offers", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
+      if (["funis", "atendimento-ia", "offers", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
     if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled || !canManage && activeTab === "workspace-settings")) selectNavigationTab("chat");

@@ -217,11 +217,11 @@ function showLinked(channels: FunnelChannel[]) {
   for (const { channel } of channels) {
     const link = document.createElement('a');
     link.className = 'pazo-text-button block';
-    link.href = '#funis';
+    link.href = '#atendimento-ia';
     link.textContent = 'Editar vínculo do ' + channelNames[channel];
     link.addEventListener('click', event => {
       event.preventDefault();
-      selectNavigationTab('funis', { focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
+      selectNavigationTab('atendimento-ia', { focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
     });
     notice.append(link);
   }
@@ -314,7 +314,7 @@ if (overview) {
   detailsForm.addEventListener('input', () => { dirty = true; });
   document.querySelectorAll('[data-funnel-cancel]').forEach(button => button.addEventListener('click', async () => {
     if (writing || (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar'))) return;
-    if (origin) selectNavigationTab('funis', { focus: 'channelFunnel' + (origin === 'instagram' ? '-instagram' : '') });
+    if (origin) selectNavigationTab('atendimento-ia', { focus: 'channelFunnel' + (origin === 'instagram' ? '-instagram' : '') });
     else { await loadDirectory(); document.getElementById('createFunnel').focus(); }
   }));
   objectiveForm.addEventListener('submit', async event => {
@@ -366,7 +366,7 @@ if (overview) {
       void loadOnboarding();
       if (returnChannel && document.body.dataset.view === 'funis') {
         showToast('Funil salvo.', 'emerald');
-        selectNavigationTab('funis', { focus: 'channelFunnel' + (returnChannel === 'instagram' ? '-instagram' : '') });
+        selectNavigationTab('atendimento-ia', { focus: 'channelFunnel' + (returnChannel === 'instagram' ? '-instagram' : '') });
       } else await loadDirectory('Funil salvo.');
     } catch (error) {
       if (current()) showError(error.message);

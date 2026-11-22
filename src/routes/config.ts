@@ -56,7 +56,7 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
           const cfg = tenantConfig(auth.tenant);
           const selected = channelConfig(cfg, channel).funnel_id ?? null;
           if (previousFunnelId !== undefined && previousFunnelId !== selected) {
-            return jsonResponse({ error: 'O vínculo mudou. Atualize a página de Funis antes de salvar.' }, 409);
+            return jsonResponse({ error: 'O vínculo mudou. Atualize a página Atendimento por IA antes de salvar.' }, 409);
           }
           if (Object.hasOwn(patch, 'funnel_id') && patch.funnel_id !== selected) {
             const id = patch.funnel_id as string | null;
@@ -68,7 +68,7 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
             const snapshot = attendanceSnapshot(auth.tenant, instagram);
             const impact = liveFunnelImpact(auth.tenant, instagram, channel, funnel);
             const expected = impact.length ? await funnelConfirmation([tenantId, channel, snapshot, patch, funnelReference(funnel), impact]) : null;
-            if (confirmation && !expected) return jsonResponse({ error: 'A situação do canal mudou. Revise o vínculo do canal em Funis.' }, 409);
+            if (confirmation && !expected) return jsonResponse({ error: 'A situação do canal mudou. Revise o vínculo do canal em Atendimento por IA.' }, 409);
             if (expected && confirmation !== expected) return jsonResponse({
               error: 'Revise o impacto da troca de funil antes de salvar.', code: 'FUNNEL_CONFIRMATION', confirmation: expected, impact,
             }, 409);
@@ -78,7 +78,7 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
               pauseWhatsApp: pauses && channel === 'whatsapp', pauseInstagramId: pauses && channel === 'instagram' ? instagram?.id ?? null : null };
           } else {
             // Omitting an unchanged selection avoids overwriting a concurrent channel change.
-            if (confirmation) return jsonResponse({ error: 'O vínculo mudou. Revise o vínculo do canal em Funis.' }, 409);
+            if (confirmation) return jsonResponse({ error: 'O vínculo mudou. Revise o vínculo do canal em Atendimento por IA.' }, 409);
             delete patch.funnel_id;
           }
         }
