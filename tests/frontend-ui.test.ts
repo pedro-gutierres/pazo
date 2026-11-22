@@ -761,8 +761,9 @@ test('Client sidebar separates operation and account controls without an adminis
  const footer=window.document.querySelector('.pazo-sidebar-footer')!;
  assert.deepEqual([...footer.querySelectorAll('button')].map(button=>button.id),['sidebarCollapseTrigger']);
  const support=window.document.getElementById('supportOpenButton')!;
- assert.equal(support.textContent.trim(), 'Suporte');
- assert.ok(support.querySelector('.fa-headset'));
+ assert.equal(support.textContent.trim(), '');
+ assert.equal(support.getAttribute('aria-label'), 'Abrir suporte');
+ assert.ok(support.querySelector('.pazo-support-mark[aria-hidden="true"]'));
  assert.equal(support.closest('#verticalMenuContainer'), null);
  assert.equal(window.document.querySelector('[data-nav-tab="support"], #viewSupport'), null);
  const header=window.document.querySelector('.pazo-dashboard-page-header')!;
