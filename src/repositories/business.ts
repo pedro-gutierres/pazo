@@ -1,7 +1,7 @@
 import { sameAttendanceSnapshot, type attendanceSnapshot } from '../funnel-changes';
 import type { Tenant, BotConfig } from '../types';
 import { tenantOfferSelect, tenantOfferFrom } from '../plans';
-import { BUSINESS_FIELDS, CHANNEL_FIELDS, normalizeStudioPatch } from '../channel-config';
+import { channelConfig, validateConfigPatch } from '../channel-config';
 import { isCrucialConfigComplete } from '../business-rules';
 import { parseWorkspaceModules } from '../workspace-modules';
 
@@ -59,11 +59,7 @@ export async function patchTenantConfig(
   channel = 'whatsapp',
   guard?: ChannelConfigGuard,
 ): Promise<BotConfig> {
-  const allowed = new Set<string>(area === 'business' ? BUSINESS_FIELDS : CHANNEL_FIELDS);
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.has(key))) {
-    throw new Error('Campos de configuração inválidos.');
-  }
-  normalizeStudioPatch(patch, area);
+  validateConfigPatch(patch, area);
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db.prepare('SELECT name, bot_config, modules_json FROM tenants WHERE id=?1').bind(tenantId).first<{name:string;bot_config:string;modules_json:string}>();
     if (!row) throw new Error('Negócio não encontrado.');
@@ -76,11 +72,8 @@ export async function patchTenantConfig(
         else (next as unknown as Record<string, unknown>)[key] = value;
       }
     } else {
-      const specific = { ...(next.channels?.[channel] || {}) } as Record<string, unknown>;
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === null) delete specific[key]; else specific[key] = value;
-      }
-      next.channels = { ...next.channels, [channel]: specific };
+      const funnelId = patch.funnel_id === undefined ? channelConfig(old, channel).funnel_id : patch.funnel_id as string | null;
+      next.channels = { ...next.channels, [channel]: funnelId ? { funnel_id: funnelId } : {} };
     }
     if (patch.clinic_name !== undefined && patch.clinic_name !== null
       && (typeof patch.clinic_name !== 'string' || patch.clinic_name.trim().length < 2 || patch.clinic_name.trim().length > 120)) {

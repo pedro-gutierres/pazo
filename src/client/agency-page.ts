@@ -1,4 +1,4 @@
-import { channelNames, channelTab } from '../dashboard-navigation';
+import { channelNames, connectionTab } from '../dashboard-navigation';
 import type { SupportedChannel } from '../channels';
 import { escapeHtml } from '../http';
 import type { agencyOverview } from '../repositories/agency';
@@ -57,7 +57,7 @@ function quotaMeter(used: number, limit: number | null, state = 'ok') {
 const channels = ['whatsapp','instagram'] as const;
 
 function connectionPath(slug: string, channel: SupportedChannel) {
-  return workspacePath(slug,channelTab(channel,'conexao'));
+  return workspacePath(slug,connectionTab(channel));
 }
 
 function channelHealth(row: Workspace, channel: SupportedChannel) {

@@ -1,4 +1,4 @@
-import { accountOverviewPath, channelTab } from '../dashboard-navigation';
+import { accountOverviewPath, connectionTab } from '../dashboard-navigation';
 import { publishedOffers } from '../plans';
 import type { Env, Tenant } from '../types';
 import { getUserById } from '../db';
@@ -134,7 +134,7 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
         const instagramResult = url.searchParams.get('instagram_connection');
         if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
           target.searchParams.set('instagram_connection',instagramResult);
-          target.hash = channelTab('instagram','conexao');
+          target.hash = connectionTab('instagram');
         }
         return Response.redirect(target.toString(),302);
       }

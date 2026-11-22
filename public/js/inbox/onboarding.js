@@ -31,9 +31,6 @@
 
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-  function channelTab(channel, page) {
-    return page === "parametros" ? "funis/" + channel : channel + "-conexao";
-  }
   function conversationTab(channel) {
     return channel === "instagram" ? "conversas/instagram" : "conversas";
   }
@@ -109,7 +106,6 @@
   }
   var attendanceChannels = ["whatsapp", "instagram"];
   function readinessAction(blocker, channel) {
-    const parameters = channelTab(channel, "parametros");
     const actions = {
       business_info: {
         label: "Adicionar informa\xE7\xF5es do neg\xF3cio",
@@ -120,16 +116,16 @@
       bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "offers", focus: "addBusinessOffer" },
       funnel: {
         label: "Selecionar o funil do canal",
-        tab: parameters,
-        focus: "cfgFunnel" + (channel === "instagram" ? "-instagram" : ""),
-        hint: "Escolha um funil salvo ou crie um na se\xE7\xE3o do canal."
+        tab: "funis",
+        focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : ""),
+        hint: "Escolha um funil salvo ou crie um em Funis cadastrados."
       },
       agenda_setup: { label: "Habilitar Agenda", tab: "workspace-settings", focus: "wsEditAgenda" },
       agenda: { label: "Configurar disponibilidade na Agenda", tab: "agenda", focus: "agendaProfessionalsLink" },
       closer_professional: {
         label: "Revisar o profissional do funil",
-        tab: parameters,
-        focus: "cfgFunnel" + (channel === "instagram" ? "-instagram" : ""),
+        tab: "funis",
+        focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : ""),
         hint: "Abra o funil para selecionar um profissional ativo na Agenda."
       },
       whatsapp_connection: { label: "Conectar ou verificar WhatsApp", tab: "whatsapp-conexao", focus: "waNumberScenario" },
@@ -184,7 +180,7 @@
     if (!currentAccess) return;
     const channel = selectedChannel(currentAccess);
     if (window.hasPendingFunnel?.(channel)) {
-      selectNavigationTab(channelTab(channel, "parametros"), { focus: "btnSaveConfig" + (channel === "instagram" ? "-instagram" : "") });
+      selectNavigationTab("funis", { focus: "saveFunnelBinding" + (channel === "instagram" ? "-instagram" : "") });
       return;
     }
     const blocker = configurationBlocker(currentAccess.channels[channel]);
@@ -233,8 +229,8 @@
     const connection = channel === "whatsapp" ? "whatsapp_connection" : "instagram_connection";
     const action = pending ? {
       label: "Salvar v\xEDnculo para simular",
-      tab: channelTab(channel, "parametros"),
-      focus: "btnSaveConfig" + (channel === "instagram" ? "-instagram" : "")
+      tab: "funis",
+      focus: "saveFunnelBinding" + (channel === "instagram" ? "-instagram" : "")
     } : blocker ? readinessAction(blocker, channel) : optionalSimulation ? { label: "Testar com mensagem sugerida", hint: objective?.example } : !state.ready ? readinessAction(connection, channel) : state.can_operate ? { label: "Abrir conversas", tab: conversationTab(channel) } : { label: "Revisar ativa\xE7\xE3o do " + channelNames[channel] };
     document.getElementById("attendanceSetupHeading").textContent = state.funnel ? channelNames[channel] + " \xB7 " + state.funnel.name : "Configurar atendimento";
     document.getElementById("attendanceSetupSummary").textContent = objective ? objective.summary : "Prepare como a IA vai atender neste canal.";
@@ -265,7 +261,7 @@
     const simulate = document.getElementById("attendanceSetupSimulation");
     simulate.hidden = pending || !state.can_simulate || optionalSimulation;
     simulate.onclick = () => selectNavigationTab(simulationTab(channel));
-    document.getElementById("attendanceSetupEditChannel").onclick = () => selectNavigationTab(channelTab(channel, "parametros"));
+    document.getElementById("attendanceSetupEditChannel").onclick = () => selectNavigationTab("funis", { focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
     const editFunnel = document.getElementById("attendanceSetupEditFunnel");
     editFunnel.hidden = !state.funnel;
     editFunnel.classList.toggle("hidden", !state.funnel);
@@ -294,7 +290,7 @@
       status.classList.toggle("is-pending", !state.ready);
       document.getElementById(channel + "AttendanceAccount").textContent = state.account_label || "Conta ainda n\xE3o conectada";
       const list = document.getElementById(channel + "ReadinessActions");
-      const actions = state.blockers.map((blocker) => readinessAction(blocker, channel));
+      const actions = state.blockers.filter((blocker) => blocker !== "funnel").map((blocker) => readinessAction(blocker, channel));
       list.hidden = !actions.length;
       if (list.textContent !== actions.map((action) => action.label).join("")) {
         list.replaceChildren(...actions.map((action) => {

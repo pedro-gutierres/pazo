@@ -1,24 +1,24 @@
 import { channelConfig } from '../channel-config';
 import { funnelMeeting, type Funnel, type FunnelSummary, type ResolvedFunnel } from '../funnel-contract';
-import { FunnelInputError, validateFunnelDefinition } from '../funnel-validation';
+import { FunnelInputError, validateFunnelBehavior, validateFunnelDefinition } from '../funnel-validation';
 import type { SupportedChannel } from '../channels';
 import type { BotConfig } from '../types';
 
-type FunnelRow = Omit<FunnelSummary, 'active'> & { active: number; steps_json: string; professional_active: number };
+type FunnelRow = Omit<FunnelSummary, 'active'> & { active: number; steps_json: string; behavior_json: string; professional_active: number };
 
-const summary = ({ id, name, active, objective_type, updated_at }: Omit<FunnelRow, 'steps_json' | 'professional_active'>): FunnelSummary =>
+const summary = ({ id, name, active, objective_type, updated_at }: Omit<FunnelRow, 'steps_json' | 'behavior_json' | 'professional_active'>): FunnelSummary =>
   ({ id, name, active: active === 1, objective_type, updated_at });
 export const funnelSummary = ({ id, name, active, objective_type, updated_at }: Funnel): FunnelSummary =>
   ({ id, name, active, objective_type, updated_at });
 
 function decode(row: FunnelRow): ResolvedFunnel {
   const definition = validateFunnelDefinition(row.objective_type, JSON.parse(row.steps_json));
-  return { ...summary(row), ...definition, professional_active: row.professional_active === 1 };
+  return { ...summary(row), ...definition, behavior: validateFunnelBehavior(JSON.parse(row.behavior_json)), professional_active: row.professional_active === 1 };
 }
 
 export async function listFunnels(db: D1Database, tenantId: string) {
   const { results } = await db.prepare('SELECT id,name,objective_type,active,updated_at FROM funnels WHERE tenant_id=?1 ORDER BY active DESC,name COLLATE NOCASE,id')
-    .bind(tenantId).all<Omit<FunnelRow, 'steps_json' | 'professional_active'>>();
+    .bind(tenantId).all<Omit<FunnelRow, 'steps_json' | 'behavior_json' | 'professional_active'>>();
   return results.map(summary);
 }
 
@@ -56,11 +56,11 @@ export async function hasFunnelProfessional(db: D1Database, tenantId: string, fu
 }
 
 export async function createFunnel(db: D1Database, tenantId: string, funnel: ResolvedFunnel) {
-  const result = await db.prepare(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,active,created_at,updated_at)
-    SELECT ?1,?2,?3,?4,?5,?6,?7,?7
+  const result = await db.prepare(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,active,created_at,updated_at,behavior_json)
+    SELECT ?1,?2,?3,?4,?5,?6,?7,?7,?9
     WHERE ?8 IS NULL OR EXISTS (SELECT 1 FROM professionals WHERE tenant_id=?2 AND id=?8 AND active=1)`)
     .bind(funnel.id, tenantId, funnel.name, funnel.objective_type, JSON.stringify(funnel.steps),
-      +funnel.active, funnel.updated_at, funnelMeeting(funnel)?.professional_id ?? null).run();
+      +funnel.active, funnel.updated_at, funnelMeeting(funnel)?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {})).run();
   if (!result.meta.changes) throw new FunnelInputError('Escolha um profissional ativo deste negócio.');
 }
 

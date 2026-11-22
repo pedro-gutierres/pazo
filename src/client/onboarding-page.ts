@@ -1,5 +1,5 @@
 import { funnelDescriptions } from '../funnel-contract';
-import { channelNames, channelTab, conversationTab, simulationTab } from '../dashboard-navigation';
+import { channelNames, conversationTab, simulationTab } from '../dashboard-navigation';
 import type { SupportedChannel } from '../channels';
 
 type WorkspaceAccess = ReturnType<typeof import('../onboarding').publicWorkspaceAccess>;
@@ -65,16 +65,15 @@ type JourneyAction = { label: string; tab?: string; focus?: string; hint?: strin
 type ActivationReview = { channel: SupportedChannel; id: string };
 const attendanceChannels = ['whatsapp', 'instagram'] as const;
 function readinessAction(blocker: Blocker, channel: SupportedChannel): JourneyAction {
-  const parameters = channelTab(channel, 'parametros');
   const actions: Record<Blocker, JourneyAction> = {
     business_info: { label: 'Adicionar informações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule',
       hint: 'Informe horários da equipe, formas de pagamento, endereço ou outra informação que a IA pode comunicar.' },
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'offers', focus: 'addBusinessOffer' },
-    funnel: { label: 'Selecionar o funil do canal', tab: parameters, focus: 'cfgFunnel' + (channel === 'instagram' ? '-instagram' : ''),
-      hint: 'Escolha um funil salvo ou crie um na seção do canal.' },
+    funnel: { label: 'Selecionar o funil do canal', tab: 'funis', focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : ''),
+      hint: 'Escolha um funil salvo ou crie um em Funis cadastrados.' },
     agenda_setup: { label: 'Habilitar Agenda', tab: 'workspace-settings', focus: 'wsEditAgenda' },
     agenda: { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
-    closer_professional: { label: 'Revisar o profissional do funil', tab: parameters, focus: 'cfgFunnel' + (channel === 'instagram' ? '-instagram' : ''),
+    closer_professional: { label: 'Revisar o profissional do funil', tab: 'funis', focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : ''),
       hint: 'Abra o funil para selecionar um profissional ativo na Agenda.' },
     whatsapp_connection: { label: 'Conectar ou verificar WhatsApp', tab: 'whatsapp-conexao', focus: 'waNumberScenario' },
     instagram_connection: { label: 'Conectar Instagram', tab: 'instagram-conexao', focus: 'settingsInstagramConnect' },
@@ -131,7 +130,7 @@ window.correctAttendanceSimulationSetup = () => {
   if (!currentAccess) return;
   const channel = selectedChannel(currentAccess);
   if (window.hasPendingFunnel?.(channel)) {
-    selectNavigationTab(channelTab(channel, 'parametros'), { focus: 'btnSaveConfig' + (channel === 'instagram' ? '-instagram' : '') });
+    selectNavigationTab('funis', { focus: 'saveFunnelBinding' + (channel === 'instagram' ? '-instagram' : '') });
     return;
   }
   const blocker = configurationBlocker(currentAccess.channels[channel]);
@@ -176,8 +175,8 @@ function renderAttendanceSetup(access: WorkspaceAccess, canManage: boolean) {
   const optionalSimulation = currentStep === 3;
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
   const action: JourneyAction = pending
-    ? { label: 'Salvar vínculo para simular', tab: channelTab(channel, 'parametros'),
-        focus: 'btnSaveConfig' + (channel === 'instagram' ? '-instagram' : '') }
+    ? { label: 'Salvar vínculo para simular', tab: 'funis',
+        focus: 'saveFunnelBinding' + (channel === 'instagram' ? '-instagram' : '') }
     : blocker ? readinessAction(blocker, channel)
     : optionalSimulation ? { label: 'Testar com mensagem sugerida', hint: objective?.example }
     : !state.ready ? readinessAction(connection, channel)
@@ -215,7 +214,7 @@ function renderAttendanceSetup(access: WorkspaceAccess, canManage: boolean) {
   const simulate = document.getElementById('attendanceSetupSimulation');
   simulate.hidden = pending || !state.can_simulate || optionalSimulation;
   simulate.onclick = () => selectNavigationTab(simulationTab(channel));
-  document.getElementById('attendanceSetupEditChannel').onclick = () => selectNavigationTab(channelTab(channel, 'parametros'));
+  document.getElementById('attendanceSetupEditChannel').onclick = () => selectNavigationTab('funis', { focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
   const editFunnel = document.getElementById('attendanceSetupEditFunnel');
   editFunnel.hidden = !state.funnel;
   editFunnel.classList.toggle('hidden', !state.funnel);
@@ -247,7 +246,7 @@ function renderChannelStatus(access: WorkspaceAccess, canManage: boolean) {
     status.classList.toggle('is-pending', !state.ready);
     document.getElementById(channel + 'AttendanceAccount').textContent = state.account_label || 'Conta ainda não conectada';
     const list = document.getElementById(channel + 'ReadinessActions');
-    const actions = state.blockers.map(blocker => readinessAction(blocker, channel));
+    const actions = state.blockers.filter(blocker => blocker !== 'funnel').map(blocker => readinessAction(blocker, channel));
     list.hidden = !actions.length;
     if (list.textContent !== actions.map(action => action.label).join('')) {
       list.replaceChildren(...actions.map(action => {

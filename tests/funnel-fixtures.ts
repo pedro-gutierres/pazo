@@ -8,7 +8,7 @@ export const triageFunnel = { objective_type: 'support_triage', steps: { faq_ite
 
 export async function seedFunnel(db: D1Database, tenantId: string, definition: FunnelDefinition, label = definition.objective_type) {
   const id = tenantId + '-' + label;
-  await db.prepare(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json) VALUES(?1,?2,?3,?4,?5)
-    ON CONFLICT(id) DO NOTHING`).bind(id,tenantId,label,definition.objective_type,JSON.stringify(definition.steps)).run();
+  await db.prepare(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,behavior_json) VALUES(?1,?2,?3,?4,?5,?6)
+    ON CONFLICT(id) DO NOTHING`).bind(id,tenantId,label,definition.objective_type,JSON.stringify(definition.steps),JSON.stringify(definition.behavior ?? {})).run();
   return id;
 }

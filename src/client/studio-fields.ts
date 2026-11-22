@@ -1,5 +1,4 @@
 import { funnelTextLimits as limits, playbookLimits } from '../funnel-contract';
-import type { ChannelAttendanceConfig } from '../types';
 
 const groups = {
   qualification_questions: [{ key: 'question', title: 'Pergunta de qualificação', limit: limits.short }],
@@ -95,37 +94,4 @@ export function readPlaybook(root: HTMLElement) {
     }).filter(Boolean);
   }
   return result;
-}
-
-export function studioChannelFields(form: HTMLElement, field: (id: string) => HTMLElement) {
-  const delay = field('cfgResponseDelay') as HTMLInputElement;
-  const split = field('cfgSplitMessages') as HTMLInputElement;
-  const textFields = {
-    advanced_prompt: field('cfgAdvancedPrompt') as HTMLTextAreaElement,
-    voice_id: field('cfgVoiceId') as HTMLInputElement,
-  };
-  const presets = Array.from(form.querySelectorAll('[data-response-delay]')) as unknown as HTMLButtonElement[];
-  function updatePresets() {
-    for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.responseDelay === delay.value));
-  }
-  delay.addEventListener('input', updatePresets);
-  for (const button of presets) button.addEventListener('click', () => {
-    delay.value = button.dataset.responseDelay || '90';
-    updatePresets();
-  });
-  return {
-    load(config: ChannelAttendanceConfig) {
-      for (const [key, input] of Object.entries(textFields)) input.value = config[key as keyof typeof textFields] || '';
-      delay.value = String(config.response_delay_seconds ?? 90);
-      split.checked = config.split_messages === true;
-      updatePresets();
-    },
-    read() {
-      return {
-        response_delay_seconds: delay.valueAsNumber,
-        split_messages: split.checked,
-        ...Object.fromEntries(Object.entries(textFields).map(([key, input]) => [key, input.value.trim() || null])),
-      };
-    },
-  };
 }

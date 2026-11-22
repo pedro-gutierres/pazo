@@ -35,7 +35,25 @@ export type ConversionOffer = { name: string; url: string; guidance?: string };
 type Qualifying = Playbook & { qualification_questions: string[]; handoff_rules?: string };
 type Meeting = { professional_id: number; duration: string; outside_hours_instruction?: string };
 
-export type FunnelDefinition =
+export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
+export const funnelPriceStrategies = ['avaliacao', 'a_partir_de', 'tabela_fixa'] as const;
+export const funnelFallbacks = ['avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
+export const funnelBehaviorTextLimits = {
+  voice_id: 128, prices_note: 700, message_style: 500, emoji_style: 500,
+  booking_guidance: 500, custom_instructions: 700, advanced_prompt: 4000,
+} as const;
+
+export type FunnelBehavior = Partial<Record<keyof typeof funnelBehaviorTextLimits, string>> & {
+  tone?: typeof funnelTones[number];
+  response_delay_seconds?: number;
+  voice_replies?: boolean;
+  split_messages?: boolean;
+  price_strategy?: typeof funnelPriceStrategies[number];
+  unfilled_fallback?: typeof funnelFallbacks[number];
+  send_secondary_contact_on_finish?: boolean;
+};
+
+export type FunnelDefinition = { behavior?: FunnelBehavior } & (
   | { objective_type: 'schedule_paid'; steps: Playbook & {
       price: string; charge_timing: 'antes' | 'na_hora'; payment_methods?: string; delay_tolerance?: string;
     } }
@@ -46,7 +64,7 @@ export type FunnelDefinition =
       | (Meeting & { attendance_mode: 'local_agenda_with_room_link'; room_link: string })
     ) }
   | { objective_type: 'sell_link'; steps: Playbook & { conversion_offers: ConversionOffer[] } }
-  | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } };
+  | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } });
 
 export type Funnel = FunnelDefinition & { id: string; name: string; active: boolean; updated_at: string };
 export type FunnelSummary = Pick<Funnel, 'id' | 'name' | 'active' | 'updated_at' | 'objective_type'>;
@@ -65,4 +83,20 @@ export function funnelMeeting(funnel?: FunnelDefinition | null) {
 
 export function isServiceBooking(funnel?: FunnelDefinition | null) {
   return funnel?.objective_type === 'schedule_paid' || funnel?.objective_type === 'schedule_free';
+}
+
+export function resolveAttendance(funnel: FunnelDefinition | null | undefined, agenda: boolean) {
+  const attendance = funnel?.behavior;
+  const delay = attendance?.response_delay_seconds;
+  const meeting = funnelMeeting(funnel);
+  const requiresAgenda = isServiceBooking(funnel) || Boolean(meeting);
+  return {
+    ...attendance,
+    response_delay_seconds: Number.isInteger(delay) ? Math.min(180, Math.max(0, delay!)) : 90,
+    split_messages: attendance?.split_messages === true,
+    requiresAgenda,
+    canSchedule: agenda && requiresAgenda,
+    canHandoff: (funnel?.objective_type === 'qualify_handoff' && funnel.steps.attendance_mode === 'chat')
+      || (funnel?.objective_type === 'support_triage' && Boolean(funnel.steps.escalation_rule)),
+  };
 }

@@ -3,7 +3,7 @@ import { requireSession } from '../api-auth';
 import { channelConfig } from '../channel-config';
 import { attendanceChannels, attendanceSnapshot, liveFunnelImpact, funnelConfirmation, sameAttendanceSnapshot } from '../funnel-changes';
 import { funnelMeeting, type FunnelChannel, type ResolvedFunnel } from '../funnel-contract';
-import { expectFields, FunnelInputError, inputObject, validateFunnelDefinition, validFunnelName } from '../funnel-validation';
+import { expectFields, FunnelInputError, inputObject, validateFunnelBehavior, validateFunnelDefinition, validFunnelName } from '../funnel-validation';
 import { jsonResponse, readBounded } from '../http';
 import { createFunnel, findFunnel, funnelInUseSql, funnelVersion, hasFunnelProfessional, listFunnels } from '../repositories/funnels';
 import { instagramAccountForWorkspace } from '../repositories/instagram-accounts';
@@ -62,12 +62,13 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
       return result.meta.changes ? jsonResponse({ success: true }) : conflict();
     }
 
-    expectFields(input, ['name', 'objective_type', 'steps', 'active', 'updated_at', 'confirmation']);
+    expectFields(input, ['name', 'objective_type', 'steps', 'behavior', 'active', 'updated_at', 'confirmation']);
     if (previous && input.updated_at !== previous.updated_at) return conflict();
     if (input.active !== undefined && typeof input.active !== 'boolean') throw new FunnelInputError('Situação inválida.');
     const definition = validateFunnelDefinition(input.objective_type ?? previous?.objective_type, input.steps ?? previous?.steps);
     const funnel: ResolvedFunnel = {
-      ...definition, id: previous?.id ?? crypto.randomUUID(),
+      ...definition, behavior: input.behavior === undefined ? previous?.behavior : validateFunnelBehavior(input.behavior),
+      id: previous?.id ?? crypto.randomUUID(),
       name: validFunnelName(input.name ?? previous?.name), active: (input.active as boolean | undefined) ?? previous?.active ?? true,
       updated_at: funnelVersion(previous?.updated_at), professional_active: false,
     };
@@ -86,13 +87,14 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     const channels = uses(previous.id);
     if (!funnel.active && channels.length) return inUse(channels);
     if (funnel.active === previous.active && funnel.name === previous.name
-      && funnel.objective_type === previous.objective_type && JSON.stringify(funnel.steps) === JSON.stringify(previous.steps)) {
+      && funnel.objective_type === previous.objective_type && JSON.stringify(funnel.steps) === JSON.stringify(previous.steps)
+      && JSON.stringify(funnel.behavior ?? {}) === JSON.stringify(previous.behavior ?? {})) {
       return jsonResponse({ funnel: detail(previous) });
     }
     const impact = channels.flatMap(({ channel }) => liveFunnelImpact(tenant, instagram, channel, funnel));
     const snapshot = attendanceSnapshot(tenant, instagram);
     const confirmation = impact.length ? await funnelConfirmation([previous.id, previous.updated_at, snapshot,
-      funnel.name, funnel.objective_type, funnel.steps, funnel.active, impact]) : null;
+      funnel.name, funnel.objective_type, funnel.steps, funnel.behavior, funnel.active, impact]) : null;
     if (input.confirmation && !confirmation) return conflict();
     if (confirmation && input.confirmation !== confirmation) return jsonResponse({
       error: 'Revise os canais afetados antes de salvar.', code: 'FUNNEL_CONFIRMATION', confirmation, impact,
@@ -100,13 +102,13 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
 
     const pauseWhatsApp = impact.some(item => item.channel === 'whatsapp' && item.pauses);
     const pauseInstagram = impact.some(item => item.channel === 'instagram' && item.pauses);
-    const statements = [db.prepare(`UPDATE funnels SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8
+    const statements = [db.prepare(`UPDATE funnels SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?10
       WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
       AND (?9 IS NULL OR EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=?9 AND p.active=1))
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(10)}
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(11)}
         AND (?7=1 OR NOT ${funnelInUseSql('t.bot_config', '?2')}))`).bind(tenant.id, previous.id, previous.updated_at,
         funnel.name, funnel.objective_type, JSON.stringify(funnel.steps), +funnel.active, funnel.updated_at,
-        unchangedMeeting ? null : meeting?.professional_id ?? null, ...snapshot)];
+        unchangedMeeting ? null : meeting?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {}), ...snapshot)];
     if (pauseWhatsApp) statements.push(db.prepare(`UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
       WHERE id=?1 AND changes()=1`).bind(tenant.id));
     if (pauseInstagram) statements.push(db.prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1

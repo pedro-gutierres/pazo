@@ -1,4 +1,4 @@
-import { closerMeetingLabel, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
+import { resolveAttendance, closerMeetingLabel, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
 import { funnelReference, loadChannelFunnel } from './repositories/funnels';
 import { attendanceAction } from './attendance-actions';
 import { observeWhatsAppSend, recordWhatsAppHealth } from './whatsapp-health';
@@ -13,7 +13,6 @@ import { getInstagramContact, InstagramSendError, instagramWindowMs, splitInstag
 import { connectedInstagramForConversation, instagramConnectionMatches, invalidateInstagramCredential } from './repositories/instagram-accounts';
 import { askClaude, type ChatTurn, type ImageAttachment } from './claude';
 import { buildSystemPromptParts } from './prompt';
-import { resolveAttendance } from './channel-config';
 import { bookableOffers } from './business-rules';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, createAppointment,
   getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
@@ -75,7 +74,7 @@ async function ingest(env: Env, job: ChannelInboundJob, attempt: number) {
   const config = tenantConfig(tenant);
   const funnel = await loadChannelFunnel(env.DB, tenant.id, config, channel);
   const access = commercialAccess(tenant, Date.now(), channel, account, funnel);
-  const delay = resolveAttendance(config, channel, access.modules.agenda).response_delay_seconds;
+  const delay = resolveAttendance(funnel, access.modules.agenda).response_delay_seconds;
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body = job.text?.trim() || (type === 'audio' || type === 'voice' ? '[Mensagem de áudio recebida]' : type === 'image' ? '[Imagem recebida]' : null);
   const scheduledFor = Date.now() + delay * 1000;
@@ -238,7 +237,7 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel
   const usefulText = rows.some(row => row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
   if (!image && !usefulText) return unsupportedMessage;
 
-  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda, funnel);
+  const attendance = resolveAttendance(funnel, access.modules.agenda);
   const [appointments, professionals] = attendance.canSchedule ? await Promise.all([
     getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
   ]) : [[], []];
@@ -288,7 +287,7 @@ async function outsideHoursReply(env: Env, job: ChannelReplyJob, rows: InboundRo
 
 async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, funnel: ResolvedFunnel | null, draft: Delivery, rows: InboundRow[]) {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
-  const attendance = resolveAttendance(config, job.channel ?? 'whatsapp', access.modules.agenda, funnel);
+  const attendance = resolveAttendance(funnel, access.modules.agenda);
   const transition = attendanceAction(draft.text, 'TRANSFERIR');
   const reason = attendance.canHandoff ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
   const hasBookingTag = /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
@@ -347,7 +346,7 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   text = text.trim().slice(0,4000) || waitForTeam;
   let voiceKey: string | undefined;
   if (job.channel !== 'instagram' && !meetingRoom && attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
-    try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, config))?.key; }
+    try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, attendance.voice_id))?.key; }
     catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
   }
   const paragraphs = attendance.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];

@@ -1,5 +1,5 @@
 import { channelNames } from '../../dashboard-navigation';
-import { channelSettingsHtml } from './training-view';
+import { funnelChannelFormHtml } from './funnel-channel-view';
 import type { SupportedChannel } from '../../channels';
 import { INBOX_SIMULATION_VIEW_HTML } from './simulation-view';
 
@@ -21,7 +21,7 @@ export function funnelChannelsHtml() {
             <p id="${channel}AttendanceAccount" class="pazo-field-hint"></p>
             <ul id="${channel}ReadinessActions" class="pazo-attendance-pending" hidden></ul>
             <p id="${channel}SavedFunnel" class="pazo-field-hint"></p>
-            ${channelSettingsHtml(channel as SupportedChannel)}
+            ${funnelChannelFormHtml(channel as SupportedChannel)}
             <button id="${channel}OperationalButton" type="button" class="pazo-secondary" disabled></button>
           </li>`).join('')}
       </ul>

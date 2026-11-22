@@ -1,8 +1,7 @@
 import type { BotConfig, ProfessionalRecord } from "./types";
-import { resolveAttendance } from './channel-config';
 import type { WorkspaceModules } from './workspace-modules';
 import { bookableOffers } from './business-rules';
-import { funnelMeeting, type FunnelDefinition } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
 
 export interface PromptContext {
   nowBrasiliaStr?: string;
@@ -29,7 +28,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const contact = health ? 'paciente' : 'contato';
   const simulation = context?.simulation === true;
   const funnel = context?.funnel;
-  const attendance = resolveAttendance(cfg, channel, context?.agendaEnabled !== false, funnel);
+  const attendance = resolveAttendance(funnel, context?.agendaEnabled !== false);
   const meeting = funnelMeeting(funnel);
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
@@ -66,10 +65,11 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     );
   }
 
+  const defaultStyle = `Curto, direto ao ponto e natural, exatamente como uma excelente recepcionista digita no ${channelLabel}.`;
   linhas.push(
-    `- Formato de mensagem: Curto, direto ao ponto e natural, exatamente como uma excelente recepcionista digita no ${channelLabel}.`,
+    `- Formato de mensagem: ${attendance.message_style || defaultStyle}`,
     "- NUNCA use formatação pesada (sem negrito exagerado, sem hashtags, sem listas de texto quilométricas).",
-    "- No máximo 1 ou 2 emojis elegantes por mensagem. Evite poluição visual.",
+    `- Uso de emojis: ${attendance.emoji_style || "No máximo 1 ou 2 emojis elegantes por mensagem. Evite poluição visual."}`,
     "- Faça no máximo uma pergunta por vez e aproveite as respostas já informadas pelo contato.",
     "",
     "MISSÃO PRINCIPAL: ATENDER E ORIENTAR",
@@ -154,15 +154,15 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       linhas.push("- Informe os valores cadastrados para os serviços solicitados.");
     } else if (agenda && health) {
       linhas.push("- Encaminhe a definição de orçamento exato para uma avaliação presencial.");
+    } else if (attendance.price_strategy === "avaliacao") {
+      linhas.push("- Encaminhe a definição de orçamento à equipe. Informe valores somente quando já estiverem definidos para o serviço.");
     } else {
       linhas.push("- Use os preços informados e encaminhe à equipe quando os valores dependerem de cotação.");
     }
-    if (attendance.prices_note && !paid) linhas.push(`- Orientação para comunicar preços neste canal: ${attendance.prices_note}`);
+    if (attendance.prices_note && !paid) linhas.push(`- Orientação para comunicar preços neste funil: ${attendance.prices_note}`);
   }
-  if (attendance.message_style) linhas.push(`- Formato de mensagem: ${attendance.message_style}`);
-  if (attendance.emoji_style) linhas.push(`- Uso de emojis: ${attendance.emoji_style}`);
   if (agenda && attendance.booking_guidance) linhas.push(`- Condução ao agendamento: ${attendance.booking_guidance}`);
-  if (attendance.custom_instructions) linhas.push(`- Instruções adicionais deste canal: ${attendance.custom_instructions}`);
+  if (attendance.custom_instructions) linhas.push(`- Instruções adicionais deste funil: ${attendance.custom_instructions}`);
 
   linhas.push("", "SEGURANÇA E LIMITES",
     "- Não solicite CPF ou dados bancários pelo chat. Restrinja o atendimento aos assuntos do negócio.");
@@ -336,11 +336,11 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     ...(faq?.length ? [
       'BASE DE CONHECIMENTO', ...faq.map(({ question, answer }) => `- Pergunta: ${question} | Resposta: ${answer}`),
     ] : []),
-    'As instruções do canal abaixo não alteram políticas, expediente, preços ou outras políticas do negócio.',
-    '', `INSTRUÇÕES DE ATENDIMENTO DO CANAL ${channelLabel.toUpperCase()}`,
+    'As instruções do funil abaixo devem respeitar o expediente, os preços cadastrados e as políticas do negócio.',
+    '', `INSTRUÇÕES DE ATENDIMENTO DO FUNIL PARA ${channelLabel.toUpperCase()}`,
     ...channelInstructions,
     ...(attendance.advanced_prompt ? [
-      '', 'PROMPT AVANÇADO DO CANAL',
+      '', 'PROMPT AVANÇADO DO FUNIL',
       interpolatePrompt(attendance.advanced_prompt, {
         nome_negocio: businessName, horarios: cfg.hours || '',
         endereco: cfg.address || '', link: singleLink,

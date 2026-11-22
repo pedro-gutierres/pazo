@@ -6,6 +6,7 @@ import path from 'node:path';
 import { MockD1Database } from './d1-mock';
 import { patchTenantConfig, getTenantConfig, isCrucialConfigComplete, createAppointmentFromConversation } from '../src/db';
 import { channelConfig } from '../src/channel-config';
+import { loadChannelFunnel } from '../src/repositories/funnels';
 import { ensureConversation, claimChannelInbound, channelMessages, listChannelConversations,
   channelSyncState, setChannelAiPaused, conversationForTenant } from '../src/channel-conversations';
 import { buildSystemPromptParts } from '../src/prompt';
@@ -32,7 +33,7 @@ test('migrates legacy WhatsApp data without changing IDs, media, appointments or
   db.sqlite.prepare('INSERT INTO conversation_states(tenant_id,contact_wa_id,ai_paused) VALUES(?,?,?)').run('old','5511999',1);
   db.sqlite.prepare(`INSERT INTO appointments(id,tenant_id,contact_wa_id,patient_name,scheduled_at) VALUES(?,?,?,?,?)`)
     .run(73,'old','5511999','Pessoa','2027-01-01 09:00');
-  for(const file of fs.readdirSync(migrations).filter(f=>f.endsWith('.sql') && f>='0026_').sort())
+  for(const file of fs.readdirSync(migrations).filter(f=>f.endsWith('.sql') && f>='0026_' && f<'0041_').sort())
     db.sqlite.exec(fs.readFileSync(path.join(migrations,file),'utf8'));
   const msg=await db.prepare('SELECT * FROM messages WHERE id=42').first<any>();
   const appointment=await db.prepare('SELECT * FROM appointments WHERE id=73').first<any>();
@@ -49,25 +50,27 @@ test('migrates legacy WhatsApp data without changing IDs, media, appointments or
   assert.equal(cfg.voice_replies,undefined);
 });
 
-test('business and channel saves preserve each other and channel prompt overrides legacy fields',async()=>{
+test('business and channel saves preserve each other and the prompt uses funnel behavior',async()=>{
   const db=setup();
-  const initial={clinic_name:'Uma clínica',channels:{whatsapp:{tone:'acolhedor'}},hours:'Segunda 09h',
+  const initial={clinic_name:'Uma clínica',hours:'Segunda 09h',
     initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}],future:{keep:true}};
   await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
     .bind('a','Uma clínica','phone-a',JSON.stringify(initial)).run();
-  await patchTenantConfig(db as any,'a','channel',{tone:'clinico',voice_replies:true});
+  const funnelId = await seedFunnel(db as any, 'a', { ...handoffFunnel, behavior: { tone: 'clinico', voice_replies: true } });
+  await patchTenantConfig(db as any,'a','channel',{funnel_id:funnelId});
   const afterBusiness=await patchTenantConfig(db as any,'a','business',{address:'Rua Nova',clinic_name:'Novo nome'});
-  assert.equal(channelConfig(afterBusiness,'whatsapp').tone,'clinico');
+  assert.deepEqual(channelConfig(afterBusiness,'whatsapp'),{ funnel_id: funnelId });
   assert.equal(afterBusiness.address,'Rua Nova');
   assert.deepEqual((afterBusiness as any).future,{keep:true});
   assert.equal((await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,'Novo nome');
   assert.equal(isCrucialConfigComplete(afterBusiness),true);
-  const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora'}).staticPrompt;
-  assert.ok(prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') < prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DO CANAL'));
+  const funnel = await loadChannelFunnel(db as any, 'a', afterBusiness, 'whatsapp');
+  const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora', funnel}).staticPrompt;
+  assert.ok(prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') < prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DO FUNIL'));
   assert.ok(prompt.includes('Rua Nova'));
   assert.ok(prompt.includes('Técnico, seguro e objetivo'));
   assert.ok(!prompt.includes('future'));
-  assert.equal((await getTenantConfig(db as any,'a'))?.channels?.whatsapp?.voice_replies,true);
+  assert.equal(funnel?.behavior?.voice_replies,true);
 });
 
 test('conversation identity isolates businesses, channels and two accounts of one channel',async()=>{
@@ -107,7 +110,7 @@ test('conversation identity isolates businesses, channels and two accounts of on
 
 test('separate authenticated save routes preserve business and WhatsApp values',async()=>{
   const db=setup();
-  const initial={clinic_name:'Teste',channels:{whatsapp:{tone:'acolhedor'}},unknown:{value:7},hours:'Segunda 09h',
+  const initial={clinic_name:'Teste',unknown:{value:7},hours:'Segunda 09h',
     initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}]};
   await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
     .bind('tenant','Teste','phone-tenant',JSON.stringify(initial)).run();
@@ -120,15 +123,16 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   const request=(path:string,method:string,body?:unknown)=>worker.fetch(new Request('https://pazo.test'+path,{
     method,headers:{cookie,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})
   }),env);
-  const channel=await request('/api/channels/whatsapp/config','PATCH',{tone:'sofisticado',voice_replies:true});
+  const funnelId = await seedFunnel(db as any, 'tenant', handoffFunnel);
+  const channel=await request('/api/channels/whatsapp/config','PATCH',{funnel_id:funnelId});
   assert.equal(channel.status,200);
   const business=await request('/api/business/config','PATCH',{address:'Rua Um',clinic_name:'Teste Novo'});
   assert.equal(business.status,200);
   const config=(await (await request('/api/business/config','GET')).json() as any).config;
   const whatsapp=(await (await request('/api/channels/whatsapp/config','GET')).json() as any).config;
   assert.equal(config.address,'Rua Um');
-  assert.equal(whatsapp.tone,'sofisticado');
-  assert.equal(config.channels.whatsapp.voice_replies,true);
+  assert.deepEqual(whatsapp,{funnel_id:funnelId});
+  assert.deepEqual(config.channels.whatsapp,whatsapp);
   assert.deepEqual(config.unknown,{value:7});
   assert.equal((await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,'Teste Novo');
   assert.equal((await request('/api/channels/whatsapp/config','PATCH',{clinical_rules:'Canal contraditório'})).status,400);
@@ -332,8 +336,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const config = {
     clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
     initial_consultation:{ duration:'30 min' },procedure_items:[{ name:'Consulta',duration:'30 min',note:'Consulta inicial.' }],
-    channels:{ whatsapp:{ custom_instructions:'MARCADOR_WHATSAPP' },
-      instagram:{ funnel_id:'a-schedule_paid',custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } },
+    channels:{ whatsapp:{ funnel_id:'a-whatsapp' }, instagram:{ funnel_id:'a-schedule_paid' } },
   };
   db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
@@ -344,7 +347,10 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
-  await seedFunnel(db as unknown as D1Database, 'a', paidFunnel);
+  await seedFunnel(db as unknown as D1Database, 'a', { ...paidFunnel,
+    behavior: { custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } });
+  await seedFunnel(db as unknown as D1Database, 'a', { ...paidFunnel,
+    behavior: { custom_instructions:'MARCADOR_WHATSAPP' } }, 'whatsapp');
   const queue: QueueJob[] = [];
   const objects = new Map<string,{ bytes:ArrayBuffer; contentType:string }>();
   const env = {
@@ -496,7 +502,13 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     db.sqlite.prepare("UPDATE messages SET provider_received_at=? WHERE direction='in'").run(new Date(Date.now()-instagramWindowMs-1000).toISOString());
     assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"tarde"}'})).status,409);
     await call(base+'/pause',{method:'POST',body:'{"paused":false}'});
-    await call('/api/channels/instagram/config',{method:'PATCH',body:'{"response_delay_seconds":90}'});
+    const funnelUrl = '/api/funnels/a-schedule_paid';
+    const { funnel } = await (await call(funnelUrl)).json() as any;
+    const patch = { updated_at: funnel.updated_at, behavior: { ...funnel.behavior, response_delay_seconds: 90 } };
+    const preview = await call(funnelUrl,{method:'PATCH',body:JSON.stringify(patch)});
+    assert.equal(preview.status, 409);
+    const { confirmation } = await preview.json() as any;
+    assert.equal((await call(funnelUrl,{method:'PATCH',body:JSON.stringify({ ...patch, confirmation })})).status, 200);
     await hook(instagramPayload(Date.now(),{ message:{ mid:'scheduled',text:'mensagem antes de sair' } }));
     const scheduled = queue.shift()!;
     await worker.queue({ messages:[{ body:scheduled,attempts:1,ack:()=>{},retry:()=>assert.fail('Inbound retry') }] } as unknown as MessageBatch<QueueJob>,env);
@@ -553,6 +565,7 @@ test('migration 0035 unifies procedure categories and 3-screen independent confi
 
   const funnel = {
     ...handoffFunnel,
+    behavior: { tone: 'acolhedor' as const, response_delay_seconds: 15, custom_instructions: 'Sempre mencione o café na recepção.' },
     steps: {
       ...handoffFunnel.steps,
       qualification_questions: ['Qual é o seu objetivo principal?'],
@@ -560,18 +573,7 @@ test('migration 0035 unifies procedure categories and 3-screen independent confi
       faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
     },
   };
-  // 3. Tela 3 (Configuração por Canal): Atualiza tom e regras específicas do WhatsApp
-  const afterTela3 = await patchTenantConfig(db as any, 't-3telas', 'channel', {
-    tone: 'acolhedor',
-    response_delay_seconds: 15,
-    custom_instructions: 'Sempre mencione o café na recepção.',
-  }, 'whatsapp');
-  assert.equal(afterTela3.address, 'Av. Paulista, 1000');
-  assert.equal(channelConfig(afterTela3, 'whatsapp').tone, 'acolhedor');
-  assert.equal(channelConfig(afterTela3, 'whatsapp').custom_instructions, 'Sempre mencione o café na recepção.');
-
-  // 4. Verificação de geração do Prompt
-  const promptParts = buildSystemPromptParts(afterTela3, { nowBrasiliaStr: '2026-11-20 10:00', funnel });
+  const promptParts = buildSystemPromptParts(afterTela1, { nowBrasiliaStr: '2026-11-20 10:00', funnel });
   const fullPrompt = promptParts.staticPrompt;
   assert.ok(fullPrompt.includes('Av. Paulista, 1000'));
   assert.ok(fullPrompt.includes('Consultoria Premium'));

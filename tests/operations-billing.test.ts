@@ -4,6 +4,7 @@ import path from 'node:path';
 import worker, { runDayBeforeConfirmations } from '../src/index';
 import { MockD1Database } from './d1-mock';
 import { loadCommercialAccess } from '../src/access';
+import { resolveAttendance, type FunnelBehavior } from '../src/funnel-contract';
 import { getTenantById, isCrucialConfigComplete, checkAppointmentConflict, createAppointment } from '../src/db';
 import { createSessionToken, verifyPassword, hashPassword } from '../src/auth';
 import type { Env, QueueJob, WhatsAppReplyJob } from '../src/types';
@@ -28,7 +29,8 @@ function catalogPrice(id:string) {
 }
 
 const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', initial_consultation:{duration:'30 min'}, procedure_items:[{name:'Avaliação',duration:'30 min',checked:true,note:'Avaliação inicial do atendimento.'}] };
-const attendanceConfig = (funnelId: string) => ({ ...config, channels: { whatsapp: { funnel_id: funnelId, response_delay_seconds: 0 } } });
+const immediate = { response_delay_seconds: 0 };
+const attendanceConfig = (funnelId: string) => ({ ...config, channels: { whatsapp: { funnel_id: funnelId } } });
 
 function setup() {
   const db = new MockD1Database(); db.applyMigrations(path.resolve('migrations'));
@@ -62,7 +64,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   // Dados operacionais usados pelos testes de fila, Agenda e faturamento.
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1').bind(email,String(overrides.adminName||'Responsável')).run();
   await env.DB.prepare("INSERT INTO professionals (tenant_id,name,specialty,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','Estética','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
-  const funnel = await seedFunnel(env.DB, workspace.id, workspace.modules.agenda ? paidFunnel : handoffFunnel);
+  const funnel = await seedFunnel(env.DB, workspace.id, { ...(workspace.modules.agenda ? paidFunnel : handoffFunnel), behavior: immediate });
   const attendance = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(attendance),new Date().toISOString()).run();
   if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
@@ -70,7 +72,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
 }
 async function ready(db: MockD1Database, id: string, enabled = true) {
   const now = new Date().toISOString();
-  const funnel = await seedFunnel(db as unknown as D1Database, id, paidFunnel);
+  const funnel = await seedFunnel(db as unknown as D1Database, id, { ...paidFunnel, behavior: immediate });
   await db.prepare("UPDATE professionals SET working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1")
     .bind(id).run();
   await db.prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo',
@@ -244,8 +246,9 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
   };
   const network = mockNetwork();
   try {
-    await api(env, '/api/channels/whatsapp/config', user.cookie, { custom_instructions:'MARCADOR_WA' }, 'PATCH');
-    await api(env, '/api/channels/instagram/config', user.cookie, { funnel_id: await seedFunnel(env.DB, user.id, handoffFunnel), custom_instructions:'MARCADOR_IG' }, 'PATCH');
+    await setLinkedFunnelBehavior(env, user.cookie, 'whatsapp', { custom_instructions:'MARCADOR_WA' });
+    const instagramFunnel = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: { custom_instructions:'MARCADOR_IG' } });
+    assert.equal((await setChannelConfig(env, user.cookie, 'instagram', { funnel_id: instagramFunnel })).status, 200);
     const txt = await send('instagram', new File(['Conteúdo do TXT'], 'arquivo.txt', { type:'text/plain' }));
     assert.equal(txt.status, 200);
     const txtPrompt = JSON.stringify(network.calls.at(-1)?.body);
@@ -1354,7 +1357,7 @@ test('Áudio é medido pela duração real e voz Free nunca chama o ElevenLabs',
     throw new Error('Unexpected TTS request');
   });
   assert.equal(effectivePlan(tenant), 'free');
-  assert.equal(await prepareVoice(env, tenant, 'voice-free', 'Olá', config), null);
+  assert.equal(await prepareVoice(env, tenant, 'voice-free', 'Olá'), null);
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
@@ -1382,14 +1385,11 @@ async function proVoiceFixture() {
   return { env, user, tenant, bucket, mp3, voiceUsage };
 }
 
-test('ElevenLabs usa a voz do WhatsApp e reserva a duração do MP3 antes do R2', async t => {
+test('ElevenLabs usa a voz definida no funil e reserva a duração do MP3 antes do R2', async t => {
   const { env, user, tenant, bucket, mp3, voiceUsage } = await proVoiceFixture();
   const voiceId = 'canal/voz + pt';
-  const channelUrl = '/api/channels/whatsapp/config';
-  assert.equal((await api(env, channelUrl, user.cookie, { voice_id: voiceId }, 'PATCH')).status, 200);
-  const savedTenant = (await getTenantById(env.DB, tenant.id))!;
-  const cfg = JSON.parse(savedTenant.bot_config);
-  assert.equal(cfg.channels.whatsapp.voice_id, voiceId);
+  const funnel = await setLinkedFunnelBehavior(env, user.cookie, 'whatsapp', { voice_id: voiceId, voice_replies: true });
+  assert.equal(funnel.behavior.voice_id, voiceId);
 
   const fetchMock = t.mock.method(globalThis, 'fetch', async (_url: string, _init: RequestInit) => new Response(mp3));
   const requests = ['voice-channel', 'voice-default'];
@@ -1398,9 +1398,9 @@ test('ElevenLabs usa a voz do WhatsApp e reserva a duração do MP3 antes do R2'
     assert.deepEqual({ ...await voiceUsage(requests[writes]) }, { amount: 3, status: 'reserved' });
     writes++;
   });
-  const channelVoice = await prepareVoice(env, savedTenant, requests[0], '**Olá** _mundo_ ~hoje~ `agora`', cfg);
+  const channelVoice = await prepareVoice(env, tenant, requests[0], '**Olá** _mundo_ ~hoje~ `agora`', resolveAttendance(funnel, true).voice_id);
   env.ELEVENLABS_MODEL_ID = 'custom-model';
-  const defaultVoice = await prepareVoice(env, savedTenant, requests[1], 'Olá', config);
+  const defaultVoice = await prepareVoice(env, tenant, requests[1], 'Olá');
 
   assert.equal(fetchMock.mock.callCount(), 2);
   assert.equal(putMock.mock.callCount(), 2);
@@ -1432,7 +1432,7 @@ test('TTS sem configuração ou com resposta inválida não reserva cota nem gra
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => response);
   const missingConfigs = [{ ELEVENLABS_API_KEY: undefined }, { MEDIA_BUCKET: undefined }, { ELEVENLABS_VOICE_ID: undefined }];
   for (const missing of missingConfigs) {
-    assert.equal(await prepareVoice({ ...env, ...missing }, tenant, 'missing-config', 'Olá', config), null);
+    assert.equal(await prepareVoice({ ...env, ...missing }, tenant, 'missing-config', 'Olá'), null);
   }
   assert.equal(fetchMock.mock.callCount(), 0);
   assert.equal(await voiceUsage('missing-config'), null);
@@ -1454,7 +1454,7 @@ test('TTS sem configuração ou com resposta inválida não reserva cota nem gra
   ] as const;
   for (const [requestId, invalidResponse] of invalidResponses) {
     response = invalidResponse;
-    assert.equal(await prepareVoice(env, tenant, requestId, 'Olá', config), null);
+    assert.equal(await prepareVoice(env, tenant, requestId, 'Olá'), null);
     assert.equal(await voiceUsage(requestId), null);
   }
   assert.equal(cancelled, true);
@@ -1467,13 +1467,13 @@ test('TTS exige cota para todo o áudio e libera a reserva se o R2 falhar', asyn
   const storageError = new Error('R2 indisponível');
   const putMock = t.mock.method(bucket, 'put', async () => { throw storageError; });
   assert.equal(await reservePlanUsage(env, tenant, 'voice', 'existing-usage', PLANS.pro.voice - 2), 'reserved');
-  assert.equal(await prepareVoice(env, tenant, 'quota-too-small', 'Olá', config), null);
+  assert.equal(await prepareVoice(env, tenant, 'quota-too-small', 'Olá'), null);
   assert.equal(fetchMock.mock.callCount(), 1);
   assert.equal(await voiceUsage('quota-too-small'), null);
   assert.equal(putMock.mock.callCount(), 0);
 
   await finishPlanUsage(env, tenant.id, 'voice', 'existing-usage', true);
-  await assert.rejects(prepareVoice(env, tenant, 'storage-failure', 'Olá', config), storageError);
+  await assert.rejects(prepareVoice(env, tenant, 'storage-failure', 'Olá'), storageError);
   assert.deepEqual({ ...await voiceUsage('storage-failure') }, { amount: 3, status: 'released' });
   assert.equal((await planUsage(env, tenant)).available.voice, PLANS.pro.voice);
   assert.equal(putMock.mock.callCount(), 1);
@@ -1488,10 +1488,19 @@ async function setChannelConfig(env: Env, cookie: string, channel: string, patch
     ? api(env, path, cookie, { ...patch, confirmation: result.confirmation }, 'PATCH') : initial;
 }
 
-async function configureDebounce(env: Env, cookie: string, patch: Record<string, unknown> = {}) {
-  const response = await setChannelConfig(env, cookie, 'whatsapp', { response_delay_seconds: null, ...patch });
+async function setLinkedFunnelBehavior(env: Env, cookie: string, channel: string, behavior: FunnelBehavior) {
+  const { config } = await (await api(env, '/api/channels/' + channel + '/config', cookie)).json() as any;
+  const path = '/api/funnels/' + config.funnel_id;
+  const { funnel } = await (await api(env, path, cookie)).json() as any;
+  const patch = { updated_at: funnel.updated_at, behavior };
+  let response = await api(env, path, cookie, patch, 'PATCH');
+  if (response.status === 409) {
+    const review = await response.json() as any;
+    assert.equal(review.code, 'FUNNEL_CONFIRMATION');
+    response = await api(env, path, cookie, { ...patch, confirmation: review.confirmation }, 'PATCH');
+  }
   assert.equal(response.status, 200);
-  return (await response.json() as any).config;
+  return (await response.json() as any).funnel;
 }
 
 function captureReplyJobs(env: Env) {
@@ -1507,7 +1516,7 @@ test('Três mensagens disparam uma chamada e uma resposta de cota ao fim da jane
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  const attendance = await configureDebounce(env, user.cookie);
+  const attendance = resolveAttendance(await setLinkedFunnelBehavior(env, user.cookie, 'whatsapp', {}), true);
   assert.equal(attendance.response_delay_seconds, 90);
   const jobs = captureReplyJobs(env);
   const network = mockNetwork();
@@ -1554,7 +1563,7 @@ test('Pausa humana durante a espera cancela a janela mesmo após reativar a conv
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  await configureDebounce(env, user.cookie);
+  await setLinkedFunnelBehavior(env, user.cookie, 'whatsapp', {});
   const jobs = captureReplyJobs(env);
   const network = mockNetwork();
   try {
@@ -1574,7 +1583,8 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  await configureDebounce(env, user.cookie, { funnel_id: await seedFunnel(env.DB, user.id, handoffFunnel), response_delay_seconds: 0 });
+  const funnelId = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: immediate });
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnelId })).status, 200);
   const transition = 'Vou encaminhar para nossa equipe.';
   const network = mockNetwork(transition + ' <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>');
   try {
@@ -1599,7 +1609,8 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  await configureDebounce(env, user.cookie, { funnel_id: await seedFunnel(env.DB, user.id, handoffFunnel), split_messages: true, response_delay_seconds: 0 });
+  const funnelId = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: { ...immediate, split_messages: true } });
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnelId })).status, 200);
   const original = globalThis.fetch;
   const sendAttempts: string[] = [];
   let modelCalls = 0;
@@ -1649,7 +1660,10 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
     (await api(env, '/api/channels/' + name + '/config', owner.cookie)).json()));
   const previousChannelConfigs = await channelConfigs();
   assert.equal((await create({ ...triageFunnel, channel: 'whatsapp' })).status, 400);
-  const response = await create({ ...triageFunnel, steps: { faq_items: [{ question: ' Prazo? ', answer: ' Dois dias. ' }] } });
+  assert.equal((await create({ ...triageFunnel, behavior: { response_delay_seconds: 180.5 } })).status, 400);
+  assert.equal((await create({ ...triageFunnel, behavior: { voice_replies: 'true' } })).status, 400);
+  const response = await create({ ...triageFunnel, steps: { faq_items: [{ question: ' Prazo? ', answer: ' Dois dias. ' }] },
+    behavior: { response_delay_seconds: 180, message_style: ' Mensagens breves. ' } });
   assert.equal(response.status, 201);
   const { funnel } = await response.json() as any;
   assert.deepEqual(funnel.channels, []);
@@ -1657,11 +1671,12 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
   assert.deepEqual(funnel.steps.faq_items, [{ question: 'Prazo?', answer: 'Dois dias.' }]);
   assert.equal((await api(env, '/api/funnels/' + funnel.id, other.cookie)).status, 404);
   assert.equal((await api(env, channel, other.cookie, { funnel_id: funnel.id }, 'PATCH')).status, 404);
-  assert.equal((await api(env, channel, owner.cookie, { funnel_id: funnel.id, response_delay_seconds: 180 }, 'PATCH')).status, 200);
+  assert.equal((await api(env, channel, owner.cookie, { funnel_id: funnel.id }, 'PATCH')).status, 200);
   const settings = await (await api(env, channel, owner.cookie)).json() as any;
-  assert.equal(settings.config.funnel_id, funnel.id);
-  assert.equal(settings.config.response_delay_seconds, 180);
+  assert.deepEqual(settings.config, { funnel_id: funnel.id });
   const path = '/api/funnels/' + funnel.id;
+  const fetched = await (await api(env, path, owner.cookie)).json() as any;
+  assert.deepEqual(fetched.funnel.behavior, { response_delay_seconds: 180, message_style: 'Mensagens breves.' });
   const locked = await api(env, path, owner.cookie, { active: false, updated_at: funnel.updated_at }, 'PATCH');
   assert.equal(locked.status, 409);
   assert.equal((await locked.json() as any).code, 'FUNNEL_IN_USE');
@@ -1700,8 +1715,19 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   assert.equal((await api(env, activationPath, user.cookie, { channel: 'instagram', enabled: true, reviewId })).status, 409);
   assert.equal((await operate(env, user.cookie, true, 'instagram')).status, 200);
 
+  const behavior = { updated_at: current.updated_at, behavior: { tone: 'sofisticado' } };
+  const behaviorPreview = await edit(behavior);
+  assert.equal(behaviorPreview.status, 409);
+  const behaviorReview = await behaviorPreview.json() as any;
+  assert.deepEqual(behaviorReview.impact, [{ channel: 'whatsapp', pauses: false }, { channel: 'instagram', pauses: false }]);
+  const behaviorSave = await edit({ ...behavior, confirmation: behaviorReview.confirmation });
+  assert.equal(behaviorSave.status, 200);
+  const edited = (await behaviorSave.json() as any).funnel;
+  assert.deepEqual(edited.behavior, behavior.behavior);
+  assert.notEqual(edited.updated_at, current.updated_at);
+
   await db.prepare("UPDATE tenants SET agenda_ready_at=NULL WHERE id=?1").bind(user.id).run();
-  const schedule = { ...freeFunnel, updated_at: current.updated_at };
+  const schedule = { ...freeFunnel, updated_at: edited.updated_at };
   const updated = await edit(schedule);
   assert.equal(updated.status, 409);
   const next = await updated.json() as any;
@@ -1720,9 +1746,10 @@ test('Resposta em fila é regenerada quando a versão do funil muda durante a ge
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  const created = await api(env, '/api/funnels', user.cookie, { ...handoffFunnel, name: 'Qualificação' });
+  const created = await api(env, '/api/funnels', user.cookie, { ...handoffFunnel, name: 'Qualificação',
+    behavior: { response_delay_seconds: 15, custom_instructions: 'MARCADOR_ANTIGO' } });
   const { funnel } = await created.json() as any;
-  await configureDebounce(env, user.cookie, { funnel_id: funnel.id, response_delay_seconds: 15 });
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnel.id })).status, 200);
   const jobs = captureReplyJobs(env);
   await inbound(env, user.id, 'funil-trocado-na-fila');
   assert.equal(jobs.length, 1);
@@ -1738,7 +1765,8 @@ test('Resposta em fila é regenerada quando a versão do funil muda durante a ge
     if (url.includes('anthropic')) {
       if (++drafted === 1) {
         assert.match(JSON.stringify(request), /Qual é sua meta/);
-        const change = { ...triageFunnel, updated_at: funnel.updated_at };
+        assert.match(JSON.stringify(request), /MARCADOR_ANTIGO/);
+        const change = { updated_at: funnel.updated_at, behavior: { ...funnel.behavior, custom_instructions: 'MARCADOR_NOVO' } };
         const path = '/api/funnels/' + funnel.id;
         const first = await api(env, path, user.cookie, change, 'PATCH');
         assert.equal(first.status, 409);
@@ -1746,7 +1774,8 @@ test('Resposta em fila é regenerada quando a versão do funil muda durante a ge
         assert.equal((await api(env, path, user.cookie, { ...change, confirmation }, 'PATCH')).status, 200);
         return Response.json({ content: [{ type: 'text', text: 'Resposta antiga.' }], stop_reason: 'end_turn' });
       }
-      assert.match(JSON.stringify(request), /Dois dias/);
+      assert.match(JSON.stringify(request), /MARCADOR_NOVO/);
+      assert.doesNotMatch(JSON.stringify(request), /MARCADOR_ANTIGO/);
       return Response.json({ content: [{ type: 'text', text: 'O prazo é de dois dias.' }], stop_reason: 'end_turn' });
     }
     assert.match(url, /\/messages$/);
@@ -1771,6 +1800,7 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   const create = (withRoom: boolean) => api(env, '/api/funnels', user.cookie, {
     name: withRoom ? 'Reunião com sala' : 'Reunião local',
     objective_type: 'qualify_handoff',
+    behavior: immediate,
     steps: { qualification_questions: ['Qual é o objetivo?'], professional_id: professionalId, duration: '45 min',
       attendance_mode: withRoom ? 'local_agenda_with_room_link' : 'local_agenda',
       ...(withRoom ? { room_link: roomLink } : {}), outside_hours_instruction: 'Avise que respondemos em até duas horas úteis.' },
@@ -1828,6 +1858,31 @@ test('Migração dos funis mantém dados do negócio e estilo e limpa objetivos 
   assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM funnels').get()?.total, 0);
 });
 
+test('Migração de comportamento descarta parâmetros antigos e preserva vínculos e funis', () => {
+  const db = new MockD1Database();
+  for (const name of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0041').sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations', name), 'utf8'));
+  }
+  const config = { clinic_name: 'Negócio', hours: 'Dias úteis', channels: {
+    whatsapp: { funnel_id: 'funil', tone: 'clinico', voice_replies: true },
+    instagram: { funnel_id: 'funil', response_delay_seconds: 20, advanced_prompt: 'Legado' },
+  } };
+  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config,whatsapp_ai_enabled) VALUES('a','Negócio','12345',?,1)")
+    .run(JSON.stringify(config));
+  db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,updated_at)
+    VALUES('funil','a','Atendimento','schedule_free','{"invite_text":"Avaliação de cortesia"}','2026-11-21T12:00:00.000Z')`);
+  db.sqlite.exec(fs.readFileSync('migrations/0041_funnel_behavior.sql', 'utf8'));
+
+  const tenant = db.sqlite.prepare("SELECT bot_config,whatsapp_ai_enabled FROM tenants WHERE id='a'").get()!;
+  assert.equal(tenant.whatsapp_ai_enabled, 1);
+  assert.deepEqual(JSON.parse(String(tenant.bot_config)), { ...config, channels: {
+    whatsapp: { funnel_id: 'funil' }, instagram: { funnel_id: 'funil' },
+  } });
+  const row = db.sqlite.prepare("SELECT name,steps_json,behavior_json,updated_at FROM funnels WHERE id='funil'").get()!;
+  assert.deepEqual({ ...row }, { name: 'Atendimento', steps_json: '{"invite_text":"Avaliação de cortesia"}',
+    behavior_json: '{}', updated_at: '2026-11-21T12:00:00.000Z' });
+});
+
 test('Áudio recebido com IA pausada fica transcrito e disponível para o atendente', async () => {
   const { db, env } = setup();
   const user = await account(env);
@@ -1865,7 +1920,8 @@ test('Envio sem confirmação não repete a transição nem grava transferência
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  await configureDebounce(env, user.cookie, { funnel_id: await seedFunnel(env.DB, user.id, handoffFunnel), response_delay_seconds: 0 });
+  const funnelId = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: immediate });
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnelId })).status, 200);
   const original = globalThis.fetch;
   let sends = 0;
   globalThis.fetch = async input => {

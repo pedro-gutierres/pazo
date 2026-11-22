@@ -2,10 +2,9 @@ import type { BotConfig, Env, Tenant } from './types';
 import { getTenantById, isConfiguredPhoneNumberId } from './db';
 import { bookableOffers, businessSetup } from './business-rules';
 import { effectivePlan } from './plans';
-import { resolveAttendance } from './channel-config';
 import type { SupportedChannel } from './channels';
 import { parseWorkspaceModules } from './workspace-modules';
-import { funnelMeeting, isServiceBooking, type ResolvedFunnel } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, isServiceBooking, type ResolvedFunnel } from './funnel-contract';
 import { loadChannelFunnel } from './repositories/funnels';
 import type { InstagramAccount } from './repositories/instagram-accounts';
 
@@ -27,7 +26,7 @@ export function tenantConfig(tenant: Tenant): BotConfig {
 export function commercialAccess(tenant: Tenant, now = Date.now(), channel: SupportedChannel = 'whatsapp', instagram?: InstagramAccount | null, funnel?: ResolvedFunnel | null) {
   const modules = parseWorkspaceModules(tenant);
   const config = tenantConfig(tenant);
-  const attendance = resolveAttendance(config, channel, modules.agenda, funnel);
+  const attendance = resolveAttendance(funnel, modules.agenda);
   const requiresAgenda = attendance.requiresAgenda;
   const requiresCatalog = isServiceBooking(funnel);
   const setup = businessSetup(config);

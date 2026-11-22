@@ -2,9 +2,8 @@
 (() => {
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-  var channelPages = { parametros: "funis", conexao: "settings" };
-  function channelTab(channel, page) {
-    return page === "parametros" ? "funis/" + channel : channel + "-conexao";
+  function connectionTab(channel) {
+    return channel + "-conexao";
   }
   function conversationTab(channel) {
     return channel === "instagram" ? "conversas/instagram" : "conversas";
@@ -20,16 +19,15 @@
   function accountOverviewPath(userSlug) {
     return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : "/home";
   }
+  var retiredParameterTabs = /* @__PURE__ */ new Set(["config", "whatsapp-parametros", "instagram-parametros", "funis/whatsapp", "funis/instagram"]);
+  function isRetiredParameterTab(tab) {
+    return retiredParameterTabs.has(tab);
+  }
   function canonicalDashboardTab(tab) {
     switch (tab) {
       case "painel":
       case "attendance-base":
         return "funis";
-      case "config":
-      case "whatsapp-parametros":
-        return channelTab("whatsapp", "parametros");
-      case "instagram-parametros":
-        return channelTab("instagram", "parametros");
       case "painel/simular/whatsapp":
         return simulationTab("whatsapp");
       case "painel/simular/instagram":
@@ -120,6 +118,6 @@
     chat: chatApi,
     config: configApi,
     bookableOffers,
-    navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationRoute }
+    navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab, simulationRoute }
   });
 })();

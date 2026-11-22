@@ -49,86 +49,6 @@
     return "funis/" + channel + "/simular";
   }
 
-  // src/funnel-contract.ts
-  var funnelDescriptions = {
-    schedule_paid: {
-      label: "Agendar atendimento pago",
-      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda.",
-      example: "Ol\xE1! Quanto custa o atendimento? Quero marcar um hor\xE1rio."
-    },
-    schedule_free: {
-      label: "Agendar atendimento gratuito",
-      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda.",
-      example: "Ol\xE1! Como fa\xE7o para marcar uma avalia\xE7\xE3o gratuita?"
-    },
-    qualify_handoff: {
-      label: "Qualificar e encaminhar",
-      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe.",
-      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
-    },
-    sell_link: {
-      label: "Enviar link de pagamento",
-      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento.",
-      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
-    },
-    support_triage: {
-      label: "Fazer triagem de suporte",
-      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra.",
-      example: "Oi! Estou com um problema e preciso de ajuda."
-    }
-  };
-  var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
-
-  // src/client/studio-fields.ts
-  var groups = {
-    qualification_questions: [{ key: "question", title: "Pergunta de qualifica\xE7\xE3o", limit: funnelTextLimits.short }],
-    objections: [
-      { key: "trigger", title: "Obje\xE7\xE3o do contato", limit: funnelTextLimits.short },
-      { key: "response", title: "Resposta sugerida", limit: funnelTextLimits.answer }
-    ],
-    faq_items: [
-      { key: "question", title: "Pergunta frequente", limit: funnelTextLimits.short },
-      { key: "answer", title: "Resposta", limit: funnelTextLimits.answer }
-    ],
-    conversion_offers: [
-      { key: "name", title: "Nome do produto ou plano", limit: funnelTextLimits.name },
-      { key: "url", title: "Link de pagamento", limit: funnelTextLimits.url },
-      { key: "guidance", title: "Quando enviar (opcional)", limit: funnelTextLimits.guidance, optional: true }
-    ]
-  };
-  function studioChannelFields(form, field) {
-    const delay = field("cfgResponseDelay");
-    const split = field("cfgSplitMessages");
-    const textFields = {
-      advanced_prompt: field("cfgAdvancedPrompt"),
-      voice_id: field("cfgVoiceId")
-    };
-    const presets = Array.from(form.querySelectorAll("[data-response-delay]"));
-    function updatePresets() {
-      for (const button of presets) button.setAttribute("aria-pressed", String(button.dataset.responseDelay === delay.value));
-    }
-    delay.addEventListener("input", updatePresets);
-    for (const button of presets) button.addEventListener("click", () => {
-      delay.value = button.dataset.responseDelay || "90";
-      updatePresets();
-    });
-    return {
-      load(config) {
-        for (const [key, input] of Object.entries(textFields)) input.value = config[key] || "";
-        delay.value = String(config.response_delay_seconds ?? 90);
-        split.checked = config.split_messages === true;
-        updatePresets();
-      },
-      read() {
-        return {
-          response_delay_seconds: delay.valueAsNumber,
-          split_messages: split.checked,
-          ...Object.fromEntries(Object.entries(textFields).map(([key, input]) => [key, input.value.trim() || null]))
-        };
-      }
-    };
-  }
-
   // src/client/funnels-api.ts
   function funnelWorkspace() {
     return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || "";
@@ -179,143 +99,119 @@
     return confirmFunnelAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
   }
 
+  // src/funnel-contract.ts
+  var funnelDescriptions = {
+    schedule_paid: {
+      label: "Agendar atendimento pago",
+      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda.",
+      example: "Ol\xE1! Quanto custa o atendimento? Quero marcar um hor\xE1rio."
+    },
+    schedule_free: {
+      label: "Agendar atendimento gratuito",
+      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda.",
+      example: "Ol\xE1! Como fa\xE7o para marcar uma avalia\xE7\xE3o gratuita?"
+    },
+    qualify_handoff: {
+      label: "Qualificar e encaminhar",
+      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe.",
+      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
+    },
+    sell_link: {
+      label: "Enviar link de pagamento",
+      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento.",
+      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
+    },
+    support_triage: {
+      label: "Fazer triagem de suporte",
+      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra.",
+      example: "Oi! Estou com um problema e preciso de ajuda."
+    }
+  };
+
   // src/client/funnel-channel-form.ts
   function mountChannelForm(channel) {
     const field = (id) => document.getElementById(id + (channel === "instagram" ? "-instagram" : ""));
-    const form = field("clinicConfigForm");
+    const form = field("funnelBindingForm");
     if (!form) return null;
-    field("studioVoiceOptions").hidden = channel === "instagram";
-    if (channel === "instagram") field("studioToneHeading").textContent = "Tom da conversa";
-    const controls = studioChannelFields(form, field);
     let loadedWorkspace = "";
-    let studioLoad = 0;
-    let studioFunnels = [];
+    let loadRevision = 0;
+    let availableFunnels = [];
     let savedFunnel = null;
-    const studioFunnel = field("cfgFunnel");
-    const pending = () => (studioFunnel.value || null) !== savedFunnel;
+    const selector = field("channelFunnel");
+    const pending = () => (selector.value || null) !== savedFunnel;
     function renderFunnelHint() {
-      const selected = studioFunnels.find((funnel) => funnel.id === studioFunnel?.value);
-      const saved = studioFunnels.find((funnel) => funnel.id === savedFunnel);
+      const selected = availableFunnels.find((funnel) => funnel.id === selector?.value);
+      const saved = availableFunnels.find((funnel) => funnel.id === savedFunnel);
       const savedLabel = document.getElementById(channel + "SavedFunnel");
       if (savedLabel) savedLabel.textContent = saved ? "Em uso: " + saved.name : "Sem funil vinculado";
-      const simulation = form.querySelector('[data-config-nav="simulation"]');
+      const simulation = form.querySelector("[data-simulate-linked-funnel]");
       const changed = pending();
       if (simulation) simulation.textContent = changed ? "Salvar v\xEDnculo para simular" : "Simular atendimento";
       window.refreshAttendanceJourney?.();
-      const message = field("studioFunnelHint");
+      const message = field("funnelBindingHint");
       if (message) {
-        const hint = selected ? funnelDescriptions[selected.objective_type].label : studioFunnels.length ? "Selecione um funil para preparar o atendimento." : "Crie um funil para usar neste canal.";
-        message.textContent = hint + (changed ? " Salve o canal para aplicar a sele\xE7\xE3o." : "");
+        const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length ? "Selecione um funil para preparar o atendimento." : "Crie um funil para usar neste canal.";
+        message.textContent = hint + (changed ? " Salve o v\xEDnculo para aplicar a sele\xE7\xE3o." : "");
       }
-      const priceHint = field("studioPriceHint");
-      if (priceHint) {
-        const price = selected?.objective_type === "schedule_paid" ? "Neste funil, o valor do atendimento \xE9 definido no wizard." : selected?.objective_type === "schedule_free" ? "Neste funil, a IA apresenta o atendimento como cortesia." : "";
-        priceHint.textContent = price;
-        priceHint.hidden = !price;
-      }
-      const edit = form.querySelector('[data-studio-funnel="edit"]');
+      const edit = form.querySelector("[data-edit-linked-funnel]");
       if (edit) {
         edit.hidden = !selected;
         edit.classList.toggle("hidden", !selected);
       }
     }
-    function renderStudioFunnel(value) {
-      if (!studioFunnel) return;
-      studioFunnel.replaceChildren();
-      for (const funnel of [{ id: "", name: "Sem funil selecionado" }, ...studioFunnels]) {
+    function renderOptions(value) {
+      if (!selector) return;
+      selector.replaceChildren();
+      for (const funnel of [{ id: "", name: "Sem funil selecionado" }, ...availableFunnels]) {
         const option = document.createElement("option");
         option.value = funnel.id;
         option.textContent = funnel.name;
-        studioFunnel.append(option);
+        selector.append(option);
       }
-      studioFunnel.value = value && studioFunnels.some((funnel) => funnel.id === value) ? value : "";
+      selector.value = value && availableFunnels.some((funnel) => funnel.id === value) ? value : "";
       renderFunnelHint();
     }
-    studioFunnel?.addEventListener("change", renderFunnelHint);
-    function renderStudioAttendance(attendance) {
-      controls.load(attendance);
-      field("cfgTone").value = attendance.tone || "acolhedor";
-      field("cfgPricesNote").value = attendance.prices_note || "";
-      field("cfgVoiceReplies").checked = Boolean(attendance.voice_replies);
-      field("cfgSendSecondaryContact").checked = Boolean(attendance.send_secondary_contact_on_finish);
-      for (const [id, key] of [["cfgMessageStyle", "message_style"], ["cfgEmojiStyle", "emoji_style"], ["cfgBookingGuidance", "booking_guidance"], ["cfgChannelInstructions", "custom_instructions"]]) {
-        const el = field(id);
-        if (el) el.value = attendance[key] || "";
-      }
-      for (const [name, value] of [["unfilledFallbackRadio", attendance.unfilled_fallback], ["priceStrategyRadio", attendance.price_strategy]]) {
-        for (const radio of form.querySelectorAll("[name=" + name + "]")) radio.checked = radio.value === (value || "avaliacao");
-      }
-    }
-    async function loadChannelConfig(funnelSelection, reload = false, directory) {
+    selector?.addEventListener("change", renderFunnelHint);
+    async function loadChannelConfig(directory) {
       const workspace = funnelWorkspace();
-      if (!reload && loadedWorkspace === workspace && workspace) {
-        if (funnelSelection && !studioFunnels.some((funnel) => funnel.id === funnelSelection)) {
-          try {
-            refreshOptions(await funnelsApi.list(workspace));
-          } catch {
-            showToast("N\xE3o foi poss\xEDvel atualizar os funis deste canal.", "amber");
-          }
-        }
-        if (funnelSelection && workspace === funnelWorkspace() && studioFunnels.some((funnel) => funnel.id === funnelSelection)) {
-          studioFunnel.value = funnelSelection;
-          renderFunnelHint();
-        }
-        return;
-      }
-      const revision = ++studioLoad;
-      const button = field("btnSaveConfig");
-      const status = field("studioChannelStatus");
-      const form2 = field("clinicConfigForm");
+      const revision = ++loadRevision;
+      const button = field("saveFunnelBinding");
+      const status = field("funnelBindingStatus");
+      const form2 = field("funnelBindingForm");
       button.disabled = true;
       form2.hidden = true;
       status.hidden = false;
       status.textContent = "Carregando atendimento\u2026";
       try {
-        const [response, funnels] = await Promise.all([configApi.channel(channel, workspace), directory ?? funnelsApi.list(workspace)]);
+        const [response, funnels] = await Promise.all([configApi.channel(channel, workspace), directory]);
         const data = await response.json();
-        if (revision !== studioLoad || workspace !== funnelWorkspace()) return;
+        if (revision !== loadRevision || workspace !== funnelWorkspace()) return;
         if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel carregar o canal.");
         loadedWorkspace = workspace;
         dashboardState.currentConfig = {
           ...dashboardState.currentConfig,
           channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config }
         };
-        studioFunnels = funnels.filter((funnel) => funnel.active);
+        availableFunnels = funnels.filter((funnel) => funnel.active);
         savedFunnel = data.config.funnel_id ?? null;
-        renderStudioAttendance(data.config);
-        renderStudioFunnel(funnelSelection || savedFunnel);
+        renderOptions(savedFunnel);
         form2.hidden = false;
         button.disabled = false;
         status.hidden = true;
       } catch {
-        if (revision !== studioLoad || workspace !== funnelWorkspace()) return;
-        status.textContent = "N\xE3o foi poss\xEDvel carregar os ajustes deste canal. Reabra a p\xE1gina para tentar novamente.";
+        if (revision !== loadRevision || workspace !== funnelWorkspace()) return;
+        status.textContent = "N\xE3o foi poss\xEDvel carregar o v\xEDnculo deste canal. Reabra a p\xE1gina para tentar novamente.";
       }
     }
-    async function saveClinicConfig() {
-      const btn = field("btnSaveConfig");
-      if (btn?.disabled) return;
-      const revision = studioLoad;
+    async function saveFunnelBinding() {
+      const button = field("saveFunnelBinding");
+      if (button.disabled || !pending()) return;
+      const revision = loadRevision;
       const workspace = funnelWorkspace();
-      const current = () => revision === studioLoad && workspace === funnelWorkspace();
-      if (btn) btn.disabled = true;
-      const selected = (name) => [...form.querySelectorAll("[name=" + name + "]")].find((r) => r.checked)?.value;
-      const patch2 = {
-        ...controls.read(),
-        ...(studioFunnel?.value || null) !== savedFunnel ? { funnel_id: studioFunnel.value || null, previous_funnel_id: savedFunnel } : {},
-        tone: field("cfgTone").value,
-        ...channel === "whatsapp" ? { voice_replies: field("cfgVoiceReplies").checked } : {},
-        price_strategy: selected("priceStrategyRadio") || "avaliacao",
-        prices_note: field("cfgPricesNote").value.trim(),
-        unfilled_fallback: selected("unfilledFallbackRadio") || "avaliacao",
-        send_secondary_contact_on_finish: field("cfgSendSecondaryContact").checked,
-        message_style: field("cfgMessageStyle").value.trim(),
-        emoji_style: field("cfgEmojiStyle").value.trim(),
-        booking_guidance: field("cfgBookingGuidance").value.trim(),
-        custom_instructions: field("cfgChannelInstructions").value.trim()
-      };
+      const current = () => revision === loadRevision && workspace === funnelWorkspace();
+      const patch2 = { funnel_id: selector.value || null, previous_funnel_id: savedFunnel };
+      button.disabled = true;
       try {
-        if (channel === "instagram") delete patch2.voice_id;
         let res = await configApi.saveChannel(channel, patch2, workspace);
         let data = await res.json();
         if (!current()) return;
@@ -325,40 +221,38 @@
           data = await res.json();
         }
         if (!current()) return;
-        if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar o canal.");
+        if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar o v\xEDnculo.");
         savedFunnel = data.config.funnel_id ?? null;
         renderFunnelHint();
         dashboardState.currentConfig = { ...dashboardState.currentConfig, channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config } };
         await loadOnboarding();
-        showToast("Canal salvo.", "emerald");
+        showToast("V\xEDnculo salvo.", "emerald");
       } catch (err) {
         if (current()) showToast(err.message, "rose");
       } finally {
-        if (btn && current()) btn.disabled = false;
+        if (current()) button.disabled = false;
       }
     }
-    Array.from(form.querySelectorAll("[data-studio-funnel]")).forEach((button) => button.addEventListener("click", () => {
-      const edit = button.dataset.studioFunnel === "edit";
-      const funnelId = studioFunnel?.value;
-      if (edit && !funnelId) return;
-      selectNavigationTab("funis", edit ? { funnelId, returnChannel: channel } : { createFunnel: true });
-    }));
+    form.querySelector("[data-edit-linked-funnel]")?.addEventListener("click", () => {
+      const funnelId = selector.value;
+      if (funnelId) selectNavigationTab("funis", { funnelId, returnChannel: channel });
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void saveClinicConfig();
+      void saveFunnelBinding();
     });
-    form.querySelector('[data-config-nav="simulation"]')?.addEventListener("click", () => {
+    form.querySelector("[data-simulate-linked-funnel]")?.addEventListener("click", () => {
       if (pending()) {
-        field("btnSaveConfig").focus();
+        field("saveFunnelBinding").focus();
         return;
       }
       selectNavigationTab(simulationTab(channel));
     });
     function refreshOptions(funnels) {
       if (loadedWorkspace !== funnelWorkspace() || form.hidden) return;
-      const selected = studioFunnel.value;
-      studioFunnels = funnels.filter((funnel) => funnel.active);
-      renderStudioFunnel(selected);
+      const selected = selector.value;
+      availableFunnels = funnels.filter((funnel) => funnel.active);
+      renderOptions(selected);
       window.pazoUI?.refresh();
     }
     return {
@@ -368,13 +262,9 @@
     };
   }
   var channelForms = { whatsapp: mountChannelForm("whatsapp"), instagram: mountChannelForm("instagram") };
-  window.loadFunnelChannels = async (channel, selection, reload) => {
-    const workspace = funnelWorkspace();
-    if (reload) {
-      const directory = funnelsApi.list(workspace);
-      await Promise.all([channelForms.whatsapp?.load(void 0, true, directory), channelForms.instagram?.load(void 0, true, directory)]);
-    }
-    if (channel && selection && workspace === funnelWorkspace()) await channelForms[channel]?.load(selection);
+  window.loadFunnelChannels = async () => {
+    const directory = funnelsApi.list(funnelWorkspace());
+    await Promise.all([channelForms.whatsapp?.load(directory), channelForms.instagram?.load(directory)]);
     window.pazoUI?.refresh();
   };
   window.hasPendingFunnel = (channel) => channelForms[channel]?.pending() === true;

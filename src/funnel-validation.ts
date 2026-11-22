@@ -1,6 +1,5 @@
-import { conversionUrl } from './channel-config';
 import { durationMinutes } from './dates';
-import { funnelObjectives, funnelTextLimits as limits, playbookLimits, type FunnelDefinition } from './funnel-contract';
+import { funnelObjectives, funnelTextLimits as limits, playbookLimits, funnelBehaviorTextLimits, funnelTones, funnelPriceStrategies, funnelFallbacks, type FunnelBehavior, type FunnelDefinition } from './funnel-contract';
 
 export class FunnelInputError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -41,6 +40,14 @@ function faq(value: unknown, required = false) {
   });
 }
 
+function conversionUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim() || value.length > 2048) return;
+  try {
+    const url = new URL(value);
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch {}
+}
+
 function link(value: unknown, label: string, limit: number = limits.url) {
   const url = conversionUrl(typeof value === 'string' ? value.trim() : value);
   if (!url || url.length > limit) throw new FunnelInputError(`Informe um link HTTP ou HTTPS válido para ${label}, com até ${limit} caracteres.`);
@@ -49,6 +56,37 @@ function link(value: unknown, label: string, limit: number = limits.url) {
 
 export function validFunnelName(value: unknown) {
   return text(value, limits.name, 'o nome do funil');
+}
+
+export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
+  const behavior = inputObject(value, 'Comportamento do funil');
+  const booleanKeys = ['voice_replies', 'split_messages', 'send_secondary_contact_on_finish'] as const;
+  const textKeys = Object.keys(funnelBehaviorTextLimits) as (keyof typeof funnelBehaviorTextLimits)[];
+  expectFields(behavior, ['tone', 'response_delay_seconds', 'price_strategy', 'unfilled_fallback', ...booleanKeys, ...textKeys]);
+  const delay = behavior.response_delay_seconds;
+  if (delay !== undefined && (typeof delay !== 'number' || !Number.isInteger(delay) || delay < 0 || delay > 180)) {
+    throw new FunnelInputError('Informe uma espera inteira de 0 a 180 segundos.');
+  }
+  const choice = <T extends string>(field: string, values: readonly T[], label: string) => {
+    if (behavior[field] === undefined) return undefined;
+    const found = values.find(item => item === behavior[field]);
+    if (found === undefined) throw new FunnelInputError(label + ' inválido.');
+    return found;
+  };
+  const result: FunnelBehavior = {
+    tone: choice('tone', funnelTones, 'Tom'),
+    price_strategy: choice('price_strategy', funnelPriceStrategies, 'Comportamento de preços'),
+    unfilled_fallback: choice('unfilled_fallback', funnelFallbacks, 'Encaminhamento'),
+    response_delay_seconds: typeof delay === 'number' ? delay : undefined,
+  };
+  for (const key of booleanKeys) {
+    const enabled = behavior[key];
+    if (enabled === undefined) continue;
+    if (typeof enabled !== 'boolean') throw new FunnelInputError('Opção inválida: ' + key + '.');
+    result[key] = enabled;
+  }
+  for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
+  return result;
 }
 
 export function validateFunnelDefinition(objective: unknown, value: unknown): FunnelDefinition {

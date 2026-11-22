@@ -2,8 +2,8 @@
 (() => {
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-  function channelTab(channel, page) {
-    return page === "parametros" ? "funis/" + channel : channel + "-conexao";
+  function connectionTab(channel) {
+    return channel + "-conexao";
   }
 
   // src/http.ts
@@ -61,7 +61,7 @@
   }
   var channels = ["whatsapp", "instagram"];
   function connectionPath(slug, channel) {
-    return workspacePath(slug, channelTab(channel, "conexao"));
+    return workspacePath(slug, connectionTab(channel));
   }
   function channelHealth(row, channel) {
     const state = row[channel] ?? "unconfigured";

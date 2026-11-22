@@ -137,13 +137,17 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     assert.equal(business.querySelector('#addBusinessOffer'),null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'),null);
     assert.equal(funnels.querySelectorAll('input[name="objective"]').length, 5);
-    assert.ok(whatsapp.querySelector('#cfgFunnel'));
+    assert.ok(whatsapp.querySelector('#channelFunnel'));
     for(const id of ['odontoList','esteticaList','wsSettingsHeading','cfgClinicName','cfgSpecialties','cfgEmergencyContact','cfgExtra','businessProfessionalsList'])
       assert.equal(business.querySelector('#'+id),null);
     assert.doesNotMatch(business.textContent,/Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/);
     assert.equal(business.querySelector('[data-playbook-list]'),null);
-    for(const id of ['cfgTone','cfgVoiceReplies','cfgPricesNote','cfgMessageStyle','cfgEmojiStyle','cfgBookingGuidance','cfgChannelInstructions','cfgSendSecondaryContact'])
-      assert.ok(whatsapp.querySelector('#'+id),id);
+    assert.ok(funnels.querySelector('#funnelDirectory #createFunnel'));
+    for (const card of [whatsapp, window.document.getElementById('instagramFunnelCard')!]) {
+      assert.equal(card.querySelector('[data-studio-funnel="create"]'), null);
+      assert.doesNotMatch(card.textContent, /Criar funil|Ajustes do canal/);
+      assert.ok(card.querySelector('[data-edit-linked-funnel]'));
+    }
     assert.equal(whatsapp.querySelector('#cfgAddress'),null);
     assert.equal(business.querySelector('#cfgTone'),null);
   } finally { await window.happyDOM.close(); }
@@ -306,6 +310,13 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const home=doc.getElementById('viewFunnels')!;
     assert.doesNotMatch(home.textContent,/Abrir conversas do WhatsApp|Módulos e Recursos|Acesse e gerencie as configurações do seu negócio|WhatsApp Oficial|Dados do negócio|Agenda e profissionais|Preparar Agenda/);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'Com pendências');
+    for (const channel of ['whatsapp', 'instagram']) {
+      const actions = doc.getElementById(channel + 'ReadinessActions')!;
+      assert.doesNotMatch(actions.textContent, /Selecionar o funil do canal/);
+      assert.match(actions.textContent, /Adicionar informações do negócio/);
+    }
+    assert.ok(doc.querySelector('#whatsappFunnelCard #channelFunnel'));
+    assert.ok(doc.querySelector('#instagramFunnelCard #channelFunnel-instagram'));
     const statusTrigger=doc.getElementById('connectionStatusTrigger')!;
     const notificationsTrigger=doc.getElementById('notificationsTrigger')!;
     assert.ok(!doc.querySelector('#menuWhatsappStatusDot, #menuInstagramStatusDot'));
@@ -325,14 +336,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.location.assign=(url:string)=>{ destinations.push(url); };
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
     assert.deepEqual(destinations,['/u_test/dashboard']);
-    const expectedTab = (page:string) => ({ chat:'conversas',painel:'funis',config:'funis',settings:'whatsapp-conexao' }[page] || page);
-    for(const page of ['painel','plan','config','settings','agenda','account','support','chat']){
+    const expectedTab = (page:string) => ({ chat:'conversas',painel:'funis',settings:'whatsapp-conexao' }[page] || page);
+    for(const page of ['painel','plan','funis','settings','agenda','account','support','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
     (window.document.querySelector('[data-chat-nav="simulation"]') as any).click();
     assert.equal(window.location.hash,'#funis/whatsapp/simular');
-    window.selectNavigationTab('config');
-    (window.document.querySelector('[data-config-nav="simulation"]') as any).click();
+    window.selectNavigationTab('funis');
+    (window.document.querySelector('[data-simulate-linked-funnel]') as any).click();
     assert.equal(window.location.hash,'#funis/whatsapp/simular');
     window.selectNavigationTab('chat');
     assert.ok(window.document.getElementById('conversationList'));
@@ -340,10 +351,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
-    for(const tab of ['support','painel','plan','config','settings','agenda','account','chat']){
+    for(const tab of ['support','painel','plan','funis','settings','agenda','account','chat']){
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
+    window.history.replaceState(null, '', '#config');
+    await window.init();
+    assert.equal(window.location.hash, '#config');
+    assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Página indisponível');
     window.history.replaceState(null, '', '#painel/simular/whatsapp');
     await window.init();await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#funis/whatsapp/simular');
@@ -1166,13 +1181,13 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
   } finally { await window.happyDOM.close(); }
 });
 
-test('Estúdio seleciona funis ativos e salva a configuração do canal', async () => {
+test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js']);
   try {
     window.currentAccess = { modules: { agenda: false } };
     window.loadOnboarding = async () => true;
     const requests: any[] = [];
-    const settings = { funnel_id: 'vender', response_delay_seconds: 90, voice_replies: true, voice_id: 'voz-do-cliente' };
+    const settings = { funnel_id: 'vender' };
     const funnels = [
       { id: 'vender', name: 'Venda', objective_type: 'sell_link', active: true },
       { id: 'suporte', name: 'Suporte', objective_type: 'support_triage', active: true },
@@ -1182,39 +1197,32 @@ test('Estúdio seleciona funis ativos e salva a configuração do canal', async 
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         requests.push(patch);
-        return window.Response.json({ success: true, config: patch });
+        return window.Response.json({ success: true, config: { ...settings, ...patch } });
       }
       return window.Response.json(url === '/api/funnels' ? { funnels } : { config: settings });
     }) as any;
-    await window.loadFunnelChannels('whatsapp', undefined, true);
+    await window.loadFunnelChannels();
     const field = (id: string) => window.document.getElementById(id) as any;
-    assert.equal(field('cfgFunnel').value, 'vender');
-    assert.equal(field('cfgFunnel').querySelector('option[value=inativo]'), null);
-    assert.equal(field('cfgVoiceId').value, 'voz-do-cliente');
-    assert.equal(field('cfgVoiceReplies').checked, true);
-    (window.document.querySelector('[data-response-delay="15"]') as any).click();
-    field('cfgFunnel').value = 'suporte';
-    field('cfgFunnel').dispatchEvent(new window.Event('change'));
-    assert.match(field('studioFunnelHint').textContent, /Salve o canal/);
+    assert.equal(field('channelFunnel').value, 'vender');
+    assert.equal(field('channelFunnel').querySelector('option[value=inativo]'), null);
+    field('channelFunnel').value = 'suporte';
+    field('channelFunnel').dispatchEvent(new window.Event('change'));
+    assert.match(field('funnelBindingHint').textContent, /Salve o vínculo/);
     assert.equal(field('whatsappSavedFunnel').textContent, 'Em uso: Venda');
     assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
     assert.equal(window.hasPendingFunnel('whatsapp'), true);
     assert.equal(window.hasPendingFunnel('instagram'), false);
-    field('whatsappFunnelCard').querySelector('[data-config-nav="simulation"]').click();
+    field('whatsappFunnelCard').querySelector('[data-simulate-linked-funnel]').click();
     assert.equal(window.location.hash, '');
-    field('cfgSplitMessages').checked = true;
-    field('clinicConfigForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
+    field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(requests[0].funnel_id, 'suporte');
+    assert.deepEqual(requests, [{ funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
     assert.equal(field('whatsappSavedFunnel').textContent, 'Em uso: Suporte');
     assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
-    assert.equal(requests[0].response_delay_seconds, 15);
-    assert.equal(requests[0].split_messages, true);
-    assert.equal(requests[0].voice_id, 'voz-do-cliente');
   } finally { await window.happyDOM.close(); }
 });
 
-test('Criação pelo catálogo ou pelos canais abre em Funis e salva sem vínculo', async () => {
+test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
   ]);
@@ -1234,33 +1242,40 @@ test('Criação pelo catálogo ou pelos canais abre em Funis e salva sem víncul
 
     const field = (id: string) => window.document.getElementById(id)!;
     const submit = (id: string) => field(id).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    for (const entry of ['catalogue', 'whatsapp', 'instagram']) {
-      window.selectNavigationTab('funis/' + (entry === 'catalogue' ? 'instagram' : entry));
-      await window.happyDOM.whenAsyncComplete();
-      const create = entry === 'catalogue' ? field('createFunnel')
-        : field(entry + 'FunnelCard').querySelector('[data-studio-funnel="create"]') as HTMLElement;
-      create.click();
-      await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#funis');
-      const objective = field('funnelObjectiveForm').querySelector('input[value="schedule_free"]') as HTMLInputElement;
-      objective.checked = true;
-      submit('funnelObjectiveForm');
-      const name = field('funnelDetailsForm').querySelector('[name="name"]') as HTMLInputElement;
-      const invite = field('funnelDetailsForm').querySelector('[name="invite_text"]') as HTMLTextAreaElement;
-      name.value = 'Avaliação gratuita';
-      invite.value = 'Agende sua avaliação.';
-      submit('funnelDetailsForm');
-      await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#funis');
-      assert.equal((field('cfgFunnel') as HTMLSelectElement).value, '');
-      assert.equal((field('cfgFunnel-instagram') as HTMLSelectElement).value, '');
-    }
+    window.selectNavigationTab('funis');
+    await window.happyDOM.whenAsyncComplete();
+    field('createFunnel').click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.hash, '#funis');
+    const objective = field('funnelObjectiveForm').querySelector('input[value="schedule_free"]') as HTMLInputElement;
+    objective.checked = true;
+    submit('funnelObjectiveForm');
+    const name = field('funnelDetailsForm').querySelector('[name="name"]') as HTMLInputElement;
+    const invite = field('funnelDetailsForm').querySelector('[name="invite_text"]') as HTMLTextAreaElement;
+    name.value = 'Avaliação gratuita';
+    invite.value = 'Agende sua avaliação.';
+    const behavior = field('funnelBehavior') as HTMLDetailsElement;
+    assert.equal(behavior.open, false);
+    const expand = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    behavior.querySelector('summary')!.dispatchEvent(expand);
+    assert.equal(expand.defaultPrevented, false);
+    behavior.open = true;
+    (behavior.querySelector('[name="tone"]') as HTMLSelectElement).value = 'clinico';
+    (behavior.querySelector('[name="response_delay_seconds"]') as HTMLInputElement).value = '0';
+    (behavior.querySelector('[name="split_messages"]') as HTMLInputElement).checked = true;
+    (behavior.querySelector('[name="custom_instructions"]') as HTMLTextAreaElement).value = 'Use o primeiro nome.';
+    submit('funnelDetailsForm');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.hash, '#funis');
+    assert.equal((field('channelFunnel') as HTMLSelectElement).value, '');
+    assert.equal((field('channelFunnel-instagram') as HTMLSelectElement).value, '');
 
-    assert.equal(writes.length, 3);
-    for (const write of writes) assert.deepEqual(write, {
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0], {
       path: '/api/funnels', method: 'POST',
       body: { name: 'Avaliação gratuita', objective_type: 'schedule_free',
-        steps: { invite_text: 'Agende sua avaliação.', objections: [], faq_items: [] } },
+        steps: { invite_text: 'Agende sua avaliação.', objections: [], faq_items: [] },
+        behavior: { tone: 'clinico', response_delay_seconds: 0, split_messages: true, custom_instructions: 'Use o primeiro nome.' } },
     });
   } finally { await window.happyDOM.close(); }
 });
@@ -1624,7 +1639,34 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
   } finally { await window.happyDOM.close(); }
 });
 
-test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados editados do negócio', async () => {
+test('Links antigos de Parâmetros exibem erro e preservam o endereço', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['public/js/inbox/core.js']);
+  try {
+    const doc = window.document;
+    const tabs = ['config', 'whatsapp-parametros', 'instagram-parametros', 'funis/whatsapp', 'funis/instagram'];
+    let loadedFunnels = 0;
+    window.loadFunnelsView = () => { loadedFunnels++; };
+    for (const canManageWorkspace of [true, false]) {
+      window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace };
+      for (const tab of tabs) {
+        const path = '/u_test/test?origem=atalho#' + tab;
+        window.history.replaceState(null, '', path);
+        window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+        assert.equal(window.location.pathname + window.location.search + window.location.hash, path);
+        assert.equal(doc.getElementById('dashboardPageHeader')!.textContent, 'Página indisponível');
+        assert.deepEqual([...doc.querySelectorAll('main:not(.hidden)')].map(view => view.id), ['viewUnavailable']);
+        assert.equal(doc.querySelector('[aria-current="page"]'), null);
+      }
+    }
+    assert.equal(loadedFunnels, 0);
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.selectNavigationTab('funis');
+    assert.deepEqual([...doc.querySelectorAll('main:not(.hidden)')].map(view => view.id), ['viewFunnels']);
+    assert.equal(loadedFunnels, 1);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do negócio', async () => {
   const window = await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/training.js']);
   try {
     window.currentAccess = { modules:{ agenda:false } };
@@ -1635,30 +1677,25 @@ test('Estúdio salva o Instagram no canal selecionado sem recarregar os dados ed
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         assert.equal(url,'/api/channels/instagram/config');
-        assert.equal(patch.tone,'clinico');
-        assert.equal(patch.response_delay_seconds,15);
-        assert.equal('voice_replies' in patch,false);
-        assert.equal('voice_id' in patch,false);
+        assert.deepEqual(patch, { funnel_id:'ig', previous_funnel_id:null });
         return window.Response.json({ config:patch });
       }
       if (url === '/api/business/config') return window.Response.json({ config:{ clinic_name:'Negócio' } });
-      if (url === '/api/funnels') return window.Response.json({ funnels:[] });
-      return window.Response.json({ config:url.includes('/instagram/') ? { tone:'clinico',response_delay_seconds:15 }
-        : { tone:'acolhedor',voice_replies:true,voice_id:'voz-test' } });
+      if (url === '/api/funnels') return window.Response.json({ funnels:[{ id:'ig',name:'Instagram',objective_type:'sell_link',active:true }] });
+      return window.Response.json({ config: {} });
     }) as any;
     await window.loadClinicConfig();
     const field = (id:string) => window.document.getElementById(id) as any;
     field('wsEditName').value='Edição em andamento';
     window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
-    window.selectNavigationTab('instagram-parametros');
+    window.selectNavigationTab('funis');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash,'#funis/instagram');
+    assert.equal(window.location.hash,'#funis');
     assert.equal(window.document.getElementById('studioChannel'),null);
     assert.equal(field('wsEditName').value,'Edição em andamento');
-    assert.equal(field('studioVoiceOptions-instagram').hidden,true);
-    assert.equal(field('cfgTone-instagram').value,'clinico');
-    assert.equal(field('cfgTone').value,'acolhedor');
-    field('clinicConfigForm-instagram').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
+    field('channelFunnel-instagram').value = 'ig';
+    field('channelFunnel-instagram').dispatchEvent(new window.Event('change'));
+    field('funnelBindingForm-instagram').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
     assert.equal(calls.filter(url=>url==='/api/business/config').length,1);
     assert.equal(calls.filter(url=>url==='/api/channels/instagram/config').length,2);

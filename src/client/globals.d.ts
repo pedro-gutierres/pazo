@@ -70,7 +70,7 @@ declare global {
     escapeHtml?: (str: string | null | undefined) => string;
     updateChatComposer?: () => void;
     openChannelChat?: (channel: import('../channels').SupportedChannel, conversationId?: string) => Promise<void>;
-    loadFunnelChannels?: (channel?: import('../channels').SupportedChannel, selection?: string, reload?: boolean) => Promise<void>;
+    loadFunnelChannels?: () => Promise<void>;
     hasPendingFunnel?: (channel: import('../channels').SupportedChannel) => boolean;
     refreshFunnelOptions?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
     loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; returnChannel?: import('../channels').SupportedChannel }) => void | Promise<void>;

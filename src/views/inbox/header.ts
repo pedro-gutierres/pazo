@@ -1,4 +1,4 @@
-import { accountOverviewPath, channelNames, channelTab } from '../../dashboard-navigation';
+import { accountOverviewPath, channelNames, connectionTab } from '../../dashboard-navigation';
 import type { SupportedChannel } from '../../channels';
 
 function escapeHtml(str: string): string {
@@ -14,7 +14,7 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
   const adminHidden = hasWorkspace ? ' hidden' : '';
   return `
-  <button type="button" class="pazo-nav-item" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">
+  <button type="button" class="pazo-nav-item" data-nav-tab="${connectionTab(channel)}" data-channel-admin${adminHidden} aria-label="${name}" onclick="selectNavigationTab('${connectionTab(channel)}')">
     <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span>
   </button>`;
 }

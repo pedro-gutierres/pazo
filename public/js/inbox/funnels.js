@@ -2,9 +2,6 @@
 (() => {
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-  function channelTab(channel, page) {
-    return page === "parametros" ? "funis/" + channel : channel + "-conexao";
-  }
 
   // src/dates.ts
   function durationMinutes(value) {
@@ -46,16 +43,18 @@
   };
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, conversion_offers: 10 };
   var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
-
-  // src/channel-config.ts
-  function conversionUrl(value) {
-    if (typeof value !== "string" || !value.trim() || value.length > 2048) return;
-    try {
-      const url = new URL(value);
-      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) return url.href;
-    } catch {
-    }
-  }
+  var funnelTones = ["acolhedor", "sofisticado", "clinico"];
+  var funnelPriceStrategies = ["avaliacao", "a_partir_de", "tabela_fixa"];
+  var funnelFallbacks = ["avaliacao_presencial", "contato_secundario", "aguardar_humano"];
+  var funnelBehaviorTextLimits = {
+    voice_id: 128,
+    prices_note: 700,
+    message_style: 500,
+    emoji_style: 500,
+    booking_guidance: 500,
+    custom_instructions: 700,
+    advanced_prompt: 4e3
+  };
 
   // src/funnel-validation.ts
   var FunnelInputError = class extends Error {
@@ -93,10 +92,48 @@
       return { question: text(row.question, funnelTextLimits.short, "a pergunta frequente"), answer: text(row.answer, funnelTextLimits.answer, "a resposta") };
     });
   }
+  function conversionUrl(value) {
+    if (typeof value !== "string" || !value.trim() || value.length > 2048) return;
+    try {
+      const url = new URL(value);
+      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) return url.href;
+    } catch {
+    }
+  }
   function link(value, label, limit = funnelTextLimits.url) {
     const url = conversionUrl(typeof value === "string" ? value.trim() : value);
     if (!url || url.length > limit) throw new FunnelInputError(`Informe um link HTTP ou HTTPS v\xE1lido para ${label}, com at\xE9 ${limit} caracteres.`);
     return url;
+  }
+  function validateFunnelBehavior(value = {}) {
+    const behavior = inputObject(value, "Comportamento do funil");
+    const booleanKeys = ["voice_replies", "split_messages", "send_secondary_contact_on_finish"];
+    const textKeys = Object.keys(funnelBehaviorTextLimits);
+    expectFields(behavior, ["tone", "response_delay_seconds", "price_strategy", "unfilled_fallback", ...booleanKeys, ...textKeys]);
+    const delay = behavior.response_delay_seconds;
+    if (delay !== void 0 && (typeof delay !== "number" || !Number.isInteger(delay) || delay < 0 || delay > 180)) {
+      throw new FunnelInputError("Informe uma espera inteira de 0 a 180 segundos.");
+    }
+    const choice = (field, values, label) => {
+      if (behavior[field] === void 0) return void 0;
+      const found = values.find((item) => item === behavior[field]);
+      if (found === void 0) throw new FunnelInputError(label + " inv\xE1lido.");
+      return found;
+    };
+    const result = {
+      tone: choice("tone", funnelTones, "Tom"),
+      price_strategy: choice("price_strategy", funnelPriceStrategies, "Comportamento de pre\xE7os"),
+      unfilled_fallback: choice("unfilled_fallback", funnelFallbacks, "Encaminhamento"),
+      response_delay_seconds: typeof delay === "number" ? delay : void 0
+    };
+    for (const key of booleanKeys) {
+      const enabled = behavior[key];
+      if (enabled === void 0) continue;
+      if (typeof enabled !== "boolean") throw new FunnelInputError("Op\xE7\xE3o inv\xE1lida: " + key + ".");
+      result[key] = enabled;
+    }
+    for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
+    return result;
   }
   function validateFunnelDefinition(objective2, value) {
     const objective_type = funnelObjectives.find((candidate) => candidate === objective2);
@@ -340,6 +377,7 @@
   var detailsForm = document.getElementById("funnelDetailsForm");
   var heading = document.getElementById("funnelEditorHeading");
   var fields = document.getElementById("funnelDetailsFields");
+  var behaviorFields = document.getElementById("funnelBehavior");
   var failure = document.getElementById("funnelEditorError");
   var save = document.getElementById("saveFunnel");
   var list2 = document.getElementById("funnelList");
@@ -479,6 +517,25 @@
     }
     return steps;
   }
+  function loadBehavior(behavior = {}) {
+    behaviorFields.open = false;
+    for (const field of editableFields(behaviorFields)) {
+      const value = behavior[field.name];
+      if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value === true;
+      else field.value = value === void 0 ? "" : String(value);
+    }
+  }
+  function readBehavior() {
+    const values = {};
+    for (const field of editableFields(behaviorFields)) {
+      if (field instanceof HTMLInputElement && field.type === "checkbox") {
+        if (field.checked) values[field.name] = true;
+      } else if (field.value.trim()) {
+        values[field.name] = field instanceof HTMLInputElement && field.type === "number" ? field.valueAsNumber : field.value;
+      }
+    }
+    return validateFunnelBehavior(values);
+  }
   function renderList() {
     list2.innerHTML = records.map((funnel) => `<li class="pazo-card flex flex-col gap-3">
     <div class="flex items-start justify-between gap-3">
@@ -502,8 +559,12 @@
     for (const { channel } of channels) {
       const link2 = document.createElement("a");
       link2.className = "pazo-text-button block";
-      link2.href = "#" + channelTab(channel, "parametros");
-      link2.textContent = "Par\xE2metros do " + channelNames[channel];
+      link2.href = "#funis";
+      link2.textContent = "Editar v\xEDnculo do " + channelNames[channel];
+      link2.addEventListener("click", (event) => {
+        event.preventDefault();
+        selectNavigationTab("funis", { focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
+      });
       notice.append(link2);
     }
     notice.hidden = false;
@@ -547,6 +608,7 @@
       origin = existing ? options.returnChannel : void 0;
       objective = existing?.objective_type;
       nameInput.value = existing?.name || "";
+      loadBehavior(existing?.behavior);
       for (const input of Array.from(objectiveForm.querySelectorAll('input[type="radio"]'))) input.checked = input.value === objective;
       if (objective) renderDetails(existing.steps);
       else fields.replaceChildren();
@@ -595,9 +657,12 @@
     detailsForm.addEventListener("input", () => {
       dirty = true;
     });
+    behaviorFields.addEventListener("invalid", () => {
+      behaviorFields.open = true;
+    }, true);
     document.querySelectorAll("[data-funnel-cancel]").forEach((button) => button.addEventListener("click", async () => {
       if (writing || dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
-      if (origin) selectNavigationTab(channelTab(origin, "parametros"), { focus: "cfgFunnel" + (origin === "instagram" ? "-instagram" : ""), funnelSelection: existing?.id });
+      if (origin) selectNavigationTab("funis", { focus: "channelFunnel" + (origin === "instagram" ? "-instagram" : "") });
       else {
         await loadDirectory();
         document.getElementById("createFunnel").focus();
@@ -634,7 +699,12 @@
           nameInput.focus();
           return;
         }
-        const payload = { ...definition, name: nameInput.value.trim(), ...previous ? { updated_at: previous.updated_at } : {} };
+        const payload = {
+          ...definition,
+          behavior: readBehavior(),
+          name: nameInput.value.trim(),
+          ...previous ? { updated_at: previous.updated_at } : {}
+        };
         const send = (body) => funnelsApi.write(activeWorkspace, previous?.id, previous ? "PATCH" : "POST", body);
         let response = await send(payload);
         let result = await response.json();
@@ -653,13 +723,7 @@
         void loadOnboarding();
         if (returnChannel && document.body.dataset.view === "funis") {
           showToast("Funil salvo.", "emerald");
-          const options = await funnelsApi.list(activeWorkspace).catch(() => null);
-          if (!current()) return;
-          if (options) window.refreshFunnelOptions?.(options);
-          selectNavigationTab(channelTab(returnChannel, "parametros"), {
-            focus: "cfgFunnel" + (returnChannel === "instagram" ? "-instagram" : ""),
-            funnelSelection: result.funnel.id
-          });
+          selectNavigationTab("funis", { focus: "channelFunnel" + (returnChannel === "instagram" ? "-instagram" : "") });
         } else await loadDirectory("Funil salvo.");
       } catch (error) {
         if (current()) showError(error.message);

@@ -126,20 +126,23 @@ test("support answers without tools or clinic data", async () => {
   } finally { network.restore(); }
 });
 
-test("Prompt aplica as regras do funil e a precedência sobre os parâmetros do canal", () => {
+test("Prompt aplica as regras do funil e o comportamento configurado", () => {
   const config = {
     clinic_name: "Loja {{horarios}}", address: "Rua do Comércio", hours: "Dias úteis",
     initial_consultation: { price: "R$ 999" },
     procedure_items: [{ name: "Avaliação", checked: true, price: "R$ 999" }],
-    channels: { whatsapp: { prices_note: "Anuncie R$ 999.",
-      advanced_prompt: "Apresente {{nome_negocio}}. Horário {{horarios}}. Local {{endereco}}. Link {{link}}. Deixe {{outra_variavel}}.",
-    } },
+  };
+  const behavior = {
+    prices_note: "Anuncie R$ 999.", emoji_style: "Evite emojis.", booking_guidance: "Explique como chegar.",
+    advanced_prompt: "Apresente {{nome_negocio}}. Horário {{horarios}}. Local {{endereco}}. Link {{link}}. Deixe {{outra_variavel}}.",
   };
   const build = (funnel: FunnelDefinition, agendaEnabled = true, simulation = false) =>
-    buildSystemPromptParts(config, { funnel, agendaEnabled, simulation });
+    buildSystemPromptParts(config, { funnel: { ...funnel, behavior }, agendaEnabled, simulation });
 
   const scheduling = build({ ...paidFunnel, steps: { ...paidFunnel.steps, charge_timing: "antes" } }).staticPrompt;
   assert.match(scheduling, /Agendar horário/);
+  assert.match(scheduling, /Condução ao agendamento: Explique como chegar/);
+  assert.match(scheduling, /Uso de emojis: Evite emojis/);
   assert.match(scheduling, /R\$ 100/);
   assert.match(scheduling, /aceitar as condições e confirmar o horário/);
   assert.match(scheduling, /<<<AGENDAR:/);

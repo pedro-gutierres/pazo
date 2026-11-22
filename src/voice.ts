@@ -1,17 +1,16 @@
-import type { BotConfig, Env, Tenant } from './types';
+import type { Env, Tenant } from './types';
 import { reservePlanUsage, finishPlanUsage, planUsage } from './plans';
 import { audioSeconds } from './audio-duration';
-import { channelConfig } from './channel-config';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
-export async function prepareVoice(env: Env, tenant: Tenant, requestId: string, text: string, cfg: BotConfig) {
+export async function prepareVoice(env: Env, tenant: Tenant, requestId: string, text: string, selectedVoiceId?: string) {
   const { ELEVENLABS_API_KEY, MEDIA_BUCKET } = env;
   if (!ELEVENLABS_API_KEY || !MEDIA_BUCKET) return null;
   const usage = await planUsage(env, tenant);
   if (usage.available.voice === 0) return null;
 
-  const voiceId = channelConfig(cfg, 'whatsapp').voice_id || env.ELEVENLABS_VOICE_ID;
+  const voiceId = selectedVoiceId || env.ELEVENLABS_VOICE_ID;
   if (!voiceId) return null;
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
     method: 'POST',

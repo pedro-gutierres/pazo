@@ -248,25 +248,8 @@ export interface InitialConsultationConfig {
   details?: string;
 }
 
-// O que cada clínica configura (fica em tenants.bot_config)
-export type { AttendanceObjective } from './funnel-contract';
-
 export interface ChannelAttendanceConfig {
-  tone?: string;
-  voice_replies?: boolean;
-  voice_id?: string;
   funnel_id?: string;
-  advanced_prompt?: string;
-  response_delay_seconds?: number;
-  split_messages?: boolean;
-  price_strategy?: string;
-  prices_note?: string;
-  unfilled_fallback?: string;
-  send_secondary_contact_on_finish?: boolean;
-  message_style?: string;
-  emoji_style?: string;
-  booking_guidance?: string;
-  custom_instructions?: string;
 }
 
 export interface BotConfig {

@@ -3,9 +3,8 @@ import { parseWorkspaceModules } from './workspace-modules';
 import { tenantConfig } from "./access";
 import { askSupportClaude, type ChatTurn, type SimulationAttachment } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
-import { channelConfig, resolveAttendance } from './channel-config';
 import type { SupportedChannel } from './channels';
-import { funnelMeeting, type FunnelDefinition } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
 import type { BotConfig, Env, Tenant } from "./types";
 
 const SUPPORT_PROMPT = `Você responde em português brasileiro a dúvidas gerais sobre o Pazo.
@@ -51,9 +50,8 @@ function withoutActionTags(text: string): string {
   return text.replace(/<<<[\s\S]*?(?:>>>|$)/g, "").trim().slice(0, 5000);
 }
 
-function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig {
+function simulationConfig(tenant: Tenant): BotConfig {
   const config = tenantConfig(tenant);
-  const attendance = channelConfig(config, channel);
   const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
   const custom = Array.isArray(config.custom_procedures) ? config.custom_procedures.slice(0, 100) : [];
   return {
@@ -86,15 +84,6 @@ function simulationConfig(tenant: Tenant, channel: SupportedChannel): BotConfig 
     delay_tolerance: shorten(config.delay_tolerance),
     emergency_contact: typeof config.emergency_contact === "string" ? redactSecrets(config.emergency_contact).slice(0, 240) : undefined,
     clinical_rules: shorten(config.clinical_rules, 700),
-    channels: { [channel]: {
-      voice_replies: attendance.voice_replies === true,
-      advanced_prompt: shorten(attendance.advanced_prompt, 4000),
-      tone: shorten(attendance.tone), price_strategy: shorten(attendance.price_strategy),
-      unfilled_fallback: shorten(attendance.unfilled_fallback), prices_note: shorten(attendance.prices_note, 700),
-      send_secondary_contact_on_finish: attendance.send_secondary_contact_on_finish === true,
-      message_style: shorten(attendance.message_style, 500), emoji_style: shorten(attendance.emoji_style, 500),
-      booking_guidance: shorten(attendance.booking_guidance, 500), custom_instructions: shorten(attendance.custom_instructions, 700),
-    } },
     extra: shorten(config.extra, 700),
   };
 }
@@ -110,14 +99,14 @@ function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | n
     return value;
   };
   // Sanitizing strings preserves the validated structure, including its discriminator.
-  return { objective_type: funnel.objective_type, steps: sanitize(funnel.steps) } as FunnelDefinition;
+  return { objective_type: funnel.objective_type, steps: sanitize(funnel.steps), behavior: sanitize(funnel.behavior) } as FunnelDefinition;
 }
 
 export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment, selectedFunnel: FunnelDefinition | null = null): Promise<{ reply: string; action?: SimulationAction }> {
   const modules = parseWorkspaceModules(tenant);
-  const config = simulationConfig(tenant, channel);
+  const config = simulationConfig(tenant);
   const funnel = simulationFunnel(selectedFunnel);
-  const attendance = resolveAttendance(config, channel, modules.agenda, funnel);
+  const attendance = resolveAttendance(funnel, modules.agenda);
   const system = buildSystemPromptParts(config, { simulation: true, modules, agendaEnabled: modules.agenda, funnel }, channel);
   const latest = history.at(-1);
   const recent = cleanHistory(history);

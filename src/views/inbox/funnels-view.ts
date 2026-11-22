@@ -1,3 +1,4 @@
+import { funnelBehaviorHtml } from './funnel-behavior-view';
 import { funnelChannelsHtml } from './home-view';
 import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../funnel-contract';
 
@@ -39,6 +40,7 @@ export const INBOX_FUNNELS_VIEW_HTML = `
           <label class="pazo-field">Nome do funil<input name="name" required maxlength="${funnelTextLimits.name}" autocomplete="off" placeholder="Ex. Avaliação inicial"></label>
         </div>
         <div id="funnelDetailsFields" class="space-y-4"></div>
+        ${funnelBehaviorHtml}
         <p id="funnelEditorError" class="pazo-note" role="alert" tabindex="-1" hidden></p>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap gap-3">

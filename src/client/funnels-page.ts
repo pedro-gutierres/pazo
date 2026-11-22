@@ -1,8 +1,8 @@
 import type { SupportedChannel } from '../channels';
-import { channelNames, channelTab } from '../dashboard-navigation';
+import { channelNames } from '../dashboard-navigation';
 import { durationMinutes } from '../dates';
-import { funnelDescriptions, funnelTextLimits as limits, playbookLimits, type AttendanceObjective, type FunnelChannel, type FunnelDetail, type ListedFunnel } from '../funnel-contract';
-import { validateFunnelDefinition } from '../funnel-validation';
+import { funnelDescriptions, funnelTextLimits as limits, playbookLimits, type AttendanceObjective, type FunnelBehavior, type FunnelChannel, type FunnelDetail, type ListedFunnel } from '../funnel-contract';
+import { validateFunnelBehavior, validateFunnelDefinition } from '../funnel-validation';
 import { escapeHtml } from '../http';
 import { confirmFunnelAction, confirmFunnelImpact, funnelWorkspace, funnelsApi } from './funnels-api';
 import { loadPlaybook, readPlaybook } from './studio-fields';
@@ -21,6 +21,7 @@ const objectiveForm = document.getElementById('funnelObjectiveForm') as HTMLForm
 const detailsForm = document.getElementById('funnelDetailsForm') as HTMLFormElement;
 const heading = document.getElementById('funnelEditorHeading');
 const fields = document.getElementById('funnelDetailsFields');
+const behaviorFields = document.getElementById('funnelBehavior') as unknown as HTMLDetailsElement;
 const failure = document.getElementById('funnelEditorError');
 const save = document.getElementById('saveFunnel') as HTMLButtonElement;
 const list = document.getElementById('funnelList');
@@ -172,6 +173,27 @@ function readDetails() {
   return steps;
 }
 
+function loadBehavior(behavior: FunnelBehavior = {}) {
+  behaviorFields.open = false;
+  for (const field of editableFields(behaviorFields)) {
+    const value = behavior[field.name as keyof FunnelBehavior];
+    if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value === true;
+    else field.value = value === undefined ? '' : String(value);
+  }
+}
+
+function readBehavior() {
+  const values: Parts = {};
+  for (const field of editableFields(behaviorFields)) {
+    if (field instanceof HTMLInputElement && field.type === 'checkbox') {
+      if (field.checked) values[field.name] = true;
+    } else if (field.value.trim()) {
+      values[field.name] = field instanceof HTMLInputElement && field.type === 'number' ? field.valueAsNumber : field.value;
+    }
+  }
+  return validateFunnelBehavior(values);
+}
+
 function renderList() {
   list.innerHTML = records.map(funnel => `<li class="pazo-card flex flex-col gap-3">
     <div class="flex items-start justify-between gap-3">
@@ -196,8 +218,12 @@ function showLinked(channels: FunnelChannel[]) {
   for (const { channel } of channels) {
     const link = document.createElement('a');
     link.className = 'pazo-text-button block';
-    link.href = '#' + channelTab(channel, 'parametros');
-    link.textContent = 'Parâmetros do ' + channelNames[channel];
+    link.href = '#funis';
+    link.textContent = 'Editar vínculo do ' + channelNames[channel];
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      selectNavigationTab('funis', { focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
+    });
     notice.append(link);
   }
   notice.hidden = false;
@@ -243,6 +269,7 @@ async function openEditor(options: Entry = {}) {
     origin = existing ? options.returnChannel : undefined;
     objective = existing?.objective_type;
     nameInput.value = existing?.name || '';
+    loadBehavior(existing?.behavior);
     for (const input of Array.from(objectiveForm.querySelectorAll('input[type="radio"]')) as unknown as HTMLInputElement[]) input.checked = input.value === objective;
     if (objective) renderDetails(existing.steps);
     else fields.replaceChildren();
@@ -289,9 +316,10 @@ if (directory) {
   document.getElementById('funnelBack').addEventListener('click', () => setStep(1));
   objectiveForm.addEventListener('change', () => { dirty = true; });
   detailsForm.addEventListener('input', () => { dirty = true; });
+  behaviorFields.addEventListener('invalid', () => { behaviorFields.open = true; }, true);
   document.querySelectorAll('[data-funnel-cancel]').forEach(button => button.addEventListener('click', async () => {
     if (writing || (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar'))) return;
-    if (origin) selectNavigationTab(channelTab(origin, 'parametros'), { focus: 'cfgFunnel' + (origin === 'instagram' ? '-instagram' : ''), funnelSelection: existing?.id });
+    if (origin) selectNavigationTab('funis', { focus: 'channelFunnel' + (origin === 'instagram' ? '-instagram' : '') });
     else { await loadDirectory(); document.getElementById('createFunnel').focus(); }
     editor.hidden = true;
     if (channelControls) channelControls.hidden = false;
@@ -325,7 +353,8 @@ if (directory) {
         nameInput.focus();
         return;
       }
-      const payload = { ...definition, name: nameInput.value.trim(), ...(previous ? { updated_at: previous.updated_at } : {}) };
+      const payload = { ...definition, behavior: readBehavior(), name: nameInput.value.trim(),
+        ...(previous ? { updated_at: previous.updated_at } : {}) };
       const send = (body: unknown) => funnelsApi.write(activeWorkspace, previous?.id, previous ? 'PATCH' : 'POST', body);
       let response = await send(payload);
       let result = await response.json();
@@ -344,12 +373,7 @@ if (directory) {
       void loadOnboarding();
       if (returnChannel && document.body.dataset.view === 'funis') {
         showToast('Funil salvo.', 'emerald');
-        const options = await funnelsApi.list(activeWorkspace).catch(() => null);
-        if (!current()) return;
-        if (options) window.refreshFunnelOptions?.(options);
-        selectNavigationTab(channelTab(returnChannel, 'parametros'), {
-          focus: 'cfgFunnel' + (returnChannel === 'instagram' ? '-instagram' : ''), funnelSelection: result.funnel.id,
-        });
+        selectNavigationTab('funis', { focus: 'channelFunnel' + (returnChannel === 'instagram' ? '-instagram' : '') });
       } else await loadDirectory('Funil salvo.');
     } catch (error) {
       if (current()) showError(error.message);
