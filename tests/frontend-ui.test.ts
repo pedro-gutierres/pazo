@@ -1572,6 +1572,13 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     }) as typeof window.setTimeout;
     window.selectNavigationTab('funis');
     await window.happyDOM.whenAsyncComplete();
+    const directory = field('funnelDirectory');
+    assert.equal(directory.getAttribute('aria-labelledby'), 'funnelDirectoryHeading');
+    assert.equal(directory.querySelector('h2')?.textContent, 'Funis cadastrados');
+    assert.ok(directory.querySelector('header')?.contains(field('createFunnel')));
+    assert.ok(directory.contains(field('funnelStatus')));
+    assert.ok(directory.contains(field('funnelTable')));
+    assert.equal(directory.nextElementSibling?.id, 'attendanceSimulation');
     assert.equal(field('funnelTable').hidden, true);
     assert.equal(field('funnelStatus').textContent, 'Nenhum funil cadastrado.');
     click('createFunnel');

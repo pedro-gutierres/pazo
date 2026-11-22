@@ -6,12 +6,13 @@ export const INBOX_FUNNELS_VIEW_HTML = `
 <main id="viewFunnels" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
     <div id="funnelOverview" class="space-y-6">
-      <section id="funnelDirectory" class="space-y-3" aria-label="Funis cadastrados">
-        <div class="flex justify-end">
+      <section id="funnelDirectory" class="pazo-funnel-directory" aria-labelledby="funnelDirectoryHeading">
+        <header class="pazo-funnel-directory-header">
+          <h2 id="funnelDirectoryHeading">Funis cadastrados</h2>
           <button id="createFunnel" type="button" class="pazo-primary">Criar funil</button>
-        </div>
-        <p id="funnelStatus" class="pazo-field-hint" role="status" hidden></p>
-        <table id="funnelTable" class="pazo-funnel-table" role="table" aria-label="Funis cadastrados" hidden>
+        </header>
+        <p id="funnelStatus" class="pazo-funnel-directory-status" role="status" hidden></p>
+        <table id="funnelTable" class="pazo-funnel-table" role="table" aria-labelledby="funnelDirectoryHeading" hidden>
           <thead role="rowgroup">
             <tr role="row">
               <th scope="col" role="columnheader">Funil</th>

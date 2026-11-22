@@ -665,14 +665,19 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-simulation-action{margin-top:6px;color:var(--pazo-accent);font-weight:650;font-size:11px}
 
 /* Funis de atendimento */
+.pazo-funnel-directory{overflow:clip;border:1px solid var(--pazo-line);border-radius:14px;background:var(--pazo-bg)}
+.pazo-funnel-directory-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:.75rem 1rem;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel)}
+.pazo-funnel-directory-header h2{font-size:.9375rem;font-weight:650}
+.pazo-funnel-directory-status{padding:.75rem 1rem;color:var(--pazo-muted);font-size:.8125rem;overflow-wrap:anywhere}
+.pazo-funnel-directory-status:not([hidden]):has(+ .pazo-funnel-table[hidden]){display:grid;min-block-size:96px;place-items:center;text-align:center}
 .pazo-funnel-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;font-size:.875rem}
 .pazo-funnel-table[hidden],#funnelEditor button[hidden]{display:none}
-.pazo-funnel-table th,.pazo-funnel-table td{padding:.875rem .75rem;vertical-align:top;overflow-wrap:anywhere}
+.pazo-funnel-table th,.pazo-funnel-table td{padding:.875rem 1rem;vertical-align:top;overflow-wrap:anywhere}
 .pazo-funnel-table thead th{padding-block:.5rem;color:var(--pazo-muted);font-size:.75rem;font-weight:650}
 .pazo-funnel-table thead th:first-child{width:36%}
 .pazo-funnel-table thead th:nth-child(2){width:32%}
-.pazo-funnel-table th:first-child{padding-inline-start:0}
 .pazo-funnel-table tr{border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}
+.pazo-funnel-table tbody tr:last-child{border-bottom:0}
 .pazo-funnel-table tbody tr:has(.pazo-funnel-name:focus-visible){background:var(--pazo-accent-soft)}
 .pazo-funnel-name{max-width:100%;color:var(--pazo-text);font-weight:650;text-align:left;text-decoration:underline;text-decoration-color:var(--pazo-control-line);text-underline-offset:.2em;overflow-wrap:anywhere}
 .pazo-funnel-name:hover{text-decoration-color:currentColor}
@@ -698,8 +703,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 @media(max-width:640px){
   .pazo-funnel-table,.pazo-funnel-table tbody{display:block}
   .pazo-funnel-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .pazo-funnel-table tbody{border-top:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}
-  .pazo-funnel-table tbody tr{display:grid;gap:.25rem;padding-block:.75rem}
+  .pazo-funnel-table tbody tr{display:grid;gap:.25rem;padding:.75rem 1rem}
   .pazo-funnel-table tbody :is(th,td){padding:0}
   .pazo-funnel-table td{color:var(--pazo-muted)}
   .pazo-funnel-name{min-height:2rem}
