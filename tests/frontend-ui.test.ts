@@ -106,13 +106,13 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewSettings','viewSupport','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired','viewOffers',
+    for (const id of ['viewChat','viewAgenda','viewSettings','supportPanel','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired','viewOffers',
       'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
       'wsEditName','wsEditHealth','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 15);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 14);
   }finally{await window.happyDOM.close();}
 });
 
@@ -345,18 +345,34 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(doc.activeElement,notificationsTrigger);
     const destinations:string[]=[];
     window.location.assign=(url:string)=>{ destinations.push(url); };
+    const launcher = doc.getElementById('supportOpenButton')!;
+    launcher.click();
+    await window.happyDOM.whenAsyncComplete();
+    const draft = doc.getElementById('supportMessageInput') as HTMLInputElement;
+    draft.value = 'Rascunho';
+    assert.equal(doc.activeElement?.id,'supportPanelTitle');
+    assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'),'1');
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
     assert.deepEqual(destinations,['/u_test/dashboard']);
     const expectedTab = (page:string) => ({ chat:'conversas',painel:'funis',settings:'whatsapp-conexao' }[page] || page);
-    for(const page of ['painel','plan','funis','settings','agenda','account','support','chat']){
+    for(const page of ['painel','plan','funis','settings','agenda','account','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
+    assert.ok(doc.body.classList.contains('pazo-support-open'));
+    assert.equal(draft.value, 'Rascunho');
+    doc.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.ok(doc.body.classList.contains('pazo-support-open'));
+    doc.getElementById('supportCloseButton')!.click();
+    assert.ok(!doc.body.classList.contains('pazo-support-open'));
+    assert.ok(doc.getElementById('supportPanel')!.hasAttribute('inert'));
+    assert.equal(doc.activeElement, launcher);
+    assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'),null);
     assert.ok(window.document.getElementById('conversationList'));
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas');
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
-    for(const tab of ['support','painel','plan','funis','settings','agenda','account','chat']){
+    for(const tab of ['painel','plan','funis','settings','agenda','account','chat']){
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
@@ -364,7 +380,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.init();
     assert.equal(window.location.hash, '#config');
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Página indisponível');
-    for(const hash of ['#invalid','#constructor','#toString']){
+    for(const hash of ['#invalid','#constructor','#toString','#support']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Funis de atendimento');
     }
@@ -475,8 +491,7 @@ test('Suporte geral preserva histórico e retenta envios com segurança', async 
   let supportSends = 0;
   try {
     window.setInterval = (() => 0) as any;
-    window.eval(['core', 'support'].map(name => fs.readFileSync('public/js/inbox/' + name + '.js', 'utf8')).join('\n'));
-    window.eval('currentUser={tenantId:"tenant-a",userId:1,canManageWorkspace:true};');
+    window.eval(fs.readFileSync('public/js/inbox/support.js', 'utf8'));
     window.fetch = (async (url: any, options: any) => {
       const path = String(url), body = options?.body ? JSON.parse(options.body) : null;
       calls.push({ path, body });
@@ -499,7 +514,8 @@ test('Suporte geral preserva histórico e retenta envios com segurança', async 
       else assert.equal(path, '/api/support');
       return new window.Response(JSON.stringify(response), { status });
     }) as any;
-    window.selectNavigationTab('support');
+    assert.deepEqual(calls, []);
+    field('supportOpenButton').click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(field('supportMessageInput').disabled, false);
     field('supportMessageInput').value = 'Posso usar uma agenda externa?';
@@ -528,8 +544,8 @@ test('Suporte geral preserva histórico e retenta envios com segurança', async 
     assert.match(field('supportMessagesArea').firstElementChild.textContent, /Mensagem anterior/);
     assert.equal(field('supportHistoryButton').hidden, true);
 
-    assert.equal(field('viewSupport').querySelector('#attendanceSimulation'), null);
-    assert.doesNotMatch(field('viewSupport').textContent, /Simular atendimento/);
+    assert.equal(field('supportPanel').querySelector('#attendanceSimulation'), null);
+    assert.doesNotMatch(field('supportPanel').textContent, /Simular atendimento/);
 
     await window.resetSupportConversation();
     assert.deepEqual(calls.find(call => call.path === '/api/support/reset')?.body, { threadId: 'thread-1' });
@@ -664,11 +680,11 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.equal(window.document.getElementById('superAdminNavBtn'),null);assert.equal(window.document.querySelector('.pazo-topbar'),null);
  const footer=window.document.querySelector('.pazo-sidebar-footer')!;
  assert.deepEqual([...footer.querySelectorAll('button')].map(button=>button.id),['sidebarCollapseTrigger']);
- const support=window.document.querySelector('[data-nav-tab="support"]')!;
- assert.equal(support.parentElement!.nextElementSibling, footer);
- assert.equal(support.textContent, 'Suporte');
+ const support=window.document.getElementById('supportOpenButton')!;
+ assert.equal(support.textContent.trim(), 'Suporte');
  assert.ok(support.querySelector('.fa-headset'));
- assert.ok(!window.document.querySelector('#verticalMenuDropdown [data-nav-tab="support"]'));
+ assert.equal(support.closest('#verticalMenuContainer'), null);
+ assert.equal(window.document.querySelector('[data-nav-tab="support"], #viewSupport'), null);
  const header=window.document.querySelector('.pazo-dashboard-page-header')!;
  for(const id of ['accountMenuTrigger','headerAccountName','topUserName','topUserEmail'])assert.ok(header.querySelector('#'+id),id);
  assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
@@ -687,7 +703,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,15);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,14);
  }finally{await window.happyDOM.close();}
 });
 
@@ -772,6 +788,38 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
   } finally { await overview.happyDOM.close(); }
 });
 
+test('Suporte restaura a abertura em outra página e respeita o estado atualizado ao voltar', async () => {
+  const key = 'pazo_support_open:u_test';
+  const html = inboxHtml(undefined,'u_test','loja');
+  const bootstrap = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(match => match[1].includes(key.split(':')[0]));
+  assert.ok(bootstrap);
+  const window = await dom(html, []);
+  try {
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'loja' };
+    window.sessionStorage.setItem(key, '1');
+    window.eval(bootstrap[1]);
+    assert.ok(window.document.body.classList.contains('pazo-support-open'));
+
+    const requests: string[] = [];
+    window.fetch = (async (input: string, options: RequestInit) => {
+      requests.push(input);
+      assert.equal(new window.Headers(options.headers as any).has('X-Workspace-Slug'), false);
+      return window.Response.json({threadId: 'existing', messages: [{ id:'1', role:'assistant', content:'Conversa existente', createdAt:'' }]});
+    }) as any;
+    for (const script of ['core', 'support']) window.eval(fs.readFileSync('public/js/inbox/' + script + '.js','utf8'));
+    await window.happyDOM.whenAsyncComplete();
+    const panel = window.document.getElementById('supportPanel')!;
+    assert.equal(panel.hasAttribute('inert'), false);
+    assert.match(panel.textContent, /Conversa existente/);
+    assert.deepEqual(requests, ['/api/support']);
+
+    window.sessionStorage.removeItem(key);
+    window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));
+    assert.ok(!window.document.body.classList.contains('pazo-support-open'));
+    assert.ok(panel.hasAttribute('inert'));
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Menu lateral segue a ordem da Visão geral até o botão de recolher', async () => {
   const window = await dom(inboxHtml(undefined,'u_test','test'),[]);
   try {
@@ -779,7 +827,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
       'pazo-brand','overview','separator','sidebarWorkspaceBtn','funis','conversas','whatsapp-conexao','instagram-conexao',
-      'offers','agenda','crm','followup','reports','tracking','workspace-settings','separator','support','sidebarCollapseTrigger',
+      'offers','agenda','crm','followup','reports','tracking','workspace-settings','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
     assert.ok(entries[1].querySelector('.fa-table-cells-large'));
@@ -802,7 +850,7 @@ test('Menu sem negócio usa os mesmos destinos e mantém todas as seções acess
     const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
     assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
       'overview','funis','conversas','whatsapp-conexao','instagram-conexao','offers',
-      'agenda','crm','followup','reports','tracking','workspace-settings','support',
+      'agenda','crm','followup','reports','tracking','workspace-settings',
     ]);
     assert.equal(doc.querySelector('.pazo-nav-submenu'),null);
     for (const item of items) {

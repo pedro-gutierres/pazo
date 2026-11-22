@@ -4,7 +4,8 @@ type ChatChannel = import('../channels').SupportedChannel;
       const _pazoOrigFetch = window.fetch;
       window.fetch = function(input, init) {
         const activeSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
-        if (activeSlug && typeof input === 'string' && input.startsWith('/api/') && !input.startsWith('/api/agency/')) {
+        if (activeSlug && typeof input === 'string' && input.startsWith('/api/') && !input.startsWith('/api/agency/')
+          && input !== '/api/support' && !/^\/api\/support[/?]/.test(input)) {
           init = init || {};
           const headers = new Headers(init.headers || {});
           if (!headers.has('X-Workspace-Slug')) {
@@ -93,7 +94,6 @@ type ChatChannel = import('../channels').SupportedChannel;
       followup: { title:'Follow-up', view:'viewFollowup' },
       tracking: { title:'Tráfego & Integrações', view:'viewTracking' },
       settings: { title:'Seu WhatsApp de atendimento', view:'viewSettings' },
-      support: { title:'Suporte', view:'viewSupport' },
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
       funis: { title:'Funis de atendimento', view:'viewFunnels' },
@@ -235,7 +235,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
         if (hasWorkspace) {
           const modules = window.currentAccess?.modules;
-          if (!currentUser?.canManageWorkspace && !['chat','agenda','support','account','crm','unavailable'].includes(tabId)) fallback();
+          if (!currentUser?.canManageWorkspace && !['chat','agenda','account','crm','unavailable'].includes(tabId)) fallback();
           if (['agenda','tracking','crm'].includes(tabId) && modules?.[tabId] !== true) fallback();
         }
         const currentTab = retiredTab || route?.tab || tabId;
@@ -335,7 +335,6 @@ type ChatChannel = import('../channels').SupportedChannel;
         else if (tabId==='offers' && hasWorkspace) {
           void Promise.resolve(loadClinicConfig()).then(() => focusField());
         }
-        else if (tabId==='support') { if (hasWorkspace) initSupportView(); }
         else if (tabId==='chat' && route) {
           if (conversationChannel) conversationChannel.value = route.channel;
           chatLoad = window.openChannelChat?.(route.channel,options?.conversationId);
@@ -416,6 +415,10 @@ type ChatChannel = import('../channels').SupportedChannel;
       if (confirm("Sair da sua conta?")) {
         try {
           await fetch('/api/auth/logout', { method: 'POST' });
+          const accountSlug = window.__PAZO_CONTEXT__?.userSlug;
+          if (accountSlug) {
+            try { sessionStorage.removeItem('pazo_support_open:' + accountSlug); } catch {}
+          }
         } finally {
           window.location.href = '/login';
         }

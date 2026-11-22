@@ -7,7 +7,7 @@ export const INBOX_CHAT_VIEW_HTML = `
   <main id="viewChat" class="hidden flex-1 flex overflow-hidden relative w-full">
     <div class="pazo-view-content flex-1 flex overflow-hidden w-full">
     <!-- COLUNA 1: LISTA DE CONVERSAS (ESQUERDA) -->
-    <aside class="w-80 md:w-96 bg-white dark:bg-[#171717] border-r border-neutral-200 dark:border-neutral-800/80 flex flex-col shrink-0 transition-colors">
+    <aside class="pazo-chat-contacts bg-white dark:bg-[#171717] border-r border-neutral-200 dark:border-neutral-800/80 flex flex-col shrink-0 transition-colors">
       
       <!-- BUSCA E FILTRO -->
       <div class="p-3 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/50 dark:bg-neutral-900/40">
@@ -57,7 +57,7 @@ export const INBOX_CHAT_VIEW_HTML = `
 
         <!-- LADO DIREITO: RELÓGIO BRASÍLIA EM TEMPO REAL + BOTÃO DE IA -->
         <div class="flex items-center gap-2 sm:gap-3">
-          <button id="openChatTracking" type="button" hidden class="pazo-secondary xl:hidden" aria-label="Oportunidade, vendas e follow-up">
+          <button id="openChatTracking" type="button" hidden class="pazo-secondary" aria-label="Oportunidade, vendas e follow-up">
             <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span class="hidden sm:inline">Oportunidade</span>
           </button>
           <!-- WIDGET DE DATA E HORA SINCRONIZADA EM TEMPO REAL (BRASÍLIA 24H) -->
@@ -129,7 +129,7 @@ export const INBOX_CHAT_VIEW_HTML = `
     </section>
 
     <!-- COLUNA 3: DETALHES DO PACIENTE (DIREITA) -->
-    <aside class="hidden xl:flex w-80 bg-white dark:bg-[#171717] border-l border-neutral-200 dark:border-neutral-800/80 flex-col p-4 shrink-0 transition-colors">
+    <aside class="pazo-chat-details bg-white dark:bg-[#171717] border-l border-neutral-200 dark:border-neutral-800/80 flex-col p-4 shrink-0 transition-colors">
       <div class="text-center pb-4 border-b border-neutral-100 dark:border-neutral-800/80">
         <div id="sideAvatar" class="w-16 h-16 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 flex items-center justify-center font-bold text-xl uppercase mx-auto mb-2 border border-neutral-200 dark:border-neutral-700">
           ?

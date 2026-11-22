@@ -1,4 +1,3 @@
-let supportOwner = null;
 let supportState = null;
 let supportBusy = false;
 let supportRefreshing = null;
@@ -12,23 +11,64 @@ let supportNotice = '';
 let supportAttempt = null;
 let supportSavedRetry = null;
 
-function initSupportView() {
-  const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
-  const owner = [user?.tenantId, user?.userId].join(':');
-  if (supportOwner !== owner) {
-    supportOwner = owner;
-    document.getElementById('supportMessageInput').value = '';
-    supportRevision++;
-    supportState = null;
-    supportLoadError = '';
-    supportOlderMessages = [];
-    supportHistoryCursor = undefined;
-    supportNotice = '';
-    supportAttempt = null;
-    supportSavedRetry = null;
+const supportPanel = document.getElementById('supportPanel');
+const supportLauncher = document.getElementById('supportOpenButton');
+const supportClose = document.getElementById('supportCloseButton');
+const supportAccountSlug = window.__PAZO_CONTEXT__?.userSlug;
+const supportStorageKey = supportAccountSlug ? 'pazo_support_open:' + supportAccountSlug : null;
+
+function isSupportOpen() {
+  return document.body.classList.contains('pazo-support-open');
+}
+
+function setSupportPanelOpen(open: boolean, initiatedByUser = false) {
+  // Show the launcher before returning focus, and move focus before making the panel inert.
+  document.body.classList.toggle('pazo-support-open', open);
+  supportLauncher.setAttribute('aria-expanded', String(open));
+  if (!open && (initiatedByUser || supportPanel.contains(document.activeElement))) {
+    supportLauncher.focus({ preventScroll: true });
   }
-  renderSupportView();
-  void refreshSupportState();
+  supportPanel.toggleAttribute('inert', !open);
+  supportPanel.setAttribute('aria-hidden', String(!open));
+
+  if (initiatedByUser && supportStorageKey) {
+    try {
+      if (open) sessionStorage.setItem(supportStorageKey, '1');
+      else sessionStorage.removeItem(supportStorageKey);
+    } catch {}
+  }
+  if (open) {
+    if (initiatedByUser) document.getElementById('supportPanelTitle').focus({ preventScroll: true });
+    void refreshSupportState();
+  }
+}
+
+function restoreSupportPanel() {
+  let open = isSupportOpen();
+  if (supportStorageKey) {
+    try { open = sessionStorage.getItem(supportStorageKey) === '1'; } catch {}
+  }
+  setSupportPanelOpen(open);
+}
+
+function initSupportPanel() {
+  supportLauncher.addEventListener('click', () => setSupportPanelOpen(true, true));
+  supportClose.addEventListener('click', () => setSupportPanelOpen(false, true));
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) restoreSupportPanel();
+  });
+
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const syncHeight = () => {
+      const keyboardViewport = viewport.scale === 1 && viewport.height < window.innerHeight;
+      if (keyboardViewport) document.body.style.setProperty('--pazo-dashboard-height', viewport.height + 'px');
+      else document.body.style.removeProperty('--pazo-dashboard-height');
+    };
+    viewport.addEventListener('resize', syncHeight);
+    syncHeight();
+  }
+  restoreSupportPanel();
 }
 
 function renderSupportView() {
@@ -75,7 +115,7 @@ async function loadOlderSupportMessages() {
     supportOlderMessages = [...data.messages.filter(turn => !known.has(turn.id)), ...supportOlderMessages];
     supportHistoryCursor = data.before ?? null;
     supportNotice = '';
-    const container = document.getElementById('supportMessagesArea');
+    const container = document.getElementById('supportTranscript');
     const previousHeight = container.scrollHeight;
     const previousScroll = container.scrollTop;
     renderSupportView();
@@ -89,11 +129,11 @@ async function loadOlderSupportMessages() {
 }
 
 function renderSupportMessages(messages) {
-  const thread = [supportOwner, supportState?.threadId ?? ''].join(':');
+  const thread = supportState?.threadId ?? '';
   const key = JSON.stringify([thread, messages]);
   if (supportRenderKey === key) return;
   supportRenderKey = key;
-  const container = document.getElementById('supportMessagesArea');
+  const container = document.getElementById('supportTranscript');
   const previousScroll = container.scrollTop;
   const stickToEnd = container.dataset.thread !== thread || container.scrollHeight - container.clientHeight - previousScroll <= 48;
   container.dataset.thread = thread;
@@ -109,7 +149,7 @@ function renderSupportMessages(messages) {
     bubble.append(author, content);
     items.append(bubble);
   }
-  container.replaceChildren(items);
+  document.getElementById('supportMessagesArea').replaceChildren(items);
   container.scrollTop = stickToEnd ? container.scrollHeight : previousScroll;
 }
 
@@ -176,7 +216,6 @@ async function refreshSupportState({ background = false, afterMutation = false }
 
 async function changeSupportState(path: string, body: any, { pending, onSuccess, onError }: any = {}) {
   if (supportBusy) return;
-  const owner = supportOwner;
   supportBusy = true;
   supportRevision++;
   supportNotice = pending;
@@ -184,19 +223,15 @@ async function changeSupportState(path: string, body: any, { pending, onSuccess,
   let refresh = false;
   try {
     const data = await fetchSupport(path, body);
-    if (owner === supportOwner) {
-      applySupportState(data);
-      onSuccess?.(data);
-      supportNotice = '';
-    }
+    applySupportState(data);
+    onSuccess?.(data);
+    supportNotice = '';
   } catch (error) {
-    if (owner === supportOwner) {
-      refresh = [409, 502].includes(error.status);
-      supportNotice = error.messageSaved ? 'Sua mensagem ficou registrada. A IA está indisponível no momento.'
-        : error.status === 429 ? 'Aguarde um momento antes de tentar novamente.'
-        : error.status ? error.message : 'Não foi possível concluir. Confira sua conexão e tente novamente.';
-      onError?.(error);
-    }
+    refresh = [409, 502].includes(error.status);
+    supportNotice = error.messageSaved ? 'Sua mensagem ficou registrada. A IA está indisponível no momento.'
+      : error.status === 429 ? 'Aguarde um momento antes de tentar novamente.'
+      : error.status ? error.message : 'Não foi possível concluir. Confira sua conexão e tente novamente.';
+    onError?.(error);
   } finally {
     supportBusy = false;
     renderSupportView();
@@ -239,7 +274,11 @@ async function sendSupportAttempt(attempt) {
       }
     }
   });
-  if (document.body.dataset.view === 'support' && !input.disabled) input.focus();
+  const focused = document.activeElement;
+  const canRestoreFocus = focused?.tagName === 'BODY' || focused?.id === 'supportMessageInput' || focused?.id === 'supportSendButton';
+  if (isSupportOpen() && !input.disabled && canRestoreFocus) {
+    input.focus({ preventScroll: true });
+  }
 }
 
 async function resetSupportConversation() {
@@ -255,22 +294,12 @@ async function resetSupportConversation() {
 }
 
 Object.assign(window, {
-  get supportOwner() { return supportOwner; },
-  set supportOwner(v) { supportOwner = v; },
-  get supportState() { return supportState; },
-  set supportState(v) { supportState = v; },
-  initSupportView,
-  renderSupportView,
-  supportHistoryBefore,
   updateSupportRetryButton,
   loadOlderSupportMessages,
-  renderSupportMessages,
-  applySupportState,
-  fetchSupport,
   refreshSupportState,
-  changeSupportState,
   handleSupportSubmit,
   retrySavedSupportMessage,
-  sendSupportAttempt,
   resetSupportConversation,
 });
+
+if (supportPanel && supportLauncher && supportClose) initSupportPanel();

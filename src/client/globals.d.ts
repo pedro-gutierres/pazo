@@ -100,7 +100,6 @@ declare global {
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;
     syncChatTrackingView?: () => void;
-    initSupportView?: () => void;
     closeAttendanceReview?: () => void;
     refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;

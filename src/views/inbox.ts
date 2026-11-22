@@ -9,7 +9,7 @@ import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
 import { INBOX_OFFERS_VIEW_HTML } from "./inbox/offers-view";
 import { INBOX_FUNNELS_VIEW_HTML } from "./inbox/funnels-view";
-import { INBOX_SUPPORT_VIEW_HTML } from "./inbox/support-view";
+import { INBOX_SUPPORT_PANEL_HTML } from "./inbox/support-panel";
 import { INBOX_MODALS_HTML } from "./inbox/modals";
 import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
@@ -17,7 +17,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "78";
+const ASSET_VERSION = "79";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -26,7 +26,7 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>${initialTitle} | Pazo</title>
   <script>
     window.__PAZO_CONTEXT__ = {
@@ -36,7 +36,7 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
     };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
   </script>
-  <link rel="stylesheet" href="/css/tailwind.css?v=5">
+  <link rel="stylesheet" href="/css/tailwind.css?v=6">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -48,8 +48,16 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
     try {
       document.body.classList.toggle('pazo-sidebar-collapsed', localStorage.getItem('pazo_sidebar_mode') === 'dynamic');
     } catch {}
+    try {
+      const accountSlug = window.__PAZO_CONTEXT__.userSlug;
+      if (accountSlug && sessionStorage.getItem('pazo_support_open:' + accountSlug) === '1') {
+        document.body.classList.add('pazo-support-open');
+      }
+    } catch {}
   </script>
 ${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle)}
+<div class="pazo-dashboard-layout">
+<div class="pazo-dashboard-content">
   <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName, hasWorkspace)}</header>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
@@ -61,7 +69,6 @@ ${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_OFFERS_VIEW_HTML}
 ${INBOX_FUNNELS_VIEW_HTML}
-${INBOX_SUPPORT_VIEW_HTML}
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
 ${FOLLOWUP_VIEW_HTML}
@@ -73,6 +80,9 @@ ${WORKSPACE_REQUIRED_VIEW_HTML}
   </div>
 </main>
 ${REPORTS_VIEW_HTML}
+</div>
+${INBOX_SUPPORT_PANEL_HTML}
+</div>
 ${INBOX_MODALS_HTML}
   <script src="/js/ui.js?v=6"></script>
   <!-- SCRIPTS MODULARES DA PLATAFORMA (Cloudflare Static Assets) -->

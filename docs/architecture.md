@@ -75,7 +75,7 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 - `src/api-access.ts` e `src/api-auth.ts` concentram as políticas de permissão, plano e sessão.
 - `src/repositories/` contém consultas D1 por domínio (`business`, `conversations`, `channel-conversations`, `agenda`, `users`). `src/db.ts` é a superfície de exportação consolidada.
 - `src/channel-transport.ts` define a identificação de entrada e o envio de texto para adaptadores de WhatsApp e Instagram.
-- `src/client/` contém os módulos de desenvolvimento do painel (`core-page.ts`, `chat-page.ts`, `training-page.ts`, `settings-page.ts`, `agenda-page.ts`, `professionals-page.ts`, `support-page.ts`, `billing-page.ts`, `onboarding-page.ts`, `ui.ts`, `checkout.ts`, `plan-checkout.ts`), com APIs dedicadas e tipagem forte em TypeScript. O comando `npm run build:client` compila todos os scripts diretamente para `public/js/` e `public/js/inbox/` via esbuild.
+- `src/client/` contém os módulos de desenvolvimento do painel (`core-page.ts`, `chat-page.ts`, `training-page.ts`, `settings-page.ts`, `agenda-page.ts`, `professionals-page.ts`, `support-panel.ts`, `billing-page.ts`, `onboarding-page.ts`, `ui.ts`, `checkout.ts`, `plan-checkout.ts`), com APIs dedicadas e tipagem forte em TypeScript. O comando `npm run build:client` compila todos os scripts diretamente para `public/js/` e `public/js/inbox/` via esbuild.
 
 ## Banco de Dados e Migrações
 
