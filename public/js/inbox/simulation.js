@@ -410,42 +410,45 @@
       render2();
     }, refresh2 = function() {
       const user = window.currentUser;
-      const channels = window.currentAccess?.channels;
       canManage = user?.canManageWorkspace === true;
       const scope = canManage ? [user.userId ?? user.id, user.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(":") : "";
       const workspaceChanged = scope !== workspace;
-      if (workspaceChanged) {
-        workspace = scope;
-        channelSelect.value = channels?.instagram?.funnel && !channels?.whatsapp?.funnel ? "instagram" : "whatsapp";
-        window.pazoUI?.refresh();
+      if (workspaceChanged && workspace) {
+        funnels = [];
+        funnelSelect.replaceChildren(option("Selecione um funil", ""));
       }
+      workspace = scope;
       const nextChannel = channelSelect.value === "instagram" ? "instagram" : "whatsapp";
-      let resetMedia = nextChannel !== channel;
-      for (const key of ["whatsapp", "instagram"]) {
-        const funnel = channels?.[key]?.funnel;
-        const version = funnel ? funnel.id + ":" + funnel.updated_at : "";
-        if (!workspaceChanged && sessions[key].funnelVersion === version) continue;
-        resetMedia ||= key === channel;
-        clearSession2(sessions[key]);
-        sessions[key] = newSession(version);
-      }
-      if (resetMedia) {
+      const selected = funnels.find((funnel) => funnel.id === funnelSelect.value);
+      const version = selected ? selected.id + ":" + selected.updated_at : "";
+      const changed = workspaceChanged || nextChannel !== channel || sessions[channel].funnelVersion !== version;
+      if (changed) {
         discardRecording2();
         closeMedia();
         fileInput.value = "";
+        for (const key of ["whatsapp", "instagram"]) {
+          clearSession2(sessions[key]);
+          sessions[key] = newSession(version);
+        }
       }
       channel = nextChannel;
-      const state = channels?.[channel];
-      blocker = !state ? "Verificando a configura\xE7\xE3o do canal\u2026" : window.hasPendingFunnel?.(channel) ? "Salve o v\xEDnculo do canal antes de simular." : !state.funnel ? "Vincule um funil a este canal para simular." : !state.can_simulate ? "Resolva as pend\xEAncias do canal para simular." : "";
-      if (blocker) discardRecording2();
-      field("simulationFunnel").textContent = state?.funnel?.name || "";
+      blocker = selected ? "" : "Selecione um funil para simular.";
+      field("simulationFunnel").textContent = selected?.name || "";
       if (input.value !== active().draft) input.value = active().draft;
       render2();
     };
     discardRecording = discardRecording2, clearSession = clearSession2, renderTurn = renderTurn2, renderMessages = renderMessages2, render = render2, setAttachment = setAttachment2, refresh = refresh2;
     const field = (id) => document.getElementById(id);
+    const option = (label, value) => {
+      const item = document.createElement("option");
+      item.textContent = label;
+      item.value = value;
+      return item;
+    };
     const messages = field("simulationMessages");
     const input = field("simulationInput");
+    const funnelSelect = field("simulationFunnelSelect");
+    let funnels = [];
     const channelSelect = field("simulationChannel");
     const fileInput = field("simulationFile");
     const attach = field("simulationAttach");
@@ -485,6 +488,7 @@
       state.error = "";
       render2();
       const data = {
+        funnelId: funnelSelect.value,
         channel: origin,
         requestId: attempt.id,
         message: attempt.text,
@@ -594,6 +598,16 @@
     };
     window.addEventListener("pagehide", window.pauseAttendanceSimulation);
     channelSelect.addEventListener("change", refresh2);
+    funnelSelect.addEventListener("change", refresh2);
+    window.refreshSimulationFunnels = (items) => {
+      refresh2();
+      const selected = funnelSelect.value;
+      funnels = items;
+      funnelSelect.replaceChildren(option("Selecione um funil", ""), ...items.map((item) => option(item.name, item.id)));
+      funnelSelect.value = items.some((item) => item.id === selected) ? selected : "";
+      refresh2();
+      window.pazoUI?.refresh();
+    };
     input.addEventListener("input", () => {
       const state = active();
       state.draft = input.value;

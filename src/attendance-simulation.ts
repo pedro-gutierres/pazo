@@ -1,4 +1,3 @@
-import { loadCommercialAccess } from './access';
 import {
   ASSISTANT_REQUEST_LEASE_MS, MAX_ASSISTANT_MESSAGE_LENGTH, assistantDigest, assistantRequestMismatch,
   assistantRequestPending, assistantResponse, assistantTemporarilyLimited, assistantUnavailable,
@@ -6,7 +5,7 @@ import {
 } from './assistant-http';
 import { isSupportedChannel } from './channels';
 import { ClaudeRequestError, type ChatTurn } from './claude';
-import { funnelReference } from './repositories/funnels';
+import { findFunnel, funnelReference } from './repositories/funnels';
 import { askPatientSimulation } from './simulation-ai';
 import { redactAssistantText } from './assistant-text';
 import { prepareSimulationMedia, readSimulationInput, SimulationMediaError } from './simulation-upload';
@@ -56,10 +55,11 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
     return assistantResponse({ error: 'Canal indisponível para simulação.' }, 400);
   }
-  const access = await loadCommercialAccess(env.DB, tenant, channel);
-  if (!access.can_simulate) {
-    return assistantResponse({ error: 'Preencha as informações necessárias para simular o atendimento deste canal.', code: 'TRAINING_REQUIRED' }, 409);
+  if (typeof body.funnelId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.funnelId)) {
+    return assistantResponse({ error: 'Selecione um funil existente.' }, 400);
   }
+  const funnel = await findFunnel(env.DB, tenant.id, body.funnelId);
+  if (!funnel) return assistantResponse({ error: 'Funil não encontrado.' }, 404);
 
   const db = env.DB;
   const safeMessage = redactAssistantText(message);
@@ -70,7 +70,7 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
     : [];
   const metadata: unknown[] = ['simulation', requestedThread, safeMessage, history, channel];
   if (file) metadata.push([file.mime, await assistantDigest(file.bytes)]);
-  metadata.push('attendance-funnel', funnelReference(access.funnel));
+  metadata.push('attendance-funnel', funnelReference(funnel));
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
   const existing = await readRequest(db, ...key);
@@ -109,7 +109,7 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
     const mediaLabel = file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
     const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
     const simulation = await askPatientSimulation(env, tenant, [...history, { role: 'user', content: userContext }],
-      channel, media.attachment, access.funnel);
+      channel, media.attachment, funnel);
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
     const result = { ...simulation, userContext: userContext.slice(0, MAX_ASSISTANT_MESSAGE_LENGTH), transcript: media.transcript };
     const updated = await db.prepare(`UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6

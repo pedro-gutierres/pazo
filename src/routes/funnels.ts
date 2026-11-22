@@ -5,7 +5,7 @@ import { attendanceChannels, attendanceSnapshot, liveFunnelImpact, funnelConfirm
 import { funnelMeeting, type FunnelChannel, type ResolvedFunnel } from '../funnel-contract';
 import { expectFields, FunnelInputError, inputObject, validateFunnelBehavior, validateFunnelDefinition, validFunnelName } from '../funnel-validation';
 import { jsonResponse, readBounded } from '../http';
-import { createFunnel, findFunnel, funnelInUseSql, funnelVersion, hasFunnelProfessional, listFunnels } from '../repositories/funnels';
+import { createFunnel, findFunnel, funnelVersion, hasFunnelProfessional, listFunnels } from '../repositories/funnels';
 import { instagramAccountForWorkspace } from '../repositories/instagram-accounts';
 import type { Env } from '../types';
 
@@ -52,24 +52,41 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     catch { throw new FunnelInputError('Configuração inválida ou maior que o limite permitido.'); }
     const input = inputObject(payload, 'Configuração');
     if (method === 'DELETE' && previous) {
-      expectFields(input, ['updated_at']);
+      expectFields(input, ['updated_at', 'confirmation']);
       if (input.updated_at !== previous.updated_at) return conflict();
       const channels = uses(previous.id);
-      if (channels.length) return inUse(channels);
-      const result = await db.prepare(`DELETE FROM funnels WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-        AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${funnelInUseSql('t.bot_config', '?2')})`)
-        .bind(tenant.id, previous.id, previous.updated_at).run();
+      const snapshot = attendanceSnapshot(tenant, instagram);
+      const confirmation = channels.length ? await funnelConfirmation(['delete', previous.id, previous.updated_at, snapshot, channels]) : null;
+      if (confirmation && input.confirmation !== confirmation) return jsonResponse({
+        error: 'A exclusão vai desvincular o funil e pausar o atendimento automático.',
+        code: 'FUNNEL_DELETE_CONFIRMATION', confirmation, channels,
+      }, 409);
+      if (!confirmation && input.confirmation) return conflict();
+      const whatsapp = channels.some(item => item.channel === 'whatsapp');
+      const ig = channels.some(item => item.channel === 'instagram');
+      const deleted = db.prepare(`DELETE FROM funnels WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
+        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(4)})`)
+        .bind(tenant.id, previous.id, previous.updated_at, ...snapshot);
+      const paths = [whatsapp && "'$.channels.whatsapp.funnel_id'", ig && "'$.channels.instagram.funnel_id'"].filter(Boolean);
+      const configUpdate = paths.length ? `json_remove(bot_config,${paths.join(',')})` : 'bot_config';
+      const update = db.prepare(`UPDATE tenants SET bot_config=${configUpdate},
+        whatsapp_ai_enabled=CASE WHEN ?2 THEN 0 ELSE whatsapp_ai_enabled END,
+        whatsapp_ai_version=whatsapp_ai_version + CASE WHEN ?2 THEN 1 ELSE 0 END
+        WHERE id=?1 AND changes()=1`).bind(tenant.id, whatsapp ? 1 : 0);
+      const statements = [deleted, update];
+      if (ig) statements.push(db.prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
+        WHERE tenant_id=?1 AND channel='instagram' AND changes()=1`).bind(tenant.id));
+      const [result] = await db.batch(statements);
       return result.meta.changes ? jsonResponse({ success: true }) : conflict();
     }
 
-    expectFields(input, ['name', 'objective_type', 'steps', 'behavior', 'active', 'updated_at', 'confirmation']);
+    expectFields(input, ['name', 'objective_type', 'steps', 'behavior', 'updated_at', 'confirmation']);
     if (previous && input.updated_at !== previous.updated_at) return conflict();
-    if (input.active !== undefined && typeof input.active !== 'boolean') throw new FunnelInputError('Situação inválida.');
     const definition = validateFunnelDefinition(input.objective_type ?? previous?.objective_type, input.steps ?? previous?.steps);
     const funnel: ResolvedFunnel = {
       ...definition, behavior: input.behavior === undefined ? previous?.behavior : validateFunnelBehavior(input.behavior),
       id: previous?.id ?? crypto.randomUUID(),
-      name: validFunnelName(input.name ?? previous?.name), active: (input.active as boolean | undefined) ?? previous?.active ?? true,
+      name: validFunnelName(input.name ?? previous?.name),
       updated_at: funnelVersion(previous?.updated_at), professional_active: false,
     };
     const meeting = funnelMeeting(funnel);
@@ -85,8 +102,7 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     }
 
     const channels = uses(previous.id);
-    if (!funnel.active && channels.length) return inUse(channels);
-    if (funnel.active === previous.active && funnel.name === previous.name
+    if (funnel.name === previous.name
       && funnel.objective_type === previous.objective_type && JSON.stringify(funnel.steps) === JSON.stringify(previous.steps)
       && JSON.stringify(funnel.behavior ?? {}) === JSON.stringify(previous.behavior ?? {})) {
       return jsonResponse({ funnel: detail(previous) });
@@ -94,7 +110,7 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     const impact = channels.flatMap(({ channel }) => liveFunnelImpact(tenant, instagram, channel, funnel));
     const snapshot = attendanceSnapshot(tenant, instagram);
     const confirmation = impact.length ? await funnelConfirmation([previous.id, previous.updated_at, snapshot,
-      funnel.name, funnel.objective_type, funnel.steps, funnel.behavior, funnel.active, impact]) : null;
+      funnel.name, funnel.objective_type, funnel.steps, funnel.behavior, impact]) : null;
     if (input.confirmation && !confirmation) return conflict();
     if (confirmation && input.confirmation !== confirmation) return jsonResponse({
       error: 'Revise os canais afetados antes de salvar.', code: 'FUNNEL_CONFIRMATION', confirmation, impact,
@@ -106,8 +122,8 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
       WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
       AND (?9 IS NULL OR EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=?9 AND p.active=1))
       AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(11)}
-        AND (?7=1 OR NOT ${funnelInUseSql('t.bot_config', '?2')}))`).bind(tenant.id, previous.id, previous.updated_at,
-        funnel.name, funnel.objective_type, JSON.stringify(funnel.steps), +funnel.active, funnel.updated_at,
+)`).bind(tenant.id, previous.id, previous.updated_at,
+        funnel.name, funnel.objective_type, JSON.stringify(funnel.steps), 1, funnel.updated_at,
         unchangedMeeting ? null : meeting?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {}), ...snapshot)];
     if (pauseWhatsApp) statements.push(db.prepare(`UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
       WHERE id=?1 AND changes()=1`).bind(tenant.id));

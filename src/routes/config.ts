@@ -64,7 +64,6 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
               id ? findFunnel(env.DB, tenantId, id) : null, instagramAccountForWorkspace(env.DB, tenantId),
             ]);
             if (id && !funnel) return jsonResponse({ error: 'Funil não encontrado.' }, 404);
-            if (funnel && !funnel.active) return jsonResponse({ error: 'Selecione um funil ativo.' }, 409);
             const snapshot = attendanceSnapshot(auth.tenant, instagram);
             const impact = liveFunnelImpact(auth.tenant, instagram, channel, funnel);
             const expected = impact.length ? await funnelConfirmation([tenantId, channel, snapshot, patch, funnelReference(funnel), impact]) : null;

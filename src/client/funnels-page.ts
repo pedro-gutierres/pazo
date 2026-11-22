@@ -197,12 +197,11 @@ function renderList() {
   list.innerHTML = records.map(funnel => `<li class="pazo-card flex flex-col gap-3">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0"><h2 class="text-base font-bold break-words">${escapeHtml(funnel.name)}</h2><p class="pazo-description">${funnelDescriptions[funnel.objective_type].label}</p></div>
-      <span class="pazo-field-hint shrink-0">${funnel.active ? 'Ativo' : 'Inativo'}</span>
+
     </div>
     <p class="pazo-field-hint">${funnel.channels.length ? funnel.channels.map(item => channelNames[item.channel]).join(' · ') : 'Sem canal vinculado'}</p>
     <div class="flex flex-wrap gap-3 mt-auto">
       <button class="pazo-secondary" type="button" data-funnel-command="edit" data-id="${escapeHtml(funnel.id)}">Editar<span class="sr-only"> ${escapeHtml(funnel.name)}</span></button>
-      <button class="pazo-text-button" type="button" data-funnel-command="toggle" data-id="${escapeHtml(funnel.id)}">${funnel.active ? 'Inativar' : 'Reativar'}</button>
       <button class="pazo-text-button" type="button" data-funnel-command="delete" data-id="${escapeHtml(funnel.id)}">Excluir</button>
     </div>
   </li>`).join('');
@@ -243,6 +242,7 @@ async function loadDirectory(message?: string) {
     if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || overview.hidden) return;
     records = result;
     window.refreshFunnelOptions?.(result);
+    window.refreshSimulationFunnels?.(result);
     renderList();
     if (message) status.textContent = message;
   } catch (error) {
@@ -381,21 +381,25 @@ if (overview) {
     if (!funnel || writing) return;
     const command = button.dataset.funnelCommand;
     if (command === 'edit') { await openEditor({ funnelId: funnel.id }); return; }
-    if (funnel.channels.length) { showLinked(funnel.channels); return; }
     const activeWorkspace = workspace;
     writing = true;
     button.disabled = true;
     notice.hidden = true;
     try {
-      if (command === 'delete' && !await confirmFunnelAction('Excluir funil?', 'O funil “' + funnel.name + '” será excluído.', 'Excluir funil', button)) return;
+      if (!funnel.channels.length && !await confirmFunnelAction('Excluir funil?', 'O funil “' + funnel.name + '” será excluído.', 'Excluir funil', button)) return;
       if (funnelWorkspace() !== activeWorkspace) return;
-      const response = await funnelsApi.write(activeWorkspace, funnel.id, command === 'delete' ? 'DELETE' : 'PATCH',
-        { updated_at: funnel.updated_at, ...(command === 'toggle' ? { active: !funnel.active } : {}) });
-      const result = await response.json();
+      let response = await funnelsApi.write(activeWorkspace, funnel.id, 'DELETE', { updated_at: funnel.updated_at });
+      let result = await response.json();
       if (funnelWorkspace() !== activeWorkspace) return;
-      if (result.code === 'FUNNEL_IN_USE') { showLinked(result.channels); return; }
+      if (result.code === 'FUNNEL_DELETE_CONFIRMATION') {
+        const channels = result.channels.map((item: FunnelChannel) => channelNames[item.channel]).join(' e ');
+        if (!await confirmFunnelAction('Excluir funil vinculado?', 'Este funil está vinculado a ' + channels + '. Excluí-lo vai desvincular o funil e pausar o atendimento automático nesses canais.', 'Excluir funil', button)) return;
+        response = await funnelsApi.write(activeWorkspace, funnel.id, 'DELETE', { updated_at: funnel.updated_at, confirmation: result.confirmation });
+        result = await response.json();
+      }
       if (!response.ok) throw new Error(result.error || 'Não foi possível atualizar o funil.');
-      await loadDirectory(command === 'delete' ? 'Funil excluído.' : funnel.active ? 'Funil inativado.' : 'Funil reativado.');
+      void loadOnboarding();
+      await loadDirectory('Funil excluído.');
     } catch (error) {
       if (funnelWorkspace() === activeWorkspace) status.textContent = error.message;
     } finally {

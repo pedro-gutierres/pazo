@@ -85,7 +85,7 @@ export async function patchTenantConfig(
       const pause = guard.pauseWhatsApp ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1' : '';
       const statements = [db.prepare(`UPDATE tenants AS t SET bot_config=?1${pause}
         WHERE t.id=?2 AND (?3 IS NULL OR EXISTS (
-          SELECT 1 FROM funnels f WHERE f.tenant_id=?2 AND f.id=?3 AND f.updated_at=?4 AND f.active=1))
+          SELECT 1 FROM funnels f WHERE f.tenant_id=?2 AND f.id=?3 AND f.updated_at=?4))
         AND (?5 IS NULL OR ?6=EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=?2 AND p.id=?5 AND p.active=1))
         AND ${sameAttendanceSnapshot(7)}`).bind(JSON.stringify(next), tenantId,
           guard.funnelId, guard.funnelVersion, guard.closerId, +guard.closerActive, ...guard.snapshot)];

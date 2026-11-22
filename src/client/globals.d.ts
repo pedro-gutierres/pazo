@@ -72,6 +72,7 @@ declare global {
     openChannelChat?: (channel: import('../channels').SupportedChannel, conversationId?: string) => Promise<void>;
     loadFunnelChannels?: () => Promise<void>;
     hasPendingFunnel?: (channel: import('../channels').SupportedChannel) => boolean;
+    refreshSimulationFunnels?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
     refreshFunnelOptions?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
     loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; returnChannel?: import('../channels').SupportedChannel }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;

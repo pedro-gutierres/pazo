@@ -61,8 +61,8 @@ export type FunnelDefinition = { behavior?: FunnelBehavior } & (
   | { objective_type: 'sell_link'; steps: Playbook & { conversion_offers: ConversionOffer[] } }
   | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } });
 
-export type Funnel = FunnelDefinition & { id: string; name: string; active: boolean; updated_at: string };
-export type FunnelSummary = Pick<Funnel, 'id' | 'name' | 'active' | 'updated_at' | 'objective_type'>;
+export type Funnel = FunnelDefinition & { id: string; name: string; updated_at: string };
+export type FunnelSummary = Pick<Funnel, 'id' | 'name' | 'updated_at' | 'objective_type'>;
 export type FunnelChannel = { channel: SupportedChannel; enabled: boolean };
 export type ListedFunnel = FunnelSummary & { channels: FunnelChannel[] };
 export type FunnelDetail = Funnel & { channels: FunnelChannel[] };

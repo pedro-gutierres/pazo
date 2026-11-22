@@ -72,7 +72,7 @@ export async function handleAttendanceActivation(request: Request, env: Env, ten
   if (body?.reviewId !== id) return conflicts();
 
   const first = 7 + connection.length;
-  const selectedFunnel = `EXISTS (SELECT 1 FROM funnels f WHERE f.tenant_id=t.id AND f.active=1
+  const selectedFunnel = `EXISTS (SELECT 1 FROM funnels f WHERE f.tenant_id=t.id
     AND f.id=?${first} AND f.updated_at=?${first + 1} AND f.id=${channelFunnelIdSql(channel === 'whatsapp' ? "'whatsapp'" : "'instagram'")}
     AND (?${first + 2} IS NULL OR EXISTS (SELECT 1 FROM professionals p
       WHERE p.tenant_id=t.id AND p.id=?${first + 2} AND p.active=1)))`;

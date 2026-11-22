@@ -173,7 +173,7 @@
           ...dashboardState.currentConfig,
           channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config }
         };
-        availableFunnels = funnels.filter((funnel) => funnel.active);
+        availableFunnels = funnels;
         savedFunnel = data.config.funnel_id ?? null;
         renderOptions(savedFunnel);
         form2.hidden = false;
@@ -226,7 +226,7 @@
     function refreshOptions(funnels) {
       if (loadedWorkspace !== funnelWorkspace() || form.hidden) return;
       const selected = selector.value;
-      availableFunnels = funnels.filter((funnel) => funnel.active);
+      availableFunnels = funnels;
       renderOptions(selected);
       window.pazoUI?.refresh();
     }

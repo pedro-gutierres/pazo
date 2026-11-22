@@ -74,7 +74,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   const attendance = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(attendance),new Date().toISOString()).run();
   if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
-  return {id:workspace.id,cookie,slug:workspace.slug,userId};
+  return {id:workspace.id,cookie,slug:workspace.slug,userId,funnel};
 }
 async function ready(db: MockD1Database, id: string, enabled = true) {
   const now = new Date().toISOString();
@@ -228,7 +228,7 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
 
 test('Cadastro libera Suporte e simulação imediatamente',async()=>{
   const {env}=setup();const user=await account(env);const network=mockNetwork();try{
-    assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,200);
+    assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'oi',funnelId:user.funnel,requestId:crypto.randomUUID()})).status,200);
     assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'Como funciona?',requestId:crypto.randomUUID()})).status,200);
     assert.equal(network.calls.length,2);assert.ok(!JSON.stringify(network.calls[0].body).includes('CRO'));
   }finally{network.restore();}
@@ -381,16 +381,17 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
     assert.ok(input.audio);
     return { text:'Transcrição exclusiva' };
   } } as Env['AI'];
+  let instagramFunnel = '';
   const send = (channel: string, file: File, requestId = crypto.randomUUID(), message = '') => {
     const data = new FormData();
-    data.set('data', JSON.stringify({ channel, requestId, message }));
+    data.set('data', JSON.stringify({ channel, funnelId: channel === 'instagram' ? instagramFunnel : user.funnel, requestId, message }));
     data.set('file', file);
     return worker.fetch(new Request('https://pazo.test' + path, { method:'POST', headers:{ cookie:user.cookie }, body:data }), env);
   };
   const network = mockNetwork();
   try {
     await setLinkedFunnelBehavior(env, user.cookie, 'whatsapp', { custom_instructions:'MARCADOR_WA' });
-    const instagramFunnel = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: { custom_instructions:'MARCADOR_IG' } });
+    instagramFunnel = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: { custom_instructions:'MARCADOR_IG' } });
     assert.equal((await setChannelConfig(env, user.cookie, 'instagram', { funnel_id: instagramFunnel })).status, 200);
     const txt = await send('instagram', new File(['Conteúdo do TXT'], 'arquivo.txt', { type:'text/plain' }));
     assert.equal(txt.status, 200);
@@ -440,7 +441,7 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
   const network=mockNetwork('Simulação <<<AGENDAR: {"patient_name":"Falso","scheduled_at":"2030-01-01 11:00"}>>> <<<CONFIRMAR: {"appointment_id":1}>>>');
   try {
     for(const path of ['/api/support/chat','/api/attendance/simulation']) {
-      const res=await api(env,path,user.cookie,{message:'Agende',requestId:crypto.randomUUID()});
+      const res=await api(env,path,user.cookie,{message:'Agende',...(path.includes('simulation') ? {funnelId:user.funnel} : {}),requestId:crypto.randomUUID()});
       assert.equal(res.status,200);
       const data=await res.json() as any;
       assert.ok(!(data.reply ?? data.messages.at(-1).content).includes('<<<'));
@@ -452,7 +453,7 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
 test('Suporte é idempotente e simulação usa uma conversa independente',async()=>{
   const {db,env}=setup();const user=await account(env);const requestId=crypto.randomUUID();const network=mockNetwork();
   try{for(let i=0;i<2;i++)assert.equal((await api(env,'/api/support/chat',user.cookie,{message:'oi',requestId})).status,200);
-    assert.equal(network.calls.length,1);assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'mais',requestId:crypto.randomUUID()})).status,200);
+    assert.equal(network.calls.length,1);assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'mais',funnelId:user.funnel,requestId:crypto.randomUUID()})).status,200);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM plan_usage').first('n'),0);
   }finally{network.restore();}
 });
@@ -537,7 +538,7 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
 test('Rajada e concorrência são limitadas sem dificultar o reenvio idempotente', async () => {
   const {env}=setup(); const user=await account(env); const network=mockNetwork();
   try {
-    const attempt={message:'oi',requestId:crypto.randomUUID()};
+    const attempt={message:'oi',funnelId:user.funnel,requestId:crypto.randomUUID()};
     const racing=await Promise.all(Array.from({length:4},()=>api(env,'/api/attendance/simulation',user.cookie,attempt)));
     assert.ok(racing.every(response=>[200,409].includes(response.status)));
     assert.equal(network.calls.length,1);
@@ -1867,13 +1868,61 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
   const path = '/api/funnels/' + funnel.id;
   const fetched = await (await api(env, path, owner.cookie)).json() as any;
   assert.deepEqual(fetched.funnel.behavior, { response_delay_seconds: 180, message_style: 'Mensagens breves.' });
-  const locked = await api(env, path, owner.cookie, { active: false, updated_at: funnel.updated_at }, 'PATCH');
-  assert.equal(locked.status, 409);
-  assert.equal((await locked.json() as any).code, 'FUNNEL_IN_USE');
-  assert.equal((await api(env, path, owner.cookie, { updated_at: funnel.updated_at }, 'DELETE')).status, 409);
-  assert.equal((await api(env, channel, owner.cookie, { funnel_id: null }, 'PATCH')).status, 200);
-  assert.equal((await api(env, path, owner.cookie, { updated_at: funnel.updated_at }, 'DELETE')).status, 200);
+  assert.equal((await api(env, path, owner.cookie, { active: false, updated_at: funnel.updated_at }, 'PATCH')).status, 400);
+  const review = await api(env, path, owner.cookie, { updated_at: funnel.updated_at }, 'DELETE');
+  assert.equal(review.status, 409);
+  const confirmation = await review.json() as any;
+  assert.equal(confirmation.code, 'FUNNEL_DELETE_CONFIRMATION');
+  assert.equal((await api(env, path, owner.cookie, { updated_at: funnel.updated_at, confirmation: confirmation.confirmation }, 'DELETE')).status, 200);
+  assert.equal(((await (await api(env, channel, owner.cookie)).json()) as any).config.funnel_id, undefined);
   assert.equal((await api(env, '/api/business/config', owner.cookie, { faq_items: [] }, 'PATCH')).status, 400);
+});
+
+test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  const other = await account(env);
+  const id = await seedFunnel(env.DB, user.id, { ...triageFunnel, behavior: { custom_instructions: 'FUNIL_ESCOLHIDO' } });
+  await db.prepare("UPDATE funnels SET active=0 WHERE id=?1").bind(id).run();
+  await db.prepare("UPDATE tenants SET bot_config=?2,agenda_ready_at=NULL WHERE id=?1").bind(user.id, JSON.stringify({ clinic_name:'Teste' })).run();
+  const network = mockNetwork();
+  try {
+    const payload = { message:'Olá', funnelId:id, channel:'instagram', requestId:crypto.randomUUID() };
+    assert.equal((await api(env, '/api/attendance/simulation', user.cookie, payload)).status, 200);
+    assert.match(JSON.stringify(network.calls[0].body), /FUNIL_ESCOLHIDO/);
+    assert.equal((await api(env, '/api/attendance/simulation', other.cookie, { ...payload, requestId:crypto.randomUUID() })).status, 404);
+    assert.equal((await api(env, '/api/attendance/simulation', user.cookie, { ...payload, funnelId:'naoexiste', requestId:crypto.randomUUID() })).status, 404);
+    assert.equal((await api(env, '/api/attendance/simulation', user.cookie, { ...payload, funnelId:null, requestId:crypto.randomUUID() })).status, 400);
+  } finally { network.restore(); }
+});
+
+test('Excluir funil compartilhado confirma e pausa ambos os canais', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id, false);
+  const created = await api(env, '/api/funnels', user.cookie, { ...handoffFunnel, name:'Compartilhado' });
+  const { funnel } = await created.json() as any;
+  for (const channel of ['whatsapp','instagram']) assert.equal((await setChannelConfig(env, user.cookie, channel, { funnel_id:funnel.id })).status, 200);
+  await db.prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
+    VALUES(?1,'instagram','instagram-delete','connected','mock')`).bind(user.id).run();
+  assert.equal((await operate(env,user.cookie)).status,200);
+  assert.equal((await operate(env,user.cookie,true,'instagram')).status,200);
+  const path = '/api/funnels/' + funnel.id;
+  const remove = (confirmation?: string) => api(env,path,user.cookie,{ updated_at:funnel.updated_at, ...(confirmation ? { confirmation } : {}) },'DELETE');
+  const review = await (await remove()).json() as any;
+  assert.equal(review.code,'FUNNEL_DELETE_CONFIRMATION');
+  assert.deepEqual(review.channels.map((item: any) => item.channel), ['whatsapp','instagram']);
+  await db.prepare('UPDATE tenants SET whatsapp_ai_version=whatsapp_ai_version+1 WHERE id=?1').bind(user.id).run();
+  const outdated = await remove(review.confirmation);
+  assert.equal(outdated.status,409);
+  const fresh = await outdated.json() as any;
+  assert.equal((await remove(fresh.confirmation)).status,200);
+  const { access } = await (await api(env,'/api/onboarding',user.cookie)).json() as any;
+  for (const channel of ['whatsapp','instagram']) {
+    assert.equal(access.channels[channel].enabled,false);
+    assert.equal(access.channels[channel].funnel,null);
+  }
+  assert.equal((await api(env,path,user.cookie)).status,404);
 });
 
 test('Editar funil compartilhado exige confirmação atual e pausa somente quando perde prontidão', async () => {

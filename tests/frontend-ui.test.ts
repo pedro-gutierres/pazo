@@ -422,7 +422,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.ok(doc.getElementById('viewAttendanceAI')!.contains(doc.getElementById('automaticServiceCard')));
     assert.equal(simulator.hidden, false);
     assert.equal(form.hidden, true);
-    assert.match(notice.textContent, /Vincule um funil/);
+    assert.match(notice.textContent, /Selecione um funil/);
     assert.equal(doc.querySelector('#attendanceSetup, [data-simulate-linked-funnel], [data-chat-nav="simulation"]'), null);
     assert.deepEqual(simulatedChannels, []);
     assert.doesNotMatch(home.textContent,/Abrir conversas do WhatsApp|Módulos e Recursos|Acesse e gerencie as configurações do seu negócio|WhatsApp Oficial|Dados do negócio|Agenda e profissionais|Preparar Agenda/);
@@ -497,8 +497,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.location.hash,'#funis');
     Object.assign(whatsappState,{funnel:{id:'wa',name:'Qualificar',objective_type:'qualify_handoff',updated_at:'1'},blockers:['business_info']});
     await window.loadOnboarding();
-    assert.match(notice.textContent, /Resolva as pendências do canal/);
-    assert.equal(form.hidden, true);
+    window.refreshSimulationFunnels([{ id:'wa', name:'Qualificar', updated_at:'1' }, { id:'ig', name:'Enviar link', updated_at:'1' }]);
+    const simulationFunnel = doc.getElementById('simulationFunnelSelect') as HTMLSelectElement;
+    simulationFunnel.value = 'wa';
+    simulationFunnel.dispatchEvent(new window.Event('change'));
+    assert.equal(form.hidden, false);
     access.setup.has_business_info = true;
     instagram.blockers = ['funnel'];
     Object.assign(whatsappState,{can_simulate:true,blockers:['whatsapp_connection']});
@@ -531,7 +534,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change',{bubbles:true}));
     await window.happyDOM.whenAsyncComplete();
-    assert.match(notice.textContent, /Vincule um funil/);
+    simulationFunnel.value = 'ig';
+    simulationFunnel.dispatchEvent(new window.Event('change'));
     assert.equal(window.location.hash,'#funis');
     Object.assign(instagram,{funnel:{id:'ig',name:'Enviar link',objective_type:'sell_link',updated_at:'1'},can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
     await window.loadOnboarding();
@@ -748,7 +752,7 @@ test('Histórico agrupa por data de Brasília e respeita os limites de cada per�
   assert.deepEqual(groups.flatMap(group=>group.conversations),items);
 });
 
-test('Simulador isola o histórico por canal, reinicia envios pendentes e mantém o anexo para retentar', async () => {
+test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/simulation.js']);
   const field = (id: string) => window.document.getElementById(id) as any;
   const calls: Array<{
@@ -768,7 +772,9 @@ test('Simulador isola o histórico por canal, reinicia envios pendentes e manté
     };
     window.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { channels };
-    window.refreshAttendanceSimulation();
+    window.refreshSimulationFunnels([{ id:'wa', name:'WhatsApp', updated_at:'1' }, { id:'ig', name:'Instagram', updated_at:'1' }]);
+    field('simulationFunnelSelect').value = 'wa';
+    field('simulationFunnelSelect').dispatchEvent(new window.Event('change'));
     const choose = (channel: 'whatsapp' | 'instagram') => {
       field('simulationChannel').value = channel;
       field('simulationChannel').dispatchEvent(new window.Event('change'));
@@ -793,16 +799,14 @@ test('Simulador isola o histórico por canal, reinicia envios pendentes e manté
     await respond(1, { reply:'Resposta IG' });
     assert.match(field('simulationMessages').textContent, /Resposta IG/);
     choose('whatsapp');
-    assert.match(field('simulationMessages').textContent, /Resposta WA/);
+    assert.doesNotMatch(field('simulationMessages').textContent, /Resposta WA/);
     send('Mensagem que será descartada');
-    assert.deepEqual(calls[2].body.history, [
-      { role:'user', content:'Mensagem WA' }, { role:'assistant', content:'Resposta WA' },
-    ]);
+    assert.deepEqual(calls[2].body.history, []);
     field('simulationReset').click();
     await respond(2, { reply:'Resposta atrasada' });
     assert.doesNotMatch(field('simulationMessages').textContent, /Resposta atrasada|Resposta WA/);
     choose('instagram');
-    assert.match(field('simulationMessages').textContent, /Resposta IG/);
+    assert.doesNotMatch(field('simulationMessages').textContent, /Resposta IG/);
 
     const input = field('simulationFile');
     Object.defineProperty(input, 'files', { configurable:true, value:[new window.File(['Conteúdo'], 'instruções.txt', { type:'text/plain' })] });
@@ -861,8 +865,7 @@ test('Simulador isola o histórico por canal, reinicia envios pendentes e manté
     await respond(5, { reply:'Áudio recebido', transcript:'Oi, quero ajuda' });
     assert.match(field('simulationMessages').textContent, /Oi, quero ajuda/);
     assert.ok(field('simulationMessages').querySelector('[data-chat-action="play"]'));
-    channels.instagram.funnel.updated_at = '2';
-    window.refreshAttendanceSimulation();
+    window.refreshSimulationFunnels([{ id:'wa', name:'WhatsApp', updated_at:'2' }, { id:'ig', name:'Instagram', updated_at:'1' }]);
     assert.doesNotMatch(field('simulationMessages').textContent, /Áudio recebido|Resposta IG/);
   } finally { await window.happyDOM.close(); }
 });
@@ -1430,7 +1433,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
   } finally { await window.happyDOM.close(); }
 });
 
-test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async () => {
+test('Cartão vincula qualquer funil sem alterar seleção da simulação', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/simulation.js']);
   try {
     const requests: any[] = [];
@@ -1460,7 +1463,10 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
     await window.loadFunnelChannels();
     const field = (id: string) => window.document.getElementById(id) as any;
     assert.equal(field('channelFunnel').value, 'vender');
-    assert.equal(field('channelFunnel').querySelector('option[value=inativo]'), null);
+    assert.ok(field('channelFunnel').querySelector('option[value=inativo]'));
+    window.refreshSimulationFunnels(funnels);
+    field('simulationFunnelSelect').value = 'vender';
+    field('simulationFunnelSelect').dispatchEvent(new window.Event('change'));
     assert.equal(field('simulationInput').disabled, false);
     field('channelFunnel').value = 'suporte';
     field('channelFunnel').dispatchEvent(new window.Event('change'));
@@ -1469,8 +1475,7 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
     assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
     assert.equal(window.hasPendingFunnel('whatsapp'), true);
     assert.equal(window.hasPendingFunnel('instagram'), false);
-    assert.equal(field('simulationInput').disabled, true);
-    assert.match(field('simulationNotice').textContent, /Salve o vínculo/);
+    assert.equal(field('simulationInput').disabled, false);
     assert.equal(field('simulationFunnel').textContent, 'Venda');
     field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
@@ -1478,7 +1483,7 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
     assert.equal(field('whatsappSavedFunnel').textContent, 'Em uso: Suporte');
     assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
     assert.equal(field('simulationInput').disabled, false);
-    assert.equal(field('simulationFunnel').textContent, 'Suporte');
+    assert.equal(field('simulationFunnel').textContent, 'Venda');
   } finally { await window.happyDOM.close(); }
 });
 
