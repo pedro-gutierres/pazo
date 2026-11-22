@@ -235,7 +235,7 @@ export async function sendWelcomeEmail(
       </a>
     </div>
     <p style="margin: 0; font-size: 13px; color: #666; line-height: 1.5;">
-      Você pode simular conversas antes de conectar o WhatsApp em <strong>Atendimento IA</strong>.
+      Você pode simular conversas antes de conectar o WhatsApp em <strong>Funis de atendimento</strong>.
     </p>
   `;
 

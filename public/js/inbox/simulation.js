@@ -369,7 +369,7 @@
       field("simulationSend").disabled = !editable || Boolean(recording) || !state.draft.trim() && !state.attachment;
       reset.disabled = !state.turns.length && !state.draft && !state.attachment && !state.sending && !recording && !state.error;
       visible(reset, ready || !reset.disabled);
-      const status = !ready ? "Conclua os dados do neg\xF3cio e selecione o funil do canal para come\xE7ar o teste." : recording ? recording.converting ? "Preparando \xE1udio\u2026" : recording.stop ? "Gravando\u2026" : "Aguardando acesso ao microfone\u2026" : state.sending ? "A IA est\xE1 respondendo\u2026" : state.error;
+      const status = !ready ? window.hasPendingFunnel?.(channel) ? "Salve o v\xEDnculo do canal antes de simular." : "Conclua os dados do neg\xF3cio e selecione o funil do canal para come\xE7ar o teste." : recording ? recording.converting ? "Preparando \xE1udio\u2026" : recording.stop ? "Gravando\u2026" : "Aguardando acesso ao microfone\u2026" : state.sending ? "A IA est\xE1 respondendo\u2026" : state.error;
       notice.textContent = status;
       visible(notice, Boolean(status));
       visible(retry, editable && state.retry && !recording);
@@ -455,7 +455,7 @@
     async function submit() {
       const origin = channel;
       const state = active();
-      if (!canManage || !ready || state.sending || recording) return;
+      if (!canManage || !ready || window.hasPendingFunnel?.(origin) || state.sending || recording) return;
       const message = state.draft.trim();
       if (!message && !state.attachment) return;
       const attempt = state.attempt ??= { id: crypto.randomUUID(), text: message, attachment: state.attachment };

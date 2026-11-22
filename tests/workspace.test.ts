@@ -644,7 +644,7 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
 
   assert.match(homeHtml, /<h1 id="dashboardPageHeader">Visão geral<\/h1>/);
   assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);
-  assert.match(homeHtml, /<main id="viewOnboarding" class="hidden /);
+  assert.match(homeHtml, /<main id="viewFunnels" class="hidden /);
   assert.ok(homeHtml.includes('id="overviewEmptyState"'));
   assert.ok(homeHtml.includes('Criar primeiro negócio'));
   assert.equal((homeHtml.match(/id="viewWorkspaceRequired"/g) ?? []).length, 1);
@@ -673,9 +673,9 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   );
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
-  assert.match(wsHtml, /<title>Atendimento IA \| Pazo<\/title>/);
-  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Atendimento IA<\/h1>/);
-  assert.match(wsHtml, /<main id="viewOnboarding" class="flex-1 /);
+  assert.match(wsHtml, /<title>Funis de atendimento \| Pazo<\/title>/);
+  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Funis de atendimento<\/h1>/);
+  assert.match(wsHtml, /<main id="viewFunnels" class="hidden /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
   assert.ok(wsHtml.includes('id="homeWorkspaceActiveContainer"'));
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));

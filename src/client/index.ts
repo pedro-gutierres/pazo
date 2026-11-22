@@ -1,4 +1,4 @@
-import { accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationRoute } from '../dashboard-navigation';
+import { canonicalDashboardTab, accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationRoute } from '../dashboard-navigation';
 import { chatApi } from './chat-api';
 import { configApi } from './config-api';
 import { bookableOffers } from '../business-rules';
@@ -8,5 +8,5 @@ window.pazoData = Object.freeze({
   chat: chatApi,
   config: configApi,
   bookableOffers,
-  navigation: { accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationRoute },
+  navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, channelPages, channelTab, conversationTab, simulationRoute },
 });

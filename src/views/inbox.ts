@@ -2,11 +2,9 @@ import { PAZO_STYLE_LINKS } from "./brand";
 import { inboxPlanView } from "./inbox/plan-view";
 import type { PlanOffer } from "../plans";
 import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
-import { inboxHomeViewHtml } from "./inbox/home-view";
 import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
 import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";
 import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
-import { INBOX_TRAINING_VIEW_HTML } from "./inbox/training-view";
 import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
 import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
 import { INBOX_OFFERS_VIEW_HTML } from "./inbox/offers-view";
@@ -19,11 +17,11 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "72";
+const ASSET_VERSION = "73";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
-  const initialTitle = hasWorkspace ? "Atendimento IA" : "Visão geral";
+  const initialTitle = hasWorkspace ? "Funis de atendimento" : "Visão geral";
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -55,11 +53,9 @@ ${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle)}
   <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName, hasWorkspace)}</header>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
-${inboxHomeViewHtml(!hasWorkspace)}
 ${inboxPlanView(offers)}
 ${INBOX_CHAT_VIEW_HTML}
 ${INBOX_AGENDA_VIEW_HTML}
-${INBOX_TRAINING_VIEW_HTML}
 ${INBOX_SETTINGS_VIEW_HTML}
 ${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}

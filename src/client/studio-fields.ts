@@ -97,42 +97,35 @@ export function readPlaybook(root: HTMLElement) {
   return result;
 }
 
-const delay = document.getElementById('cfgResponseDelay') as HTMLInputElement;
-const split = document.getElementById('cfgSplitMessages') as HTMLInputElement;
-const studioTextFields = {
-  advanced_prompt: document.getElementById('cfgAdvancedPrompt') as HTMLTextAreaElement,
-  voice_id: document.getElementById('cfgVoiceId') as HTMLInputElement,
-};
-const presets = Array.from(document.querySelectorAll('[data-response-delay]')) as unknown as HTMLButtonElement[];
-
-function updatePresets() {
-  for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.responseDelay === delay?.value));
-}
-
-export function loadStudioChannel(config: ChannelAttendanceConfig) {
-  for (const [key, field] of Object.entries(studioTextFields)) {
-    if (field) field.value = config[key as keyof typeof studioTextFields] || '';
-  }
-  if (delay) delay.value = String(config.response_delay_seconds ?? 90);
-  if (split) split.checked = config.split_messages === true;
-  updatePresets();
-}
-
-export function readStudioChannel() {
-  if (!delay || !split) return {};
-  return {
-    response_delay_seconds: delay.valueAsNumber,
-    split_messages: split.checked,
-    ...Object.fromEntries(Object.entries(studioTextFields).map(([key, field]) => [key, field?.value.trim() || null])),
+export function studioChannelFields(form: HTMLElement, field: (id: string) => HTMLElement) {
+  const delay = field('cfgResponseDelay') as HTMLInputElement;
+  const split = field('cfgSplitMessages') as HTMLInputElement;
+  const textFields = {
+    advanced_prompt: field('cfgAdvancedPrompt') as HTMLTextAreaElement,
+    voice_id: field('cfgVoiceId') as HTMLInputElement,
   };
-}
-
-export function bindStudioChannelFields() {
-  delay?.addEventListener('input', updatePresets);
-  for (const button of presets) {
-    button.addEventListener('click', () => {
-      if (delay) delay.value = button.dataset.responseDelay || '90';
-      updatePresets();
-    });
+  const presets = Array.from(form.querySelectorAll('[data-response-delay]')) as unknown as HTMLButtonElement[];
+  function updatePresets() {
+    for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.responseDelay === delay.value));
   }
+  delay.addEventListener('input', updatePresets);
+  for (const button of presets) button.addEventListener('click', () => {
+    delay.value = button.dataset.responseDelay || '90';
+    updatePresets();
+  });
+  return {
+    load(config: ChannelAttendanceConfig) {
+      for (const [key, input] of Object.entries(textFields)) input.value = config[key as keyof typeof textFields] || '';
+      delay.value = String(config.response_delay_seconds ?? 90);
+      split.checked = config.split_messages === true;
+      updatePresets();
+    },
+    read() {
+      return {
+        response_delay_seconds: delay.valueAsNumber,
+        split_messages: split.checked,
+        ...Object.fromEntries(Object.entries(textFields).map(([key, input]) => [key, input.value.trim() || null])),
+      };
+    },
+  };
 }

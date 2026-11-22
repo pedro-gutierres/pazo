@@ -184,7 +184,7 @@
     return channel === "instagram" ? "conversas/instagram" : "conversas";
   }
   function simulationTab(channel) {
-    return "painel/simular/" + channel;
+    return "funis/" + channel + "/simular";
   }
 
   // src/client/crm-widgets.ts

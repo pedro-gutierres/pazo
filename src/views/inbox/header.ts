@@ -14,15 +14,9 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
   const adminHidden = hasWorkspace ? ' hidden' : '';
   return `
-  <div data-nav-channel="${channel}"${adminHidden}>
-    <button id="${channel}MenuToggle" type="button" class="pazo-nav-item pazo-nav-group-toggle" aria-label="${name}" title="${name}" aria-expanded="false" aria-controls="${channel}Submenu" onclick="toggleChannelMenu('${channel}')">
-      <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span><i class="fa-solid fa-chevron-down pazo-nav-chevron" aria-hidden="true"></i>
-    </button>
-    <div id="${channel}Submenu" class="pazo-nav-submenu" hidden>
-      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'parametros')}" data-channel-admin${adminHidden} aria-label="Parâmetros do ${name}" onclick="selectNavigationTab('${channelTab(channel,'parametros')}')">Parâmetros</button>
-      <button type="button" class="pazo-nav-item pazo-nav-subitem" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="Conexão do ${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">Conexão</button>
-    </div>
-  </div>`;
+  <button type="button" class="pazo-nav-item" data-nav-tab="${channelTab(channel,'conexao')}" data-channel-admin${adminHidden} aria-label="${name}" onclick="selectNavigationTab('${channelTab(channel,'conexao')}')">
+    <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span>
+  </button>`;
 }
 
 export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: boolean, initialTitle: string): string {
@@ -64,11 +58,10 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
   </div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal">
-    <button type="button" class="pazo-nav-item" data-nav-tab="painel"${hasWorkspace ? current : ''} aria-label="Atendimento IA" title="Atendimento IA" onclick="selectNavigationTab('painel')"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Atendimento IA</span></button>
+    <button class="pazo-nav-item" data-nav-tab="funis"${workspaceHidden} aria-label="Funis de atendimento" title="Funis de atendimento" onclick="selectNavigationTab('funis')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Funis de atendimento</span></button>
     <button type="button" class="pazo-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('conversas')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
     ${channelMenu('whatsapp',hasWorkspace)}
     ${channelMenu('instagram',hasWorkspace)}
-    <button class="pazo-nav-item" data-nav-tab="funis"${workspaceHidden} aria-label="Funis de atendimento" title="Funis de atendimento" onclick="selectNavigationTab('funis')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Funis de atendimento</span></button>
     <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Ofertas/Produtos" title="Ofertas/Produtos" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Ofertas/Produtos</span></button>
     <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>

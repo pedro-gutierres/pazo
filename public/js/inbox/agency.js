@@ -3,7 +3,7 @@
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function channelTab(channel, page) {
-    return `${channel}-${page}`;
+    return page === "parametros" ? "funis/" + channel : channel + "-conexao";
   }
 
   // src/http.ts
@@ -53,7 +53,7 @@
     return error instanceof Error ? error.message : "Falha na solicita\xE7\xE3o.";
   }
   function workspacePath(slug, tab) {
-    return "/" + encodeURIComponent(window.__PAZO_CONTEXT__?.userSlug ?? "") + "/" + encodeURIComponent(slug) + (tab ? "#" + tab : "");
+    return "/" + encodeURIComponent(window.__PAZO_CONTEXT__?.userSlug ?? "") + "/" + encodeURIComponent(slug) + "#" + (tab || "funis");
   }
   function quotaMeter(used, limit, state = "ok") {
     const bar = limit === null ? "" : `<progress class="pazo-agency-meter" data-state="${state}" value="${limit === 0 ? 1 : Math.min(used, limit)}" max="${Math.max(limit, 1)}" aria-label="Uso de respostas"></progress>`;

@@ -1,11 +1,13 @@
+import { funnelChannelsHtml } from './home-view';
 import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../funnel-contract';
 
 export const INBOX_FUNNELS_VIEW_HTML = `
 <main id="viewFunnels" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
+    ${funnelChannelsHtml()}
     <section id="funnelDirectory" class="space-y-4">
       <div class="pazo-page-heading flex flex-wrap items-center justify-between gap-3">
-        <p class="pazo-description">Organize como a IA atende. Depois escolha um funil para cada canal.</p>
+        <h2 class="text-xl font-bold">Funis cadastrados</h2>
         <button id="createFunnel" type="button" class="pazo-primary">Criar funil</button>
       </div>
       <p id="funnelStatus" class="pazo-field-hint" role="status"></p>

@@ -3,7 +3,7 @@
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function channelTab(channel, page) {
-    return `${channel}-${page}`;
+    return page === "parametros" ? "funis/" + channel : channel + "-conexao";
   }
 
   // src/dates.ts
@@ -328,19 +328,13 @@
     }
     return result;
   }
-  var delay = document.getElementById("cfgResponseDelay");
-  var split = document.getElementById("cfgSplitMessages");
-  var studioTextFields = {
-    advanced_prompt: document.getElementById("cfgAdvancedPrompt"),
-    voice_id: document.getElementById("cfgVoiceId")
-  };
-  var presets = Array.from(document.querySelectorAll("[data-response-delay]"));
 
   // src/client/funnels-page.ts
   function editableFields(root) {
     return Array.from(root.querySelectorAll("[name]"));
   }
   var directory = document.getElementById("funnelDirectory");
+  var channelControls = document.getElementById("funnelChannels");
   var editor = document.getElementById("funnelEditor");
   var objectiveForm = document.getElementById("funnelObjectiveForm");
   var detailsForm = document.getElementById("funnelDetailsForm");
@@ -521,6 +515,7 @@
     const activeWorkspace = workspace;
     editor.hidden = true;
     directory.hidden = false;
+    if (channelControls) channelControls.hidden = false;
     notice.hidden = true;
     status.textContent = "Carregando funis\u2026";
     list2.replaceChildren();
@@ -528,6 +523,7 @@
       const result = await funnelsApi.list(activeWorkspace);
       if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || directory.hidden) return;
       records = result;
+      window.refreshFunnelOptions?.(result);
       renderList();
       if (message) status.textContent = message;
     } catch (error) {
@@ -540,6 +536,7 @@
     ++requestVersion;
     const funnelId = options.funnelId;
     directory.hidden = false;
+    if (channelControls) channelControls.hidden = false;
     editor.hidden = true;
     notice.hidden = true;
     if (funnelId) status.textContent = "Carregando funil\u2026";
@@ -556,7 +553,10 @@
       dirty = false;
       showError("");
       status.textContent = "";
+      window.closeAttendanceReview?.();
+      window.pauseAttendanceSimulation?.();
       directory.hidden = true;
+      if (channelControls) channelControls.hidden = true;
       editor.hidden = false;
       setStep(1);
     } catch (error) {
@@ -579,7 +579,11 @@
       dirty = false;
     }
     if (options.createFunnel || options.funnelId) return openEditor(options);
-    if (!editor.hidden) return;
+    if (!editor.hidden) {
+      editor.hidden = true;
+      existing = void 0;
+      origin = void 0;
+    }
     return loadDirectory();
   };
   if (directory) {
@@ -593,12 +597,13 @@
     });
     document.querySelectorAll("[data-funnel-cancel]").forEach((button) => button.addEventListener("click", async () => {
       if (writing || dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
-      if (origin) selectNavigationTab(channelTab(origin, "parametros"), { focus: "cfgFunnel", funnelSelection: existing?.id });
+      if (origin) selectNavigationTab(channelTab(origin, "parametros"), { focus: "cfgFunnel" + (origin === "instagram" ? "-instagram" : ""), funnelSelection: existing?.id });
       else {
         await loadDirectory();
         document.getElementById("createFunnel").focus();
       }
       editor.hidden = true;
+      if (channelControls) channelControls.hidden = false;
     }));
     objectiveForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -648,8 +653,11 @@
         void loadOnboarding();
         if (returnChannel && document.body.dataset.view === "funis") {
           showToast("Funil salvo.", "emerald");
+          const options = await funnelsApi.list(activeWorkspace).catch(() => null);
+          if (!current()) return;
+          if (options) window.refreshFunnelOptions?.(options);
           selectNavigationTab(channelTab(returnChannel, "parametros"), {
-            focus: "cfgFunnel",
+            focus: "cfgFunnel" + (returnChannel === "instagram" ? "-instagram" : ""),
             funnelSelection: result.funnel.id
           });
         } else await loadDirectory("Funil salvo.");

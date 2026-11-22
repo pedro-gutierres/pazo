@@ -1,10 +1,10 @@
-export const INBOX_TRAINING_VIEW_HTML = `
-<main id="viewConfig" class="flex-1 overflow-y-auto custom-scroll p-4 lg:p-8 hidden bg-neutral-50 dark:bg-[#101010] relative">
-  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    <div class="pazo-page-heading"><div><p class="pazo-description">Defina como a IA conversa e conduz o atendimento neste canal. Dados e políticas comuns ficam em Configurações do Negócio.</p></div></div>
+import type { SupportedChannel } from '../../channels';
+
+export function channelSettingsHtml(channel: SupportedChannel) {
+  const markup = `
     <p id="studioChannelStatus" class="pazo-field-hint" role="status" hidden></p>
-    <form id="clinicConfigForm"  class="space-y-6">
-        <details class="pazo-training-section" open><summary>Funil de atendimento</summary><div class="pazo-training-body space-y-3">
+    <form id="clinicConfigForm"  class="space-y-4" hidden>
+        <div class="space-y-3">
           <label class="pazo-field">Funil deste canal
             <select id="cfgFunnel" aria-describedby="studioFunnelHint"><option value="">Sem funil selecionado</option></select>
           </label>
@@ -13,8 +13,11 @@ export const INBOX_TRAINING_VIEW_HTML = `
             <button type="button" data-studio-funnel="create" class="pazo-secondary">Criar funil</button>
             <button type="button" data-studio-funnel="edit" class="pazo-text-button hidden" hidden>Editar funil</button>
           </div>
+        </div>
+        <details class="pazo-disclosure-controls">
+          <summary class="pazo-secondary cursor-pointer">Ajustes do canal</summary>
+          <div class="space-y-4 mt-3">
           <label class="pazo-field" data-agenda-only>Como conduzir ao agendamento<textarea id="cfgBookingGuidance" rows="2" placeholder="Oriente como apresentar horários e confirmar o atendimento."></textarea></label>
-        </div></details>
         <details class="pazo-training-section" open><summary>Espera e agrupamento de mensagens</summary><div class="pazo-training-body space-y-3">
           <label class="pazo-field">Tempo de espera antes de responder (segundos)
             <input id="cfgResponseDelay" type="number" min="0" max="180" step="1" value="90" required aria-describedby="cfgResponseDelayHint">
@@ -135,10 +138,13 @@ export const INBOX_TRAINING_VIEW_HTML = `
           </label>
         </div></details>
 
+          </div>
+        </details>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <button type="button" data-config-nav="simulation" class="pazo-secondary">Simular atendimento</button>
-          <button type="submit" id="btnSaveConfig" disabled class="pazo-primary"><span id="btnSaveConfigText">Salvar parâmetros</span></button>
+          <button type="submit" id="btnSaveConfig" disabled class="pazo-primary"><span id="btnSaveConfigText">Salvar canal</span></button>
         </div>
     </form>
-  </div>
-</main>`;
+`;
+  return channel === 'whatsapp' ? markup : markup.replace(/(id|aria-describedby)="([^"]+)"/g, '$1="$2-instagram"');
+}

@@ -15,6 +15,7 @@ function editableFields(root: HTMLElement) {
 }
 
 const directory = document.getElementById('funnelDirectory');
+const channelControls = document.getElementById('funnelChannels');
 const editor = document.getElementById('funnelEditor');
 const objectiveForm = document.getElementById('funnelObjectiveForm') as HTMLFormElement;
 const detailsForm = document.getElementById('funnelDetailsForm') as HTMLFormElement;
@@ -209,6 +210,7 @@ async function loadDirectory(message?: string) {
   const activeWorkspace = workspace;
   editor.hidden = true;
   directory.hidden = false;
+  if (channelControls) channelControls.hidden = false;
   notice.hidden = true;
   status.textContent = 'Carregando funis…';
   list.replaceChildren();
@@ -216,6 +218,7 @@ async function loadDirectory(message?: string) {
     const result = await funnelsApi.list(activeWorkspace);
     if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || directory.hidden) return;
     records = result;
+    window.refreshFunnelOptions?.(result);
     renderList();
     if (message) status.textContent = message;
   } catch (error) {
@@ -229,6 +232,7 @@ async function openEditor(options: Entry = {}) {
   ++requestVersion;
   const funnelId = options.funnelId;
   directory.hidden = false;
+  if (channelControls) channelControls.hidden = false;
   editor.hidden = true;
   notice.hidden = true;
   if (funnelId) status.textContent = 'Carregando funil…';
@@ -245,7 +249,10 @@ async function openEditor(options: Entry = {}) {
     dirty = false;
     showError('');
     status.textContent = '';
+    window.closeAttendanceReview?.();
+    window.pauseAttendanceSimulation?.();
     directory.hidden = true;
+    if (channelControls) channelControls.hidden = true;
     editor.hidden = false;
     setStep(1);
   } catch (error) {
@@ -269,7 +276,11 @@ window.loadFunnelsView = (options: Entry = {}) => {
     dirty = false;
   }
   if (options.createFunnel || options.funnelId) return openEditor(options);
-  if (!editor.hidden) return;
+  if (!editor.hidden) {
+    editor.hidden = true;
+    existing = undefined;
+    origin = undefined;
+  }
   return loadDirectory();
 };
 
@@ -280,9 +291,10 @@ if (directory) {
   detailsForm.addEventListener('input', () => { dirty = true; });
   document.querySelectorAll('[data-funnel-cancel]').forEach(button => button.addEventListener('click', async () => {
     if (writing || (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar'))) return;
-    if (origin) selectNavigationTab(channelTab(origin, 'parametros'), { focus: 'cfgFunnel', funnelSelection: existing?.id });
+    if (origin) selectNavigationTab(channelTab(origin, 'parametros'), { focus: 'cfgFunnel' + (origin === 'instagram' ? '-instagram' : ''), funnelSelection: existing?.id });
     else { await loadDirectory(); document.getElementById('createFunnel').focus(); }
     editor.hidden = true;
+    if (channelControls) channelControls.hidden = false;
   }));
   objectiveForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -332,8 +344,11 @@ if (directory) {
       void loadOnboarding();
       if (returnChannel && document.body.dataset.view === 'funis') {
         showToast('Funil salvo.', 'emerald');
+        const options = await funnelsApi.list(activeWorkspace).catch(() => null);
+        if (!current()) return;
+        if (options) window.refreshFunnelOptions?.(options);
         selectNavigationTab(channelTab(returnChannel, 'parametros'), {
-          focus: 'cfgFunnel', funnelSelection: result.funnel.id,
+          focus: 'cfgFunnel' + (returnChannel === 'instagram' ? '-instagram' : ''), funnelSelection: result.funnel.id,
         });
       } else await loadDirectory('Funil salvo.');
     } catch (error) {

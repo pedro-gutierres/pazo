@@ -17,7 +17,7 @@ export const INBOX_SETTINGS_VIEW_HTML = `
       <p id="esStaffReadOnlyAlert" class="hidden pazo-note">Somente o responsável pela conta pode conectar ou desconectar o número.</p>
       <div class="flex flex-wrap gap-4 items-end"><label class="pazo-field" for="esPinInput">PIN do número <span class="pazo-field-hint">Opcional, se solicitado pela Meta</span><input type="text" id="esPinInput" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off" placeholder="6 dígitos"></label><button id="btnLaunchEmbeddedSignup" onclick="launchMetaEmbeddedSignup()" class="pazo-primary"><span id="btnLaunchEmbeddedSignupText">Conectar com a Meta</span><span aria-hidden="true">↗</span></button></div>
       <p class="pazo-field-hint">A janela da Meta orienta a autorização.</p>
-      <p class="pazo-field-hint">Após conectar uma conta, revise a ativação em Atendimento IA.</p>
+      <p class="pazo-field-hint">Após conectar uma conta, revise a ativação em Funis de atendimento.</p>
       <div id="esProgressBox" class="hidden pazo-note"></div>
     </section>
     <details id="manualWaDetails" class="pazo-card pazo-manual-connection" open><summary class="text-sm font-semibold">Conexão manual <span class="pazo-field-hint">· Para quem já possui as credenciais</span></summary><form onsubmit="handleSaveManualWhatsApp(event)" class="pazo-disclosure-content space-y-4"><p class="pazo-description">Use os identificadores e o token fornecidos pela Meta para este número.</p>
@@ -37,7 +37,7 @@ export const INBOX_INSTAGRAM_SETTINGS_VIEW_HTML = `
     <h2 id="settingsInstagramTitle">Conta profissional do Instagram</h2>
     <p id="settingsInstagramStatus" class="text-sm font-semibold">Verificando conexão…</p>
     <p id="settingsInstagramNotice" class="pazo-field-hint" role="status"></p>
-    <p class="pazo-field-hint">Após conectar uma conta, revise a ativação em Atendimento IA.</p>
+    <p class="pazo-field-hint">Após conectar uma conta, revise a ativação em Funis de atendimento.</p>
     <div class="flex flex-wrap gap-2">
       <button type="button" id="settingsInstagramConnect" class="pazo-primary" disabled>Conectar com Instagram ou Facebook</button>
       <button type="button" id="settingsInstagramDisconnect" class="pazo-secondary" hidden>Desconectar</button>

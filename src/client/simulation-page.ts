@@ -116,7 +116,7 @@ if (root) {
     field('simulationSend').disabled = !editable || Boolean(recording) || (!state.draft.trim() && !state.attachment);
     reset.disabled = !state.turns.length && !state.draft && !state.attachment && !state.sending && !recording && !state.error;
     visible(reset, ready || !reset.disabled);
-    const status = !ready ? 'Conclua os dados do negócio e selecione o funil do canal para começar o teste.'
+    const status = !ready ? window.hasPendingFunnel?.(channel) ? 'Salve o vínculo do canal antes de simular.' : 'Conclua os dados do negócio e selecione o funil do canal para começar o teste.'
       : recording ? (recording.converting ? 'Preparando áudio…' : recording.stop ? 'Gravando…' : 'Aguardando acesso ao microfone…')
         : state.sending ? 'A IA está respondendo…' : state.error;
     notice.textContent = status;
@@ -175,7 +175,7 @@ if (root) {
   async function submit() {
     const origin = channel;
     const state = active();
-    if (!canManage || !ready || state.sending || recording) return;
+    if (!canManage || !ready || window.hasPendingFunnel?.(origin) || state.sending || recording) return;
     const message = state.draft.trim();
     if (!message && !state.attachment) return;
     const attempt = state.attempt ??= { id:crypto.randomUUID(), text:message, attachment:state.attachment };
