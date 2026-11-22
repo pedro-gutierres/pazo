@@ -556,9 +556,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .prof-color-btn[aria-pressed=true]{outline:2px solid var(--pazo-accent);outline-offset:2px}
 .prof-color-btn:focus-visible{box-shadow:0 0 0 2px var(--pazo-panel),0 0 0 5px var(--pazo-accent)}
 .pazo-professional-dot{filter:grayscale(1)}
-.pazo-report-table{width:100%;border-collapse:collapse;background:var(--pazo-panel);font-size:13px}
-.pazo-report-table th,.pazo-report-table td{padding:12px;text-align:left;border-bottom:1px solid var(--pazo-line)}
-.pazo-report-table th{background:var(--pazo-soft)}
+.pazo-admin-table{width:100%;border-collapse:collapse;background:var(--pazo-panel);font-size:13px}
+.pazo-admin-table th,.pazo-admin-table td{padding:12px;text-align:left;border-bottom:1px solid var(--pazo-line)}
+.pazo-admin-table th{background:var(--pazo-soft)}
 
 .pazo-dashboard [data-nav-tab][hidden]{display:none}
 .pazo-dashboard-content>main>.pazo-workspace-picker{width:min(100%,32rem);margin-inline:auto;display:grid;gap:1rem}
@@ -616,15 +616,11 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 #viewCrm [hidden],#viewFollowup [hidden],#chatTrackingCard [hidden]{display:none!important}
 
 .pazo-agency{max-width:85rem;margin:auto;display:grid;gap:1rem}
-.pazo-agency-reports{max-width:58rem}
 .pazo-agency [hidden],#overviewContent[hidden],#overviewEmptyState[hidden]{display:none!important}
-.pazo-agency h2,.pazo-report-preview h2{font-size:1rem;font-weight:700;margin:0 0 .65rem}
-.pazo-agency-toolbar,.pazo-agency-form,.pazo-agency-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
+.pazo-agency h2{font-size:1rem;font-weight:700;margin:0 0 .65rem}
+.pazo-agency-toolbar,.pazo-agency-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
 .pazo-agency-toolbar{align-items:end;margin-bottom:.75rem}
 .pazo-agency-toolbar h2{margin:0 auto 0 0}
-.pazo-agency-form{align-items:end;margin:.9rem 0}
-.pazo-agency-actions label{display:flex;align-items:center;gap:.3rem;font-size:.85rem}
-.pazo-agency legend{font-size:.85rem;font-weight:650;margin-bottom:.5rem}
 .pazo-agency-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr));gap:.5rem}
 .pazo-agency-metrics>div{background:var(--pazo-soft);border:1px solid var(--pazo-line);border-radius:9px;padding:.65rem .8rem}
 .pazo-agency-metrics dt{font-size:.75rem;color:var(--pazo-muted)}
@@ -643,9 +639,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-agency-meter[data-state=warning]{accent-color:#ba7800}
 .pazo-agency-meter[data-state=exhausted]{accent-color:var(--pazo-danger)}
 .pazo-agency-critical{color:var(--pazo-danger)}
-.pazo-agency-logo{max-width:8rem;max-height:3rem;object-fit:contain}
-.pazo-report-preview{width:min(90vw,60rem);max-height:90vh}
-.pazo-report-preview iframe{width:100%;height:65vh;border:1px solid var(--pazo-line);border-radius:9px;background:#fff}
 
 .pazo-simulation-chat{display:flex;flex-direction:column;height:clamp(360px,65vh,620px);min-width:0;overflow:hidden;border:1px solid var(--pazo-line);border-radius:14px}
 .pazo-simulation-chat[hidden]{display:none}

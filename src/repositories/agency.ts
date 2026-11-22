@@ -5,7 +5,7 @@ import { parseWorkspaceModules } from '../workspace-modules';
 export type Period = { start: string; end: string };
 const saoPaulo = new Intl.DateTimeFormat('sv-SE', { timeZone:'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit' });
 
-export function civilDay(value: string) {
+function civilDay(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const millis = Date.parse(value + 'T03:00:00Z');
   return Number.isFinite(millis) && new Date(millis).toISOString().slice(0,10)===value ? millis : null;
@@ -29,41 +29,32 @@ const managed = `t.active=1 AND (
   t.owner_user_id=?1 OR EXISTS (SELECT 1 FROM workspace_members
     WHERE workspace_id=t.id AND user_id=?1 AND role IN ('owner','admin')))`;
 
-type Scope = { userId: number } | { workspaceId: string };
-function scopeQuery(scope: Scope) {
-  return 'userId' in scope ? managed : 't.active=1 AND t.id=?1';
-}
-function scopeValue(scope: Scope) {
-  return 'userId' in scope ? scope.userId : scope.workspaceId;
-}
-
-export type Metrics = {
+type Metrics = {
   leads: number; paid: number; organic: number; rule: number; unattributed: number;
   appointments: number; confirmed: number; sales: number; revenue_cents: number;
   converted_leads: number; responses: number;
 };
-export const emptyMetrics = (): Metrics => ({
+const emptyMetrics = (): Metrics => ({
   leads:0, paid:0, organic:0, rule:0, unattributed:0, appointments:0, confirmed:0, sales:0,
   revenue_cents:0, converted_leads:0, responses:0,
 });
 
 const leadCtes = `cohort AS MATERIALIZED (
-    SELECT c.id,c.tenant_id,c.crm_stage_id,c.lost_reason,c.attribution_source,c.attributed_at
+    SELECT c.id,c.tenant_id,c.attribution_source,c.attributed_at
     FROM conversations c JOIN scope s ON s.id=c.tenant_id
     WHERE unixepoch(c.crm_entered_at)>=unixepoch(?2) AND unixepoch(c.crm_entered_at)<unixepoch(?3)
   ), lead_attribution AS MATERIALIZED (
     SELECT c.*,
       coalesce(a.source_type, CASE WHEN c.attribution_source='organic' AND c.attributed_at<?3 THEN 'organic' END,
-        'unattributed') AS origin,
-      CASE WHEN a.source_type='meta_ctwa' THEN a.ad_source_id WHEN a.source_type='text_rule' THEN a.campaign_label END AS campaign
+        'unattributed') AS origin
     FROM cohort c LEFT JOIN conversation_attributions a ON a.id=(
       SELECT ca.id FROM conversation_attributions ca
       WHERE ca.tenant_id=c.tenant_id AND ca.conversation_id=c.id AND ca.occurred_at>=?2 AND ca.occurred_at<?3
       ORDER BY ca.occurred_at,ca.id LIMIT 1)
   )`;
 
-export async function aggregateMetrics(db: D1Database, scope: Scope, period: Period) {
-  const { results } = await db.prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${scopeQuery(scope)}),
+export async function aggregateMetrics(db: D1Database, userId: number, period: Period) {
+  const { results } = await db.prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${managed}),
     ${leadCtes},
     leads AS (
       SELECT c.tenant_id,count(*) AS leads,sum(origin='meta_ctwa') AS paid,sum(origin='organic') AS organic,
@@ -90,34 +81,8 @@ export async function aggregateMetrics(db: D1Database, scope: Scope, period: Per
       coalesce(v.total,0) AS sales,coalesce(v.cents,0) AS revenue_cents,coalesce(r.total,0) AS responses
     FROM scope s LEFT JOIN leads l ON l.tenant_id=s.id LEFT JOIN bookings b ON b.tenant_id=s.id
     LEFT JOIN confirmations c ON c.tenant_id=s.id LEFT JOIN sales v ON v.tenant_id=s.id LEFT JOIN responses r ON r.tenant_id=s.id`)
-    .bind(scopeValue(scope),period.start,period.end).all<Metrics & { id: string }>();
+    .bind(userId,period.start,period.end).all<Metrics & { id: string }>();
   return new Map(results.map(({ id,...metrics }) => [id,metrics]));
-}
-
-export async function reportBreakdowns(db: D1Database, workspaceId: string, period: Period, campaigns: boolean, funnel: boolean) {
-  type Count = { label: string; total: number };
-  const dbQueries: D1PreparedStatement[] = [];
-  if (campaigns) dbQueries.push(db.prepare(`WITH scope AS (SELECT id FROM tenants WHERE id=?1 AND active=1), ${leadCtes}
-    SELECT '' AS label,count(*) AS total FROM lead_attribution WHERE campaign IS NOT NULL
-    GROUP BY origin,campaign ORDER BY total DESC,origin,campaign LIMIT 10`).bind(workspaceId,period.start,period.end));
-  if (funnel) dbQueries.push(db.prepare(`WITH scope AS (SELECT id FROM tenants WHERE id=?1 AND active=1), ${leadCtes}
-    SELECT CASE WHEN s.kind='won' THEN 'Fechado' WHEN s.kind='lost' THEN 'Perdido'
-      WHEN s.is_default_initial=1 THEN 'Novo' WHEN s.is_system_booking=1 THEN 'Agendado'
-      ELSE 'Em andamento' END AS label,count(*) AS total FROM cohort c
-    LEFT JOIN crm_effective_stages effective ON effective.conversation_id=c.id
-    LEFT JOIN crm_stages s ON s.id=effective.stage_id AND s.tenant_id=c.tenant_id
-    GROUP BY label ORDER BY label`).bind(workspaceId,period.start,period.end),
-  db.prepare(`WITH scope AS (SELECT id FROM tenants WHERE id=?1 AND active=1), ${leadCtes}
-    SELECT CASE WHEN c.lost_reason IN ('Preço','Sem resposta','Fechou com concorrente','Fora do perfil')
-      THEN c.lost_reason ELSE 'Outros' END AS label,count(*) AS total
-    FROM cohort c JOIN crm_effective_stages s ON s.conversation_id=c.id AND s.kind='lost'
-    GROUP BY label ORDER BY total DESC,label`).bind(workspaceId,period.start,period.end));
-  const result = await Promise.all(dbQueries.map(query => query.all<Count>()));
-  return {
-    campaigns:campaigns ? result[0].results.map((row,index) => ({ ...row,label:'Campanha '+(index+1) })) : [],
-    funnel:funnel ? result[campaigns?1:0].results : [],
-    losses:funnel ? result[campaigns?2:1].results : [],
-  };
 }
 
 function responseWindow(tenant: Tenant, now: number) {
@@ -143,7 +108,7 @@ export async function agencyOverview(db: D1Database, userId: number, period: Per
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
       WHERE ${managed.replaceAll(/\bt\./g,'tenants.')}
       ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(userId).all<OverviewTenant>(),
-    aggregateMetrics(db,{userId},period),
+    aggregateMetrics(db,userId,period),
   ]);
   const owned = workspaces.results.find(row => row.owner_user_id===userId);
   const accountWindow = owned ? responseWindow(owned,now) : null;

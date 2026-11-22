@@ -909,7 +909,7 @@ test('Equipe válida restpazo agenda; expediente inválido ou remoção do últi
 });
 
 
-test('Owner login is isolated to read-only reports',async()=>{
+test('Owner login is isolated to the read-only monitoring panel',async()=>{
  const {db,env}=setup();
  const ownerEmail='owner@pazo.test';
  env.SUPERADMIN_EMAILS=ownerEmail;
@@ -923,7 +923,9 @@ test('Owner login is isolated to read-only reports',async()=>{
  for(const path of ['/inbox','/painel']){const r=await api(env,path,cookie);assert.equal(r.status,302);assert.ok(r.headers.get('location')!.endsWith('/admin'));}
  for(const [path,method] of [['/api/admin/tenants','POST'],['/api/admin/tenants','PATCH'],['/api/admin/users','POST'],['/api/admin/users/password','PATCH']])assert.equal((await api(env,path,cookie,{},method)).status,405);
  assert.equal((await api(env,'/api/channels/whatsapp/conversations',cookie)).status,403);
- const report=await api(env,'/api/admin/overview',cookie);assert.equal(report.status,200);const data=await report.json() as any;
+ const panel=await api(env,'/admin',cookie);assert.equal(panel.status,200);
+ assert.match(await panel.text(),/<h1>Monitoramento da Plataforma<\/h1>/);
+ const overview=await api(env,'/api/admin/overview',cookie);assert.equal(overview.status,200);const data=await overview.json() as any;
  assert.equal(data.stats.tenants_total,1);assert.equal(data.tenants.length,1);
  assert.equal(data.tenants[0].id,customer.id);
  for(const field of ['password_hash','access_token','messages_count'])assert.ok(!JSON.stringify(data).includes(field));

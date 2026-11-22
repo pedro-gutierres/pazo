@@ -5,10 +5,6 @@ import type { agencyOverview } from '../repositories/agency';
 
 type Overview = Awaited<ReturnType<typeof agencyOverview>>;
 type Workspace = Overview['workspaces'][number];
-type ReportLink = {
-  id: string; title: string; url: string; period_type: string; period_start: string; period_end: string;
-  created_at: string; expires_at: string | null; revoked_at: string | null; last_viewed_at: string | null; view_count: number;
-};
 
 const node = <T = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const field = (form: HTMLFormElement, name: string) => form.querySelector(`[name="${name}"]`) as unknown as HTMLInputElement;
@@ -16,17 +12,12 @@ const number = new Intl.NumberFormat('pt-BR');
 const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const date = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo'});
 const dateTime = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
-const reportsUrl = '/api/workspace/reports';
-const brandUrl = '/api/agency/branding';
 const states = { connected:'Conectado', disconnected:'Desconectado', error:'Falha na conexão',
   unconfigured:'Nunca configurado', unknown:'Aguardando verificação', exhausted:'Sub-cota esgotada', warning:'Sub-cota acima de 80%' };
 
 let overview: Overview | null = null;
 let overviewRequest: AbortController | null = null;
 let quotaWorkspace: Workspace | null = null;
-let brandingLoaded = false;
-let reports: ReportLink[] = [];
-let reportBusy = false;
 
 async function request(path: string, options?: RequestInit) {
   const response = await fetch(path,options);
@@ -99,7 +90,6 @@ function renderRows() {
       <td><div class="pazo-agency-actions">
         ${channels.map(channel => channelActions(row,channel)).join('')}
         ${row.owns ? `<button class="pazo-text-button" type="button" data-agency-quota="${slug}">Editar teto</button>` : ''}
-        <a class="pazo-text-button" href="${workspacePath(row.slug,'reports')}">Gerar relatório</a>
       </div></td></tr>`;
   }).join('');
   status('agencyStatus',rows.length ? ''
@@ -116,7 +106,6 @@ function renderOverview() {
     +metric('Vendas registradas',number.format(totals.sales))+metric('Receita registrada',money.format(totals.revenue_cents/100));
   const pool = overview.pool;
   node('agencyPoolPanel').hidden = !pool;
-  node('agencyBrandPanel').hidden = !pool;
   if (pool) {
     node('agencyPool').innerHTML = quotaMeter(pool.used,pool.limit)
       + `<p class="pazo-field-hint">${number.format(pool.allocated)} respostas em tetos configurados${pool.available!==null ? ' · '+number.format(pool.available)+' disponíveis' : ''}
@@ -152,13 +141,6 @@ async function loadOverviewView(background = false) {
       delete node('agencyStatus').dataset.error;
       renderOverview();
     }
-    if (result.pool && !brandingLoaded) {
-      brandingLoaded = true;
-      await loadBranding().catch(error => {
-        brandingLoaded = false;
-        status('agencyBrandStatus',message(error));
-      });
-    }
   } catch (error) {
     if (!controller.signal.aborted) {
       node('agencyStatus').dataset.error = 'true';
@@ -192,64 +174,6 @@ async function diagnose(button: HTMLButtonElement, slug: string) {
   }
 }
 
-async function loadBranding() {
-  const branding = await (await request(brandUrl)).json();
-  const form = node<HTMLFormElement>('agencyBrandForm');
-  field(form,'agency_name').value = branding.agency_name ?? '';
-  field(form,'accent_color').value = branding.accent_color ?? '';
-  const logo = node<HTMLImageElement>('agencyLogoPreview');
-  logo.hidden = !branding.has_logo;
-  if (branding.has_logo) logo.src = brandUrl+'/logo?v='+Date.now();
-  else logo.removeAttribute('src');
-  node('agencyRemoveLogo').hidden = !branding.has_logo;
-}
-
-function syncReportPeriod() {
-  const form = node<HTMLFormElement>('workspaceReportForm');
-  const type = field(form,'period_type').value;
-  for (const field of form.querySelectorAll('[data-report-period]')) {
-    const visible = field.dataset.reportPeriod===type;
-    const input = field.querySelector('input')!;
-    field.hidden = !visible;
-    input.disabled = !visible;
-    input.required = visible;
-  }
-}
-
-function reportFormData() {
-  const form = node<HTMLFormElement>('workspaceReportForm');
-  const values = new FormData(form);
-  const sections = Object.fromEntries(['agenda','campaigns','funnel','branding','revenue'].map(key => [key,values.has(key)]));
-  return { period_type:values.get('period_type'),month:values.get('month'),start:values.get('start'),
-    end:values.get('end'),expires_on:values.get('expires_on'),sections };
-}
-
-async function loadReportsView() {
-  try {
-    const {reports:links,modules} = await (await request(reportsUrl)).json();
-    reports = links;
-    for (const wrapper of document.querySelectorAll('[data-report-module]')) {
-      wrapper.hidden = !modules[wrapper.dataset.reportModule];
-      wrapper.querySelector('input')!.disabled = wrapper.hidden;
-    }
-    const list = node('workspaceReportLinks');
-    list.innerHTML = reports.length ? reports.map(report => {
-      const active = !report.revoked_at && (!report.expires_at || Date.parse(report.expires_at)>Date.now());
-      const type = report.revoked_at ? 'Revogado' : active ? 'Ativo' : 'Expirado';
-      const period = report.period_type==='rolling_30d' ? 'Últimos 30 dias móveis'
-        : date.format(new Date(report.period_start))+' a '+date.format(new Date(Date.parse(report.period_end)-1));
-      const id = escapeHtml(report.id);
-      return `<li><strong>${period}</strong><span>${type} · ${number.format(report.view_count)} visualizações
-        ${report.last_viewed_at ? ' · Última em '+dateTime.format(new Date(report.last_viewed_at)) : ''}</span>
-        ${active ? `<a class="pazo-text-button" href="${escapeHtml(report.url)}" target="_blank" rel="noopener noreferrer">Abrir</a>
-          <button type="button" class="pazo-text-button" data-report-copy="${id}">Copiar link</button>
-          <button type="button" class="pazo-text-button" data-report-revoke="${id}">Revogar</button>` : ''}</li>`;
-    }).join('') : '<li>Nenhum link criado.</li>';
-  } catch (error) {
-    status('workspaceReportStatus',message(error));
-  }
-}
-
 function setFormAction(id: string, action: (form: HTMLFormElement) => Promise<void>) {
   const form = node<HTMLFormElement>(id);
   form.addEventListener('submit',async event => {
@@ -263,7 +187,6 @@ function setFormAction(id: string, action: (form: HTMLFormElement) => Promise<vo
 
 if (node('viewOverview')) {
   window.loadOverviewView = loadOverviewView;
-  window.loadReportsView = loadReportsView;
   setInterval(() => {
     if (!document.hidden && document.body.dataset.view==='overview') void loadOverviewView(true);
   },10_000);
@@ -291,88 +214,5 @@ if (node('viewOverview')) {
       node<HTMLDialogElement>('agencyQuotaDialog').close();
       await loadOverviewView();
     } catch (error) { status('agencyQuotaStatus',message(error)); }
-  });
-  setFormAction('agencyBrandForm',async form => {
-    const data = new FormData(form);
-    try {
-      await request(brandUrl,json('PATCH',{agency_name:data.get('agency_name') || null,accent_color:data.get('accent_color') || null}));
-      status('agencyBrandStatus','Marca atualizada.');
-    } catch (error) { status('agencyBrandStatus',message(error)); }
-  });
-  setFormAction('agencyLogoForm',async form => {
-    const file = field(form,'logo').files?.[0];
-    if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>512*1024) {
-      status('agencyBrandStatus','Selecione um PNG, JPEG ou WebP de até 512 KB.');
-      return;
-    }
-    try {
-      await request(brandUrl+'/logo',{method:'POST',headers:{'Content-Type':file.type},body:file});
-      form.reset();
-      await loadBranding();
-      status('agencyBrandStatus','Logo atualizado.');
-    } catch (error) { status('agencyBrandStatus',message(error)); }
-  });
-  const removeLogo = node<HTMLButtonElement>('agencyRemoveLogo');
-  removeLogo.onclick = async () => {
-    removeLogo.disabled = true;
-    try {
-      await request(brandUrl+'/logo',{method:'DELETE'});
-      await loadBranding();
-      status('agencyBrandStatus','Logo removido.');
-    } catch (error) { status('agencyBrandStatus',message(error)); }
-    finally { removeLogo.disabled = false; }
-  };
-
-  const reportForm = node<HTMLFormElement>('workspaceReportForm');
-  const month = field(reportForm,'month');
-  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format();
-  const previousMonth = new Date(today.slice(0,7)+'-01T00:00:00Z');
-  previousMonth.setUTCMonth(previousMonth.getUTCMonth()-1);
-  month.value = previousMonth.toISOString().slice(0,7);
-  reportForm.addEventListener('change',syncReportPeriod);
-  const previewDialog = node<HTMLDialogElement>('workspaceReportPreviewDialog');
-  node('workspaceReportPreviewClose').onclick = () => previewDialog.close();
-  const previewButton = node<HTMLButtonElement>('workspaceReportPreview');
-  previewButton.onclick = async () => {
-    if (reportBusy || !window.pazoUI.validateForm(reportForm)) return;
-    previewButton.disabled = reportBusy = true;
-    status('workspaceReportStatus');
-    try {
-      const response = await request(reportsUrl+'/preview',json('POST',reportFormData()));
-      node<HTMLIFrameElement>('workspaceReportPreviewFrame').srcdoc = await response.text();
-      previewDialog.showModal();
-    } catch (error) { status('workspaceReportStatus',message(error)); }
-    finally { previewButton.disabled = reportBusy = false; }
-  };
-  setFormAction('workspaceReportForm',async () => {
-    if (reportBusy) return;
-    reportBusy = true;
-    try {
-      await request(reportsUrl,json('POST',reportFormData()));
-      status('workspaceReportStatus','Link gerado. Use “Copiar link” para compartilhar.');
-      await loadReportsView();
-    } catch (error) { status('workspaceReportStatus',message(error)); }
-    finally { reportBusy = false; }
-  });
-  node('workspaceReportLinks').addEventListener('click',async event => {
-    const button = (event.target as Element).closest('button[data-report-copy],button[data-report-revoke]') as unknown as HTMLButtonElement | null;
-    if (!button) return;
-    const report = reports.find(item => item.id===(button.dataset.reportCopy || button.dataset.reportRevoke));
-    if (!report) return;
-    button.disabled = true;
-    try {
-      if (button.dataset.reportCopy) {
-        await navigator.clipboard.writeText(new URL(report.url,location.origin).href);
-        status('workspaceReportStatus','Link copiado.');
-      } else if (await window.pazoUI.confirmAction({
-        title: 'Revogar link?', message: 'Quem recebeu o link perderá acesso ao relatório.',
-        action: 'Revogar link', danger: true, opener: button,
-      })) {
-        await request(reportsUrl+'/'+encodeURIComponent(report.id),{method:'DELETE'});
-        status('workspaceReportStatus','Link revogado.');
-        await loadReportsView();
-      }
-    } catch (error) { status('workspaceReportStatus',message(error)); }
-    finally { button.disabled = false; }
   });
 }

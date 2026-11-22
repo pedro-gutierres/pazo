@@ -215,7 +215,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'wsEditName','wsEditHealth','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 14);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 13);
   }finally{await window.happyDOM.close();}
 });
 
@@ -887,7 +887,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,14);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,13);
  }finally{await window.happyDOM.close();}
 });
 
@@ -1018,7 +1018,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
       'pazo-brand','overview','separator','sidebarWorkspaceBtn','funis','conversas','whatsapp-conexao','instagram-conexao',
-      'offers','agenda','crm','followup','reports','tracking','workspace-settings','sidebarCollapseTrigger',
+      'offers','agenda','crm','followup','tracking','workspace-settings','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
     assert.ok(entries[1].querySelector('.fa-table-cells-large'));
@@ -1680,13 +1680,14 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'estudio'};
     window.setInterval = (() => 1) as typeof window.setInterval;
     const requests: string[] = [];
+    let canManageWorkspace = false;
     window.fetch = (async (url:string, options?:RequestInit) => {
       if (url === '/api/time') return window.Response.json({});
       assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'estudio');
       requests.push(url);
       if (url === '/api/auth/me') {
         return window.Response.json({
-          user:{slug:'u_test',canManageWorkspace:false},
+          user:{slug:'u_test',canManageWorkspace},
           access:{can_read_history:true,modules:{agenda:false,followup:true}},
         });
       }
@@ -1698,7 +1699,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     window.eval(fs.readFileSync('public/js/inbox/chat.js','utf8'));
 
     const doc = window.document;
-    for (const tab of ['agenda','followup','reports']) {
+    for (const tab of ['agenda','followup']) {
       window.history.replaceState(null,'','/u_test/estudio#'+tab);
       await window.init();
       assert.equal(doc.body.dataset.view,'chat');
@@ -1707,6 +1708,14 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     }
     await window.happyDOM.whenAsyncComplete();
     assert.ok(requests.includes('/api/channels/whatsapp/conversations'));
+
+    assert.equal(doc.querySelector('[data-nav-tab="reports"]'),null);
+    for (const [canManage,section] of [[false,'conversas'],[true,'funis']] as const) {
+      canManageWorkspace = canManage;
+      window.history.replaceState(null,'','/u_test/estudio?origem=atalho#reports');
+      await window.init();
+      assert.equal(window.location.pathname+window.location.search+window.location.hash,'/u_test/estudio?origem=atalho#'+section);
+    }
 
     window.history.replaceState(null,'','/u_test/estudio#conversas/instagram');
     await window.init();
@@ -1717,7 +1726,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
   } finally { await window.happyDOM.close(); }
 });
 
-test('Visão geral abre na conta e preserva permissões de teto e relatórios', async () => {
+test('Visão geral abre na conta e preserva permissões de teto', async () => {
   const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
@@ -1758,24 +1767,9 @@ test('Visão geral abre na conta e preserva permissões de teto e relatórios', 
     assert.match(doc.getElementById('agencyAlerts')!.textContent,/Cliente A.*Desconectado/s);
     assert.equal(doc.querySelector('[data-agency-quota]'),null);
     assert.equal(doc.querySelector('#agencyRows th a')?.getAttribute('href'),'/u_test/ws_client#funis');
-    assert.equal(doc.querySelector('#agencyRows a[href$="#reports"]')?.getAttribute('href'),'/u_test/ws_client#reports');
+    assert.equal(doc.querySelector('#agencyRows a[href$="#reports"]'),null);
+    assert.equal(doc.getElementById('viewReports'),null);
     assert.equal(requests.filter(url=>url.startsWith('/api/agency/')).length,1);
-    window.selectNavigationTab('reports');
-    assert.equal(doc.body.dataset.view,'overview');
-    assert.equal(window.location.hash,'');
-    assert.ok(!requests.includes('/api/workspace/reports'));
-
-    window.__PAZO_CONTEXT__.workspaceSlug='ws_client';
-    window.pazoState.currentUser={canManageWorkspace:true};
-    window.fetch = (async (url:string) => {
-      assert.equal(url,'/api/workspace/reports');
-      return window.Response.json({reports:[],modules:{agenda:true,crm:false,tracking:true}});
-    }) as any;
-    window.selectNavigationTab('reports');
-    await window.happyDOM.whenAsyncComplete();
-    assert.equal(doc.body.dataset.view,'reports');
-    assert.equal(doc.querySelector('[data-report-module="crm"]')?.getAttribute('hidden'),'');
-    assert.match(doc.getElementById('workspaceReportLinks')!.textContent,/Nenhum link criado/);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1943,7 +1937,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
   } finally { await window.happyDOM.close(); }
 });
 
-test('Visão geral agrega negócios e mantém filtros, alertas, teto e marca', async () => {
+test('Visão geral agrega negócios e mantém filtros, alertas e teto', async () => {
   const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
@@ -1964,7 +1958,6 @@ test('Visão geral agrega negócios e mantém filtros, alertas, teto e marca', a
         {slug:'ws_a',name:'Negócio A',role:'admin'}, {slug:'ws_b',name:'Negócio B',role:'owner'},
         {slug:'ws_c',name:'Negócio C',role:'member'},
       ]});
-      if (url==='/api/agency/branding') return window.Response.json({agency_name:'Minha agência'});
       assert.match(url,/^\/api\/agency\/overview\?period=(30d|7d)$/);
       return window.Response.json({totals,pool:{used:2,limit:10,allocated:10},alerts:[{slug:'ws_a',kind:'error',channel:'instagram'}],
         workspaces:[
@@ -1982,7 +1975,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas, teto e marca', a
     assert.equal(doc.querySelector('#agencyAlerts a')?.getAttribute('href'),'/u_test/ws_a#instagram-conexao');
     assert.equal(doc.querySelector('#agencyRows [data-agency-quota]')?.getAttribute('data-agency-quota'),'ws_b');
     assert.equal(doc.getElementById('agencyPoolPanel')!.hidden,false);
-    assert.equal(doc.getElementById('agencyBrandPanel')!.hidden,false);
+    assert.equal(doc.getElementById('agencyBrandPanel'),null);
     assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent,/Negócio C/);
 
     const search=doc.getElementById('agencySearch') as any;
@@ -1999,7 +1992,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas, teto e marca', a
     period.dispatchEvent(new window.Event('change'));
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(requests.filter(url=>url.startsWith('/api/agency/')),[
-      '/api/agency/overview?period=30d','/api/agency/branding','/api/agency/overview?period=7d',
+      '/api/agency/overview?period=30d','/api/agency/overview?period=7d',
     ]);
     assert.equal(window.location.href,'https://unit.invalid/u_test/dashboard');
 

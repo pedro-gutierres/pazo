@@ -95,7 +95,6 @@ declare global {
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
     loadOverviewView?: () => Promise<void>;
-    loadReportsView?: () => Promise<void>;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;

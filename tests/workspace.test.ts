@@ -612,7 +612,7 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   assert.equal(billingData.usage.used.responses, 3000);
 });
 
-test("Visão geral sem negócios, seletor lateral e tela de escolha", async () => {
+test("Visão geral mantém o seletor e só mostra o menu dentro de um negócio", async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.join(process.cwd(), "migrations"));
   const env = createTestEnv(db);
@@ -647,9 +647,8 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   assert.match(homeHtml, /<main id="viewFunnels" class="hidden /);
   assert.ok(homeHtml.includes('id="overviewEmptyState"'));
   assert.ok(homeHtml.includes('Criar primeiro negócio'));
-  assert.equal((homeHtml.match(/id="viewWorkspaceRequired"/g) ?? []).length, 1);
-  assert.ok(homeHtml.includes('id="workspaceRequiredSearch"'));
-  assert.ok(homeHtml.includes('id="workspaceRequiredList"'));
+  assert.match(homeHtml, /<nav id="verticalMenuDropdown"[^>]+ hidden>/);
+  assert.doesNotMatch(homeHtml, /id="viewWorkspaceRequired"/);
 
   // 2. Create a workspace
   const createWs = await worker.fetch(
@@ -677,6 +676,8 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   assert.match(wsHtml, /<h1 id="dashboardPageHeader">Funis de atendimento<\/h1>/);
   assert.match(wsHtml, /<main id="viewFunnels" class="hidden /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
+  assert.match(wsHtml, /<nav id="verticalMenuDropdown" aria-label="Menu principal">/);
+  assert.doesNotMatch(wsHtml, /data-nav-tab="reports"/);
   assert.ok(wsHtml.includes('id="funnelOverview"'));
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
 

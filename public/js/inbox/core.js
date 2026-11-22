@@ -123,7 +123,6 @@
   var pazoPages = {
     plan: { title: "Plano", view: "viewPlan" },
     overview: { title: "Vis\xE3o geral", view: "viewOverview" },
-    reports: { title: "Relat\xF3rios", view: "viewReports" },
     chat: { title: "Conversas", view: "viewChat" },
     agenda: { title: "Agenda", view: "viewAgenda" },
     crm: { title: "Funil", view: "viewCrm" },
@@ -337,8 +336,6 @@
         document.getElementById("unavailableMessage")?.focus();
       } else if (tabId === "overview") {
         void window.loadOverviewView?.();
-      } else if (tabId === "reports") {
-        void window.loadReportsView?.();
       } else if (tabId === "tracking") {
         void window.loadTrackingView?.();
       } else if (tabId === "crm") {
@@ -898,10 +895,10 @@
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
       if (tab === "followup") item.hidden = !followupEnabled;
-      if (["reports", "funis", "offers", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
+      if (["funis", "offers", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
-    if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled || !canManage && ["reports", "workspace-settings"].includes(activeTab))) selectNavigationTab("chat");
+    if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled || !canManage && activeTab === "workspace-settings")) selectNavigationTab("chat");
     window.syncChatTrackingView?.();
     for (const item of document.querySelectorAll("[data-manage-workspace],[data-whatsapp-only]")) {
       item.classList.toggle("hidden", !canManage || item.hasAttribute("data-whatsapp-only") && document.body.dataset.channel === "instagram");

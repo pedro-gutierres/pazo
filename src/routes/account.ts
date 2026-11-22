@@ -239,7 +239,7 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
       const auth = await requireSuperAdmin(request, env);
       if ('response' in auth) return auth.response;
       if (url.pathname==='/api/admin/billing' || url.pathname.startsWith('/api/admin/billing/')) return billingAdmin(request,env);
-      return jsonResponse({error:'Painel de relatórios somente leitura.'},405);
+      return jsonResponse({error:'Painel de monitoramento somente leitura.'},405);
     }
 
   return null;

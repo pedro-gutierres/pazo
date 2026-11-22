@@ -12,25 +12,18 @@ import { sendText } from '../src/whatsapp';
 import type { Env } from '../src/types';
 import { MockD1Database } from './d1-mock';
 
-function setup(beforeStage5 = false) {
+const agencyMigration = '0033_agency_control_tower_and_reports.sql';
+const reportsRemovalMigration = '0044_remove_workspace_reports.sql';
+
+function setup(beforeMigration?: string) {
   const db = new MockD1Database();
   for (const migration of fs.readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
-    if (!beforeStage5 || !migration.startsWith('0033')) db.sqlite.exec(fs.readFileSync('migrations/'+migration,'utf8'));
+    if (migration === beforeMigration) break;
+    db.sqlite.exec(fs.readFileSync('migrations/'+migration,'utf8'));
   }
-  const logoObjects = new Map<string, { bytes: Uint8Array; mime: string }>();
   const env: Env = {
     DB:db, INBOX:{} as Queue, AUTH_SECRET:'agency-test-secret', GRAPH_VERSION:'v26.0',
     META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'token', ANTHROPIC_API_KEY:'test', CLAUDE_MODEL:'test', CLAUDE_EFFORT:'low',
-    MEDIA_BUCKET:{
-      async put(key: string, bytes: Uint8Array, options: R2PutOptions) {
-        logoObjects.set(key,{bytes,mime:options.httpMetadata!['contentType']});
-      },
-      async get(key: string) {
-        const logo = logoObjects.get(key);
-        return logo ? {body:logo.bytes,httpMetadata:{contentType:logo.mime}} : null;
-      },
-      async delete(key: string) { logoObjects.delete(key); },
-    } as unknown as R2Bucket,
   } as Env;
   const addUser = (id: number) => db.sqlite.prepare('INSERT INTO users(id,tenant_id,email,password_hash,name,slug) VALUES(?,?,?,?,?,?)')
     .run(id,'',`user${id}@example.test`,'hash','Conta '+id,'u_account'+id);
@@ -40,7 +33,7 @@ function setup(beforeStage5 = false) {
   addUser(1); addUser(2); addUser(3);
   addWorkspace('clienta',1); addWorkspace('clientb',1); addWorkspace('other',3);
   db.sqlite.exec("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES('clienta',2,'admin'),('clientb',2,'member')");
-  return {db,env,logoObjects,addWorkspace};
+  return {db,env,addWorkspace};
 }
 
 async function cookie(env: Env, userId: number) {
@@ -52,12 +45,11 @@ async function api(env: Env, path: string, headers?: HeadersInit, method = 'GET'
 }
 const json = (body: unknown) => JSON.stringify(body);
 const quotaUrl = (workspace: string) => '/api/agency/workspaces/'+workspace+'/quota';
-const reportPath = '/api/workspace/reports';
 
 test('0033 backfills configured connections without opening incidents or setting a quota', () => {
-  const {db} = setup(true);
+  const {db} = setup(agencyMigration);
   db.sqlite.exec("UPDATE tenants SET wa_connected_at='2026-01-01 00:00:00',access_token_enc='test' WHERE id='clienta'");
-  db.sqlite.exec(fs.readFileSync('migrations/0033_agency_control_tower_and_reports.sql','utf8'));
+  db.sqlite.exec(fs.readFileSync('migrations/'+agencyMigration,'utf8'));
   const read = db.sqlite.prepare('SELECT wa_health_status,monthly_responses_limit FROM tenants WHERE id=?');
   assert.deepEqual({...read.get('clienta')},{wa_health_status:'connected',monthly_responses_limit:null});
   assert.equal(read.get('clientb')?.wa_health_status,'disconnected');
@@ -88,15 +80,12 @@ test('overview is account-scoped, uses a constant number of queries, and separat
   const {db,env,addWorkspace} = setup();
   const owner = {cookie:await cookie(env,1)};
   const admin = {cookie:await cookie(env,2),'X-Workspace-Slug':'clienta'};
-  const member = {...admin,'X-Workspace-Slug':'clientb'};
   const response = await api(env,quotaUrl('clienta'),owner,'PATCH',json({monthly_responses_limit:2}));
   assert.equal(response.status,200);
   const tenant = (await getTenantById(env.DB,'clienta'))!;
   assert.equal(await reservePlanUsage(env,tenant,'responses','dashboard',2),'reserved');
   const denied = await api(env,quotaUrl('clienta'),admin,'PATCH',json({monthly_responses_limit:0}));
   assert.equal(denied.status,403);
-  assert.equal((await api(env,'/api/agency/branding',admin,'PATCH',json({agency_name:'Outra'}))).status,403);
-  assert.equal((await api(env,reportPath,member,'POST',json({period_type:'rolling_30d'}))).status,403);
   const guest = await (await api(env,'/api/agency/overview',admin)).json() as any;
   assert.deepEqual(guest.workspaces.map((row:any) => row.slug),['clienta']);
   assert.equal(guest.pool,null);
@@ -116,18 +105,45 @@ test('overview is account-scoped, uses a constant number of queries, and separat
   }
 });
 
-test('public report shares aggregates, safe labels and logo, and expires or revokes both routes', async () => {
-  const {db,env,logoObjects} = setup();
+test('retired report and branding routes return 404 before and after the data migration', async () => {
+  const {db,env} = setup(reportsRemovalMigration);
   const owner = {cookie:await cookie(env,1),'X-Workspace-Slug':'clienta'};
-  const admin = {cookie:await cookie(env,2),'X-Workspace-Slug':'clienta'};
-  const brand = '/api/agency/branding';
-  assert.equal((await api(env,brand,owner,'PATCH',json({agency_name:'Agência & Marca',accent_color:'#992255'}))).status,200);
-  const logo = '/api/agency/branding/logo';
-  assert.equal((await api(env,logo,{...owner,'Content-Type':'image/svg+xml'},'POST','<svg/>')).status,415);
-  assert.equal((await api(env,logo,{...owner,'Content-Type':'image/png'},'POST',new Uint8Array(512*1024+1))).status,415);
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jE2sAAAAASUVORK5CYII=','base64');
-  assert.equal((await api(env,logo,{...owner,'Content-Type':'image/png'},'POST',png)).status,200);
-  assert.equal(logoObjects.size,1);
+  db.sqlite.exec(`
+    INSERT INTO workspace_reports(id,tenant_id,created_by_user_id,public_token,title,period_type,period_start,period_end)
+    VALUES('old-report','clienta',1,'existing-report-token','Relatório anterior','rolling_30d','2026-03-01','2026-03-31');
+    INSERT INTO agency_branding(user_id,agency_name,logo_r2_key)
+    VALUES(1,'Agência anterior','agency-branding/old-logo');
+    UPDATE tenants SET monthly_responses_limit=2 WHERE id='clienta';
+  `);
+  const retired = [
+    ['/r/existing-report-token','GET'], ['/r/existing-report-token','HEAD'],
+    ['/api/public/report-logo/existing-report-token','GET'],
+    ['/api/workspace/reports','GET'], ['/api/workspace/reports','POST'],
+    ['/api/workspace/reports/preview','POST'], ['/api/workspace/reports/preview-logo','GET'],
+    ['/api/workspace/reports/old-report','DELETE'], ['/api/agency/branding','PATCH'],
+    ['/api/agency/branding/logo','GET'], ['/api/agency/branding/logo','DELETE'],
+  ];
+  async function assertRetiredRoutes() {
+    for (const [path,method] of retired) {
+      for (const headers of [undefined,owner]) {
+        const response = await api(env,path,headers,method);
+        assert.equal(response.status,404,method+' '+path);
+        assert.equal(response.headers.get('cache-control'),'private, no-store');
+      }
+    }
+  }
+  await assertRetiredRoutes();
+  assert.equal(db.sqlite.prepare("SELECT view_count FROM workspace_reports WHERE id='old-report'").get()?.view_count,0);
+  db.sqlite.exec(fs.readFileSync('migrations/'+reportsRemovalMigration,'utf8'));
+  assert.deepEqual(db.sqlite.prepare("SELECT name FROM sqlite_master WHERE name IN ('workspace_reports','agency_branding')").all(),[]);
+  await assertRetiredRoutes();
+  const overview = await (await api(env,'/api/agency/overview',owner)).json() as any;
+  assert.equal(overview.pool.allocated,2);
+  assert.equal(overview.workspaces.find((row:any) => row.slug==='clienta').quota.limit,2);
+});
+
+test('overview aggregates leads and sales in the selected São Paulo period', async () => {
+  const {db,env} = setup();
   db.sqlite.exec(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES('clienta','whatsapp','account');
     INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,crm_entered_at,lost_reason)
     SELECT 'private-conversation','clienta','whatsapp',id,'5511999998888','Nome Confidencial','2026-03-01T03:00:00.000Z','Texto privado'
@@ -141,48 +157,17 @@ test('public report shares aggregates, safe labels and logo, and expires or revo
       WHERE id='private-conversation';
     INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,status,scheduled_at,created_at,confirmed_at)
     VALUES('clienta','5511999998888','Nome Confidencial','cancelado','2026-03-09 18:00:00','2026-03-02 11:00:00','2026-03-03 12:00:00');`);
-  const draft = json({period_type:'fixed_month',month:'2026-03'});
-  const preview = await api(env,reportPath+'/preview',admin,'POST',draft);
-  assert.equal(preview.status,200);
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM workspace_reports').get()?.total,0);
-  const created = await api(env,reportPath,admin,'POST',draft);
-  assert.equal(created.status,201);
-  const {id,url} = await created.json() as {id:string;url:string};
-  assert.match(url,/^\/r\/[a-zA-Z0-9_-]{32}$/);
-  const publicLogo = '/api/public/report-logo/'+url.slice(3);
-  const share = await api(env,url);
-  assert.equal(share.status,200);
-  assert.equal(share.headers.get('cache-control'),'private, no-store');
-  assert.equal(share.headers.get('referrer-policy'),'no-referrer');
-  assert.equal(share.headers.get('x-robots-tag'),'noindex, nofollow');
-  const html = await share.text();
-  assert.match(html,/Agência &amp; Marca/);
-  assert.match(html,/#992255/);
-  assert.match(html,/Campanha 1/);
-  assert.match(html,/Outros/);
-  assert.match(html,/100%/);
-  assert.match(html,/128,45/);
-  assert.doesNotMatch(html,/Nome Confidencial|5511999998888|private-|Texto privado|Observação confidencial|user1@example.test/);
-  const image = await api(env,publicLogo);
-  assert.equal(image.headers.get('Content-Type'),'image/png');
-  assert.equal(image.headers.get('x-robots-tag'),'noindex, nofollow');
-  assert.equal((await api(env,url,undefined,'HEAD')).status,200);
-  assert.equal(db.sqlite.prepare('SELECT view_count FROM workspace_reports').get()?.view_count,1);
-  assert.equal((await api(env,reportPath+'/'+id,{...owner,'X-Workspace-Slug':'clientb'},'DELETE')).status,404);
-  assert.equal((await api(env,reportPath+'/'+id,admin,'DELETE')).status,200);
-  assert.equal((await api(env,url)).status,404);
-  assert.equal((await api(env,publicLogo)).status,404);
-  const expiring = await (await api(env,reportPath,owner,'POST',draft)).json() as {id:string;url:string};
-  db.sqlite.prepare("UPDATE workspace_reports SET expires_at='2001-01-01T00:00:00.000Z' WHERE id=?").run(expiring.id);
-  assert.equal((await api(env,expiring.url)).status,404);
-  assert.equal((await api(env,'/api/public/report-logo/'+expiring.url.slice(3))).status,404);
-  assert.equal((await api(env,logo,owner,'DELETE')).status,200);
-  assert.equal(logoObjects.size,0);
   const range = periodRange('today',Date.parse('2026-03-02T02:00:00Z'))!;
   assert.deepEqual(range,{start:'2026-03-01T03:00:00.000Z',end:'2026-03-02T03:00:00.000Z'});
-  const metrics = (await aggregateMetrics(env.DB,{workspaceId:'clienta'},range)).get('clienta');
+  const metrics = (await aggregateMetrics(env.DB,1,range)).get('clienta');
   assert.equal(metrics?.leads,1);
   assert.equal(metrics?.sales,0);
+  const month = periodRange('this_month',Date.parse('2026-03-10T03:00:00Z'))!;
+  const monthly = (await aggregateMetrics(env.DB,1,month)).get('clienta');
+  assert.equal(monthly?.appointments,1);
+  assert.equal(monthly?.confirmed,1);
+  assert.equal(monthly?.sales,2);
+  assert.equal(monthly?.revenue_cents,12845);
 });
 
 test('WhatsApp health handles credential revocation, retries email once per incident and rejects stale connection results', async t => {

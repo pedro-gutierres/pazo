@@ -14,9 +14,9 @@ import { INBOX_MODALS_HTML } from "./inbox/modals";
 import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
-import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
+import { inboxOverviewViewHtml } from "./inbox/agency-view";
 
-const ASSET_VERSION = "82";
+const ASSET_VERSION = "83";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -77,7 +77,6 @@ ${inboxOverviewViewHtml(hasWorkspace)}
     <p id="unavailableMessage" class="pazo-description" tabindex="-1">A página de Parâmetros foi removida.</p>
   </div>
 </main>
-${REPORTS_VIEW_HTML}
 </div>
 ${INBOX_SUPPORT_PANEL_HTML}
 </div>
