@@ -350,7 +350,7 @@ export const INBOX_MODALS_HTML = `
 
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
   <div id="toastNotification" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold">
-    <i id="toastIcon" class="fa-solid fa-circle-check text-neutral-400"></i>
-    <span id="toastMsg">Alterações salvas com sucesso!</span>
+    <i id="toastIcon" class="fa-solid fa-circle-check text-neutral-400" aria-hidden="true"></i>
+    <span id="toastMsg" role="status"></span>
   </div>
 `;

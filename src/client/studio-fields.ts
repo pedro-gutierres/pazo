@@ -34,7 +34,7 @@ function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
   const button = section.querySelector('[data-playbook-add]') as unknown as HTMLButtonElement;
   if (list.childElementCount >= playbookLimits[key]) return;
   const row = document.createElement('div');
-  row.className = 'rounded-xl border border-neutral-500/20 p-3 space-y-2';
+  row.className = 'pazo-funnel-playbook-row space-y-2';
   for (const field of groups[key]) {
     const label = document.createElement('label');
     label.className = 'pazo-field';
@@ -52,6 +52,7 @@ function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'pazo-text-button';
+  remove.dataset.playbookRemove = '';
   remove.textContent = 'Remover item';
   remove.addEventListener('click', () => {
     row.remove();

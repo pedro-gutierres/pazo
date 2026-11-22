@@ -40,17 +40,19 @@ function faq(value: unknown, required = false) {
   });
 }
 
-function conversionUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value.trim() || value.length > 2048) return;
+export function funnelWebUrl(value: unknown, limit: number = limits.url): string | undefined {
+  if (typeof value !== 'string') return;
+  const raw = value.trim();
+  if (!raw || raw.length > limits.url) return;
   try {
-    const url = new URL(value);
-    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+    const url = new URL(raw);
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && url.href.length <= limit) return url.href;
   } catch {}
 }
 
 function link(value: unknown, label: string, limit: number = limits.url) {
-  const url = conversionUrl(typeof value === 'string' ? value.trim() : value);
-  if (!url || url.length > limit) throw new FunnelInputError(`Informe um link HTTP ou HTTPS válido para ${label}, com até ${limit} caracteres.`);
+  const url = funnelWebUrl(value, limit);
+  if (!url) throw new FunnelInputError(`Informe um link HTTP ou HTTPS válido para ${label}, com até ${limit} caracteres.`);
   return url;
 }
 

@@ -506,6 +506,7 @@
       isPollingBusy = false;
     }
   }
+  var toastTimer;
   function showToast(msg, color = "emerald") {
     if (typeof window !== "undefined" && window.showToast && window.showToast !== showToast) {
       return window.showToast(msg, color);
@@ -514,7 +515,7 @@
     const toastMsg = document.getElementById("toastMsg");
     const toastIcon = document.getElementById("toastIcon");
     if (!toast || !toastMsg) return;
-    toastMsg.innerText = msg;
+    toastMsg.textContent = msg;
     if (color === "purple") {
       toastIcon.className = "fa-solid fa-wand-magic-sparkles text-neutral-400";
     } else if (color === "amber") {
@@ -525,7 +526,8 @@
       toastIcon.className = "fa-solid fa-circle-check text-neutral-400";
     }
     toast.classList.remove("translate-y-20", "opacity-0");
-    setTimeout(() => {
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
       toast.classList.add("translate-y-20", "opacity-0");
     }, 3e3);
   }

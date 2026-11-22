@@ -6,50 +6,74 @@ export const INBOX_FUNNELS_VIEW_HTML = `
 <main id="viewFunnels" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
     <div id="funnelOverview" class="space-y-6">
-      <section id="funnelDirectory" class="space-y-4">
-        <div class="pazo-page-heading flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-xl font-bold">Funis cadastrados</h2>
+      <section id="funnelDirectory" class="space-y-3" aria-label="Funis cadastrados">
+        <div class="flex justify-end">
           <button id="createFunnel" type="button" class="pazo-primary">Criar funil</button>
         </div>
-        <p id="funnelStatus" class="pazo-field-hint" role="status"></p>
-        <div id="funnelNotice" class="pazo-note space-y-2" role="status" hidden></div>
-        <ul id="funnelList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></ul>
+        <p id="funnelStatus" class="pazo-field-hint" role="status" hidden></p>
+        <table id="funnelTable" class="pazo-funnel-table" role="table" aria-label="Funis cadastrados" hidden>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Funil</th>
+              <th scope="col" role="columnheader">Objetivo</th>
+              <th scope="col" role="columnheader">Canais</th>
+            </tr>
+          </thead>
+          <tbody id="funnelList" role="rowgroup"></tbody>
+        </table>
       </section>
       ${INBOX_SIMULATION_VIEW_HTML}
     </div>
-    <section id="funnelEditor" class="max-w-3xl mx-auto space-y-4" hidden>
-      <div class="space-y-1">
-        <p id="funnelStep" class="pazo-field-hint" aria-live="polite"></p>
-        <h2 id="funnelEditorHeading" class="text-xl font-bold" tabindex="-1"></h2>
-        <p id="funnelObjectiveSummary" class="pazo-description"></p>
+    <section id="funnelEditor" class="max-w-3xl mx-auto space-y-5" aria-labelledby="funnelEditorHeading" hidden>
+      <div class="pazo-funnel-editor-heading">
+        <div class="min-w-0">
+          <p id="funnelStep" class="pazo-field-hint" hidden></p>
+          <h2 id="funnelEditorHeading" tabindex="-1"></h2>
+        </div>
+        <button id="deleteFunnel" type="button" class="pazo-text-button" hidden>Excluir funil</button>
       </div>
       <form id="funnelObjectiveForm" class="space-y-4">
-        <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-pazo-field-group>
+        <fieldset class="pazo-funnel-objectives" data-pazo-field-group>
           <legend class="sr-only">Objetivo do funil</legend>
-          ${funnelObjectives.map(key => `<label class="pazo-card flex items-start gap-3 cursor-pointer">
-            <input type="radio" name="objective" value="${key}" required class="mt-1">
+          ${funnelObjectives.map(key => `<label class="pazo-funnel-objective">
+            <input type="radio" name="objective" value="${key}" required>
             <span><strong class="block">${funnelDescriptions[key].label}</strong>
               <span class="pazo-description">${funnelDescriptions[key].summary}</span></span>
           </label>`).join('')}
         </fieldset>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
-          <button type="button" class="pazo-secondary" data-funnel-cancel>Cancelar</button>
-          <button type="submit" class="pazo-primary">Continuar</button>
+          <button id="cancelFunnelObjective" type="button" class="pazo-text-button">Cancelar</button>
+          <button id="continueFunnelObjective" type="submit" class="pazo-primary">Continuar</button>
         </div>
       </form>
-      <form id="funnelDetailsForm" class="space-y-4" hidden>
-        <div class="pazo-card">
-          <label class="pazo-field">Nome do funil<input name="name" required maxlength="${funnelTextLimits.name}" autocomplete="off" placeholder="Ex. Avaliação inicial"></label>
+      <form id="funnelDetailsForm" class="space-y-4" novalidate hidden>
+        <div class="pazo-funnel-tabs" role="tablist" aria-label="Seções do funil">
+          <button id="funnelConfigTab" type="button" role="tab" aria-selected="true" aria-controls="funnelConfig">Configuração</button>
+          <button id="funnelRepliesTab" type="button" role="tab" aria-selected="false" aria-controls="funnelReplies" tabindex="-1">Dúvidas e objeções</button>
+          <button id="funnelBehaviorTab" type="button" role="tab" aria-selected="false" aria-controls="funnelBehavior" tabindex="-1">Como a IA responde</button>
         </div>
-        <div id="funnelDetailsFields" class="space-y-4"></div>
+        <section id="funnelConfig" role="tabpanel" aria-labelledby="funnelConfigTab" class="space-y-4" tabindex="0">
+          <div class="pazo-funnel-section space-y-4">
+            <label class="pazo-field">Nome do funil<input name="name" required maxlength="${funnelTextLimits.name}" autocomplete="off" placeholder="Ex. Avaliação inicial"></label>
+            <div class="pazo-funnel-config-objective">
+              <div>
+                <p class="pazo-field-hint">Objetivo</p>
+                <p id="funnelCurrentObjective" class="font-semibold"></p>
+              </div>
+              <button id="changeFunnelObjective" type="button" class="pazo-text-button">Alterar objetivo</button>
+            </div>
+          </div>
+          <div id="funnelDetailsFields"></div>
+        </section>
+        <section id="funnelReplies" role="tabpanel" aria-labelledby="funnelRepliesTab" tabindex="0" hidden></section>
         ${funnelBehaviorHtml}
         <p id="funnelEditorError" class="pazo-note" role="alert" tabindex="-1" hidden></p>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap gap-3">
-            <button id="funnelBack" type="button" class="pazo-secondary">Voltar</button>
-            <button type="button" class="pazo-text-button" data-funnel-cancel>Cancelar</button>
+            <button id="funnelBack" type="button" class="pazo-text-button">Voltar</button>
+            <button id="cancelFunnelDetails" type="button" class="pazo-text-button">Cancelar</button>
           </div>
-          <button id="saveFunnel" type="submit" class="pazo-primary">Salvar funil</button>
+          <button id="saveFunnel" type="submit" class="pazo-primary" formnovalidate>Criar funil</button>
         </div>
       </form>
     </section>

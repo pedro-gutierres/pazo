@@ -87,17 +87,19 @@
       return { question: text(row.question, funnelTextLimits.short, "a pergunta frequente"), answer: text(row.answer, funnelTextLimits.answer, "a resposta") };
     });
   }
-  function conversionUrl(value) {
-    if (typeof value !== "string" || !value.trim() || value.length > 2048) return;
+  function funnelWebUrl(value, limit = funnelTextLimits.url) {
+    if (typeof value !== "string") return;
+    const raw = value.trim();
+    if (!raw || raw.length > funnelTextLimits.url) return;
     try {
-      const url = new URL(value);
-      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) return url.href;
+      const url = new URL(raw);
+      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password && url.href.length <= limit) return url.href;
     } catch {
     }
   }
   function link(value, label, limit = funnelTextLimits.url) {
-    const url = conversionUrl(typeof value === "string" ? value.trim() : value);
-    if (!url || url.length > limit) throw new FunnelInputError(`Informe um link HTTP ou HTTPS v\xE1lido para ${label}, com at\xE9 ${limit} caracteres.`);
+    const url = funnelWebUrl(value, limit);
+    if (!url) throw new FunnelInputError(`Informe um link HTTP ou HTTPS v\xE1lido para ${label}, com at\xE9 ${limit} caracteres.`);
     return url;
   }
   function validateFunnelBehavior(value = {}) {
@@ -290,7 +292,7 @@
     const button = section.querySelector("[data-playbook-add]");
     if (list3.childElementCount >= playbookLimits[key]) return;
     const row = document.createElement("div");
-    row.className = "rounded-xl border border-neutral-500/20 p-3 space-y-2";
+    row.className = "pazo-funnel-playbook-row space-y-2";
     for (const field of groups[key]) {
       const label = document.createElement("label");
       label.className = "pazo-field";
@@ -307,17 +309,18 @@
       label.append(input);
       row.append(label);
     }
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "pazo-text-button";
-    remove.textContent = "Remover item";
-    remove.addEventListener("click", () => {
+    const remove2 = document.createElement("button");
+    remove2.type = "button";
+    remove2.className = "pazo-text-button";
+    remove2.dataset.playbookRemove = "";
+    remove2.textContent = "Remover item";
+    remove2.addEventListener("click", () => {
       row.remove();
       if (!list3.childElementCount && section.dataset.required === "true") addPlaybookRow(section, key);
       button.disabled = false;
       button.focus();
     });
-    row.append(remove);
+    row.append(remove2);
     list3.append(row);
     const update = () => updateRowRequired(row, section.dataset.required === "true");
     row.addEventListener("input", update);
@@ -362,49 +365,56 @@
   var detailsForm = document.getElementById("funnelDetailsForm");
   var heading = document.getElementById("funnelEditorHeading");
   var fields = document.getElementById("funnelDetailsFields");
+  var replies = document.getElementById("funnelReplies");
+  var repliesTab = document.getElementById("funnelRepliesTab");
+  var tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []);
   var behaviorFields = document.getElementById("funnelBehavior");
   var failure = document.getElementById("funnelEditorError");
   var save = document.getElementById("saveFunnel");
+  var create = document.getElementById("createFunnel");
+  var remove = document.getElementById("deleteFunnel");
+  var table = document.getElementById("funnelTable");
   var list2 = document.getElementById("funnelList");
-  var notice = document.getElementById("funnelNotice");
   var status = document.getElementById("funnelStatus");
   var nameInput = detailsForm?.querySelector('[name="name"]');
+  var collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
   var workspace = "";
   var requestVersion = 0;
   var editorVersion = 0;
   var existing;
   var origin;
   var objective;
-  var records = [];
   var dirty = false;
   var writing = false;
-  var block = (html) => '<div class="pazo-card space-y-3">' + html + "</div>";
+  var block = (title, html) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
   function inputField(key, label, limit, options = {}) {
     const common = `name="${key}" maxlength="${limit}" ${options.required ? "required" : ""}`;
     const input = options.area ? `<textarea rows="3" ${common}></textarea>` : `<input type="${options.url ? "url" : "text"}" ${common}${options.url ? ' placeholder="https://"' : ""}>`;
     return `<label class="pazo-field">${label}${input}</label>`;
   }
   function group(key, title, action, required = false) {
-    return block(`<section data-playbook-group="${key}" data-required="${required}" class="space-y-3">
-    <h3 class="font-semibold">${title}</h3>
+    return `<section data-playbook-group="${key}" data-required="${required}" class="pazo-funnel-section space-y-3">
+    <h3>${title}</h3>
     <p class="pazo-field-hint">${required ? "De 1 a" : "At\xE9"} ${playbookLimits[key]} itens.</p>
     <div data-playbook-list class="space-y-2"></div>
     <button type="button" class="pazo-secondary" data-playbook-add>${action}</button>
-  </section>`);
+  </section>`;
   }
   function fieldsFor(key) {
     switch (key) {
       case "schedule_paid":
         return block(
+          "Pagamento",
           inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true }) + `<label class="pazo-field">Quando cobrar?
         <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Antes do atendimento</option><option value="na_hora">Na hora do atendimento</option></select>
       </label>
       <p class="pazo-field-hint">Se escolher Antes, a IA apresenta as condi\xE7\xF5es e aguarda o aceite para reservar. A cobran\xE7a fica com sua equipe.</p>` + inputField("payment_methods", "Formas de pagamento (opcional)", funnelTextLimits.long, { area: true }) + inputField("delay_tolerance", "Pol\xEDtica de atrasos e faltas (opcional)", funnelTextLimits.long, { area: true })
         );
       case "schedule_free":
-        return block(inputField("invite_text", "Texto do convite ou da cortesia", funnelTextLimits.long, { required: true, area: true }));
+        return block("Convite", inputField("invite_text", "Texto do convite ou da cortesia", funnelTextLimits.long, { required: true, area: true }));
       case "qualify_handoff":
         return group("qualification_questions", "Perguntas de qualifica\xE7\xE3o", "Adicionar pergunta", true) + block(
+          "Encaminhamento",
           `<label class="pazo-field">Como a equipe assume o atendimento?
         <select name="attendance_mode" required>
           <option value="">Selecione</option>
@@ -426,15 +436,34 @@
       case "sell_link":
         return group("conversion_offers", "Ofertas e links de pagamento", "Adicionar oferta", true);
       case "support_triage":
-        return block(inputField("escalation_rule", "Quando encaminhar para a equipe (opcional)", funnelTextLimits.long, { area: true }));
+        return group("faq_items", "Perguntas frequentes", "Adicionar pergunta", true) + block("Encaminhamento", inputField("escalation_rule", "Quando encaminhar para a equipe (opcional)", funnelTextLimits.long, { area: true }));
+    }
+  }
+  function showSection(id) {
+    for (const tab of tabs) {
+      const panelId = tab.getAttribute("aria-controls");
+      const selected = panelId === id;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(panelId).hidden = !selected;
     }
   }
   function setStep(step) {
     objectiveForm.hidden = step !== 1;
     detailsForm.hidden = step !== 2;
-    document.getElementById("funnelStep").textContent = "Passo " + step + " de 2";
-    heading.textContent = step === 1 ? existing ? "Editar funil" : "Escolha o objetivo do funil" : funnelDescriptions[objective].label;
-    document.getElementById("funnelObjectiveSummary").textContent = step === 2 ? funnelDescriptions[objective].summary : "";
+    const progress = document.getElementById("funnelStep");
+    progress.hidden = Boolean(existing);
+    progress.textContent = "Passo " + step + " de 2";
+    heading.textContent = step === 1 ? existing ? "Alterar objetivo" : "Escolha o objetivo do funil" : existing?.name || "Configure o funil";
+    remove.hidden = !existing || step !== 2;
+    document.getElementById("cancelFunnelObjective").textContent = existing ? "Voltar" : "Cancelar";
+    document.getElementById("continueFunnelObjective").textContent = existing ? "Aplicar objetivo" : "Continuar";
+    document.getElementById("funnelBack").hidden = Boolean(existing);
+    document.getElementById("changeFunnelObjective").hidden = !existing;
+    save.textContent = existing ? "Salvar altera\xE7\xF5es" : "Criar funil";
+    if (step === 2) showSection("funnelConfig");
+    showError("");
+    heading.scrollIntoView({ block: "start" });
     heading.focus();
   }
   function showError(message) {
@@ -463,9 +492,12 @@
     }
   }
   function renderDetails(saved) {
-    const shared = objective === "support_triage" ? "" : group("objections", "Obje\xE7\xF5es", "Adicionar obje\xE7\xE3o");
-    fields.innerHTML = fieldsFor(objective) + shared + group("faq_items", "Perguntas frequentes", "Adicionar pergunta", objective === "support_triage");
-    loadPlaybook(fields, saved);
+    const supportsReplies = objective !== "support_triage";
+    document.getElementById("funnelCurrentObjective").textContent = funnelDescriptions[objective].label;
+    repliesTab.hidden = !supportsReplies;
+    fields.innerHTML = fieldsFor(objective);
+    replies.innerHTML = supportsReplies ? group("faq_items", "Perguntas frequentes", "Adicionar pergunta") + group("objections", "Obje\xE7\xF5es", "Adicionar obje\xE7\xE3o") : "";
+    loadPlaybook(detailsForm, saved);
     for (const input of editableFields(fields)) {
       const value = saved[input.name];
       if (value === void 0) continue;
@@ -495,7 +527,7 @@
     }
   }
   function readDetails() {
-    const steps = readPlaybook(fields);
+    const steps = readPlaybook(detailsForm);
     for (const field of editableFields(fields)) {
       if (field.disabled) continue;
       steps[field.name] = field.name === "professional_id" ? Number(field.value) : field.value.trim();
@@ -503,7 +535,6 @@
     return steps;
   }
   function loadBehavior(behavior = {}) {
-    behaviorFields.open = false;
     for (const field of editableFields(behaviorFields)) {
       const value = behavior[field.name];
       if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value === true;
@@ -521,144 +552,232 @@
     }
     return validateFunnelBehavior(values);
   }
-  function renderList() {
-    list2.innerHTML = records.map((funnel) => `<li class="pazo-card flex flex-col gap-3">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0"><h2 class="text-base font-bold break-words">${escapeHtml(funnel.name)}</h2><p class="pazo-description">${funnelDescriptions[funnel.objective_type].label}</p></div>
-
-    </div>
-    <p class="pazo-field-hint">${funnel.channels.length ? funnel.channels.map((item) => channelNames[item.channel]).join(" \xB7 ") : "Sem canal vinculado"}</p>
-    <div class="flex flex-wrap gap-3 mt-auto">
-      <button class="pazo-secondary" type="button" data-funnel-command="edit" data-id="${escapeHtml(funnel.id)}">Editar<span class="sr-only"> ${escapeHtml(funnel.name)}</span></button>
-      <button class="pazo-text-button" type="button" data-funnel-command="delete" data-id="${escapeHtml(funnel.id)}">Excluir</button>
-    </div>
-  </li>`).join("");
-    status.textContent = records.length ? "" : "Nenhum funil cadastrado.";
+  function showDirectoryStatus(message) {
+    status.textContent = message;
+    status.hidden = !message;
   }
-  async function loadDirectory(message) {
+  function renderList(records) {
+    const sorted = [...records].sort((a, b) => collator.compare(a.name, b.name));
+    list2.innerHTML = sorted.map((funnel) => `<tr role="row">
+    <th scope="row" role="rowheader">
+      <button class="pazo-funnel-name" type="button" data-funnel-id="${escapeHtml(funnel.id)}">${escapeHtml(funnel.name)}</button>
+    </th>
+    <td role="cell">${funnelDescriptions[funnel.objective_type].label}</td>
+    <td role="cell"><div class="pazo-funnel-channels">${funnel.channels.length ? funnel.channels.map(({ channel, enabled }) => `<span><strong>${channelNames[channel]}</strong> \xB7 IA ${enabled ? "habilitada" : "desabilitada"}</span>`).join("") : "Sem canal vinculado"}</div></td>
+  </tr>`).join("");
+    table.hidden = !records.length;
+    showDirectoryStatus(records.length ? "" : "Nenhum funil cadastrado.");
+  }
+  async function loadDirectory(focusId) {
     const revision = ++requestVersion;
     const activeWorkspace = workspace;
+    ++editorVersion;
     editor.hidden = true;
+    existing = void 0;
+    origin = void 0;
+    dirty = false;
     overview.hidden = false;
-    notice.hidden = true;
-    status.textContent = "Carregando funis\u2026";
+    showDirectoryStatus("Carregando funis\u2026");
+    table.hidden = true;
     list2.replaceChildren();
+    const current = () => requestVersion === revision && funnelWorkspace() === activeWorkspace && document.body.dataset.view === "funis";
     try {
       const result = await funnelsApi.list(activeWorkspace);
-      if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || overview.hidden) return;
-      records = result;
+      if (!current()) return;
       window.refreshFunnelOptions?.(result);
       window.refreshSimulationFunnels?.(result);
-      renderList();
-      if (message) status.textContent = message;
+      renderList(result);
     } catch (error) {
-      if (requestVersion === revision && funnelWorkspace() === activeWorkspace) status.textContent = error.message;
+      if (current()) showDirectoryStatus(error.message);
     }
+    if (focusId !== void 0 && current()) {
+      const opener = Array.from(list2.querySelectorAll("[data-funnel-id]")).find((button) => button.dataset.funnelId === focusId);
+      (opener || create).focus();
+    }
+  }
+  function inEditor(revision, activeWorkspace) {
+    return revision === editorVersion && funnelWorkspace() === activeWorkspace && document.body.dataset.view === "funis";
   }
   async function openEditor(options = {}) {
     const activeWorkspace = workspace;
-    const version = ++editorVersion;
+    const revision = ++editorVersion;
     ++requestVersion;
     const funnelId = options.funnelId;
     overview.hidden = false;
     editor.hidden = true;
-    notice.hidden = true;
-    if (funnelId) status.textContent = "Carregando funil\u2026";
+    if (funnelId) showDirectoryStatus("Carregando funil\u2026");
     try {
       const result = funnelId ? await funnelsApi.get(activeWorkspace, funnelId) : void 0;
-      if (version !== editorVersion || funnelWorkspace() !== activeWorkspace || document.body.dataset.view !== "funis") return;
+      if (!inEditor(revision, activeWorkspace)) return;
       existing = result;
       origin = existing ? options.returnChannel : void 0;
       objective = existing?.objective_type;
       nameInput.value = existing?.name || "";
       loadBehavior(existing?.behavior);
-      for (const input of Array.from(objectiveForm.querySelectorAll('input[type="radio"]'))) input.checked = input.value === objective;
-      if (objective) renderDetails(existing.steps);
-      else fields.replaceChildren();
+      if (existing) renderDetails(existing.steps);
+      else {
+        fields.replaceChildren();
+        replies.replaceChildren();
+      }
       dirty = false;
-      showError("");
-      status.textContent = "";
+      showDirectoryStatus("");
       window.closeAttendanceReview?.();
       window.pauseAttendanceSimulation?.();
       overview.hidden = true;
       editor.hidden = false;
-      setStep(1);
+      if (existing) setStep(2);
+      else showObjectivePicker();
     } catch (error) {
-      if (version === editorVersion && funnelWorkspace() === activeWorkspace) status.textContent = error.message;
+      if (inEditor(revision, activeWorkspace)) showDirectoryStatus(error.message);
     }
+  }
+  function showObjectivePicker() {
+    for (const input of editableFields(objectiveForm)) input.checked = input.value === objective;
+    setStep(1);
+  }
+  function leaveEditor() {
+    if (origin) {
+      const channel = origin;
+      ++editorVersion;
+      editor.hidden = true;
+      origin = void 0;
+      selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
+      return;
+    }
+    return loadDirectory(existing?.id ?? "");
+  }
+  function fieldProblem(field) {
+    const value = field.value.trim();
+    if (field.required && !value) return "Preencha este campo.";
+    if (value && field instanceof HTMLInputElement && field.type === "url" && !funnelWebUrl(value, field.maxLength)) {
+      return "Informe um link HTTP ou HTTPS v\xE1lido.";
+    }
+    return "";
+  }
+  function validateDetailsForm() {
+    const inputs = Array.from(detailsForm.querySelectorAll("input, select, textarea"));
+    for (const field of inputs) {
+      if (!field.willValidate) continue;
+      const message = fieldProblem(field);
+      if (field.validity.valid && !message) continue;
+      showSection(field.closest('[role="tabpanel"]').id);
+      if (!field.validity.valid) return window.pazoUI.validateField(field);
+      return window.pazoUI.showFieldErrors([{ field, message, resolved: () => !fieldProblem(field) }]);
+    }
+    return true;
+  }
+  async function confirmDeletion(funnel, channels) {
+    if (!channels.length) {
+      return confirmFunnelAction("Excluir funil?", "O funil \u201C" + funnel.name + "\u201D ser\xE1 exclu\xEDdo.", "Excluir funil", remove);
+    }
+    const names = channels.map((item) => channelNames[item.channel]).join(" e ");
+    return confirmFunnelAction("Excluir funil vinculado?", "Este funil est\xE1 vinculado a " + names + ". Exclu\xED-lo vai desvincular o funil e pausar o atendimento autom\xE1tico nesses canais.", "Excluir funil", remove);
   }
   window.loadFunnelsView = (options = {}) => {
     const scope = funnelWorkspace();
     if (!overview || !scope) return;
     if (scope !== workspace) {
       workspace = scope;
-      ++editorVersion;
-      editor.hidden = true;
-      existing = void 0;
-      origin = void 0;
-      records = [];
+      table.hidden = true;
       list2.replaceChildren();
-      status.textContent = "";
-      notice.hidden = true;
-      dirty = false;
+      showDirectoryStatus("");
     }
     if (options.createFunnel || options.funnelId) return openEditor(options);
-    if (!editor.hidden) {
-      editor.hidden = true;
-      existing = void 0;
-      origin = void 0;
-    }
     return loadDirectory();
   };
   if (overview) {
-    document.getElementById("createFunnel").addEventListener("click", () => selectNavigationTab("funis", { createFunnel: true }));
-    document.getElementById("funnelBack").addEventListener("click", () => setStep(1));
-    objectiveForm.addEventListener("change", () => {
-      dirty = true;
+    create.addEventListener("click", () => {
+      if (!writing) selectNavigationTab("funis", { createFunnel: true });
     });
+    for (const id of ["funnelBack", "changeFunnelObjective"]) {
+      document.getElementById(id).addEventListener("click", () => {
+        if (!writing) showObjectivePicker();
+      });
+    }
+    for (const tab of tabs) {
+      const selectTab = (next) => showSection(next.getAttribute("aria-controls"));
+      tab.addEventListener("click", () => selectTab(tab));
+      tab.addEventListener("keydown", (event) => {
+        const available = tabs.filter((item) => !item.hidden);
+        const index = available.indexOf(tab);
+        let next;
+        switch (event.key) {
+          case "ArrowLeft":
+            next = available[(index + available.length - 1) % available.length];
+            break;
+          case "ArrowRight":
+            next = available[(index + 1) % available.length];
+            break;
+          case "Home":
+            next = available[0];
+            break;
+          case "End":
+            next = available[available.length - 1];
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        selectTab(next);
+        next.focus();
+      });
+    }
     detailsForm.addEventListener("input", () => {
       dirty = true;
     });
-    document.querySelectorAll("[data-funnel-cancel]").forEach((button) => button.addEventListener("click", async () => {
-      if (writing || dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
-      if (origin) selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (origin === "instagram" ? "-instagram" : "") });
-      else {
-        await loadDirectory();
-        document.getElementById("createFunnel").focus();
-      }
-    }));
+    detailsForm.addEventListener("change", () => {
+      dirty = true;
+    });
+    detailsForm.addEventListener("click", (event) => {
+      if (event.target.closest("[data-playbook-add], [data-playbook-remove]")) dirty = true;
+    });
+    const cancel = async () => {
+      if (writing) return;
+      const revision = editorVersion;
+      const activeWorkspace = workspace;
+      if (dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
+      if (inEditor(revision, activeWorkspace)) await leaveEditor();
+    };
+    document.getElementById("cancelFunnelObjective").addEventListener("click", () => {
+      if (existing) setStep(2);
+      else void cancel();
+    });
+    document.getElementById("cancelFunnelDetails").addEventListener("click", () => void cancel());
     objectiveForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const choice = objectiveForm.querySelector(":checked")?.value;
-      if (!choice) return;
+      if (!choice || writing) return;
+      const revision = editorVersion;
+      const activeWorkspace = workspace;
       if (choice !== objective) {
-        const shared = readPlaybook(fields);
-        if (objective && !await confirmFunnelAction("Trocar objetivo?", "O nome e as listas aplic\xE1veis ser\xE3o mantidos. Os campos espec\xEDficos do objetivo anterior ser\xE3o descartados.", "Trocar objetivo")) return;
+        const draft = readDetails();
+        const losesValues = Object.entries(draft).some(([key, value]) => key !== "faq_items" && (key !== "objections" || choice === "support_triage") && (Array.isArray(value) ? value.length > 0 : Boolean(value)));
+        if (objective && losesValues && !await confirmFunnelAction(
+          "Trocar objetivo?",
+          "Os campos espec\xEDficos de \u201C" + funnelDescriptions[objective].label + "\u201D ser\xE3o descartados. O nome, as perguntas frequentes e os ajustes da IA ser\xE3o mantidos." + (choice === "support_triage" && Array.isArray(draft.objections) && draft.objections.length ? " As obje\xE7\xF5es tamb\xE9m ser\xE3o descartadas." : ""),
+          "Trocar objetivo"
+        )) return;
+        if (!inEditor(revision, activeWorkspace)) return;
         objective = choice;
-        renderDetails({ faq_items: shared.faq_items, objections: shared.objections });
+        renderDetails({ faq_items: draft.faq_items, objections: draft.objections });
+        dirty = true;
       }
       setStep(2);
     });
     detailsForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (writing) return;
+      showError("");
+      if (!validateDetailsForm()) return;
       const activeWorkspace = workspace;
       const revision = editorVersion;
-      const current = () => funnelWorkspace() === activeWorkspace && revision === editorVersion;
+      const current = () => inEditor(revision, activeWorkspace);
       const previous = existing;
       writing = true;
       save.disabled = true;
-      showError("");
+      remove.disabled = true;
       try {
         const definition = validateFunnelDefinition(objective, readDetails());
-        if (!nameInput.value.trim()) {
-          window.pazoUI.showFieldErrors([{
-            field: nameInput,
-            message: "Informe o nome do funil.",
-            resolved: () => !!nameInput.value.trim()
-          }]);
-          return;
-        }
         const payload = {
           ...definition,
           behavior: readBehavior(),
@@ -677,54 +796,55 @@
         if (!current()) return;
         if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel salvar o funil.");
         dirty = false;
-        const returnChannel = origin;
-        origin = void 0;
-        editor.hidden = true;
         void loadOnboarding();
-        if (returnChannel && document.body.dataset.view === "funis") {
-          showToast("Funil salvo.", "emerald");
-          selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (returnChannel === "instagram" ? "-instagram" : "") });
-        } else await loadDirectory("Funil salvo.");
+        const leaving = leaveEditor();
+        showToast(previous ? "Edi\xE7\xE3o do funil conclu\xEDda" : "Cria\xE7\xE3o do funil conclu\xEDda");
+        await leaving;
       } catch (error) {
         if (current()) showError(error.message);
       } finally {
         writing = false;
         save.disabled = false;
+        remove.disabled = false;
       }
     });
-    list2.addEventListener("click", async (event) => {
-      const button = event.target.closest("[data-funnel-command]");
-      const funnel = records.find((item) => item.id === button?.dataset.id);
-      if (!funnel || writing) return;
-      const command = button.dataset.funnelCommand;
-      if (command === "edit") {
-        await openEditor({ funnelId: funnel.id });
-        return;
-      }
+    list2.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-funnel-id]");
+      if (button && !writing) void openEditor({ funnelId: button.dataset.funnelId });
+    });
+    remove.addEventListener("click", async () => {
+      if (writing || !existing) return;
+      const funnel = existing;
       const activeWorkspace = workspace;
+      const revision = editorVersion;
+      const current = () => inEditor(revision, activeWorkspace);
       writing = true;
-      button.disabled = true;
-      notice.hidden = true;
       try {
-        if (!funnel.channels.length && !await confirmFunnelAction("Excluir funil?", "O funil \u201C" + funnel.name + "\u201D ser\xE1 exclu\xEDdo.", "Excluir funil", button)) return;
-        if (funnelWorkspace() !== activeWorkspace) return;
-        let response = await funnelsApi.write(activeWorkspace, funnel.id, "DELETE", { updated_at: funnel.updated_at });
+        if (!await confirmDeletion(funnel, funnel.channels) || !current()) return;
+        remove.disabled = true;
+        save.disabled = true;
+        showError("");
+        const payload = { updated_at: funnel.updated_at };
+        let response = await funnelsApi.write(activeWorkspace, funnel.id, "DELETE", payload);
         let result = await response.json();
-        if (funnelWorkspace() !== activeWorkspace) return;
+        if (!current()) return;
         if (result.code === "FUNNEL_DELETE_CONFIRMATION") {
-          const channels = result.channels.map((item) => channelNames[item.channel]).join(" e ");
-          if (!await confirmFunnelAction("Excluir funil vinculado?", "Este funil est\xE1 vinculado a " + channels + ". Exclu\xED-lo vai desvincular o funil e pausar o atendimento autom\xE1tico nesses canais.", "Excluir funil", button)) return;
-          response = await funnelsApi.write(activeWorkspace, funnel.id, "DELETE", { updated_at: funnel.updated_at, confirmation: result.confirmation });
+          const serverChannels = result.channels;
+          const changed = serverChannels.length !== funnel.channels.length || serverChannels.some((item) => !funnel.channels.some((saved) => saved.channel === item.channel));
+          if (changed && (!await confirmDeletion(funnel, serverChannels) || !current())) return;
+          response = await funnelsApi.write(activeWorkspace, funnel.id, "DELETE", { ...payload, confirmation: result.confirmation });
           result = await response.json();
         }
-        if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel atualizar o funil.");
+        if (!current()) return;
+        if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel excluir o funil.");
         void loadOnboarding();
-        await loadDirectory("Funil exclu\xEDdo.");
+        await leaveEditor();
       } catch (error) {
-        if (funnelWorkspace() === activeWorkspace) status.textContent = error.message;
+        if (current()) showError(error.message);
       } finally {
         writing = false;
-        button.disabled = false;
+        remove.disabled = false;
+        save.disabled = false;
       }
     });
   }

@@ -5,11 +5,9 @@ function instructions(field: keyof typeof limits, label: string, placeholder = '
 }
 
 export const funnelBehaviorHtml = `
-<details id="funnelBehavior" class="pazo-card" data-collapsible>
-  <summary class="cursor-pointer font-semibold">Como a IA responde <span class="pazo-field-hint font-normal">(opcional)</span></summary>
-  <div class="mt-4 space-y-4">
+<section id="funnelBehavior" role="tabpanel" aria-labelledby="funnelBehaviorTab" tabindex="0" hidden>
     <p class="pazo-description">Estes ajustes se aplicam aos canais que usarem este funil.</p>
-    <fieldset class="space-y-3">
+    <fieldset class="pazo-funnel-section space-y-3">
       <legend class="font-semibold mb-2">Tom e mensagens</legend>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="pazo-field">Tom de voz
@@ -29,7 +27,7 @@ export const funnelBehaviorHtml = `
       ${instructions('emoji_style', 'Uso de emojis', 'Ex. Use emojis apenas na saudação')}
       <label class="pazo-checkbox-line"><input type="checkbox" name="split_messages">Dividir respostas em até três mensagens de texto</label>
     </fieldset>
-    <fieldset class="space-y-3">
+    <fieldset class="pazo-funnel-section space-y-3">
       <legend class="font-semibold mb-2">Respostas em áudio</legend>
       <p class="pazo-field-hint">Disponível no WhatsApp para responder aos áudios recebidos, conforme o plano.</p>
       <label class="pazo-checkbox-line"><input type="checkbox" name="voice_replies">Responder áudios com voz de IA</label>
@@ -37,7 +35,7 @@ export const funnelBehaviorHtml = `
         <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão">
       </label>
     </fieldset>
-    <fieldset class="space-y-3">
+    <fieldset class="pazo-funnel-section space-y-3">
       <legend class="font-semibold mb-2">Preços, encaminhamento e agendamento</legend>
       <label class="pazo-field">Como informar preços
         <select name="price_strategy">
@@ -59,11 +57,10 @@ export const funnelBehaviorHtml = `
       ${instructions('booking_guidance', 'Como conduzir o agendamento', 'Ex. Explique como chegar ou acessar a reunião')}
       <label class="pazo-checkbox-line"><input type="checkbox" name="send_secondary_contact_on_finish">Compartilhar o contato secundário da equipe ao concluir o agendamento</label>
     </fieldset>
-    <fieldset class="space-y-3">
+    <fieldset class="pazo-funnel-section space-y-3">
       <legend class="font-semibold mb-2">Instruções da IA</legend>
       ${instructions('custom_instructions', 'Instruções adicionais')}
       ${instructions('advanced_prompt', 'Instruções avançadas', '', 4)}
       <p class="pazo-field-hint">Variáveis disponíveis <code>{{nome_negocio}}</code>, <code>{{horarios}}</code>, <code>{{endereco}}</code> e <code>{{link}}</code>.</p>
     </fieldset>
-  </div>
-</details>`;
+</section>`;
