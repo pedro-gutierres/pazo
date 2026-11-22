@@ -1214,6 +1214,57 @@ test('Estúdio seleciona funis ativos e salva a configuração do canal', async 
   } finally { await window.happyDOM.close(); }
 });
 
+test('Criação pelo catálogo ou pelos canais abre em Funis e salva sem vínculo', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
+  ]);
+  try {
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'test' };
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: {} };
+    window.loadOnboarding = async () => true;
+    const writes: { path: string; method: string; body: any }[] = [];
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (init?.method) {
+        writes.push({ path, method: init.method, body: JSON.parse(String(init.body)) });
+        return window.Response.json({ funnel: { id: 'novo', channels: [] } }, { status: 201 });
+      }
+      return window.Response.json(path === '/api/funnels' ? { funnels: [] } : { config: {} });
+    }) as any;
+
+    const field = (id: string) => window.document.getElementById(id)!;
+    const submit = (id: string) => field(id).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    for (const entry of ['catalogue', 'whatsapp', 'instagram']) {
+      window.selectNavigationTab('funis/' + (entry === 'catalogue' ? 'instagram' : entry));
+      await window.happyDOM.whenAsyncComplete();
+      const create = entry === 'catalogue' ? field('createFunnel')
+        : field(entry + 'FunnelCard').querySelector('[data-studio-funnel="create"]') as HTMLElement;
+      create.click();
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(window.location.hash, '#funis');
+      const objective = field('funnelObjectiveForm').querySelector('input[value="schedule_free"]') as HTMLInputElement;
+      objective.checked = true;
+      submit('funnelObjectiveForm');
+      const name = field('funnelDetailsForm').querySelector('[name="name"]') as HTMLInputElement;
+      const invite = field('funnelDetailsForm').querySelector('[name="invite_text"]') as HTMLTextAreaElement;
+      name.value = 'Avaliação gratuita';
+      invite.value = 'Agende sua avaliação.';
+      submit('funnelDetailsForm');
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(window.location.hash, '#funis');
+      assert.equal((field('cfgFunnel') as HTMLSelectElement).value, '');
+      assert.equal((field('cfgFunnel-instagram') as HTMLSelectElement).value, '');
+    }
+
+    assert.equal(writes.length, 3);
+    for (const write of writes) assert.deepEqual(write, {
+      path: '/api/funnels', method: 'POST',
+      body: { name: 'Avaliação gratuita', objective_type: 'schedule_free',
+        steps: { invite_text: 'Agende sua avaliação.', objections: [], faq_items: [] } },
+    });
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Transferência aparece na conversa e no painel lateral e some ao reativar', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {

@@ -544,7 +544,7 @@
       const result = funnelId ? await funnelsApi.get(activeWorkspace, funnelId) : void 0;
       if (version !== editorVersion || funnelWorkspace() !== activeWorkspace || document.body.dataset.view !== "funis") return;
       existing = result;
-      origin = options.returnChannel;
+      origin = existing ? options.returnChannel : void 0;
       objective = existing?.objective_type;
       nameInput.value = existing?.name || "";
       for (const input of Array.from(objectiveForm.querySelectorAll('input[type="radio"]'))) input.checked = input.value === objective;
@@ -587,7 +587,7 @@
     return loadDirectory();
   };
   if (directory) {
-    document.getElementById("createFunnel").addEventListener("click", () => void openEditor());
+    document.getElementById("createFunnel").addEventListener("click", () => selectNavigationTab("funis", { createFunnel: true }));
     document.getElementById("funnelBack").addEventListener("click", () => setStep(1));
     objectiveForm.addEventListener("change", () => {
       dirty = true;

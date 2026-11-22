@@ -1645,9 +1645,15 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
     { objective_type: 'qualify_handoff', steps: { attendance_mode: 'chat', qualification_questions: Array(11).fill('Pergunta') } },
     { objective_type: 'support_triage', steps: { faq_items: [{ question: 'Prazo', answer: '' }] } },
   ]) assert.equal((await create(definition)).status, 400);
+  const channelConfigs = () => Promise.all(['whatsapp', 'instagram'].map(async name =>
+    (await api(env, '/api/channels/' + name + '/config', owner.cookie)).json()));
+  const previousChannelConfigs = await channelConfigs();
+  assert.equal((await create({ ...triageFunnel, channel: 'whatsapp' })).status, 400);
   const response = await create({ ...triageFunnel, steps: { faq_items: [{ question: ' Prazo? ', answer: ' Dois dias. ' }] } });
   assert.equal(response.status, 201);
   const { funnel } = await response.json() as any;
+  assert.deepEqual(funnel.channels, []);
+  assert.deepEqual(await channelConfigs(), previousChannelConfigs);
   assert.deepEqual(funnel.steps.faq_items, [{ question: 'Prazo?', answer: 'Dois dias.' }]);
   assert.equal((await api(env, '/api/funnels/' + funnel.id, other.cookie)).status, 404);
   assert.equal((await api(env, channel, other.cookie, { funnel_id: funnel.id }, 'PATCH')).status, 404);

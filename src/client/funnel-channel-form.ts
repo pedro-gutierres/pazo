@@ -169,7 +169,7 @@ function mountChannelForm(channel: SupportedChannel) {
     const edit = button.dataset.studioFunnel === 'edit';
     const funnelId = studioFunnel?.value;
     if (edit && !funnelId) return;
-    selectNavigationTab('funis', edit ? { funnelId, returnChannel: channel } : { createFunnel: true, returnChannel: channel });
+    selectNavigationTab('funis', edit ? { funnelId, returnChannel: channel } : { createFunnel: true });
   }));
 
   form.addEventListener('submit', event => {
