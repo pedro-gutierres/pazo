@@ -84,6 +84,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-dashboard {
   --pazo-sidebar-transition-duration: .55s;
   --pazo-sidebar-transition: var(--pazo-sidebar-transition-duration) cubic-bezier(.22,1,.36,1);
+  --pazo-dashboard-header-height: 48px;
   --pazo-support-width: clamp(320px, 27vw, 400px);
   height: var(--pazo-dashboard-height, 100dvh);
 }
@@ -142,39 +143,90 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-dashboard:not(.pazo-support-open) #toastNotification { bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)); }
 .pazo-dashboard:not(.pazo-support-open) .pazo-save-bar { padding-inline-end: 7.5rem !important; }
 .pazo-support-toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
   align-items: center;
-  gap: .75rem;
-  padding: .3rem .45rem .3rem .85rem;
+  height: var(--pazo-dashboard-header-height);
+  padding-inline: .5rem;
   border-bottom: 1px solid var(--pazo-line);
   flex: none;
 }
-.pazo-support-toolbar h2 { flex: 1; font-size: .9375rem; font-weight: 700; }
+.pazo-support-toolbar-end { justify-self: end; }
+.pazo-support-toolbar .pazo-icon-button { width: 40px; height: 40px; }
 .pazo-support-panel [hidden] { display: none; }
-.pazo-support-toolbar .pazo-text-button { font-size: .75rem; }
-#supportCloseButton { width: 44px; height: 44px; flex: none; }
+.pazo-support-mark {
+  display: block;
+  width: 28px;
+  height: 28px;
+  background: var(--pazo-text);
+  mask: url("/brand/support.svg?v=1") center / contain no-repeat;
+}
+.pazo-support-screens {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+}
+.pazo-support-conversation,.pazo-support-history { grid-area: 1 / 1; min-height: 0; min-width: 0; }
+.pazo-support-conversation { display: flex; flex-direction: column; }
+.pazo-support-history {
+  background: var(--pazo-panel);
+  padding: .9rem .85rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(100%);
+  transition: transform .3s cubic-bezier(.22,1,.36,1);
+}
+.pazo-support-chat[data-view="history"] .pazo-support-history { transform: translateX(0); }
+.pazo-support-history h3 { font-size: .9rem; font-weight: 700; margin: 0 0 .65rem; }
+.pazo-support-history h4 { font-size: .75rem; font-weight: 650; color: var(--pazo-muted); margin: .75rem .45rem .25rem; }
+.pazo-support-history li button {
+  width: 100%;
+  padding: .5rem .65rem;
+  border-radius: 8px;
+  text-align: left;
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+.pazo-support-history li button:hover { background: var(--pazo-soft); }
+.pazo-support-history li button[aria-current] { background: var(--pazo-accent-soft); color: var(--pazo-accent); }
+
+.pazo-support-conversation[data-empty="true"] {
+  justify-content: safe center;
+  overflow-y: auto;
+  padding-block: .5rem;
+}
+.pazo-support-welcome { display: none; flex: none; text-align: center; padding: .25rem .85rem .65rem; }
+.pazo-support-welcome h3 { margin: .4rem 0 .1rem; font-weight: 700; font-size: .95rem; }
+.pazo-support-welcome .pazo-support-mark { width: 46px; height: 46px; margin-inline: auto; }
+.pazo-support-conversation[data-empty="true"] .pazo-support-welcome { display: block; }
+.pazo-support-conversation[data-empty="true"] .pazo-support-transcript { display: none; }
 .pazo-support-transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .75rem .85rem; }
-.pazo-support-context { margin-bottom: .75rem; }
-.pazo-support-context .pazo-description { font-size: .8125rem; }
-.pazo-support-context .pazo-field-hint { margin: .25rem 0 0; }
 .pazo-support-messages { display: flex; flex-direction: column; align-items: flex-start; gap: .65rem; }
 .pazo-support-bubble{flex-shrink:0;width:fit-content;max-width:100%;padding:10px 14px;border:1px solid var(--pazo-line);background:var(--pazo-bg);border-radius:12px;font-size:14px;overflow-wrap:anywhere}
 .pazo-support-bubble p{white-space:pre-wrap}
 .pazo-support-bubble.is-user{align-self:flex-end;background:var(--pazo-soft)}
 .pazo-support-author{display:block;margin-bottom:4px;font-size:11px;font-weight:650;color:var(--pazo-muted)}
+.pazo-support-composer { flex: none; }
 .pazo-support-notice { margin: 0; padding: .25rem .85rem; color: var(--pazo-muted); font-size: .75rem; }
-.pazo-support-reload { align-self: flex-start; margin-inline: .85rem; font-size: .75rem; }
+.pazo-support-reload { margin-inline: .85rem; font-size: .75rem; }
 .pazo-support-transcript > .pazo-support-reload { margin-inline: 0; }
 .pazo-support-form {
+  position: relative;
   display: flex;
   align-items: center;
   gap: .5rem;
-  padding: .55rem .85rem;
+  padding: .55rem .85rem .2rem;
   border-top: 1px solid var(--pazo-line);
-  flex: none;
+  background: var(--pazo-panel);
 }
+.pazo-support-conversation[data-empty="true"] .pazo-support-form { border-top-color: transparent; }
 .pazo-support-form input { padding: .45rem .6rem; }
-.pazo-support-form .pazo-primary { flex: none; padding: .5rem .65rem; min-height: 40px; font-size: .8125rem; }
+.pazo-support-form .pazo-primary { flex: none; width: 40px; min-height: 40px; padding: 0; font-size: .875rem; }
+.pazo-support-input-hint { padding: .15rem .85rem .5rem; }
+.pazo-support-conversation[data-empty="true"] .pazo-support-input-hint { text-align: center; }
 
 @media (max-width: 860px) {
   #supportMessageInput { font-size: 16px; }
@@ -402,7 +454,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsChevron{width:0;opacity:0}
 }
 
-.pazo-dashboard-page-header{position:relative;height:48px;flex-shrink:0;display:grid;grid-template-columns:minmax(136px,1fr) minmax(0,max-content) minmax(136px,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}
+.pazo-dashboard-page-header{position:relative;height:var(--pazo-dashboard-header-height);flex-shrink:0;display:grid;grid-template-columns:minmax(136px,1fr) minmax(0,max-content) minmax(136px,1fr);align-items:center;border-bottom:1px solid var(--pazo-line);background:var(--pazo-panel);color:var(--pazo-text);font-size:14px;font-weight:650}
 #dashboardPageHeader{grid-column:2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pazo-header-account{position:relative;justify-self:end;display:flex;align-items:center;gap:8px;padding-right:12px;max-width:100%;min-width:0}
 .pazo-header-popover-trigger{position:relative;flex:none}

@@ -417,7 +417,10 @@ type ChatChannel = import('../channels').SupportedChannel;
           await fetch('/api/auth/logout', { method: 'POST' });
           const accountSlug = window.__PAZO_CONTEXT__?.userSlug;
           if (accountSlug) {
-            try { sessionStorage.removeItem('pazo_support_open:' + accountSlug); } catch {}
+            try {
+              sessionStorage.removeItem('pazo_support_open:' + accountSlug);
+              sessionStorage.removeItem('pazo_support_selection:' + accountSlug);
+            } catch {}
           }
         } finally {
           window.location.href = '/login';

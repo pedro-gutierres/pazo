@@ -456,6 +456,7 @@
         if (accountSlug) {
           try {
             sessionStorage.removeItem("pazo_support_open:" + accountSlug);
+            sessionStorage.removeItem("pazo_support_selection:" + accountSlug);
           } catch {
           }
         }
