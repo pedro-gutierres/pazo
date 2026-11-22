@@ -57,7 +57,7 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
     </div>
   </div>
 
-  <nav id="verticalMenuDropdown" aria-label="Menu principal">
+  <nav id="verticalMenuDropdown" aria-label="Menu principal"${hasWorkspace ? '' : ' hidden'}>
     <button class="pazo-nav-item" data-nav-tab="funis"${workspaceHidden} aria-label="Funis de atendimento" title="Funis de atendimento" onclick="selectNavigationTab('funis')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Funis de atendimento</span></button>
     <button type="button" class="pazo-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('conversas')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
     ${channelMenu('whatsapp',hasWorkspace)}

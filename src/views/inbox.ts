@@ -15,9 +15,8 @@ import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
-import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "81";
+const ASSET_VERSION = "82";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -73,7 +72,6 @@ ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
 ${FOLLOWUP_VIEW_HTML}
 ${inboxOverviewViewHtml(hasWorkspace)}
-${WORKSPACE_REQUIRED_VIEW_HTML}
 <main id="viewUnavailable" class="hidden flex-1 overflow-y-auto p-4 lg:p-8" aria-labelledby="dashboardPageHeader">
   <div class="max-w-3xl mx-auto pazo-card">
     <p id="unavailableMessage" class="pazo-description" tabindex="-1">A página de Parâmetros foi removida.</p>

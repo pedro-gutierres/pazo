@@ -566,7 +566,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-workspace-option{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.65rem .75rem;text-align:left;border-radius:8px;color:var(--pazo-text);font-size:.85rem;font-weight:600;overflow-wrap:anywhere}
 .pazo-workspace-option:hover,.pazo-workspace-option:focus-visible{background:var(--pazo-soft)}
 .pazo-workspace-option.is-selected{color:var(--pazo-accent);background:var(--pazo-accent-soft)}
-#workspaceRequiredList .pazo-workspace-option+button{margin-top:.25rem}
 
 [data-response-delay][aria-pressed="true"]{border-color:var(--pazo-accent);color:var(--pazo-accent);font-weight:700}
 

@@ -209,7 +209,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewSettings','supportPanel','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewWorkspaceRequired','viewOffers',
+    for (const id of ['viewChat','viewAgenda','viewSettings','supportPanel','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewOffers',
       'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
       'wsEditName','wsEditHealth','blockStart','blockEnd','appDate']) {
@@ -1030,112 +1030,101 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
   } finally { await window.happyDOM.close(); }
 });
 
-test('Menu sem negócio usa os mesmos destinos e mantém todas as seções acessíveis', async () => {
+test('Dashboard esconde as seções de negócio e mantém o seletor e a página Conta', async () => {
   const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
   try {
+    const doc = window.document;
+    const menu = doc.getElementById('verticalMenuDropdown')!;
+    const destinations: string[] = [];
+    const requests: string[] = [];
+    assert.equal(menu.hidden,true);
+    assert.equal(doc.getElementById('viewWorkspaceRequired'),null);
     window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
-    window.currentUser = {canManageWorkspace:false,canManageBilling:false};
-    window.currentAccess = {modules:{agenda:false,crm:false,tracking:false,followup:false}};
-    window.syncWorkspaceGatingUI();
-    const doc=window.document;
-    const items=[...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]')];
-    assert.deepEqual(items.map(item=>item.getAttribute('data-nav-tab')),[
-      'overview','funis','conversas','whatsapp-conexao','instagram-conexao','offers',
-      'agenda','crm','followup','reports','tracking','workspace-settings',
-    ]);
-    assert.equal(doc.querySelector('.pazo-nav-submenu'),null);
-    for (const item of items) {
-      assert.equal(Boolean(item.closest('[hidden],.hidden')),item.getAttribute('data-nav-tab')==='followup',item.getAttribute('data-nav-tab')!);
-    }
-    assert.equal(doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.getAttribute('hidden'),'');
-    assert.equal(doc.querySelectorAll('[aria-current="page"]').length,1);
-    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
-  } finally { await window.happyDOM.close(); }
-});
-
-test('Agenda sem negócio pede uma escolha e preserva a seção ao navegar pelas duas listas', async () => {
-  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
-  try {
-    const doc=window.document;
-    const destinations:string[]=[];
-    const requests:string[]=[];
-    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
-    window.history.replaceState(null,'','/u_test/dashboard');
-    window.location.assign=(url:string)=>{ destinations.push(url); };
-    window.loadAccountWorkspaces=()=>{};
-    window.loadAccountInvites=()=>{};
-    window.fetch=(async (url:string)=>{
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    window.location.assign = (url:string) => { destinations.push(url); };
+    window.loadAccountWorkspaces = () => {};
+    window.loadAccountInvites = () => {};
+    window.fetch = (async (url:string) => {
       requests.push(url);
+      if (url === '/api/auth/me') {
+        return window.Response.json({user:{slug:'u_test',tenantId:'outro-negocio'},access:null});
+      }
+      if (url === '/api/time') return window.Response.json({});
       assert.equal(url,'/api/workspaces');
       return window.Response.json({workspaces:[
-        {id:'a',slug:'consultorio',name:'Consultório <b>Centro</b>',is_owner:true},
+        {id:'a',slug:'consultorio',name:'Consultório <b>Centro</b>',role:'owner',modules:{followup:true}},
         {id:'b',slug:'estudio',name:'Estúdio Sul',role:'member'},
       ]});
     }) as any;
-    await window.loadSidebarWorkspaces();
-    const nav=(tab:string)=>doc.querySelector<HTMLButtonElement>('[data-nav-tab="'+tab+'"]')!;
-    const selector=doc.getElementById('sidebarWorkspaceBtn')!;
-    const sidebarList=doc.getElementById('sidebarWorkspacesList')!;
-    const required=doc.getElementById('viewWorkspaceRequired')!;
-    const list=doc.getElementById('workspaceRequiredList')!;
-    const search=doc.getElementById('workspaceRequiredSearch') as any;
+
+    window.history.replaceState(null,'','/u_test/dashboard?origem=atalho#conversas');
+    await window.init();
+    assert.equal(window.location.pathname+window.location.search+window.location.hash,'/u_test/dashboard?origem=atalho');
+    assert.equal(doc.body.dataset.view,'overview');
+    assert.equal(menu.hidden,true);
+    assert.deepEqual([...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]:not([hidden])')]
+      .filter(item => !item.closest('[hidden]')).map(item => item.getAttribute('data-nav-tab')),['overview']);
+    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
+    assert.equal(doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.hasAttribute('hidden'),true);
+
+    for (const tab of ['agenda','conversas/instagram','instagram-conexao','funis','followup','reports','config','unknown']) {
+      window.history.replaceState(null,'','#'+tab);
+      window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+      assert.equal(window.location.hash,'',tab);
+      assert.equal(doc.body.dataset.view,'overview',tab);
+    }
+    window.selectNavigationTab('agenda');
+    assert.equal(window.location.hash,'');
+    assert.deepEqual(requests,['/api/auth/me','/api/time','/api/workspaces']);
+
+    window.history.replaceState(null,'','#account');
+    await window.init();
+    assert.equal(doc.body.dataset.view,'account');
+    assert.equal(window.location.hash,'#account');
+    assert.equal(menu.hidden,true);
+
+    const selector = doc.getElementById('sidebarWorkspaceBtn')!;
+    const list = doc.getElementById('sidebarWorkspacesList')!;
     assert.equal(doc.getElementById('sidebarWsLabel')!.textContent,'Selecione um negócio');
     selector.click();
-    assert.deepEqual([...sidebarList.querySelectorAll('button')].map(button=>button.dataset.workspaceSlug),['consultorio','estudio']);
-    assert.doesNotMatch(sidebarList.textContent,/Todos os negócios/);
-
-    nav('agenda').click();
-    assert.deepEqual(destinations,[]);
-    assert.deepEqual(requests,['/api/workspaces']);
-    assert.deepEqual([...doc.querySelectorAll('main:not(.hidden)')].map(view=>view.id),['viewWorkspaceRequired']);
-    assert.equal(doc.querySelector('h1')?.textContent,'Escolha um negócio');
-    assert.equal(required.querySelector('p')?.textContent,'Para abrir Agenda, selecione o negócio que você quer gerenciar.');
-    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'agenda');
-    assert.equal(doc.querySelectorAll('[aria-current="page"]').length,1);
-    assert.equal(doc.activeElement?.id,'workspaceRequiredSearch');
-    assert.equal(selector.getAttribute('aria-expanded'),'false');
+    assert.deepEqual([...list.querySelectorAll('button')].map(button => button.dataset.workspaceSlug),['consultorio','estudio']);
     assert.equal(list.querySelector('b'),null);
-    assert.match(list.textContent,/Consultório <b>Centro<\/b>/);
-    search.value='ESTÚDIO';
-    search.dispatchEvent(new window.Event('input',{bubbles:true}));
-    assert.deepEqual([...list.querySelectorAll('button')].map(button=>button.dataset.workspaceSlug),['estudio']);
     list.querySelector('button')!.click();
     selector.click();
-    sidebarList.querySelector<HTMLButtonElement>('[data-workspace-slug="consultorio"]')!.click();
-    assert.deepEqual(destinations,['/u_test/estudio#agenda','/u_test/consultorio#agenda']);
+    list.querySelector<HTMLButtonElement>('[data-workspace-slug="estudio"]')!.click();
+    assert.deepEqual(destinations,['/u_test/consultorio#funis','/u_test/estudio#conversas']);
+  } finally { await window.happyDOM.close(); }
+});
 
-    nav('instagram-conexao').click();
-    assert.equal(window.location.hash,'#instagram-conexao');
-    assert.match(required.querySelector('p')?.textContent ?? '',/abrir Conexão do Instagram/);
-    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'instagram-conexao');
-    list.querySelector('button')!.click();
-    assert.equal(destinations.at(-1),'/u_test/consultorio#instagram-conexao');
+test('Seletor troca de negócio mantendo a seção e o canal ativos', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test','consultorio'),['public/js/inbox/core.js']);
+  try {
+    const doc = window.document;
+    assert.equal(doc.getElementById('verticalMenuDropdown')!.hidden,false);
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'consultorio'};
+    window.history.replaceState(null,'','/u_test/consultorio?origem=atalho');
+    window.pazoState.currentUser = {canManageWorkspace:true};
+    window.currentAccess = {modules:{agenda:true,followup:true}};
+    window.loadProfessionals = () => {};
+    window.loadAppointments = () => {};
+    const destinations: string[] = [];
+    window.location.assign = (url:string) => { destinations.push(url); };
+    window.fetch = (async () => window.Response.json({workspaces:[
+      {id:'a',slug:'consultorio',name:'Consultório',role:'owner'},
+      {id:'b',slug:'estudio',name:'Estúdio',role:'member'},
+    ]})) as any;
+    await window.loadSidebarWorkspaces();
 
-    nav('funis').click();
-    assert.equal(window.location.pathname+window.location.hash,'/u_test/dashboard#funis');
-    assert.match(required.querySelector('p')?.textContent ?? '',/abrir Funis de atendimento/);
-    list.querySelector('button')!.click();
-    assert.equal(destinations.at(-1),'/u_test/consultorio#funis');
-
-    nav('conversas').click();
-    assert.equal(window.location.hash,'#conversas');
-    assert.match(required.querySelector('p')?.textContent ?? '',/abrir Conversas/);
-    list.querySelector('button')!.click();
-    assert.equal(destinations.at(-1),'/u_test/consultorio#conversas');
-
-    nav('account').click();
-    assert.equal(doc.body.dataset.view,'account');
-    assert.ok(required.classList.contains('hidden'));
-    selector.click();
-    sidebarList.querySelector('button')!.click();
-    assert.equal(destinations.at(-1),'/u_test/consultorio#funis');
-    nav('agenda').click();
-    nav('overview').click();
-    assert.equal(window.location.hash,'');
-    assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
-    window.selectNavigationTab('plan');
-    assert.equal(doc.body.dataset.view,'overview');
-    assert.ok(required.classList.contains('hidden'));
+    const selector = doc.getElementById('sidebarWorkspaceBtn')!;
+    const target = doc.querySelector<HTMLButtonElement>('#sidebarWorkspacesList [data-workspace-slug="estudio"]')!;
+    for (const tab of ['conversas','conversas/instagram','agenda','followup']) {
+      window.selectNavigationTab(tab);
+      selector.click();
+      target.click();
+      assert.equal(destinations.at(-1),'/u_test/estudio#'+tab);
+    }
+    assert.equal(doc.getElementById('sidebarWsLabel')!.textContent,'Consultório');
+    assert.equal(selector.getAttribute('aria-expanded'),'false');
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1685,55 +1674,46 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
   } finally {await window.happyDOM.close();}
 });
 
-test('Visão geral oferece Follow-up apenas para negócios elegíveis nos dois seletores', async () => {
-  const window = await dom(inboxHtml(undefined,'u_test',''),['public/js/inbox/core.js']);
+test('Negócio de destino carrega o canal solicitado e aplica as permissões dele', async () => {
+  const window = await dom(inboxHtml(undefined,'u_test','estudio'),[]);
   try {
-    const doc = window.document;
-    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
-    window.currentUser = {slug:'u_test'};
-    const destinations:string[] = [];
-    window.location.assign = (url:string) => { destinations.push(url); };
-    const workspaces = [
-      {slug:'desativado',name:'Desativado',role:'owner',modules:{followup:false}},
-      {slug:'compartilhado',name:'Compartilhado',role:'member',modules:{followup:true}},
-    ];
-    window.fetch = (async (url:string) => {
-      assert.equal(url,'/api/workspaces');
-      return window.Response.json({workspaces});
+    window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:'estudio'};
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    const requests: string[] = [];
+    window.fetch = (async (url:string, options?:RequestInit) => {
+      if (url === '/api/time') return window.Response.json({});
+      assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'estudio');
+      requests.push(url);
+      if (url === '/api/auth/me') {
+        return window.Response.json({
+          user:{slug:'u_test',canManageWorkspace:false},
+          access:{can_read_history:true,modules:{agenda:false,followup:true}},
+        });
+      }
+      if (url === '/api/workspaces') return window.Response.json({workspaces:[]});
+      if (url.endsWith('/conversations')) return window.Response.json({conversations:[]});
+      throw new Error('Requisição inesperada: '+url);
     }) as any;
-    await window.loadSidebarWorkspaces();
-    const followup = doc.querySelector<HTMLButtonElement>('[data-nav-tab="followup"]')!;
-    assert.equal(followup.hidden,true);
-    window.history.replaceState(null,'','/u_test/dashboard#followup');
-    window.dispatchEvent(new window.HashChangeEvent('hashchange'));
-    assert.equal(doc.body.dataset.view,'overview');
-    assert.equal(window.location.hash,'');
+    window.eval(fs.readFileSync('public/js/inbox/core.js','utf8'));
+    window.eval(fs.readFileSync('public/js/inbox/chat.js','utf8'));
 
-    workspaces.push(
-      {slug:'titular',name:'Titular com Follow-up',role:'owner',modules:{followup:true}},
-      {slug:'administrado',name:'Administrado com Follow-up',role:'admin',modules:{followup:true}},
-    );
-    await window.loadSidebarWorkspaces();
-    assert.equal(followup.hidden,false);
-    followup.click();
-    assert.equal(doc.body.dataset.view,'workspace-required');
-    assert.equal(window.location.hash,'#followup');
+    const doc = window.document;
+    for (const tab of ['agenda','followup','reports']) {
+      window.history.replaceState(null,'','/u_test/estudio#'+tab);
+      await window.init();
+      assert.equal(doc.body.dataset.view,'chat');
+      assert.equal(window.location.hash,'#conversas');
+      assert.equal(doc.querySelector<HTMLButtonElement>('[data-nav-tab="'+tab+'"]')!.hidden,true);
+    }
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(requests.includes('/api/channels/whatsapp/conversations'));
 
-    const slugs = (id:string) => [...doc.querySelectorAll<HTMLButtonElement>('#'+id+' [data-workspace-slug]')]
-      .map(item => item.dataset.workspaceSlug);
-    assert.deepEqual(slugs('workspaceRequiredList'),['titular','administrado']);
-    assert.deepEqual(slugs('sidebarWorkspacesList'),['titular','administrado']);
-    doc.querySelector<HTMLButtonElement>('#workspaceRequiredList [data-workspace-slug="titular"]')!.click();
-    doc.getElementById('sidebarWorkspaceBtn')!.click();
-    doc.querySelector<HTMLButtonElement>('#sidebarWorkspacesList [data-workspace-slug="administrado"]')!.click();
-    assert.deepEqual(destinations,['/u_test/titular#followup','/u_test/administrado#followup']);
-
-    workspaces.splice(2);
-    await window.loadSidebarWorkspaces();
-    assert.equal(followup.hidden,true);
-    assert.equal(doc.body.dataset.view,'overview');
-    assert.equal(window.location.hash,'');
-    assert.deepEqual(slugs('sidebarWorkspacesList'),['desativado','compartilhado']);
+    window.history.replaceState(null,'','/u_test/estudio#conversas/instagram');
+    await window.init();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(doc.body.dataset.view,'chat');
+    assert.equal(doc.body.dataset.channel,'instagram');
+    assert.ok(requests.includes('/api/channels/instagram/conversations'));
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1780,9 +1760,9 @@ test('Visão geral abre na conta e preserva permissões de teto e relatórios', 
     assert.equal(doc.querySelector('#agencyRows th a')?.getAttribute('href'),'/u_test/ws_client#funis');
     assert.equal(doc.querySelector('#agencyRows a[href$="#reports"]')?.getAttribute('href'),'/u_test/ws_client#reports');
     assert.equal(requests.filter(url=>url.startsWith('/api/agency/')).length,1);
-    doc.querySelector('[data-nav-tab="reports"]')!.click();
-    assert.equal(doc.body.dataset.view,'workspace-required');
-    assert.match(doc.getElementById('workspaceRequiredDescription')!.textContent,/Relatórios/);
+    window.selectNavigationTab('reports');
+    assert.equal(doc.body.dataset.view,'overview');
+    assert.equal(window.location.hash,'');
     assert.ok(!requests.includes('/api/workspace/reports'));
 
     window.__PAZO_CONTEXT__.workspaceSlug='ws_client';
