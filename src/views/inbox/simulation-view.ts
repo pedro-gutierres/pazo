@@ -14,13 +14,15 @@ export const INBOX_SIMULATION_VIEW_HTML = `
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <select id="simulationFunnelSelect" aria-label="Funil da simulação"><option value="">Selecione um funil</option></select>
-        <select id="simulationChannel" aria-label="Canal da simulação">
-          ${Object.entries(channelNames).map(([channel, name]) => `<option value="${channel}">${name}</option>`).join('')}
-        </select>
+        <div class="pazo-simulation-channel">
+          <select id="simulationChannel" aria-label="Canal da simulação">
+            ${Object.entries(channelNames).map(([channel, name]) => `<option value="${channel}">${name}</option>`).join('')}
+          </select>
+          <p class="pazo-field-hint">O canal escolhido apenas contextualiza a simulação e não indica qual funil está em uso no atendimento real.</p>
+        </div>
         <button type="button" id="simulationReset" class="pazo-text-button" hidden>Reiniciar conversa</button>
       </div>
     </header>
-    <p class="pazo-field-hint">O canal escolhido apenas contextualiza a simulação e não indica qual funil está em uso no atendimento real.</p>
     <div id="simulationMessages" class="${CHAT_LOG_CLASS}" role="log" aria-label="Mensagens da simulação"></div>
     ${chatComposerHtml({
       bar:'simulationComposer', form:'simulationForm', input:'simulationInput', attach:'simulationAttach',

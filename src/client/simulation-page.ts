@@ -94,10 +94,10 @@ if (root) {
     const ready = !blocker;
     const editable = canManage && ready && !state.sending;
     visible(root, canManage);
-    const compact = !ready && !state.turns.length && !state.sending;
-    root.classList.toggle('pazo-simulation-compact', compact);
-    visible(messages, !compact);
-    visible(field('simulationForm'), ready);
+    const form = field('simulationForm');
+    form.classList.toggle('pazo-simulation-locked', !ready);
+    if (ready) { form.removeAttribute('tabindex'); form.removeAttribute('aria-label'); }
+    else { form.tabIndex = 0; form.setAttribute('aria-label', 'Selecione um funil para começar.'); }
     field('simulationChannelIcon').className = 'fa-brands fa-' + channel;
     input.disabled = !editable;
     attach.disabled = !editable || Boolean(recording);
@@ -107,8 +107,8 @@ if (root) {
     field('simulationSend').disabled = !editable || Boolean(recording) || (!state.draft.trim() && !state.attachment);
     reset.disabled = !state.turns.length && !state.draft && !state.attachment && !state.sending && !recording && !state.error;
     visible(reset, ready || !reset.disabled);
-    const status = blocker || (recording ? (recording.converting ? 'Preparando áudio…' : recording.stop ? 'Gravando…' : 'Aguardando acesso ao microfone…')
-      : state.sending ? 'A IA está respondendo…' : state.error);
+    const status = recording ? (recording.converting ? 'Preparando áudio…' : recording.stop ? 'Gravando…' : 'Aguardando acesso ao microfone…')
+      : state.sending ? 'A IA está respondendo…' : state.error;
     notice.textContent = status;
     visible(notice, Boolean(status));
     visible(retry, editable && state.retry && !recording);

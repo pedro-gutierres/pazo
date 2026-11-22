@@ -421,8 +421,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(home.contains(doc.getElementById('automaticServiceCard')), false);
     assert.ok(doc.getElementById('viewAttendanceAI')!.contains(doc.getElementById('automaticServiceCard')));
     assert.equal(simulator.hidden, false);
-    assert.equal(form.hidden, true);
-    assert.match(notice.textContent, /Selecione um funil/);
+    assert.equal(form.hidden, false);
+    assert.equal(doc.getElementById('simulationMessages')!.hidden, false);
+    assert.equal((doc.getElementById('simulationInput') as HTMLInputElement).disabled, true);
+    assert.equal(form.getAttribute('aria-label'), 'Selecione um funil para começar.');
+    assert.equal(notice.hidden, true);
     assert.equal(doc.querySelector('#attendanceSetup, [data-simulate-linked-funnel], [data-chat-nav="simulation"]'), null);
     assert.deepEqual(simulatedChannels, []);
     assert.doesNotMatch(home.textContent,/Abrir conversas do WhatsApp|Módulos e Recursos|Acesse e gerencie as configurações do seu negócio|WhatsApp Oficial|Dados do negócio|Agenda e profissionais|Preparar Agenda/);
@@ -502,6 +505,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     simulationFunnel.value = 'wa';
     simulationFunnel.dispatchEvent(new window.Event('change'));
     assert.equal(form.hidden, false);
+    assert.equal(simulationInput.disabled, false);
+    assert.equal(form.hasAttribute('aria-label'), false);
     access.setup.has_business_info = true;
     instagram.blockers = ['funnel'];
     Object.assign(whatsappState,{can_simulate:true,blockers:['whatsapp_connection']});
