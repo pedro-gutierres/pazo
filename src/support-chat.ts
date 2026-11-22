@@ -28,7 +28,7 @@ const MAX_MESSAGE_CHARS = 2_000;
 const REQUEST_FIELDS = 'tenant_id=?1 AND user_id=?2 AND access_level=?3 AND request_id=?4';
 
 function supportPrincipal(business: SupportBusiness): SupportPrincipal {
-  return { tenantId: business.tenant.id, userId: business.user.id, canSimulate: business.canManageWorkspace };
+  return { tenantId: business.tenant.id, userId: business.user.id, canManageWorkspace: business.canManageWorkspace };
 }
 
 async function digest(bytes: BufferSource) {
@@ -38,7 +38,7 @@ async function digest(bytes: BufferSource) {
 
 function readRequest(db: D1Database, principal: SupportPrincipal, requestId: string) {
   return db.prepare(`SELECT kind,thread_id,payload_hash,status,lease_until,reply FROM support_chat_requests WHERE ${REQUEST_FIELDS}`)
-    .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId).first<StoredRequest>();
+    .bind(principal.tenantId, principal.userId, Number(principal.canManageWorkspace), requestId).first<StoredRequest>();
 }
 
 function threadChanged() {
@@ -75,7 +75,7 @@ export async function handleSupport(request: Request, env: Env, business: Suppor
     }
     if (request.method === 'POST') {
       if (url.pathname === '/api/support/reset') return await resetSupportThread(request, env.DB, principal);
-      if (url.pathname === '/api/support/chat') return await handleSupportChat(request, env, business, principal, 'support');
+      if (url.pathname === '/api/support/chat') return await handleAssistantChat(request, env, business, principal, 'support');
     }
     return supportResponse({ error: 'Rota de suporte indisponível.' }, 404);
   } catch {
@@ -88,7 +88,7 @@ export async function handleAttendanceSimulation(request: Request, env: Env, bus
   if (!business.canManageWorkspace) return supportResponse({ error:'Acesso permitido apenas ao administrador.' },403);
   if (request.method !== 'POST') return supportResponse({ error:'Método não permitido.' },405);
   try {
-    return await handleSupportChat(request, env, business, supportPrincipal(business), 'simulation');
+    return await handleAssistantChat(request, env, business, supportPrincipal(business), 'simulation');
   } catch {
     console.error('[SIMULATION] request could not be completed');
     return supportResponse({ error:'Não foi possível acessar o simulador agora. Tente novamente.' },503);
@@ -101,7 +101,7 @@ async function readTurnInput(request: Request, kind: RequestKind) {
   return body instanceof Response ? body : { body, file:null };
 }
 
-async function handleSupportChat(request: Request, env: Env, business: SupportBusiness, principal: SupportPrincipal, kind: RequestKind) {
+async function handleAssistantChat(request: Request, env: Env, business: SupportBusiness, principal: SupportPrincipal, kind: RequestKind) {
   const parsed = await readTurnInput(request, kind);
   if (parsed instanceof Response) return parsed;
   const { body, file } = parsed;
@@ -161,13 +161,13 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
           LEFT JOIN workspace_members wm ON wm.workspace_id=t.id AND wm.user_id=u.id
           WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
             AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
-        .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId,
+        .bind(principal.tenantId, principal.userId, Number(principal.canManageWorkspace), requestId,
           'pending', reservation.lease, leaseUntil, now)
       : env.DB.prepare(`INSERT INTO support_chat_requests
           (tenant_id,user_id,access_level,request_id,kind,thread_id,payload_hash,message,status,lease,lease_until,updated_at)
           VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
           ON CONFLICT(tenant_id,user_id,access_level,request_id) DO NOTHING`)
-        .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId, kind, thread?.id ?? null,
+        .bind(principal.tenantId, principal.userId, Number(principal.canManageWorkspace), requestId, kind, thread?.id ?? null,
           hash, kind === 'support' ? safeMessage : null, 'pending',
           reservation.lease, leaseUntil, now);
     if (!(await operation.run()).meta.changes) return pending();
@@ -202,7 +202,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
           LEFT JOIN workspace_members wm ON wm.workspace_id=t.id AND wm.user_id=u.id
           WHERE u.id=?2 AND (t.owner_user_id=u.id OR wm.role IS NOT NULL)
           AND u.active=1 AND t.active=1 AND (t.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3)`)
-      .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), requestId, reservation.lease,
+      .bind(principal.tenantId, principal.userId, Number(principal.canManageWorkspace), requestId, reservation.lease,
         Date.now(), kind === 'simulation' ? JSON.stringify(simulationResult) : reply).run();
     if (!updated.meta.changes) {
       await failRequest(env.DB, reservation);
@@ -227,7 +227,7 @@ async function handleSupportChat(request: Request, env: Env, business: SupportBu
 function failRequest(db: D1Database, { principal, id, lease }: Reservation) {
   return db.prepare(`UPDATE support_chat_requests SET status='failed',updated_at=?6
     WHERE ${REQUEST_FIELDS} AND status='pending' AND lease=?5`)
-    .bind(principal.tenantId, principal.userId, Number(principal.canSimulate), id, lease, Date.now()).run();
+    .bind(principal.tenantId, principal.userId, Number(principal.canManageWorkspace), id, lease, Date.now()).run();
 }
 
 export async function purgeExpiredSupportData(db: D1Database, now = Date.now()) {

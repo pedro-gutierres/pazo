@@ -17,7 +17,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 import { inboxOverviewViewHtml, REPORTS_VIEW_HTML } from "./inbox/agency-view";
 import { WORKSPACE_REQUIRED_VIEW_HTML } from "./inbox/workspace-required-view";
 
-const ASSET_VERSION = "77";
+const ASSET_VERSION = "78";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -36,7 +36,7 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
     };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
   </script>
-  <link rel="stylesheet" href="/css/tailwind.css?v=4">
+  <link rel="stylesheet" href="/css/tailwind.css?v=5">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

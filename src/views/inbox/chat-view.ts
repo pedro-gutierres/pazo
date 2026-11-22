@@ -112,14 +112,6 @@ export const INBOX_CHAT_VIEW_HTML = `
             <i id="chatEmptyChannelIcon" class="fa-brands fa-whatsapp"></i>
           </div>
           <p class="font-medium text-neutral-700 dark:text-neutral-300 mb-1">Selecione um contato na lista ao lado para ver o histórico.</p>
-          <p class="pazo-simulation-shortcut text-[11px] text-neutral-500 dark:text-neutral-400 max-w-sm mb-4">
-            Você pode simular uma conversa antes de conectar o canal.
-          </p>
-          <button type="button" data-chat-nav="simulation" data-manage-workspace
-            class="pazo-simulation-shortcut px-4 py-2 rounded-xl bg-neutral-600 hover:bg-neutral-700 text-white font-bold text-xs shadow-md shadow-neutral-500/20 flex items-center gap-2 transition">
-            <i class="fa-solid fa-flask-vial"></i>
-            <span>Simular atendimento</span>
-          </button>
         </div>
       </div>
 

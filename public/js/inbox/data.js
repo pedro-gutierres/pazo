@@ -8,14 +8,6 @@
   function conversationTab(channel) {
     return channel === "instagram" ? "conversas/instagram" : "conversas";
   }
-  function simulationTab(channel) {
-    return "funis/" + channel + "/simular";
-  }
-  function simulationRoute(tab) {
-    if (tab === simulationTab("whatsapp")) return "whatsapp";
-    if (tab === simulationTab("instagram")) return "instagram";
-    return null;
-  }
   function accountOverviewPath(userSlug) {
     return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : "/home";
   }
@@ -28,10 +20,6 @@
       case "painel":
       case "attendance-base":
         return "funis";
-      case "painel/simular/whatsapp":
-        return simulationTab("whatsapp");
-      case "painel/simular/instagram":
-        return simulationTab("instagram");
       default:
         return tab;
     }
@@ -118,6 +106,6 @@
     chat: chatApi,
     config: configApi,
     bookableOffers,
-    navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab, simulationRoute }
+    navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab }
   });
 })();

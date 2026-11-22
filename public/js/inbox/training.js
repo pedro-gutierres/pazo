@@ -45,9 +45,6 @@
 
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-  function simulationTab(channel) {
-    return "funis/" + channel + "/simular";
-  }
 
   // src/client/funnels-api.ts
   function funnelWorkspace() {
@@ -103,28 +100,23 @@
   var funnelDescriptions = {
     schedule_paid: {
       label: "Agendar atendimento pago",
-      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda.",
-      example: "Ol\xE1! Quanto custa o atendimento? Quero marcar um hor\xE1rio."
+      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda."
     },
     schedule_free: {
       label: "Agendar atendimento gratuito",
-      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda.",
-      example: "Ol\xE1! Como fa\xE7o para marcar uma avalia\xE7\xE3o gratuita?"
+      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda."
     },
     qualify_handoff: {
       label: "Qualificar e encaminhar",
-      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe.",
-      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
+      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe."
     },
     sell_link: {
       label: "Enviar link de pagamento",
-      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento.",
-      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
+      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento."
     },
     support_triage: {
       label: "Fazer triagem de suporte",
-      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra.",
-      example: "Oi! Estou com um problema e preciso de ajuda."
+      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra."
     }
   };
 
@@ -144,10 +136,8 @@
       const saved = availableFunnels.find((funnel) => funnel.id === savedFunnel);
       const savedLabel = document.getElementById(channel + "SavedFunnel");
       if (savedLabel) savedLabel.textContent = saved ? "Em uso: " + saved.name : "Sem funil vinculado";
-      const simulation = form.querySelector("[data-simulate-linked-funnel]");
       const changed = pending();
-      if (simulation) simulation.textContent = changed ? "Salvar v\xEDnculo para simular" : "Simular atendimento";
-      window.refreshAttendanceJourney?.();
+      window.refreshAttendanceSimulation?.();
       const message = field("funnelBindingHint");
       if (message) {
         const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length ? "Selecione um funil para preparar o atendimento." : "Crie um funil para usar neste canal.";
@@ -222,10 +212,11 @@
         }
         if (!current()) return;
         if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar o v\xEDnculo.");
-        savedFunnel = data.config.funnel_id ?? null;
-        renderFunnelHint();
         dashboardState.currentConfig = { ...dashboardState.currentConfig, channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config } };
         await loadOnboarding();
+        if (!current()) return;
+        savedFunnel = data.config.funnel_id ?? null;
+        renderFunnelHint();
         showToast("V\xEDnculo salvo.", "emerald");
       } catch (err) {
         if (current()) showToast(err.message, "rose");
@@ -240,13 +231,6 @@
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       void saveFunnelBinding();
-    });
-    form.querySelector("[data-simulate-linked-funnel]")?.addEventListener("click", () => {
-      if (pending()) {
-        field("saveFunnelBinding").focus();
-        return;
-      }
-      selectNavigationTab(simulationTab(channel));
     });
     function refreshOptions(funnels) {
       if (loadedWorkspace !== funnelWorkspace() || form.hidden) return;

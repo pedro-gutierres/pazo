@@ -6,25 +6,20 @@ export type AttendanceObjective = typeof funnelObjectives[number];
 export const funnelDescriptions = {
   schedule_paid: {
     label: 'Agendar atendimento pago', summary: 'Informe as condições de pagamento e reserve um horário na Agenda.',
-    example: 'Olá! Quanto custa o atendimento? Quero marcar um horário.',
   },
   schedule_free: {
     label: 'Agendar atendimento gratuito', summary: 'Convide o contato para uma cortesia e reserve um horário na Agenda.',
-    example: 'Olá! Como faço para marcar uma avaliação gratuita?',
   },
   qualify_handoff: {
     label: 'Qualificar e encaminhar', summary: 'Faça perguntas de qualificação e transfira a conversa ou agende uma reunião com a equipe.',
-    example: 'Olá! Tenho interesse. Como funciona o atendimento?',
   },
   sell_link: {
     label: 'Enviar link de pagamento', summary: 'Ajude o contato a escolher uma oferta e envie o link de pagamento.',
-    example: 'Oi! Gostaria de comprar. Como faço?',
   },
   support_triage: {
     label: 'Fazer triagem de suporte', summary: 'Responda às dúvidas frequentes e encaminhe casos à equipe conforme sua regra.',
-    example: 'Oi! Estou com um problema e preciso de ajuda.',
   },
-} satisfies Record<AttendanceObjective, { label: string; summary: string; example: string }>;
+} satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 
 export const playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, conversion_offers: 10 } as const;
 export const funnelTextLimits = { short: 300, answer: 1000, long: 2000, guidance: 500, name: 120, url: 2048, roomUrl: 986 } as const;

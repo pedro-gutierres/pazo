@@ -1,5 +1,4 @@
 import type { SimulationAction } from '../attendance-actions';
-import { channelNames } from '../dashboard-navigation';
 import type { SupportedChannel } from '../channels';
 import { escapeHtml } from '../http';
 import { SIMULATION_MEDIA_HINT, SIMULATION_MEDIA_LIMIT, simulationFileType } from '../simulation-media';
@@ -9,20 +8,20 @@ import { startSimulationRecording } from './simulation-recording';
 type Media = { file: File; url: string; kind: 'audio' | 'image' | 'pdf' | 'text' };
 type Turn = { id: string; role: 'user' | 'assistant'; content: string; context: string; time: string; attachment?: Media; transcript?: string; action?: SimulationAction };
 type Attempt = { id: string; text: string; attachment?: Media };
-type Progress = 'pending' | 'tested' | 'skipped';
-type Session = { progress: Progress; turns: Turn[]; draft: string; attachment?: Media; attempt?: Attempt; sending: boolean; error: string; retry: boolean; cancelPending?: () => void };
+type Session = { funnelVersion: string; turns: Turn[]; draft: string; attachment?: Media; attempt?: Attempt; sending: boolean; error: string; retry: boolean; cancelPending?: () => void };
 const simulationActionLabels: Record<SimulationAction, string> = {
   handoff: 'Encaminhamento simulado',
   schedule: 'Agendamento simulado',
   confirm: 'Confirmação de horário simulada',
 };
-const newSession = (): Session => ({ progress:'pending', turns:[], draft:'', sending:false, error:'', retry:false });
+const newSession = (funnelVersion = ''): Session => ({ funnelVersion, turns:[], draft:'', sending:false, error:'', retry:false });
 
 const root = document.getElementById('attendanceSimulation');
 if (root) {
   const field = (id: string) => document.getElementById(id);
   const messages = field('simulationMessages');
   const input = field('simulationInput') as HTMLInputElement;
+  const channelSelect = field('simulationChannel') as unknown as HTMLSelectElement;
   const fileInput = field('simulationFile') as HTMLInputElement;
   const attach = field('simulationAttach');
   const microphone = field('simulationRecord');
@@ -33,10 +32,9 @@ if (root) {
   const preview = field('simulationAttachment');
   const players = createChatAudioPlayers(() => messages);
   const sessions = { whatsapp:newSession(), instagram:newSession() };
-  let owner = '';
-  let revisions: Partial<Record<SupportedChannel, string>> = {};
+  let workspace = '';
   let channel: SupportedChannel = 'whatsapp';
-  let ready = false;
+  let blocker = '';
   let canManage = false;
   let recording: { controller: AbortController; stop?: () => void; converting?: boolean } | undefined;
   let previousTurns: Turn[];
@@ -47,16 +45,6 @@ if (root) {
   const active = () => sessions[channel];
   const time = () => new Intl.DateTimeFormat('pt-BR', { timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit' }).format(new Date());
   const visible = (element: HTMLElement, show: boolean) => { element.hidden = !show; element.classList.toggle('hidden', !show); };
-  const progressKey = (target: SupportedChannel) => 'pazo_attendance_test:' + owner + ':' + target + ':' + (revisions[target] || '');
-
-  function rememberProgress(target: SupportedChannel, progress: Progress) {
-    sessions[target].progress = progress;
-    try {
-      if (progress === 'pending') sessionStorage.removeItem(progressKey(target));
-      else sessionStorage.setItem(progressKey(target), progress);
-    } catch {}
-  }
-
   function discardRecording() {
     recording?.controller.abort();
     recording = undefined;
@@ -100,13 +88,13 @@ if (root) {
 
   function render() {
     const state = active();
+    const ready = !blocker;
     const editable = canManage && ready && !state.sending;
     visible(root, canManage);
     const compact = !ready && !state.turns.length && !state.sending;
     root.classList.toggle('pazo-simulation-compact', compact);
     visible(messages, !compact);
     visible(field('simulationForm'), ready);
-    field('simulationChannelLabel').textContent = channelNames[channel];
     field('simulationChannelIcon').className = 'fa-brands fa-' + channel;
     input.disabled = !editable;
     attach.disabled = !editable || Boolean(recording);
@@ -116,14 +104,12 @@ if (root) {
     field('simulationSend').disabled = !editable || Boolean(recording) || (!state.draft.trim() && !state.attachment);
     reset.disabled = !state.turns.length && !state.draft && !state.attachment && !state.sending && !recording && !state.error;
     visible(reset, ready || !reset.disabled);
-    const status = !ready ? window.hasPendingFunnel?.(channel) ? 'Salve o vínculo do canal antes de simular.' : 'Conclua os dados do negócio e selecione o funil do canal para começar o teste.'
-      : recording ? (recording.converting ? 'Preparando áudio…' : recording.stop ? 'Gravando…' : 'Aguardando acesso ao microfone…')
-        : state.sending ? 'A IA está respondendo…' : state.error;
+    const status = blocker || (recording ? (recording.converting ? 'Preparando áudio…' : recording.stop ? 'Gravando…' : 'Aguardando acesso ao microfone…')
+      : state.sending ? 'A IA está respondendo…' : state.error);
     notice.textContent = status;
     visible(notice, Boolean(status));
     visible(retry, editable && state.retry && !recording);
     visible(recordingCancel, Boolean(recording));
-    visible(field('simulationEdit'), !ready);
     if (previousPreview !== state.attachment) {
       previousPreview = state.attachment;
       preview.replaceChildren();
@@ -175,7 +161,7 @@ if (root) {
   async function submit() {
     const origin = channel;
     const state = active();
-    if (!canManage || !ready || window.hasPendingFunnel?.(origin) || state.sending || recording) return;
+    if (!canManage || blocker || state.sending || recording) return;
     const message = state.draft.trim();
     if (!message && !state.attachment) return;
     const attempt = state.attempt ??= { id:crypto.randomUUID(), text:message, attachment:state.attachment };
@@ -217,8 +203,6 @@ if (root) {
       state.draft = '';
       state.attachment = undefined;
       state.attempt = undefined;
-      rememberProgress(origin, 'tested');
-      window.refreshAttendanceJourney?.();
       if (origin === channel) input.value = '';
     } catch {
       if (sessions[origin] === state) {
@@ -240,7 +224,7 @@ if (root) {
       render();
       return;
     }
-    if (recording || !ready || active().sending) return;
+    if (!canManage || blocker || recording || active().sending) return;
     if (!audioSupported()) {
       active().error = 'A gravação está indisponível neste navegador. Use o clipe para anexar um áudio.';
       render();
@@ -276,53 +260,48 @@ if (root) {
     }
   };
 
-  window.syncAttendanceSimulation = (nextChannel: SupportedChannel, nextReady: boolean, manage: boolean,
-    workspace: string, nextRevisions: Partial<Record<SupportedChannel, string>> = {}) => {
-    const scopeChanged = workspace !== owner || manage !== canManage;
-    const previous = revisions;
-    owner = workspace;
-    revisions = nextRevisions;
-    for (const key of ['whatsapp', 'instagram'] as const) {
-      if (!scopeChanged && previous[key] === revisions[key]) continue;
-      if (key === channel) {
-        discardRecording();
-        closeMedia();
-        fileInput.value = '';
-      }
-      clearSession(sessions[key]);
-      sessions[key] = newSession();
-      try {
-        const saved = manage ? sessionStorage.getItem(progressKey(key)) : null;
-        if (saved === 'tested' || saved === 'skipped') sessions[key].progress = saved;
-      } catch {}
+  function refresh() {
+    const user = window.currentUser;
+    const channels = window.currentAccess?.channels;
+    canManage = user?.canManageWorkspace === true;
+    const scope = canManage ? [user.userId ?? user.id, user.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(':') : '';
+    const workspaceChanged = scope !== workspace;
+    if (workspaceChanged) {
+      workspace = scope;
+      channelSelect.value = channels?.instagram?.funnel && !channels?.whatsapp?.funnel ? 'instagram' : 'whatsapp';
+      window.pazoUI?.refresh();
     }
-    if (channel !== nextChannel) {
+    const nextChannel = channelSelect.value === 'instagram' ? 'instagram' : 'whatsapp';
+    let resetMedia = nextChannel !== channel;
+    for (const key of ['whatsapp', 'instagram'] as const) {
+      const funnel = channels?.[key]?.funnel;
+      const version = funnel ? funnel.id + ':' + funnel.updated_at : '';
+      if (!workspaceChanged && sessions[key].funnelVersion === version) continue;
+      resetMedia ||= key === channel;
+      clearSession(sessions[key]);
+      sessions[key] = newSession(version);
+    }
+    if (resetMedia) {
       discardRecording();
       closeMedia();
       fileInput.value = '';
     }
     channel = nextChannel;
-    ready = nextReady;
-    canManage = manage;
-    input.value = active().draft;
+    const state = channels?.[channel];
+    blocker = !state ? 'Verificando a configuração do canal…'
+      : window.hasPendingFunnel?.(channel) ? 'Salve o vínculo do canal antes de simular.'
+      : !state.funnel ? 'Vincule um funil a este canal para simular.'
+      : !state.can_simulate ? 'Resolva as pendências do canal para simular.'
+      : '';
+    if (blocker) discardRecording();
+    field('simulationFunnel').textContent = state?.funnel?.name || '';
+    if (input.value !== active().draft) input.value = active().draft;
     render();
-  };
-  window.attendanceSimulationProgress = (target: SupportedChannel) => sessions[target].progress;
-  window.skipAttendanceSimulation = () => {
-    rememberProgress(channel, 'skipped');
-    window.refreshAttendanceJourney?.();
-  };
-  window.prepareAttendanceSimulation = (example: string) => {
-    const state = active();
-    if (!ready || state.sending) return;
-    if (!state.draft) {
-      state.draft = example;
-      input.value = example;
-    }
-    render();
-  };
+  }
+  window.refreshAttendanceSimulation = refresh;
   window.pauseAttendanceSimulation = () => { discardRecording(); closeMedia(); render(); };
   window.addEventListener('pagehide', window.pauseAttendanceSimulation);
+  channelSelect.addEventListener('change', refresh);
 
   input.addEventListener('input', () => {
     const state = active();
@@ -339,18 +318,15 @@ if (root) {
   microphone.addEventListener('click', record);
   recordingCancel.addEventListener('click', () => { discardRecording(); render(); });
   retry.addEventListener('click', submit);
-  field('simulationEdit').addEventListener('click', () => window.correctAttendanceSimulationSetup?.());
   field('simulationForm').addEventListener('submit', event => { event.preventDefault(); void submit(); });
   reset.addEventListener('click', () => {
     discardRecording();
     closeMedia();
     clearSession(active());
-    sessions[channel] = newSession();
-    rememberProgress(channel, 'pending');
+    sessions[channel] = newSession(active().funnelVersion);
     fileInput.value = '';
     input.value = '';
     render();
-    window.refreshAttendanceJourney?.();
     input.focus();
   });
   messages.addEventListener('click', event => {
@@ -370,4 +346,5 @@ if (root) {
       modal.classList.remove('hidden');
     }
   });
+  refresh();
 }

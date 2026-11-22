@@ -17,28 +17,23 @@
   var funnelDescriptions = {
     schedule_paid: {
       label: "Agendar atendimento pago",
-      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda.",
-      example: "Ol\xE1! Quanto custa o atendimento? Quero marcar um hor\xE1rio."
+      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda."
     },
     schedule_free: {
       label: "Agendar atendimento gratuito",
-      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda.",
-      example: "Ol\xE1! Como fa\xE7o para marcar uma avalia\xE7\xE3o gratuita?"
+      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda."
     },
     qualify_handoff: {
       label: "Qualificar e encaminhar",
-      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe.",
-      example: "Ol\xE1! Tenho interesse. Como funciona o atendimento?"
+      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe."
     },
     sell_link: {
       label: "Enviar link de pagamento",
-      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento.",
-      example: "Oi! Gostaria de comprar. Como fa\xE7o?"
+      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento."
     },
     support_triage: {
       label: "Fazer triagem de suporte",
-      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra.",
-      example: "Oi! Estou com um problema e preciso de ajuda."
+      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra."
     }
   };
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, conversion_offers: 10 };
@@ -370,8 +365,7 @@
   function editableFields(root) {
     return Array.from(root.querySelectorAll("[name]"));
   }
-  var directory = document.getElementById("funnelDirectory");
-  var channelControls = document.getElementById("funnelChannels");
+  var overview = document.getElementById("funnelOverview");
   var editor = document.getElementById("funnelEditor");
   var objectiveForm = document.getElementById("funnelObjectiveForm");
   var detailsForm = document.getElementById("funnelDetailsForm");
@@ -575,14 +569,13 @@
     const revision = ++requestVersion;
     const activeWorkspace = workspace;
     editor.hidden = true;
-    directory.hidden = false;
-    if (channelControls) channelControls.hidden = false;
+    overview.hidden = false;
     notice.hidden = true;
     status.textContent = "Carregando funis\u2026";
     list2.replaceChildren();
     try {
       const result = await funnelsApi.list(activeWorkspace);
-      if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || directory.hidden) return;
+      if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || overview.hidden) return;
       records = result;
       window.refreshFunnelOptions?.(result);
       renderList();
@@ -596,8 +589,7 @@
     const version = ++editorVersion;
     ++requestVersion;
     const funnelId = options.funnelId;
-    directory.hidden = false;
-    if (channelControls) channelControls.hidden = false;
+    overview.hidden = false;
     editor.hidden = true;
     notice.hidden = true;
     if (funnelId) status.textContent = "Carregando funil\u2026";
@@ -617,8 +609,7 @@
       status.textContent = "";
       window.closeAttendanceReview?.();
       window.pauseAttendanceSimulation?.();
-      directory.hidden = true;
-      if (channelControls) channelControls.hidden = true;
+      overview.hidden = true;
       editor.hidden = false;
       setStep(1);
     } catch (error) {
@@ -627,7 +618,7 @@
   }
   window.loadFunnelsView = (options = {}) => {
     const scope = funnelWorkspace();
-    if (!directory || !scope) return;
+    if (!overview || !scope) return;
     if (scope !== workspace) {
       workspace = scope;
       ++editorVersion;
@@ -648,7 +639,7 @@
     }
     return loadDirectory();
   };
-  if (directory) {
+  if (overview) {
     document.getElementById("createFunnel").addEventListener("click", () => selectNavigationTab("funis", { createFunnel: true }));
     document.getElementById("funnelBack").addEventListener("click", () => setStep(1));
     objectiveForm.addEventListener("change", () => {
@@ -667,8 +658,6 @@
         await loadDirectory();
         document.getElementById("createFunnel").focus();
       }
-      editor.hidden = true;
-      if (channelControls) channelControls.hidden = false;
     }));
     objectiveForm.addEventListener("submit", async (event) => {
       event.preventDefault();

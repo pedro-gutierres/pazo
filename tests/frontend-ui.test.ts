@@ -279,6 +279,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   };
   const requests:string[]=[];
   const activations: unknown[] = [];
+  const simulatedChannels: string[] = [];
   window.fetch=(async(input:any,options?:RequestInit)=>{
     const path=String(input).split('?')[0];requests.push(path);
     if(path==='/api/auth/me')assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'test');
@@ -295,6 +296,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       return window.Response.json({ access });
     }
     if (path === '/api/attendance/simulation') {
+      simulatedChannels.push(JSON.parse(String(options?.body)).channel);
       return window.Response.json({ reply:'Vou encaminhar seu pedido.', action:'handoff' });
     }
     assert.ok(path in fixtures,'Unexpected request: '+path);return new window.Response(JSON.stringify(fixtures[path]),{status:200,headers:{'content-type':'application/json'}});
@@ -308,6 +310,15 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'funis');
     const doc=window.document;
     const home=doc.getElementById('viewFunnels')!;
+    const simulator = doc.getElementById('attendanceSimulation')!;
+    const form = doc.getElementById('simulationForm')!;
+    const notice = doc.getElementById('simulationNotice')!;
+    assert.ok(home.contains(simulator));
+    assert.equal(simulator.hidden, false);
+    assert.equal(form.hidden, true);
+    assert.match(notice.textContent, /Vincule um funil/);
+    assert.equal(doc.querySelector('#attendanceSetup, [data-simulate-linked-funnel], [data-chat-nav="simulation"]'), null);
+    assert.deepEqual(simulatedChannels, []);
     assert.doesNotMatch(home.textContent,/Abrir conversas do WhatsApp|Módulos e Recursos|Acesse e gerencie as configurações do seu negócio|WhatsApp Oficial|Dados do negócio|Agenda e profissionais|Preparar Agenda/);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'Com pendências');
     for (const channel of ['whatsapp', 'instagram']) {
@@ -340,12 +351,6 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     for(const page of ['painel','plan','funis','settings','agenda','account','support','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
-    (window.document.querySelector('[data-chat-nav="simulation"]') as any).click();
-    assert.equal(window.location.hash,'#funis/whatsapp/simular');
-    window.selectNavigationTab('funis');
-    (window.document.querySelector('[data-simulate-linked-funnel]') as any).click();
-    assert.equal(window.location.hash,'#funis/whatsapp/simular');
-    window.selectNavigationTab('chat');
     assert.ok(window.document.getElementById('conversationList'));
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Conversas');
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
@@ -359,42 +364,34 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.init();
     assert.equal(window.location.hash, '#config');
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Página indisponível');
-    window.history.replaceState(null, '', '#painel/simular/whatsapp');
-    await window.init();await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#funis/whatsapp/simular');
-    assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'), 'funis');
     for(const hash of ['#invalid','#constructor','#toString']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Funis de atendimento');
     }
     const whatsappState = access.channels.whatsapp;
     const instagram = access.channels.instagram;
-    const next = doc.getElementById('attendanceSetupNext')!;
-    const channel = doc.querySelector<HTMLSelectElement>('#attendanceSetupChannel')!;
+    const channel = doc.querySelector<HTMLSelectElement>('#simulationChannel')!;
     const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
-    assert.equal(next.textContent,'Selecionar o funil do canal');
-    assert.equal(doc.querySelector('[aria-current=step]')?.dataset.status,'current');
+    assert.equal(window.location.hash,'#funis');
     Object.assign(whatsappState,{funnel:{id:'wa',name:'Qualificar',objective_type:'qualify_handoff',updated_at:'1'},blockers:['business_info']});
     await window.loadOnboarding();
-    assert.equal(next.textContent,'Adicionar informações do negócio');
+    assert.match(notice.textContent, /Resolva as pendências do canal/);
+    assert.equal(form.hidden, true);
     access.setup.has_business_info = true;
     instagram.blockers = ['funnel'];
     Object.assign(whatsappState,{can_simulate:true,blockers:['whatsapp_connection']});
     await window.loadOnboarding();
-    assert.equal(next.textContent,'Testar com mensagem sugerida');
-    next.click();
-    assert.equal(window.location.hash,'#funis/whatsapp/simular');
-    await window.happyDOM.whenAsyncComplete();
-    assert.match(simulationInput.value,/Tenho interesse/);
+    assert.equal(form.hidden, false);
     simulationInput.value = 'Olá, quero pedir informações';
     simulationInput.dispatchEvent(new window.Event('input',{bubbles:true}));
-    doc.getElementById('simulationForm')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
     await window.happyDOM.whenAsyncComplete();
     assert.match(doc.getElementById('simulationMessages')!.textContent,/Encaminhamento simulado/);
-    assert.equal(next.textContent,'Conectar ou verificar WhatsApp');
+    assert.deepEqual(simulatedChannels, ['whatsapp']);
+    assert.match(doc.getElementById('whatsappReadinessActions')!.textContent, /Conectar ou verificar WhatsApp/);
     Object.assign(whatsappState,{connected:true,ready:true,blockers:[],account_label:'5511000000000'});
     await window.loadOnboarding();
-    next.click();
+    doc.getElementById('whatsappOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('activationReview')!.hidden,false);
     assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'5511000000000');
@@ -408,14 +405,13 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change',{bubbles:true}));
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(next.textContent,'Selecionar o funil do canal');
+    assert.match(notice.textContent, /Vincule um funil/);
+    assert.equal(window.location.hash,'#funis');
     Object.assign(instagram,{funnel:{id:'ig',name:'Enviar link',objective_type:'sell_link',updated_at:'1'},can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
     await window.loadOnboarding();
-    assert.match(doc.getElementById('attendanceSetupHeading')!.textContent,/Instagram.*Enviar link/);
-    assert.equal(next.textContent,'Testar com mensagem sugerida');
-    doc.getElementById('attendanceSetupSkip')!.click();
-    assert.equal(next.textContent,'Revisar ativação do Instagram');
-    next.click();
+    assert.equal(doc.getElementById('simulationFunnel')!.textContent,'Enviar link');
+    assert.equal(form.hidden, false);
+    doc.getElementById('instagramOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'@solar.norte');
     assert.equal(doc.getElementById('confirmWorkspaceActivation')!.textContent,'Ativar Instagram');
@@ -430,6 +426,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     ]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
     assert.equal(doc.getElementById('instagramAttendanceStatus')!.textContent,'IA desabilitada');
+    assert.deepEqual(simulatedChannels, ['whatsapp']);
     access.modules.agenda = false;
     window.currentUser = { ...window.currentUser, workspaceRole:'admin', canManageBilling:false };
     await window.loadOnboarding();
@@ -438,10 +435,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.selectNavigationTab('plan');
     assert.equal(window.document.body.dataset.view,'chat');
     window.currentUser = { ...window.currentUser, workspaceRole:'member', canManageWorkspace:false };
-    window.selectNavigationTab('funis/whatsapp/simular');
+    window.renderOnboarding();
+    window.selectNavigationTab('funis');
     assert.equal(window.document.body.dataset.view,'chat');
     assert.match(window.location.hash, /^#conversas/);
-    assert.ok(window.document.querySelector('[data-chat-nav="simulation"]')!.classList.contains('hidden'));
+    assert.equal(simulator.hidden, true);
     assert.equal(doc.querySelector<HTMLElement>('[data-nav-tab="conversas"]')!.hidden,false);
     assert.ok([...doc.querySelectorAll<HTMLElement>('[data-channel-admin]')].every(group=>group.hidden));
     assert.deepEqual(errors,[]);
@@ -555,7 +553,17 @@ test('Simulador isola o histórico por canal, reinicia envios pendentes e manté
       const body = JSON.parse(typeof init.body === 'string' ? init.body : String(data.get('data')));
       return new Promise(resolve => calls.push({ body, file:typeof init.body === 'string' ? undefined : data.get('file') as File, resolve }));
     }) as any;
-    const choose = (channel: 'whatsapp' | 'instagram') => window.syncAttendanceSimulation(channel, true, true, 'test');
+    const channels = {
+      whatsapp: { can_simulate: true, funnel: { id: 'wa', name: 'WhatsApp', updated_at: '1' } },
+      instagram: { can_simulate: true, funnel: { id: 'ig', name: 'Instagram', updated_at: '1' } },
+    };
+    window.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { channels };
+    window.refreshAttendanceSimulation();
+    const choose = (channel: 'whatsapp' | 'instagram') => {
+      field('simulationChannel').value = channel;
+      field('simulationChannel').dispatchEvent(new window.Event('change'));
+    };
     const tick = () => new Promise(resolve => setImmediate(resolve));
     const send = (text: string) => {
       field('simulationInput').value = text;
@@ -644,6 +652,9 @@ test('Simulador isola o histórico por canal, reinicia envios pendentes e manté
     await respond(5, { reply:'Áudio recebido', transcript:'Oi, quero ajuda' });
     assert.match(field('simulationMessages').textContent, /Oi, quero ajuda/);
     assert.ok(field('simulationMessages').querySelector('[data-chat-action="play"]'));
+    channels.instagram.funnel.updated_at = '2';
+    window.refreshAttendanceSimulation();
+    assert.doesNotMatch(field('simulationMessages').textContent, /Áudio recebido|Resposta IG/);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1182,10 +1193,8 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
 });
 
 test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async () => {
-  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js']);
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/simulation.js']);
   try {
-    window.currentAccess = { modules: { agenda: false } };
-    window.loadOnboarding = async () => true;
     const requests: any[] = [];
     const settings = { funnel_id: 'vender' };
     const funnels = [
@@ -1193,11 +1202,20 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
       { id: 'suporte', name: 'Suporte', objective_type: 'support_triage', active: true },
       { id: 'inativo', name: 'Desativado', objective_type: 'schedule_free', active: false },
     ];
+    window.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    const whatsapp = { can_simulate: true, funnel: funnels[0] };
+    window.currentAccess = { modules: { agenda: false }, channels: { whatsapp } };
+    window.loadOnboarding = async () => {
+      whatsapp.funnel = funnels.find(funnel => funnel.id === settings.funnel_id)!;
+      window.refreshAttendanceSimulation();
+      return true;
+    };
     window.fetch = (async (url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         requests.push(patch);
-        return window.Response.json({ success: true, config: { ...settings, ...patch } });
+        settings.funnel_id = patch.funnel_id;
+        return window.Response.json({ success: true, config: settings });
       }
       return window.Response.json(url === '/api/funnels' ? { funnels } : { config: settings });
     }) as any;
@@ -1205,6 +1223,7 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
     const field = (id: string) => window.document.getElementById(id) as any;
     assert.equal(field('channelFunnel').value, 'vender');
     assert.equal(field('channelFunnel').querySelector('option[value=inativo]'), null);
+    assert.equal(field('simulationInput').disabled, false);
     field('channelFunnel').value = 'suporte';
     field('channelFunnel').dispatchEvent(new window.Event('change'));
     assert.match(field('funnelBindingHint').textContent, /Salve o vínculo/);
@@ -1212,13 +1231,16 @@ test('Cartão seleciona funis ativos e salva apenas o vínculo do canal', async 
     assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
     assert.equal(window.hasPendingFunnel('whatsapp'), true);
     assert.equal(window.hasPendingFunnel('instagram'), false);
-    field('whatsappFunnelCard').querySelector('[data-simulate-linked-funnel]').click();
-    assert.equal(window.location.hash, '');
+    assert.equal(field('simulationInput').disabled, true);
+    assert.match(field('simulationNotice').textContent, /Salve o vínculo/);
+    assert.equal(field('simulationFunnel').textContent, 'Venda');
     field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(requests, [{ funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
     assert.equal(field('whatsappSavedFunnel').textContent, 'Em uso: Suporte');
     assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
+    assert.equal(field('simulationInput').disabled, false);
+    assert.equal(field('simulationFunnel').textContent, 'Suporte');
   } finally { await window.happyDOM.close(); }
 });
 

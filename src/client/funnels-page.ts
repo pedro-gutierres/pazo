@@ -14,8 +14,7 @@ function editableFields(root: HTMLElement) {
   return Array.from(root.querySelectorAll('[name]')) as unknown as (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[];
 }
 
-const directory = document.getElementById('funnelDirectory');
-const channelControls = document.getElementById('funnelChannels');
+const overview = document.getElementById('funnelOverview');
 const editor = document.getElementById('funnelEditor');
 const objectiveForm = document.getElementById('funnelObjectiveForm') as HTMLFormElement;
 const detailsForm = document.getElementById('funnelDetailsForm') as HTMLFormElement;
@@ -235,14 +234,13 @@ async function loadDirectory(message?: string) {
   const revision = ++requestVersion;
   const activeWorkspace = workspace;
   editor.hidden = true;
-  directory.hidden = false;
-  if (channelControls) channelControls.hidden = false;
+  overview.hidden = false;
   notice.hidden = true;
   status.textContent = 'Carregando funis…';
   list.replaceChildren();
   try {
     const result = await funnelsApi.list(activeWorkspace);
-    if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || directory.hidden) return;
+    if (requestVersion !== revision || funnelWorkspace() !== activeWorkspace || overview.hidden) return;
     records = result;
     window.refreshFunnelOptions?.(result);
     renderList();
@@ -257,8 +255,7 @@ async function openEditor(options: Entry = {}) {
   const version = ++editorVersion;
   ++requestVersion;
   const funnelId = options.funnelId;
-  directory.hidden = false;
-  if (channelControls) channelControls.hidden = false;
+  overview.hidden = false;
   editor.hidden = true;
   notice.hidden = true;
   if (funnelId) status.textContent = 'Carregando funil…';
@@ -278,8 +275,7 @@ async function openEditor(options: Entry = {}) {
     status.textContent = '';
     window.closeAttendanceReview?.();
     window.pauseAttendanceSimulation?.();
-    directory.hidden = true;
-    if (channelControls) channelControls.hidden = true;
+    overview.hidden = true;
     editor.hidden = false;
     setStep(1);
   } catch (error) {
@@ -289,7 +285,7 @@ async function openEditor(options: Entry = {}) {
 
 window.loadFunnelsView = (options: Entry = {}) => {
   const scope = funnelWorkspace();
-  if (!directory || !scope) return;
+  if (!overview || !scope) return;
   if (scope !== workspace) {
     workspace = scope;
     ++editorVersion;
@@ -311,7 +307,7 @@ window.loadFunnelsView = (options: Entry = {}) => {
   return loadDirectory();
 };
 
-if (directory) {
+if (overview) {
   document.getElementById('createFunnel').addEventListener('click', () => selectNavigationTab('funis', { createFunnel: true }));
   document.getElementById('funnelBack').addEventListener('click', () => setStep(1));
   objectiveForm.addEventListener('change', () => { dirty = true; });
@@ -321,8 +317,6 @@ if (directory) {
     if (writing || (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar'))) return;
     if (origin) selectNavigationTab('funis', { focus: 'channelFunnel' + (origin === 'instagram' ? '-instagram' : '') });
     else { await loadDirectory(); document.getElementById('createFunnel').focus(); }
-    editor.hidden = true;
-    if (channelControls) channelControls.hidden = false;
   }));
   objectiveForm.addEventListener('submit', async event => {
     event.preventDefault();

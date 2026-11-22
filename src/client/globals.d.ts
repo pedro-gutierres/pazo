@@ -101,14 +101,8 @@ declare global {
     openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;
     syncChatTrackingView?: () => void;
     initSupportView?: () => void;
-    attendanceSimulationProgress?: (channel: import('../channels').SupportedChannel) => 'pending' | 'tested' | 'skipped';
-    prepareAttendanceSimulation?: (example: string) => void;
-    skipAttendanceSimulation?: () => void;
-    refreshAttendanceJourney?: () => void;
-    correctAttendanceSimulationSetup?: () => void;
     closeAttendanceReview?: () => void;
-    openAttendanceSimulation?: (channel: import('../channels').SupportedChannel) => Promise<void>;
-    syncAttendanceSimulation?: (channel: import('../channels').SupportedChannel, ready: boolean, manage: boolean, workspace: string, revisions?: Partial<Record<import('../channels').SupportedChannel, string>>) => void;
+    refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;

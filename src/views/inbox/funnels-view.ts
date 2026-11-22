@@ -1,20 +1,24 @@
 import { funnelBehaviorHtml } from './funnel-behavior-view';
-import { funnelChannelsHtml } from './home-view';
+import { FUNNEL_CHANNELS_HTML } from './funnel-channel-view';
+import { INBOX_SIMULATION_VIEW_HTML } from './simulation-view';
 import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../funnel-contract';
 
 export const INBOX_FUNNELS_VIEW_HTML = `
 <main id="viewFunnels" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    ${funnelChannelsHtml()}
-    <section id="funnelDirectory" class="space-y-4">
-      <div class="pazo-page-heading flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-xl font-bold">Funis cadastrados</h2>
-        <button id="createFunnel" type="button" class="pazo-primary">Criar funil</button>
-      </div>
-      <p id="funnelStatus" class="pazo-field-hint" role="status"></p>
-      <div id="funnelNotice" class="pazo-note space-y-2" role="status" hidden></div>
-      <ul id="funnelList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></ul>
-    </section>
+    <div id="funnelOverview" class="space-y-6">
+      ${FUNNEL_CHANNELS_HTML}
+      <section id="funnelDirectory" class="space-y-4">
+        <div class="pazo-page-heading flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl font-bold">Funis cadastrados</h2>
+          <button id="createFunnel" type="button" class="pazo-primary">Criar funil</button>
+        </div>
+        <p id="funnelStatus" class="pazo-field-hint" role="status"></p>
+        <div id="funnelNotice" class="pazo-note space-y-2" role="status" hidden></div>
+        <ul id="funnelList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></ul>
+      </section>
+      ${INBOX_SIMULATION_VIEW_HTML}
+    </div>
     <section id="funnelEditor" class="max-w-3xl mx-auto space-y-4" hidden>
       <div class="space-y-1">
         <p id="funnelStep" class="pazo-field-hint" aria-live="polite"></p>

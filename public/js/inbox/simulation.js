@@ -1,8 +1,5 @@
 "use strict";
 (() => {
-  // src/dashboard-navigation.ts
-  var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
-
   // src/http.ts
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
@@ -307,17 +304,10 @@
     schedule: "Agendamento simulado",
     confirm: "Confirma\xE7\xE3o de hor\xE1rio simulada"
   };
-  var newSession = () => ({ progress: "pending", turns: [], draft: "", sending: false, error: "", retry: false });
+  var newSession = (funnelVersion = "") => ({ funnelVersion, turns: [], draft: "", sending: false, error: "", retry: false });
   var root = document.getElementById("attendanceSimulation");
   if (root) {
-    let rememberProgress2 = function(target, progress) {
-      sessions[target].progress = progress;
-      try {
-        if (progress === "pending") sessionStorage.removeItem(progressKey(target));
-        else sessionStorage.setItem(progressKey(target), progress);
-      } catch {
-      }
-    }, discardRecording2 = function() {
+    let discardRecording2 = function() {
       recording?.controller.abort();
       recording = void 0;
     }, clearSession2 = function(state) {
@@ -353,13 +343,13 @@
       messages.scrollTop = messages.scrollHeight;
     }, render2 = function() {
       const state = active();
+      const ready = !blocker;
       const editable = canManage && ready && !state.sending;
       visible(root, canManage);
       const compact = !ready && !state.turns.length && !state.sending;
       root.classList.toggle("pazo-simulation-compact", compact);
       visible(messages, !compact);
       visible(field("simulationForm"), ready);
-      field("simulationChannelLabel").textContent = channelNames[channel];
       field("simulationChannelIcon").className = "fa-brands fa-" + channel;
       input.disabled = !editable;
       attach.disabled = !editable || Boolean(recording);
@@ -369,12 +359,11 @@
       field("simulationSend").disabled = !editable || Boolean(recording) || !state.draft.trim() && !state.attachment;
       reset.disabled = !state.turns.length && !state.draft && !state.attachment && !state.sending && !recording && !state.error;
       visible(reset, ready || !reset.disabled);
-      const status = !ready ? window.hasPendingFunnel?.(channel) ? "Salve o v\xEDnculo do canal antes de simular." : "Conclua os dados do neg\xF3cio e selecione o funil do canal para come\xE7ar o teste." : recording ? recording.converting ? "Preparando \xE1udio\u2026" : recording.stop ? "Gravando\u2026" : "Aguardando acesso ao microfone\u2026" : state.sending ? "A IA est\xE1 respondendo\u2026" : state.error;
+      const status = blocker || (recording ? recording.converting ? "Preparando \xE1udio\u2026" : recording.stop ? "Gravando\u2026" : "Aguardando acesso ao microfone\u2026" : state.sending ? "A IA est\xE1 respondendo\u2026" : state.error);
       notice.textContent = status;
       visible(notice, Boolean(status));
       visible(retry, editable && state.retry && !recording);
       visible(recordingCancel, Boolean(recording));
-      visible(field("simulationEdit"), !ready);
       if (previousPreview !== state.attachment) {
         previousPreview = state.attachment;
         preview.replaceChildren();
@@ -419,11 +408,45 @@
       state.retry = false;
       state.attempt = void 0;
       render2();
+    }, refresh2 = function() {
+      const user = window.currentUser;
+      const channels = window.currentAccess?.channels;
+      canManage = user?.canManageWorkspace === true;
+      const scope = canManage ? [user.userId ?? user.id, user.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(":") : "";
+      const workspaceChanged = scope !== workspace;
+      if (workspaceChanged) {
+        workspace = scope;
+        channelSelect.value = channels?.instagram?.funnel && !channels?.whatsapp?.funnel ? "instagram" : "whatsapp";
+        window.pazoUI?.refresh();
+      }
+      const nextChannel = channelSelect.value === "instagram" ? "instagram" : "whatsapp";
+      let resetMedia = nextChannel !== channel;
+      for (const key of ["whatsapp", "instagram"]) {
+        const funnel = channels?.[key]?.funnel;
+        const version = funnel ? funnel.id + ":" + funnel.updated_at : "";
+        if (!workspaceChanged && sessions[key].funnelVersion === version) continue;
+        resetMedia ||= key === channel;
+        clearSession2(sessions[key]);
+        sessions[key] = newSession(version);
+      }
+      if (resetMedia) {
+        discardRecording2();
+        closeMedia();
+        fileInput.value = "";
+      }
+      channel = nextChannel;
+      const state = channels?.[channel];
+      blocker = !state ? "Verificando a configura\xE7\xE3o do canal\u2026" : window.hasPendingFunnel?.(channel) ? "Salve o v\xEDnculo do canal antes de simular." : !state.funnel ? "Vincule um funil a este canal para simular." : !state.can_simulate ? "Resolva as pend\xEAncias do canal para simular." : "";
+      if (blocker) discardRecording2();
+      field("simulationFunnel").textContent = state?.funnel?.name || "";
+      if (input.value !== active().draft) input.value = active().draft;
+      render2();
     };
-    rememberProgress = rememberProgress2, discardRecording = discardRecording2, clearSession = clearSession2, renderTurn = renderTurn2, renderMessages = renderMessages2, render = render2, setAttachment = setAttachment2;
+    discardRecording = discardRecording2, clearSession = clearSession2, renderTurn = renderTurn2, renderMessages = renderMessages2, render = render2, setAttachment = setAttachment2, refresh = refresh2;
     const field = (id) => document.getElementById(id);
     const messages = field("simulationMessages");
     const input = field("simulationInput");
+    const channelSelect = field("simulationChannel");
     const fileInput = field("simulationFile");
     const attach = field("simulationAttach");
     const microphone = field("simulationRecord");
@@ -434,10 +457,9 @@
     const preview = field("simulationAttachment");
     const players = createChatAudioPlayers(() => messages);
     const sessions = { whatsapp: newSession(), instagram: newSession() };
-    let owner = "";
-    let revisions = {};
+    let workspace = "";
     let channel = "whatsapp";
-    let ready = false;
+    let blocker = "";
     let canManage = false;
     let recording;
     let previousTurns;
@@ -451,11 +473,10 @@
       element.hidden = !show;
       element.classList.toggle("hidden", !show);
     };
-    const progressKey = (target) => "pazo_attendance_test:" + owner + ":" + target + ":" + (revisions[target] || "");
     async function submit() {
       const origin = channel;
       const state = active();
-      if (!canManage || !ready || window.hasPendingFunnel?.(origin) || state.sending || recording) return;
+      if (!canManage || blocker || state.sending || recording) return;
       const message = state.draft.trim();
       if (!message && !state.attachment) return;
       const attempt = state.attempt ??= { id: crypto.randomUUID(), text: message, attachment: state.attachment };
@@ -511,8 +532,6 @@
         state.draft = "";
         state.attachment = void 0;
         state.attempt = void 0;
-        rememberProgress2(origin, "tested");
-        window.refreshAttendanceJourney?.();
         if (origin === channel) input.value = "";
       } catch {
         if (sessions[origin] === state) {
@@ -533,7 +552,7 @@
         render2();
         return;
       }
-      if (recording || !ready || active().sending) return;
+      if (!canManage || blocker || recording || active().sending) return;
       if (!audioSupported()) {
         active().error = "A grava\xE7\xE3o est\xE1 indispon\xEDvel neste navegador. Use o clipe para anexar um \xE1udio.";
         render2();
@@ -567,57 +586,14 @@
         delete modal.dataset.simulation;
       }
     };
-    window.syncAttendanceSimulation = (nextChannel, nextReady, manage, workspace, nextRevisions = {}) => {
-      const scopeChanged = workspace !== owner || manage !== canManage;
-      const previous = revisions;
-      owner = workspace;
-      revisions = nextRevisions;
-      for (const key of ["whatsapp", "instagram"]) {
-        if (!scopeChanged && previous[key] === revisions[key]) continue;
-        if (key === channel) {
-          discardRecording2();
-          closeMedia();
-          fileInput.value = "";
-        }
-        clearSession2(sessions[key]);
-        sessions[key] = newSession();
-        try {
-          const saved = manage ? sessionStorage.getItem(progressKey(key)) : null;
-          if (saved === "tested" || saved === "skipped") sessions[key].progress = saved;
-        } catch {
-        }
-      }
-      if (channel !== nextChannel) {
-        discardRecording2();
-        closeMedia();
-        fileInput.value = "";
-      }
-      channel = nextChannel;
-      ready = nextReady;
-      canManage = manage;
-      input.value = active().draft;
-      render2();
-    };
-    window.attendanceSimulationProgress = (target) => sessions[target].progress;
-    window.skipAttendanceSimulation = () => {
-      rememberProgress2(channel, "skipped");
-      window.refreshAttendanceJourney?.();
-    };
-    window.prepareAttendanceSimulation = (example) => {
-      const state = active();
-      if (!ready || state.sending) return;
-      if (!state.draft) {
-        state.draft = example;
-        input.value = example;
-      }
-      render2();
-    };
+    window.refreshAttendanceSimulation = refresh2;
     window.pauseAttendanceSimulation = () => {
       discardRecording2();
       closeMedia();
       render2();
     };
     window.addEventListener("pagehide", window.pauseAttendanceSimulation);
+    channelSelect.addEventListener("change", refresh2);
     input.addEventListener("input", () => {
       const state = active();
       state.draft = input.value;
@@ -640,7 +616,6 @@
       render2();
     });
     retry.addEventListener("click", submit);
-    field("simulationEdit").addEventListener("click", () => window.correctAttendanceSimulationSetup?.());
     field("simulationForm").addEventListener("submit", (event) => {
       event.preventDefault();
       void submit();
@@ -649,12 +624,10 @@
       discardRecording2();
       closeMedia();
       clearSession2(active());
-      sessions[channel] = newSession();
-      rememberProgress2(channel, "pending");
+      sessions[channel] = newSession(active().funnelVersion);
       fileInput.value = "";
       input.value = "";
       render2();
-      window.refreshAttendanceJourney?.();
       input.focus();
     });
     messages.addEventListener("click", (event) => {
@@ -673,12 +646,13 @@
         modal.classList.remove("hidden");
       }
     });
+    refresh2();
   }
-  var rememberProgress;
   var discardRecording;
   var clearSession;
   var renderTurn;
   var renderMessages;
   var render;
   var setAttachment;
+  var refresh;
 })();

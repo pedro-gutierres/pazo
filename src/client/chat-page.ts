@@ -1,5 +1,5 @@
 import { createChatAudioPlayers, renderChatBubble, renderChatMessageBody } from './chat-message-view';
-import { conversationTab, simulationTab } from '../dashboard-navigation';
+import { conversationTab } from '../dashboard-navigation';
 import type { SupportedChannel } from '../channels';
 import { renderChatCrm } from './chat-crm';
 import { chatApi } from './chat-api';
@@ -717,7 +717,6 @@ function resetChatChannel(channel: SupportedChannel) {
     document.getElementById('viewChat')?.addEventListener('click', event => {
       const action = event.target.closest('[data-chat-nav]')?.dataset.chatNav;
       if (action === 'business-config') goToTrainingAndHighlightMissing();
-      if (action === 'simulation') selectNavigationTab(simulationTab(activeChatChannel()));
     });
 
 async function openChannelChat(channel: SupportedChannel, conversationId?: string) {

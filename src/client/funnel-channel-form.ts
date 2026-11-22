@@ -1,7 +1,6 @@
 import type { SupportedChannel } from '../channels';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
-import { simulationTab } from '../dashboard-navigation';
 import { confirmFunnelImpact, funnelWorkspace, funnelsApi } from './funnels-api';
 import { funnelDescriptions, type ListedFunnel } from '../funnel-contract';
 
@@ -22,10 +21,8 @@ function mountChannelForm(channel: SupportedChannel) {
     const saved = availableFunnels.find(funnel => funnel.id === savedFunnel);
     const savedLabel = document.getElementById(channel + 'SavedFunnel');
     if (savedLabel) savedLabel.textContent = saved ? 'Em uso: ' + saved.name : 'Sem funil vinculado';
-    const simulation = form.querySelector('[data-simulate-linked-funnel]');
     const changed = pending();
-    if (simulation) simulation.textContent = changed ? 'Salvar vínculo para simular' : 'Simular atendimento';
-    window.refreshAttendanceJourney?.();
+    window.refreshAttendanceSimulation?.();
     const message = field('funnelBindingHint');
     if (message) {
       const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length
@@ -103,10 +100,11 @@ function mountChannelForm(channel: SupportedChannel) {
       }
       if (!current()) return;
       if(!res.ok)throw new Error(data.error||'Não foi possível salvar o vínculo.');
-      savedFunnel = data.config.funnel_id ?? null;
-      renderFunnelHint();
       dashboardState.currentConfig={...dashboardState.currentConfig,channels:{...dashboardState.currentConfig?.channels,[channel]:data.config}};
       await loadOnboarding();
+      if (!current()) return;
+      savedFunnel = data.config.funnel_id ?? null;
+      renderFunnelHint();
       showToast('Vínculo salvo.','emerald');
     } catch(err) { if (current()) showToast(err.message,'rose'); }
     finally { if (current()) button.disabled = false; }
@@ -120,10 +118,6 @@ function mountChannelForm(channel: SupportedChannel) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     void saveFunnelBinding();
-  });
-  form.querySelector('[data-simulate-linked-funnel]')?.addEventListener('click', () => {
-    if (pending()) { field('saveFunnelBinding').focus(); return; }
-    selectNavigationTab(simulationTab(channel));
   });
   function refreshOptions(funnels: ListedFunnel[]) {
     if (loadedWorkspace !== funnelWorkspace() || form.hidden) return;

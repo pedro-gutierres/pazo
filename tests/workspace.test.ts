@@ -677,7 +677,7 @@ test("Visão geral sem negócios, seletor lateral e tela de escolha", async () =
   assert.match(wsHtml, /<h1 id="dashboardPageHeader">Funis de atendimento<\/h1>/);
   assert.match(wsHtml, /<main id="viewFunnels" class="hidden /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
-  assert.ok(wsHtml.includes('id="homeWorkspaceActiveContainer"'));
+  assert.ok(wsHtml.includes('id="funnelOverview"'));
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
 
   const workspaceCookie = wsRes.headers.get('set-cookie')!;

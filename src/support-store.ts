@@ -3,7 +3,7 @@ import { jsonResponse } from './http';
 export interface SupportPrincipal {
   tenantId: string;
   userId: number;
-  canSimulate: boolean;
+  canManageWorkspace: boolean;
 }
 
 export interface SupportThread {
@@ -62,7 +62,7 @@ export async function supportBody(request: Request, maxBytes = 8192): Promise<Re
   return supportResponse({ error: 'JSON inválido.' }, 400);
 }
 
-export function getActiveSupportThread(db: D1Database, { tenantId, userId, canSimulate }: SupportPrincipal) {
+export function getActiveSupportThread(db: D1Database, { tenantId, userId, canManageWorkspace }: SupportPrincipal) {
   return db.prepare(`SELECT th.id
     FROM support_threads th JOIN users u ON u.id=th.user_id
     JOIN tenants tn ON tn.id=th.tenant_id
@@ -70,7 +70,7 @@ export function getActiveSupportThread(db: D1Database, { tenantId, userId, canSi
     WHERE th.tenant_id=?1 AND th.user_id=?2 AND th.access_level=?3 AND th.active=1
       AND u.active=1 AND tn.active=1 AND (tn.owner_user_id=u.id OR wm.role IS NOT NULL)
       AND (tn.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3`)
-    .bind(tenantId, userId, Number(canSimulate)).first<SupportThread>();
+    .bind(tenantId, userId, Number(canManageWorkspace)).first<SupportThread>();
 }
 
 export async function ensureSupportThread(db: D1Database, principal: SupportPrincipal) {
@@ -82,7 +82,7 @@ export async function ensureSupportThread(db: D1Database, principal: SupportPrin
     WHERE tn.id=?2 AND u.id=?3 AND u.active=1 AND tn.active=1 AND (tn.owner_user_id=u.id OR wm.role IS NOT NULL)
       AND (tn.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?4
     ON CONFLICT(tenant_id,user_id,access_level) WHERE active=1 DO NOTHING`)
-    .bind(crypto.randomUUID(), principal.tenantId, principal.userId, Number(principal.canSimulate)).run();
+    .bind(crypto.randomUUID(), principal.tenantId, principal.userId, Number(principal.canManageWorkspace)).run();
   const thread = await getActiveSupportThread(db, principal);
   if (!thread) throw new Error('SUPPORT_THREAD_UNAVAILABLE');
   return thread;

@@ -183,9 +183,6 @@
   function conversationTab(channel) {
     return channel === "instagram" ? "conversas/instagram" : "conversas";
   }
-  function simulationTab(channel) {
-    return "funis/" + channel + "/simular";
-  }
 
   // src/client/crm-widgets.ts
   var money = (cents) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
@@ -1103,7 +1100,6 @@
   document.getElementById("viewChat")?.addEventListener("click", (event) => {
     const action = event.target.closest("[data-chat-nav]")?.dataset.chatNav;
     if (action === "business-config") goToTrainingAndHighlightMissing();
-    if (action === "simulation") selectNavigationTab(simulationTab(activeChatChannel()));
   });
   async function openChannelChat(channel, conversationId) {
     if (activeChatChannel() !== channel) resetChatChannel(channel);

@@ -198,8 +198,7 @@ type ChatChannel = import('../channels').SupportedChannel;
 
     function navigationTabFromHash() {
       const tab = window.pazoData.navigation.canonicalDashboardTab(location.hash.slice(1));
-      if (channelRoute(tab) || Object.hasOwn(pazoPages,tab) || window.pazoData.navigation.simulationRoute(tab)
-        || window.pazoData.navigation.isRetiredParameterTab(tab)) return tab;
+      if (channelRoute(tab) || Object.hasOwn(pazoPages,tab) || window.pazoData.navigation.isRetiredParameterTab(tab)) return tab;
       if (!isWorkspaceSelected()) return 'overview';
       return currentUser?.canManageWorkspace ? 'funis' : 'conversas';
     }
@@ -213,8 +212,6 @@ type ChatChannel = import('../channels').SupportedChannel;
         const retiredTab = window.pazoData.navigation.isRetiredParameterTab(tabId) ? tabId : null;
         if (retiredTab) tabId = 'unavailable';
         const options = params[0] as { conversationId?: string; focus?: string; funnelId?: string; createFunnel?: boolean; returnChannel?: ChatChannel } | undefined;
-        const simulationChannel = window.pazoData.navigation.simulationRoute(tabId);
-        const funnelTab = simulationChannel ? tabId : null;
         const previousView = document.body.dataset.view;
         let route = channelRoute(tabId);
         if (tabId === 'overview' && hasWorkspace) {
@@ -224,8 +221,6 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
 
         if (route) tabId = route.view;
-        const simulate = simulationChannel && hasWorkspace && currentUser?.canManageWorkspace === true;
-        if (simulationChannel) tabId = 'funis';
         if (!Object.hasOwn(pazoPages, tabId)) return;
         function fallback() {
           if (hasWorkspace) {
@@ -243,8 +238,8 @@ type ChatChannel = import('../channels').SupportedChannel;
           if (!currentUser?.canManageWorkspace && !['chat','agenda','support','account','crm','unavailable'].includes(tabId)) fallback();
           if (['agenda','tracking','crm'].includes(tabId) && modules?.[tabId] !== true) fallback();
         }
-        const currentTab = retiredTab || route?.tab || (tabId === 'funis' && funnelTab) || tabId;
-        const menuTab = tabId === 'chat' ? 'conversas' : tabId === 'funis' ? 'funis' : currentTab;
+        const currentTab = retiredTab || route?.tab || tabId;
+        const menuTab = tabId === 'chat' ? 'conversas' : currentTab;
         const needsWorkspace = !hasWorkspace && !['overview','account','unavailable'].includes(tabId);
         const wasChoosingFollowup = pendingTab === 'followup';
         pendingTab = needsWorkspace ? currentTab : null;
@@ -260,12 +255,12 @@ type ChatChannel = import('../channels').SupportedChannel;
         closeAccountMenu();closeHeaderPopover();closeVerticalMenu();closeWorkspaceDropdown();
         document.querySelectorAll(':is(main, .pazo-view-content, .pazo-dashboard) details:not([data-collapsible])')
           .forEach(details => { if (details instanceof HTMLDetailsElement) details.open = true; });
-        window.pazoUI?.close(document.body.dataset.view === tabId && (tabId === 'chat' || simulate));
+        window.pazoUI?.close(previousView === tabId && tabId === 'chat');
         document.getElementById('selectedMenuLabel').textContent=title;
         const pageHeader = document.getElementById('dashboardPageHeader');
         if (pageHeader) pageHeader.textContent = title;
         document.title=title+' | Pazo';
-        if (previousView === 'funis' && (tabId !== 'funis' || lastNavHash !== '#' + currentTab)) {
+        if (previousView === 'funis' && tabId !== 'funis') {
           window.pauseAttendanceSimulation?.();
           window.closeAttendanceReview?.();
         }
@@ -330,15 +325,11 @@ type ChatChannel = import('../channels').SupportedChannel;
           void Promise.all([settings, config]).then(() => focusField());
         }
         else if (tabId==='funis' && hasWorkspace) {
-          const area = document.getElementById('funnelSimulationArea');
-          if (area) area.hidden = !simulate;
           void Promise.all([
             window.loadFunnelsView?.(options),
             previousView !== 'funis' ? window.loadFunnelChannels?.() : undefined,
           ]).then(() => {
-            if (document.body.dataset.view !== 'funis' || location.hash !== '#' + currentTab) return;
-            if (simulate) void window.openAttendanceSimulation?.(simulationChannel);
-            else if (options?.focus) focusField();
+            if (options?.focus && document.body.dataset.view === 'funis' && location.hash === '#funis') focusField();
           });
         }
         else if (tabId==='offers' && hasWorkspace) {
@@ -939,7 +930,7 @@ function syncWorkspaceGatingUI() {
   if (hasWs && ((activeTab === 'tracking' && !trackingEnabled) || (activeTab === 'crm' && !crmEnabled)
     || (activeTab === 'followup' && !followupEnabled) || (!canManage && ['reports','workspace-settings'].includes(activeTab)))) selectNavigationTab('chat');
   window.syncChatTrackingView?.();
-  for (const item of document.querySelectorAll('.pazo-simulation-shortcut,[data-manage-workspace],[data-whatsapp-only]')) {
+  for (const item of document.querySelectorAll('[data-manage-workspace],[data-whatsapp-only]')) {
     item.classList.toggle('hidden', !canManage || (item.hasAttribute('data-whatsapp-only') && document.body.dataset.channel === 'instagram'));
   }
   const emptyChatIcon = document.getElementById('chatEmptyChannelIcon');
