@@ -155,7 +155,7 @@ export async function askClaude(
   return getTextBlocks(result.content ?? []).map(block => block.text).join("").trim() || null;
 }
 
-export async function askSupportClaude(
+export async function askAssistantClaude(
   env: Env,
   channel: "support" | "simulation",
   system: string | SystemPromptParts,

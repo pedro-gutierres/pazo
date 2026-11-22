@@ -2,8 +2,8 @@ import { audioSeconds } from './audio-duration';
 import type { SimulationAttachment } from './claude';
 import { readBounded } from './http';
 import { SIMULATION_AUDIO_SECONDS, SIMULATION_MEDIA_HINT, SIMULATION_MEDIA_LIMIT, simulationFileType } from './simulation-media';
-import { redactSupportText } from './support-ai';
-import { sameOriginRequest, supportBody, supportResponse } from './support-store';
+import { redactAssistantText } from './assistant-text';
+import { sameOriginRequest, readAssistantBody, assistantResponse } from './assistant-http';
 import type { Env } from './types';
 import { arrayBufferToBase64 } from './whatsapp';
 
@@ -16,10 +16,10 @@ export async function readSimulationInput(request: Request) {
   const maxMetadata = 96 * 1024;
   const contentType = request.headers.get('content-type') ?? '';
   if (!/^multipart\/form-data\s*(;|$)/i.test(contentType)) {
-    const body = await supportBody(request, maxMetadata);
+    const body = await readAssistantBody(request, maxMetadata);
     return body instanceof Response ? body : { body, file: null };
   }
-  if (!sameOriginRequest(request)) return supportResponse({ error:'Origem da solicitação inválida.' },403);
+  if (!sameOriginRequest(request)) return assistantResponse({ error:'Origem da solicitação inválida.' },403);
   const maxBody = SIMULATION_MEDIA_LIMIT.audio + maxMetadata + 16 * 1024;
   try {
     if (Number(request.headers.get('content-length')) > maxBody) throw new RangeError();
@@ -29,17 +29,17 @@ export async function readSimulationInput(request: Request) {
     const attachment = form.get('file');
     if (typeof data !== 'string' || form.getAll('data').length !== 1 || data.length > maxMetadata
       || form.getAll('file').length > 1 || typeof attachment === 'string') {
-      return supportResponse({ error:'Envie uma mensagem e até um anexo.' },400);
+      return assistantResponse({ error:'Envie uma mensagem e até um anexo.' },400);
     }
     const body: unknown = JSON.parse(data);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return supportResponse({ error:'Mensagem inválida.' },400);
+      return assistantResponse({ error:'Mensagem inválida.' },400);
     }
     return { body: body as Record<string, unknown>, file: attachment ? await validateFile(attachment) : null };
   } catch (error) {
-    if (error instanceof SimulationMediaError) return supportResponse({ error:error.message },error.status);
-    if (error instanceof RangeError) return supportResponse({ error:'Arquivo maior que o limite permitido.' },413);
-    return supportResponse({ error:'Não foi possível ler a mensagem ou o anexo.' },400);
+    if (error instanceof SimulationMediaError) return assistantResponse({ error:error.message },error.status);
+    if (error instanceof RangeError) return assistantResponse({ error:'Arquivo maior que o limite permitido.' },413);
+    return assistantResponse({ error:'Não foi possível ler a mensagem ou o anexo.' },400);
   }
 }
 
@@ -80,7 +80,7 @@ export async function prepareSimulationMedia(env: Env, file: SimulationFile | nu
   attachment?: SimulationAttachment; transcript?: string; text?: string;
 }> {
   if (!file) return {};
-  if (file.kind === 'text') return { text: redactSupportText(decodeText(file.bytes)) };
+  if (file.kind === 'text') return { text: redactAssistantText(decodeText(file.bytes)) };
   if (file.kind === 'image' || file.kind === 'pdf') {
     return { attachment:{ mimeType:file.mime, base64Data:arrayBufferToBase64(file.bytes) } };
   }
@@ -88,7 +88,7 @@ export async function prepareSimulationMedia(env: Env, file: SimulationFile | nu
   const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
     audio:arrayBufferToBase64(file.bytes), language:'pt', vad_filter:true,
   }) as { text?: string };
-  const transcript = redactSupportText(result.text?.trim() ?? '').slice(0, 4000);
+  const transcript = redactAssistantText(result.text?.trim() ?? '').slice(0, 4000);
   if (!transcript) throw new SimulationMediaError('Não foi possível entender o áudio. Tente outra gravação.',422);
   return { transcript, text:transcript };
 }

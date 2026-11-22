@@ -1,11 +1,3 @@
-import { jsonResponse } from './http';
-
-export interface SupportPrincipal {
-  tenantId: string;
-  userId: number;
-  canManageWorkspace: boolean;
-}
-
 export interface SupportThread {
   id: string;
 }
@@ -17,75 +9,16 @@ export interface SupportMessage {
   createdAt: string;
 }
 
-export function supportResponse(data: unknown, status = 200) {
-  return jsonResponse(data, status, { 'Cache-Control': 'no-store' });
+export function getActiveSupportThread(db: D1Database, userId: number) {
+  return db.prepare(`SELECT th.id FROM support_threads th JOIN users u ON u.id=th.user_id
+    WHERE th.user_id=?1 AND th.active=1 AND u.active=1`).bind(userId).first<SupportThread>();
 }
 
-export function sameOriginRequest(request: Request) {
-  const origin = request.headers.get('origin');
-  return (!origin || origin === new URL(request.url).origin) && request.headers.get('sec-fetch-site') !== 'cross-site';
-}
-
-export async function supportBody(request: Request, maxBytes = 8192): Promise<Record<string, unknown> | Response> {
-  if (!sameOriginRequest(request)) {
-    return supportResponse({ error: 'Origem da solicitação inválida.' }, 403);
-  }
-  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    return supportResponse({ error: 'Envie os dados em JSON.' }, 415);
-  }
-  if (Number(request.headers.get('content-length')) > maxBytes) {
-    return supportResponse({ error: 'Solicitação muito grande.' }, 413);
-  }
-  const reader = request.body?.getReader();
-  if (!reader) return supportResponse({ error: 'JSON inválido.' }, 400);
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
-  try {
-    let text = '';
-    let bytes = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.length;
-      if (bytes > maxBytes) {
-        await reader.cancel();
-        return supportResponse({ error: 'Solicitação muito grande.' }, 413);
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-    const data: unknown = JSON.parse(text + decoder.decode());
-    if (data && typeof data === 'object' && !Array.isArray(data)) return data as Record<string, unknown>;
-  } catch {
-    await reader.cancel().catch(() => undefined);
-  } finally {
-    reader.releaseLock();
-  }
-  return supportResponse({ error: 'JSON inválido.' }, 400);
-}
-
-export function getActiveSupportThread(db: D1Database, { tenantId, userId, canManageWorkspace }: SupportPrincipal) {
-  return db.prepare(`SELECT th.id
-    FROM support_threads th JOIN users u ON u.id=th.user_id
-    JOIN tenants tn ON tn.id=th.tenant_id
-    LEFT JOIN workspace_members wm ON wm.workspace_id=tn.id AND wm.user_id=u.id
-    WHERE th.tenant_id=?1 AND th.user_id=?2 AND th.access_level=?3 AND th.active=1
-      AND u.active=1 AND tn.active=1 AND (tn.owner_user_id=u.id OR wm.role IS NOT NULL)
-      AND (tn.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?3`)
-    .bind(tenantId, userId, Number(canManageWorkspace)).first<SupportThread>();
-}
-
-export async function ensureSupportThread(db: D1Database, principal: SupportPrincipal) {
-  const existing = await getActiveSupportThread(db, principal);
-  if (existing) return existing;
-  await db.prepare(`INSERT INTO support_threads(id,tenant_id,user_id,access_level)
-    SELECT ?1,tn.id,u.id,?4 FROM users u JOIN tenants tn ON tn.id=?2
-    LEFT JOIN workspace_members wm ON wm.workspace_id=tn.id AND wm.user_id=u.id
-    WHERE tn.id=?2 AND u.id=?3 AND u.active=1 AND tn.active=1 AND (tn.owner_user_id=u.id OR wm.role IS NOT NULL)
-      AND (tn.owner_user_id IS u.id OR COALESCE(wm.role IN ('owner','admin'),0))=?4
-    ON CONFLICT(tenant_id,user_id,access_level) WHERE active=1 DO NOTHING`)
-    .bind(crypto.randomUUID(), principal.tenantId, principal.userId, Number(principal.canManageWorkspace)).run();
-  const thread = await getActiveSupportThread(db, principal);
-  if (!thread) throw new Error('SUPPORT_THREAD_UNAVAILABLE');
-  return thread;
+export async function ensureSupportThread(db: D1Database, userId: number) {
+  await db.prepare(`INSERT INTO support_threads(id,user_id)
+    SELECT ?1,id FROM users WHERE id=?2 AND active=1
+    ON CONFLICT(user_id) WHERE active=1 DO NOTHING`).bind(crypto.randomUUID(), userId).run();
+  return getActiveSupportThread(db, userId);
 }
 
 export async function getSupportMessages(db: D1Database, threadId: string, limit = 100, before?: number) {
@@ -95,8 +28,8 @@ export async function getSupportMessages(db: D1Database, threadId: string, limit
   return results.reverse();
 }
 
-export async function getSupportState(db: D1Database, principal: SupportPrincipal, before?: number) {
-  const thread = await getActiveSupportThread(db, principal);
+export async function getSupportState(db: D1Database, userId: number, before?: number) {
+  const thread = await getActiveSupportThread(db, userId);
   const messages = thread ? await getSupportMessages(db, thread.id, 101, before) : [];
   const hasMore = messages.length > 100;
   if (hasMore) messages.shift();
@@ -106,15 +39,18 @@ export async function getSupportState(db: D1Database, principal: SupportPrincipa
   };
 }
 
-export async function resetSupportThread(request: Request, db: D1Database, principal: SupportPrincipal) {
-  const body = await supportBody(request);
-  if (body instanceof Response) return body;
-  const current = await getActiveSupportThread(db, principal);
-  if (body.threadId !== (current?.id ?? null)) {
-    return supportResponse({ error: 'Abra a conversa atual para reiniciar.' }, 409);
-  }
-  if (current) {
-    await db.prepare('UPDATE support_threads SET active=0 WHERE id=?1 AND active=1').bind(current.id).run();
-  }
-  return supportResponse(await getSupportState(db, principal));
+export async function archiveSupportThread(db: D1Database, userId: number, threadId: string) {
+  const result = await db.prepare(`UPDATE support_threads SET active=0 WHERE user_id=?1 AND id=?2 AND active=1
+    AND EXISTS(SELECT 1 FROM users WHERE id=?1 AND active=1)`).bind(userId, threadId).run();
+  return Boolean(result.meta.changes);
+}
+
+export async function purgeExpiredSupportData(db: D1Database, now = Date.now()) {
+  await db.batch([
+    db.prepare(`DELETE FROM support_threads WHERE id IN (
+      SELECT id FROM support_threads WHERE updated_at<?1 ORDER BY updated_at LIMIT 100)`)
+      .bind(new Date(now - 90 * 86_400_000).toISOString()),
+    db.prepare('DELETE FROM support_chat_attempts WHERE rowid IN (SELECT rowid FROM support_chat_attempts WHERE at<?1 LIMIT 1000)')
+      .bind(now - 10 * 60_000),
+  ]);
 }

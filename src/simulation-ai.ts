@@ -1,0 +1,89 @@
+import { cleanAssistantHistory, redactAssistantText, redactSecrets, withoutActionTags } from './assistant-text';
+import { attendanceAction, type SimulationAction } from './attendance-actions';
+import { parseWorkspaceModules } from './workspace-modules';
+import { tenantConfig } from "./access";
+import { askAssistantClaude, type ChatTurn, type SimulationAttachment } from "./claude";
+import { buildSystemPromptParts } from "./prompt";
+import type { SupportedChannel } from './channels';
+import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
+import type { BotConfig, Env, Tenant } from "./types";
+
+function shorten(text: unknown, max = 240): string | undefined {
+  return typeof text === "string" ? withoutActionTags(redactAssistantText(text)).slice(0, max) || undefined : undefined;
+}
+
+function simulationConfig(tenant: Tenant): BotConfig {
+  const config = tenantConfig(tenant);
+  const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
+  const custom = Array.isArray(config.custom_procedures) ? config.custom_procedures.slice(0, 100) : [];
+  return {
+    clinic_name: shorten(config.clinic_name, 160) || "nosso negócio",
+    doctor_name: shorten(config.doctor_name),
+    doctor_cro: shorten(config.doctor_cro),
+    specialties: Array.isArray(config.specialties) ? config.specialties.slice(0, 30).flatMap(value => shorten(value, 120) || []) : [],
+    procedures: Array.isArray(config.procedures) ? config.procedures.slice(0, 100).flatMap(value => shorten(value, 120) || []) : [],
+    procedure_items: procedures.flatMap(item => {
+      const name = shorten(item?.name, 160);
+      if (!name) return [];
+      return { name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40), price: shorten(item.price, 120), note: shorten(item.note) };
+    }),
+    custom_procedures: custom.flatMap(item => {
+      const name = shorten(item?.name, 160);
+      if (!name) return [];
+      return { name, duration: shorten(item.duration, 40), price: shorten(item.price, 120), note: shorten(item.note) };
+    }),
+    initial_consultation: {
+      duration: shorten(config.initial_consultation?.duration, 40),
+      price: shorten(config.initial_consultation?.price, 120),
+      details: shorten(config.initial_consultation?.details, 500),
+    },
+    payment_methods: shorten(config.payment_methods),
+    insurance: shorten(config.insurance),
+    address: shorten(config.address),
+    parking: shorten(config.parking),
+    hours: shorten(config.hours),
+    holiday_service: typeof config.holiday_service === "boolean" ? config.holiday_service : undefined,
+    delay_tolerance: shorten(config.delay_tolerance),
+    emergency_contact: typeof config.emergency_contact === "string" ? redactSecrets(config.emergency_contact).slice(0, 240) : undefined,
+    clinical_rules: shorten(config.clinical_rules, 700),
+    extra: shorten(config.extra, 700),
+  };
+}
+
+function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | null {
+  if (!funnel) return null;
+  const sanitize = (value: unknown): unknown => {
+    if (typeof value === 'string') return withoutActionTags(redactAssistantText(value));
+    if (Array.isArray(value)) return value.map(sanitize);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitize(item)]));
+    }
+    return value;
+  };
+  // Sanitizing strings preserves the validated structure, including its discriminator.
+  return { objective_type: funnel.objective_type, steps: sanitize(funnel.steps), behavior: sanitize(funnel.behavior) } as FunnelDefinition;
+}
+
+export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment, selectedFunnel: FunnelDefinition | null = null): Promise<{ reply: string; action?: SimulationAction }> {
+  const modules = parseWorkspaceModules(tenant);
+  const config = simulationConfig(tenant);
+  const funnel = simulationFunnel(selectedFunnel);
+  const attendance = resolveAttendance(funnel, modules.agenda);
+  const system = buildSystemPromptParts(config, { simulation: true, modules, agendaEnabled: modules.agenda, funnel }, channel);
+  const latest = history.at(-1);
+  const recent = cleanAssistantHistory(history);
+  if (latest?.role === 'user' && recent.length) recent[recent.length - 1].content = redactAssistantText(latest.content).trim();
+  const text = await askAssistantClaude(env, "simulation", system, recent, attachment);
+  const reply = redactSecrets(withoutActionTags(text));
+  if (!reply) throw new Error("CLAUDE_EMPTY_RESPONSE");
+  const reason = attendanceAction(text, 'TRANSFERIR')?.reason;
+  const time = attendanceAction(text, 'AGENDAR')?.scheduled_at;
+  const name = attendanceAction(text, 'CONFIRMAR')?.patient_name;
+  if (attendance.canHandoff && typeof reason === 'string' && reason.trim()) return { reply, action:'handoff' };
+  if (attendance.canSchedule && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) {
+    const withRoom = funnelMeeting(funnel)?.attendance_mode === 'local_agenda_with_room_link';
+    return { reply: withRoom ? reply + '\n\nLink da sala (exemplo): https://example.com/sala' : reply, action:'schedule' };
+  }
+  if (attendance.canSchedule && typeof name === 'string' && name.trim()) return { reply, action:'confirm' };
+  return { reply };
+}

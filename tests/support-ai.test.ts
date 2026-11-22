@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { askClaude, ClaudeRequestError } from "../src/claude";
 import { buildSystemPromptParts } from "../src/prompt";
-import { askPatientSimulation, askSupportAssistant, redactSupportText } from "../src/support-ai";
+import { askPatientSimulation } from "../src/simulation-ai";
+import { askSupportAssistant } from "../src/support-ai";
+import { redactAssistantText } from "../src/assistant-text";
 import type { Env, Tenant } from "../src/types";
 
 const tenant: Tenant = {
@@ -107,10 +109,10 @@ test("real WhatsApp retains vision and booking protocol without patient procedur
 
 test("support redacts common pasted identifiers before storing or sending text", () => {
   const input = "Minha senha é segredo\nToken: sk-ant-fakeKeyABCDEFG\nNome da paciente: Pessoa Fictícia\nE-mail: exemplo@example.invalid\nTelefone: +55 (11) 99999-9999\nCPF 999.999.999-99";
-  const clean = redactSupportText(input);
+  const clean = redactAssistantText(input);
   for (const raw of ["segredo", "sk-ant-", "Pessoa Fictícia", "exemplo@", "99999-9999", "999.999.999-99"]) assert.ok(!clean.includes(raw));
-  assert.equal(redactSupportText(clean), clean);
-  assert.equal(redactSupportText("Onde posso trocar a senha?"), "Onde posso trocar a senha?");
+  assert.equal(redactAssistantText(clean), clean);
+  assert.equal(redactAssistantText("Onde posso trocar a senha?"), "Onde posso trocar a senha?");
 });
 
 test("support answers without tools or clinic data", async () => {

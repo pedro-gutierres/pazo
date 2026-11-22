@@ -1,6 +1,7 @@
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
 import { paddleWebhook, processPaddleInbox } from './billing';
-import { purgeExpiredSupportData } from './support-chat';
+import { purgeExpiredSupportData } from './support-store';
+import { purgeExpiredSimulationData } from './attendance-simulation';
 import type { Env, QueueJob } from './types';
 import { handleWorkspaceRoutes } from './workspace';
 import { preflightApi } from './api-access';
@@ -157,9 +158,11 @@ export default {
       const results = await Promise.allSettled([processPaddleInbox(env), purgeExpiredSupportData(env.DB),
         processIntegrationDeliveries(env,{ request:limiter.request }),
         hourly ? purgeIntegrationDeliveries(env.DB) : undefined,
-        processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined, flushWhatsAppAlerts(env)]);
+        processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined, flushWhatsAppAlerts(env),
+        purgeExpiredSimulationData(env.DB)]);
       if (results[6].status === 'rejected') console.error('[WHATSAPP_HEALTH] Falha na entrega dos alertas.');
       if (results[1].status === 'rejected') console.error('[SUPPORT] maintenance failed');
+      if (results[7].status === 'rejected') console.error('[SIMULATION] maintenance failed');
       if (results[3].status === 'rejected') console.error('[INTEGRATION_DELIVERIES] Falha na limpeza do histórico.');
       if (results[5].status === 'rejected') console.error('[FOLLOWUP] Falha na limpeza do histórico.');
       if (results[0].status === 'rejected') throw results[0].reason;

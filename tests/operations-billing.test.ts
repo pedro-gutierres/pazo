@@ -48,18 +48,23 @@ async function operate(env: Env, cookie: string, enabled = true, channel = 'what
   const { review: { id } } = await review.json() as { review: { id: string } };
   return api(env, activationPath, cookie, { channel, enabled, reviewId: id });
 }
-async function account(env:Env,overrides:Record<string,unknown>={}) {
-  const email=String(overrides.email||crypto.randomUUID()+'@test.com').toLowerCase();
+async function registerAccount(env: Env, email = crypto.randomUUID() + '@test.com') {
   const code=await createRegistrationVerification(env.DB,email,env.AUTH_SECRET!);
   const verify=await api(env,'/api/auth/register/verify','',{email,code});
   assert.equal(verify.status,200);
   const verificationToken=((await verify.json()) as any).verificationToken;
   const response=await api(env,'/api/auth/register','',{email,password:'segredo123',confirmPassword:'segredo123',verificationToken});
   assert.equal(response.status,201);const body:any=await response.json();
-  const accountCookie=response.headers.get('set-cookie')!.split(';')[0];
+  const cookie=response.headers.get('set-cookie')!.split(';')[0];
+  const userId=(await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first<number>('id'))!;
+  return { cookie, userId, userSlug: body.userSlug as string };
+}
+async function account(env:Env,overrides:Record<string,unknown>={}) {
+  const email=String(overrides.email||crypto.randomUUID()+'@test.com').toLowerCase();
+  const { cookie: accountCookie, userId, userSlug } = await registerAccount(env, email);
   const create=await api(env,'/api/workspaces',accountCookie,{name:String(overrides.clinicName||'Negócio real'),modules:overrides.modules ?? { agenda:true }});
   assert.equal(create.status,201);const workspace=((await create.json()) as any).workspace;
-  const enter=await api(env,`/${body.userSlug}/${workspace.slug}`,accountCookie);
+  const enter=await api(env,`/${userSlug}/${workspace.slug}`,accountCookie);
   assert.equal(enter.status,200);const cookie=enter.headers.get('set-cookie')!.split(';')[0];
   // Dados operacionais usados pelos testes de fila, Agenda e faturamento.
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1').bind(email,String(overrides.adminName||'Responsável')).run();
@@ -68,7 +73,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   const attendance = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(attendance),new Date().toISOString()).run();
   if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
-  return {id:workspace.id,cookie,slug:workspace.slug,userId:(await env.DB.prepare("SELECT id FROM users WHERE email=?1").bind(email).first<number>("id"))!};
+  return {id:workspace.id,cookie,slug:workspace.slug,userId};
 }
 async function ready(db: MockD1Database, id: string, enabled = true) {
   const now = new Date().toISOString();
@@ -228,6 +233,60 @@ test('Cadastro libera Suporte e simulação imediatamente',async()=>{
   }finally{network.restore();}
 });
 
+test('Suporte pertence à conta desde o cadastro até a troca de negócio', async () => {
+  const { db, env } = setup();
+  const user = await registerAccount(env);
+  const another = await account(env);
+  const network = mockNetwork();
+  try {
+    const empty = await api(env, '/api/support', user.cookie);
+    assert.equal(empty.status, 200);
+    assert.deepEqual(await empty.json(), { threadId: null, messages: [], before: null });
+    const sent = await api(env, '/api/support/chat', user.cookie, { message: 'Como começo?', requestId: crypto.randomUUID() });
+    assert.equal(sent.status, 200);
+    const state = await sent.json() as { threadId: string };
+    const created = await api(env, '/api/workspaces', user.cookie, { name: 'Primeiro negócio', modules: { agenda: true } });
+    assert.equal(created.status, 201);
+    const { workspace } = await created.json() as { workspace: { slug: string } };
+    await db.prepare("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(?1,?2,'member')")
+      .bind(another.id,user.userId).run();
+    for (const slug of [workspace.slug, another.slug]) {
+      const page = await api(env, `/${user.userSlug}/${slug}`, user.cookie);
+      assert.equal(page.status,200);
+      const cookie = page.headers.get('set-cookie')!.split(';')[0];
+      assert.deepEqual(await (await api(env, '/api/support', cookie)).json(), state);
+    }
+    assert.deepEqual(await (await api(env, '/api/support?workspace=outro', another.cookie)).json(),
+      { threadId: null, messages: [], before: null });
+    assert.equal((await api(env, '/api/support/reset', another.cookie, { threadId: state.threadId })).status, 409);
+    assert.equal((await api(env, '/api/support/reset', user.cookie, { threadId: state.threadId })).status, 200);
+    assert.deepEqual(await (await api(env, '/api/support', user.cookie)).json(), { threadId: null, messages: [], before: null });
+  } finally { network.restore(); }
+});
+
+test('Migração do suporte limpa o histórico antigo e preserva o resultado de simulações', async () => {
+  const db = new MockD1Database();
+  const migration = '0042_account_support.sql';
+  const migrations = fs.readdirSync('migrations').filter(file => file.endsWith('.sql')).sort();
+  for (const file of migrations.slice(0, migrations.indexOf(migration))) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations',file),'utf8'));
+  }
+  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
+  const user = await account(env);
+  await db.prepare("INSERT INTO support_threads(id,tenant_id,user_id,access_level) VALUES('legacy',?1,?2,1)")
+    .bind(user.id,user.userId).run();
+  await db.prepare("INSERT INTO support_messages(thread_id,role,content) VALUES('legacy','user','Mensagem antiga')").run();
+  await db.prepare(`INSERT INTO support_chat_requests(tenant_id,user_id,access_level,request_id,kind,payload_hash,status,lease,lease_until,updated_at,reply)
+    VALUES(?1,?2,1,'simulation-request','simulation','hash','completed','lease',0,0,'resultado')`)
+    .bind(user.id,user.userId).run();
+
+  db.sqlite.exec(fs.readFileSync(path.join('migrations',migration),'utf8'));
+  assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM support_messages').first('count'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM support_threads').first('count'),0);
+  assert.equal(await db.prepare('SELECT reply FROM attendance_simulation_requests').first('reply'),'resultado');
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
 test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em retentativas', async () => {
   const { db, env } = setup();
   const user = await account(env);
@@ -340,9 +399,10 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
     await db.prepare('UPDATE tenants SET owner_user_id=NULL WHERE id=?1').bind(user.id).run();
     await db.prepare("UPDATE workspace_members SET role='member' WHERE workspace_id=?1 AND user_id=?2").bind(user.id,user.userId).run();
     const state=await (await api(env,'/api/support',user.cookie)).json() as any;
-    assert.deepEqual(state.messages,[]);
+    assert.equal(state.threadId,threadId);
+    assert.equal(state.messages.length,64);
     assert.equal((await api(env,'/api/attendance/simulation',user.cookie,{message:'oi',requestId:crypto.randomUUID()})).status,403);
-    assert.equal((await api(env,'/api/support/chat',user.cookie,{threadId:null,message:'Sou da recepção',requestId:crypto.randomUUID()})).status,200);
+    assert.equal((await api(env,'/api/support/chat',user.cookie,{threadId,message:'Sou da recepção',requestId:crypto.randomUUID()})).status,200);
   } finally { network.restore(); }
 });
 

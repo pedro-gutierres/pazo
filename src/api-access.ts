@@ -1,6 +1,7 @@
 import type { Env } from './types';
 import { authenticatedBusiness, handleOnboarding } from './onboarding';
-import { handleAttendanceSimulation, handleSupport } from './support-chat';
+import { handleAttendanceSimulation } from './attendance-simulation';
+import { handleSupport } from './support-chat';
 import { handleBilling } from './billing';
 import { agendaImport } from './agenda-import';
 import { agendaBlocks } from './agenda-blocks';
@@ -13,6 +14,8 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/admin/')
     || ['/api/time','/api/clinic/email','/api/clinic/password'].includes(path)) return null;
 
+  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, url);
+
   const business = await authenticatedBusiness(request, env);
   if ('response' in business) return business.response;
   const { tenant, access, canManageWorkspace, canManageBilling } = business;
@@ -23,7 +26,6 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   if (path.startsWith('/api/billing')) {
     return handleBilling(request, env, tenant, canManageBilling, tenant.owner_user_id ?? business.user.id);
   }
-  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, business);
   if (path === '/api/attendance/simulation') return handleAttendanceSimulation(request, env, business);
 
   const agendaRoute = path === '/api/professionals' || path.startsWith('/api/appointments')
