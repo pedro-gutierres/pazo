@@ -1,3 +1,6 @@
+import { confirmAction, runConfirmedAction } from './confirmation-ui';
+import { formError, initFormEvents, refreshForms, showFieldErrors, validateField, validateForm } from './form-ui';
+
 /* Shared controls. Native fields retain form values, validation and existing change handlers. */
 (() => {
   interface CustomControl {
@@ -46,7 +49,7 @@
     const label = (input.labels && input.labels[0]) || input.parentElement?.querySelector('label');
     if (label) {
       const copy = label.cloneNode(true) as any;
-      copy.querySelectorAll('input,select,textarea,button,.pazo-control,small').forEach((element: any) => element.remove());
+      copy.querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small').forEach((element: any) => element.remove());
       const text = copy.textContent?.replace(/\s+/g, ' ').trim();
       if (text) return text;
     }
@@ -60,7 +63,7 @@
     current.popup.remove();
     current.trigger.setAttribute('aria-expanded', 'false');
     current.trigger.removeAttribute('aria-controls');
-    current.trigger.removeAttribute('aria-describedby');
+    if (current.trigger.getAttribute('aria-describedby') === current.popup.id) current.trigger.removeAttribute('aria-describedby');
     if (restoreFocus && current.trigger.isConnected) current.trigger.focus();
   }
 
@@ -92,6 +95,7 @@
     if (role === 'tooltip') trigger.setAttribute('aria-describedby', popup.id);
     document.body.append(popup);
     active = { trigger, popup };
+    refreshForms(popup);
     position();
     return popup;
   }
@@ -334,15 +338,7 @@
     trigger.addEventListener('keydown', (event: any) => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); trigger.click(); }
     });
-    input.addEventListener('invalid', (event: any) => {
-      event.preventDefault();
-      trigger.setAttribute('aria-invalid', 'true');
-      trigger.focus();
-    });
-    input.addEventListener('change', () => {
-      trigger.removeAttribute('aria-invalid');
-      sync(control);
-    });
+    input.addEventListener('change', () => sync(control));
     sync(control);
   }
 
@@ -367,6 +363,7 @@
       if (!input.isConnected) controls.delete(input);
       else sync(control);
     }
+    refreshForms();
     if (active) position();
   }
 
@@ -405,6 +402,7 @@
     new MutationObserver(queueRefresh).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'selected', 'hidden', 'min', 'max'] });
   }
 
-  (window as any).pazoUI = { refresh: queueRefresh, close, today };
+  initFormEvents();
+  window.pazoUI = { refresh: queueRefresh, close, today, confirmAction, runConfirmedAction, validateField, validateForm, showFieldErrors, formError };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

@@ -312,7 +312,6 @@ if (overview) {
   document.getElementById('funnelBack').addEventListener('click', () => setStep(1));
   objectiveForm.addEventListener('change', () => { dirty = true; });
   detailsForm.addEventListener('input', () => { dirty = true; });
-  behaviorFields.addEventListener('invalid', () => { behaviorFields.open = true; }, true);
   document.querySelectorAll('[data-funnel-cancel]').forEach(button => button.addEventListener('click', async () => {
     if (writing || (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar'))) return;
     if (origin) selectNavigationTab('funis', { focus: 'channelFunnel' + (origin === 'instagram' ? '-instagram' : '') });
@@ -343,8 +342,8 @@ if (overview) {
     try {
       const definition = validateFunnelDefinition(objective, readDetails());
       if (!nameInput.value.trim()) {
-        showError('Informe o nome do funil.');
-        nameInput.focus();
+        window.pazoUI.showFieldErrors([{ field: nameInput, message: 'Informe o nome do funil.',
+          resolved: () => !!nameInput.value.trim() }]);
         return;
       }
       const payload = { ...definition, behavior: readBehavior(), name: nameInput.value.trim(),
@@ -388,7 +387,7 @@ if (overview) {
     button.disabled = true;
     notice.hidden = true;
     try {
-      if (command === 'delete' && !await confirmFunnelAction('Excluir funil?', 'O funil “' + funnel.name + '” será excluído.', 'Excluir funil')) return;
+      if (command === 'delete' && !await confirmFunnelAction('Excluir funil?', 'O funil “' + funnel.name + '” será excluído.', 'Excluir funil', button)) return;
       if (funnelWorkspace() !== activeWorkspace) return;
       const response = await funnelsApi.write(activeWorkspace, funnel.id, command === 'delete' ? 'DELETE' : 'PATCH',
         { updated_at: funnel.updated_at, ...(command === 'toggle' ? { active: !funnel.active } : {}) });

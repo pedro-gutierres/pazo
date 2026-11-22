@@ -618,7 +618,7 @@ function resetChatChannel(channel: SupportedChannel) {
 
         await loadConversations(true);
       } catch (err) {
-        alert("Erro ao alterar status da IA");
+        showToast("Não foi possível alterar o status da IA.", "rose");
       }
     }
 
@@ -657,17 +657,20 @@ function resetChatChannel(channel: SupportedChannel) {
       const conversationId = dashboardState.activeConversationId;
       const revision = dashboardState.channelRevision;
       if (!conversationId) return;
-      if (confirm("Tem certeza que deseja apagar o histórico de mensagens deste paciente?")) {
+      const channel = activeChatChannel();
+      await window.pazoUI.runConfirmedAction({
+        title: 'Apagar histórico de mensagens?', action: 'Apagar histórico', danger: true,
+      }, async () => {
         try {
-          const res = await chatApi.clear(conversationId,activeChatChannel());
+          const res = await chatApi.clear(conversationId,channel);
           if (!res.ok) throw new Error('Não foi possível limpar o histórico.');
           if (revision !== dashboardState.channelRevision || conversationId !== dashboardState.activeConversationId) return;
           await loadActiveMessages();
           await loadConversations(true);
         } catch (err) {
-          alert("Erro ao limpar histórico");
+          showToast("Não foi possível limpar o histórico.", "rose");
         }
-      }
+      });
     }
 
     function filterChats() {

@@ -79,17 +79,8 @@
       return result.professionals;
     }
   };
-  function confirmFunnelAction(title, message, action) {
-    const dialog = document.getElementById("funnelConfirmDialog");
-    if (!dialog?.showModal) return Promise.resolve(window.confirm(message));
-    dialog.querySelector("h2").textContent = title;
-    dialog.querySelector("p").textContent = message;
-    dialog.querySelector('[value="confirm"]').textContent = action;
-    dialog.returnValue = "";
-    return new Promise((resolve) => {
-      dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
-      dialog.showModal();
-    });
+  function confirmFunnelAction(title, message, action, opener) {
+    return window.pazoUI.confirmAction({ title, message, action, danger: action === "Excluir funil", opener });
   }
   function confirmFunnelImpact(result) {
     const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o o funil atualizado."));
@@ -499,6 +490,8 @@
     });
   }
   async function saveBusinessConfig() {
+    const form = document.getElementById("businessConfigForm");
+    window.pazoUI.formError(form);
     if (!unstructuredHours && trainingScheduleDays().some((d) => d.enabled && d.startHour + ":" + d.startMinute >= d.endHour + ":" + d.endMinute)) return showToast("Revise os hor\xE1rios: o t\xE9rmino deve ser depois do in\xEDcio.", "amber");
     const btn = document.getElementById("btnSaveBusinessConfig");
     const btnText = document.getElementById("btnSaveBusinessConfigText");
@@ -567,16 +560,18 @@
           if (mainConfig) mainConfig.scrollTo({ top: 0, behavior: "smooth" });
         }
       } else {
-        alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+        window.pazoUI.formError(form, data.error || "N\xE3o foi poss\xEDvel salvar os dados do neg\xF3cio.");
       }
     } catch (err) {
-      showToast(err.message || "N\xE3o foi poss\xEDvel salvar os dados do neg\xF3cio.", "rose");
+      window.pazoUI.formError(form, err.message || "N\xE3o foi poss\xEDvel salvar os dados do neg\xF3cio.");
     } finally {
       if (btnText) btnText.innerText = "Salvar dados do neg\xF3cio";
       if (btn) btn.disabled = false;
     }
   }
   async function saveOffersConfig() {
+    const form = document.getElementById("offersConfigForm");
+    window.pazoUI.formError(form);
     const btn = document.getElementById("btnSaveOffersConfig");
     const btnText = document.getElementById("btnSaveOffersConfigText");
     if (btnText) btnText.innerText = "Salvando ofertas...";
@@ -597,10 +592,10 @@
         updateTrainingValidationHighlights();
         showToast("Ofertas e produtos salvos com sucesso.", "emerald");
       } else {
-        alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+        window.pazoUI.formError(form, data.error || "N\xE3o foi poss\xEDvel salvar as ofertas e produtos.");
       }
     } catch (err) {
-      showToast(err.message || "N\xE3o foi poss\xEDvel salvar as ofertas e produtos.", "rose");
+      window.pazoUI.formError(form, err.message || "N\xE3o foi poss\xEDvel salvar as ofertas e produtos.");
     } finally {
       if (btnText) btnText.innerText = "Salvar ofertas e produtos";
       if (btn) btn.disabled = false;

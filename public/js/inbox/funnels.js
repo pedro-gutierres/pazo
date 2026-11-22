@@ -252,17 +252,8 @@
       return result.professionals;
     }
   };
-  function confirmFunnelAction(title, message, action) {
-    const dialog = document.getElementById("funnelConfirmDialog");
-    if (!dialog?.showModal) return Promise.resolve(window.confirm(message));
-    dialog.querySelector("h2").textContent = title;
-    dialog.querySelector("p").textContent = message;
-    dialog.querySelector('[value="confirm"]').textContent = action;
-    dialog.returnValue = "";
-    return new Promise((resolve) => {
-      dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
-      dialog.showModal();
-    });
+  function confirmFunnelAction(title, message, action, opener) {
+    return window.pazoUI.confirmAction({ title, message, action, danger: action === "Excluir funil", opener });
   }
   function confirmFunnelImpact(result) {
     const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o o funil atualizado."));
@@ -648,9 +639,6 @@
     detailsForm.addEventListener("input", () => {
       dirty = true;
     });
-    behaviorFields.addEventListener("invalid", () => {
-      behaviorFields.open = true;
-    }, true);
     document.querySelectorAll("[data-funnel-cancel]").forEach((button) => button.addEventListener("click", async () => {
       if (writing || dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
       if (origin) selectNavigationTab("funis", { focus: "channelFunnel" + (origin === "instagram" ? "-instagram" : "") });
@@ -684,8 +672,11 @@
       try {
         const definition = validateFunnelDefinition(objective, readDetails());
         if (!nameInput.value.trim()) {
-          showError("Informe o nome do funil.");
-          nameInput.focus();
+          window.pazoUI.showFieldErrors([{
+            field: nameInput,
+            message: "Informe o nome do funil.",
+            resolved: () => !!nameInput.value.trim()
+          }]);
           return;
         }
         const payload = {
@@ -739,7 +730,7 @@
       button.disabled = true;
       notice.hidden = true;
       try {
-        if (command === "delete" && !await confirmFunnelAction("Excluir funil?", "O funil \u201C" + funnel.name + "\u201D ser\xE1 exclu\xEDdo.", "Excluir funil")) return;
+        if (command === "delete" && !await confirmFunnelAction("Excluir funil?", "O funil \u201C" + funnel.name + "\u201D ser\xE1 exclu\xEDdo.", "Excluir funil", button)) return;
         if (funnelWorkspace() !== activeWorkspace) return;
         const response = await funnelsApi.write(
           activeWorkspace,

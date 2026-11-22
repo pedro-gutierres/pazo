@@ -70,7 +70,12 @@
         }
         throw new Error(quote.error);
       }
-      if (window.confirm("Aceitar " + migration.target.name + " com cobran\xE7a de " + planMoney(quote.next_amount) + " em " + planDate(quote.effective_at) + "?")) {
+      if (await window.pazoUI.confirmAction({
+        title: "Aceitar nova oferta?",
+        message: migration.target.name + " ser\xE1 cobrado por " + planMoney(quote.next_amount) + " em " + planDate(quote.effective_at) + ".",
+        action: "Aceitar oferta",
+        opener: button
+      })) {
         await changeBilling(button, "accept-offer", { id: migration.id, offer_id: migration.target.id, fingerprint: quote.fingerprint }, "Nova oferta confirmada.");
       }
     } catch (error) {

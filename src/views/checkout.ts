@@ -1,4 +1,4 @@
-import { PAZO_STYLE_LINKS } from "./brand";
+import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from "./brand";
 import type { Env } from '../types';
 import { paddleCheckoutAvailable } from '../plan-billing';
 
@@ -17,7 +17,7 @@ export function checkoutHtml(env: Env) {
 <header class="pazo-public-header"><a href="/" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a><a href="/home#plan" class="pazo-text-button">Meu painel</a></header>
 <main class="pazo-checkout-layout"><section class="pazo-card">
 <h1 id="checkoutTitle" class="pazo-auth-form-title">Checkout do plano</h1>
-<form id="planCheckoutChoices" class="pazo-checkout-choices hidden" onsubmit="return false">
+<form id="planCheckoutChoices" autocomplete="off" class="pazo-checkout-choices hidden" onsubmit="return false">
 <p id="checkoutSummary" class="pazo-description"></p>
 <p id="checkoutEffective" class="pazo-field-hint"></p>
 <button id="confirmPlanChange" type="button" class="pazo-primary hidden" disabled>Confirmar troca de plano</button>
@@ -30,5 +30,5 @@ export function checkoutHtml(env: Env) {
 <p class="pazo-auth-footer"><a href="/home#plan">Voltar ao meu plano</a></p>
 </section></main>
 <script id="paddlePublicConfig" type="application/json">${json}</script>
-<script src="/js/plan-checkout.js?v=10"></script><script src="/js/checkout.js?v=4"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script src="/js/plan-checkout.js?v=10"></script><script src="/js/checkout.js?v=4"></script></body></html>`;
 }

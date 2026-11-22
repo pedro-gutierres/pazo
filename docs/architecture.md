@@ -88,3 +88,22 @@ para as contas. A migração `0043_support_conversations.sql` preserva as conver
 habilita várias conversas por conta. Aplique-a no mesmo rollout da nova versão do Worker,
 imediatamente antes da publicação. A versão anterior consulta a coluna `active` e a
 restrição de conversa única que a migração remove.
+
+## Formulários, confirmações e avisos
+
+- Carregue o módulo compartilhado de interface nas páginas com campos editáveis. Use
+  `autocomplete="off"` também no HTML de autenticação para indicar a preferência
+  desde o carregamento. O módulo aplica o mesmo padrão aos campos dinâmicos e avulsos.
+  Preserve os tipos de campo, teclados adequados e sugestões do próprio Pazo.
+- Use `pazoUI.confirmAction` para decisões que precedem um fluxo já protegido contra
+  reenvio e `pazoUI.runConfirmedAction` para operações que precisam dessa proteção.
+  Descreva a consequência no diálogo e dê ao botão o nome da ação. O foco inicial
+  é **Cancelar** e o cancelamento devolve o foco ao controle de origem.
+- Declare as regras de campo no HTML. O módulo as verifica ao enviar o formulário.
+  Em ações por botão ou validações de domínio, use `validateField`, `validateForm`
+  ou `showFieldErrors`. Use `data-pazo-field-group` para alinhar o erro abaixo de
+  um conjunto de opções. Os erros ficam em português, ligados aos controles e
+  visíveis até a correção. Preserve as validações da API.
+- Para falhas de envio, use o aviso da seção, `pazoUI.formError` ou o toast do Pazo
+  quando a ação não tiver formulário. Inclua os fluxos novos na suíte de frontend.
+  Ela verifica o uso dos componentes compartilhados em vez dos pop-ups do navegador.

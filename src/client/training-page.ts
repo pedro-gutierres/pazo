@@ -255,6 +255,8 @@ import { dashboardState } from './state';
     }
 
     async function saveBusinessConfig() {
+      const form = document.getElementById('businessConfigForm');
+      window.pazoUI.formError(form);
       if(!unstructuredHours && trainingScheduleDays().some(d=>d.enabled&&(d.startHour+':'+d.startMinute)>=(d.endHour+':'+d.endMinute)))return showToast('Revise os horários: o término deve ser depois do início.','amber');
       const btn = document.getElementById('btnSaveBusinessConfig');
       const btnText = document.getElementById('btnSaveBusinessConfigText');
@@ -329,10 +331,10 @@ import { dashboardState } from './state';
             if (mainConfig) mainConfig.scrollTo({ top: 0, behavior: 'smooth' });
           }
         } else {
-          alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+          window.pazoUI.formError(form, data.error || "Não foi possível salvar os dados do negócio.");
         }
       } catch (err) {
-        showToast(err.message || "Não foi possível salvar os dados do negócio.", "rose");
+        window.pazoUI.formError(form, err.message || "Não foi possível salvar os dados do negócio.");
       } finally {
         if (btnText) btnText.innerText = "Salvar dados do negócio";
         if (btn) btn.disabled = false;
@@ -340,6 +342,8 @@ import { dashboardState } from './state';
     }
 
     async function saveOffersConfig() {
+      const form = document.getElementById('offersConfigForm');
+      window.pazoUI.formError(form);
       const btn = document.getElementById('btnSaveOffersConfig') as HTMLButtonElement | null;
       const btnText = document.getElementById('btnSaveOffersConfigText');
 
@@ -364,10 +368,10 @@ import { dashboardState } from './state';
           updateTrainingValidationHighlights();
           showToast("Ofertas e produtos salvos com sucesso.", "emerald");
         } else {
-          alert("Erro ao salvar: " + (data.error || "Tente novamente"));
+          window.pazoUI.formError(form, data.error || "Não foi possível salvar as ofertas e produtos.");
         }
       } catch (err: any) {
-        showToast(err.message || "Não foi possível salvar as ofertas e produtos.", "rose");
+        window.pazoUI.formError(form, err.message || "Não foi possível salvar as ofertas e produtos.");
       } finally {
         if (btnText) btnText.innerText = "Salvar ofertas e produtos";
         if (btn) btn.disabled = false;

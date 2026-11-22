@@ -34,17 +34,8 @@ export const funnelsApi = {
   },
 };
 
-export function confirmFunnelAction(title: string, message: string, action: string): Promise<boolean> {
-  const dialog = document.getElementById('funnelConfirmDialog') as HTMLDialogElement;
-  if (!dialog?.showModal) return Promise.resolve(window.confirm(message));
-  dialog.querySelector('h2').textContent = title;
-  dialog.querySelector('p').textContent = message;
-  dialog.querySelector('[value="confirm"]').textContent = action;
-  dialog.returnValue = '';
-  return new Promise(resolve => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
-    dialog.showModal();
-  });
+export function confirmFunnelAction(title: string, message: string, action: string, opener?: HTMLElement): Promise<boolean> {
+  return window.pazoUI.confirmAction({ title, message, action, danger: action === 'Excluir funil', opener });
 }
 
 export function confirmFunnelImpact(result: FunnelConfirmation) {

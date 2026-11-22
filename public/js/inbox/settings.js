@@ -74,23 +74,31 @@
   });
   disconnect()?.addEventListener("click", async () => {
     const stop = disconnect(), message = notice();
-    if (!stop || !message || busy || !window.confirm("Desconectar o Instagram deste neg\xF3cio?")) return;
-    busy = true;
-    stop.disabled = true;
-    try {
-      const response = await fetch(instagramBase + "/disconnect", { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel desconectar o Instagram.");
-      busy = false;
-      showStatus(data.instagram);
-      message.textContent = "Instagram desconectado.";
-      await loadOnboarding();
-    } catch (error) {
-      message.textContent = error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel desconectar o Instagram.";
-    } finally {
-      busy = false;
-      stop.disabled = false;
-    }
+    if (!stop || !message || busy) return;
+    await window.pazoUI.runConfirmedAction({
+      title: "Desconectar o Instagram?",
+      message: "O atendimento deste perfil pelo Pazo ser\xE1 interrompido.",
+      action: "Desconectar Instagram",
+      danger: true,
+      opener: stop
+    }, async () => {
+      busy = true;
+      stop.disabled = true;
+      try {
+        const response = await fetch(instagramBase + "/disconnect", { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel desconectar o Instagram.");
+        busy = false;
+        showStatus(data.instagram);
+        message.textContent = "Instagram desconectado.";
+        await loadOnboarding();
+      } catch (error) {
+        message.textContent = error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel desconectar o Instagram.";
+      } finally {
+        busy = false;
+        stop.disabled = false;
+      }
+    });
   });
 
   // src/client/whatsapp-connect.ts
@@ -364,7 +372,7 @@
       input.focus();
       return;
     }
-    if (!input.reportValidity()) return;
+    if (!window.pazoUI.validateField(input)) return;
     button.disabled = true;
     try {
       const res = await fetch("/api/clinic/email", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: input.value }) });
@@ -389,17 +397,29 @@
   async function handleChangeOwnPassword(e) {
     e.preventDefault();
     const currentPassword = document.getElementById("spCurrentPassword")?.value || "";
-    const newPassword = document.getElementById("spNewPassword")?.value || "";
-    const confirmPassword = document.getElementById("spConfirmPassword")?.value || "";
+    const password = document.getElementById("spNewPassword");
+    const confirmation = document.getElementById("spConfirmPassword");
+    const newPassword = password.value;
+    const form = document.getElementById("ownPasswordForm");
+    window.pazoUI.formError(form);
     if (newPassword.length < 6) {
-      showToast("A nova senha deve ter pelo menos 6 caracteres.", "amber");
+      window.pazoUI.showFieldErrors([{
+        field: password,
+        message: "A nova senha deve ter pelo menos 6 caracteres.",
+        resolved: () => password.value.length >= 6
+      }]);
       return;
     }
-    if (newPassword !== confirmPassword) {
-      showToast("A confirma\xE7\xE3o de senha n\xE3o confere.", "amber");
+    if (newPassword !== confirmation.value) {
+      window.pazoUI.showFieldErrors([{
+        field: confirmation,
+        message: "A confirma\xE7\xE3o de senha n\xE3o confere.",
+        resolved: () => password.value === confirmation.value
+      }]);
       return;
     }
     const btn = document.getElementById("btnChangeOwnPassword");
+    if (btn?.disabled) return;
     if (btn) btn.disabled = true;
     try {
       const res = await fetch("/api/clinic/password", {
@@ -409,7 +429,7 @@
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao alterar senha", "rose");
+        window.pazoUI.formError(form, data.error || "N\xE3o foi poss\xEDvel alterar a senha.");
         return;
       }
       document.getElementById("spCurrentPassword").value = "";
@@ -419,7 +439,7 @@
       document.getElementById("togglePasswordFields").setAttribute("aria-expanded", "false");
       showToast("Senha atualizada.", "emerald");
     } catch {
-      showToast("Erro de conex\xE3o ao alterar senha", "rose");
+      window.pazoUI.formError(form, "Erro de conex\xE3o ao alterar a senha.");
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -576,10 +596,10 @@
       showToast("Meta Embedded Signup ainda n\xE3o configurado no servidor.", "amber");
       return;
     }
-    const pin = document.getElementById("esPinInput")?.value.trim() || "";
-    if (pin && !/^\d{6}$/.test(pin)) {
-      showToast("O PIN deve ter exatamente 6 d\xEDgitos num\xE9ricos (ou ficar vazio).", "amber");
-      return;
+    const pinInput = document.getElementById("esPinInput");
+    if (pinInput) {
+      pinInput.value = pinInput.value.trim();
+      if (!window.pazoUI.validateField(pinInput, "Informe um PIN de 6 d\xEDgitos ou deixe este campo vazio.")) return;
     }
     if (!esListenerAttached) {
       window.addEventListener("message", handleMetaEmbeddedMessage);
@@ -672,30 +692,29 @@
   }
   async function handleDisconnectWhatsApp() {
     if (!canManageWorkspaceState) return;
-    if (!confirm("Desconectar o n\xFAmero WhatsApp desta cl\xEDnica? O atendimento autom\xE1tico ser\xE1 interrompido at\xE9 reconectar.")) {
-      return;
-    }
-    try {
-      const res = await fetch("/api/clinic/whatsapp/disconnect", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao desconectar WhatsApp", "rose");
-        return;
+    await window.pazoUI.runConfirmedAction({ title: "Desconectar o WhatsApp?", message: "O atendimento autom\xE1tico ser\xE1 interrompido at\xE9 reconectar.", action: "Desconectar WhatsApp", danger: true }, async () => {
+      try {
+        const res = await fetch("/api/clinic/whatsapp/disconnect", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || "Erro ao desconectar WhatsApp", "rose");
+          return;
+        }
+        if (data.whatsapp) {
+          clinicWhatsappState = data.whatsapp;
+          renderWhatsappSettingsCard();
+          applyCommercialLocks();
+        }
+        const diagEl = document.getElementById("waDiagnosticsResults");
+        if (diagEl) {
+          diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta cl\xEDnica.</p>';
+        }
+        showToast("WhatsApp desconectado.", "amber");
+        void window.loadOnboarding?.();
+      } catch {
+        showToast("Erro de conex\xE3o ao desconectar", "rose");
       }
-      if (data.whatsapp) {
-        clinicWhatsappState = data.whatsapp;
-        renderWhatsappSettingsCard();
-        applyCommercialLocks();
-      }
-      const diagEl = document.getElementById("waDiagnosticsResults");
-      if (diagEl) {
-        diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta cl\xEDnica.</p>';
-      }
-      showToast("WhatsApp desconectado.", "amber");
-      void window.loadOnboarding?.();
-    } catch {
-      showToast("Erro de conex\xE3o ao desconectar", "rose");
-    }
+    });
   }
   async function runWhatsAppDiagnostics() {
     const btn = document.getElementById("btnRunWaDiagnose");
@@ -940,18 +959,19 @@
     }
   }
   async function handleRevokeWorkspaceMember(userId) {
-    if (!confirm("Tem certeza de que deseja revogar o acesso deste usu\xE1rio a este neg\xF3cio?")) return;
-    try {
-      const res = await fetch("/api/workspace/members/" + userId, {
-        method: "DELETE"
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Erro ao revogar acesso.");
-      showToast("Acesso revogado com sucesso.", "emerald");
-      loadWorkspaceSettingsView();
-    } catch (err) {
-      showToast(err.message, "rose");
-    }
+    await window.pazoUI.runConfirmedAction({ title: "Revogar acesso?", message: "Este usu\xE1rio perder\xE1 o acesso ao neg\xF3cio.", action: "Revogar acesso", danger: true }, async () => {
+      try {
+        const res = await fetch("/api/workspace/members/" + userId, {
+          method: "DELETE"
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erro ao revogar acesso.");
+        showToast("Acesso revogado com sucesso.", "emerald");
+        loadWorkspaceSettingsView();
+      } catch (err) {
+        showToast(err.message, "rose");
+      }
+    });
   }
   async function loadAccountWorkspaces() {
     const tbody = document.getElementById("accountWorkspacesTableBody");

@@ -178,19 +178,19 @@ async function handleInviteWorkspaceMember(event) {
 }
 
 async function handleRevokeWorkspaceMember(userId) {
-  if (!confirm('Tem certeza de que deseja revogar o acesso deste usuário a este negócio?')) return;
-
-  try {
-    const res = await fetch('/api/workspace/members/' + userId, {
-      method: 'DELETE'
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao revogar acesso.');
-    showToast('Acesso revogado com sucesso.', 'emerald');
-    loadWorkspaceSettingsView();
-  } catch (err) {
-    showToast(err.message, 'rose');
-  }
+  await window.pazoUI.runConfirmedAction({ title: 'Revogar acesso?', message: 'Este usuário perderá o acesso ao negócio.', action: 'Revogar acesso', danger: true }, async () => {
+    try {
+      const res = await fetch('/api/workspace/members/' + userId, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao revogar acesso.');
+      showToast('Acesso revogado com sucesso.', 'emerald');
+      loadWorkspaceSettingsView();
+    } catch (err) {
+      showToast(err.message, 'rose');
+    }
+  });
 }
 
 async function loadAccountWorkspaces() {

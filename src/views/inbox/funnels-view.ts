@@ -26,7 +26,7 @@ export const INBOX_FUNNELS_VIEW_HTML = `
         <p id="funnelObjectiveSummary" class="pazo-description"></p>
       </div>
       <form id="funnelObjectiveForm" class="space-y-4">
-        <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-pazo-field-group>
           <legend class="sr-only">Objetivo do funil</legend>
           ${funnelObjectives.map(key => `<label class="pazo-card flex items-start gap-3 cursor-pointer">
             <input type="radio" name="objective" value="${key}" required class="mt-1">
@@ -57,13 +57,4 @@ export const INBOX_FUNNELS_VIEW_HTML = `
     </section>
   </div>
 </main>
-<dialog id="funnelConfirmDialog" class="pazo-card fixed m-auto w-[calc(100%-2rem)] max-w-lg text-neutral-900 dark:text-white backdrop:bg-black/50" aria-labelledby="funnelConfirmTitle">
-  <form method="dialog" class="space-y-4">
-    <h2 id="funnelConfirmTitle" class="text-lg font-bold"></h2>
-    <p class="pazo-description whitespace-pre-line"></p>
-    <div class="flex flex-wrap justify-end gap-3">
-      <button value="cancel" class="pazo-secondary" autofocus>Cancelar</button>
-      <button value="confirm" class="pazo-primary"></button>
-    </div>
-  </form>
-</dialog>`;
+`;

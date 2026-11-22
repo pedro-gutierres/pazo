@@ -355,11 +355,12 @@
   }
   async function handleUpdateAppointmentStatus(id, newStatus) {
     try {
-      await fetch("/api/appointments", {
+      const response = await fetch("/api/appointments", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id, status: newStatus })
       });
+      if (!response.ok) throw new Error();
       const target = appointments.find((a) => a.id === id);
       if (target) {
         target.status = newStatus;
@@ -374,23 +375,29 @@
       renderDailySchedule();
       showToast("Status da consulta atualizado!", "emerald");
     } catch (err) {
-      alert("Erro ao alterar status");
+      showToast("N\xE3o foi poss\xEDvel alterar o status da consulta.", "rose");
     }
   }
   async function handleDeleteAppointment(id) {
-    if (!confirm("Tem certeza que deseja excluir esta consulta da agenda?")) return;
-    try {
-      await fetch("/api/appointments?id=" + id, { method: "DELETE" });
-      appointments = appointments.filter((a) => a.id !== id);
-      renderProfessionalsFilter();
-      updateAppointmentMetrics();
-      renderAppointmentsTable();
-      renderCalendar();
-      renderDailySchedule();
-      showToast("Agendamento exclu\xEDdo!", "amber");
-    } catch (err) {
-      alert("Erro ao excluir agendamento");
-    }
+    await window.pazoUI.runConfirmedAction({
+      title: "Excluir consulta?",
+      action: "Excluir consulta",
+      danger: true
+    }, async () => {
+      try {
+        const response = await fetch("/api/appointments?id=" + id, { method: "DELETE" });
+        if (!response.ok) throw new Error();
+        appointments = appointments.filter((a) => a.id !== id);
+        renderProfessionalsFilter();
+        updateAppointmentMetrics();
+        renderAppointmentsTable();
+        renderCalendar();
+        renderDailySchedule();
+        showToast("Agendamento exclu\xEDdo!", "amber");
+      } catch (err) {
+        showToast("N\xE3o foi poss\xEDvel excluir o agendamento.", "rose");
+      }
+    });
   }
   async function goToChatWithPatient(phone) {
     await selectNavigationTab("conversas");
@@ -616,6 +623,7 @@
       minSelect.value = defaultMinute;
     }
     onAppointmentTimeOrProcChange();
+    window.pazoUI.formError(document.getElementById("appointmentForm"));
     document.getElementById("appointmentModal").classList.remove("hidden");
   }
   function closeAppointmentModal() {
@@ -634,7 +642,14 @@
     const minVal = document.getElementById("appMinuteSelect")?.value || "00";
     const status = document.getElementById("appStatus").value;
     const notes = document.getElementById("appNotes").value.trim();
-    if (!patientName || !appointmentFromInstagram && !contactWaId || !dateVal) return;
+    const form = document.getElementById("appointmentForm");
+    const issues = [
+      { field: document.getElementById("appPatientName"), missing: !patientName, message: "Informe o nome do paciente." },
+      { field: document.getElementById("appPatientPhone"), missing: !appointmentFromInstagram && !contactWaId, message: "Informe o telefone do paciente." },
+      { field: document.getElementById("appDate"), missing: !dateVal, message: "Selecione a data da consulta." }
+    ].filter((issue) => issue.missing).map(({ field, message }) => ({ field, message, resolved: () => !!field.value.trim() }));
+    if (!window.pazoUI.showFieldErrors(issues)) return;
+    window.pazoUI.formError(form);
     const duration = getProcedureDuration(procedure);
     const scheduledAt = dateVal + " " + hourVal + ":" + minVal;
     const saveBtn = document.getElementById("btnSaveAppointmentModal");
@@ -660,14 +675,14 @@
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Erro ao salvar agendamento na grade");
+        window.pazoUI.formError(form, data.error || "Erro ao salvar agendamento na grade.");
         return;
       }
       closeAppointmentModal();
       await loadAppointments();
       showToast("Agendamento salvo com sucesso!", "emerald");
     } catch (err) {
-      alert("Erro de comunica\xE7\xE3o ao salvar agendamento.");
+      window.pazoUI.formError(form, "Erro de comunica\xE7\xE3o ao salvar agendamento.");
     } finally {
       if (saveBtn) {
         saveBtn.disabled = false;
@@ -677,6 +692,7 @@
   }
   var activeDetailAppointmentId = null;
   function openAppointmentDetailsModal(id) {
+    window.pazoUI.formError(document.getElementById("appointmentDetailsModalContent"));
     const app = appointments.find((a) => a.id === id);
     if (!app) return;
     activeDetailAppointmentId = id;
@@ -730,6 +746,8 @@
     const newNotes = document.getElementById("detNotes").value.trim();
     const profRaw = document.getElementById("detProfessional")?.value || "";
     const professionalId = profRaw ? Number(profRaw) : null;
+    const details = document.getElementById("appointmentDetailsModalContent");
+    window.pazoUI.formError(details);
     const saveBtn = document.getElementById("btnSaveAppointmentDetails");
     if (saveBtn) {
       saveBtn.disabled = true;
@@ -763,7 +781,7 @@
       closeAppointmentDetailsModal();
       showToast("Altera\xE7\xF5es salvas com sucesso!", "emerald");
     } catch (err) {
-      alert(err?.message || "Erro ao salvar altera\xE7\xF5es da consulta.");
+      window.pazoUI.formError(details, err?.message || "Erro ao salvar altera\xE7\xF5es da consulta.");
     } finally {
       if (saveBtn) {
         saveBtn.disabled = false;
@@ -772,21 +790,28 @@
     }
   }
   async function handleDeleteDetailAppointment() {
-    if (!activeDetailAppointmentId) return;
-    if (!confirm("Tem certeza que deseja excluir esta consulta da agenda?")) return;
-    try {
-      await fetch("/api/appointments?id=" + activeDetailAppointmentId, { method: "DELETE" });
-      appointments = appointments.filter((a) => a.id !== activeDetailAppointmentId);
-      renderProfessionalsFilter();
-      updateAppointmentMetrics();
-      renderAppointmentsTable();
-      renderCalendar();
-      renderDailySchedule();
-      closeAppointmentDetailsModal();
-      showToast("Consulta exclu\xEDda com sucesso!", "amber");
-    } catch (err) {
-      alert("Erro ao excluir consulta.");
-    }
+    const id = activeDetailAppointmentId;
+    if (!id) return;
+    await window.pazoUI.runConfirmedAction({
+      title: "Excluir consulta?",
+      action: "Excluir consulta",
+      danger: true
+    }, async () => {
+      try {
+        const response = await fetch("/api/appointments?id=" + id, { method: "DELETE" });
+        if (!response.ok) throw new Error();
+        appointments = appointments.filter((a) => a.id !== id);
+        renderProfessionalsFilter();
+        updateAppointmentMetrics();
+        renderAppointmentsTable();
+        renderCalendar();
+        renderDailySchedule();
+        if (activeDetailAppointmentId === id) closeAppointmentDetailsModal();
+        showToast("Consulta exclu\xEDda com sucesso!", "amber");
+      } catch (err) {
+        window.pazoUI.formError(document.getElementById("appointmentDetailsModalContent"), "N\xE3o foi poss\xEDvel excluir a consulta.");
+      }
+    });
   }
   Object.assign(window, {
     get calCurrentYear() {

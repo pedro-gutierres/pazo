@@ -202,6 +202,7 @@
     }
 
     function resetProfessionalForm() {
+      window.pazoUI?.formError(document.getElementById('professionalForm'));
       const editId = document.getElementById('profEditId');
       if (editId) editId.value = '';
       const title = document.getElementById('profFormTitle');
@@ -335,7 +336,7 @@
         await loadProfessionals();
         showToast(nextActive ? 'Profissional ativado!' : 'Profissional pausado!', 'emerald');
       } catch (err) {
-        alert(err?.message || 'Erro ao alterar status.');
+        showToast(err?.message || 'Erro ao alterar status.', 'rose');
       }
     }
 
@@ -355,26 +356,25 @@
       const workingDays = Array.from(document.querySelectorAll('input[name="profWorkDay"]:checked')).map(cb => parseInt(cb.value, 10));
       const procedures = Array.from(document.querySelectorAll('input[name="profProcedureItem"]:checked')).map(cb => cb.value);
 
-      if (!name) {
-        alert('Informe o nome do profissional.');
-        return;
+      const form = document.getElementById('professionalForm');
+      const value = (id: string) => document.getElementById(id).value;
+      const issues: Parameters<typeof import('./form-ui').showFieldErrors>[0] = [];
+      const addIssue = (id: string, message: string, resolved: () => boolean) =>
+        issues.push({ field: document.getElementById(id) as HTMLInputElement, message, resolved });
+      if (!name) addIssue('profName', 'Informe o nome do profissional.', () => !!value('profName').trim());
+      if (!workingDays.length) addIssue('profFirstWorkDay', 'Selecione pelo menos um dia de atendimento.',
+        () => !!form.querySelector('input[name="profWorkDay"]:checked'));
+      if (startHour >= endHour) addIssue('profEndHour', 'Informe um horário posterior ao início.',
+        () => value('profStartHour') < value('profEndHour'));
+      if (Boolean(breakStart) !== Boolean(breakEnd)) {
+        addIssue(breakStart ? 'profBreakEnd' : 'profBreakStart', 'Preencha os dois horários de almoço ou deixe ambos vazios.',
+          () => Boolean(value('profBreakStart')) === Boolean(value('profBreakEnd')));
+      } else if (breakStart && breakEnd && breakStart >= breakEnd) {
+        addIssue('profBreakEnd', 'Informe um fim de intervalo posterior ao início.',
+          () => !value('profBreakStart') || !value('profBreakEnd') || value('profBreakStart') < value('profBreakEnd'));
       }
-      if (workingDays.length === 0) {
-        alert('Selecione pelo menos 1 dia de atendimento.');
-        return;
-      }
-      if (startHour >= endHour) {
-        alert('O horário de início deve ser menor que o horário de término.');
-        return;
-      }
-      if ((breakStart && !breakEnd) || (!breakStart && breakEnd)) {
-        alert('Informe início e fim do intervalo de almoço ou deixe ambos vazios.');
-        return;
-      }
-      if (breakStart && breakEnd && breakStart >= breakEnd) {
-        alert('O início do intervalo deve ser menor que o fim.');
-        return;
-      }
+      if (!window.pazoUI.showFieldErrors(issues)) return;
+      window.pazoUI.formError(form);
 
       const saveBtn = document.getElementById('btnSaveProfessional');
       const prevTxt = saveBtn ? saveBtn.innerText : 'Salvar Profissional';
@@ -408,7 +408,7 @@
         await loadProfessionals();
         showToast(id ? 'Profissional atualizado!' : 'Profissional cadastrado!', 'emerald');
       } catch (err) {
-        alert(err?.message || 'Erro de comunicação ao salvar profissional.');
+        window.pazoUI.formError(form, err?.message || 'Erro de comunicação ao salvar profissional.');
       } finally {
         if (saveBtn) {
           saveBtn.disabled = false;
@@ -418,23 +418,27 @@
     }
 
     async function handleDeleteProfessional(id) {
-      if (!confirm('Excluir este profissional? As consultas já agendadas serão mantidas na Agenda Geral.')) return;
-      try {
-        const res = await fetch('/api/professionals?id=' + id, { method: 'DELETE' });
-        if (!res.ok) throw new Error('Falha ao excluir profissional.');
+      await window.pazoUI.runConfirmedAction({
+        title: 'Excluir profissional?', message: 'As consultas já agendadas serão mantidas na Agenda Geral.',
+        action: 'Excluir profissional', danger: true,
+      }, async () => {
+        try {
+          const res = await fetch('/api/professionals?id=' + id, { method: 'DELETE' });
+          if (!res.ok) throw new Error('Falha ao excluir profissional.');
 
-        if (String(document.getElementById('profEditId')?.value || '') === String(id)) {
-          resetProfessionalForm();
+          if (String(document.getElementById('profEditId')?.value || '') === String(id)) {
+            resetProfessionalForm();
+          }
+          if (String(selectedAgendaProfId) === String(id)) {
+            selectedAgendaProfId = 'all';
+          }
+          await loadProfessionals();
+          await loadAppointments();
+          showToast('Profissional excluído!', 'amber');
+        } catch (err) {
+          showToast(err?.message || 'Erro ao excluir profissional.', 'rose');
         }
-        if (String(selectedAgendaProfId) === String(id)) {
-          selectedAgendaProfId = 'all';
-        }
-        await loadProfessionals();
-        await loadAppointments();
-        showToast('Profissional excluído!', 'amber');
-      } catch (err) {
-        alert(err?.message || 'Erro ao excluir profissional.');
-      }
+      });
     }
 
 Object.assign(window, {

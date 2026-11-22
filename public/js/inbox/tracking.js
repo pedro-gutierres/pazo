@@ -158,15 +158,19 @@
           await refreshLogs();
           status.textContent = testMessage(result);
         })),
-        actionButton("Excluir", (button) => {
-          if (!window.confirm("Excluir o webhook " + hook.name + "?")) return;
-          void act(button, async () => {
-            await api(path, "DELETE");
-            if (editingHook === hook.id) hideHookForm();
-            await refreshHooks();
-            status.textContent = "Webhook exclu\xEDdo.";
-          });
-        })
+        actionButton("Excluir", (button) => void act(button, async () => {
+          if (!await window.pazoUI.confirmAction({
+            title: "Excluir webhook?",
+            message: "O webhook \u201C" + hook.name + "\u201D ser\xE1 exclu\xEDdo.",
+            action: "Excluir webhook",
+            danger: true,
+            opener: button
+          })) return;
+          await api(path, "DELETE");
+          if (editingHook === hook.id) hideHookForm();
+          await refreshHooks();
+          status.textContent = "Webhook exclu\xEDdo.";
+        }))
       );
       card.append(title, address, events, actions);
       list.append(card);

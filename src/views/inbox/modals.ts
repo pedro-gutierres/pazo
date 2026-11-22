@@ -32,7 +32,7 @@ export const INBOX_MODALS_HTML = `
         <button onclick="closeAppointmentModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <form onsubmit="handleSaveAppointment(event)" class="space-y-3 pt-4 text-xs">
+      <form id="appointmentForm" onsubmit="handleSaveAppointment(event)" class="space-y-3 pt-4 text-xs">
         <div>
           <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome do Contato</label>
           <input type="text" id="appPatientName" required placeholder="Ex: Mariana Silveira"
@@ -98,7 +98,7 @@ export const INBOX_MODALS_HTML = `
   <!-- MODAL 3: DETALHES COMPLETOS & EDIÇÃO DO AGENDAMENTO (VER MAIS / EDITAR) -->
   <!-- ======================================================================= -->
   <div id="appointmentDetailsModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl text-neutral-900 dark:text-white space-y-4">
+    <div id="appointmentDetailsModalContent" class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl text-neutral-900 dark:text-white space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
         <h3 class="text-sm font-bold flex items-center gap-2">
           <i class="fa-solid fa-notes-medical text-neutral-500"></i>
@@ -223,7 +223,7 @@ export const INBOX_MODALS_HTML = `
         </div>
 
         <!-- FORMULÁRIO DE CADASTRO / EDIÇÃO -->
-        <form onsubmit="handleSaveProfessional(event)" class="lg:col-span-7 bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3 text-xs">
+        <form id="professionalForm" onsubmit="handleSaveProfessional(event)" class="lg:col-span-7 bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3 text-xs">
           <input type="hidden" id="profEditId">
           <div class="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-neutral-800">
             <h4 id="profFormTitle" class="font-bold text-neutral-900 dark:text-white">Novo Profissional</h4>
@@ -241,7 +241,7 @@ export const INBOX_MODALS_HTML = `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="sm:col-span-2">
               <label class="block font-semibold mb-1">Nome Completo *</label>
-              <input type="text" id="profName" required placeholder="Ex: Dra. Ana Paula Costa"
+              <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana Paula Costa"
                 class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
             </div>
             <div>
@@ -257,9 +257,9 @@ export const INBOX_MODALS_HTML = `
           </div>
 
           <div>
-            <label class="block font-semibold mb-1.5">Dias de Atendimento *</label>
-            <div class="flex flex-wrap gap-1.5">
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="0"><span>Dom</span></label>
+            <label id="profWorkingDaysLabel" class="block font-semibold mb-1.5">Dias de Atendimento *</label>
+            <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
+              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0"><span>Dom</span></label>
               <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="1" checked><span>Seg</span></label>
               <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="2" checked><span>Ter</span></label>
               <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="3" checked><span>Qua</span></label>

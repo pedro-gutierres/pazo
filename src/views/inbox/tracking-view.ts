@@ -18,7 +18,7 @@ export const INBOX_TRACKING_VIEW_HTML = `
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="pazo-field">Dataset / Pixel ID<input name="meta_dataset_id" inputmode="numeric" pattern="[0-9]+" maxlength="40"></label>
           <label class="pazo-field">Page ID (opcional)<input name="meta_page_id" inputmode="numeric" pattern="[0-9]+" maxlength="40"></label>
-          <label class="pazo-field">Access Token<input name="meta_access_token" type="password" autocomplete="new-password" maxlength="4096"><small id="trackingTokenStatus"></small></label>
+          <label class="pazo-field">Access Token<input name="meta_access_token" type="password" autocomplete="off" maxlength="4096"><small id="trackingTokenStatus"></small></label>
           <label class="pazo-field">Test Event Code<input name="meta_test_event_code" maxlength="150" autocomplete="off"></label>
         </div>
         <fieldset class="space-y-2">
@@ -58,7 +58,7 @@ export const INBOX_TRACKING_VIEW_HTML = `
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="pazo-field">Nome<input name="name" required maxlength="120"></label>
           <label class="pazo-field">URL HTTPS<input name="url" type="url" required maxlength="2048" placeholder="https://"></label>
-          <label class="pazo-field">Segredo HMAC (opcional)<input name="secret" type="password" autocomplete="new-password" maxlength="512"><small id="trackingSecretStatus"></small></label>
+          <label class="pazo-field">Segredo HMAC (opcional)<input name="secret" type="password" autocomplete="off" maxlength="512"><small id="trackingSecretStatus"></small></label>
           <label class="flex items-center gap-2"><input type="checkbox" name="active" checked> Webhook ativo</label>
         </div>
         <label id="trackingRemoveSecretLabel" hidden><input type="checkbox" name="remove_secret"> Remover segredo salvo</label>

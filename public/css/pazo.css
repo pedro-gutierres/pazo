@@ -668,3 +668,23 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-attendance-pending{display:grid;gap:6px}
 .pazo-attendance-pending[hidden]{display:none}
 .pazo-simulation-action{margin-top:6px;color:var(--pazo-accent);font-weight:650;font-size:11px}
+
+.pazo-field-error{display:block;margin:0;padding-block-start:.2rem;font-size:.75rem;line-height:1.55}
+.pazo-error[hidden]{display:none}
+.pazo-note.pazo-error{border-color:var(--pazo-danger-line,var(--pazo-danger));color:var(--pazo-danger)}
+:where(.pazo-dashboard,.pazo-public) :is(input,textarea,select,.pazo-control-trigger)[aria-invalid="true"]{
+  border-color:var(--pazo-danger-line,var(--pazo-danger))!important;
+}
+.pazo-confirm-dialog{
+  width:min(100% - 2rem,28rem);max-height:calc(100dvh - 2rem);margin:auto;overflow:auto;
+  color:var(--pazo-text);background:var(--pazo-panel);
+}
+.pazo-confirm-dialog::backdrop{background:rgb(0 0 0 / .55)}
+.pazo-confirm-dialog h2{font-size:1rem;font-weight:700}
+.pazo-confirm-dialog p{margin:.5rem 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.pazo-confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1rem}
+.pazo-confirm-actions .pazo-danger-action{
+  background:var(--pazo-danger);border-color:var(--pazo-danger);
+  color:#fff;
+}
+:root.dark .pazo-confirm-actions .pazo-danger-action{color:var(--pazo-bg)}

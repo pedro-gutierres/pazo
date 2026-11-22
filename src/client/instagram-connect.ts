@@ -78,18 +78,23 @@ connect()?.addEventListener('click', async () => {
 
 disconnect()?.addEventListener('click', async () => {
   const stop = disconnect(), message = notice();
-  if (!stop || !message || busy || !window.confirm('Desconectar o Instagram deste negócio?')) return;
-  busy = true;
-  stop.disabled = true;
-  try {
-    const response = await fetch(instagramBase + '/disconnect', { method:'POST' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Não foi possível desconectar o Instagram.');
-    busy = false;
-    showStatus(data.instagram);
-    message.textContent = 'Instagram desconectado.';
-    await loadOnboarding();
-  } catch (error) {
-    message.textContent = error instanceof Error ? error.message : 'Não foi possível desconectar o Instagram.';
-  } finally { busy = false; stop.disabled = false; }
+  if (!stop || !message || busy) return;
+  await window.pazoUI.runConfirmedAction({
+    title: 'Desconectar o Instagram?', message: 'O atendimento deste perfil pelo Pazo será interrompido.',
+    action: 'Desconectar Instagram', danger: true, opener: stop,
+  }, async () => {
+    busy = true;
+    stop.disabled = true;
+    try {
+      const response = await fetch(instagramBase + '/disconnect', { method:'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível desconectar o Instagram.');
+      busy = false;
+      showStatus(data.instagram);
+      message.textContent = 'Instagram desconectado.';
+      await loadOnboarding();
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : 'Não foi possível desconectar o Instagram.';
+    } finally { busy = false; stop.disabled = false; }
+  });
 });

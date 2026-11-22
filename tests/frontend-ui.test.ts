@@ -30,6 +30,108 @@ async function dom(html:string, scripts:string[]=['public/js/ui.js']) {
 const source='public/js/ui.js';
 function trigger(window:Window,id:string){return window.document.querySelector(`[data-for="${id}"] .pazo-control-trigger`) as any;}
 
+test('Os fluxos do Pazo não usam pop-ups nativos de confirmação, alerta ou validação', () => {
+  const forbidden = new RegExp('\\b(?:confirm|alert|prompt|reportValidity)\\s*\\(');
+  for (const directory of ['src/client', 'src/views', 'src/routes']) {
+    for (const file of fs.readdirSync(directory, { recursive:true }).filter(name => name.endsWith('.ts'))) {
+      const path = directory + '/' + file;
+      assert.doesNotMatch(fs.readFileSync(path,'utf8'), forbidden, path);
+    }
+  }
+});
+
+test('Desativa preenchimento automático em formulários e campos avulsos ou inseridos depois', async () => {
+  const window = await dom(`<form autocomplete="on">
+    <input id="email" type="email" autocomplete="email">
+    <input id="password" type="password" autocomplete="current-password">
+  </form><input id="search" type="search"><input id="day" type="date">`);
+  try {
+    const { document } = window;
+    assert.equal(document.querySelector('form')!.getAttribute('autocomplete'),'off');
+    for (const id of ['email','password','search','day']) assert.equal(document.getElementById(id)!.getAttribute('autocomplete'),'off');
+    const field = document.createElement('textarea');
+    document.querySelector('form')!.append(field);
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(field.getAttribute('autocomplete'),'off');
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Valida somente campos ativos e associa cada aviso ao controle visível', async () => {
+  const window = await dom(`<form id="sample">
+    <div><label for="email">E-mail</label><input id="email" type="email" required aria-describedby="emailHint"><small id="emailHint">Use o e-mail de acesso.</small></div>
+    <label class="pazo-field">Data<input id="day" type="date" required></label>
+    <fieldset data-pazo-field-group><legend>Objetivo</legend>
+      <label><input id="goal" name="goal" type="radio" value="a" required>Opção A</label>
+      <label><input name="goal" type="radio" value="b" required>Opção B</label>
+    </fieldset>
+    <div hidden><input id="future" required></div>
+    <button type="submit">Salvar</button>
+  </form>`);
+  try {
+    const { document } = window;
+    const form = document.getElementById('sample') as any;
+    const email = document.getElementById('email') as any;
+    const day = document.getElementById('day') as any;
+    const dateTrigger = trigger(window,'day');
+    let validSubmissions = 0;
+    form.addEventListener('submit',(event: Event) => { event.preventDefault(); validSubmissions++; });
+    email.value = 'inválido';
+    const edit = (input: any) => input.dispatchEvent(new window.Event('input',{bubbles:true}));
+    edit(email);
+    assert.equal(document.querySelector('.pazo-field-error'),null);
+    assert.equal(form.noValidate,true);
+    form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    assert.equal(validSubmissions,0);
+    assert.equal(document.activeElement,email);
+    assert.deepEqual([...form.querySelectorAll('.pazo-field-error')].map(node=>node.textContent),[
+      'Informe um e-mail válido.', 'Selecione uma data.', 'Selecione uma opção.',
+    ]);
+    assert.equal(dateTrigger.getAttribute('aria-invalid'),'true');
+    assert.equal(dateTrigger.parentElement.nextElementSibling.id,dateTrigger.getAttribute('aria-describedby'));
+    assert.equal(email.nextElementSibling.textContent,'Informe um e-mail válido.');
+    assert.ok(email.getAttribute('aria-describedby').split(' ').includes('emailHint'));
+    assert.equal(document.getElementById('future')!.hasAttribute('aria-invalid'),false);
+    email.value='pessoa@example.test'; edit(email);
+    assert.equal(email.getAttribute('aria-describedby'),'emailHint');
+    assert.equal(email.hasAttribute('aria-invalid'),false);
+    day.value='2030-02-01'; edit(day);
+    const goal = document.getElementById('goal') as any;
+    goal.checked = true; edit(goal);
+    form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    assert.equal(validSubmissions,1);
+    assert.equal(form.querySelector('.pazo-field-error'),null);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('A confirmação do Pazo cancela sem executar e protege a ação durante o envio', async () => {
+  const window = await dom('<button id="action">Excluir</button>');
+  try {
+    const { document } = window;
+    const opener = document.getElementById('action')!;
+    opener.focus();
+    const options = {title:'Excluir item?',action:'Excluir',danger:true,opener};
+    let requests = 0;
+    let release: () => void;
+    const request = new Promise<void>(resolve => { release = resolve; });
+    const send = async () => { requests++; await request; };
+    const cancel = window.pazoUI.runConfirmedAction(options,send);
+    const dialog = document.getElementById('pazoConfirmDialog')!;
+    assert.equal(document.activeElement?.textContent,'Cancelar');
+    dialog.dispatchEvent(new window.Event('cancel',{cancelable:true}));
+    await cancel;
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(requests,0);
+    assert.equal(document.activeElement,opener);
+    const confirm = window.pazoUI.runConfirmedAction(options,send);
+    dialog.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
+    await new Promise(resolve => setTimeout(resolve,0));
+    await window.pazoUI.runConfirmedAction(options,send);
+    assert.equal(requests,1);
+    release();
+    await confirm;
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Payment link stays inactive without configuration or a valid transaction',async()=>{
   for(const config of [null,{token:'test_example',environment:'sandbox'}]){
     const window=await dom('<p id="checkoutStatus"></p><button id="retryCheckout" class="hidden"></button>',[]);
@@ -167,7 +269,7 @@ test('Pages no longer publish demo credentials or imply signup starts the trial'
 });
 
 test('Registration sends a code, verifies email, then creates an empty account',async()=>{
- const window=await dom(REGISTER_HTML,[]);try{
+ const window=await dom(REGISTER_HTML);try{
   for(const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))window.eval(script[1]);
   const field=(id:string)=>window.document.getElementById(id) as any;
   const calls:{url:string;body:any}[]=[];
@@ -231,7 +333,8 @@ test('Login page supports forgot password and reset password transitions and val
     (window.document.getElementById('newPassword') as any).value = 'nova-senha-123';
     (window.document.getElementById('confirmNewPassword') as any).value = 'senha-diferente';
     await window.handleResetPassword({ preventDefault() {} });
-    assert.equal(window.document.getElementById('errorMessage')!.textContent, 'As senhas digitadas não coincidem.');
+    const mismatch = window.document.getElementById('confirmNewPassword')!;
+    assert.equal(window.document.getElementById(mismatch.getAttribute('aria-describedby')!)?.textContent, 'As senhas digitadas não coincidem.');
 
     // Successful reset
     (window.document.getElementById('confirmNewPassword') as any).value = 'nova-senha-123';
@@ -1098,7 +1201,7 @@ test('Structured training loads niche-specific services and durations in offers 
 
 
 test('Salvar ofertas e produtos envia os itens para o endpoint de configuração',async()=>{
-  const window=await dom(INBOX_HTML,['public/js/inbox/core.js','public/js/inbox/training.js']);
+  const window=await dom(INBOX_HTML,['public/js/ui.js','public/js/inbox/core.js','public/js/inbox/training.js']);
   try {
     const savedConfig={procedure_items:[{name:'Consultoria',duration:'30 min',checked:true}]};
     const readiness={training:false};
@@ -1166,7 +1269,7 @@ test('Automatic status refresh handles transport failures without false save err
 
 
 test('Returning to email requires a new code before setting a password',async()=>{
- const window=await dom(REGISTER_HTML,[]);try{
+ const window=await dom(REGISTER_HTML);try{
   for(const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))window.eval(script[1]);
   window.fetch=(async(url:string)=>new window.Response(JSON.stringify(url.endsWith('/verify')?{success:true,verificationToken:'token'}:{success:true}),{status:200})) as any;
   const field=(id:string)=>window.document.getElementById(id) as any;

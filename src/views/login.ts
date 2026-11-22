@@ -1,4 +1,4 @@
-import { PAZO_STYLE_LINKS } from "./brand";
+import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from "./brand";
 
 export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar | Pazo</title>${PAZO_STYLE_LINKS}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"></head>
 <body class="pazo-public">
@@ -13,9 +13,9 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
 <div id="successAlert" class="hidden pazo-note" role="alert" style="margin-bottom:18px; border-color:var(--pazo-success-line); color:#276348; background:rgba(16,185,129,0.08); font-size:13px; padding:12px 14px; border-radius:8px; line-height:1.5;"><span id="successMessage"></span></div>
 
 <!-- Formulário de Login -->
-<form id="loginForm" onsubmit="handleLogin(event)" class="pazo-auth-form">
+<form id="loginForm" autocomplete="off" novalidate onsubmit="handleLogin(event)" class="pazo-auth-form">
   <label class="pazo-field" for="email">E-mail
-    <input id="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+    <input id="email" type="email" autocomplete="off" required placeholder="voce@exemplo.com">
   </label>
   <label class="pazo-field" for="password">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
@@ -23,7 +23,7 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
       <button type="button" onclick="showForgotPassword()" class="pazo-password-toggle" style="position:static; padding:0; height:auto; text-decoration:underline; cursor:pointer;" id="forgotPasswordBtn">Esqueci minha senha</button>
     </div>
     <div class="pazo-password-field">
-      <input id="password" type="password" autocomplete="current-password" required>
+      <input id="password" type="password" autocomplete="off" required>
       <button type="button" id="togglePassword" onclick="togglePasswordVisibility()" aria-label="Mostrar senha" class="pazo-password-toggle">Mostrar</button>
     </div>
   </label>
@@ -31,9 +31,9 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
 </form>
 
 <!-- Formulário de Esqueci Minha Senha (Solicitar Código) -->
-<form id="forgotForm" onsubmit="handleForgotPassword(event)" class="pazo-auth-form hidden">
+<form id="forgotForm" autocomplete="off" novalidate onsubmit="handleForgotPassword(event)" class="pazo-auth-form hidden">
   <label class="pazo-field" for="forgotEmail">E-mail cadastrado
-    <input id="forgotEmail" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+    <input id="forgotEmail" type="email" autocomplete="off" required placeholder="voce@exemplo.com">
   </label>
   <button id="forgotSubmitBtn" class="pazo-primary">Enviar código de recuperação</button>
   <p style="text-align:center; margin:8px 0 0; font-size:13px;">
@@ -42,21 +42,21 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
 </form>
 
 <!-- Formulário de Redefinição com Código -->
-<form id="resetForm" onsubmit="handleResetPassword(event)" class="pazo-auth-form hidden">
+<form id="resetForm" autocomplete="off" novalidate onsubmit="handleResetPassword(event)" class="pazo-auth-form hidden">
   <label class="pazo-field" for="resetEmail">E-mail
-    <input id="resetEmail" type="email" autocomplete="email" required placeholder="voce@exemplo.com" readonly style="opacity:0.75; cursor:not-allowed;">
+    <input id="resetEmail" type="email" autocomplete="off" required placeholder="voce@exemplo.com" readonly style="opacity:0.75; cursor:not-allowed;">
   </label>
   <label class="pazo-field" for="resetCode">Código de 6 dígitos
-    <input id="resetCode" type="text" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required placeholder="Ex: 123456" style="letter-spacing:4px; font-weight:700; font-family:monospace; font-size:16px;">
+    <input id="resetCode" type="text" autocomplete="off" data-required-message="Informe o código de recuperação." data-pattern-message="Informe o código de 6 dígitos." pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required placeholder="Ex: 123456" style="letter-spacing:4px; font-weight:700; font-family:monospace; font-size:16px;">
   </label>
   <label class="pazo-field" for="newPassword">Nova senha
     <div class="pazo-password-field">
-      <input id="newPassword" type="password" required minlength="8" placeholder="No mínimo 8 caracteres">
+      <input id="newPassword" type="password" autocomplete="off" required minlength="8" placeholder="No mínimo 8 caracteres">
       <button type="button" id="toggleNewPassword" onclick="toggleNewPasswordVisibility()" aria-label="Mostrar senha" class="pazo-password-toggle">Mostrar</button>
     </div>
   </label>
   <label class="pazo-field" for="confirmNewPassword">Confirmar nova senha
-    <input id="confirmNewPassword" type="password" required minlength="8" placeholder="Repita a nova senha">
+    <input id="confirmNewPassword" type="password" autocomplete="off" required minlength="8" placeholder="Repita a nova senha">
   </label>
   <button id="resetSubmitBtn" class="pazo-primary">Salvar nova senha</button>
   <p style="text-align:center; margin:8px 0 0; font-size:13px;">
@@ -130,6 +130,7 @@ async function handleLogin(event){
   event.preventDefault();
   const button=document.getElementById('submitBtn');
   hideAlerts();
+  if (button.disabled) return;
   button.disabled=true;
   button.textContent='Entrando...';
   try{
@@ -153,6 +154,7 @@ async function handleForgotPassword(event){
   const button=document.getElementById('forgotSubmitBtn');
   const email=document.getElementById('forgotEmail').value.trim();
   hideAlerts();
+  if (button.disabled) return;
   button.disabled=true;
   button.textContent='Enviando...';
   try{
@@ -177,17 +179,19 @@ async function handleResetPassword(event){
   const button=document.getElementById('resetSubmitBtn');
   const email=document.getElementById('resetEmail').value.trim();
   const code=document.getElementById('resetCode').value.trim();
-  const newPassword=document.getElementById('newPassword').value;
-  const confirmNewPassword=document.getElementById('confirmNewPassword').value;
+  const passwordField=document.getElementById('newPassword');
+  const confirmField=document.getElementById('confirmNewPassword');
+  const newPassword=passwordField.value;
   hideAlerts();
-  if(newPassword!==confirmNewPassword){
-    showError('As senhas digitadas não coincidem.');
-    return;
-  }
   if(newPassword.length<8){
-    showError('A senha deve ter no mínimo 8 caracteres.');
+    window.pazoUI.showFieldErrors([{field:passwordField,message:'A senha deve ter no mínimo 8 caracteres.',resolved:()=>passwordField.value.length>=8}]);
     return;
   }
+  if(newPassword!==confirmField.value){
+    window.pazoUI.showFieldErrors([{field:confirmField,message:'As senhas digitadas não coincidem.',resolved:()=>passwordField.value===confirmField.value}]);
+    return;
+  }
+  if (button.disabled) return;
   button.disabled=true;
   button.textContent='Salvando...';
   try{
@@ -220,4 +224,4 @@ try{
     showForgotPassword();
   }
 }catch(e){}
-</script><script src="/js/ui.js?v=6"></script></body></html>`;
+</script>${PAZO_UI_SCRIPT}</body></html>`;

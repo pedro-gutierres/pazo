@@ -334,7 +334,7 @@ if (node('viewOverview')) {
   node('workspaceReportPreviewClose').onclick = () => previewDialog.close();
   const previewButton = node<HTMLButtonElement>('workspaceReportPreview');
   previewButton.onclick = async () => {
-    if (!reportForm.reportValidity() || reportBusy) return;
+    if (reportBusy || !window.pazoUI.validateForm(reportForm)) return;
     previewButton.disabled = reportBusy = true;
     status('workspaceReportStatus');
     try {
@@ -364,7 +364,10 @@ if (node('viewOverview')) {
       if (button.dataset.reportCopy) {
         await navigator.clipboard.writeText(new URL(report.url,location.origin).href);
         status('workspaceReportStatus','Link copiado.');
-      } else if (window.confirm('Revogar este link? Quem o recebeu perderá acesso.')) {
+      } else if (await window.pazoUI.confirmAction({
+        title: 'Revogar link?', message: 'Quem recebeu o link perderá acesso ao relatório.',
+        action: 'Revogar link', danger: true, opener: button,
+      })) {
         await request(reportsUrl+'/'+encodeURIComponent(report.id),{method:'DELETE'});
         status('workspaceReportStatus','Link revogado.');
         await loadReportsView();

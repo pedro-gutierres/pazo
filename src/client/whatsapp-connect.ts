@@ -268,7 +268,7 @@
     async function editAccountEmail() {
       const input = document.getElementById('accountEmail'), button = document.getElementById('accountEmailEdit');
       if (input.disabled) { input.disabled = false; button.textContent = 'Salvar'; input.focus(); return; }
-      if (!input.reportValidity()) return;
+      if (!window.pazoUI.validateField(input)) return;
       button.disabled = true;
       try {
         const res = await fetch('/api/clinic/email', {method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({email:input.value})});
@@ -285,19 +285,24 @@
     async function handleChangeOwnPassword(e) {
       e.preventDefault();
       const currentPassword = document.getElementById('spCurrentPassword')?.value || '';
-      const newPassword = document.getElementById('spNewPassword')?.value || '';
-      const confirmPassword = document.getElementById('spConfirmPassword')?.value || '';
-
+      const password = document.getElementById('spNewPassword') as HTMLInputElement;
+      const confirmation = document.getElementById('spConfirmPassword') as HTMLInputElement;
+      const newPassword = password.value;
+      const form = document.getElementById('ownPasswordForm');
+      window.pazoUI.formError(form);
       if (newPassword.length < 6) {
-        showToast('A nova senha deve ter pelo menos 6 caracteres.', 'amber');
+        window.pazoUI.showFieldErrors([{ field: password, message: 'A nova senha deve ter pelo menos 6 caracteres.',
+          resolved: () => password.value.length >= 6 }]);
         return;
       }
-      if (newPassword !== confirmPassword) {
-        showToast('A confirmação de senha não confere.', 'amber');
+      if (newPassword !== confirmation.value) {
+        window.pazoUI.showFieldErrors([{ field: confirmation, message: 'A confirmação de senha não confere.',
+          resolved: () => password.value === confirmation.value }]);
         return;
       }
 
       const btn = document.getElementById('btnChangeOwnPassword');
+      if (btn?.disabled) return;
       if (btn) btn.disabled = true;
 
       try {
@@ -308,7 +313,7 @@
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          showToast(data.error || 'Erro ao alterar senha', 'rose');
+          window.pazoUI.formError(form, data.error || 'Não foi possível alterar a senha.');
           return;
         }
 
@@ -319,7 +324,7 @@
         document.getElementById('togglePasswordFields').setAttribute('aria-expanded', 'false');
         showToast('Senha atualizada.', 'emerald');
       } catch {
-        showToast('Erro de conexão ao alterar senha', 'rose');
+        window.pazoUI.formError(form, 'Erro de conexão ao alterar a senha.');
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -506,10 +511,10 @@
         return;
       }
 
-      const pin = document.getElementById('esPinInput')?.value.trim() || '';
-      if (pin && !/^\d{6}$/.test(pin)) {
-        showToast('O PIN deve ter exatamente 6 dígitos numéricos (ou ficar vazio).', 'amber');
-        return;
+      const pinInput = document.getElementById('esPinInput');
+      if (pinInput) {
+        pinInput.value = pinInput.value.trim();
+        if (!window.pazoUI.validateField(pinInput, 'Informe um PIN de 6 dígitos ou deixe este campo vazio.')) return;
       }
 
       if (!esListenerAttached) {
@@ -614,31 +619,29 @@
 
     async function handleDisconnectWhatsApp() {
       if (!canManageWorkspaceState) return;
-      if (!confirm('Desconectar o número WhatsApp desta clínica? O atendimento automático será interrompido até reconectar.')) {
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/clinic/whatsapp/disconnect', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'Erro ao desconectar WhatsApp', 'rose');
-          return;
+      await window.pazoUI.runConfirmedAction({ title: 'Desconectar o WhatsApp?', message: 'O atendimento automático será interrompido até reconectar.', action: 'Desconectar WhatsApp', danger: true }, async () => {
+        try {
+          const res = await fetch('/api/clinic/whatsapp/disconnect', { method: 'POST' });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            showToast(data.error || 'Erro ao desconectar WhatsApp', 'rose');
+            return;
+          }
+          if (data.whatsapp) {
+            clinicWhatsappState = data.whatsapp;
+            renderWhatsappSettingsCard();
+            applyCommercialLocks();
+          }
+          const diagEl = document.getElementById('waDiagnosticsResults');
+          if (diagEl) {
+            diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta clínica.</p>';
+          }
+          showToast('WhatsApp desconectado.', 'amber');
+          void window.loadOnboarding?.();
+        } catch {
+          showToast('Erro de conexão ao desconectar', 'rose');
         }
-        if (data.whatsapp) {
-          clinicWhatsappState = data.whatsapp;
-          renderWhatsappSettingsCard();
-          applyCommercialLocks();
-        }
-        const diagEl = document.getElementById('waDiagnosticsResults');
-        if (diagEl) {
-          diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta clínica.</p>';
-        }
-        showToast('WhatsApp desconectado.', 'amber');
-        void window.loadOnboarding?.();
-      } catch {
-        showToast('Erro de conexão ao desconectar', 'rose');
-      }
+      });
     }
 
     async function runWhatsAppDiagnostics() {

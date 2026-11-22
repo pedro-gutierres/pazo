@@ -998,7 +998,7 @@
       renderConversationList();
       await loadConversations(true);
     } catch (err) {
-      alert("Erro ao alterar status da IA");
+      showToast("N\xE3o foi poss\xEDvel alterar o status da IA.", "rose");
     }
   }
   function detectProcedureFromChat(msgs) {
@@ -1042,17 +1042,22 @@
     const conversationId = dashboardState.activeConversationId;
     const revision = dashboardState.channelRevision;
     if (!conversationId) return;
-    if (confirm("Tem certeza que deseja apagar o hist\xF3rico de mensagens deste paciente?")) {
+    const channel = activeChatChannel();
+    await window.pazoUI.runConfirmedAction({
+      title: "Apagar hist\xF3rico de mensagens?",
+      action: "Apagar hist\xF3rico",
+      danger: true
+    }, async () => {
       try {
-        const res = await chatApi.clear(conversationId, activeChatChannel());
+        const res = await chatApi.clear(conversationId, channel);
         if (!res.ok) throw new Error("N\xE3o foi poss\xEDvel limpar o hist\xF3rico.");
         if (revision !== dashboardState.channelRevision || conversationId !== dashboardState.activeConversationId) return;
         await loadActiveMessages();
         await loadConversations(true);
       } catch (err) {
-        alert("Erro ao limpar hist\xF3rico");
+        showToast("N\xE3o foi poss\xEDvel limpar o hist\xF3rico.", "rose");
       }
-    }
+    });
   }
   function filterChats() {
     renderConversationList();

@@ -412,9 +412,12 @@ type ChatChannel = import('../channels').SupportedChannel;
 
     // 7. LOGOUT
     async function handleLogout() {
-      if (confirm("Sair da sua conta?")) {
+      await window.pazoUI.runConfirmedAction({
+        title: 'Sair da conta?', action: 'Sair da conta', opener: document.getElementById('accountMenuTrigger'),
+      }, async () => {
         try {
-          await fetch('/api/auth/logout', { method: 'POST' });
+          const response = await fetch('/api/auth/logout', { method: 'POST' });
+          if (!response.ok) throw new Error();
           const accountSlug = window.__PAZO_CONTEXT__?.userSlug;
           if (accountSlug) {
             try {
@@ -422,10 +425,11 @@ type ChatChannel = import('../channels').SupportedChannel;
               sessionStorage.removeItem('pazo_support_selection:' + accountSlug);
             } catch {}
           }
-        } finally {
           window.location.href = '/login';
+        } catch {
+          showToast('Não foi possível sair da conta. Tente novamente.', 'rose');
         }
-      }
+      });
     }
 
     // 9. POLLING DE SINCRONIZAÇÃO EM SEGUNDO PLANO (1 ROW READ)
