@@ -233,17 +233,32 @@
       populateProfProceduresCheckboxes();
     }
 
-    function openProfessionalsModal() {
-      resetProfessionalForm();
+    let quickProfessionalCreation: { opener: HTMLElement; onCreated: (professionalId: number) => Promise<void> } | undefined;
+
+    function openProfessionalsModal(creation?: typeof quickProfessionalCreation) {
       const modal = document.getElementById('professionalsModal');
-      if (modal) modal.classList.remove('hidden');
+      if (!modal) return;
+      quickProfessionalCreation = creation;
+      modal.toggleAttribute('data-quick-create', Boolean(creation));
+      document.getElementById('professionalsModalHeading').textContent = creation
+        ? 'Cadastrar profissional' : 'Equipe de Profissionais & Grades Independentes';
+      resetProfessionalForm();
+      modal.classList.remove('hidden');
+      if (creation) {
+        document.getElementById('profName').focus();
+        return;
+      }
       renderProfessionalsList();
       loadProfessionals();
     }
 
     function closeProfessionalsModal() {
       const modal = document.getElementById('professionalsModal');
-      if (modal) modal.classList.add('hidden');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      const creation = quickProfessionalCreation;
+      quickProfessionalCreation = undefined;
+      creation?.opener.focus();
     }
 
     function renderProfessionalsList() {
@@ -392,6 +407,7 @@
         saveBtn.innerText = 'Salvando...';
       }
 
+      const creation = quickProfessionalCreation;
       try {
         const res = await fetch('/api/professionals', {
           method: id ? 'PATCH' : 'POST',
@@ -415,8 +431,13 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Erro ao salvar profissional.');
 
-        resetProfessionalForm();
-        await loadProfessionals();
+        if (creation) {
+          if (quickProfessionalCreation === creation) closeProfessionalsModal();
+          await creation.onCreated(data.id);
+        } else {
+          resetProfessionalForm();
+          await loadProfessionals();
+        }
         showToast(id ? 'Profissional atualizado!' : 'Profissional cadastrado!', 'emerald');
       } catch (err) {
         window.pazoUI.formError(form, err?.message || 'Erro de comunicação ao salvar profissional.');
@@ -479,4 +500,24 @@ Object.assign(window, {
 document.getElementById('profAllCatalog')?.addEventListener('change', event => {
   const checked = (event.target as unknown as HTMLInputElement).checked;
   for (const field of Array.from(document.querySelectorAll('#profProceduresCheckboxes [data-service-id]'))) field.checked = checked;
+});
+
+document.getElementById('professionalsModal')?.addEventListener('keydown', event => {
+  if (!quickProfessionalCreation) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeProfessionalsModal();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const modal = document.getElementById('professionalsModal');
+  const controls = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href]'))
+    .filter(control => !control.disabled && control.getClientRects().length && (control as unknown as HTMLElement).tabIndex >= 0);
+  const first = controls.at(0);
+  const last = controls.at(-1);
+  if (!first || !last) return;
+  if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
 });

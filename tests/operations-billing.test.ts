@@ -2385,3 +2385,32 @@ test('Migração do catálogo atribui IDs e conserva o vínculo e as condições
   ]);
   assert.match(String(db.sqlite.prepare("SELECT steps_json FROM funnels WHERE id='antigo'").get()!.steps_json), /example\.test\/legado/);
 });
+
+test('Catálogo informa migração pendente e aceita cadastro somente com nome após a 0045', async () => {
+  const { db, env } = setup();
+  const owner = await account(env);
+  db.sqlite.exec('ALTER TABLE professionals DROP COLUMN catalog_scope_json');
+  const create = async (kind: string, name: string, checked: boolean) => {
+    const directory = await (await api(env, '/api/catalog', owner.cookie)).json() as { revision: string };
+    return api(env, '/api/catalog', owner.cookie, { revision: directory.revision, name, kind, checked });
+  };
+  for (const kind of ['service', 'physical']) {
+    const pending = await create(kind, 'Antes da migração', true);
+    assert.equal(pending.status, 503);
+    assert.equal((await pending.json() as any).code, 'CATALOG_MIGRATION_PENDING');
+  }
+  const pendingProfessional = await api(env, '/api/professionals', owner.cookie, { name: 'Ana' });
+  assert.equal(pendingProfessional.status, 503);
+  assert.equal((await pendingProfessional.json() as any).code, 'CATALOG_MIGRATION_PENDING');
+  db.sqlite.exec(fs.readFileSync('migrations/0045_business_catalog.sql', 'utf8'));
+  for (const [kind, name] of [['service', 'Novo serviço'], ['physical', 'Novo produto']]) {
+    for (const checked of [true, false]) {
+      const response = await create(kind, name + (checked ? '' : ' arquivado'), checked);
+      assert.equal(response.status, 201);
+      const { item } = await response.json() as any;
+      assert.equal(item.checked, checked);
+      assert.equal(item.eligible, false);
+      assert.ok(item.pending.length);
+    }
+  }
+});

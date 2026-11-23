@@ -49,8 +49,8 @@ function renderDirectory() {
     const details = service
       ? [item.duration, item.pricing === 'free' ? 'Gratuito' : item.price].filter(Boolean).join(' · ')
       : [item.kind === 'digital' ? 'Digital' : 'Físico', item.price].filter(Boolean).join(' · ');
-    const state = item.checked === false ? 'Arquivado' : item.eligible ? 'Disponível'
-      : 'Falta configurar ' + item.pending.join(', ').toLocaleLowerCase('pt-BR');
+    const state = item.eligible ? 'Pronto para funis' : item.pending.length
+      ? 'Falta configurar ' + item.pending.join(', ').toLocaleLowerCase('pt-BR') : 'Fora dos funis';
     return `<tr role="row"><th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>
       <td role="cell">${escapeHtml(details || '—')}</td><td role="cell" class="pazo-catalog-state">${escapeHtml(state)}</td></tr>`;
   }).join('');
@@ -60,6 +60,47 @@ function renderDirectory() {
 
 function textField(name: string, label: string, limit: number, type = 'text') {
   return `<label class="pazo-field">${label}<input type="${type}" name="${name}" maxlength="${limit}"${name === 'name' ? ' required' : ''}></label>`;
+}
+
+function professionalChoices(selected?: Set<number>) {
+  if (!data.professionals.length) return '<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>';
+  return data.professionals.map(pro =>
+    `<label class="pazo-checkbox-line"><input type="checkbox" name="professional" value="${pro.id}"${(selected?.has(pro.id) ?? pro.all_services) ? ' checked' : ''}> ${escapeHtml(pro.name)}</label>`
+  ).join('');
+}
+
+function openProfessionalFromService(opener: HTMLElement) {
+  const picker = node('catalogProfessionals');
+  const activeScope = scope;
+  const selected = new Set(Array.from(picker.querySelectorAll('input:checked'), input => Number(input.value)));
+  const item = current;
+  const base = item && JSON.stringify(item);
+  window.openProfessionalsModal?.({
+    opener,
+    onCreated: async professionalId => {
+      try {
+        const result = await catalogApi.list(activeScope);
+        if (activeScope !== funnelWorkspace() || document.body.dataset.view !== 'catalogo/servicos' || !picker.isConnected) return;
+        const updated = item && result.items.find(entry => entry.id === item.id);
+        if (item && (!updated || base !== JSON.stringify({
+          ...updated, eligible: item.eligible, pending: item.pending,
+          professional_ids: updated.professional_ids.filter(id => id !== professionalId),
+        }))) {
+          showError('O serviço mudou em outra sessão. Reabra o cadastro antes de salvar.');
+          return;
+        }
+        storeCatalog(result);
+        selected.add(professionalId);
+        picker.innerHTML = professionalChoices(selected);
+        dirty = true;
+        window.pazoUI?.refresh();
+      } catch {
+        if (activeScope === funnelWorkspace() && picker.isConnected) {
+          showError('O profissional foi cadastrado. Reabra o serviço para atualizar a lista de profissionais.');
+        }
+      }
+    },
+  });
 }
 
 function dataFields(item?: CatalogEntry) {
@@ -76,9 +117,9 @@ function dataFields(item?: CatalogEntry) {
     ${textField('price', 'Preço', 300)}
   </div>
   <fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
-    ${data.professionals.length ? '<div class="pazo-catalog-options">' + data.professionals.map(pro =>
-      `<label class="pazo-checkbox-line"><input type="checkbox" name="professional" value="${pro.id}"${(item?.professional_ids.includes(pro.id) ?? pro.all_services) ? ' checked' : ''}> ${escapeHtml(pro.name)}</label>`
-    ).join('') + '</div>' : '<p class="pazo-description">Cadastre os profissionais na Agenda para habilitar o agendamento.</p>'}
+    <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : undefined)}</div>
+    ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
+      : '<p class="pazo-field-hint">Habilite a Agenda nas configurações do negócio para cadastrar profissionais.</p>'}
   </fieldset>`;
 }
 
@@ -89,8 +130,9 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   node('catalogFields').innerHTML = `${textField('name', 'Nome', 120)}
     <label class="pazo-field">Descrição<textarea name="note" rows="3" maxlength="1000"></textarea></label>
     ${textField('category', 'Categoria (opcional)', 120)}
-    ${dataFields(item)}
-    <label class="pazo-checkbox-line"><input type="checkbox" name="active"${item?.checked !== false ? ' checked' : ''}> Disponível no catálogo</label>`;
+    ${dataFields(item)}`;
+  const createProfessional = node('catalogCreateProfessional');
+  createProfessional?.addEventListener('click', () => openProfessionalFromService(createProfessional));
   for (const [field, value] of Object.entries(item ?? {})) {
     const input = form.elements.namedItem(field);
     if (input && typeof value === 'string') input.value = field === 'duration' ? String(durationMinutes(value) ?? '') : value;
@@ -193,7 +235,6 @@ if (directory) {
     if (writing || scope !== funnelWorkspace()) return;
     const values = new FormData(form);
     const body = Object.fromEntries(values.entries());
-    delete body.active;
     delete body.professional;
     const version = revision;
     writing = true;
@@ -201,13 +242,18 @@ if (directory) {
     showError();
     try {
       const result = await catalogApi.save(scope, current?.id, {
-        ...body, checked: values.has('active'), revision: data.revision,
+        ...body, revision: data.revision,
         ...(kind === 'service' ? { kind, professional_ids: values.getAll('professional').map(Number) } : {}),
       });
       if (version !== revision || scope !== funnelWorkspace()) return;
       storeCatalog(result);
       current = result.item;
-      showToast(kind === 'service' ? 'Serviço salvo.' : 'Produto salvo.');
+      const savedMessage = kind === 'service' ? 'Serviço salvo.' : 'Produto salvo.';
+      if (current?.pending.length) {
+        showToast(savedMessage + ' Complete o cadastro para adicioná-lo a um funil.', 'amber');
+      } else {
+        showToast(savedMessage);
+      }
       void window.loadOnboarding?.();
       if (document.body.dataset.view?.startsWith('catalogo/')) leaveEditor();
     } catch (err) {

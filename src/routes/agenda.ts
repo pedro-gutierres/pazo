@@ -1,4 +1,4 @@
-import { catalogServices, type ProfessionalScope } from '../catalog';
+import { catalogMigrationMessage, catalogMigrationPending, catalogServices, type ProfessionalScope } from '../catalog';
 import { tenantConfig } from '../access';
 import type { Env } from '../types';
 import { getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
@@ -97,6 +97,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
           });
           return jsonResponse({ success: true, id });
         } catch (err) {
+          if (catalogMigrationPending(err)) return jsonResponse({ error: catalogMigrationMessage, code: 'CATALOG_MIGRATION_PENDING' }, 503);
           console.error("Erro em POST /api/professionals:", String(err));
           return jsonResponse({ error: "Erro ao cadastrar profissional." }, 500);
         }
@@ -151,6 +152,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
           }
           return jsonResponse({ success: true });
         } catch (err) {
+          if (catalogMigrationPending(err)) return jsonResponse({ error: catalogMigrationMessage, code: 'CATALOG_MIGRATION_PENDING' }, 503);
           console.error("Erro em PATCH /api/professionals:", String(err));
           return jsonResponse({ error: "Erro ao atualizar profissional." }, 500);
         }

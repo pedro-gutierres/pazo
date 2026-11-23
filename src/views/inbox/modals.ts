@@ -195,22 +195,22 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 4: GERENCIAR PROFISSIONAIS (DENTISTAS / ESTETICISTAS)             -->
   <!-- ======================================================================= -->
-  <div id="professionalsModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div id="professionalsModal" role="dialog" aria-modal="true" aria-labelledby="professionalsModalHeading" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
       <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
         <div>
           <h3 class="text-sm font-bold flex items-center gap-2">
             <i class="fa-solid fa-user-doctor text-neutral-500"></i>
-            <span>Equipe de Profissionais & Grades Independentes</span>
+            <span id="professionalsModalHeading">Equipe de Profissionais & Grades Independentes</span>
           </h3>
-          <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Cadastre dentistas e esteticistas com horários e dias próprios. A IA respeita a agenda de cada profissional.</p>
+          <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Defina os dias e horários de atendimento de cada profissional.</p>
         </div>
-        <button onclick="closeProfessionalsModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" aria-label="Fechar cadastro de profissionais" onclick="closeProfessionalsModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <div class="flex-1 overflow-y-auto custom-scroll p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="pazo-professionals-layout flex-1 overflow-y-auto custom-scroll p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- LISTA DE PROFISSIONAIS -->
-        <div class="lg:col-span-5 space-y-3">
+        <div id="professionalsExistingSection" class="lg:col-span-5 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Profissionais Cadastrados</span>
             <button type="button" onclick="resetProfessionalForm()" class="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 hover:underline flex items-center gap-1">

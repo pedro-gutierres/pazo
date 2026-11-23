@@ -1194,14 +1194,16 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       eligible:true, pending:[], professional_ids:[1] }];
     const professionals = [{ id:1, name:'Ana' }];
     let submitted: any;
+    const notifications: Array<[string, string?]> = [];
     window.pazoState.currentUser = { tenantId:'test', canManageWorkspace:true };
     window.currentAccess = { modules:{ agenda:true } };
-    window.showToast = () => {};
+    window.showToast = (message: string, color?: string) => { notifications.push([message, color]); };
     window.fetch = (async (path: string, init?: RequestInit) => {
       assert.equal(path, '/api/catalog');
       if (init?.method === 'POST') {
         submitted = JSON.parse(String(init.body));
-        const item = { ...submitted, id:'album', eligible:true, pending:[], professional_ids:[] };
+        const pending = submitted.checkout_url ? [] : ['Link de pagamento'];
+        const item = { ...submitted, id: 'produto-' + items.length, eligible: !pending.length, pending, professional_ids:[] };
         return window.Response.json({ items:[...items, item], item, professionals, revision:'segunda' });
       }
       return window.Response.json({ items, professionals, revision:'primeira' });
@@ -1219,6 +1221,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(field('catalogStatus').textContent, 'Nenhum produto cadastrado.');
     click('createProduct');
     assert.equal(field('catalogForm').querySelector('[name="duration"]'), null);
+    assert.equal(field('catalogForm').querySelector('[name="active"]'), null);
     field('catalogForm').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Álbum impresso';
     field('catalogForm').querySelector<HTMLInputElement>('[name="checkout_url"]')!.value = 'https://example.test/album';
     click('saveCatalogItem');
@@ -1226,7 +1229,16 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(submitted.kind, 'physical');
     assert.equal(submitted.checkout_url, 'https://example.test/album');
     assert.equal(submitted.revision, 'primeira');
-    assert.match(field('catalogRows').textContent!, /Álbum impresso/);
+    assert.equal(submitted.checked, undefined);
+    assert.match(field('catalogRows').textContent!, /Álbum impresso.*Pronto para funis/s);
+    assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
+
+    click('createProduct');
+    field('catalogForm').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Guia digital';
+    click('saveCatalogItem');
+    await window.happyDOM.whenAsyncComplete();
+    assert.match(field('catalogRows').textContent!, /Guia digital.*Falta configurar link de pagamento/s);
+    assert.deepEqual(notifications.pop(), ['Produto salvo. Complete o cadastro para adicioná-lo a um funil.', 'amber']);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -2352,5 +2364,63 @@ test('Cadastro aberto dentro do funil retorna à configuração preenchida', asy
     assert.equal(name.value, 'Agendamento inicial');
     assert.equal(payment.value, 'na_hora');
     assert.match(field('funnelConfig').textContent!, /Consulta inicial/);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Serviços cadastra um profissional, seleciona o vínculo e preserva o formulário', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/professionals.js',
+  ]);
+  try {
+    const { document } = window;
+    const field = (id: string) => document.getElementById(id)!;
+    const click = (id: string) => (field(id) as HTMLButtonElement).click();
+    const personnel = [{ id: 1, name: 'Ana', all_services: true }];
+    let saveBody: any;
+    let newProfessional: any;
+    const notifications: Array<[string, string?]> = [];
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: { agenda: true } };
+    window.showToast = (message: string, color?: string) => { notifications.push([message, color]); };
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/professionals' && init?.method === 'POST') {
+        newProfessional = JSON.parse(String(init.body));
+        personnel.push({ id: 2, name: newProfessional.name, all_services: true });
+        return window.Response.json({ success: true, id: 2 });
+      }
+      assert.equal(path, '/api/catalog');
+      const revision = 'equipe-' + personnel.length;
+      if (init?.method === 'POST') {
+        saveBody = JSON.parse(String(init.body));
+        const item = { ...saveBody, id: 'consulta', eligible: false, pending: ['Duração'] };
+        return window.Response.json({ items: [item], item, professionals: personnel, revision, agenda: true });
+      }
+      return window.Response.json({ items: [], professionals: personnel, revision, agenda: true });
+    }) as any;
+
+    window.selectNavigationTab('catalogo/servicos');
+    await window.happyDOM.whenAsyncComplete();
+    click('createService');
+    const service = field('catalogForm');
+    const name = service.querySelector<HTMLInputElement>('[name="name"]')!;
+    const initial = service.querySelector<HTMLInputElement>('[name="professional"][value="1"]')!;
+    name.value = 'Consulta inicial';
+    initial.checked = false;
+    assert.equal(service.querySelector('[name="active"]'), null);
+    click('catalogCreateProfessional');
+    assert.equal(field('professionalsModal').classList.contains('hidden'), false);
+    assert.equal(document.activeElement?.id, 'profName');
+    (field('profName') as HTMLInputElement).value = 'Marina';
+    await window.handleSaveProfessional(new window.Event('submit', { cancelable: true }));
+    assert.equal(newProfessional.name, 'Marina');
+    assert.equal(field('professionalsModal').classList.contains('hidden'), true);
+    assert.equal(name.value, 'Consulta inicial');
+    assert.deepEqual([...service.querySelectorAll<HTMLInputElement>('[name="professional"]:checked')].map(node => node.value), ['2']);
+    click('saveCatalogItem');
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(saveBody.professional_ids, [2]);
+    assert.equal(saveBody.revision, 'equipe-2');
+    assert.equal(saveBody.checked, undefined);
+    assert.deepEqual(notifications.pop(), ['Serviço salvo. Complete o cadastro para adicioná-lo a um funil.', 'amber']);
   } finally { await window.happyDOM.close(); }
 });

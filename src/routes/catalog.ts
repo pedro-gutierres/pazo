@@ -1,6 +1,6 @@
 import { tenantConfig } from '../access';
 import { requireSession } from '../api-auth';
-import { catalogItems, catalogName, catalogPending, catalogServices, professionalOffers, professionalScope, type CatalogDirectory, type CatalogItem } from '../catalog';
+import { catalogMigrationMessage, catalogMigrationPending, catalogItems, catalogName, catalogPending, catalogServices, professionalOffers, professionalScope, type CatalogDirectory, type CatalogItem } from '../catalog';
 import { funnelConfirmation } from '../funnel-changes';
 import { durationMinutes } from '../dates';
 import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnel-validation';
@@ -149,6 +149,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
   } catch (error) {
     if (error instanceof SyntaxError) return jsonResponse({ error: 'Item do catálogo inválido.' }, 400);
     if (error instanceof FunnelInputError) return jsonResponse({ error: error.message }, error.status);
+    if (catalogMigrationPending(error)) return jsonResponse({ error: catalogMigrationMessage, code: 'CATALOG_MIGRATION_PENDING' }, 503);
     throw error;
   }
 }

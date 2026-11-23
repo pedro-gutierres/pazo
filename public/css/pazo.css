@@ -743,3 +743,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-catalog-choice-list small{display:block;color:var(--pazo-muted);font-size:.75rem}
 .pazo-catalog-choice-list [data-catalog-item-instructions]{margin-top:.5rem}
 @media(max-width:640px){.pazo-catalog-fields{grid-template-columns:1fr}}
+
+#professionalsModal[data-quick-create] > div{max-width:42rem}
+#professionalsModal[data-quick-create] .pazo-professionals-layout{display:block}
+#professionalsModal[data-quick-create] #professionalsExistingSection{display:none}

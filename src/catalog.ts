@@ -8,6 +8,13 @@ export type CatalogItem = ProcedureItem & { id: string };
 export type CatalogEntry = CatalogItem & { eligible: boolean; pending: string[]; professional_ids: number[] };
 export type CatalogDirectory = { items: CatalogEntry[]; professionals: { id: number; name: string; all_services: boolean }[]; agenda: boolean };
 
+export const catalogMigrationMessage = 'O cadastro está temporariamente indisponível enquanto o banco do catálogo é atualizado.';
+
+export function catalogMigrationPending(error: unknown) {
+  return [error, error instanceof Error ? error.cause : undefined]
+    .some(cause => /(?:no such column:|no column named)\s+(?:\w+\.)?catalog_scope_json\b/i.test(String(cause)));
+}
+
 export const catalogName = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
 
 export function catalogItems(config: BotConfig): ProcedureItem[] {
