@@ -112,6 +112,8 @@
   function productFulfillmentLabel(kind2) {
     return kind2 === "digital" ? "Como o cliente recebe o acesso" : "Entrega ou retirada";
   }
+  var productPaymentInstructionsLabel = "Como funciona o pagamento desse produto";
+  var productPaymentInstructionsLimit = 1e3;
   function catalogProductPending(item) {
     const missing = [];
     const hasText = (value) => typeof value === "string" && Boolean(value.trim());
@@ -119,7 +121,9 @@
     if (item.kind !== "physical" && item.kind !== "digital") missing.push("Tipo");
     if (!hasText(item.note)) missing.push("Descri\xE7\xE3o");
     if (!readProductPrice(item)) missing.push("Pre\xE7o");
-    if (!funnelWebUrl(item.checkout_url)) missing.push("Link de pagamento");
+    if (item.no_checkout_url === true) {
+      if (!hasText(item.payment_instructions)) missing.push(productPaymentInstructionsLabel);
+    } else if (!funnelWebUrl(item.checkout_url)) missing.push("Link de pagamento");
     if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
     return missing;
   }
@@ -254,7 +258,14 @@
         <label class="pazo-field">Pre\xE7o<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
         <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join("")}</select></label>
       </div>
-      ${textField("checkout_url", "Link de pagamento", 2048, "url")}
+      <div class="pazo-field">
+        <div class="pazo-catalog-payment-heading">
+          <label for="catalog-product-checkout">Link de pagamento</label>
+          <label class="pazo-checkbox-line"><input type="checkbox" name="no_checkout_url">O produto n\xE3o possui link de pagamento</label>
+        </div>
+        <input id="catalog-product-checkout" type="url" name="checkout_url" maxlength="2048">
+        <label class="pazo-field pazo-catalog-payment-instructions" hidden>${productPaymentInstructionsLabel}<textarea name="payment_instructions" maxlength="${productPaymentInstructionsLimit}" rows="3" disabled></textarea></label>
+      </div>
       ${productField("fulfillment", productFulfillmentLabel(productType), productHelp[productType], (id) => `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`)}
     </div>`;
     }
@@ -288,6 +299,16 @@
     }
     const productType = form.querySelector('[name="kind"]');
     if (productType) {
+      const noCheckoutUrl = form.querySelector('[name="no_checkout_url"]');
+      const checkoutUrl = form.querySelector('[name="checkout_url"]');
+      const paymentInstructions = form.querySelector('[name="payment_instructions"]');
+      noCheckoutUrl.checked = item?.no_checkout_url === true;
+      const syncPayment = () => {
+        checkoutUrl.disabled = noCheckoutUrl.checked;
+        paymentInstructions.parentElement.hidden = paymentInstructions.disabled = !noCheckoutUrl.checked;
+      };
+      noCheckoutUrl.addEventListener("change", syncPayment);
+      syncPayment();
       const price = form.elements.namedItem("price");
       const currency = form.elements.namedItem("currency");
       const savedPrice = item && readProductPrice(item);
@@ -433,7 +454,8 @@
       event.preventDefault();
       if (writing || scope !== funnelWorkspace()) return;
       const values = new FormData(form);
-      const body = Object.fromEntries(values.entries());
+      const body = Object.fromEntries(values);
+      if (values.has("no_checkout_url")) body.no_checkout_url = true;
       delete body.professional;
       const version = revision;
       const workspace = scope;

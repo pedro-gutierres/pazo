@@ -57,6 +57,9 @@ export function productFulfillmentLabel(kind: ProcedureItem['kind']) {
   return kind === 'digital' ? 'Como o cliente recebe o acesso' : 'Entrega ou retirada';
 }
 
+export const productPaymentInstructionsLabel = 'Como funciona o pagamento desse produto';
+export const productPaymentInstructionsLimit = 1000;
+
 export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   const missing: string[] = [];
   const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
@@ -64,7 +67,9 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   if (item.kind !== 'physical' && item.kind !== 'digital') missing.push('Tipo');
   if (!hasText(item.note)) missing.push('Descrição');
   if (!readProductPrice(item)) missing.push('Preço');
-  if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
+  if (item.no_checkout_url === true) {
+    if (!hasText(item.payment_instructions)) missing.push(productPaymentInstructionsLabel);
+  } else if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
   if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
   return missing;
 }
@@ -110,9 +115,11 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
       item.fulfillment].filter(Boolean).join(' '),
   })) };
   if (funnel.objective_type === 'sell_link') {
-    const conversion_offers = selected.map(item => ({
-      name: item.name, url: item.checkout_url!, guidance: funnel.steps.products?.find(product => product.id === item.id)?.guidance,
-    }));
+    const conversion_offers = selected.map(item => {
+      const guidance = funnel.steps.products?.find(product => product.id === item.id)?.guidance;
+      return { name: item.name, guidance, ...(item.no_checkout_url === true
+        ? { payment_instructions: item.payment_instructions! } : { url: item.checkout_url! }) };
+    });
     return { config: scopedConfig, funnel: { ...funnel, steps: { ...funnel.steps, conversion_offers } }, professionals };
   }
   const services = catalogServices(config);
@@ -131,8 +138,12 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
 
 export function catalogCheckoutReply(text: string, config: BotConfig, funnel?: FunnelDefinition | null) {
   if (funnel?.objective_type !== 'sell_link' || !funnel.steps.products) return text;
-  const allowed = new Set(selectedCatalogItems(config, funnel)?.map(item => funnelWebUrl(item.checkout_url)).filter(Boolean));
+  const allowed = new Set(selectedCatalogItems(config, funnel)?.filter(item => item.no_checkout_url !== true)
+    .map(item => funnelWebUrl(item.checkout_url)).filter(Boolean));
   const links = text.match(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`]+/gi) ?? [];
   const unknown = links.some(url => !allowed.has(funnelWebUrl(url)) && !allowed.has(funnelWebUrl(url.replace(/[.,!?;:)\]}]+$/, ''))));
-  return unknown ? 'Não consegui enviar o link de pagamento. Qual produto você quer comprar?' : text;
+  if (!unknown) return text;
+  return allowed.size
+    ? 'Não consegui enviar o link de pagamento. Qual produto você quer comprar?'
+    : 'Não consegui confirmar como funciona o pagamento. Qual produto você quer comprar?';
 }

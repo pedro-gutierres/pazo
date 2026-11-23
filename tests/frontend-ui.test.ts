@@ -1211,7 +1211,12 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       if (init?.method === 'POST') {
         writes++;
         submitted = JSON.parse(String(init.body));
-        const pending = submitted.checkout_url && submitted.price ? [] : ['Preço', 'Link de pagamento'];
+        const pending = [
+          ...(!submitted.price ? ['Preço'] : []),
+          ...(submitted.no_checkout_url
+            ? submitted.payment_instructions ? [] : ['Como funciona o pagamento desse produto']
+            : submitted.checkout_url ? [] : ['Link de pagamento']),
+        ];
         const item = { ...submitted, id: 'produto-' + items.length, eligible: !pending.length, pending, professional_ids:[] };
         items.push(item);
         return window.Response.json({ items, item, professionals, revision:'segunda' });
@@ -1225,6 +1230,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.match(field('catalogEditor').textContent!, /Profissionais que atendem.*Ana/s);
     assert.ok(field('catalogForm').querySelector('[name="duration"]'));
     assert.equal(field('catalogForm').querySelector('[name="checkout_url"]'), null);
+    assert.equal(field('catalogForm').querySelector('[name="no_checkout_url"]'), null);
     assert.equal(field('catalogForm').querySelector('[data-pazo-help]'), null);
     window.selectNavigationTab('offers');
     await window.happyDOM.whenAsyncComplete();
@@ -1351,6 +1357,24 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(access.value, 'Por e-mail');
     kind.value = 'digital';
     kind.dispatchEvent(new window.Event('change', { bubbles:true }));
+    const noCheckoutUrl = input('no_checkout_url');
+    const checkoutUrl = input('checkout_url');
+    const paymentInstructions = form.querySelector<HTMLTextAreaElement>('[name="payment_instructions"]')!;
+    assert.equal(checkoutUrl.disabled, false);
+    assert.equal(paymentInstructions.parentElement!.hidden, true);
+    checkoutUrl.value = 'https://example.test/guia';
+    noCheckoutUrl.click();
+    assert.equal(checkoutUrl.disabled, true);
+    assert.equal(paymentInstructions.disabled, false);
+    assert.equal(paymentInstructions.parentElement!.hidden, false);
+    assert.equal(paymentInstructions.parentElement!.textContent, 'Como funciona o pagamento desse produto');
+    paymentInstructions.value = 'Pague por Pix após a confirmação.';
+    noCheckoutUrl.click();
+    assert.equal(checkoutUrl.disabled, false);
+    assert.equal(checkoutUrl.value, 'https://example.test/guia');
+    assert.equal(paymentInstructions.disabled, true);
+    assert.equal(paymentInstructions.parentElement!.hidden, true);
+    noCheckoutUrl.click();
     click('saveCatalogItem');
     const dialog = field('pazoConfirmDialog') as HTMLDialogElement;
     assert.equal(dialog.open, true);
@@ -1365,12 +1389,18 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     await window.happyDOM.whenAsyncComplete();
     assert.equal(writes, 2);
     assert.equal(submitted.confirm_incomplete, true);
+    assert.equal(submitted.no_checkout_url, true);
+    assert.equal(submitted.payment_instructions, 'Pague por Pix após a confirmação.');
+    assert.equal(submitted.checkout_url, undefined);
     assert.match(field('catalogRows').textContent!, /Guia digital.*Digital.*Informações incompletas/s);
     assert.ok(field('catalogRows').querySelector('.fa-triangle-exclamation.pazo-catalog-pending'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
     assert.equal(form.querySelector(labelSelector)!.textContent, 'Como o cliente recebe o acesso');
     assert.equal(input('fulfillment').value, 'Por e-mail');
+    assert.equal(input('no_checkout_url').checked, true);
+    assert.equal(input('checkout_url').disabled, true);
+    assert.equal(input('payment_instructions').value, 'Pague por Pix após a confirmação.');
   } finally { await window.happyDOM.close(); }
 });
 

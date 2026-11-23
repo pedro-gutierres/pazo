@@ -238,6 +238,8 @@ export interface ProcedureItem {
   pricing?: 'paid' | 'free';
   modality?: 'presencial' | 'online';
   checkout_url?: string;
+  no_checkout_url?: boolean;
+  payment_instructions?: string;
   fulfillment?: string;
 }
 

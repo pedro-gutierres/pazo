@@ -750,6 +750,8 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-catalog-ready{color:#287048}
 :root.dark .pazo-catalog-ready{color:#86efac}
 .pazo-catalog-fields{display:grid;gap:1rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pazo-catalog-payment-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:.75rem;row-gap:.25rem}
+.pazo-catalog-payment-instructions[hidden]{display:none}
 .pazo-catalog-price-fields{display:grid;grid-template-columns:minmax(0,1fr) 5.5rem;gap:.75rem}
 .pazo-catalog-price-fields :is(input,.pazo-control-trigger){min-height:41px}
 .pazo-catalog-options{display:flex;flex-direction:column;gap:.5rem}

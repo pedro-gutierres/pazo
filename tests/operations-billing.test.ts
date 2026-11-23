@@ -2296,6 +2296,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const product = (await write(physical)).item;
   assert.equal(product.price, '20.50');
   assert.equal(product.currency, 'USD');
+  assert.equal(product.payment_instructions, undefined);
   await write({ ...physical, name:'Preço com letras', price:'20USD' }, undefined, 400);
   await write({ ...physical, name:'Moeda inválida', currency:'CAD' }, undefined, 400);
   const draft = { kind:'digital', name:'Guia', checkout_url:'https://example.test/guia' };
@@ -2323,6 +2324,13 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const sale = (await sell.json() as any).funnel;
   assert.deepEqual(sale.steps.products, [{ id:product.id }, { id:digital.id, guidance:'Quando pedir o guia' }]);
   assert.equal(sale.steps.conversion_offers, undefined);
+  const guidePayment = { ...draft, note:'Guia em PDF', price:'15', fulfillment:'Enviado por e-mail', no_checkout_url:true };
+  assert.match((await write(guidePayment, digital.id, 409)).error, /Confirme o salvamento/);
+  const manualPayment = (await write({ ...guidePayment, payment_instructions:'Pague por Pix após a confirmação.' }, digital.id)).item;
+  assert.equal(manualPayment.eligible, true);
+  assert.equal(manualPayment.no_checkout_url, true);
+  assert.equal(manualPayment.checkout_url, undefined);
+  assert.equal((await read()).items.find((row: any) => row.id === digital.id).payment_instructions, 'Pague por Pix após a confirmação.');
 
   assert.deepEqual((await read()).items.find((row: any) => row.id === item.id).professional_ids, [first]);
   assert.equal((await api(env, '/api/professionals', owner.cookie,
@@ -2367,6 +2375,8 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     for (const prompt of prompts) {
       assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
       assert.match(prompt, /USD 20,50/);
+      assert.match(prompt, /Guia \| Sem link de pagamento \| Como pagar: Pague por Pix após a confirmação/);
+      assert.doesNotMatch(prompt, /https:\/\/example\.test\/guia/);
     }
   } finally { sales.restore(); }
   const remove = async (id: string, revision: string) => api(env, '/api/catalog/' + id, owner.cookie, { revision }, 'DELETE');

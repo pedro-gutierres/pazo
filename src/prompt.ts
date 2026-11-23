@@ -33,8 +33,8 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const meeting = funnelMeeting(funnel);
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
-  const singleLink = funnel?.objective_type === 'sell_link' && (funnel.steps.conversion_offers?.length ?? 0) === 1
-    ? funnel.steps.conversion_offers?.[0]?.url || '' : '';
+  const offers = funnel?.objective_type === 'sell_link' ? funnel.steps.conversion_offers ?? [] : [];
+  const singleLink = offers.length === 1 ? offers[0].url ?? '' : '';
   const agenda = attendance.canSchedule;
   const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.clinic_name || "nosso negócio";
@@ -103,14 +103,18 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
         linhas.push('- Informe na confirmação da reserva que a mensagem inclui o link da sala. O sistema anexa o link fixo após confirmar o horário. Não invente nem digite um link.');
       }
       break;
-    case 'sell_link':
-      linhas.push('- Objetivo: Orientar a compra e compartilhar somente o link cadastrado da oferta escolhida.');
-      if ((funnel.steps.conversion_offers?.length ?? 0) > 1) linhas.push(
-        '- Antes de enviar qualquer link, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.');
-      for (const offer of funnel.steps.conversion_offers ?? []) {
-        linhas.push(`- Oferta: ${offer.name} | Link: ${offer.url}${offer.guidance ? ' | Quando enviar: ' + offer.guidance : ''}`);
+    case 'sell_link': {
+      const hasPaymentInstructions = offers.some(offer => offer.payment_instructions !== undefined);
+      linhas.push(hasPaymentInstructions
+        ? '- Objetivo: Orientar a compra. Envie apenas o link de pagamento cadastrado para a oferta escolhida. Se ela não tiver link, explique como funciona o pagamento com base nas instruções cadastradas e não invente um link.'
+        : '- Objetivo: Orientar a compra e compartilhar somente o link cadastrado da oferta escolhida.');
+      if (offers.length > 1) linhas.push(`- Antes de ${hasPaymentInstructions ? 'orientar o pagamento ou enviar um link' : 'enviar qualquer link'}, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.`);
+      for (const offer of offers) {
+        if (offer.url) linhas.push(`- Oferta: ${offer.name} | Link: ${offer.url}${offer.guidance ? ' | Quando enviar: ' + offer.guidance : ''}`);
+        else linhas.push(`- Oferta: ${offer.name} | Sem link de pagamento | Como pagar: ${offer.payment_instructions}${offer.guidance ? ' | Orientação da oferta: ' + offer.guidance : ''}`);
       }
       break;
+    }
     case 'support_triage':
       linhas.push('- Identifique o problema e responda usando a FAQ do funil de suporte.');
       if (funnel.steps.escalation_rule) linhas.push(`- Quando a FAQ não resolver a dúvida, encaminhe à equipe conforme este critério: ${funnel.steps.escalation_rule}`);

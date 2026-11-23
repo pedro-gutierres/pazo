@@ -26,7 +26,9 @@ export const funnelTextLimits = { short: 300, answer: 1000, long: 2000, guidance
 
 type FaqItem = { question: string; answer: string };
 type Playbook = { objections?: { trigger: string; response: string }[]; faq_items?: FaqItem[] };
-export type ConversionOffer = { name: string; url: string; guidance?: string };
+export type ConversionOffer = { name: string; guidance?: string } & (
+  { url: string; payment_instructions?: never } | { payment_instructions: string; url?: never }
+);
 export type CatalogProductSelection = { id: string; guidance?: string };
 type Qualifying = Playbook & { qualification_questions: string[]; handoff_rules?: string };
 type Meeting = { professional_id: number; duration: string; outside_hours_instruction?: string };

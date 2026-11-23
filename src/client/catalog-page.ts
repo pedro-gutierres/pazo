@@ -1,6 +1,6 @@
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
-import { catalogProductPending, productFulfillmentLabel, type CatalogEntry } from '../catalog';
+import { catalogProductPending, productFulfillmentLabel, productPaymentInstructionsLabel, productPaymentInstructionsLimit, type CatalogEntry } from '../catalog';
 import { catalogCurrencies, formatProductPrice, readProductPrice } from '../catalog-price';
 import { durationMinutes } from '../dates';
 import { escapeHtml } from '../http';
@@ -138,7 +138,14 @@ function dataFields(item?: CatalogEntry) {
         <label class="pazo-field">Preço<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
         <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map(currency => `<option>${currency}</option>`).join('')}</select></label>
       </div>
-      ${textField('checkout_url', 'Link de pagamento', 2048, 'url')}
+      <div class="pazo-field">
+        <div class="pazo-catalog-payment-heading">
+          <label for="catalog-product-checkout">Link de pagamento</label>
+          <label class="pazo-checkbox-line"><input type="checkbox" name="no_checkout_url">O produto não possui link de pagamento</label>
+        </div>
+        <input id="catalog-product-checkout" type="url" name="checkout_url" maxlength="2048">
+        <label class="pazo-field pazo-catalog-payment-instructions" hidden>${productPaymentInstructionsLabel}<textarea name="payment_instructions" maxlength="${productPaymentInstructionsLimit}" rows="3" disabled></textarea></label>
+      </div>
       ${productField('fulfillment', productFulfillmentLabel(productType), productHelp[productType], id =>
         `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`)}
     </div>`;
@@ -175,6 +182,17 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   }
   const productType = form.querySelector('[name="kind"]');
   if (productType) {
+    const noCheckoutUrl = form.querySelector('[name="no_checkout_url"]')!;
+    const checkoutUrl = form.querySelector('[name="checkout_url"]')!;
+    const paymentInstructions = form.querySelector('[name="payment_instructions"]')!;
+    noCheckoutUrl.checked = item?.no_checkout_url === true;
+    const syncPayment = () => {
+      checkoutUrl.disabled = noCheckoutUrl.checked;
+      paymentInstructions.parentElement!.hidden = paymentInstructions.disabled = !noCheckoutUrl.checked;
+    };
+    noCheckoutUrl.addEventListener('change', syncPayment);
+    syncPayment();
+
     const price = form.elements.namedItem('price') as unknown as HTMLInputElement;
     const currency = form.elements.namedItem('currency') as unknown as HTMLSelectElement;
     const savedPrice = item && readProductPrice(item);
@@ -320,7 +338,8 @@ if (directory) {
     event.preventDefault();
     if (writing || scope !== funnelWorkspace()) return;
     const values = new FormData(form);
-    const body = Object.fromEntries(values.entries());
+    const body = Object.fromEntries<FormDataEntryValue | boolean>(values);
+    if (values.has('no_checkout_url')) body.no_checkout_url = true;
     delete body.professional;
     const version = revision;
     const workspace = scope;

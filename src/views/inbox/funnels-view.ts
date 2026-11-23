@@ -39,7 +39,7 @@ export const INBOX_FUNNELS_VIEW_HTML = `
           ${funnelObjectives.filter(key => key !== 'schedule_free').map(key => `<label class="pazo-funnel-objective">
             <input type="radio" name="objective" value="${key}" required>
             <span><strong class="block">${key === 'schedule_paid' ? 'Agendar serviço' : key === 'sell_link' ? 'Vender produto' : funnelDescriptions[key].label}</strong>
-              <span class="pazo-description">${key === 'schedule_paid' ? 'Selecione serviços do catálogo e reserve um horário na Agenda.' : key === 'sell_link' ? 'Selecione produtos do catálogo e envie o link de pagamento.' : funnelDescriptions[key].summary}</span></span>
+              <span class="pazo-description">${key === 'schedule_paid' ? 'Selecione serviços do catálogo e reserve um horário na Agenda.' : key === 'sell_link' ? 'Selecione produtos do catálogo e oriente o cliente sobre o pagamento.' : funnelDescriptions[key].summary}</span></span>
           </label>`).join('')}
         </fieldset>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
