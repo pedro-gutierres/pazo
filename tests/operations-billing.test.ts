@@ -2369,6 +2369,18 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
       assert.match(prompt, /USD 20,50/);
     }
   } finally { sales.restore(); }
+  const remove = async (id: string, revision: string) => api(env, '/api/catalog/' + id, owner.cookie, { revision }, 'DELETE');
+  const beforeRemoval = await read();
+  const linkedRemoval = await remove(product.id, beforeRemoval.revision);
+  assert.equal(linkedRemoval.status, 409);
+  assert.match((await linkedRemoval.json() as any).error, /Catálogo sell_link/);
+  assert.equal((await remove(item.id, beforeRemoval.revision)).status, 400);
+  const spare = (await write({ ...physical, name:'Produto avulso' })).item;
+  assert.equal((await remove(spare.id, beforeRemoval.revision)).status, 409);
+  const latest = await read();
+  const removed = await remove(spare.id, latest.revision);
+  assert.equal(removed.status, 200);
+  assert.ok(!(await read()).items.some((row: any) => row.id === spare.id));
 });
 
 test('Migração do catálogo atribui IDs e conserva o vínculo e as condições dos funis legados', () => {

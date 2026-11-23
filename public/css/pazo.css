@@ -739,7 +739,12 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-catalog-products thead th:nth-child(2){width:21%}
 .pazo-catalog-products thead th:nth-child(3){width:17%}
 .pazo-catalog-products :is(th,td){vertical-align:middle}
-.pazo-catalog-product-status{display:inline-flex;align-items:center;gap:.4rem}
+.pazo-catalog-products :is(th,td):last-child{text-align:center}
+.pazo-catalog-product-status{display:inline-flex;align-items:center;justify-content:center;gap:.4rem}
+.pazo-catalog-product-actions{display:grid;grid-template-columns:2rem minmax(0,1fr) 2rem;align-items:center}
+.pazo-catalog-product-state{grid-column:2;min-width:0;text-align:center}
+.pazo-catalog-delete{grid-column:3;width:2rem;height:2rem;display:inline-grid;place-items:center;border:0;border-radius:8px;color:var(--pazo-muted)}
+.pazo-catalog-delete:hover,.pazo-catalog-delete:focus-visible{color:var(--pazo-danger);background:var(--pazo-soft)}
 .pazo-catalog-pending{color:#a37526}
 :root.dark .pazo-catalog-pending{color:#facc15}
 .pazo-catalog-ready{color:#287048}

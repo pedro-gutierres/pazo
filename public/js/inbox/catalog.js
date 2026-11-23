@@ -16,6 +16,11 @@
       workspace,
       id ? "/" + encodeURIComponent(id) : "",
       { method: id ? "PATCH" : "POST", body: JSON.stringify(data2) }
+    ),
+    remove: (workspace, id, revision2) => request(
+      workspace,
+      "/" + encodeURIComponent(id),
+      { method: "DELETE", body: JSON.stringify({ revision: revision2 }) }
     )
   };
 
@@ -170,7 +175,7 @@
         const price = formatProductPrice(item) ?? "\u2014";
         const type = item.kind === "digital" ? "Digital" : "F\xEDsico";
         const state2 = item.pending.length ? '<span class="pazo-catalog-product-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informa\xE7\xF5es incompletas</span></span>' : item.eligible ? '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>' : '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
-        return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state">${state2}</td></tr>`;
+        return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-product-actions"><span class="pazo-catalog-product-state">${state2}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir produto"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
       }
       const details = [item.duration, item.pricing === "free" ? "Gratuito" : item.price].filter(Boolean).join(" \xB7 ");
       const state = item.eligible ? "Pronto para funis" : item.pending.length ? "Falta configurar " + item.pending.join(", ").toLocaleLowerCase("pt-BR") : "Fora dos funis";
@@ -357,6 +362,35 @@
       if (data && !writing && node("catalogStatus").textContent !== "Carregando cat\xE1logo\u2026") openEditor();
     });
     rows.addEventListener("click", (event) => {
+      const removeButton = event.target.closest("[data-catalog-delete]");
+      if (removeButton) {
+        if (writing) return;
+        const item2 = data?.items.find((entry) => entry.id === removeButton.dataset.catalogDelete);
+        if (!item2 || item2.kind !== "physical" && item2.kind !== "digital") return;
+        const version = revision;
+        const workspace = scope;
+        const catalogVersion = data.revision;
+        void (async () => {
+          if (!await confirmFunnelAction("Excluir produto?", `O produto \u201C${item2.name}\u201D ser\xE1 exclu\xEDdo do cat\xE1logo.`, "Excluir produto", removeButton)) return;
+          if (writing || version !== revision || workspace !== funnelWorkspace() || document.body.dataset.view !== "catalogo/produtos") return;
+          writing = true;
+          removeButton.disabled = true;
+          try {
+            const result = await catalogApi.remove(workspace, item2.id, catalogVersion);
+            if (version !== revision || workspace !== funnelWorkspace()) return;
+            storeCatalog(result);
+            renderDirectory();
+            showToast("Produto exclu\xEDdo.");
+            void window.loadOnboarding?.();
+          } catch (err) {
+            if (version === revision && workspace === funnelWorkspace()) setStatus(err.message);
+          } finally {
+            writing = false;
+            removeButton.disabled = false;
+          }
+        })();
+        return;
+      }
       const id = event.target.closest("[data-catalog-id]")?.dataset.catalogId;
       const item = data?.items.find((entry) => entry.id === id);
       if (item && !writing) openEditor(item);

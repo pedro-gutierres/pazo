@@ -89,7 +89,9 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
     }
     return jsonResponse({ ...directory(items, professionals, agenda), revision: await catalogRevision(items, professionals) });
   }
-  if (request.method !== (match[1] ? 'PATCH' : 'POST')) return jsonResponse({ error: 'Método não permitido.' }, 405);
+  if (request.method !== (match[1] ? 'PATCH' : 'POST') && !(match[1] && request.method === 'DELETE')) {
+    return jsonResponse({ error: 'Método não permitido.' }, 405);
+  }
 
   try {
     const body = inputObject(JSON.parse(new TextDecoder().decode(await readBounded(request.body, 32_000))), 'Item do catálogo');
@@ -97,6 +99,19 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
     const before = items.find(item => item.id === id);
     if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
     if (body.revision !== await catalogRevision(original, professionals)) throw new FunnelInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
+    if (request.method === 'DELETE') {
+      expectFields(body, ['revision']);
+      if (before?.kind !== 'physical' && before?.kind !== 'digital') throw new FunnelInputError('Selecione um produto para excluir.');
+      const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
+      if (results.length) throw new FunnelInputError('Retire o produto destes funis antes de excluir: ' + results.map(row => row.name).join(', ') + '.', 409);
+      const remaining = items.filter(item => item.id !== id);
+      const nextConfig = { ...config, catalog_revision: crypto.randomUUID(), procedure_items: remaining,
+        procedures: remaining.filter(item => item.checked !== false).map(item => item.name) };
+      const updated = await db.prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
+        AND NOT EXISTS (${referenced})`).bind(tenant.id, id, JSON.stringify(nextConfig), tenant.bot_config).run();
+      if (!updated.meta.changes) throw new FunnelInputError('O catálogo ou os funis mudaram. Atualize a página antes de excluir.', 409);
+      return jsonResponse({ ...directory(remaining, professionals, agenda), revision: await catalogRevision(remaining, professionals) });
+    }
     const item = parseItem(body, id, before);
     const service = item.kind === 'service';
     const wasService = before && (!before.kind || before.kind === 'service');

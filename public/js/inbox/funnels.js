@@ -16,6 +16,11 @@
       workspace2,
       id ? "/" + encodeURIComponent(id) : "",
       { method: id ? "PATCH" : "POST", body: JSON.stringify(data) }
+    ),
+    remove: (workspace2, id, revision) => request(
+      workspace2,
+      "/" + encodeURIComponent(id),
+      { method: "DELETE", body: JSON.stringify({ revision }) }
     )
   };
 

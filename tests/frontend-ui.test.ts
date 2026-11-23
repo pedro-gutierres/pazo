@@ -1190,7 +1190,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
-    const items = [{ id:'avaliacao', kind:'service', name:'Avaliação', duration:'35 min', pricing:'free',
+    const items: any[] = [{ id:'avaliacao', kind:'service', name:'Avaliação', duration:'35 min', pricing:'free',
       eligible:true, pending:[], professional_ids:[1] }];
     const professionals = [{ id:1, name:'Ana' }];
     let submitted: any;
@@ -1200,13 +1200,21 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     window.currentAccess = { modules:{ agenda:true } };
     window.showToast = (message: string, color?: string) => { notifications.push([message, color]); };
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        assert.match(path, /^\/api\/catalog\/produto-/);
+        assert.deepEqual(JSON.parse(String(init.body)), { revision:'segunda' });
+        const id = path.split('/').at(-1);
+        items.splice(items.findIndex(item => item.id === id), 1);
+        return window.Response.json({ items, professionals, revision:'terceira' });
+      }
       assert.equal(path, '/api/catalog');
       if (init?.method === 'POST') {
         writes++;
         submitted = JSON.parse(String(init.body));
         const pending = submitted.checkout_url && submitted.price ? [] : ['Preço', 'Link de pagamento'];
         const item = { ...submitted, id: 'produto-' + items.length, eligible: !pending.length, pending, professional_ids:[] };
-        return window.Response.json({ items:[...items, item], item, professionals, revision:'segunda' });
+        items.push(item);
+        return window.Response.json({ items, item, professionals, revision:'segunda' });
       }
       return window.Response.json({ items, professionals, revision:'primeira' });
     }) as any;
@@ -1259,6 +1267,19 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.deepEqual(cells.map(cell => cell.textContent), ['Álbum impresso', 'EUR 129,90', 'Físico', '']);
     assert.ok(cells[3].querySelector('.fa-circle-check[aria-label="Pronto para funis"]'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
+    const deleteButton = field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-delete]')!;
+    assert.match(deleteButton.getAttribute('aria-label')!, /Excluir Álbum impresso/);
+    deleteButton.click();
+    const deleteDialog = field('pazoConfirmDialog') as HTMLDialogElement;
+    assert.equal(deleteDialog.open, true);
+    deleteDialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(field('catalogRows').textContent!.includes('Álbum impresso'));
+    deleteButton.click();
+    deleteDialog.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(field('catalogStatus').textContent, 'Nenhum produto cadastrado.');
+    assert.deepEqual(notifications.pop(), ['Produto excluído.', undefined]);
 
     click('createProduct');
     input('name').value = 'Guia digital';

@@ -15,4 +15,6 @@ export const catalogApi = {
   list: (workspace: string) => request(workspace, ''),
   save: (workspace: string, id: string | undefined, data: object) => request(workspace, id ? '/' + encodeURIComponent(id) : '',
     { method: id ? 'PATCH' : 'POST', body: JSON.stringify(data) }),
+  remove: (workspace: string, id: string, revision: string) => request(workspace, '/' + encodeURIComponent(id),
+    { method: 'DELETE', body: JSON.stringify({ revision }) }),
 };

@@ -57,7 +57,7 @@ function renderDirectory() {
         : item.eligible
           ? '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>'
           : '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
-      return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state">${state}</td></tr>`;
+      return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-product-actions"><span class="pazo-catalog-product-state">${state}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir produto"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
     }
     const details = [item.duration, item.pricing === 'free' ? 'Gratuito' : item.price].filter(Boolean).join(' · ');
     const state = item.eligible ? 'Pronto para funis' : item.pending.length
@@ -249,6 +249,35 @@ if (directory) {
     if (data && !writing && node('catalogStatus').textContent !== 'Carregando catálogo…') openEditor();
   });
   rows.addEventListener('click', event => {
+    const removeButton = (event.target as Element).closest('[data-catalog-delete]') as unknown as HTMLButtonElement | null;
+    if (removeButton) {
+      if (writing) return;
+      const item = data?.items.find(entry => entry.id === removeButton.dataset.catalogDelete);
+      if (!item || (item.kind !== 'physical' && item.kind !== 'digital')) return;
+      const version = revision;
+      const workspace = scope;
+      const catalogVersion = data.revision;
+      void (async () => {
+        if (!await confirmFunnelAction('Excluir produto?', `O produto “${item.name}” será excluído do catálogo.`, 'Excluir produto', removeButton)) return;
+        if (writing || version !== revision || workspace !== funnelWorkspace() || document.body.dataset.view !== 'catalogo/produtos') return;
+        writing = true;
+        removeButton.disabled = true;
+        try {
+          const result = await catalogApi.remove(workspace, item.id, catalogVersion);
+          if (version !== revision || workspace !== funnelWorkspace()) return;
+          storeCatalog(result);
+          renderDirectory();
+          showToast('Produto excluído.');
+          void window.loadOnboarding?.();
+        } catch (err) {
+          if (version === revision && workspace === funnelWorkspace()) setStatus((err as Error).message);
+        } finally {
+          writing = false;
+          removeButton.disabled = false;
+        }
+      })();
+      return;
+    }
     const id = (event.target as Element).closest('[data-catalog-id]')?.dataset.catalogId;
     const item = data?.items.find(entry => entry.id === id);
     if (item && !writing) openEditor(item);
