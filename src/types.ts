@@ -225,6 +225,7 @@ export interface ClinicWhatsAppStatus {
 export type OfferKind = 'physical' | 'digital' | 'service';
 
 export interface ProcedureItem {
+  id?: string;
   name: string;
   checked: boolean;
   duration?: string;
@@ -232,6 +233,10 @@ export interface ProcedureItem {
   note?: string;
   category?: string;
   kind?: OfferKind;
+  pricing?: 'paid' | 'free';
+  modality?: 'presencial' | 'online';
+  checkout_url?: string;
+  fulfillment?: string;
 }
 
 export interface CustomProcedure {
@@ -260,6 +265,7 @@ export interface BotConfig {
   specialties?: string[];
   procedures?: string[];
   procedure_items?: ProcedureItem[];
+  catalog_revision?: string;
   custom_procedures?: CustomProcedure[];
   initial_consultation?: InitialConsultationConfig;
   payment_methods?: string;
@@ -287,6 +293,7 @@ export interface ProfessionalRecord {
   break_start: string | null;
   break_end: string | null;
   procedures_json: string; // JSON array de nomes de procedimentos
+  catalog_scope_json?: string | null;
   color: string;
   active: number;
   created_at: string;

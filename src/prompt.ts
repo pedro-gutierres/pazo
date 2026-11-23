@@ -32,8 +32,8 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const meeting = funnelMeeting(funnel);
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
-  const singleLink = funnel?.objective_type === 'sell_link' && funnel.steps.conversion_offers.length === 1
-    ? funnel.steps.conversion_offers[0].url : '';
+  const singleLink = funnel?.objective_type === 'sell_link' && (funnel.steps.conversion_offers?.length ?? 0) === 1
+    ? funnel.steps.conversion_offers?.[0]?.url || '' : '';
   const agenda = attendance.canSchedule;
   const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.clinic_name || "nosso negócio";
@@ -104,9 +104,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       break;
     case 'sell_link':
       linhas.push('- Objetivo: Orientar a compra e compartilhar somente o link cadastrado da oferta escolhida.');
-      if (funnel.steps.conversion_offers.length > 1) linhas.push(
+      if ((funnel.steps.conversion_offers?.length ?? 0) > 1) linhas.push(
         '- Antes de enviar qualquer link, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.');
-      for (const offer of funnel.steps.conversion_offers) {
+      for (const offer of funnel.steps.conversion_offers ?? []) {
         linhas.push(`- Oferta: ${offer.name} | Link: ${offer.url}${offer.guidance ? ' | Quando enviar: ' + offer.guidance : ''}`);
       }
       break;

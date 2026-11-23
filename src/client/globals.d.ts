@@ -74,7 +74,8 @@ declare global {
     hasPendingFunnel?: (channel: import('../channels').SupportedChannel) => boolean;
     refreshSimulationFunnels?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
     refreshFunnelOptions?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
-    loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; returnChannel?: import('../channels').SupportedChannel }) => void | Promise<void>;
+    loadCatalogView?: (kind: 'service' | 'product', options?: { createCatalogItem?: boolean; returnToFunnel?: boolean; servicePricing?: 'paid' | 'free' }) => Promise<void>;
+    loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; resumeCatalog?: boolean; returnChannel?: import('../channels').SupportedChannel }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
     currentUser?: any;
@@ -127,7 +128,6 @@ declare global {
   const selectChat: (phone: string) => void;
   const loadConversations: (arg?: any) => Promise<void>;
   const loadClinicConfig: () => Promise<void>;
-  const saveOffersConfig: () => Promise<void>;
   const saveAttendanceBaseConfig: () => Promise<void>;
   const updateTrainingValidationHighlights: () => void;
   const loadClinicSettingsView: () => Promise<void>;

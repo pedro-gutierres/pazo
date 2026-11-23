@@ -1,3 +1,4 @@
+import { attendanceCatalog, catalogCheckoutReply, catalogName, catalogServices, professionalOffers, professionalScope, selectedCatalogItems, serviceIds } from './catalog';
 import { resolveAttendance, closerMeetingLabel, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
 import { funnelReference, loadChannelFunnel } from './repositories/funnels';
 import { attendanceAction } from './attendance-actions';
@@ -241,16 +242,17 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel
   const [appointments, professionals] = attendance.canSchedule ? await Promise.all([
     getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
   ]) : [[], []];
-  const prompt = buildSystemPromptParts(config, {
+  const catalog = attendanceCatalog(config, funnel, professionals);
+  const prompt = buildSystemPromptParts(catalog.config, {
     modules: access.modules,
-    funnel,
+    funnel: catalog.funnel,
     agendaEnabled: access.modules.agenda,
     nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
     existingAppointments: appointments.map(item => ({
       scheduled_at: item.scheduled_at, duration: item.duration || '30 min',
       professional_id: item.professional_id, professional_name: item.professional_name,
     })),
-    professionals,
+    professionals: catalog.professionals,
   }, job.channel ?? 'whatsapp');
   if (access.modules.crm || access.modules.followup) {
     prompt.dynamicContext += '\nSe a mensagem nova trouxer um pedido explícito de parar de receber mensagens, sinalize opt_out. ' +
@@ -269,11 +271,11 @@ function field(value: unknown, fallback = '', max = 160) {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0,max) : fallback;
 }
 
-function findProfessional(professionals: ProfessionalRecord[], input: Record<string, unknown>) {
+function findProfessional(professionals: ProfessionalRecord[], input: Record<string, unknown>, strict = false) {
   const name = field(input.professional_name).toLowerCase();
   return professionals.find(p => String(p.id) === String(input.professional_id))
     || professionals.find(p => name && p.name.toLowerCase() === name)
-    || (professionals.length === 1 ? professionals[0] : undefined);
+    || (!strict && professionals.length === 1 ? professionals[0] : undefined);
 }
 
 async function outsideHoursReply(env: Env, job: ChannelReplyJob, rows: InboundRow[], instruction: string) {
@@ -311,9 +313,10 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
       const contactWaId = job.channel === 'instagram' ? null : job.from;
       if (book) {
         const meeting = funnelMeeting(funnel);
-        const offers = meeting ? [] : bookableOffers(config);
+        const selected = serviceIds(funnel) ? selectedCatalogItems(config, funnel) : undefined;
+        const offers = meeting ? [] : selected ?? bookableOffers(config);
         const name = field(book.procedure).toLocaleLowerCase('pt-BR');
-        const offer = name ? offers.find(item => item.name.trim().toLocaleLowerCase('pt-BR') === name)
+        const offer = name ? offers.find(item => catalogName(item.name) === name)
           : offers.length === 1 ? offers[0] : undefined;
         const duration = meeting?.duration ?? offer?.duration;
         const procedure = meeting ? closerMeetingLabel : offer?.name;
@@ -321,13 +324,19 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
           text = schedulingUnavailable;
         } else {
           const professionals = await listProfessionals(env.DB, tenant.id, true);
-          const professional = meeting ? professionals.find(item => item.id === meeting.professional_id) : findProfessional(professionals, book);
+          const eligible = selected && offer?.id ? professionals.filter(pro =>
+            professionalOffers(professionalScope(pro, catalogServices(config)), offer.id!)) : professionals;
+          const requested = book.professional_id || book.professional_name;
+          const professional = meeting ? professionals.find(item => item.id === meeting.professional_id)
+            : findProfessional(eligible, book, Boolean(selected && requested));
           const context = await currentReply(env, job, run, draft.signature);
           if (!context) return null;
           const created = await createAppointment(env.DB, tenant.id, contactWaId,
             field(book.patient_name, context.conversation.contact_name || 'Contato'), procedure,
             field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
-            duration, professional?.id, professional?.name, 'IA', phoneId, source, meeting ? 'closer_meeting' : 'service');
+            duration, professional?.id, professional?.name, 'IA', phoneId, selected && professional ? {
+              ...source, catalog: { config: tenant.bot_config, scope: professional.catalog_scope_json ?? null, legacy: professional.procedures_json },
+            } : source, meeting ? 'closer_meeting' : 'service');
           if (!created.success) {
             text = created.outsideHours && meeting?.outside_hours_instruction
               ? await outsideHoursReply(env, job, rows, meeting.outside_hours_instruction)
@@ -343,6 +352,7 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
     }
   }
 
+  text = catalogCheckoutReply(text, config, funnel);
   text = text.trim().slice(0,4000) || waitForTeam;
   let voiceKey: string | undefined;
   if (job.channel !== 'instagram' && !meetingRoom && attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {

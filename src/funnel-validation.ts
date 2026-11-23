@@ -10,9 +10,9 @@ export function inputObject(value: unknown, label: string): Record<string, unkno
   return value as Record<string, unknown>;
 }
 
-function text(value: unknown, max: number, label: string, optional: true): string | undefined;
-function text(value: unknown, max: number, label: string, optional?: false): string;
-function text(value: unknown, max: number, label: string, optional = false) {
+export function text(value: unknown, max: number, label: string, optional: true): string | undefined;
+export function text(value: unknown, max: number, label: string, optional?: false): string;
+export function text(value: unknown, max: number, label: string, optional = false) {
   if (optional && (value == null || typeof value === 'string' && !value.trim())) return;
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
     throw new FunnelInputError(`Informe ${label} com até ${max} caracteres.`);
@@ -58,6 +58,17 @@ function link(value: unknown, label: string, limit: number = limits.url) {
 
 export function validFunnelName(value: unknown) {
   return text(value, limits.name, 'o nome do funil');
+}
+
+export function catalogId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new FunnelInputError('Item do catálogo inválido.');
+  return value;
+}
+
+function uniqueSelection<T>(value: unknown, label: string, parse: (value: unknown) => T, id: (item: T) => string): T[] {
+  const parsed = list(value, 'conversion_offers', label, true).map(parse);
+  if (new Set(parsed.map(id)).size !== parsed.length) throw new FunnelInputError('Selecione cada item apenas uma vez.');
+  return parsed;
 }
 
 export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
@@ -107,16 +118,19 @@ export function validateFunnelDefinition(objective: unknown, value: unknown): Fu
 
   switch (objective_type) {
     case 'schedule_paid': {
-      expectFields(steps, [...playbookFields, 'price', 'charge_timing', 'payment_methods', 'delay_tolerance']);
+      expectFields(steps, [...playbookFields, steps.service_ids === undefined ? 'price' : 'service_ids', 'charge_timing', 'payment_methods', 'delay_tolerance']);
       const { charge_timing } = steps;
       if (charge_timing !== 'antes' && charge_timing !== 'na_hora') throw new FunnelInputError('Escolha o momento da cobrança.');
-      return { objective_type, steps: { ...playbook(), charge_timing, price: text(steps.price, limits.short, 'o valor do atendimento'),
+      const service = steps.service_ids === undefined ? { price: text(steps.price, limits.short, 'o valor do atendimento') }
+        : { service_ids: uniqueSelection(steps.service_ids, 'serviços', catalogId, id => id) };
+      return { objective_type, steps: { ...playbook(), charge_timing, ...service,
         payment_methods: text(steps.payment_methods, limits.long, 'as formas de pagamento', true),
         delay_tolerance: text(steps.delay_tolerance, limits.long, 'a política de atrasos', true) } };
     }
     case 'schedule_free':
-      expectFields(steps, [...playbookFields, 'invite_text']);
-      return { objective_type, steps: { ...playbook(), invite_text: text(steps.invite_text, limits.long, 'o texto do convite') } };
+      expectFields(steps, [...playbookFields, 'invite_text', 'service_ids']);
+      return { objective_type, steps: { ...playbook(), invite_text: text(steps.invite_text, limits.long, 'o texto do convite'),
+        ...(steps.service_ids === undefined ? {} : { service_ids: uniqueSelection(steps.service_ids, 'serviços', catalogId, id => id) }) } };
     case 'qualify_handoff': {
       const { attendance_mode } = steps;
       if (attendance_mode !== 'chat' && attendance_mode !== 'local_agenda' && attendance_mode !== 'local_agenda_with_room_link') {
@@ -147,6 +161,15 @@ export function validateFunnelDefinition(objective: unknown, value: unknown): Fu
       return { objective_type, steps: { ...meeting, attendance_mode } };
     }
     case 'sell_link':
+      if (steps.products !== undefined) {
+        expectFields(steps, [...playbookFields, 'products']);
+        const products = uniqueSelection(steps.products, 'produtos', item => {
+          const row = inputObject(item, 'Produto');
+          expectFields(row, ['id', 'guidance']);
+          return { id: catalogId(row.id), guidance: text(row.guidance, limits.guidance, 'a orientação do produto', true) };
+        }, item => item.id);
+        return { objective_type, steps: { ...playbook(), products } };
+      }
       expectFields(steps, [...playbookFields, 'conversion_offers']);
       return { objective_type, steps: { ...playbook(), conversion_offers: list(steps.conversion_offers, 'conversion_offers', 'ofertas', true).map(item => {
         const row = inputObject(item, 'Oferta');

@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 await Promise.all([
   ['index.ts', 'public/js/inbox/data.js'],
   ['chat-page.ts', 'public/js/inbox/chat.js'],
+  ['catalog-page.ts', 'public/js/inbox/catalog.js'],
   ['funnels-page.ts', 'public/js/inbox/funnels.js'],
   ['training-page.ts', 'public/js/inbox/training.js'],
   ['settings-page.ts', 'public/js/inbox/settings.js'],

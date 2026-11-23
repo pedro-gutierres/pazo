@@ -1,3 +1,6 @@
+import { catalogReady, catalogSelection, serviceIds } from '../catalog';
+import { listProfessionals } from '../repositories/agenda';
+import { parseWorkspaceModules } from '../workspace-modules';
 import { tenantConfig } from '../access';
 import { requireSession } from '../api-auth';
 import { channelConfig } from '../channel-config';
@@ -89,6 +92,14 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
       name: validFunnelName(input.name ?? previous?.name),
       updated_at: funnelVersion(previous?.updated_at), professional_active: false,
     };
+    if (catalogSelection(funnel)) {
+      const agenda = Boolean(serviceIds(funnel));
+      const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
+      if (agenda && !parseWorkspaceModules(tenant).agenda || !catalogReady(config, funnel, professionals)) {
+        throw new FunnelInputError('Selecione somente itens disponíveis do catálogo deste negócio.');
+      }
+      funnel.catalog_ready = true;
+    }
     const meeting = funnelMeeting(funnel);
     const unchangedMeeting = Boolean(meeting && previous && funnelMeeting(previous)?.professional_id === meeting.professional_id
       && input.steps === undefined);
@@ -97,7 +108,7 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
       throw new FunnelInputError('Escolha um profissional ativo deste negócio.');
     }
     if (!previous) {
-      await createFunnel(db, tenant.id, funnel);
+      await createFunnel(db, tenant.id, funnel, catalogSelection(funnel) ? tenant.bot_config : undefined);
       return jsonResponse({ funnel: detail(funnel) }, 201);
     }
 

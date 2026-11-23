@@ -27,6 +27,7 @@ export const funnelTextLimits = { short: 300, answer: 1000, long: 2000, guidance
 type FaqItem = { question: string; answer: string };
 type Playbook = { objections?: { trigger: string; response: string }[]; faq_items?: FaqItem[] };
 export type ConversionOffer = { name: string; url: string; guidance?: string };
+export type CatalogProductSelection = { id: string; guidance?: string };
 type Qualifying = Playbook & { qualification_questions: string[]; handoff_rules?: string };
 type Meeting = { professional_id: number; duration: string; outside_hours_instruction?: string };
 
@@ -50,15 +51,15 @@ export type FunnelBehavior = Partial<Record<keyof typeof funnelBehaviorTextLimit
 
 export type FunnelDefinition = { behavior?: FunnelBehavior } & (
   | { objective_type: 'schedule_paid'; steps: Playbook & {
-      price: string; charge_timing: 'antes' | 'na_hora'; payment_methods?: string; delay_tolerance?: string;
+      price?: string; service_ids?: string[]; charge_timing: 'antes' | 'na_hora'; payment_methods?: string; delay_tolerance?: string;
     } }
-  | { objective_type: 'schedule_free'; steps: Playbook & { invite_text: string } }
+  | { objective_type: 'schedule_free'; steps: Playbook & { invite_text: string; service_ids?: string[] } }
   | { objective_type: 'qualify_handoff'; steps: Qualifying & (
       { attendance_mode: 'chat' }
       | (Meeting & { attendance_mode: 'local_agenda' })
       | (Meeting & { attendance_mode: 'local_agenda_with_room_link'; room_link: string })
     ) }
-  | { objective_type: 'sell_link'; steps: Playbook & { conversion_offers: ConversionOffer[] } }
+  | { objective_type: 'sell_link'; steps: Playbook & { conversion_offers?: ConversionOffer[]; products?: CatalogProductSelection[] } }
   | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } });
 
 export type Funnel = FunnelDefinition & { id: string; name: string; updated_at: string };
@@ -66,7 +67,7 @@ export type FunnelSummary = Pick<Funnel, 'id' | 'name' | 'updated_at' | 'objecti
 export type FunnelChannel = { channel: SupportedChannel; enabled: boolean };
 export type ListedFunnel = FunnelSummary & { channels: FunnelChannel[] };
 export type FunnelDetail = Funnel & { channels: FunnelChannel[] };
-export type ResolvedFunnel = Funnel & { professional_active: boolean };
+export type ResolvedFunnel = Funnel & { professional_active: boolean; catalog_ready?: boolean };
 export type FunnelImpact = { channel: SupportedChannel; pauses: boolean };
 export type FunnelConfirmation = { confirmation: string; impact: FunnelImpact[] };
 

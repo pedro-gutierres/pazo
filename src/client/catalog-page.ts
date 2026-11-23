@@ -1,0 +1,220 @@
+import { catalogApi, type CatalogData } from './catalog-api';
+import { dashboardState } from './state';
+import type { CatalogEntry } from '../catalog';
+import { durationMinutes } from '../dates';
+import { escapeHtml } from '../http';
+import { confirmFunnelAction, funnelWorkspace } from './funnels-api';
+
+const node = (id: string) => document.getElementById(id);
+const directory = node('catalogDirectory');
+const editor = node('catalogEditor');
+const form = node('catalogForm') as HTMLFormElement;
+const table = node('catalogTable');
+const rows = node('catalogRows');
+const error = node('catalogError');
+const save = node('saveCatalogItem') as HTMLButtonElement;
+
+let kind: 'service' | 'product' = 'product';
+let data: CatalogData;
+let current: CatalogEntry | undefined;
+let scope = '';
+let revision = 0;
+let dirty = false;
+let writing = false;
+let returnToFunnel = false;
+
+function setStatus(message = '') {
+  const element = node('catalogStatus');
+  element.textContent = message;
+  element.hidden = !message;
+}
+
+function showError(message = '') {
+  error.textContent = message;
+  error.hidden = !message;
+  if (message) error.focus();
+}
+
+function storeCatalog(result: CatalogData) {
+  data = result;
+  const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
+  dashboardState.currentConfig = { ...dashboardState.currentConfig, procedure_items: items };
+}
+
+function renderDirectory() {
+  const service = kind === 'service';
+  const items = data.items.filter(item => (!item.kind || item.kind === 'service') === service)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  rows.innerHTML = items.map(item => {
+    const details = service
+      ? [item.duration, item.pricing === 'free' ? 'Gratuito' : item.price].filter(Boolean).join(' · ')
+      : [item.kind === 'digital' ? 'Digital' : 'Físico', item.price].filter(Boolean).join(' · ');
+    const state = item.checked === false ? 'Arquivado' : item.eligible ? 'Disponível'
+      : 'Falta configurar ' + item.pending.join(', ').toLocaleLowerCase('pt-BR');
+    return `<tr role="row"><th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>
+      <td role="cell">${escapeHtml(details || '—')}</td><td role="cell" class="pazo-catalog-state">${escapeHtml(state)}</td></tr>`;
+  }).join('');
+  table.hidden = !items.length;
+  setStatus(items.length ? '' : service ? 'Nenhum serviço cadastrado.' : 'Nenhum produto cadastrado.');
+}
+
+function textField(name: string, label: string, limit: number, type = 'text') {
+  return `<label class="pazo-field">${label}<input type="${type}" name="${name}" maxlength="${limit}"${name === 'name' ? ' required' : ''}></label>`;
+}
+
+function dataFields(item?: CatalogEntry) {
+  if (kind === 'product') return `<div class="pazo-catalog-fields">
+    <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto físico</option><option value="digital">Produto digital</option></select></label>
+    ${textField('price', 'Preço', 300)}
+    ${textField('checkout_url', 'Link de pagamento', 2048, 'url')}
+    <label class="pazo-field" data-catalog-fulfillment><span>Entrega ou acesso</span><textarea name="fulfillment" maxlength="1000" rows="3"></textarea></label>
+  </div>`;
+  return `<div class="pazo-catalog-fields">
+    <label class="pazo-field">Duração em minutos<input min="1" max="720" name="duration" type="number"></label>
+    <label class="pazo-field">Modalidade<select name="modality"><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+    <label class="pazo-field">Condição de pagamento<select name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select></label>
+    ${textField('price', 'Preço', 300)}
+  </div>
+  <fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
+    ${data.professionals.length ? '<div class="pazo-catalog-options">' + data.professionals.map(pro =>
+      `<label class="pazo-checkbox-line"><input type="checkbox" name="professional" value="${pro.id}"${(item?.professional_ids.includes(pro.id) ?? pro.all_services) ? ' checked' : ''}> ${escapeHtml(pro.name)}</label>`
+    ).join('') + '</div>' : '<p class="pazo-description">Cadastre os profissionais na Agenda para habilitar o agendamento.</p>'}
+  </fieldset>`;
+}
+
+function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
+  current = item;
+  const title = node('catalogEditorHeading');
+  title.textContent = item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto');
+  node('catalogFields').innerHTML = `${textField('name', 'Nome', 120)}
+    <label class="pazo-field">Descrição<textarea name="note" rows="3" maxlength="1000"></textarea></label>
+    ${textField('category', 'Categoria (opcional)', 120)}
+    ${dataFields(item)}
+    <label class="pazo-checkbox-line"><input type="checkbox" name="active"${item?.checked !== false ? ' checked' : ''}> Disponível no catálogo</label>`;
+  for (const [field, value] of Object.entries(item ?? {})) {
+    const input = form.elements.namedItem(field);
+    if (input && typeof value === 'string') input.value = field === 'duration' ? String(durationMinutes(value) ?? '') : value;
+  }
+  const productType = form.querySelector('[name="kind"]');
+  if (productType) {
+    const label = form.querySelector('[data-catalog-fulfillment] span');
+    const sync = () => { label.textContent = productType.value === 'digital' ? 'Como recebe o acesso' : 'Entrega ou retirada'; };
+    productType.addEventListener('change', sync);
+    sync();
+  }
+  const pricing = form.elements.namedItem('pricing') as unknown as HTMLSelectElement | null;
+  if (pricing) {
+    if (!item && servicePricing) pricing.value = servicePricing;
+    const price = form.elements.namedItem('price') as unknown as HTMLInputElement;
+    const refresh = () => { price.disabled = price.closest('label').hidden = pricing.value === 'free'; };
+    pricing.addEventListener('change', refresh);
+    refresh();
+  }
+  node('catalogTabs').hidden = true;
+  directory.hidden = true;
+  editor.hidden = false;
+  dirty = false;
+  showError();
+  title.focus();
+  window.pazoUI?.refresh();
+}
+
+function leaveEditor() {
+  if (returnToFunnel && scope === funnelWorkspace()) {
+    selectNavigationTab('funis', { resumeCatalog: true });
+    return;
+  }
+  const id = current?.id;
+  editor.hidden = true;
+  node('catalogTabs').hidden = false;
+  directory.hidden = false;
+  dirty = false;
+  renderDirectory();
+  (Array.from(rows.querySelectorAll('[data-catalog-id]')).find(button => button.dataset.catalogId === id)
+    ?? node(kind === 'service' ? 'createService' : 'createProduct')).focus();
+}
+
+window.loadCatalogView = async (section, options = {}) => {
+  if (!directory) return;
+  const nextScope = funnelWorkspace();
+  const version = ++revision;
+  kind = section;
+  scope = nextScope;
+  returnToFunnel = Boolean(options.returnToFunnel);
+  current = undefined;
+  node('catalogTabs').hidden = false;
+  node('catalogReturn').hidden = true;
+  const service = kind === 'service';
+  node('catalogHeading').textContent = service ? 'Serviços cadastrados' : 'Produtos cadastrados';
+  node('catalogDetailsHeading').textContent = service ? 'Duração e preço' : 'Tipo e preço';
+  node('createService').hidden = !service;
+  node('createProduct').hidden = service;
+  for (const tab of Array.from(node('catalogTabs').querySelectorAll('a'))) {
+    if (tab.dataset.catalogSection === kind) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  editor.hidden = true;
+  directory.hidden = false;
+  table.hidden = true;
+  data = undefined;
+  setStatus('Carregando catálogo…');
+  try {
+    const result = await catalogApi.list(nextScope);
+    if (version !== revision || nextScope !== funnelWorkspace() || !document.body.dataset.view?.startsWith('catalogo/')) return;
+    storeCatalog(result);
+    if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
+    else renderDirectory();
+  } catch (err) {
+    if (version === revision) {
+      setStatus((err as Error).message);
+      if (returnToFunnel) node('catalogReturn').hidden = false;
+    }
+  }
+};
+
+if (directory) {
+  node('catalogReturn').addEventListener('click', () => selectNavigationTab('funis', { resumeCatalog: true }));
+  for (const id of ['createService', 'createProduct']) node(id).addEventListener('click', () => {
+    if (data && !writing && node('catalogStatus').textContent !== 'Carregando catálogo…') openEditor();
+  });
+  rows.addEventListener('click', event => {
+    const id = (event.target as Element).closest('[data-catalog-id]')?.dataset.catalogId;
+    const item = data?.items.find(entry => entry.id === id);
+    if (item && !writing) openEditor(item);
+  });
+  for (const type of ['input', 'change']) form.addEventListener(type, () => { dirty = true; });
+  node('cancelCatalogEdit').addEventListener('click', async () => {
+    if (writing) return;
+    if (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados serão descartados.', 'Descartar')) return;
+    leaveEditor();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (writing || scope !== funnelWorkspace()) return;
+    const values = new FormData(form);
+    const body = Object.fromEntries(values.entries());
+    delete body.active;
+    delete body.professional;
+    const version = revision;
+    writing = true;
+    save.disabled = true;
+    showError();
+    try {
+      const result = await catalogApi.save(scope, current?.id, {
+        ...body, checked: values.has('active'), revision: data.revision,
+        ...(kind === 'service' ? { kind, professional_ids: values.getAll('professional').map(Number) } : {}),
+      });
+      if (version !== revision || scope !== funnelWorkspace()) return;
+      storeCatalog(result);
+      current = result.item;
+      showToast(kind === 'service' ? 'Serviço salvo.' : 'Produto salvo.');
+      void window.loadOnboarding?.();
+      if (document.body.dataset.view?.startsWith('catalogo/')) leaveEditor();
+    } catch (err) {
+      if (version === revision && scope === funnelWorkspace()) showError((err as Error).message);
+    } finally {
+      writing = false;
+      save.disabled = false;
+    }
+  });
+}

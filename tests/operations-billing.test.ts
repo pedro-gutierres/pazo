@@ -2261,3 +2261,127 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
   assert.equal((await api(env, activationPath+'?channel=instagram&w='+workspace.slug, member.cookie)).status,403);
   assert.equal((await api(env, activationPath+'?w='+workspace.slug, member.cookie, {channel:'instagram',enabled:false})).status,403);
 });
+
+test('Catálogo vincula serviços e produtos aos funis e preserva dados operacionais', async () => {
+  const { db, env } = setup();
+  const owner = await account(env);
+  const other = await account(env);
+  await ready(db, owner.id);
+  const first = await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(owner.id).first<number>('id');
+  const newPro = await api(env, '/api/professionals', owner.cookie, { name:'Outra profissional', workingDays:[0,1,2,3,4,5,6] });
+  const second = (await newPro.json() as any).id;
+  const read = async () => {
+    const response = await api(env, '/api/catalog', owner.cookie);
+    assert.equal(response.status, 200);
+    return response.json() as Promise<any>;
+  };
+  let directory = await read();
+  assert.ok(directory.items[0].id);
+  const write = async (data: object, id?: string, status = id ? 200 : 201) => {
+    directory = await read();
+    const response = await api(env, '/api/catalog' + (id ? '/' + id : ''), owner.cookie,
+      { revision: directory.revision, ...data }, id ? 'PATCH' : 'POST');
+    const result = await response.json() as any;
+    assert.equal(response.status, status, JSON.stringify(result));
+    return result;
+  };
+
+  const service = { kind:'service', name:'Limpeza', pricing:'paid', duration:'30', price:'R$ 120', professional_ids:[first] };
+  const item = (await write(service)).item;
+  const secondService = (await write({ ...service, name:'Revisão', duration:'45', price:'R$ 180' })).item;
+  const firstFree = (await write({ ...service, name:'Retorno', pricing:'free' })).item;
+  const secondFree = (await write({ ...service, name:'Consulta de cortesia', pricing:'free' })).item;
+  const physical = { kind:'physical', name:'Kit', checkout_url:'https://example.test/kit', price:'R$ 20' };
+  const product = (await write(physical)).item;
+  const incomplete = (await write({ kind:'digital', name:'Guia' })).item;
+  assert.equal(incomplete.eligible, false);
+  await write({ kind:'digital', name:'Guia', checkout_url:'javascript:void(0)' }, incomplete.id, 400);
+  const digital = (await write({ kind:'digital', name:'Guia', checkout_url:'https://example.test/guia' }, incomplete.id)).item;
+
+  const create = (objective_type: string, steps: object, cookie = owner.cookie) =>
+    api(env, '/api/funnels', cookie, { name:'Catálogo ' + objective_type, objective_type, steps, behavior:immediate });
+  const paidSteps = { service_ids:[item.id, secondService.id], charge_timing:'na_hora' };
+  assert.equal((await create('schedule_paid', paidSteps, other.cookie)).status, 400);
+  assert.equal((await create('schedule_paid', { ...paidSteps, service_ids:[item.id, firstFree.id] })).status, 400);
+  const paid = await create('schedule_paid', paidSteps);
+  assert.equal(paid.status, 201);
+  const paidFunnelId = (await paid.json() as any).funnel.id;
+  assert.equal((await create('schedule_free', { invite_text:'Escolha um horário.', service_ids:[firstFree.id,secondFree.id] })).status, 201);
+  const sell = await create('sell_link', { products:[{ id:product.id }, { id:digital.id, guidance:'Quando pedir o guia' }] });
+  assert.equal(sell.status, 201);
+  const sale = (await sell.json() as any).funnel;
+  assert.deepEqual(sale.steps.products, [{ id:product.id }, { id:digital.id, guidance:'Quando pedir o guia' }]);
+  assert.equal(sale.steps.conversion_offers, undefined);
+
+  assert.deepEqual((await read()).items.find((row: any) => row.id === item.id).professional_ids, [first]);
+  assert.equal((await api(env, '/api/professionals', owner.cookie,
+    { id:second, catalogScope:{ mode:'only', ids:[item.id] } }, 'PATCH')).status, 200);
+  assert.deepEqual((await read()).items.find((row: any) => row.id === item.id).professional_ids.sort(), [first,second].sort());
+  const edited = await write({ ...service, name:'Limpeza completa', price:'R$ 130' }, item.id);
+  assert.deepEqual(edited.item.professional_ids, [first]);
+  assert.equal((await api(env, '/api/professionals', owner.cookie, {
+    id:second, catalogScope:{ mode:'only', ids:[item.id] },
+    expectedCatalogScope:{ scope:JSON.stringify({ mode:'only', ids:[item.id] }), procedures:'[]' },
+  }, 'PATCH')).status, 409);
+  assert.match((await write({ ...service, name:'Limpeza completa', checked:false }, item.id, 409)).error, /Catálogo schedule_paid/);
+  await write({ ...physical, checkout_url:'https://example.test/kit-atual' }, product.id);
+  assert.equal((await setChannelConfig(env, owner.cookie, 'whatsapp', { funnel_id:paidFunnelId })).status, 200);
+
+  const invalidBooking = mockNetwork('Reservado! <<<AGENDAR: {"patient_name":"Cliente","procedure":"Limpeza completa","professional_id":' + second + ',"scheduled_at":"2030-01-02 11:00"}>>>');
+  try {
+    await inbound(env, owner.id, 'catalog-invalid-professional');
+    assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id=?1').bind(owner.id).first('n'), 0);
+    const prompt = JSON.stringify(invalidBooking.calls.find(call => call.url.includes('anthropic'))!.body.system);
+    assert.match(prompt, /Limpeza completa — R\$ 130.*Revisão — R\$ 180/);
+  } finally { invalidBooking.restore(); }
+
+  const validBooking = mockNetwork('Reservado! <<<AGENDAR: {"patient_name":"Cliente","procedure":"Revisão","professional_id":' + first + ',"scheduled_at":"2030-01-02 11:00"}>>>');
+  try {
+    await inbound(env, owner.id, 'catalog-valid-professional');
+    const appointment = await db.prepare('SELECT procedure,duration,professional_id FROM appointments WHERE tenant_id=?1').bind(owner.id).first();
+    assert.deepEqual({ ...appointment }, { procedure:'Revisão', duration:'45 min', professional_id:first });
+  } finally { validBooking.restore(); }
+  assert.equal((await setChannelConfig(env, owner.cookie, 'whatsapp', { funnel_id:sale.id })).status, 200);
+  const sales = mockNetwork('Você pode pagar em https://example.test/kit');
+  try {
+    await inbound(env, owner.id, 'catalog-old-link');
+    const body = sales.calls.find(call => call.body?.type === 'text')!.body.text.body;
+    assert.doesNotMatch(body, /https?:/);
+    const simulation = await api(env, '/api/attendance/simulation', owner.cookie,
+      { requestId:crypto.randomUUID(), funnelId:sale.id, channel:'instagram', message:'Quero comprar o kit' });
+    assert.equal(simulation.status, 200);
+    const prompts = sales.calls.filter(call => call.url.includes('anthropic')).map(call => JSON.stringify(call.body.system));
+    assert.equal(prompts.length, 2);
+    for (const prompt of prompts) assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
+  } finally { sales.restore(); }
+});
+
+test('Migração do catálogo atribui IDs e conserva o vínculo e as condições dos funis legados', () => {
+  const db = new MockD1Database();
+  for (const file of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0045').sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
+  }
+  const configured = { clinic_name:'Negócio', channels:{ whatsapp:{ funnel_id:'antigo' } }, procedure_items:[
+    { name:'Avaliação', checked:true, duration:'30 min', price:'R$ 100' }, { name:'Material', checked:true, kind:'physical' },
+  ] };
+  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES('catalog-legacy','Negócio','98765',?)").run(JSON.stringify(configured));
+  db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,updated_at)
+    VALUES('antigo','catalog-legacy','Venda','sell_link','{"conversion_offers":[{"name":"Material","url":"https://example.test/legado"}]}','2026-11-21T12:00:00.000Z');
+    INSERT INTO professionals(tenant_id,name,procedures_json) VALUES('catalog-legacy','Todos','[]'),('catalog-legacy','Avaliação','["Avaliação"]');`);
+  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES('catalog-flat','Negócio','98766',?)")
+    .run(JSON.stringify({ clinic_name:'Negócio', procedures:['Avaliação', 'Retorno'], custom_procedures:[{ name:'Avaliação', duration:'30 min' }] }));
+  db.sqlite.exec(fs.readFileSync('migrations/0045_business_catalog.sql', 'utf8'));
+  const migrated = JSON.parse(String(db.sqlite.prepare("SELECT bot_config FROM tenants WHERE id='catalog-legacy'").get()!.bot_config));
+  assert.deepEqual(migrated.channels, configured.channels);
+  assert.equal(migrated.procedure_items[0].price, 'R$ 100');
+  assert.equal(migrated.procedure_items[0].kind, 'service');
+  assert.ok(migrated.procedure_items[0].id);
+  assert.ok(migrated.procedure_items[1].id);
+  const flat = JSON.parse(String(db.sqlite.prepare("SELECT bot_config FROM tenants WHERE id='catalog-flat'").get()!.bot_config));
+  assert.deepEqual(flat.procedure_items.map(item => [item.name, item.duration]), [['Avaliação','30 min'], ['Retorno',undefined]]);
+  const pro = db.sqlite.prepare('SELECT name,catalog_scope_json FROM professionals ORDER BY id').all();
+  assert.deepEqual(pro.map(row => JSON.parse(String(row.catalog_scope_json))), [
+    { mode:'all', ids:[] }, { mode:'only', ids:[migrated.procedure_items[0].id] },
+  ]);
+  assert.match(String(db.sqlite.prepare("SELECT steps_json FROM funnels WHERE id='antigo'").get()!.steps_json), /example\.test\/legado/);
+});

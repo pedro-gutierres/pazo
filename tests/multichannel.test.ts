@@ -335,7 +335,10 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const db = setup();
   const config = {
     clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
-    initial_consultation:{ duration:'30 min' },procedure_items:[{ name:'Consulta',duration:'30 min',note:'Consulta inicial.' }],
+    initial_consultation:{ duration:'30 min' },procedure_items:[
+      { id:'consulta', kind:'service', checked:true, name:'Consulta', duration:'30 min', pricing:'paid', price:'R$ 125', note:'Consulta inicial.' },
+      { id:'outro', kind:'service', checked:true, name:'Serviço fora do funil', duration:'45 min', pricing:'paid', price:'R$ 190' },
+    ],
     channels:{ whatsapp:{ funnel_id:'a-whatsapp' }, instagram:{ funnel_id:'a-schedule_paid' } },
   };
   db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
@@ -347,7 +350,8 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
-  await seedFunnel(db as unknown as D1Database, 'a', { ...paidFunnel,
+  await seedFunnel(db as unknown as D1Database, 'a', { objective_type:'schedule_paid',
+    steps:{ service_ids:['consulta'], charge_timing:'na_hora' },
     behavior: { custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } });
   await seedFunnel(db as unknown as D1Database, 'a', { ...paidFunnel,
     behavior: { custom_instructions:'MARCADOR_WHATSAPP' } }, 'whatsapp');
@@ -416,7 +420,8 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       const prompt = JSON.stringify(JSON.parse(String(init?.body)).system);
       assert.match(prompt,/MARCADOR_INSTAGRAM/);
       assert.match(prompt,/Instagram Direct/);
-      assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP/);
+      assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP|Serviço fora do funil/);
+      assert.match(prompt,/Consulta — R\$ 125/);
       return Response.json({content:[{type:'text',
         text:'Agendamento anotado. <<<AGENDAR: {"patient_name":"Contato","scheduled_at":"2030-01-02 09:00","professional_id":1}>>>'}]});
     }

@@ -97,7 +97,8 @@ type ChatChannel = import('../channels').SupportedChannel;
       'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
       funis: { title:'Funis de atendimento', view:'viewFunnels' },
       'atendimento-ia': { title:'Atendimento por IA', view:'viewAttendanceAI' },
-      offers: { title:'Ofertas / Produtos', view:'viewOffers' },
+      'catalogo/produtos': { title:'Produtos', view:'viewOffers' },
+      'catalogo/servicos': { title:'Serviços', view:'viewOffers' },
       'unavailable': { title:'Página indisponível', view:'viewUnavailable' }
     };
     function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
@@ -218,7 +219,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         if (!hasWorkspace && tabId !== 'account') tabId = 'overview';
         const retiredTab = window.pazoData.navigation.isRetiredParameterTab(tabId) ? tabId : null;
         if (retiredTab) tabId = 'unavailable';
-        const options = params[0] as { conversationId?: string; focus?: string; funnelId?: string; createFunnel?: boolean; returnChannel?: ChatChannel } | undefined;
+        const options = params[0] as { conversationId?: string; focus?: string; funnelId?: string; createFunnel?: boolean; returnChannel?: ChatChannel; createCatalogItem?: boolean; returnToFunnel?: boolean; servicePricing?: 'paid' | 'free'; resumeCatalog?: boolean } | undefined;
         const previousView = document.body.dataset.view;
         let route = channelRoute(tabId);
         if (tabId === 'overview' && hasWorkspace) {
@@ -244,7 +245,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           if (['agenda','tracking','crm'].includes(tabId) && modules?.[tabId] !== true) fallback();
         }
         const currentTab = retiredTab || route?.tab || tabId;
-        const menuTab = tabId === 'chat' ? 'conversas' : currentTab;
+        const menuTab = tabId === 'chat' ? 'conversas' : currentTab.startsWith('catalogo/') ? 'offers' : currentTab;
         const page = pazoPages[tabId];
         const visibleView = tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
         const channelName = route && window.pazoData.navigation.channelNames[route.channel];
@@ -293,7 +294,11 @@ type ChatChannel = import('../channels').SupportedChannel;
         let chatLoad: Promise<void> | undefined;
         if (tabId==='plan') { if (hasWorkspace) loadBilling(); }
         else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); }
-        else if (tabId==='agenda' && hasWorkspace) { loadProfessionals(); loadAppointments(); focusField(); }
+        else if (tabId==='agenda' && hasWorkspace) {
+          void Promise.resolve(window.loadClinicConfig?.()).then(() => loadProfessionals());
+          loadAppointments();
+          focusField();
+        }
         else if (tabId==='unavailable') { document.getElementById('unavailableMessage')?.focus(); }
         else if (tabId==='overview') { void window.loadOverviewView?.(); }
         else if (tabId==='tracking') { void window.loadTrackingView?.(); }
@@ -315,8 +320,8 @@ type ChatChannel = import('../channels').SupportedChannel;
         else if (tabId==='atendimento-ia' && hasWorkspace) {
           void Promise.resolve(window.loadFunnelChannels?.()).then(() => focusField());
         }
-        else if (tabId==='offers' && hasWorkspace) {
-          void Promise.resolve(loadClinicConfig()).then(() => focusField());
+        else if ((tabId==='catalogo/produtos' || tabId==='catalogo/servicos') && hasWorkspace) {
+          void Promise.resolve(window.loadCatalogView?.(tabId.endsWith('/servicos') ? 'service' : 'product', options)).then(() => focusField());
         }
         else if (tabId==='chat' && route) {
           if (conversationChannel) conversationChannel.value = route.channel;

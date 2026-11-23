@@ -1,0 +1,154 @@
+import { tenantConfig } from '../access';
+import { requireSession } from '../api-auth';
+import { catalogItems, catalogName, catalogPending, catalogServices, professionalOffers, professionalScope, type CatalogDirectory, type CatalogItem } from '../catalog';
+import { funnelConfirmation } from '../funnel-changes';
+import { durationMinutes } from '../dates';
+import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnel-validation';
+import { jsonResponse, readBounded } from '../http';
+import { listProfessionals } from '../repositories/agenda';
+import type { Env, ProcedureItem, ProfessionalRecord } from '../types';
+import { parseWorkspaceModules } from '../workspace-modules';
+
+function parseItem(body: Record<string, unknown>, id: string): CatalogItem {
+  const { kind, pricing, modality } = body;
+  if (kind !== 'service' && kind !== 'physical' && kind !== 'digital') throw new FunnelInputError('Escolha o tipo do item.');
+  expectFields(body, ['kind', 'name', 'note', 'price', 'category', 'checked', 'revision',
+    ...(kind === 'service' ? ['duration', 'pricing', 'modality', 'professional_ids'] : ['checkout_url', 'fulfillment'])]);
+  if (body.checked !== undefined && typeof body.checked !== 'boolean') throw new FunnelInputError('Situação inválida.');
+  const item: CatalogItem = { id, kind, checked: body.checked !== false, name: text(body.name, 120, 'o nome'),
+    note: text(body.note, 1000, 'a descrição', true), category: text(body.category, 120, 'a categoria', true),
+    price: text(body.price, 300, 'o preço', true) };
+  if (kind === 'service') {
+    const raw = text(body.duration, 40, 'a duração', true);
+    const minutes = durationMinutes(raw);
+    if (raw && minutes === null) throw new FunnelInputError('Informe uma duração de 1 a 720 minutos.');
+    if (pricing && pricing !== 'paid' && pricing !== 'free') throw new FunnelInputError('Escolha uma condição de pagamento válida.');
+    if (modality && modality !== 'presencial' && modality !== 'online') throw new FunnelInputError('Escolha uma modalidade válida.');
+    return { ...item, duration: minutes === null ? undefined : minutes + ' min',
+      pricing: pricing === 'paid' || pricing === 'free' ? pricing : undefined,
+      modality: modality === 'presencial' || modality === 'online' ? modality : undefined,
+      price: pricing === 'free' ? undefined : item.price };
+  }
+  const url = text(body.checkout_url, 2048, 'o link', true);
+  const checkout_url = funnelWebUrl(url);
+  if (url && !checkout_url) throw new FunnelInputError('Informe um link HTTP ou HTTPS válido.');
+  return { ...item, checkout_url, fulfillment: text(body.fulfillment, 1000, 'as informações de entrega ou acesso', true) };
+}
+
+const referenced = `SELECT f.name FROM funnels f WHERE f.tenant_id=?1 AND (
+  EXISTS (SELECT 1 FROM json_each(f.steps_json,'$.service_ids') WHERE value=?2)
+  OR EXISTS (SELECT 1 FROM json_each(f.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))`;
+
+function directory(items: ProcedureItem[], all: ProfessionalRecord[], agenda: boolean): CatalogDirectory {
+  const professionals = all.filter(item => item.active === 1);
+  const services = catalogServices({ clinic_name: '', procedure_items: items });
+  const scopes = professionals.map(item => ({ id: item.id, scope: professionalScope(item, services) }));
+  return {
+    agenda, professionals: professionals.map(({ id, name }, index) => ({ id, name, all_services: scopes[index].scope.mode === 'all' })),
+    items: items.flatMap(item => {
+      if (!item?.id) return [];
+      const service = !item.kind || item.kind === 'service';
+      const professional_ids = service ? scopes.filter(pro => professionalOffers(pro.scope, item.id!)).map(pro => pro.id) : [];
+      const pending = catalogPending(item);
+      if (service && !agenda) pending.push('Agenda');
+      if (service && !professional_ids.length) pending.push('Profissionais');
+      return [{ ...item, id: item.id, eligible: item.checked !== false && !pending.length, pending, professional_ids }];
+    }),
+  };
+}
+
+const catalogRevision = (items: ProcedureItem[], professionals: ProfessionalRecord[]) => funnelConfirmation([
+  items, professionals.map(p => [p.id, p.active, p.procedures_json, p.catalog_scope_json]),
+]);
+
+export async function handleCatalogRoutes(request: Request, env: Env, url: URL) {
+  const match = url.pathname.match(/^\/api\/catalog(?:\/([A-Za-z0-9_-]{1,80}))?$/);
+  if (!match) return null;
+  const auth = await requireSession(request, env);
+  if ('response' in auth) return auth.response;
+  if (!auth.canManageWorkspace) return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+  const { tenant } = auth;
+  const config = tenantConfig(tenant);
+  const db = env.DB;
+  const original = catalogItems(config);
+  const items = original.map(item => item.id ? item : { ...item, id: crypto.randomUUID() });
+  const agenda = parseWorkspaceModules(tenant).agenda;
+  const professionals = await listProfessionals(db, tenant.id);
+  if (!match[1] && request.method === 'GET') {
+    // Imports through the legacy business API can still contain items without IDs.
+    if (items.some((item, index) => item !== original[index])) {
+      const updated = await db.prepare('UPDATE tenants SET bot_config=?1 WHERE id=?2 AND bot_config IS ?3')
+        .bind(JSON.stringify({ ...config, procedure_items: items, catalog_revision: crypto.randomUUID() }), tenant.id, tenant.bot_config).run();
+      if (!updated.meta.changes) return jsonResponse({ error: 'O catálogo mudou. Atualize a página.' }, 409);
+    }
+    return jsonResponse({ ...directory(items, professionals, agenda), revision: await catalogRevision(items, professionals) });
+  }
+  if (request.method !== (match[1] ? 'PATCH' : 'POST')) return jsonResponse({ error: 'Método não permitido.' }, 405);
+
+  try {
+    const body = inputObject(JSON.parse(new TextDecoder().decode(await readBounded(request.body, 32_000))), 'Item do catálogo');
+    const id = match[1] ? catalogId(match[1]) : crypto.randomUUID();
+    const before = items.find(item => item.id === id);
+    if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
+    if (body.revision !== await catalogRevision(original, professionals)) throw new FunnelInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
+    const item = parseItem(body, id);
+    const service = item.kind === 'service';
+    const wasService = before && (!before.kind || before.kind === 'service');
+    const oldServices = catalogServices({ ...config, procedure_items: items });
+    if (before && wasService !== service) throw new FunnelInputError('O tipo serviço ou produto é definido no cadastro.');
+    if (items.some(other => other.id !== id && (!other.kind || other.kind === 'service') === service
+      && catalogName(other.name) === catalogName(item.name) && (!before || catalogName(before.name) !== catalogName(item.name)))) {
+      throw new FunnelInputError('Já existe um item com este nome.');
+    }
+
+    const selected = body.professional_ids;
+    const activeIds = new Set(professionals.filter(pro => pro.active === 1).map(pro => pro.id));
+    if (selected !== undefined && (!Array.isArray(selected) || selected.some(value => !activeIds.has(value)))) {
+      throw new FunnelInputError('Selecione apenas profissionais ativos deste negócio.');
+    }
+    const scopeUpdates = professionals.flatMap(pro => {
+      if (!service) return [];
+      const scope = professionalScope(pro, oldServices);
+      const included = professionalOffers(scope, id);
+      const desired = Array.isArray(selected) && pro.active === 1 ? selected.includes(pro.id) : included;
+      if (desired === included && (pro.catalog_scope_json || !before || before.name === item.name)) return [];
+      const ids = scope.ids.filter(value => value !== id);
+      if (scope.mode === 'all' ? !desired : desired) ids.push(id);
+      return [{ pro, scope: JSON.stringify({ mode: scope.mode, ids }) }];
+    });
+    const nextItems = before ? items.map(other => other.id === id ? item : other) : [...items, item];
+    const nextProfessionals = professionals.map(pro => {
+      const change = scopeUpdates.find(update => update.pro.id === pro.id);
+      return change ? { ...pro, catalog_scope_json: change.scope } : pro;
+    });
+    const nextDirectory = directory(nextItems, nextProfessionals, agenda);
+    const currentItem = nextDirectory.items.find(entry => entry.id === id)!;
+    const invalidates = Boolean(before && (!currentItem.eligible || item.pricing !== before.pricing));
+    if (invalidates) {
+      const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
+      if (results.length) throw new FunnelInputError('Substitua ou retire o item destes funis antes de salvar: ' + results.map(row => row.name).join(', ') + '.', 409);
+    }
+    const nextConfig = { ...config, catalog_revision: crypto.randomUUID(), procedure_items: nextItems, procedures: nextItems.filter(row => row.checked !== false).map(row => row.name) };
+    const serialized = JSON.stringify(nextConfig);
+    const update = db.prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
+      AND (?5=0 OR NOT EXISTS (${referenced}))
+      AND (SELECT count(*) FROM professionals WHERE tenant_id=?1)=json_array_length(?6)
+      AND NOT EXISTS (SELECT 1 FROM json_each(?6) input WHERE NOT EXISTS
+        (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=json_extract(input.value,'$.id')
+         AND p.active IS json_extract(input.value,'$.active') AND p.procedures_json IS json_extract(input.value,'$.legacy')
+         AND p.catalog_scope_json IS json_extract(input.value,'$.scope')))`)
+      .bind(tenant.id, id, serialized, tenant.bot_config, Number(invalidates), JSON.stringify(professionals.map(p => ({
+        id: p.id, active:p.active, legacy:p.procedures_json, scope:p.catalog_scope_json ?? null,
+      }))));
+    const statements = [update, ...scopeUpdates.map(({ pro, scope }) => db.prepare(`UPDATE professionals SET catalog_scope_json=?1
+      WHERE id=?2 AND tenant_id=?3 AND EXISTS (SELECT 1 FROM tenants WHERE id=?3 AND bot_config IS ?4)`)
+      .bind(scope, pro.id, tenant.id, serialized))];
+    const [saved] = await db.batch(statements);
+    if (!saved.meta.changes) throw new FunnelInputError('O catálogo ou a equipe mudou. Atualize a página antes de salvar.', 409);
+    return jsonResponse({ ...nextDirectory, item: currentItem, revision: await catalogRevision(nextItems, nextProfessionals) }, before ? 200 : 201);
+  } catch (error) {
+    if (error instanceof SyntaxError) return jsonResponse({ error: 'Item do catálogo inválido.' }, 400);
+    if (error instanceof FunnelInputError) return jsonResponse({ error: error.message }, error.status);
+    throw error;
+  }
+}

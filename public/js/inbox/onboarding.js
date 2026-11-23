@@ -97,7 +97,8 @@
   function readinessAction(blocker, channel) {
     const actions = {
       business_info: { label: "Adicionar informa\xE7\xF5es do neg\xF3cio", tab: "workspace-settings", focus: "trainingSchedule" },
-      bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "offers", focus: "addBusinessOffer" },
+      bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "catalogo/servicos", focus: "createService" },
+      catalog_items: { label: "Revisar os itens do funil", tab: "atendimento-ia", focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") },
       agenda_setup: { label: "Habilitar Agenda", tab: "workspace-settings", focus: "wsEditAgenda" },
       agenda: { label: "Configurar disponibilidade na Agenda", tab: "agenda", focus: "agendaProfessionalsLink" },
       closer_professional: { label: "Revisar o profissional do funil", tab: "atendimento-ia", focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") },

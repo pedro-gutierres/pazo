@@ -1,3 +1,5 @@
+import { catalogServices, type ProfessionalScope } from '../catalog';
+import { tenantConfig } from '../access';
 import type { Env } from '../types';
 import { getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
   createAppointment, createAppointmentFromConversation, updateAppointmentDetails, deleteAppointment,
@@ -6,6 +8,17 @@ import { requireSession } from '../api-auth';
 import { runDayBeforeConfirmations } from '../confirmations';
 import { jsonResponse } from '../http';
 import { startIntegrationDeliveries } from '../integration-deliveries';
+
+function readCatalogScope(value: unknown, services: ReturnType<typeof catalogServices>): ProfessionalScope | undefined {
+  if (value === undefined) return;
+  if (!value || typeof value !== 'object') throw new Error('Vínculo de serviços inválido.');
+  const { mode, ids } = value as Partial<ProfessionalScope>;
+  if ((mode !== 'all' && mode !== 'only') || !Array.isArray(ids)
+    || ids.some(id => typeof id !== 'string' || !services.some(service => service.id === id))) {
+    throw new Error('Selecione apenas serviços deste negócio.');
+  }
+  return { mode, ids: [...new Set(ids)] };
+}
 
 export async function handleAgendaRoutes(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
     // -------------------------------------------------------------------------
@@ -33,6 +46,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             breakStart?: string | null;
             breakEnd?: string | null;
             procedures?: string[];
+            catalogScope?: unknown;
             color?: string;
             active?: boolean;
           };
@@ -64,6 +78,9 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             return jsonResponse({ error: "Selecione pelo menos 1 dia de atendimento." }, 400);
           }
 
+          let catalogScope: ProfessionalScope | undefined;
+          try { catalogScope = readCatalogScope(body.catalogScope, catalogServices(tenantConfig(auth.tenant))); }
+          catch (error) { return jsonResponse({ error: (error as Error).message }, 400); }
           const id = await createProfessional(env.DB, tenantId, {
             name,
             specialty: body.specialty,
@@ -74,6 +91,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             breakStart,
             breakEnd,
             procedures: Array.isArray(body.procedures) ? body.procedures : [],
+            catalogScope,
             color: body.color,
             active: body.active,
           });
@@ -97,6 +115,8 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             breakStart?: string | null;
             breakEnd?: string | null;
             procedures?: string[];
+            catalogScope?: unknown;
+            expectedCatalogScope?: { scope: string | null; procedures: string };
             color?: string;
             active?: boolean;
           };
@@ -114,8 +134,19 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             return jsonResponse({ error: "Selecione pelo menos 1 dia de atendimento." }, 400);
           }
 
-          const updated = await updateProfessional(env.DB, tenantId, body.id, body);
+          let catalogScope: ProfessionalScope | undefined;
+          try { catalogScope = readCatalogScope(body.catalogScope, catalogServices(tenantConfig(auth.tenant))); }
+          catch (error) { return jsonResponse({ error: (error as Error).message }, 400); }
+          const expected = body.expectedCatalogScope;
+          if (expected !== undefined && (!expected || (expected.scope !== null && typeof expected.scope !== 'string')
+            || typeof expected.procedures !== 'string')) {
+            return jsonResponse({ error: 'Vínculo de serviços inválido.' }, 400);
+          }
+          const updated = await updateProfessional(env.DB, tenantId, body.id, { ...body, catalogScope });
           if (!updated) {
+            if (expected && await getProfessionalById(env.DB, tenantId, body.id)) {
+              return jsonResponse({ error: 'Os serviços deste profissional mudaram. Reabra o cadastro antes de salvar.' }, 409);
+            }
             return jsonResponse({ error: "Profissional não encontrado." }, 404);
           }
           return jsonResponse({ success: true });

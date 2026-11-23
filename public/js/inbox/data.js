@@ -1,5 +1,38 @@
 "use strict";
 (() => {
+  // src/dates.ts
+  function durationMinutes(value) {
+    if (typeof value !== "string") return null;
+    const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
+    if (!match) return null;
+    const minutes = match[1] ? Number(match[1]) * 60 + Number(match[2] || 0) : Number(match[3]);
+    return minutes > 0 && minutes <= 720 ? minutes : null;
+  }
+
+  // src/catalog.ts
+  var catalogName = (name) => name.trim().toLocaleLowerCase("pt-BR");
+  function catalogItems(config) {
+    return Array.isArray(config.procedure_items) ? config.procedure_items : [];
+  }
+  function catalogServices(config) {
+    return catalogItems(config).filter((item) => Boolean(item?.id && (!item.kind || item.kind === "service")));
+  }
+  function professionalScope(professional, services) {
+    if (professional.catalog_scope_json) {
+      return JSON.parse(professional.catalog_scope_json);
+    }
+    let names = [];
+    try {
+      const raw = JSON.parse(professional.procedures_json || "[]");
+      if (Array.isArray(raw)) names = raw.filter((name) => typeof name === "string" && Boolean(name.trim()));
+    } catch {
+    }
+    return names.length ? { mode: "only", ids: services.filter((service) => names.some((name) => catalogName(name) === catalogName(service.name))).map((service) => service.id) } : { mode: "all", ids: [] };
+  }
+  function professionalOffers(scope, serviceId) {
+    return scope.mode === "all" ? !scope.ids.includes(serviceId) : scope.ids.includes(serviceId);
+  }
+
   // src/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function connectionTab(channel) {
@@ -17,6 +50,8 @@
   }
   function canonicalDashboardTab(tab) {
     switch (tab) {
+      case "offers":
+        return "catalogo/produtos";
       case "painel":
       case "attendance-base":
         return "funis";
@@ -83,15 +118,6 @@
     saveChannel: (channel, value, workspace) => patch(channelPath(channel), value, workspace)
   };
 
-  // src/dates.ts
-  function durationMinutes(value) {
-    if (typeof value !== "string") return null;
-    const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
-    if (!match) return null;
-    const minutes = match[1] ? Number(match[1]) * 60 + Number(match[2] || 0) : Number(match[3]);
-    return minutes > 0 && minutes <= 720 ? minutes : null;
-  }
-
   // src/business-rules.ts
   function hasText(value) {
     return typeof value === "string" && value.trim().length > 0;
@@ -106,6 +132,9 @@
     chat: chatApi,
     config: configApi,
     bookableOffers,
+    catalogServices,
+    professionalOffers,
+    professionalScope,
     navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab }
   });
 })();

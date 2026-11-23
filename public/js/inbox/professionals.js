@@ -143,20 +143,20 @@
       btn.setAttribute("aria-pressed", String(btn.getAttribute("data-color") === cleanHex));
     });
   }
-  function populateProfProceduresCheckboxes(selectedList = []) {
+  function populateProfProceduresCheckboxes(prof) {
     const container = document.getElementById("profProceduresCheckboxes");
     if (!container) return;
-    const selectedSet = new Set((selectedList || []).map((s) => String(s).trim()).filter(Boolean));
-    const names = ["Avalia\xE7\xE3o Inicial / Consulta"];
-    for (const offer of window.pazoData.bookableOffers(currentConfig)) {
-      if (!names.includes(offer.name)) names.push(offer.name);
-    }
-    selectedSet.forEach((s) => {
-      if (!names.includes(s)) names.push(s);
-    });
-    container.innerHTML = names.map((name) => {
-      const checkedAttr = selectedSet.has(name) ? " checked" : "";
-      return '<label class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]"><input type="checkbox" name="profProcedureItem" value="' + escapeHtml(name) + '"' + checkedAttr + ' class="rounded"><span class="truncate">' + escapeHtml(name) + "</span></label>";
+    const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
+    const services = catalogServices(currentConfig || { clinic_name: "" });
+    const scope = prof ? professionalScope(prof, services) : { mode: "all", ids: [] };
+    document.getElementById("profAllCatalog").checked = scope.mode === "all";
+    const legacy = new Set(prof ? parseProfProcedures(prof.procedures_json) : []);
+    const names = ["Avalia\xE7\xE3o Inicial / Consulta", ...window.pazoData.bookableOffers(currentConfig).map((item) => item.name), ...legacy];
+    const rows = [...new Set(names)].map((name) => ({ name, id: services.find((service) => service.name === name)?.id }));
+    for (const service of services) if (!rows.some((row) => row.id === service.id)) rows.push({ name: service.name, id: service.id });
+    container.innerHTML = rows.map(({ name, id }) => {
+      const selected = id ? professionalOffers(scope, id) : legacy.has(name);
+      return '<label class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]"><input type="checkbox" name="profProcedureItem" value="' + escapeHtml(name) + '"' + (id ? ' data-service-id="' + escapeHtml(id) + '"' : "") + (selected ? " checked" : "") + ' class="rounded"><span class="truncate">' + escapeHtml(name) + "</span></label>";
     }).join("");
   }
   function resetProfessionalForm() {
@@ -186,7 +186,7 @@
     const breakEndEl = document.getElementById("profBreakEnd");
     if (breakEndEl) breakEndEl.value = "13:00";
     selectProfColor("#10b981");
-    populateProfProceduresCheckboxes([]);
+    populateProfProceduresCheckboxes();
   }
   function openProfessionalsModal() {
     resetProfessionalForm();
@@ -210,9 +210,12 @@
       const isActive = Number(p.active) === 1 || p.active === true;
       const color = sanitizeHexColor(p.color);
       const days = parseProfWorkingDays(p.working_days).map((d) => PROF_WEEKDAY_SHORT[d] || "").filter(Boolean).join(", ");
-      const procs = parseProfProcedures(p.procedures_json);
+      const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
+      const services = catalogServices(currentConfig || { clinic_name: "" });
+      const scope = professionalScope(p, services);
+      const procs = services.filter((item) => item.checked !== false && professionalOffers(scope, item.id));
       const breakTxt = p.break_start && p.break_end ? " \u2022 Intervalo " + p.break_start + "\u2013" + p.break_end : "";
-      const procsTxt = procs.length > 0 ? procs.length + (procs.length === 1 ? " procedimento" : " procedimentos") : "Todos os procedimentos";
+      const procsTxt = scope.mode === "all" && !scope.ids.length ? "Todos os servi\xE7os" : procs.length === 1 ? "1 servi\xE7o" : procs.length ? procs.length + " servi\xE7os" : "Nenhum servi\xE7o";
       return '<div class="p-3 rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 space-y-2"><div class="flex items-start justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><span class="w-3 h-3 rounded-full shrink-0 pazo-professional-dot" style="background-color:' + color + '"></span><div class="min-w-0"><div class="font-bold text-xs text-neutral-900 dark:text-white truncate">' + escapeHtml(p.name) + '</div><div class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">' + escapeHtml([p.specialty, p.cro_crm].filter(Boolean).join(" \u2022 ") || "Sem especialidade informada") + '</div></div></div><button type="button" onclick="toggleProfessionalActive(' + p.id + ", " + (isActive ? "false" : "true") + ')" class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ' + (isActive ? "bg-neutral-100 dark:bg-neutral-950 text-neutral-700 dark:text-neutral-300" : "bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300") + '">' + (isActive ? "Ativo" : "Pausado") + '</button></div><div class="text-[10px] text-neutral-500 dark:text-neutral-400 space-y-0.5"><div><i class="fa-regular fa-calendar mr-1"></i>' + escapeHtml(days || "Dias n\xE3o definidos") + '</div><div><i class="fa-regular fa-clock mr-1"></i>' + escapeHtml((p.start_hour || "08:00") + " \xE0s " + (p.end_hour || "18:00") + breakTxt) + '</div><div><i class="fa-solid fa-tooth mr-1"></i>' + escapeHtml(procsTxt) + '</div></div><div class="flex items-center justify-end gap-1.5 pt-1 border-t border-neutral-100 dark:border-neutral-700/60"><button type="button" onclick="editProfessionalInModal(' + p.id + ')" class="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-600 text-[10px] font-bold hover:bg-neutral-100 dark:hover:bg-neutral-700">Editar</button><button type="button" onclick="handleDeleteProfessional(' + p.id + ')" class="px-2.5 py-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[10px] font-bold">Excluir</button></div></div>';
     }).join("");
   }
@@ -234,7 +237,7 @@
     document.getElementById("profBreakStart").value = prof.break_start || "";
     document.getElementById("profBreakEnd").value = prof.break_end || "";
     selectProfColor(prof.color || "#10b981");
-    populateProfProceduresCheckboxes(parseProfProcedures(prof.procedures_json));
+    populateProfProceduresCheckboxes(prof);
   }
   async function toggleProfessionalActive(id, nextActive) {
     try {
@@ -254,6 +257,7 @@
     e.preventDefault();
     const editIdRaw = document.getElementById("profEditId")?.value || "";
     const id = editIdRaw ? parseInt(editIdRaw, 10) : null;
+    const previous = id ? professionals.find((item) => Number(item.id) === id) : void 0;
     const name = (document.getElementById("profName")?.value || "").trim();
     const specialty = (document.getElementById("profSpecialty")?.value || "").trim();
     const croCrm = (document.getElementById("profCro")?.value || "").trim();
@@ -263,7 +267,14 @@
     const breakEnd = (document.getElementById("profBreakEnd")?.value || "").trim() || null;
     const color = document.getElementById("profColor")?.value || "#10b981";
     const workingDays = Array.from(document.querySelectorAll('input[name="profWorkDay"]:checked')).map((cb) => parseInt(cb.value, 10));
-    const procedures = Array.from(document.querySelectorAll('input[name="profProcedureItem"]:checked')).map((cb) => cb.value);
+    const checkboxes = Array.from(document.querySelectorAll('input[name="profProcedureItem"]'));
+    const procedures = checkboxes.filter((cb) => cb.checked).map((cb) => cb.value);
+    const all = document.getElementById("profAllCatalog").checked;
+    const linkedServices = checkboxes.filter((cb) => cb.dataset.serviceId);
+    const catalogScope = {
+      mode: all ? "all" : "only",
+      ids: linkedServices.filter((cb) => cb.checked !== all).map((cb) => cb.dataset.serviceId)
+    };
     const form = document.getElementById("professionalForm");
     const value = (id2) => document.getElementById(id2).value;
     const issues = [];
@@ -315,6 +326,8 @@
           breakStart,
           breakEnd,
           procedures,
+          catalogScope,
+          expectedCatalogScope: previous ? { scope: previous.catalog_scope_json ?? null, procedures: previous.procedures_json } : void 0,
           color
         })
       });
@@ -378,5 +391,9 @@
     toggleProfessionalActive,
     handleSaveProfessional,
     handleDeleteProfessional
+  });
+  document.getElementById("profAllCatalog")?.addEventListener("change", (event) => {
+    const checked = event.target.checked;
+    for (const field of Array.from(document.querySelectorAll("#profProceduresCheckboxes [data-service-id]"))) field.checked = checked;
   });
 })();

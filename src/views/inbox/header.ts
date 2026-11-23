@@ -63,7 +63,7 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
     <button type="button" class="pazo-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('conversas')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
     ${channelMenu('whatsapp',hasWorkspace)}
     ${channelMenu('instagram',hasWorkspace)}
-    <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Ofertas/Produtos" title="Ofertas/Produtos" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Ofertas/Produtos</span></button>
+    <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Catálogo" title="Catálogo" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Catálogo</span></button>
     <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
     <button class="pazo-nav-item" data-nav-tab="followup"${workspaceHidden} aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Follow-up</span></button>

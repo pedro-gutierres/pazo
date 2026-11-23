@@ -1,3 +1,6 @@
+import { catalogReady, catalogSelection, serviceIds } from '../catalog';
+import { listProfessionals } from './agenda';
+import { getTenantConfig } from './business';
 import { channelConfig } from '../channel-config';
 import { funnelMeeting, type Funnel, type FunnelSummary, type ResolvedFunnel } from '../funnel-contract';
 import { FunnelInputError, validateFunnelBehavior, validateFunnelDefinition } from '../funnel-validation';
@@ -28,7 +31,15 @@ const rowWithProfessional = `SELECT f.*,EXISTS(SELECT 1 FROM professionals p WHE
 export async function findFunnel(db: D1Database, tenantId: string, id: string) {
   const row = await db.prepare(`${rowWithProfessional} WHERE f.tenant_id=?1 AND f.id=?2`)
     .bind(tenantId, id).first<FunnelRow>();
-  return row ? decode(row) : null;
+  if (!row) return null;
+  const funnel = decode(row);
+  if (catalogSelection(funnel)) {
+    const [config, professionals] = await Promise.all([
+      getTenantConfig(db, tenantId), serviceIds(funnel) ? listProfessionals(db, tenantId, true) : undefined,
+    ]);
+    funnel.catalog_ready = Boolean(config && catalogReady(config, funnel, professionals));
+  }
+  return funnel;
 }
 
 export async function loadChannelFunnel(db: D1Database, tenantId: string, config: BotConfig, channel: SupportedChannel) {
@@ -42,10 +53,10 @@ export async function loadWorkspaceFunnels(db: D1Database, tenantId: string, con
   const whatsapp = channelConfig(config, 'whatsapp').funnel_id;
   const instagram = channelConfig(config, 'instagram').funnel_id;
   if (!whatsapp && !instagram) return { whatsapp: null, instagram: null };
-  const { results } = await db.prepare(`${rowWithProfessional} WHERE f.tenant_id=?1 AND f.id IN (?2,?3)`)
-    .bind(tenantId, whatsapp ?? null, instagram ?? null).all<FunnelRow>();
-  const funnels = results.map(decode);
-  return { whatsapp: funnels.find(item => item.id === whatsapp) ?? null, instagram: funnels.find(item => item.id === instagram) ?? null };
+  const first = whatsapp ? findFunnel(db, tenantId, whatsapp) : Promise.resolve(null);
+  const second = instagram === whatsapp ? first : instagram ? findFunnel(db, tenantId, instagram) : Promise.resolve(null);
+  const [wa, ig] = await Promise.all([first, second]);
+  return { whatsapp: wa, instagram: ig };
 }
 
 export async function hasFunnelProfessional(db: D1Database, tenantId: string, funnel: Funnel) {
@@ -55,17 +66,20 @@ export async function hasFunnelProfessional(db: D1Database, tenantId: string, fu
     .bind(tenantId, meeting.professional_id).first('ok'));
 }
 
-export async function createFunnel(db: D1Database, tenantId: string, funnel: ResolvedFunnel) {
+export async function createFunnel(db: D1Database, tenantId: string, funnel: ResolvedFunnel, expectedConfig?: string) {
   const result = await db.prepare(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,active,created_at,updated_at,behavior_json)
     SELECT ?1,?2,?3,?4,?5,?6,?7,?7,?9
-    WHERE ?8 IS NULL OR EXISTS (SELECT 1 FROM professionals WHERE tenant_id=?2 AND id=?8 AND active=1)`)
+    WHERE (?8 IS NULL OR EXISTS (SELECT 1 FROM professionals WHERE tenant_id=?2 AND id=?8 AND active=1))
+    AND (?10 IS NULL OR EXISTS (SELECT 1 FROM tenants WHERE id=?2 AND bot_config IS ?10))`)
     .bind(funnel.id, tenantId, funnel.name, funnel.objective_type, JSON.stringify(funnel.steps),
-      1, funnel.updated_at, funnelMeeting(funnel)?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {})).run();
-  if (!result.meta.changes) throw new FunnelInputError('Escolha um profissional ativo deste negócio.');
+      1, funnel.updated_at, funnelMeeting(funnel)?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {}), expectedConfig ?? null).run();
+  if (!result.meta.changes) throw new FunnelInputError(expectedConfig ? 'O catálogo mudou. Revise a seleção.' : 'Escolha um profissional ativo deste negócio.', expectedConfig ? 409 : 400);
 }
 
 export function funnelReference(funnel?: ResolvedFunnel | null) {
-  return funnel ? [funnel.id, funnel.updated_at, funnel.professional_active] as const : null;
+  if (!funnel) return null;
+  const base = [funnel.id, funnel.updated_at, funnel.professional_active] as const;
+  return funnel.catalog_ready === undefined ? base : [...base, funnel.catalog_ready] as const;
 }
 
 export function funnelVersion(previous?: string) {

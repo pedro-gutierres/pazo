@@ -133,7 +133,8 @@
     "workspace-settings": { title: "Configura\xE7\xF5es do neg\xF3cio", view: "viewWorkspaceSettings" },
     funis: { title: "Funis de atendimento", view: "viewFunnels" },
     "atendimento-ia": { title: "Atendimento por IA", view: "viewAttendanceAI" },
-    offers: { title: "Ofertas / Produtos", view: "viewOffers" },
+    "catalogo/produtos": { title: "Produtos", view: "viewOffers" },
+    "catalogo/servicos": { title: "Servi\xE7os", view: "viewOffers" },
     "unavailable": { title: "P\xE1gina indispon\xEDvel", view: "viewUnavailable" }
   };
   function channelRoute(tabId) {
@@ -290,7 +291,7 @@
         if (["agenda", "tracking", "crm"].includes(tabId) && modules?.[tabId] !== true) fallback2();
       }
       const currentTab = retiredTab || route?.tab || tabId;
-      const menuTab = tabId === "chat" ? "conversas" : currentTab;
+      const menuTab = tabId === "chat" ? "conversas" : currentTab.startsWith("catalogo/") ? "offers" : currentTab;
       const page = pazoPages[tabId];
       const visibleView = tabId === "settings" && route?.channel === "instagram" ? "viewInstagramSettings" : page.view;
       const channelName = route && window.pazoData.navigation.channelNames[route.channel];
@@ -330,7 +331,7 @@
         loadAccountWorkspaces();
         loadAccountInvites();
       } else if (tabId === "agenda" && hasWorkspace) {
-        loadProfessionals();
+        void Promise.resolve(window.loadClinicConfig?.()).then(() => loadProfessionals());
         loadAppointments();
         focusField2();
       } else if (tabId === "unavailable") {
@@ -355,8 +356,8 @@
         void Promise.all([window.loadFunnelsView?.(options), previousView !== "funis" ? window.loadFunnelChannels?.() : void 0]).then(() => focusField2());
       } else if (tabId === "atendimento-ia" && hasWorkspace) {
         void Promise.resolve(window.loadFunnelChannels?.()).then(() => focusField2());
-      } else if (tabId === "offers" && hasWorkspace) {
-        void Promise.resolve(loadClinicConfig()).then(() => focusField2());
+      } else if ((tabId === "catalogo/produtos" || tabId === "catalogo/servicos") && hasWorkspace) {
+        void Promise.resolve(window.loadCatalogView?.(tabId.endsWith("/servicos") ? "service" : "product", options)).then(() => focusField2());
       } else if (tabId === "chat" && route) {
         if (conversationChannel) conversationChannel.value = route.channel;
         chatLoad = window.openChannelChat?.(route.channel, options?.conversationId);

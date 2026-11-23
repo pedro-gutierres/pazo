@@ -21,6 +21,7 @@ export function isRetiredParameterTab(tab: string) {
 
 export function canonicalDashboardTab(tab: string) {
   switch (tab) {
+    case 'offers': return 'catalogo/produtos';
     case 'painel':
     case 'attendance-base': return 'funis';
     default: return tab;

@@ -289,7 +289,8 @@ export const INBOX_MODALS_HTML = `
           </div>
 
           <div>
-            <label class="block font-semibold mb-1">Serviços que realiza <span class="text-[10px] font-normal text-neutral-400">(deixe todos desmarcados para atender qualquer serviço)</span></label>
+            <p class="block font-semibold mb-1">Serviços que realiza</p>
+            <label class="pazo-checkbox-line"><input id="profAllCatalog" type="checkbox" checked> Incluir automaticamente novos serviços</label>
             <div id="profProceduresCheckboxes" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
           </div>
 

@@ -728,3 +728,18 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   color:#fff;
 }
 :root.dark .pazo-confirm-actions .pazo-danger-action{color:var(--pazo-bg)}
+
+/* Catálogo */
+.pazo-catalog-nav{display:flex;gap:1.25rem;border-bottom:1px solid var(--pazo-line)}
+.pazo-catalog-nav[hidden],#viewOffers button[hidden],#catalogEditor label[hidden],.pazo-catalog-choice-list label[hidden]{display:none}
+.pazo-catalog-nav a{padding:.65rem .2rem;border-bottom:2px solid transparent;color:var(--pazo-muted);font-size:.875rem;font-weight:650}
+.pazo-catalog-nav a[aria-current="page"]{border-color:var(--pazo-text);color:var(--pazo-text)}
+.pazo-catalog-state{color:var(--pazo-muted);font-size:.8125rem}
+.pazo-catalog-fields{display:grid;gap:1rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pazo-catalog-options{display:flex;flex-direction:column;gap:.5rem}
+.pazo-catalog-choice-list{border:1px solid var(--pazo-line);border-radius:10px}
+.pazo-catalog-choice-list li{padding:.75rem 1rem}
+.pazo-catalog-choice-list li+li{border-top:1px solid var(--pazo-line)}
+.pazo-catalog-choice-list small{display:block;color:var(--pazo-muted);font-size:.75rem}
+.pazo-catalog-choice-list [data-catalog-item-instructions]{margin-top:.5rem}
+@media(max-width:640px){.pazo-catalog-fields{grid-template-columns:1fr}}

@@ -1,7 +1,7 @@
 import './funnel-channel-form';
 import type { SupportedChannel } from '../channels';
 import { businessDataBlockers } from '../business-rules';
-import type { BotConfig, ProcedureItem } from '../types';
+import type { BotConfig } from '../types';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
 
@@ -98,99 +98,6 @@ import { dashboardState } from './state';
     }
 
     // 6. QUESTIONÁRIO DE CONFIGURAÇÃO & TREINAMENTO DA IA (CATÁLOGO DE SERVIÇOS UNIFICADO)
-    function normalizeCategory(category?: string): string {
-      if (!category) return '';
-      const trimmed = category.trim();
-      if (trimmed === 'odonto') return 'Odontologia';
-      if (trimmed === 'estetica') return 'Estética';
-      if (trimmed === 'general') return '';
-      return trimmed;
-    }
-
-    function createProcedureRowHtml(proc, category = '') {
-      const isChecked = proc.checked !== false;
-      const name = proc.name || '';
-      const duration = proc.duration || '';
-      const price = proc.price || '';
-      const note = proc.note || '';
-      const cat = normalizeCategory(proc.category || category);
-      const kind = proc.kind || 'service';
-
-      return `
-        <div class="proc-row flex flex-col md:flex-row md:items-start gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-700/60 hover:border-neutral-300 dark:hover:border-neutral-600 transition" data-category="${escapeHtml(cat)}">
-          <!-- Checkbox + Nome + Categoria -->
-          <div class="flex items-start gap-2 md:w-5/12 min-w-0 md:pt-1.5">
-            <input type="checkbox" class="proc-checkbox rounded text-[var(--pazo-accent)] focus:ring-0 w-4 h-4 shrink-0 cursor-pointer mt-0.5" ${isChecked ? 'checked' : ''}>
-            <div class="w-full space-y-1.5">
-              <input type="text" class="proc-name w-full bg-transparent font-bold text-xs text-neutral-800 dark:text-neutral-100 border-b border-transparent hover:border-neutral-300 focus:border-[var(--pazo-accent)] focus:outline-none px-1" value="${escapeHtml(name)}" placeholder="Nome do serviço ou oferta">
-              <select class="proc-kind" aria-label="Tipo da oferta">
-                <option value="service"${kind === 'service' ? ' selected' : ''}>Serviço</option>
-                <option value="physical"${kind === 'physical' ? ' selected' : ''}>Produto físico</option>
-                <option value="digital"${kind === 'digital' ? ' selected' : ''}>Produto digital</option>
-              </select>
-              <input type="text" class="proc-category w-full px-2 py-1 text-[11px] bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-700 dark:text-neutral-300 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)]" placeholder="Categoria (opcional, ex: Odontologia)" value="${escapeHtml(cat)}">
-            </div>
-          </div>
-          
-          <!-- Duração e Preço -->
-          <div class="md:w-3/12 flex flex-col gap-1.5 md:pt-0.5">
-            <div class="${currentAccess?.modules?.agenda === false || kind !== 'service' ? 'hidden' : ''}" data-offer-duration>
-              <select class="proc-duration" data-duration="${escapeHtml(duration)}" aria-label="Duração do serviço">${trainingOptions(TRAINING_DURATIONS,duration,'Selecione a duração')}</select>
-            </div>
-            <input type="text" class="proc-price w-full px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)]" placeholder="Preço (ex: R$ 250 ou A partir de...)" value="${escapeHtml(price)}">
-          </div>
-
-          <!-- Observações (3 linhas) + Remover -->
-          <div class="flex-1 flex items-start gap-2">
-            <textarea rows="3" maxlength="500" aria-label="Descrição da oferta" class="proc-note w-full px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 placeholder-neutral-400 focus:outline-none focus:border-[var(--pazo-accent)] leading-relaxed resize-none" placeholder="${offerDescriptionHint(kind)}">${escapeHtml(note)}</textarea>
-            <button type="button" data-remove-offer class="p-1.5 text-neutral-400 hover:text-rose-500 rounded-lg transition shrink-0 md:mt-1" aria-label="Remover oferta">
-              <i class="fa-regular fa-trash-can text-xs"></i>
-            </button>
-          </div>
-        </div>
-      `;
-    }
-
-    function offerDescriptionHint(kind: ProcedureItem['kind']) {
-      if (kind === 'physical') return 'Descreva o produto, a entrega ou a retirada.';
-      if (kind === 'digital') return 'Descreva o produto e como a pessoa recebe acesso.';
-      return 'Descreva o serviço e como ele funciona.';
-    }
-
-    function addNewProcedureRow(category = '') {
-      const container = document.getElementById('generalServicesList');
-      if (!container) return;
-
-      const newRowHtml = createProcedureRowHtml({ name: '', checked: true, duration: '', price: '', note: '', category }, category);
-      container.insertAdjacentHTML('beforeend', newRowHtml);
-      syncTrainingDurations();
-
-      updateTrainingValidationHighlights();
-
-      const rows = container.querySelectorAll('.proc-row');
-      const lastRow = rows[rows.length - 1];
-      if (lastRow) {
-        const inputName: any = lastRow.querySelector('.proc-name');
-        if (inputName) inputName.focus();
-      }
-    }
-
-    function removeProcedureRow(btn) {
-      const row = btn.closest('.proc-row');
-      if (row) row.remove();
-      updateTrainingValidationHighlights();
-    }
-
-    function renderProceduresLists(savedItems = []) {
-      const container = document.getElementById('generalServicesList');
-      if (!container) return;
-      container.parentElement?.classList.remove('hidden');
-      const items = Array.isArray(savedItems) ? savedItems : [];
-      container.innerHTML = items.map(item => createProcedureRowHtml(item, item.category || '')).join('');
-      syncTrainingDurations();
-      updateTrainingValidationHighlights();
-    }
-
     async function loadClinicConfig() {
       try {
         const response = await configApi.business();
@@ -223,7 +130,6 @@ import { dashboardState } from './state';
         }
 
         // Renderiza listas verticais detalhadas de procedimentos e atualiza destaques
-        renderProceduresLists(dashboardState.currentConfig.procedure_items);
         loadStructuredTraining(dashboardState.currentConfig);
         updateCrucialTrainingLockUI();
         updateTrainingValidationHighlights();
@@ -231,27 +137,6 @@ import { dashboardState } from './state';
       } catch (err) {
         console.error("Erro ao carregar configurações da clínica:", err);
       }
-    }
-
-    function readOfferRows(): ProcedureItem[] {
-      return [...document.querySelectorAll('.proc-row')].flatMap(row => {
-        const value = (selector: string) => {
-          const field = row.querySelector(selector);
-          return field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement
-            ? field.value.trim() : '';
-        };
-        const name = value('.proc-name');
-        if (!name) return [];
-        const kind = value('.proc-kind') as ProcedureItem['kind'];
-        const active = row.querySelector('.proc-checkbox');
-        return [{
-          name, kind, checked: active instanceof HTMLInputElement && active.checked,
-          duration: kind === 'service' ? value('.proc-duration') || undefined : undefined,
-          price: value('.proc-price') || undefined,
-          note: value('.proc-note') || undefined,
-          category: value('.proc-category') || undefined,
-        }];
-      });
     }
 
     async function saveBusinessConfig() {
@@ -264,16 +149,12 @@ import { dashboardState } from './state';
       if (btnText) btnText.innerText = "Salvando negócio...";
       if (btn) btn.disabled = true;
 
-      const procedureItems = readOfferRows().length > 0 ? readOfferRows() : (dashboardState.currentConfig?.procedure_items || []);
-
       const holidayService = (document.getElementById('cfgHolidayService') as any)?.checked || false;
 
       const configPayload = {
         ...(unstructuredHours ? {} : { schedule_days: trainingScheduleDays() }),
         doctor_name: (document.getElementById('cfgDoctorName') as any)?.value.trim() || undefined,
         doctor_cro: (document.getElementById('cfgDoctorCro') as any)?.value.trim() || undefined,
-        procedure_items: procedureItems,
-        procedures: procedureItems.filter(p => p.checked && p.name).map(p => p.name),
         payment_methods: (document.getElementById('cfgPaymentMethods') as any)?.value.trim() || undefined,
         insurance: (document.getElementById('cfgInsurance') as any)?.value.trim() || undefined,
         clinical_rules: (document.getElementById('cfgClinicalRules') as any)?.value.trim() || undefined,
@@ -337,43 +218,6 @@ import { dashboardState } from './state';
         window.pazoUI.formError(form, err.message || "Não foi possível salvar os dados do negócio.");
       } finally {
         if (btnText) btnText.innerText = "Salvar dados do negócio";
-        if (btn) btn.disabled = false;
-      }
-    }
-
-    async function saveOffersConfig() {
-      const form = document.getElementById('offersConfigForm');
-      window.pazoUI.formError(form);
-      const btn = document.getElementById('btnSaveOffersConfig') as HTMLButtonElement | null;
-      const btnText = document.getElementById('btnSaveOffersConfigText');
-
-      if (btnText) btnText.innerText = "Salvando ofertas...";
-      if (btn) btn.disabled = true;
-
-      const procedureItems = readOfferRows();
-      const payload = {
-        procedure_items: procedureItems,
-        procedures: procedureItems.filter(p => p.checked && p.name).map(p => p.name),
-      };
-
-      try {
-        const res = await configApi.saveBusiness(payload);
-        const data = await res.json();
-
-        if (data.success) {
-          await loadOnboarding();
-          dashboardState.currentConfig = data.config;
-          renderProceduresLists(dashboardState.currentConfig.procedure_items);
-          updateCrucialTrainingLockUI();
-          updateTrainingValidationHighlights();
-          showToast("Ofertas e produtos salvos com sucesso.", "emerald");
-        } else {
-          window.pazoUI.formError(form, data.error || "Não foi possível salvar as ofertas e produtos.");
-        }
-      } catch (err: any) {
-        window.pazoUI.formError(form, err.message || "Não foi possível salvar as ofertas e produtos.");
-      } finally {
-        if (btnText) btnText.innerText = "Salvar ofertas e produtos";
         if (btn) btn.disabled = false;
       }
     }
@@ -481,23 +325,4 @@ function loadStructuredTraining(config){
 }
 
 
-function syncTrainingDurations(){for(const select of document.querySelectorAll('.proc-duration'))if(!select.dataset.initialized){select.value=select.dataset.duration||'';select.dataset.initialized='1';}}
-
-document.getElementById('offersConfigForm')?.addEventListener('submit', event => {
-  event.preventDefault();
-  saveOffersConfig();
-});
-document.getElementById('addBusinessOffer')?.addEventListener('click', () => addNewProcedureRow());
-document.getElementById('generalServicesList')?.addEventListener('click', event => {
-  const button = event.target.closest('[data-remove-offer]');
-  if (button) removeProcedureRow(button);
-});
-document.getElementById('generalServicesList')?.addEventListener('change', event => {
-  if (!event.target.matches('.proc-kind')) return;
-  const row = event.target.closest('.proc-row');
-  const kind = event.target.value;
-  row.querySelector('[data-offer-duration]').classList.toggle('hidden', kind !== 'service' || currentAccess?.modules?.agenda === false);
-  row.querySelector('.proc-note').placeholder = offerDescriptionHint(kind);
-});
-
-Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, renderProceduresLists, loadClinicConfig, saveBusinessConfig, saveOffersConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining, syncTrainingDurations });
+Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, loadClinicConfig, saveBusinessConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining });

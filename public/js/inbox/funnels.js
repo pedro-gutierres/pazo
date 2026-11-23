@@ -1,7 +1,23 @@
 "use strict";
 (() => {
-  // src/dashboard-navigation.ts
-  var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
+  // src/client/catalog-api.ts
+  async function request(workspace2, path2, init) {
+    const response = await fetch("/api/catalog" + path2, {
+      ...init,
+      headers: { "content-type": "application/json", "X-Workspace-Slug": workspace2 }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel acessar o cat\xE1logo.");
+    return data;
+  }
+  var catalogApi = {
+    list: (workspace2) => request(workspace2, ""),
+    save: (workspace2, id, data) => request(
+      workspace2,
+      id ? "/" + encodeURIComponent(id) : "",
+      { method: id ? "PATCH" : "POST", body: JSON.stringify(data) }
+    )
+  };
 
   // src/dates.ts
   function durationMinutes(value) {
@@ -102,6 +118,15 @@
     if (!url) throw new FunnelInputError(`Informe um link HTTP ou HTTPS v\xE1lido para ${label}, com at\xE9 ${limit} caracteres.`);
     return url;
   }
+  function catalogId(value) {
+    if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new FunnelInputError("Item do cat\xE1logo inv\xE1lido.");
+    return value;
+  }
+  function uniqueSelection(value, label, parse, id) {
+    const parsed = list(value, "conversion_offers", label, true).map(parse);
+    if (new Set(parsed.map(id)).size !== parsed.length) throw new FunnelInputError("Selecione cada item apenas uma vez.");
+    return parsed;
+  }
   function validateFunnelBehavior(value = {}) {
     const behavior = inputObject(value, "Comportamento do funil");
     const booleanKeys = ["voice_replies", "split_messages", "send_secondary_contact_on_finish"];
@@ -147,20 +172,25 @@
     }
     switch (objective_type) {
       case "schedule_paid": {
-        expectFields(steps, [...playbookFields, "price", "charge_timing", "payment_methods", "delay_tolerance"]);
+        expectFields(steps, [...playbookFields, steps.service_ids === void 0 ? "price" : "service_ids", "charge_timing", "payment_methods", "delay_tolerance"]);
         const { charge_timing } = steps;
         if (charge_timing !== "antes" && charge_timing !== "na_hora") throw new FunnelInputError("Escolha o momento da cobran\xE7a.");
+        const service = steps.service_ids === void 0 ? { price: text(steps.price, funnelTextLimits.short, "o valor do atendimento") } : { service_ids: uniqueSelection(steps.service_ids, "servi\xE7os", catalogId, (id) => id) };
         return { objective_type, steps: {
           ...playbook(),
           charge_timing,
-          price: text(steps.price, funnelTextLimits.short, "o valor do atendimento"),
+          ...service,
           payment_methods: text(steps.payment_methods, funnelTextLimits.long, "as formas de pagamento", true),
           delay_tolerance: text(steps.delay_tolerance, funnelTextLimits.long, "a pol\xEDtica de atrasos", true)
         } };
       }
       case "schedule_free":
-        expectFields(steps, [...playbookFields, "invite_text"]);
-        return { objective_type, steps: { ...playbook(), invite_text: text(steps.invite_text, funnelTextLimits.long, "o texto do convite") } };
+        expectFields(steps, [...playbookFields, "invite_text", "service_ids"]);
+        return { objective_type, steps: {
+          ...playbook(),
+          invite_text: text(steps.invite_text, funnelTextLimits.long, "o texto do convite"),
+          ...steps.service_ids === void 0 ? {} : { service_ids: uniqueSelection(steps.service_ids, "servi\xE7os", catalogId, (id) => id) }
+        } };
       case "qualify_handoff": {
         const { attendance_mode } = steps;
         if (attendance_mode !== "chat" && attendance_mode !== "local_agenda" && attendance_mode !== "local_agenda_with_room_link") {
@@ -197,6 +227,15 @@
         return { objective_type, steps: { ...meeting, attendance_mode } };
       }
       case "sell_link":
+        if (steps.products !== void 0) {
+          expectFields(steps, [...playbookFields, "products"]);
+          const products = uniqueSelection(steps.products, "produtos", (item) => {
+            const row = inputObject(item, "Produto");
+            expectFields(row, ["id", "guidance"]);
+            return { id: catalogId(row.id), guidance: text(row.guidance, funnelTextLimits.guidance, "a orienta\xE7\xE3o do produto", true) };
+          }, (item) => item.id);
+          return { objective_type, steps: { ...playbook(), products } };
+        }
         expectFields(steps, [...playbookFields, "conversion_offers"]);
         return { objective_type, steps: { ...playbook(), conversion_offers: list(steps.conversion_offers, "conversion_offers", "ofertas", true).map((item) => {
           const row = inputObject(item, "Oferta");
@@ -215,6 +254,17 @@
         } };
     }
   }
+
+  // src/catalog.ts
+  function serviceIds(funnel) {
+    return funnel?.objective_type === "schedule_paid" || funnel?.objective_type === "schedule_free" ? funnel.steps.service_ids : void 0;
+  }
+  function catalogSelection(funnel) {
+    return serviceIds(funnel) ?? (funnel?.objective_type === "sell_link" ? funnel.steps.products?.map((item) => item.id) : void 0);
+  }
+
+  // src/dashboard-navigation.ts
+  var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
 
   // src/http.ts
   function escapeHtml(value) {
@@ -385,6 +435,7 @@
   var origin;
   var objective;
   var dirty = false;
+  var catalogMode = false;
   var writing = false;
   var block = (title, html) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
   function inputField(key, label, limit, options = {}) {
@@ -405,7 +456,7 @@
       case "schedule_paid":
         return block(
           "Pagamento",
-          inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true }) + `<label class="pazo-field">Quando cobrar?
+          (catalogMode ? "" : inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true })) + `<label class="pazo-field">Quando cobrar?
         <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Antes do atendimento</option><option value="na_hora">Na hora do atendimento</option></select>
       </label>
       <p class="pazo-field-hint">Se escolher Antes, a IA apresenta as condi\xE7\xF5es e aguarda o aceite para reservar. A cobran\xE7a fica com sua equipe.</p>` + inputField("payment_methods", "Formas de pagamento (opcional)", funnelTextLimits.long, { area: true }) + inputField("delay_tolerance", "Pol\xEDtica de atrasos e faltas (opcional)", funnelTextLimits.long, { area: true })
@@ -434,7 +485,7 @@
         </div>` + inputField("outside_hours_instruction", "Orienta\xE7\xE3o fora do expediente (opcional)", funnelTextLimits.long, { area: true }) + "<div data-room-link hidden>" + inputField("room_link", "Link fixo da sala", funnelTextLimits.roomUrl, { url: true, required: true }) + '<p class="pazo-field-hint">O contato recebe esse link quando o hor\xE1rio for reservado.</p></div></div>'
         );
       case "sell_link":
-        return group("conversion_offers", "Ofertas e links de pagamento", "Adicionar oferta", true);
+        return catalogMode ? "" : group("conversion_offers", "Ofertas e links de pagamento", "Adicionar oferta", true);
       case "support_triage":
         return group("faq_items", "Perguntas frequentes", "Adicionar pergunta", true) + block("Encaminhamento", inputField("escalation_rule", "Quando encaminhar para a equipe (opcional)", funnelTextLimits.long, { area: true }));
     }
@@ -491,11 +542,101 @@
       refresh.disabled = false;
     }
   }
+  function catalogObjective(key) {
+    return key === "schedule_paid" || key === "schedule_free" || key === "sell_link";
+  }
+  function groupedObjective(key) {
+    return key === "schedule_free" ? "schedule_paid" : key;
+  }
+  function readCatalogChoice() {
+    const checked = Array.from(fields.querySelectorAll("[data-catalog-choice]:checked"));
+    if (objective !== "sell_link") return { service_ids: checked.map((item) => item.value) };
+    return { products: checked.map((item) => ({
+      id: item.value,
+      guidance: item.closest("li").querySelector("[data-catalog-guidance]").value.trim() || void 0
+    })) };
+  }
+  async function renderCatalogChoices(saved) {
+    const picker = fields.querySelector("[data-catalog-picker]");
+    if (!picker) return;
+    const service = objective !== "sell_link";
+    const expectedPrice = objective === "schedule_paid" ? "paid" : "free";
+    const selected = new Map(service ? (saved.service_ids ?? []).map((id) => [id, ""]) : (saved.products ?? []).map((item) => [item.id, item.guidance ?? ""]));
+    const activeWorkspace = workspace;
+    picker.textContent = "Carregando cat\xE1logo\u2026";
+    const create2 = () => selectNavigationTab(
+      service ? "catalogo/servicos" : "catalogo/produtos",
+      { createCatalogItem: true, returnToFunnel: true, servicePricing: service ? expectedPrice : void 0 }
+    );
+    try {
+      const data = await catalogApi.list(activeWorkspace);
+      if (!picker.isConnected || activeWorkspace !== funnelWorkspace()) return;
+      const matches = data.items.filter((item) => item.eligible && (service ? item.kind === "service" && item.pricing === expectedPrice : item.kind === "physical" || item.kind === "digital"));
+      const choices = matches.map((item) => ({
+        id: item.id,
+        name: item.name,
+        details: [
+          service ? item.duration : item.kind === "physical" ? "F\xEDsico" : "Digital",
+          item.pricing === "free" ? "Gratuito" : item.price
+        ].filter(Boolean).join(" \xB7 ")
+      }));
+      for (const id of selected.keys()) {
+        if (!choices.some((item) => item.id === id)) {
+          choices.push({ id, name: data.items.find((item) => item.id === id)?.name ?? "Item removido", details: "Indispon\xEDvel. Desmarque para salvar." });
+        }
+      }
+      picker.innerHTML = (choices.length ? '<ul class="pazo-catalog-choice-list">' + choices.map(
+        (item) => `<li><label class="pazo-checkbox-line"><input type="checkbox" data-catalog-choice value="${escapeHtml(item.id)}"${selected.has(item.id) ? " checked" : ""}>
+        <span><strong>${escapeHtml(item.name)}</strong>${item.details ? "<small>" + escapeHtml(item.details) + "</small>" : ""}</span></label>
+      ${service ? "" : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? "" : " hidden"}>Quando oferecer (opcional)
+         <textarea data-catalog-guidance maxlength="${funnelTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
+      ).join("") + "</ul>" : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto com link de pagamento dispon\xEDvel.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+      picker.querySelector("[data-catalog-new]")?.addEventListener("click", create2);
+      picker.addEventListener("change", (event) => {
+        const field = event.target;
+        const instructions = field.closest("li")?.querySelector("[data-catalog-item-instructions]");
+        if (instructions && field.matches("[data-catalog-choice]")) instructions.hidden = !field.checked;
+      });
+    } catch (error) {
+      if (picker.isConnected && activeWorkspace === funnelWorkspace()) picker.textContent = error.message;
+    }
+  }
+  function catalogFields() {
+    const service = objective !== "sell_link";
+    return block(
+      service ? "Servi\xE7os do cat\xE1logo" : "Produtos do cat\xE1logo",
+      (service ? `<label class="pazo-field">Condi\xE7\xE3o de pagamento
+      <select id="funnelServicePricing"><option value="schedule_paid">Pago</option><option value="schedule_free">Gratuito</option></select>
+    </label>` : "") + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do cat\xE1logo"></div>'
+    );
+  }
   function renderDetails(saved) {
     const supportsReplies = objective !== "support_triage";
-    document.getElementById("funnelCurrentObjective").textContent = funnelDescriptions[objective].label;
+    document.getElementById("funnelCurrentObjective").textContent = catalogMode ? objective === "sell_link" ? "Vender produto" : "Agendar servi\xE7o" : funnelDescriptions[objective].label;
     repliesTab.hidden = !supportsReplies;
-    fields.innerHTML = fieldsFor(objective);
+    fields.innerHTML = (catalogMode ? catalogFields() : catalogObjective(objective) && existing ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao cat\xE1logo</button>' : "") + fieldsFor(objective);
+    const pricing = fields.querySelector("#funnelServicePricing");
+    if (pricing) {
+      pricing.value = objective;
+      pricing.addEventListener("change", () => {
+        const draft = readDetails();
+        objective = pricing.value;
+        delete draft.service_ids;
+        renderDetails(draft);
+        fields.querySelector("#funnelServicePricing")?.focus();
+      });
+    }
+    fields.querySelector("[data-link-catalog]")?.addEventListener("click", async () => {
+      if (writing) return;
+      const version = editorVersion;
+      if (!await confirmFunnelAction("Vincular ao cat\xE1logo?", "Selecione os itens e revise os pre\xE7os e links antes de salvar. A configura\xE7\xE3o anterior continua em uso at\xE9 voc\xEA salvar.", "Selecionar itens") || !inEditor(version, workspace)) return;
+      const draft = readDetails();
+      catalogMode = true;
+      dirty = true;
+      renderDetails(draft);
+      fields.querySelector("#funnelServicePricing, [data-catalog-picker]")?.focus();
+    });
+    if (catalogMode) void renderCatalogChoices(saved);
     replies.innerHTML = supportsReplies ? group("faq_items", "Perguntas frequentes", "Adicionar pergunta") + group("objections", "Obje\xE7\xF5es", "Adicionar obje\xE7\xE3o") : "";
     loadPlaybook(detailsForm, saved);
     for (const input of editableFields(fields)) {
@@ -527,7 +668,7 @@
     }
   }
   function readDetails() {
-    const steps = readPlaybook(detailsForm);
+    const steps = { ...readPlaybook(detailsForm), ...catalogMode ? readCatalogChoice() : {} };
     for (const field of editableFields(fields)) {
       if (field.disabled) continue;
       steps[field.name] = field.name === "professional_id" ? Number(field.value) : field.value.trim();
@@ -612,6 +753,7 @@
       existing = result;
       origin = existing ? options.returnChannel : void 0;
       objective = existing?.objective_type;
+      catalogMode = Boolean(catalogSelection(existing));
       nameInput.value = existing?.name || "";
       loadBehavior(existing?.behavior);
       if (existing) renderDetails(existing.steps);
@@ -632,7 +774,7 @@
     }
   }
   function showObjectivePicker() {
-    for (const input of editableFields(objectiveForm)) input.checked = input.value === objective;
+    for (const input of editableFields(objectiveForm)) input.checked = input.value === groupedObjective(objective);
     setStep(1);
   }
   function leaveEditor() {
@@ -678,9 +820,18 @@
     if (!overview || !scope) return;
     if (scope !== workspace) {
       workspace = scope;
+      editor.hidden = true;
       table.hidden = true;
       list2.replaceChildren();
       showDirectoryStatus("");
+    }
+    if (options.resumeCatalog && !editor.hidden && catalogMode && scope === workspace) {
+      const saved = readCatalogChoice();
+      const picker = fields.querySelector("[data-catalog-picker]");
+      if (picker) {
+        picker.replaceWith(picker.cloneNode(false));
+        return renderCatalogChoices(saved);
+      }
     }
     if (options.createFunnel || options.funnelId) return openEditor(options);
     return loadDirectory();
@@ -749,7 +900,7 @@
       if (!choice || writing) return;
       const revision = editorVersion;
       const activeWorkspace = workspace;
-      if (choice !== objective) {
+      if (choice !== groupedObjective(objective)) {
         const draft = readDetails();
         const losesValues = Object.entries(draft).some(([key, value]) => key !== "faq_items" && (key !== "objections" || choice === "support_triage") && (Array.isArray(value) ? value.length > 0 : Boolean(value)));
         if (objective && losesValues && !await confirmFunnelAction(
@@ -759,6 +910,7 @@
         )) return;
         if (!inEditor(revision, activeWorkspace)) return;
         objective = choice;
+        catalogMode = Boolean(catalogObjective(choice));
         renderDetails({ faq_items: draft.faq_items, objections: draft.objections });
         dirty = true;
       }
@@ -769,6 +921,12 @@
       if (writing) return;
       showError("");
       if (!validateDetailsForm()) return;
+      if (catalogMode && !fields.querySelector("[data-catalog-choice]:checked")) {
+        showSection("funnelConfig");
+        showError("Selecione pelo menos um item do cat\xE1logo.");
+        fields.querySelector("[data-catalog-picker]")?.focus();
+        return;
+      }
       const activeWorkspace = workspace;
       const revision = editorVersion;
       const current = () => inEditor(revision, activeWorkspace);

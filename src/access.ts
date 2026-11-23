@@ -9,7 +9,7 @@ import { loadChannelFunnel } from './repositories/funnels';
 import type { InstagramAccount } from './repositories/instagram-accounts';
 
 type AttendanceBlocker = 'business_info' | 'funnel' | 'agenda_setup' | 'bookable_offer'
-  | 'agenda' | 'closer_professional' | 'whatsapp_connection' | 'instagram_connection';
+  | 'agenda' | 'catalog_items' | 'closer_professional' | 'whatsapp_connection' | 'instagram_connection';
 
 function hasPreparedAgenda(tenant: Tenant) {
   return Boolean(tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request');
@@ -41,11 +41,12 @@ export function commercialAccess(tenant: Tenant, now = Date.now(), channel: Supp
   if (!setup.has_business_info) blockers.push('business_info');
   if (requiresAgenda && !modules.agenda) blockers.push('agenda_setup');
   if (!hasBookableOffer) blockers.push('bookable_offer');
+  if (funnel?.catalog_ready === false) blockers.push('catalog_items');
   if (requiresAgenda && modules.agenda && !hasPreparedAgenda(tenant)) blockers.push('agenda');
   if (!closerReady) blockers.push('closer_professional');
   const can_simulate = blockers.length === 0;
   const readiness = {
-    training: Boolean(funnel) && setup.has_business_info && hasBookableOffer && closerReady,
+    training: Boolean(funnel) && setup.has_business_info && hasBookableOffer && closerReady && funnel?.catalog_ready !== false,
     whatsapp: channel === 'whatsapp' && connected && Boolean(tenant.whatsapp_diagnosed_at),
     agenda: !requiresAgenda || (modules.agenda && hasPreparedAgenda(tenant)),
   };

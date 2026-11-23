@@ -1,3 +1,4 @@
+import type { ProfessionalScope } from '../catalog';
 import { funnelCanScheduleSql } from './funnels';
 import { getTenantById } from './business';
 import { refreshAgendaAfterProfessionalChange } from '../agenda-readiness';
@@ -63,6 +64,7 @@ export async function createProfessional(
     breakStart?: string | null;
     breakEnd?: string | null;
     procedures?: string[];
+    catalogScope?: ProfessionalScope;
     color?: string;
     active?: boolean;
   }
@@ -74,8 +76,8 @@ export async function createProfessional(
   const insert = db
     .prepare(
       `INSERT INTO professionals
-         (tenant_id, name, specialty, cro_crm, working_days, start_hour, end_hour, break_start, break_end, procedures_json, color, active)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
+         (tenant_id, name, specialty, cro_crm, working_days, start_hour, end_hour, break_start, break_end, procedures_json, color, active, catalog_scope_json)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`
     )
     .bind(
       tenantId,
@@ -89,7 +91,8 @@ export async function createProfessional(
       input.breakEnd?.trim() || null,
       proceduresJson,
       input.color || "#10b981",
-      input.active === false ? 0 : 1
+      input.active === false ? 0 : 1,
+      input.catalogScope ? JSON.stringify(input.catalogScope) : null
     );
   const [res] = await db.batch([insert, refreshAgendaAfterProfessionalChange(db, tenantId)]);
   return res.meta?.last_row_id ?? 0;
@@ -109,6 +112,8 @@ export async function updateProfessional(
     breakStart?: string | null;
     breakEnd?: string | null;
     procedures?: string[];
+    catalogScope?: ProfessionalScope;
+    expectedCatalogScope?: { scope: string | null; procedures: string };
     color?: string;
     active?: boolean;
   }
@@ -154,6 +159,10 @@ export async function updateProfessional(
     sets.push(`procedures_json = ?${idx++}`);
     bindings.push(JSON.stringify(updates.procedures));
   }
+  if (updates.catalogScope || Array.isArray(updates.procedures)) {
+    sets.push(`catalog_scope_json = ?${idx++}`);
+    bindings.push(updates.catalogScope ? JSON.stringify(updates.catalogScope) : null);
+  }
   if (typeof updates.color === "string" && updates.color.trim()) {
     sets.push(`color = ?${idx++}`);
     bindings.push(updates.color.trim());
@@ -165,9 +174,13 @@ export async function updateProfessional(
 
   if (sets.length === 0) return false;
 
+  const where = [`id = ?${idx++}`, `tenant_id = ?${idx++}`];
   bindings.push(id, tenantId);
-  const update = db.prepare(`UPDATE professionals SET ${sets.join(", ")} WHERE id = ?${idx++} AND tenant_id = ?${idx}`)
-    .bind(...bindings);
+  if (updates.expectedCatalogScope) {
+    where.push(`catalog_scope_json IS ?${idx++}`, `procedures_json IS ?${idx++}`);
+    bindings.push(updates.expectedCatalogScope.scope, updates.expectedCatalogScope.procedures);
+  }
+  const update = db.prepare(`UPDATE professionals SET ${sets.join(", ")} WHERE ${where.join(' AND ')}`).bind(...bindings);
   const name = typeof updates.name === "string" ? updates.name.trim() : "";
   const statements = [update, refreshAgendaAfterProfessionalChange(db, tenantId)];
   if (name) {
@@ -385,6 +398,7 @@ export interface AiAgendaAction {
   channel?: 'whatsapp' | 'instagram';
   funnelId: string;
   funnelVersion: string;
+  catalog?: { config: string; scope: string | null; legacy: string };
 }
 
 const currentAiWindow = (conversation: string, trigger: string, token: string, funnelId: string, version: string, booking = false) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
@@ -455,7 +469,10 @@ export async function createAppointment(
       `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,appointment_type,ai_funnel_revision)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
          CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?18,?21
-       WHERE ?15 IS NULL OR ${currentAiWindow('?13','?15','?16','?19','?20',true)}`
+       WHERE ?15 IS NULL OR (${currentAiWindow('?13','?15','?16','?19','?20',true)}
+       AND (?22 IS NULL OR EXISTS (SELECT 1 FROM tenants t JOIN professionals p ON p.tenant_id=t.id
+         WHERE t.id=?1 AND t.bot_config IS ?22 AND p.id=?9 AND p.active=1
+         AND p.catalog_scope_json IS ?23 AND p.procedures_json IS ?24)))`
     )
     .bind(
       tenantId,
@@ -473,6 +490,7 @@ export async function createAppointment(
       aiAction?.conversationId ?? origin,
       aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null, aiAction?.channel ?? 'whatsapp',
       appointmentType, aiAction?.funnelId ?? null, aiAction?.funnelVersion ?? null, funnelRevision,
+      aiAction?.catalog?.config ?? null, aiAction?.catalog?.scope ?? null, aiAction?.catalog?.legacy ?? null,
     )
     .run();
   if (!result.meta.changes) return { success:false, conflict:true, message:'A conversa mudou.' };

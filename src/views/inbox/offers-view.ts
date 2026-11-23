@@ -1,34 +1,37 @@
 export const INBOX_OFFERS_VIEW_HTML = `
-<main id="viewOffers" class="hidden flex-1 overflow-y-auto">
-  <div class="max-w-4xl mx-auto space-y-6">
-    <div class="pazo-page-heading">
-      <div>
-        <h2>Ofertas / Produtos</h2>
-        <p class="pazo-description">Cadastre e gerencie os serviços, produtos físicos e produtos digitais oferecidos pelo negócio.</p>
-      </div>
-    </div>
-
-    <form id="offersConfigForm" onsubmit="event.preventDefault(); saveOffersConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
-      <section class="pazo-card space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="text-sm font-bold text-neutral-900 dark:text-white">Catálogo de Serviços e Produtos</h3>
-            <p class="pazo-field-hint">Defina nomes, valores, duração e descrição para que a IA apresente e conduza o atendimento.</p>
-          </div>
-          <button type="button" id="addBusinessOffer" class="pazo-secondary">
-            <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
-            <span>Adicionar oferta</span>
-          </button>
+<main id="viewOffers" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
+  <div class="pazo-view-content max-w-5xl mx-auto space-y-5">
+    <nav id="catalogTabs" class="pazo-catalog-nav" aria-label="Catálogo">
+      <a href="#catalogo/produtos" data-catalog-section="product">Produtos</a>
+      <a href="#catalogo/servicos" data-catalog-section="service">Serviços</a>
+    </nav>
+    <button id="catalogReturn" type="button" class="pazo-text-button" hidden>Voltar ao funil</button>
+    <section id="catalogDirectory" class="pazo-funnel-directory" aria-labelledby="catalogHeading">
+      <header class="pazo-funnel-directory-header">
+        <h2 id="catalogHeading"></h2>
+        <button id="createProduct" type="button" class="pazo-primary">Cadastrar produto</button>
+        <button id="createService" type="button" class="pazo-primary" hidden>Cadastrar serviço</button>
+      </header>
+      <p id="catalogStatus" class="pazo-funnel-directory-status" role="status" hidden></p>
+      <table id="catalogTable" class="pazo-funnel-table" role="table" aria-labelledby="catalogHeading" hidden>
+        <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader">Nome</th>
+          <th id="catalogDetailsHeading" scope="col" role="columnheader"></th>
+          <th scope="col" role="columnheader">Disponibilidade</th>
+        </tr></thead>
+        <tbody id="catalogRows" role="rowgroup"></tbody>
+      </table>
+    </section>
+    <section id="catalogEditor" class="max-w-3xl mx-auto space-y-4" aria-labelledby="catalogEditorHeading" hidden>
+      <h2 id="catalogEditorHeading" class="text-xl font-semibold" tabindex="-1"></h2>
+      <form id="catalogForm" class="space-y-4">
+        <div id="catalogFields" class="space-y-4"></div>
+        <p id="catalogError" class="pazo-error" role="alert" tabindex="-1" hidden></p>
+        <div class="pazo-save-bar flex flex-wrap justify-between gap-3">
+          <button id="cancelCatalogEdit" type="button" class="pazo-text-button">Cancelar</button>
+          <button id="saveCatalogItem" type="submit" class="pazo-primary">Salvar</button>
         </div>
-
-        <div id="generalServicesList" class="space-y-2"></div>
-      </section>
-
-      <div class="pazo-save-bar">
-        <button type="submit" id="btnSaveOffersConfig" class="pazo-primary">
-          <span id="btnSaveOffersConfigText">Salvar ofertas e produtos</span>
-        </button>
-      </div>
-    </form>
+      </form>
+    </section>
   </div>
 </main>`;

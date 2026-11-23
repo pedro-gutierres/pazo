@@ -60,6 +60,7 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
   }
   const funnel = await findFunnel(env.DB, tenant.id, body.funnelId);
   if (!funnel) return assistantResponse({ error: 'Funil não encontrado.' }, 404);
+  if (funnel.catalog_ready === false) return assistantResponse({ error: 'Revise os itens do catálogo neste funil antes de simular.' }, 409);
 
   const db = env.DB;
   const safeMessage = redactAssistantText(message);
@@ -71,6 +72,7 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
   const metadata: unknown[] = ['simulation', requestedThread, safeMessage, history, channel];
   if (file) metadata.push([file.mime, await assistantDigest(file.bytes)]);
   metadata.push('attendance-funnel', funnelReference(funnel));
+  if (funnel.catalog_ready !== undefined) metadata.push(await assistantDigest(new TextEncoder().encode(tenant.bot_config)));
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
   const existing = await readRequest(db, ...key);
