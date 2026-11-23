@@ -1,5 +1,6 @@
 import { tenantConfig } from '../access';
 import { requireSession } from '../api-auth';
+import { isCatalogCurrency, productPriceAmount } from '../catalog-price';
 import { catalogMigrationMessage, catalogMigrationPending, catalogItems, catalogName, catalogPending, catalogServices, professionalOffers, professionalScope, type CatalogDirectory, type CatalogItem } from '../catalog';
 import { funnelConfirmation } from '../funnel-changes';
 import { durationMinutes } from '../dates';
@@ -9,13 +10,13 @@ import { listProfessionals } from '../repositories/agenda';
 import type { Env, ProcedureItem, ProfessionalRecord } from '../types';
 import { parseWorkspaceModules } from '../workspace-modules';
 
-function parseItem(body: Record<string, unknown>, id: string): CatalogItem {
+function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
   const { kind, pricing, modality } = body;
   if (kind !== 'service' && kind !== 'physical' && kind !== 'digital') throw new FunnelInputError('Escolha o tipo do item.');
   expectFields(body, ['kind', 'name', 'note', 'price', 'category', 'checked', 'revision',
-    ...(kind === 'service' ? ['duration', 'pricing', 'modality', 'professional_ids'] : ['checkout_url', 'fulfillment'])]);
+    ...(kind === 'service' ? ['duration', 'pricing', 'modality', 'professional_ids'] : ['checkout_url', 'fulfillment', 'currency', 'confirm_incomplete'])]);
   if (body.checked !== undefined && typeof body.checked !== 'boolean') throw new FunnelInputError('Situação inválida.');
-  const item: CatalogItem = { id, kind, checked: body.checked !== false, name: text(body.name, 120, 'o nome'),
+  const item: CatalogItem = { id, kind, checked: (body.checked ?? before?.checked) !== false, name: text(body.name, 120, 'o nome'),
     note: text(body.note, 1000, 'a descrição', true), category: text(body.category, 120, 'a categoria', true),
     price: text(body.price, 300, 'o preço', true) };
   if (kind === 'service') {
@@ -32,7 +33,12 @@ function parseItem(body: Record<string, unknown>, id: string): CatalogItem {
   const url = text(body.checkout_url, 2048, 'o link', true);
   const checkout_url = funnelWebUrl(url);
   if (url && !checkout_url) throw new FunnelInputError('Informe um link HTTP ou HTTPS válido.');
-  return { ...item, checkout_url, fulfillment: text(body.fulfillment, 1000, 'as informações de entrega ou acesso', true) };
+  const currency = body.currency === undefined ? before?.currency ?? 'BRL' : body.currency;
+  if (!isCatalogCurrency(currency)) throw new FunnelInputError('Selecione BRL, USD ou EUR para a moeda.');
+  const price = productPriceAmount(item.price);
+  if (item.price && !price) throw new FunnelInputError('Informe o preço com números e até duas casas decimais.');
+  return { ...item, category: body.category === undefined ? before?.category : item.category, price, currency, checkout_url,
+    fulfillment: text(body.fulfillment, 1000, 'as informações de entrega ou acesso', true) };
 }
 
 const referenced = `SELECT f.name FROM funnels f WHERE f.tenant_id=?1 AND (
@@ -91,7 +97,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
     const before = items.find(item => item.id === id);
     if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
     if (body.revision !== await catalogRevision(original, professionals)) throw new FunnelInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
-    const item = parseItem(body, id);
+    const item = parseItem(body, id, before);
     const service = item.kind === 'service';
     const wasService = before && (!before.kind || before.kind === 'service');
     const oldServices = catalogServices({ ...config, procedure_items: items });
@@ -123,6 +129,9 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
     });
     const nextDirectory = directory(nextItems, nextProfessionals, agenda);
     const currentItem = nextDirectory.items.find(entry => entry.id === id)!;
+    if (!service && currentItem.pending.length && body.confirm_incomplete !== true) {
+      throw new FunnelInputError('Confirme o salvamento do produto com informações incompletas.', 409);
+    }
     const invalidates = Boolean(before && (!currentItem.eligible || item.pricing !== before.pricing));
     if (invalidates) {
       const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();

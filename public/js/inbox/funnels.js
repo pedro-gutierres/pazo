@@ -28,6 +28,38 @@
     return minutes > 0 && minutes <= 720 ? minutes : null;
   }
 
+  // src/catalog-price.ts
+  var catalogCurrencies = ["BRL", "USD", "EUR"];
+  function isCatalogCurrency(value) {
+    return catalogCurrencies.some((currency) => currency === value);
+  }
+  function productPriceAmount(value) {
+    if (typeof value === "string" && /^[0-9]+(?:[.,][0-9]{1,2})?$/.test(value.trim())) {
+      return value.trim().replace(",", ".");
+    }
+  }
+  function readProductPrice(item) {
+    if (item.currency !== void 0 && !isCatalogCurrency(item.currency)) return;
+    const amount = productPriceAmount(item.price);
+    if (amount !== void 0) return { amount, currency: item.currency ?? "BRL" };
+    if (item.currency || typeof item.price !== "string") return;
+    const legacy = item.price.trim().match(/^(R\$|US\$|BRL|USD|EUR|€|\$)?\s*([0-9][0-9.,]*)\s*(BRL|USD|EUR)?$/i);
+    if (!legacy) return;
+    const code = (legacy[1] ?? legacy[3])?.toUpperCase();
+    const currency = code === "US$" || code === "$" ? "USD" : code === "\u20AC" ? "EUR" : isCatalogCurrency(code) ? code : "BRL";
+    let value = legacy[2];
+    if (/^[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?$/.test(value)) value = value.replaceAll(".", "");
+    else if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$/.test(value)) value = value.replaceAll(",", "");
+    const normalized = productPriceAmount(value);
+    if (normalized !== void 0) return { amount: normalized, currency };
+  }
+  function formatProductPrice(item) {
+    const price = readProductPrice(item);
+    if (!price) return;
+    const [whole, decimals = ""] = price.amount.split(".");
+    return `${price.currency} ${BigInt(whole).toLocaleString("pt-BR")},${decimals.padEnd(2, "0")}`;
+  }
+
   // src/funnel-contract.ts
   var funnelObjectives = ["schedule_paid", "schedule_free", "qualify_handoff", "sell_link", "support_triage"];
   var funnelDescriptions = {
@@ -577,7 +609,7 @@
         name: item.name,
         details: [
           service ? item.duration : item.kind === "physical" ? "F\xEDsico" : "Digital",
-          item.pricing === "free" ? "Gratuito" : item.price
+          service ? item.pricing === "free" ? "Gratuito" : item.price : formatProductPrice(item)
         ].filter(Boolean).join(" \xB7 ")
       }));
       for (const id of selected.keys()) {
@@ -590,7 +622,7 @@
         <span><strong>${escapeHtml(item.name)}</strong>${item.details ? "<small>" + escapeHtml(item.details) + "</small>" : ""}</span></label>
       ${service ? "" : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? "" : " hidden"}>Quando oferecer (opcional)
          <textarea data-catalog-guidance maxlength="${funnelTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
-      ).join("") + "</ul>" : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto com link de pagamento dispon\xEDvel.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+      ).join("") + "</ul>" : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em funis.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
       picker.querySelector("[data-catalog-new]")?.addEventListener("click", create2);
       picker.addEventListener("change", (event) => {
         const field = event.target;

@@ -1,9 +1,11 @@
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
-import type { CatalogEntry } from '../catalog';
+import { catalogProductPending, type CatalogEntry } from '../catalog';
+import { catalogCurrencies, formatProductPrice, readProductPrice } from '../catalog-price';
 import { durationMinutes } from '../dates';
 import { escapeHtml } from '../http';
 import { confirmFunnelAction, funnelWorkspace } from './funnels-api';
+import type { ProcedureItem } from '../types';
 
 const node = (id: string) => document.getElementById(id);
 const directory = node('catalogDirectory');
@@ -46,12 +48,21 @@ function renderDirectory() {
   const items = data.items.filter(item => (!item.kind || item.kind === 'service') === service)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   rows.innerHTML = items.map(item => {
-    const details = service
-      ? [item.duration, item.pricing === 'free' ? 'Gratuito' : item.price].filter(Boolean).join(' · ')
-      : [item.kind === 'digital' ? 'Digital' : 'Físico', item.price].filter(Boolean).join(' · ');
+    const name = `<th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
+    if (!service) {
+      const price = formatProductPrice(item) ?? '—';
+      const type = item.kind === 'digital' ? 'Digital' : 'Físico';
+      const state = item.pending.length
+        ? '<span class="pazo-catalog-product-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informações incompletas</span></span>'
+        : item.eligible
+          ? '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>'
+          : '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
+      return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state">${state}</td></tr>`;
+    }
+    const details = [item.duration, item.pricing === 'free' ? 'Gratuito' : item.price].filter(Boolean).join(' · ');
     const state = item.eligible ? 'Pronto para funis' : item.pending.length
       ? 'Falta configurar ' + item.pending.join(', ').toLocaleLowerCase('pt-BR') : 'Fora dos funis';
-    return `<tr role="row"><th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>
+    return `<tr role="row">${name}
       <td role="cell">${escapeHtml(details || '—')}</td><td role="cell" class="pazo-catalog-state">${escapeHtml(state)}</td></tr>`;
   }).join('');
   table.hidden = !items.length;
@@ -106,7 +117,10 @@ function openProfessionalFromService(opener: HTMLElement) {
 function dataFields(item?: CatalogEntry) {
   if (kind === 'product') return `<div class="pazo-catalog-fields">
     <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto físico</option><option value="digital">Produto digital</option></select></label>
-    ${textField('price', 'Preço', 300)}
+    <div class="pazo-catalog-price-fields">
+      <label class="pazo-field">Preço<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
+      <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map(currency => `<option>${currency}</option>`).join('')}</select></label>
+    </div>
     ${textField('checkout_url', 'Link de pagamento', 2048, 'url')}
     <label class="pazo-field" data-catalog-fulfillment><span>Entrega ou acesso</span><textarea name="fulfillment" maxlength="1000" rows="3"></textarea></label>
   </div>`;
@@ -129,7 +143,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   title.textContent = item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto');
   node('catalogFields').innerHTML = `${textField('name', 'Nome', 120)}
     <label class="pazo-field">Descrição<textarea name="note" rows="3" maxlength="1000"></textarea></label>
-    ${textField('category', 'Categoria (opcional)', 120)}
+    ${kind === 'service' ? textField('category', 'Categoria (opcional)', 120) : ''}
     ${dataFields(item)}`;
   const createProfessional = node('catalogCreateProfessional');
   createProfessional?.addEventListener('click', () => openProfessionalFromService(createProfessional));
@@ -139,6 +153,19 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   }
   const productType = form.querySelector('[name="kind"]');
   if (productType) {
+    const price = form.elements.namedItem('price') as unknown as HTMLInputElement;
+    const currency = form.elements.namedItem('currency') as unknown as HTMLSelectElement;
+    const savedPrice = item && readProductPrice(item);
+    price.value = savedPrice?.amount.replace('.', ',') ?? '';
+    currency.value = savedPrice?.currency ?? item?.currency ?? 'BRL';
+    let lastPrice = price.value;
+    price.addEventListener('beforeinput', event => {
+      if (event.data && /[^0-9.,]/.test(event.data)) event.preventDefault();
+    });
+    price.addEventListener('input', () => {
+      if (/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/.test(price.value)) lastPrice = price.value;
+      else price.value = lastPrice;
+    });
     const label = form.querySelector('[data-catalog-fulfillment] span');
     const sync = () => { label.textContent = productType.value === 'digital' ? 'Como recebe o acesso' : 'Entrega ou retirada'; };
     productType.addEventListener('change', sync);
@@ -188,7 +215,9 @@ window.loadCatalogView = async (section, options = {}) => {
   node('catalogReturn').hidden = true;
   const service = kind === 'service';
   node('catalogHeading').textContent = service ? 'Serviços cadastrados' : 'Produtos cadastrados';
-  node('catalogDetailsHeading').textContent = service ? 'Duração e preço' : 'Tipo e preço';
+  node('catalogDetailsHeading').textContent = service ? 'Duração e preço' : 'Preço';
+  node('catalogProductTypeHeading').hidden = service;
+  table.classList.toggle('pazo-catalog-products', !service);
   node('createService').hidden = !service;
   node('createProduct').hidden = service;
   for (const tab of Array.from(node('catalogTabs').querySelectorAll('a'))) {
@@ -237,19 +266,31 @@ if (directory) {
     const body = Object.fromEntries(values.entries());
     delete body.professional;
     const version = revision;
+    const workspace = scope;
+    const itemId = current?.id;
+    const service = kind === 'service';
     writing = true;
     save.disabled = true;
     showError();
     try {
-      const result = await catalogApi.save(scope, current?.id, {
+      const pending = service ? [] : catalogProductPending(body as Partial<ProcedureItem>);
+      if (pending.length) {
+        const confirmed = await confirmFunnelAction('Informações incompletas',
+          'O produto ficará indisponível para uso em funis de atendimento até que você complete o cadastro.\n\n' +
+          'Falta preencher ' + pending.map(field => field.toLocaleLowerCase('pt-BR')).join(', ') + '.', 'Salvar mesmo assim', save);
+        if (!confirmed || version !== revision || workspace !== funnelWorkspace() || editor.hidden
+          || document.body.dataset.view !== 'catalogo/produtos') return;
+      }
+      const result = await catalogApi.save(workspace, itemId, {
         ...body, revision: data.revision,
-        ...(kind === 'service' ? { kind, professional_ids: values.getAll('professional').map(Number) } : {}),
+        ...(service ? { kind: 'service', professional_ids: values.getAll('professional').map(Number) } : {}),
+        ...(pending.length ? { confirm_incomplete: true } : {}),
       });
       if (version !== revision || scope !== funnelWorkspace()) return;
       storeCatalog(result);
       current = result.item;
-      const savedMessage = kind === 'service' ? 'Serviço salvo.' : 'Produto salvo.';
-      if (current?.pending.length) {
+      const savedMessage = service ? 'Serviço salvo.' : 'Produto salvo.';
+      if (service && current?.pending.length) {
         showToast(savedMessage + ' Complete o cadastro para adicioná-lo a um funil.', 'amber');
       } else {
         showToast(savedMessage);

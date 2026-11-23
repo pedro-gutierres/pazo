@@ -17,6 +17,7 @@ export const INBOX_OFFERS_VIEW_HTML = `
         <thead role="rowgroup"><tr role="row">
           <th scope="col" role="columnheader">Nome</th>
           <th id="catalogDetailsHeading" scope="col" role="columnheader"></th>
+          <th id="catalogProductTypeHeading" scope="col" role="columnheader" hidden>Tipo</th>
           <th scope="col" role="columnheader">Uso em funis</th>
         </tr></thead>
         <tbody id="catalogRows" role="rowgroup"></tbody>

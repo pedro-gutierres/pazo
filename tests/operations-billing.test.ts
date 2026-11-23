@@ -2291,15 +2291,26 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const secondService = (await write({ ...service, name:'Revisão', duration:'45', price:'R$ 180' })).item;
   const firstFree = (await write({ ...service, name:'Retorno', pricing:'free' })).item;
   const secondFree = (await write({ ...service, name:'Consulta de cortesia', pricing:'free' })).item;
-  const physical = { kind:'physical', name:'Kit', checkout_url:'https://example.test/kit', price:'R$ 20' };
+  const physical = { kind:'physical', name:'Kit', note:'Kit de cuidados', fulfillment:'Retirada na loja',
+    checkout_url:'https://example.test/kit', price:'20,50', currency:'USD' };
   const product = (await write(physical)).item;
-  const incomplete = (await write({ kind:'digital', name:'Guia' })).item;
+  assert.equal(product.price, '20.50');
+  assert.equal(product.currency, 'USD');
+  await write({ ...physical, name:'Preço com letras', price:'20USD' }, undefined, 400);
+  await write({ ...physical, name:'Moeda inválida', currency:'CAD' }, undefined, 400);
+  const draft = { kind:'digital', name:'Guia', checkout_url:'https://example.test/guia' };
+  assert.match((await write(draft, undefined, 409)).error, /Confirme o salvamento/);
+  assert.ok(!(await read()).items.some((row: any) => row.name === draft.name));
+  const incomplete = (await write({ ...draft, confirm_incomplete:true })).item;
   assert.equal(incomplete.eligible, false);
+  assert.deepEqual(incomplete.pending, ['Descrição', 'Preço', 'Como recebe o acesso']);
   await write({ kind:'digital', name:'Guia', checkout_url:'javascript:void(0)' }, incomplete.id, 400);
-  const digital = (await write({ kind:'digital', name:'Guia', checkout_url:'https://example.test/guia' }, incomplete.id)).item;
 
   const create = (objective_type: string, steps: object, cookie = owner.cookie) =>
     api(env, '/api/funnels', cookie, { name:'Catálogo ' + objective_type, objective_type, steps, behavior:immediate });
+  assert.equal((await create('sell_link', { products:[{ id:incomplete.id }] })).status, 400);
+  const digital = (await write({ ...draft, note:'Guia em PDF', price:'15', fulfillment:'Link enviado por e-mail' }, incomplete.id)).item;
+  assert.equal(digital.currency, 'BRL');
   const paidSteps = { service_ids:[item.id, secondService.id], charge_timing:'na_hora' };
   assert.equal((await create('schedule_paid', paidSteps, other.cookie)).status, 400);
   assert.equal((await create('schedule_paid', { ...paidSteps, service_ids:[item.id, firstFree.id] })).status, 400);
@@ -2324,6 +2335,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     expectedCatalogScope:{ scope:JSON.stringify({ mode:'only', ids:[item.id] }), procedures:'[]' },
   }, 'PATCH')).status, 409);
   assert.match((await write({ ...service, name:'Limpeza completa', checked:false }, item.id, 409)).error, /Catálogo schedule_paid/);
+  assert.match((await write({ ...physical, fulfillment:'', confirm_incomplete:true }, product.id, 409)).error, /Catálogo sell_link/);
   await write({ ...physical, checkout_url:'https://example.test/kit-atual' }, product.id);
   assert.equal((await setChannelConfig(env, owner.cookie, 'whatsapp', { funnel_id:paidFunnelId })).status, 200);
 
@@ -2352,7 +2364,10 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     assert.equal(simulation.status, 200);
     const prompts = sales.calls.filter(call => call.url.includes('anthropic')).map(call => JSON.stringify(call.body.system));
     assert.equal(prompts.length, 2);
-    for (const prompt of prompts) assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
+    for (const prompt of prompts) {
+      assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
+      assert.match(prompt, /USD 20,50/);
+    }
   } finally { sales.restore(); }
 });
 
@@ -2392,7 +2407,9 @@ test('Catálogo informa migração pendente e aceita cadastro somente com nome a
   db.sqlite.exec('ALTER TABLE professionals DROP COLUMN catalog_scope_json');
   const create = async (kind: string, name: string, checked: boolean) => {
     const directory = await (await api(env, '/api/catalog', owner.cookie)).json() as { revision: string };
-    return api(env, '/api/catalog', owner.cookie, { revision: directory.revision, name, kind, checked });
+    return api(env, '/api/catalog', owner.cookie, {
+      revision: directory.revision, name, kind, checked, ...(kind === 'physical' ? { confirm_incomplete:true } : {}),
+    });
   };
   for (const kind of ['service', 'physical']) {
     const pending = await create(kind, 'Antes da migração', true);

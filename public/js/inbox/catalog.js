@@ -56,6 +56,66 @@
     return minutes > 0 && minutes <= 720 ? minutes : null;
   }
 
+  // src/catalog-price.ts
+  var catalogCurrencies = ["BRL", "USD", "EUR"];
+  function isCatalogCurrency(value) {
+    return catalogCurrencies.some((currency) => currency === value);
+  }
+  function productPriceAmount(value) {
+    if (typeof value === "string" && /^[0-9]+(?:[.,][0-9]{1,2})?$/.test(value.trim())) {
+      return value.trim().replace(",", ".");
+    }
+  }
+  function readProductPrice(item) {
+    if (item.currency !== void 0 && !isCatalogCurrency(item.currency)) return;
+    const amount = productPriceAmount(item.price);
+    if (amount !== void 0) return { amount, currency: item.currency ?? "BRL" };
+    if (item.currency || typeof item.price !== "string") return;
+    const legacy = item.price.trim().match(/^(R\$|US\$|BRL|USD|EUR|€|\$)?\s*([0-9][0-9.,]*)\s*(BRL|USD|EUR)?$/i);
+    if (!legacy) return;
+    const code = (legacy[1] ?? legacy[3])?.toUpperCase();
+    const currency = code === "US$" || code === "$" ? "USD" : code === "\u20AC" ? "EUR" : isCatalogCurrency(code) ? code : "BRL";
+    let value = legacy[2];
+    if (/^[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?$/.test(value)) value = value.replaceAll(".", "");
+    else if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$/.test(value)) value = value.replaceAll(",", "");
+    const normalized = productPriceAmount(value);
+    if (normalized !== void 0) return { amount: normalized, currency };
+  }
+  function formatProductPrice(item) {
+    const price = readProductPrice(item);
+    if (!price) return;
+    const [whole, decimals = ""] = price.amount.split(".");
+    return `${price.currency} ${BigInt(whole).toLocaleString("pt-BR")},${decimals.padEnd(2, "0")}`;
+  }
+
+  // src/funnel-contract.ts
+  var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
+
+  // src/funnel-validation.ts
+  function funnelWebUrl(value, limit = funnelTextLimits.url) {
+    if (typeof value !== "string") return;
+    const raw = value.trim();
+    if (!raw || raw.length > funnelTextLimits.url) return;
+    try {
+      const url = new URL(raw);
+      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password && url.href.length <= limit) return url.href;
+    } catch {
+    }
+  }
+
+  // src/catalog.ts
+  function catalogProductPending(item) {
+    const missing = [];
+    const hasText = (value) => typeof value === "string" && Boolean(value.trim());
+    if (!hasText(item.name)) missing.push("Nome");
+    if (item.kind !== "physical" && item.kind !== "digital") missing.push("Tipo");
+    if (!hasText(item.note)) missing.push("Descri\xE7\xE3o");
+    if (!readProductPrice(item)) missing.push("Pre\xE7o");
+    if (!funnelWebUrl(item.checkout_url)) missing.push("Link de pagamento");
+    if (!hasText(item.fulfillment)) missing.push(item.kind === "digital" ? "Como recebe o acesso" : "Entrega ou retirada");
+    return missing;
+  }
+
   // src/http.ts
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
@@ -105,9 +165,16 @@
     const service = kind === "service";
     const items = data.items.filter((item) => (!item.kind || item.kind === "service") === service).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     rows.innerHTML = items.map((item) => {
-      const details = service ? [item.duration, item.pricing === "free" ? "Gratuito" : item.price].filter(Boolean).join(" \xB7 ") : [item.kind === "digital" ? "Digital" : "F\xEDsico", item.price].filter(Boolean).join(" \xB7 ");
+      const name = `<th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
+      if (!service) {
+        const price = formatProductPrice(item) ?? "\u2014";
+        const type = item.kind === "digital" ? "Digital" : "F\xEDsico";
+        const state2 = item.pending.length ? '<span class="pazo-catalog-product-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informa\xE7\xF5es incompletas</span></span>' : item.eligible ? '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>' : '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
+        return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state">${state2}</td></tr>`;
+      }
+      const details = [item.duration, item.pricing === "free" ? "Gratuito" : item.price].filter(Boolean).join(" \xB7 ");
       const state = item.eligible ? "Pronto para funis" : item.pending.length ? "Falta configurar " + item.pending.join(", ").toLocaleLowerCase("pt-BR") : "Fora dos funis";
-      return `<tr role="row"><th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>
+      return `<tr role="row">${name}
       <td role="cell">${escapeHtml(details || "\u2014")}</td><td role="cell" class="pazo-catalog-state">${escapeHtml(state)}</td></tr>`;
     }).join("");
     table.hidden = !items.length;
@@ -160,7 +227,10 @@
   function dataFields(item) {
     if (kind === "product") return `<div class="pazo-catalog-fields">
     <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto f\xEDsico</option><option value="digital">Produto digital</option></select></label>
-    ${textField("price", "Pre\xE7o", 300)}
+    <div class="pazo-catalog-price-fields">
+      <label class="pazo-field">Pre\xE7o<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
+      <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join("")}</select></label>
+    </div>
     ${textField("checkout_url", "Link de pagamento", 2048, "url")}
     <label class="pazo-field" data-catalog-fulfillment><span>Entrega ou acesso</span><textarea name="fulfillment" maxlength="1000" rows="3"></textarea></label>
   </div>`;
@@ -181,7 +251,7 @@
     title.textContent = item?.name ?? (kind === "service" ? "Cadastrar servi\xE7o" : "Cadastrar produto");
     node("catalogFields").innerHTML = `${textField("name", "Nome", 120)}
     <label class="pazo-field">Descri\xE7\xE3o<textarea name="note" rows="3" maxlength="1000"></textarea></label>
-    ${textField("category", "Categoria (opcional)", 120)}
+    ${kind === "service" ? textField("category", "Categoria (opcional)", 120) : ""}
     ${dataFields(item)}`;
     const createProfessional = node("catalogCreateProfessional");
     createProfessional?.addEventListener("click", () => openProfessionalFromService(createProfessional));
@@ -191,6 +261,19 @@
     }
     const productType = form.querySelector('[name="kind"]');
     if (productType) {
+      const price = form.elements.namedItem("price");
+      const currency = form.elements.namedItem("currency");
+      const savedPrice = item && readProductPrice(item);
+      price.value = savedPrice?.amount.replace(".", ",") ?? "";
+      currency.value = savedPrice?.currency ?? item?.currency ?? "BRL";
+      let lastPrice = price.value;
+      price.addEventListener("beforeinput", (event) => {
+        if (event.data && /[^0-9.,]/.test(event.data)) event.preventDefault();
+      });
+      price.addEventListener("input", () => {
+        if (/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/.test(price.value)) lastPrice = price.value;
+        else price.value = lastPrice;
+      });
       const label = form.querySelector("[data-catalog-fulfillment] span");
       const sync = () => {
         label.textContent = productType.value === "digital" ? "Como recebe o acesso" : "Entrega ou retirada";
@@ -241,7 +324,9 @@
     node("catalogReturn").hidden = true;
     const service = kind === "service";
     node("catalogHeading").textContent = service ? "Servi\xE7os cadastrados" : "Produtos cadastrados";
-    node("catalogDetailsHeading").textContent = service ? "Dura\xE7\xE3o e pre\xE7o" : "Tipo e pre\xE7o";
+    node("catalogDetailsHeading").textContent = service ? "Dura\xE7\xE3o e pre\xE7o" : "Pre\xE7o";
+    node("catalogProductTypeHeading").hidden = service;
+    table.classList.toggle("pazo-catalog-products", !service);
     node("createService").hidden = !service;
     node("createProduct").hidden = service;
     for (const tab of Array.from(node("catalogTabs").querySelectorAll("a"))) {
@@ -291,20 +376,34 @@
       const body = Object.fromEntries(values.entries());
       delete body.professional;
       const version = revision;
+      const workspace = scope;
+      const itemId = current?.id;
+      const service = kind === "service";
       writing = true;
       save.disabled = true;
       showError();
       try {
-        const result = await catalogApi.save(scope, current?.id, {
+        const pending = service ? [] : catalogProductPending(body);
+        if (pending.length) {
+          const confirmed = await confirmFunnelAction(
+            "Informa\xE7\xF5es incompletas",
+            "O produto ficar\xE1 indispon\xEDvel para uso em funis de atendimento at\xE9 que voc\xEA complete o cadastro.\n\nFalta preencher " + pending.map((field) => field.toLocaleLowerCase("pt-BR")).join(", ") + ".",
+            "Salvar mesmo assim",
+            save
+          );
+          if (!confirmed || version !== revision || workspace !== funnelWorkspace() || editor.hidden || document.body.dataset.view !== "catalogo/produtos") return;
+        }
+        const result = await catalogApi.save(workspace, itemId, {
           ...body,
           revision: data.revision,
-          ...kind === "service" ? { kind, professional_ids: values.getAll("professional").map(Number) } : {}
+          ...service ? { kind: "service", professional_ids: values.getAll("professional").map(Number) } : {},
+          ...pending.length ? { confirm_incomplete: true } : {}
         });
         if (version !== revision || scope !== funnelWorkspace()) return;
         storeCatalog(result);
         current = result.item;
-        const savedMessage = kind === "service" ? "Servi\xE7o salvo." : "Produto salvo.";
-        if (current?.pending.length) {
+        const savedMessage = service ? "Servi\xE7o salvo." : "Produto salvo.";
+        if (service && current?.pending.length) {
           showToast(savedMessage + " Complete o cadastro para adicion\xE1-lo a um funil.", "amber");
         } else {
           showToast(savedMessage);

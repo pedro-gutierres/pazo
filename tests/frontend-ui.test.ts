@@ -1194,6 +1194,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       eligible:true, pending:[], professional_ids:[1] }];
     const professionals = [{ id:1, name:'Ana' }];
     let submitted: any;
+    let writes = 0;
     const notifications: Array<[string, string?]> = [];
     window.pazoState.currentUser = { tenantId:'test', canManageWorkspace:true };
     window.currentAccess = { modules:{ agenda:true } };
@@ -1201,8 +1202,9 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     window.fetch = (async (path: string, init?: RequestInit) => {
       assert.equal(path, '/api/catalog');
       if (init?.method === 'POST') {
+        writes++;
         submitted = JSON.parse(String(init.body));
-        const pending = submitted.checkout_url ? [] : ['Link de pagamento'];
+        const pending = submitted.checkout_url && submitted.price ? [] : ['Preço', 'Link de pagamento'];
         const item = { ...submitted, id: 'produto-' + items.length, eligible: !pending.length, pending, professional_ids:[] };
         return window.Response.json({ items:[...items, item], item, professionals, revision:'segunda' });
       }
@@ -1220,25 +1222,64 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(window.location.hash, '#catalogo/produtos');
     assert.equal(field('catalogStatus').textContent, 'Nenhum produto cadastrado.');
     click('createProduct');
-    assert.equal(field('catalogForm').querySelector('[name="duration"]'), null);
-    assert.equal(field('catalogForm').querySelector('[name="active"]'), null);
-    field('catalogForm').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Álbum impresso';
-    field('catalogForm').querySelector<HTMLInputElement>('[name="checkout_url"]')!.value = 'https://example.test/album';
+    const form = field('catalogForm');
+    const input = (name: string) => form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+    assert.equal(form.querySelector('[name="duration"]'), null);
+    assert.equal(form.querySelector('[name="active"]'), null);
+    assert.equal(form.querySelector('[name="category"]'), null);
+    const price = input('price');
+    const currency = form.querySelector<HTMLSelectElement>('[name="currency"]')!;
+    assert.equal(price.inputMode, 'decimal');
+    assert.equal(currency.value, 'BRL');
+    assert.deepEqual(Array.from(currency.options, option => option.value), ['BRL', 'USD', 'EUR']);
+    assert.equal(price.dispatchEvent(new window.InputEvent('beforeinput', { data:'e', cancelable:true })), false);
+    price.value = '129,90';
+    price.dispatchEvent(new window.Event('input', { bubbles:true }));
+    price.value = '129,90abc';
+    price.dispatchEvent(new window.Event('input', { bubbles:true }));
+    assert.equal(price.value, '129,90');
+    currency.value = 'EUR';
+    input('name').value = 'Álbum impresso';
+    input('note').value = 'Álbum de fotos';
+    input('fulfillment').value = 'Retirada na loja';
+    input('checkout_url').value = 'https://example.test/album';
     click('saveCatalogItem');
     await window.happyDOM.whenAsyncComplete();
+    assert.equal(writes, 1);
     assert.equal(submitted.kind, 'physical');
+    assert.equal(submitted.price, '129,90');
+    assert.equal(submitted.currency, 'EUR');
     assert.equal(submitted.checkout_url, 'https://example.test/album');
     assert.equal(submitted.revision, 'primeira');
     assert.equal(submitted.checked, undefined);
-    assert.match(field('catalogRows').textContent!, /Álbum impresso.*Pronto para funis/s);
+    assert.equal(submitted.confirm_incomplete, undefined);
+    assert.deepEqual(Array.from(field('catalogTable').querySelectorAll('thead th:not([hidden])'), heading => heading.textContent),
+      ['Nome', 'Preço', 'Tipo', 'Uso em funis']);
+    const cells = Array.from(field('catalogRows').querySelectorAll('tr > *'));
+    assert.deepEqual(cells.map(cell => cell.textContent), ['Álbum impresso', 'EUR 129,90', 'Físico', '']);
+    assert.ok(cells[3].querySelector('.fa-circle-check[aria-label="Pronto para funis"]'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
 
     click('createProduct');
-    field('catalogForm').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Guia digital';
+    input('name').value = 'Guia digital';
+    input('kind').value = 'digital';
     click('saveCatalogItem');
+    const dialog = field('pazoConfirmDialog') as HTMLDialogElement;
+    assert.equal(dialog.open, true);
+    assert.match(dialog.textContent!, /Informações incompletas.*indisponível para uso em funis de atendimento/s);
+    assert.equal(writes, 1);
+    dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.match(field('catalogRows').textContent!, /Guia digital.*Falta configurar link de pagamento/s);
-    assert.deepEqual(notifications.pop(), ['Produto salvo. Complete o cadastro para adicioná-lo a um funil.', 'amber']);
+    assert.equal(writes, 1);
+    assert.equal(input('name').value, 'Guia digital');
+    click('saveCatalogItem');
+    dialog.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(writes, 2);
+    assert.equal(submitted.confirm_incomplete, true);
+    assert.match(field('catalogRows').textContent!, /Guia digital.*Digital.*Informações incompletas/s);
+    assert.ok(field('catalogRows').querySelector('.fa-triangle-exclamation.pazo-catalog-pending'));
+    assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
   } finally { await window.happyDOM.close(); }
 });
 

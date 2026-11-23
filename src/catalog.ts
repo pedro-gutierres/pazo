@@ -1,4 +1,5 @@
 import { durationMinutes } from './dates';
+import { readProductPrice } from './catalog-price';
 import type { FunnelDefinition } from './funnel-contract';
 import { funnelWebUrl } from './funnel-validation';
 import type { BotConfig, ProcedureItem, ProfessionalRecord } from './types';
@@ -44,12 +45,23 @@ export function professionalOffers(scope: ProfessionalScope, serviceId: string) 
 }
 
 export function catalogPending(item: ProcedureItem): string[] {
+  if (item.kind && item.kind !== 'service') return catalogProductPending(item);
   const missing: string[] = [];
-  if (!item.kind || item.kind === 'service') {
-    if (durationMinutes(item.duration) === null) missing.push('Duração');
-    if (!item.pricing) missing.push('Condição de pagamento');
-    if (item.pricing === 'paid' && (typeof item.price !== 'string' || !item.price.trim())) missing.push('Preço');
-  } else if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
+  if (durationMinutes(item.duration) === null) missing.push('Duração');
+  if (!item.pricing) missing.push('Condição de pagamento');
+  if (item.pricing === 'paid' && (typeof item.price !== 'string' || !item.price.trim())) missing.push('Preço');
+  return missing;
+}
+
+export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
+  const missing: string[] = [];
+  const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
+  if (!hasText(item.name)) missing.push('Nome');
+  if (item.kind !== 'physical' && item.kind !== 'digital') missing.push('Tipo');
+  if (!hasText(item.note)) missing.push('Descrição');
+  if (!readProductPrice(item)) missing.push('Preço');
+  if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
+  if (!hasText(item.fulfillment)) missing.push(item.kind === 'digital' ? 'Como recebe o acesso' : 'Entrega ou retirada');
   return missing;
 }
 

@@ -25,7 +25,8 @@ function simulationConfig(config: BotConfig): BotConfig {
     procedure_items: procedures.flatMap(item => {
       const name = shorten(item?.name, 160);
       if (!name) return [];
-      return { name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40), price: shorten(item.price, 120), note: shorten(item.note) };
+      return { name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40),
+        price: shorten(item.price, 120), currency: item.currency, note: shorten(item.note) };
     }),
     custom_procedures: custom.flatMap(item => {
       const name = shorten(item?.name, 160);

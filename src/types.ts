@@ -1,4 +1,5 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
+import type { CatalogCurrency } from './catalog-price';
 
 export interface Env {
   // Recursos da Cloudflare (ligados em wrangler.jsonc)
@@ -230,6 +231,7 @@ export interface ProcedureItem {
   checked: boolean;
   duration?: string;
   price?: string;
+  currency?: CatalogCurrency;
   note?: string;
   category?: string;
   kind?: OfferKind;
