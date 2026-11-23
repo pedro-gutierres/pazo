@@ -77,6 +77,16 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 - `src/channel-transport.ts` define a identificação de entrada e o envio de texto para adaptadores de WhatsApp e Instagram.
 - `src/client/` contém os módulos de desenvolvimento do painel (`core-page.ts`, `chat-page.ts`, `training-page.ts`, `settings-page.ts`, `agenda-page.ts`, `professionals-page.ts`, `support-panel.ts`, `billing-page.ts`, `onboarding-page.ts`, `ui.ts`, `checkout.ts`, `plan-checkout.ts`), com APIs dedicadas e tipagem forte em TypeScript. O comando `npm run build:client` compila todos os scripts diretamente para `public/js/` e `public/js/inbox/` via esbuild.
 
+## Ajuda de preenchimento
+
+Nos cadastros de produtos e serviços e na criação de funis, use um botão de ajuda
+com interrogação ao lado do rótulo. A ajuda deve funcionar com mouse, toque e
+teclado. Explique para que o dado serve e quais informações preencher. Dê um
+exemplo curto quando ele ajudar a aplicar a orientação. Se o dado for usado como
+contexto para a IA, descreva seu uso no atendimento sem prometer uma resposta
+literal ao cliente. Adapte a orientação quando outra seleção mudar o que o
+campo deve conter.
+
 ## Banco de Dados e Migrações
 
 Aplique as migrações D1 pendentes em ordem antes de publicar um Worker que dependa delas.

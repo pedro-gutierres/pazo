@@ -53,6 +53,10 @@ export function catalogPending(item: ProcedureItem): string[] {
   return missing;
 }
 
+export function productFulfillmentLabel(kind: ProcedureItem['kind']) {
+  return kind === 'digital' ? 'Como o cliente recebe o acesso' : 'Entrega ou retirada';
+}
+
 export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   const missing: string[] = [];
   const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
@@ -61,7 +65,7 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   if (!hasText(item.note)) missing.push('Descrição');
   if (!readProductPrice(item)) missing.push('Preço');
   if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
-  if (!hasText(item.fulfillment)) missing.push(item.kind === 'digital' ? 'Como recebe o acesso' : 'Entrega ou retirada');
+  if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
   return missing;
 }
 

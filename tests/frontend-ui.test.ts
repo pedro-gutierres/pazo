@@ -1225,6 +1225,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.match(field('catalogEditor').textContent!, /Profissionais que atendem.*Ana/s);
     assert.ok(field('catalogForm').querySelector('[name="duration"]'));
     assert.equal(field('catalogForm').querySelector('[name="checkout_url"]'), null);
+    assert.equal(field('catalogForm').querySelector('[data-pazo-help]'), null);
     window.selectNavigationTab('offers');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#catalogo/produtos');
@@ -1235,6 +1236,48 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(form.querySelector('[name="duration"]'), null);
     assert.equal(form.querySelector('[name="active"]'), null);
     assert.equal(form.querySelector('[name="category"]'), null);
+    const helps = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-pazo-help-hover]'));
+    assert.deepEqual(helps.map(help => help.previousElementSibling?.textContent), ['Nome', 'Descrição', 'Entrega ou retirada']);
+    for (const help of helps) assert.equal(help.type, 'button');
+    const fulfillment = input('fulfillment');
+    const fulfillmentHelp = helps[2];
+    const fulfillmentLabel = fulfillmentHelp.previousElementSibling!;
+    assert.equal(fulfillmentLabel.getAttribute('for'), fulfillment.id);
+    const tooltip = () => document.querySelector<HTMLElement>('[role="tooltip"]');
+    const pointer = (target: EventTarget, type: string, pointerType = 'mouse') =>
+      target.dispatchEvent(new window.PointerEvent(type, { bubbles:true, pointerType }));
+
+    window.innerWidth = 288;
+    pointer(fulfillmentHelp, 'pointerover');
+    assert.match(tooltip()!.textContent!, /como o frete é calculado/);
+    assert.equal(fulfillmentHelp.getAttribute('aria-describedby'), tooltip()!.id);
+    assert.equal(tooltip()!.style.width, '264px');
+    assert.equal(tooltip()!.style.left, '12px');
+    pointer(fulfillmentHelp, 'pointerout');
+    pointer(tooltip()!, 'pointerover');
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(tooltip());
+    pointer(tooltip()!, 'pointerout');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(tooltip(), null);
+
+    pointer(fulfillmentHelp, 'pointerover', 'touch');
+    assert.equal(tooltip(), null);
+    fulfillmentHelp.click();
+    assert.ok(tooltip());
+    pointer(fulfillment, 'pointerdown', 'touch');
+    assert.equal(tooltip(), null);
+    helps[0].focus();
+    helps[0].click();
+    assert.match(tooltip()!.textContent!, /nome oficial/);
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
+    assert.equal(tooltip(), null);
+    assert.equal(document.activeElement, helps[0]);
+    assert.equal(writes, 0);
+    click('cancelCatalogEdit');
+    assert.equal(Boolean((document.getElementById('pazoConfirmDialog') as HTMLDialogElement | null)?.open), false);
+    click('createProduct');
+
     const price = input('price');
     const currency = form.querySelector<HTMLSelectElement>('[name="currency"]')!;
     assert.equal(price.inputMode, 'decimal');
@@ -1267,6 +1310,11 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.deepEqual(cells.map(cell => cell.textContent), ['Álbum impresso', 'EUR 129,90', 'Físico', '']);
     assert.ok(cells[3].querySelector('.fa-circle-check[aria-label="Pronto para funis"]'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
+    const labelSelector = 'label[for="catalog-product-fulfillment"]';
+    field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
+    assert.equal(form.querySelector(labelSelector)!.textContent, 'Entrega ou retirada');
+    assert.equal(input('fulfillment').value, 'Retirada na loja');
+    click('cancelCatalogEdit');
     const deleteButton = field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-delete]')!;
     assert.match(deleteButton.getAttribute('aria-label')!, /Excluir Álbum impresso/);
     deleteButton.click();
@@ -1283,7 +1331,26 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
 
     click('createProduct');
     input('name').value = 'Guia digital';
-    input('kind').value = 'digital';
+    const kind = form.querySelector<HTMLSelectElement>('[name="kind"]')!;
+    const access = input('fulfillment');
+    const accessLabel = form.querySelector(labelSelector)!;
+    const accessHelp = accessLabel.nextElementSibling as HTMLButtonElement;
+    access.value = 'Por e-mail';
+    accessHelp.click();
+    kind.value = 'digital';
+    kind.dispatchEvent(new window.Event('change', { bubbles:true }));
+    assert.equal(tooltip(), null);
+    assert.equal(accessLabel.textContent, 'Como o cliente recebe o acesso');
+    assert.equal(form.querySelectorAll('[name="fulfillment"]').length, 1);
+    assert.equal(access.value, 'Por e-mail');
+    accessHelp.click();
+    assert.match(tooltip()!.textContent!, /confirmação do pagamento/);
+    kind.value = 'physical';
+    kind.dispatchEvent(new window.Event('change', { bubbles:true }));
+    assert.equal(accessLabel.textContent, 'Entrega ou retirada');
+    assert.equal(access.value, 'Por e-mail');
+    kind.value = 'digital';
+    kind.dispatchEvent(new window.Event('change', { bubbles:true }));
     click('saveCatalogItem');
     const dialog = field('pazoConfirmDialog') as HTMLDialogElement;
     assert.equal(dialog.open, true);
@@ -1301,6 +1368,9 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.match(field('catalogRows').textContent!, /Guia digital.*Digital.*Informações incompletas/s);
     assert.ok(field('catalogRows').querySelector('.fa-triangle-exclamation.pazo-catalog-pending'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
+    field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
+    assert.equal(form.querySelector(labelSelector)!.textContent, 'Como o cliente recebe o acesso');
+    assert.equal(input('fulfillment').value, 'Por e-mail');
   } finally { await window.happyDOM.close(); }
 });
 

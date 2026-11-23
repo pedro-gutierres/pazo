@@ -2303,7 +2303,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   assert.ok(!(await read()).items.some((row: any) => row.name === draft.name));
   const incomplete = (await write({ ...draft, confirm_incomplete:true })).item;
   assert.equal(incomplete.eligible, false);
-  assert.deepEqual(incomplete.pending, ['Descrição', 'Preço', 'Como recebe o acesso']);
+  assert.deepEqual(incomplete.pending, ['Descrição', 'Preço', 'Como o cliente recebe o acesso']);
   await write({ kind:'digital', name:'Guia', checkout_url:'javascript:void(0)' }, incomplete.id, 400);
 
   const create = (objective_type: string, steps: object, cookie = owner.cookie) =>

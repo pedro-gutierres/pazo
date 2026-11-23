@@ -247,6 +247,7 @@
   (() => {
     const controls = /* @__PURE__ */ new Map();
     let active = null, refreshQueued = false, serial = 0;
+    let helpCloseTimer;
     const chevron = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m6 8 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const calendarIcon = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 3v3m7-3v3m-10 3h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
     const clockIcon = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
@@ -284,6 +285,7 @@
     }
     function close(restoreFocus = false) {
       if (!active) return;
+      window.clearTimeout(helpCloseTimer);
       const current = active;
       active = null;
       current.popup.remove();
@@ -300,7 +302,10 @@
         return;
       }
       const rect = trigger.getBoundingClientRect();
-      const width = Math.min(Math.max(popup.classList.contains("pazo-picker") ? 306 : rect.width, 200), window.innerWidth - 24);
+      let preferredWidth = Math.max(rect.width, 200);
+      if (popup.classList.contains("pazo-picker")) preferredWidth = 306;
+      if (trigger.hasAttribute("data-pazo-help-hover")) preferredWidth = 310;
+      const width = Math.min(preferredWidth, window.innerWidth - 24);
       popup.style.width = width + "px";
       const height = popup.offsetHeight;
       const below = rect.bottom + 7;
@@ -610,18 +615,44 @@
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && active) {
         event.preventDefault();
-        close(true);
+        close(!active.hoverHelp);
       } else if (event.key === "Tab" && active && !active.popup.contains(event.target)) close();
+    });
+    function openHelp(help, hoverHelp = false) {
+      mount(help, node("div", "pazo-popover pazo-help-content", help.dataset.pazoHelp), "tooltip");
+      if (active) active.hoverHelp = hoverHelp;
+    }
+    document.addEventListener("pointerover", (event) => {
+      if (event.pointerType !== "mouse" || active && !active.hoverHelp) return;
+      const target = event.target;
+      if (active?.popup.contains(target)) {
+        window.clearTimeout(helpCloseTimer);
+        return;
+      }
+      const help = target.closest("[data-pazo-help][data-pazo-help-hover]");
+      if (!help || help.contains(event.relatedTarget)) return;
+      window.clearTimeout(helpCloseTimer);
+      if (active?.trigger !== help) openHelp(help, true);
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (event.pointerType !== "mouse" || !active?.hoverHelp) return;
+      const { trigger, popup } = active;
+      if (!trigger.contains(event.target) && !popup.contains(event.target)) return;
+      if (trigger.contains(event.relatedTarget) || popup.contains(event.relatedTarget)) return;
+      window.clearTimeout(helpCloseTimer);
+      helpCloseTimer = window.setTimeout(() => close(), 200);
     });
     document.addEventListener("click", (event) => {
       const help = event.target.closest("[data-pazo-help]");
       if (!help) return;
       if (active?.trigger === help) {
-        close(true);
+        if (active.hoverHelp) {
+          window.clearTimeout(helpCloseTimer);
+          active.hoverHelp = false;
+        } else close(true);
         return;
       }
-      const popup = node("div", "pazo-popover pazo-help-content", help.dataset.pazoHelp);
-      mount(help, popup, "tooltip");
+      openHelp(help);
     });
     window.addEventListener("resize", position);
     document.addEventListener("scroll", () => {

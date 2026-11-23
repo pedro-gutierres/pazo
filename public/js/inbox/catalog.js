@@ -109,6 +109,9 @@
   }
 
   // src/catalog.ts
+  function productFulfillmentLabel(kind2) {
+    return kind2 === "digital" ? "Como o cliente recebe o acesso" : "Entrega ou retirada";
+  }
   function catalogProductPending(item) {
     const missing = [];
     const hasText = (value) => typeof value === "string" && Boolean(value.trim());
@@ -117,7 +120,7 @@
     if (!hasText(item.note)) missing.push("Descri\xE7\xE3o");
     if (!readProductPrice(item)) missing.push("Pre\xE7o");
     if (!funnelWebUrl(item.checkout_url)) missing.push("Link de pagamento");
-    if (!hasText(item.fulfillment)) missing.push(item.kind === "digital" ? "Como recebe o acesso" : "Entrega ou retirada");
+    if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
     return missing;
   }
 
@@ -188,6 +191,19 @@
   function textField(name, label, limit, type = "text") {
     return `<label class="pazo-field">${label}<input type="${type}" name="${name}" maxlength="${limit}"${name === "name" ? " required" : ""}></label>`;
   }
+  var productHelp = {
+    name: "Use o nome oficial do produto, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o para identificar o produto e pode citar uma vers\xE3o mais curta na conversa.",
+    description: "Explique o que \xE9 o produto, o que est\xE1 inclu\xEDdo e quais detalhes ajudam o cliente a decidir. Use frases curtas e fatos concretos. A IA usa essas informa\xE7\xF5es como contexto e pode resumir a resposta conforme a pergunta do cliente.",
+    physical: "Informe se o produto est\xE1 dispon\xEDvel para entrega, retirada ou ambas. Para entrega, indique a regi\xE3o atendida, o prazo e como o frete \xE9 calculado. Para retirada, informe o local e os hor\xE1rios dispon\xEDveis.",
+    digital: "Informe por onde e em quanto tempo o cliente recebe o acesso ap\xF3s a compra. Por exemplo, por e-mail ap\xF3s a confirma\xE7\xE3o do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto."
+  };
+  function productField(name, label, help, control) {
+    const id = `catalog-product-${name}`;
+    return `<div class="pazo-field">
+    <div><label for="${id}">${escapeHtml(label)}</label><button type="button" class="pazo-inline-help" aria-label="${escapeHtml(`Ajuda sobre ${label.toLocaleLowerCase("pt-BR")}`)}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>?</button></div>
+    ${control(id)}
+  </div>`;
+  }
   function professionalChoices(selected) {
     if (!data.professionals.length) return '<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>';
     return data.professionals.map(
@@ -230,15 +246,18 @@
     });
   }
   function dataFields(item) {
-    if (kind === "product") return `<div class="pazo-catalog-fields">
-    <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto f\xEDsico</option><option value="digital">Produto digital</option></select></label>
-    <div class="pazo-catalog-price-fields">
-      <label class="pazo-field">Pre\xE7o<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
-      <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join("")}</select></label>
-    </div>
-    ${textField("checkout_url", "Link de pagamento", 2048, "url")}
-    <label class="pazo-field" data-catalog-fulfillment><span>Entrega ou acesso</span><textarea name="fulfillment" maxlength="1000" rows="3"></textarea></label>
-  </div>`;
+    if (kind === "product") {
+      const productType = item?.kind === "digital" ? "digital" : "physical";
+      return `<div class="pazo-catalog-fields">
+      <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto f\xEDsico</option><option value="digital">Produto digital</option></select></label>
+      <div class="pazo-catalog-price-fields">
+        <label class="pazo-field">Pre\xE7o<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
+        <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join("")}</select></label>
+      </div>
+      ${textField("checkout_url", "Link de pagamento", 2048, "url")}
+      ${productField("fulfillment", productFulfillmentLabel(productType), productHelp[productType], (id) => `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`)}
+    </div>`;
+    }
     return `<div class="pazo-catalog-fields">
     <label class="pazo-field">Dura\xE7\xE3o em minutos<input min="1" max="720" name="duration" type="number"></label>
     <label class="pazo-field">Modalidade<select name="modality"><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
@@ -254,8 +273,11 @@
     current = item;
     const title = node("catalogEditorHeading");
     title.textContent = item?.name ?? (kind === "service" ? "Cadastrar servi\xE7o" : "Cadastrar produto");
-    node("catalogFields").innerHTML = `${textField("name", "Nome", 120)}
-    <label class="pazo-field">Descri\xE7\xE3o<textarea name="note" rows="3" maxlength="1000"></textarea></label>
+    node("catalogFields").innerHTML = `${kind === "product" ? `
+    ${productField("name", "Nome", productHelp.name, (id) => `<input id="${id}" type="text" name="name" maxlength="120" required>`)}
+    ${productField("note", "Descri\xE7\xE3o", productHelp.description, (id) => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}` : `
+    ${textField("name", "Nome", 120)}
+    <label class="pazo-field">Descri\xE7\xE3o<textarea name="note" rows="3" maxlength="1000"></textarea></label>`}
     ${kind === "service" ? textField("category", "Categoria (opcional)", 120) : ""}
     ${dataFields(item)}`;
     const createProfessional = node("catalogCreateProfessional");
@@ -279,12 +301,16 @@
         if (/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/.test(price.value)) lastPrice = price.value;
         else price.value = lastPrice;
       });
-      const label = form.querySelector("[data-catalog-fulfillment] span");
-      const sync = () => {
-        label.textContent = productType.value === "digital" ? "Como recebe o acesso" : "Entrega ou retirada";
-      };
-      productType.addEventListener("change", sync);
-      sync();
+      const label = form.querySelector('label[for="catalog-product-fulfillment"]');
+      const help = label.parentElement.querySelector("[data-pazo-help]");
+      productType.addEventListener("change", () => {
+        const type = productType.value === "digital" ? "digital" : "physical";
+        const text = productFulfillmentLabel(type);
+        if (help.getAttribute("aria-expanded") === "true") window.pazoUI?.close();
+        label.textContent = text;
+        help.dataset.pazoHelp = productHelp[type];
+        help.setAttribute("aria-label", `Ajuda sobre ${text.toLocaleLowerCase("pt-BR")}`);
+      });
     }
     const pricing = form.elements.namedItem("pricing");
     if (pricing) {
