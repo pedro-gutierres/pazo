@@ -2286,9 +2286,17 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     return result;
   };
 
-  const service = { kind:'service', name:'Limpeza', pricing:'paid', duration:'30', price:'R$ 120', professional_ids:[first] };
-  const item = (await write(service)).item;
-  const secondService = (await write({ ...service, name:'Revisão', duration:'45', price:'R$ 180' })).item;
+  const service = { kind:'service', name:'Limpeza', pricing:'paid', duration:'30', price:'120,50', currency:'USD', professional_ids:[first] };
+  const item = (await write({ ...service, category:'Categoria legada' })).item;
+  assert.equal(item.price, '120.50');
+  assert.equal(item.currency, 'USD');
+  await write({ ...service, duration:undefined }, undefined, 400);
+  await write({ ...service, duration:'1h' }, undefined, 400);
+  await write({ ...service, duration:'721' }, undefined, 400);
+  await write({ ...service, price:'R$ 120' }, undefined, 400);
+  await write({ ...service, price:'' }, undefined, 400);
+  await write({ ...service, currency:'CAD' }, undefined, 400);
+  const secondService = (await write({ ...service, name:'Revisão', duration:'45', price:'180', currency:'BRL' })).item;
   const firstFree = (await write({ ...service, name:'Retorno', pricing:'free' })).item;
   const secondFree = (await write({ ...service, name:'Consulta de cortesia', pricing:'free' })).item;
   const physical = { kind:'physical', name:'Kit', note:'Kit de cuidados', fulfillment:'Retirada na loja',
@@ -2336,8 +2344,9 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   assert.equal((await api(env, '/api/professionals', owner.cookie,
     { id:second, catalogScope:{ mode:'only', ids:[item.id] } }, 'PATCH')).status, 200);
   assert.deepEqual((await read()).items.find((row: any) => row.id === item.id).professional_ids.sort(), [first,second].sort());
-  const edited = await write({ ...service, name:'Limpeza completa', price:'R$ 130' }, item.id);
+  const edited = await write({ ...service, name:'Limpeza completa', price:'130' }, item.id);
   assert.deepEqual(edited.item.professional_ids, [first]);
+  assert.equal(edited.item.category, 'Categoria legada');
   assert.equal((await api(env, '/api/professionals', owner.cookie, {
     id:second, catalogScope:{ mode:'only', ids:[item.id] },
     expectedCatalogScope:{ scope:JSON.stringify({ mode:'only', ids:[item.id] }), procedures:'[]' },
@@ -2352,7 +2361,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     await inbound(env, owner.id, 'catalog-invalid-professional');
     assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id=?1').bind(owner.id).first('n'), 0);
     const prompt = JSON.stringify(invalidBooking.calls.find(call => call.url.includes('anthropic'))!.body.system);
-    assert.match(prompt, /Limpeza completa — R\$ 130.*Revisão — R\$ 180/);
+    assert.match(prompt, /Limpeza completa — USD 130,00.*Revisão — BRL 180,00/);
   } finally { invalidBooking.restore(); }
 
   const validBooking = mockNetwork('Reservado! <<<AGENDAR: {"patient_name":"Cliente","procedure":"Revisão","professional_id":' + first + ',"scheduled_at":"2030-01-02 11:00"}>>>');
@@ -2423,14 +2432,14 @@ test('Migração do catálogo atribui IDs e conserva o vínculo e as condições
   assert.match(String(db.sqlite.prepare("SELECT steps_json FROM funnels WHERE id='antigo'").get()!.steps_json), /example\.test\/legado/);
 });
 
-test('Catálogo informa migração pendente e aceita cadastro somente com nome após a 0045', async () => {
+test('Catálogo informa migração pendente e aceita cadastros incompletos após a 0045', async () => {
   const { db, env } = setup();
   const owner = await account(env);
   db.sqlite.exec('ALTER TABLE professionals DROP COLUMN catalog_scope_json');
   const create = async (kind: string, name: string, checked: boolean) => {
     const directory = await (await api(env, '/api/catalog', owner.cookie)).json() as { revision: string };
     return api(env, '/api/catalog', owner.cookie, {
-      revision: directory.revision, name, kind, checked, ...(kind === 'physical' ? { confirm_incomplete:true } : {}),
+      revision: directory.revision, name, kind, checked, ...(kind === 'physical' ? { confirm_incomplete:true } : { duration:'30' }),
     });
   };
   for (const kind of ['service', 'physical']) {

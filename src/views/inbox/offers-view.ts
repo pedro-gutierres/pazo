@@ -13,11 +13,11 @@ export const INBOX_OFFERS_VIEW_HTML = `
         <button id="createService" type="button" class="pazo-primary" hidden>Cadastrar serviço</button>
       </header>
       <p id="catalogStatus" class="pazo-funnel-directory-status" role="status" hidden></p>
-      <table id="catalogTable" class="pazo-funnel-table" role="table" aria-labelledby="catalogHeading" hidden>
+      <table id="catalogTable" class="pazo-funnel-table pazo-catalog-table" role="table" aria-labelledby="catalogHeading" hidden>
         <thead role="rowgroup"><tr role="row">
           <th scope="col" role="columnheader">Nome</th>
           <th id="catalogDetailsHeading" scope="col" role="columnheader"></th>
-          <th id="catalogProductTypeHeading" scope="col" role="columnheader" hidden>Tipo</th>
+          <th id="catalogSecondDetailHeading" scope="col" role="columnheader"></th>
           <th scope="col" role="columnheader">Uso em funis</th>
         </tr></thead>
         <tbody id="catalogRows" role="rowgroup"></tbody>

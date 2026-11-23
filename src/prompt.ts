@@ -1,7 +1,7 @@
 import type { BotConfig, ProfessionalRecord } from "./types";
 import type { WorkspaceModules } from './workspace-modules';
 import { bookableOffers } from './business-rules';
-import { formatProductPrice } from './catalog-price';
+import { formatCatalogPrice, formatServicePrice } from './catalog-price';
 import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
 
 export interface PromptContext {
@@ -220,7 +220,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
         if (p.kind === 'physical') det += ' (Produto físico)';
         else if (p.kind === 'digital') det += ' (Produto digital)';
         else if (bookable.has(p)) det += ` (Agendável, duração: ${p.duration})`;
-        const price = p.kind === 'physical' || p.kind === 'digital' ? formatProductPrice(p) ?? p.price : p.price;
+        const price = p.kind === 'physical' || p.kind === 'digital' ? formatCatalogPrice(p) ?? p.price : formatServicePrice(p);
         if (price && !free && !paid) det += ` [Preço: ${price}]`;
         if (p.note) det += ` [Observações: ${p.note}]`;
         linhas.push(det);

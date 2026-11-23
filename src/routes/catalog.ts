@@ -1,6 +1,6 @@
 import { tenantConfig } from '../access';
 import { requireSession } from '../api-auth';
-import { isCatalogCurrency, productPriceAmount } from '../catalog-price';
+import { catalogPriceAmount, isCatalogCurrency } from '../catalog-price';
 import { catalogMigrationMessage, catalogMigrationPending, catalogItems, catalogName, catalogPending, catalogServices,
   productPaymentInstructionsLimit, professionalOffers, professionalScope, type CatalogDirectory, type CatalogItem } from '../catalog';
 import { funnelConfirmation } from '../funnel-changes';
@@ -14,38 +14,43 @@ import { parseWorkspaceModules } from '../workspace-modules';
 function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
   const { kind, pricing, modality } = body;
   if (kind !== 'service' && kind !== 'physical' && kind !== 'digital') throw new FunnelInputError('Escolha o tipo do item.');
-  expectFields(body, ['kind', 'name', 'note', 'price', 'category', 'checked', 'revision',
+  expectFields(body, ['kind', 'name', 'note', 'price', 'currency', 'category', 'checked', 'revision',
     ...(kind === 'service' ? ['duration', 'pricing', 'modality', 'professional_ids'] : [
-      'checkout_url', 'no_checkout_url', 'payment_instructions', 'fulfillment', 'currency', 'confirm_incomplete',
+      'checkout_url', 'no_checkout_url', 'payment_instructions', 'fulfillment', 'confirm_incomplete',
     ])]);
   if (body.checked !== undefined && typeof body.checked !== 'boolean') throw new FunnelInputError('Situação inválida.');
   const item: CatalogItem = { id, kind, checked: (body.checked ?? before?.checked) !== false, name: text(body.name, 120, 'o nome'),
-    note: text(body.note, 1000, 'a descrição', true), category: text(body.category, 120, 'a categoria', true),
+    note: text(body.note, 1000, 'a descrição', true),
+    category: body.category === undefined ? before?.category : text(body.category, 120, 'a categoria', true),
     price: text(body.price, 300, 'o preço', true) };
   if (kind === 'service') {
     const raw = text(body.duration, 40, 'a duração', true);
     const minutes = durationMinutes(raw);
-    if (raw && minutes === null) throw new FunnelInputError('Informe uma duração de 1 a 720 minutos.');
+    if (!raw || !/^[0-9]+$/.test(raw) || minutes === null) throw new FunnelInputError('Informe uma duração de 1 a 720 minutos.');
     if (pricing && pricing !== 'paid' && pricing !== 'free') throw new FunnelInputError('Escolha uma condição de pagamento válida.');
     if (modality && modality !== 'presencial' && modality !== 'online') throw new FunnelInputError('Escolha uma modalidade válida.');
-    return { ...item, duration: minutes === null ? undefined : minutes + ' min',
+    return { ...item, duration: minutes + ' min',
       pricing: pricing === 'paid' || pricing === 'free' ? pricing : undefined,
       modality: modality === 'presencial' || modality === 'online' ? modality : undefined,
-      price: pricing === 'free' ? undefined : item.price };
+      ...(pricing === 'free' ? { price: undefined } : validatedPrice(item.price, body.currency, before, pricing === 'paid')) };
   }
   if (body.no_checkout_url !== undefined && typeof body.no_checkout_url !== 'boolean') throw new FunnelInputError('Opção de link de pagamento inválida.');
   const noCheckoutUrl = body.no_checkout_url === true;
   const url = noCheckoutUrl ? undefined : text(body.checkout_url, 2048, 'o link', true);
   const checkout_url = funnelWebUrl(url);
   if (url && !checkout_url) throw new FunnelInputError('Informe um link HTTP ou HTTPS válido.');
-  const currency = body.currency === undefined ? before?.currency ?? 'BRL' : body.currency;
-  if (!isCatalogCurrency(currency)) throw new FunnelInputError('Selecione BRL, USD ou EUR para a moeda.');
-  const price = productPriceAmount(item.price);
-  if (item.price && !price) throw new FunnelInputError('Informe o preço com números e até duas casas decimais.');
-  return { ...item, category: body.category === undefined ? before?.category : item.category, price, currency, checkout_url,
+  return { ...item, ...validatedPrice(item.price, body.currency, before), checkout_url,
     ...(noCheckoutUrl ? { no_checkout_url: true, payment_instructions: text(body.payment_instructions,
       productPaymentInstructionsLimit, 'as instruções de pagamento', true) } : {}),
     fulfillment: text(body.fulfillment, 1000, 'as informações de entrega ou acesso', true) };
+}
+
+function validatedPrice(value: string | undefined, selectedCurrency: unknown, before?: ProcedureItem, required = false) {
+  const currency = selectedCurrency === undefined ? before?.currency ?? 'BRL' : selectedCurrency;
+  if (!isCatalogCurrency(currency)) throw new FunnelInputError('Selecione BRL, USD ou EUR para a moeda.');
+  const price = catalogPriceAmount(value);
+  if ((required || value) && !price) throw new FunnelInputError('Informe o preço com números e até duas casas decimais.');
+  return { price, currency };
 }
 
 const referenced = `SELECT f.name FROM funnels f WHERE f.tenant_id=?1 AND (

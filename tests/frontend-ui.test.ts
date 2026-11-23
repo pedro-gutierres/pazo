@@ -1190,8 +1190,11 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
-    const items: any[] = [{ id:'avaliacao', kind:'service', name:'Avaliação', duration:'35 min', pricing:'free',
-      eligible:true, pending:[], professional_ids:[1] }];
+    const items: any[] = [
+      { id:'avaliacao', kind:'service', name:'Avaliação', duration:'35 min', pricing:'free', eligible:true, pending:[], professional_ids:[1] },
+      { id:'consulta', kind:'service', name:'Consulta', duration:'50 min', pricing:'paid', price:'125.50', currency:'EUR', eligible:false, pending:[], professional_ids:[1] },
+      { id:'revisao', kind:'service', name:'Revisão', duration:'25 min', pricing:'paid', price:'US$ 75', category:'Legado', eligible:false, pending:['Profissionais'], professional_ids:[] },
+    ];
     const professionals = [{ id:1, name:'Ana' }];
     let submitted: any;
     let writes = 0;
@@ -1225,13 +1228,49 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     }) as any;
     window.selectNavigationTab('catalogo/servicos');
     await window.happyDOM.whenAsyncComplete();
-    assert.match(field('catalogRows').textContent!, /Avaliação.*35 min · Gratuito/s);
+    assert.deepEqual(Array.from(field('catalogTable').querySelectorAll('thead th'), heading => heading.textContent),
+      ['Nome', 'Duração', 'Preço', 'Uso em funis']);
+    const serviceRows = field('catalogRows').querySelectorAll('tr');
+    assert.deepEqual(Array.from(serviceRows[0].children, cell => cell.textContent?.trim()), ['Avaliação', '35 min', 'Gratuito', '']);
+    assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para funis"]'));
+    assert.match(serviceRows[1].textContent!, /EUR 125,50/);
+    assert.ok(serviceRows[1].querySelector('[aria-label="Fora dos funis"]'));
+    assert.ok(serviceRows[2].querySelector('.pazo-catalog-pending'));
+    assert.match(serviceRows[2].textContent!, /Informações incompletas/);
+    serviceRows[2].querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
+    const serviceForm = field('catalogForm');
+    assert.equal(serviceForm.querySelector<HTMLInputElement>('[name="price"]')!.value, '75');
+    assert.equal(serviceForm.querySelector<HTMLSelectElement>('[name="currency"]')!.value, 'USD');
+    click('cancelCatalogEdit');
     click('createService');
     assert.match(field('catalogEditor').textContent!, /Profissionais que atendem.*Ana/s);
-    assert.ok(field('catalogForm').querySelector('[name="duration"]'));
+    const duration = serviceForm.querySelector<HTMLInputElement>('[name="duration"]')!;
+    assert.equal(duration.type, 'text');
+    assert.equal(duration.inputMode, 'numeric');
+    assert.equal(duration.required, true);
+    assert.equal(duration.dispatchEvent(new window.InputEvent('beforeinput', { data:'a', cancelable:true })), false);
     assert.equal(field('catalogForm').querySelector('[name="checkout_url"]'), null);
     assert.equal(field('catalogForm').querySelector('[name="no_checkout_url"]'), null);
-    assert.equal(field('catalogForm').querySelector('[data-pazo-help]'), null);
+    assert.equal(serviceForm.querySelector('[name="category"]'), null);
+    const serviceHelp = Array.from(serviceForm.querySelectorAll<HTMLButtonElement>('[data-pazo-help-hover]'));
+    assert.deepEqual(serviceHelp.map(help => help.previousElementSibling?.textContent), ['Nome', 'Descrição', 'Condição de pagamento']);
+    assert.equal(serviceHelp[2].textContent, 'i');
+    serviceHelp[2].dispatchEvent(new window.PointerEvent('pointerover', { bubbles:true, pointerType:'mouse' }));
+    assert.match(document.querySelector('[role="tooltip"]')!.textContent!, /serviço gratuito.*presencial ou online/s);
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
+    const servicePricing = serviceForm.querySelector<HTMLSelectElement>('[name="pricing"]')!;
+    const servicePrice = serviceForm.querySelector<HTMLInputElement>('[name="price"]')!;
+    const serviceCurrency = serviceForm.querySelector<HTMLSelectElement>('[name="currency"]')!;
+    assert.equal(serviceCurrency.value, 'BRL');
+    assert.deepEqual(Array.from(serviceCurrency.options, option => option.value), ['BRL', 'USD', 'EUR']);
+    servicePricing.value = 'paid';
+    servicePricing.dispatchEvent(new window.Event('change', { bubbles:true }));
+    assert.equal(servicePrice.required, true);
+    assert.equal(servicePrice.dispatchEvent(new window.InputEvent('beforeinput', { data:'R$', cancelable:true })), false);
+    servicePricing.value = 'free';
+    servicePricing.dispatchEvent(new window.Event('change', { bubbles:true }));
+    assert.equal(servicePrice.disabled, true);
+    assert.equal(serviceCurrency.disabled, true);
     window.selectNavigationTab('offers');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#catalogo/produtos');
@@ -2518,10 +2557,13 @@ test('Cadastro aberto dentro do funil retorna à configuração preenchida', asy
     assert.equal(form.querySelector<HTMLSelectElement>('[name="pricing"]')!.value, 'paid');
     form.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Consulta inicial';
     form.querySelector<HTMLInputElement>('[name="duration"]')!.value = '30';
-    form.querySelector<HTMLInputElement>('[name="price"]')!.value = 'R$ 160';
+    form.querySelector<HTMLInputElement>('[name="price"]')!.value = '160,50';
+    form.querySelector<HTMLSelectElement>('[name="currency"]')!.value = 'USD';
     click('saveCatalogItem');
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(saved.professional_ids, [1]);
+    assert.equal(saved.price, '160,50');
+    assert.equal(saved.currency, 'USD');
     assert.equal(window.location.hash, '#funis');
     assert.equal(name.value, 'Agendamento inicial');
     assert.equal(payment.value, 'na_hora');
@@ -2567,6 +2609,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     const name = service.querySelector<HTMLInputElement>('[name="name"]')!;
     const initial = service.querySelector<HTMLInputElement>('[name="professional"][value="1"]')!;
     name.value = 'Consulta inicial';
+    service.querySelector<HTMLInputElement>('[name="duration"]')!.value = '30';
     initial.checked = false;
     assert.equal(service.querySelector('[name="active"]'), null);
     click('catalogCreateProfessional');

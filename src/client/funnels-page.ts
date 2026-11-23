@@ -1,6 +1,6 @@
 import { catalogApi } from './catalog-api';
 import { catalogSelection } from '../catalog';
-import { formatProductPrice } from '../catalog-price';
+import { formatCatalogPrice, formatServicePrice } from '../catalog-price';
 import type { SupportedChannel } from '../channels';
 import { channelNames } from '../dashboard-navigation';
 import { durationMinutes } from '../dates';
@@ -202,7 +202,7 @@ async function renderCatalogChoices(saved: Parts) {
       ? item.kind === 'service' && item.pricing === expectedPrice : item.kind === 'physical' || item.kind === 'digital'));
     const choices = matches.map(item => ({
       id: item.id, name: item.name, details: [service ? item.duration : item.kind === 'physical' ? 'Físico' : 'Digital',
-        service ? (item.pricing === 'free' ? 'Gratuito' : item.price) : formatProductPrice(item)].filter(Boolean).join(' · '),
+        service ? formatServicePrice(item) : formatCatalogPrice(item)].filter(Boolean).join(' · '),
     }));
     for (const id of selected.keys()) {
       if (!choices.some(item => item.id === id)) {

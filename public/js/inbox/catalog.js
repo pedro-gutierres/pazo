@@ -66,14 +66,14 @@
   function isCatalogCurrency(value) {
     return catalogCurrencies.some((currency) => currency === value);
   }
-  function productPriceAmount(value) {
+  function catalogPriceAmount(value) {
     if (typeof value === "string" && /^[0-9]+(?:[.,][0-9]{1,2})?$/.test(value.trim())) {
       return value.trim().replace(",", ".");
     }
   }
-  function readProductPrice(item) {
+  function readCatalogPrice(item) {
     if (item.currency !== void 0 && !isCatalogCurrency(item.currency)) return;
-    const amount = productPriceAmount(item.price);
+    const amount = catalogPriceAmount(item.price);
     if (amount !== void 0) return { amount, currency: item.currency ?? "BRL" };
     if (item.currency || typeof item.price !== "string") return;
     const legacy = item.price.trim().match(/^(R\$|US\$|BRL|USD|EUR|€|\$)?\s*([0-9][0-9.,]*)\s*(BRL|USD|EUR)?$/i);
@@ -83,14 +83,18 @@
     let value = legacy[2];
     if (/^[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?$/.test(value)) value = value.replaceAll(".", "");
     else if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$/.test(value)) value = value.replaceAll(",", "");
-    const normalized = productPriceAmount(value);
+    const normalized = catalogPriceAmount(value);
     if (normalized !== void 0) return { amount: normalized, currency };
   }
-  function formatProductPrice(item) {
-    const price = readProductPrice(item);
+  function formatCatalogPrice(item) {
+    const price = readCatalogPrice(item);
     if (!price) return;
     const [whole, decimals = ""] = price.amount.split(".");
     return `${price.currency} ${BigInt(whole).toLocaleString("pt-BR")},${decimals.padEnd(2, "0")}`;
+  }
+  function formatServicePrice(item) {
+    if (item.pricing === "free") return "Gratuito";
+    return item.currency ? formatCatalogPrice(item) ?? item.price : item.price;
   }
 
   // src/funnel-contract.ts
@@ -120,7 +124,7 @@
     if (!hasText(item.name)) missing.push("Nome");
     if (item.kind !== "physical" && item.kind !== "digital") missing.push("Tipo");
     if (!hasText(item.note)) missing.push("Descri\xE7\xE3o");
-    if (!readProductPrice(item)) missing.push("Pre\xE7o");
+    if (!readCatalogPrice(item)) missing.push("Pre\xE7o");
     if (item.no_checkout_url === true) {
       if (!hasText(item.payment_instructions)) missing.push(productPaymentInstructionsLabel);
     } else if (!funnelWebUrl(item.checkout_url)) missing.push("Link de pagamento");
@@ -173,27 +177,28 @@
     const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
     dashboardState.currentConfig = { ...dashboardState.currentConfig, procedure_items: items };
   }
+  function usageStatus(item) {
+    if (item.pending.length) return '<span class="pazo-catalog-item-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informa\xE7\xF5es incompletas</span></span>';
+    if (item.eligible) return '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>';
+    return '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
+  }
   function renderDirectory() {
     const service = kind === "service";
     const items = data.items.filter((item) => (!item.kind || item.kind === "service") === service).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     rows.innerHTML = items.map((item) => {
       const name = `<th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
-      if (!service) {
-        const price = formatProductPrice(item) ?? "\u2014";
-        const type = item.kind === "digital" ? "Digital" : "F\xEDsico";
-        const state2 = item.pending.length ? '<span class="pazo-catalog-product-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informa\xE7\xF5es incompletas</span></span>' : item.eligible ? '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>' : '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
-        return `<tr role="row">${name}<td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td><td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-product-actions"><span class="pazo-catalog-product-state">${state2}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir produto"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
-      }
-      const details = [item.duration, item.pricing === "free" ? "Gratuito" : item.price].filter(Boolean).join(" \xB7 ");
-      const state = item.eligible ? "Pronto para funis" : item.pending.length ? "Falta configurar " + item.pending.join(", ").toLocaleLowerCase("pt-BR") : "Fora dos funis";
+      const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? "\u2014";
+      const state = usageStatus(item);
+      if (service) return `<tr role="row">${name}
+      <td role="cell">${escapeHtml(item.duration ?? "\u2014")}</td><td role="cell">${escapeHtml(price)}</td>
+      <td role="cell" class="pazo-catalog-state">${state}</td></tr>`;
+      const type = item.kind === "digital" ? "Digital" : "F\xEDsico";
       return `<tr role="row">${name}
-      <td role="cell">${escapeHtml(details || "\u2014")}</td><td role="cell" class="pazo-catalog-state">${escapeHtml(state)}</td></tr>`;
+      <td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td>
+      <td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-product-actions"><span class="pazo-catalog-product-state">${state}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir produto"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
     }).join("");
     table.hidden = !items.length;
     setStatus(items.length ? "" : service ? "Nenhum servi\xE7o cadastrado." : "Nenhum produto cadastrado.");
-  }
-  function textField(name, label, limit, type = "text") {
-    return `<label class="pazo-field">${label}<input type="${type}" name="${name}" maxlength="${limit}"${name === "name" ? " required" : ""}></label>`;
   }
   var productHelp = {
     name: "Use o nome oficial do produto, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o para identificar o produto e pode citar uma vers\xE3o mais curta na conversa.",
@@ -201,12 +206,33 @@
     physical: "Informe se o produto est\xE1 dispon\xEDvel para entrega, retirada ou ambas. Para entrega, indique a regi\xE3o atendida, o prazo e como o frete \xE9 calculado. Para retirada, informe o local e os hor\xE1rios dispon\xEDveis.",
     digital: "Informe por onde e em quanto tempo o cliente recebe o acesso ap\xF3s a compra. Por exemplo, por e-mail ap\xF3s a confirma\xE7\xE3o do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto."
   };
-  function productField(name, label, help, control) {
-    const id = `catalog-product-${name}`;
+  var serviceHelp = {
+    name: "Use o nome oficial do servi\xE7o, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o para identificar o atendimento e pode citar uma vers\xE3o mais curta na conversa.",
+    description: "Explique o que acontece no atendimento, para quem ele \xE9 indicado e o que est\xE1 inclu\xEDdo. Use frases curtas e fatos concretos. A IA usa essas informa\xE7\xF5es para responder \xE0s d\xFAvidas do cliente e pode resumir a descri\xE7\xE3o.",
+    pricing: "Um servi\xE7o gratuito pode ser o primeiro contato do cliente com o seu neg\xF3cio, em um atendimento presencial ou online. Durante esse atendimento, voc\xEA ou sua equipe podem apresentar um servi\xE7o pago adequado \xE0s necessidades do cliente."
+  };
+  function fieldWithHelp(name, label, help, control, icon = "?") {
+    const id = `catalog-${kind}-${name}`;
     return `<div class="pazo-field">
-    <div><label for="${id}">${escapeHtml(label)}</label><button type="button" class="pazo-inline-help" aria-label="${escapeHtml(`Ajuda sobre ${label.toLocaleLowerCase("pt-BR")}`)}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>?</button></div>
+    <div><label for="${id}">${escapeHtml(label)}</label><button type="button" class="pazo-inline-help" aria-label="${escapeHtml(`Ajuda sobre ${label.toLocaleLowerCase("pt-BR")}`)}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>${icon}</button></div>
     ${control(id)}
   </div>`;
+  }
+  function priceFields() {
+    return `<div class="pazo-catalog-price-fields">
+    <label class="pazo-field">Pre\xE7o<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
+    <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join("")}</select></label>
+  </div>`;
+  }
+  function numericInput(input, allowedCharacters, allowedValue) {
+    let lastValue = input.value;
+    input.addEventListener("beforeinput", (event) => {
+      if (event.data && !allowedCharacters.test(event.data)) event.preventDefault();
+    });
+    input.addEventListener("input", () => {
+      if (allowedValue.test(input.value)) lastValue = input.value;
+      else input.value = lastValue;
+    });
   }
   function professionalChoices(selected) {
     if (!data.professionals.length) return '<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>';
@@ -254,10 +280,7 @@
       const productType = item?.kind === "digital" ? "digital" : "physical";
       return `<div class="pazo-catalog-fields">
       <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto f\xEDsico</option><option value="digital">Produto digital</option></select></label>
-      <div class="pazo-catalog-price-fields">
-        <label class="pazo-field">Pre\xE7o<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
-        <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join("")}</select></label>
-      </div>
+      ${priceFields()}
       <div class="pazo-field">
         <div class="pazo-catalog-payment-heading">
           <label for="catalog-product-checkout">Link de pagamento</label>
@@ -266,14 +289,14 @@
         <input id="catalog-product-checkout" type="url" name="checkout_url" maxlength="2048">
         <label class="pazo-field pazo-catalog-payment-instructions" hidden>${productPaymentInstructionsLabel}<textarea name="payment_instructions" maxlength="${productPaymentInstructionsLimit}" rows="3" disabled></textarea></label>
       </div>
-      ${productField("fulfillment", productFulfillmentLabel(productType), productHelp[productType], (id) => `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`)}
+      ${fieldWithHelp("fulfillment", productFulfillmentLabel(productType), productHelp[productType], (id) => `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`)}
     </div>`;
     }
-    return `<div class="pazo-catalog-fields">
-    <label class="pazo-field">Dura\xE7\xE3o em minutos<input min="1" max="720" name="duration" type="number"></label>
+    return `<div class="pazo-catalog-fields pazo-service-fields">
+    <label class="pazo-field">Dura\xE7\xE3o em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
     <label class="pazo-field">Modalidade<select name="modality"><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
-    <label class="pazo-field">Condi\xE7\xE3o de pagamento<select name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select></label>
-    ${textField("price", "Pre\xE7o", 300)}
+    ${fieldWithHelp("pricing", "Condi\xE7\xE3o de pagamento", serviceHelp.pricing, (id) => `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, "i")}
+    ${priceFields()}
   </div>
   <fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : void 0)}</div>
@@ -284,12 +307,10 @@
     current = item;
     const title = node("catalogEditorHeading");
     title.textContent = item?.name ?? (kind === "service" ? "Cadastrar servi\xE7o" : "Cadastrar produto");
-    node("catalogFields").innerHTML = `${kind === "product" ? `
-    ${productField("name", "Nome", productHelp.name, (id) => `<input id="${id}" type="text" name="name" maxlength="120" required>`)}
-    ${productField("note", "Descri\xE7\xE3o", productHelp.description, (id) => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}` : `
-    ${textField("name", "Nome", 120)}
-    <label class="pazo-field">Descri\xE7\xE3o<textarea name="note" rows="3" maxlength="1000"></textarea></label>`}
-    ${kind === "service" ? textField("category", "Categoria (opcional)", 120) : ""}
+    const helpText = kind === "service" ? serviceHelp : productHelp;
+    node("catalogFields").innerHTML = `
+    ${fieldWithHelp("name", "Nome", helpText.name, (id) => `<input id="${id}" type="text" name="name" maxlength="120" required>`)}
+    ${fieldWithHelp("note", "Descri\xE7\xE3o", helpText.description, (id) => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}
     ${dataFields(item)}`;
     const createProfessional = node("catalogCreateProfessional");
     createProfessional?.addEventListener("click", () => openProfessionalFromService(createProfessional));
@@ -297,6 +318,12 @@
       const input = form.elements.namedItem(field);
       if (input && typeof value === "string") input.value = field === "duration" ? String(durationMinutes(value) ?? "") : value;
     }
+    const price = form.elements.namedItem("price");
+    const currency = form.elements.namedItem("currency");
+    const savedPrice = item && readCatalogPrice(item);
+    price.value = savedPrice?.amount.replace(".", ",") ?? "";
+    currency.value = savedPrice?.currency ?? item?.currency ?? "BRL";
+    numericInput(price, /^[0-9.,]+$/, /^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/);
     const productType = form.querySelector('[name="kind"]');
     if (productType) {
       const noCheckoutUrl = form.querySelector('[name="no_checkout_url"]');
@@ -309,19 +336,6 @@
       };
       noCheckoutUrl.addEventListener("change", syncPayment);
       syncPayment();
-      const price = form.elements.namedItem("price");
-      const currency = form.elements.namedItem("currency");
-      const savedPrice = item && readProductPrice(item);
-      price.value = savedPrice?.amount.replace(".", ",") ?? "";
-      currency.value = savedPrice?.currency ?? item?.currency ?? "BRL";
-      let lastPrice = price.value;
-      price.addEventListener("beforeinput", (event) => {
-        if (event.data && /[^0-9.,]/.test(event.data)) event.preventDefault();
-      });
-      price.addEventListener("input", () => {
-        if (/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/.test(price.value)) lastPrice = price.value;
-        else price.value = lastPrice;
-      });
       const label = form.querySelector('label[for="catalog-product-fulfillment"]');
       const help = label.parentElement.querySelector("[data-pazo-help]");
       productType.addEventListener("change", () => {
@@ -336,9 +350,13 @@
     const pricing = form.elements.namedItem("pricing");
     if (pricing) {
       if (!item && servicePricing) pricing.value = servicePricing;
-      const price = form.elements.namedItem("price");
+      const duration = form.elements.namedItem("duration");
+      numericInput(duration, /^[0-9]+$/, /^[0-9]{0,3}$/);
+      const priceGroup = price.closest(".pazo-catalog-price-fields");
       const refresh = () => {
-        price.disabled = price.closest("label").hidden = pricing.value === "free";
+        const free = pricing.value === "free";
+        priceGroup.hidden = price.disabled = currency.disabled = free;
+        price.required = pricing.value === "paid";
       };
       pricing.addEventListener("change", refresh);
       refresh();
@@ -376,9 +394,8 @@
     node("catalogReturn").hidden = true;
     const service = kind === "service";
     node("catalogHeading").textContent = service ? "Servi\xE7os cadastrados" : "Produtos cadastrados";
-    node("catalogDetailsHeading").textContent = service ? "Dura\xE7\xE3o e pre\xE7o" : "Pre\xE7o";
-    node("catalogProductTypeHeading").hidden = service;
-    table.classList.toggle("pazo-catalog-products", !service);
+    node("catalogDetailsHeading").textContent = service ? "Dura\xE7\xE3o" : "Pre\xE7o";
+    node("catalogSecondDetailHeading").textContent = service ? "Pre\xE7o" : "Tipo";
     node("createService").hidden = !service;
     node("createProduct").hidden = service;
     for (const tab of Array.from(node("catalogTabs").querySelectorAll("a"))) {

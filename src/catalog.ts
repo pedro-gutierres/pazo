@@ -1,5 +1,5 @@
 import { durationMinutes } from './dates';
-import { readProductPrice } from './catalog-price';
+import { formatServicePrice, readCatalogPrice } from './catalog-price';
 import type { FunnelDefinition } from './funnel-contract';
 import { funnelWebUrl } from './funnel-validation';
 import type { BotConfig, ProcedureItem, ProfessionalRecord } from './types';
@@ -66,7 +66,7 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   if (!hasText(item.name)) missing.push('Nome');
   if (item.kind !== 'physical' && item.kind !== 'digital') missing.push('Tipo');
   if (!hasText(item.note)) missing.push('Descrição');
-  if (!readProductPrice(item)) missing.push('Preço');
+  if (!readCatalogPrice(item)) missing.push('Preço');
   if (item.no_checkout_url === true) {
     if (!hasText(item.payment_instructions)) missing.push(productPaymentInstructionsLabel);
   } else if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
@@ -130,7 +130,7 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
   });
   if (funnel.objective_type === 'schedule_paid') {
     return { config: scopedConfig, funnel: { ...funnel, steps: { ...funnel.steps,
-      price: selected.map(item => item.name + ' — ' + item.price).join(', '),
+      price: selected.map(item => item.name + ' — ' + formatServicePrice(item)).join(', '),
     } }, professionals: scopedProfessionals };
   }
   return { config: scopedConfig, funnel, professionals: scopedProfessionals };

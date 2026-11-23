@@ -38,14 +38,14 @@
   function isCatalogCurrency(value) {
     return catalogCurrencies.some((currency) => currency === value);
   }
-  function productPriceAmount(value) {
+  function catalogPriceAmount(value) {
     if (typeof value === "string" && /^[0-9]+(?:[.,][0-9]{1,2})?$/.test(value.trim())) {
       return value.trim().replace(",", ".");
     }
   }
-  function readProductPrice(item) {
+  function readCatalogPrice(item) {
     if (item.currency !== void 0 && !isCatalogCurrency(item.currency)) return;
-    const amount = productPriceAmount(item.price);
+    const amount = catalogPriceAmount(item.price);
     if (amount !== void 0) return { amount, currency: item.currency ?? "BRL" };
     if (item.currency || typeof item.price !== "string") return;
     const legacy = item.price.trim().match(/^(R\$|US\$|BRL|USD|EUR|€|\$)?\s*([0-9][0-9.,]*)\s*(BRL|USD|EUR)?$/i);
@@ -55,14 +55,18 @@
     let value = legacy[2];
     if (/^[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?$/.test(value)) value = value.replaceAll(".", "");
     else if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$/.test(value)) value = value.replaceAll(",", "");
-    const normalized = productPriceAmount(value);
+    const normalized = catalogPriceAmount(value);
     if (normalized !== void 0) return { amount: normalized, currency };
   }
-  function formatProductPrice(item) {
-    const price = readProductPrice(item);
+  function formatCatalogPrice(item) {
+    const price = readCatalogPrice(item);
     if (!price) return;
     const [whole, decimals = ""] = price.amount.split(".");
     return `${price.currency} ${BigInt(whole).toLocaleString("pt-BR")},${decimals.padEnd(2, "0")}`;
+  }
+  function formatServicePrice(item) {
+    if (item.pricing === "free") return "Gratuito";
+    return item.currency ? formatCatalogPrice(item) ?? item.price : item.price;
   }
 
   // src/funnel-contract.ts
@@ -614,7 +618,7 @@
         name: item.name,
         details: [
           service ? item.duration : item.kind === "physical" ? "F\xEDsico" : "Digital",
-          service ? item.pricing === "free" ? "Gratuito" : item.price : formatProductPrice(item)
+          service ? formatServicePrice(item) : formatCatalogPrice(item)
         ].filter(Boolean).join(" \xB7 ")
       }));
       for (const id of selected.keys()) {
