@@ -36,11 +36,14 @@ export const INBOX_FUNNELS_VIEW_HTML = `
       <form id="funnelObjectiveForm" class="space-y-4">
         <fieldset class="pazo-funnel-objectives" data-pazo-field-group>
           <legend class="sr-only">Objetivo do funil</legend>
-          ${funnelObjectives.filter(key => key !== 'schedule_free').map(key => `<label class="pazo-funnel-objective">
-            <input type="radio" name="objective" value="${key}" required>
-            <span><strong class="block">${key === 'schedule_paid' ? 'Agendar serviço' : key === 'sell_link' ? 'Vender produto' : funnelDescriptions[key].label}</strong>
-              <span class="pazo-description">${key === 'schedule_paid' ? 'Selecione serviços do catálogo e reserve um horário na Agenda.' : key === 'sell_link' ? 'Selecione produtos do catálogo e oriente o cliente sobre o pagamento.' : funnelDescriptions[key].summary}</span></span>
-          </label>`).join('')}
+          ${funnelObjectives.filter(key => key !== 'schedule_free').map(key => `<div class="pazo-funnel-objective">
+            <label class="flex items-start gap-3 flex-1 min-w-0 cursor-pointer">
+              <input type="radio" name="objective" value="${key}" required>
+              <span><strong class="block">${key === 'schedule_paid' ? 'Agendar serviço' : key === 'sell_link' ? 'Vender produto' : funnelDescriptions[key].label}</strong>
+                ${key === 'schedule_paid' ? '' : `<span class="pazo-description">${key === 'sell_link' ? 'Selecione produtos do catálogo e oriente o cliente sobre o pagamento.' : funnelDescriptions[key].summary}</span>`}</span>
+            </label>
+            ${key === 'schedule_paid' ? `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre agendar serviço" data-pazo-help="Conduz o lead até um atendimento agendado com você ou sua equipe — seja para um serviço pago ou para um atendimento inicial gratuito, conforme a sua estratégia.&#10;&#10;A IA tem integração direta com a Agenda Pazo para consultar disponibilidade, organizar horários e direcionar para os profissionais certos de forma automática.&#10;&#10;Se o serviço for pago, ela também informa valores e condições antes de reservar o horário (a verificação do pagamento fica com a sua equipe)." data-pazo-help-hover>?</button>` : ''}
+          </div>`).join('')}
         </fieldset>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <button id="cancelFunnelObjective" type="button" class="pazo-text-button">Cancelar</button>

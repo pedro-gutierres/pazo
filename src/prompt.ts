@@ -90,13 +90,19 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     case 'schedule_paid':
       linhas.push(`- Valor do atendimento: ${funnel.steps.price}.`);
       linhas.push(funnel.steps.charge_timing === 'antes'
-        ? '- Informe o valor e as condições antes de agendar. Registre somente após o contato aceitar as condições e confirmar o horário. Não afirme que um pagamento foi realizado ou verificado.'
-        : '- Informe o valor e explique que o pagamento é feito na hora do atendimento.');
+        ? '- Informe o valor e as condições e cobre o pagamento através dos métodos configurados antes de agendar. Registre somente após o contato aceitar as condições e confirmar o horário. Não afirme que um pagamento foi realizado ou verificado.'
+        : '- Informe o valor e explique que o pagamento é feito na hora do atendimento presencial.');
       if (funnel.steps.payment_methods) linhas.push(`- Formas de pagamento do atendimento: ${funnel.steps.payment_methods}`);
       if (funnel.steps.delay_tolerance) linhas.push(`- Política de atraso e ausência: ${funnel.steps.delay_tolerance}`);
+      if (funnel.steps.service_ids && funnel.steps.service_ids.length > 1) {
+        linhas.push('- Priorize oferecer os serviços na ordem de preferência configurada no funil.');
+      }
       break;
     case 'schedule_free':
-      linhas.push(`- Convide o contato para o atendimento de cortesia usando este texto: ${funnel.steps.invite_text}`);
+      if (funnel.steps.invite_text) linhas.push(`- Convide o contato para o atendimento de cortesia usando este texto: ${funnel.steps.invite_text}`);
+      if (funnel.steps.service_ids && funnel.steps.service_ids.length > 1) {
+        linhas.push('- Priorize oferecer os serviços na ordem de preferência configurada no funil.');
+      }
       break;
     case 'qualify_handoff':
       linhas.push(meeting

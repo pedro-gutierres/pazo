@@ -223,7 +223,7 @@
         expectFields(steps, [...playbookFields, "invite_text", "service_ids"]);
         return { objective_type, steps: {
           ...playbook(),
-          invite_text: text(steps.invite_text, funnelTextLimits.long, "o texto do convite"),
+          invite_text: steps.service_ids !== void 0 ? text(steps.invite_text, funnelTextLimits.long, "o texto do convite", true) ?? "" : text(steps.invite_text, funnelTextLimits.long, "o texto do convite"),
           ...steps.service_ids === void 0 ? {} : { service_ids: uniqueSelection(steps.service_ids, "servi\xE7os", catalogId, (id) => id) }
         } };
       case "qualify_handoff": {
@@ -473,6 +473,8 @@
   var dirty = false;
   var catalogMode = false;
   var writing = false;
+  var serviceCondition = "schedule_paid";
+  var selectedServiceOrder = [];
   var block = (title, html) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
   function inputField(key, label, limit, options = {}) {
     const common = `name="${key}" maxlength="${limit}" ${options.required ? "required" : ""}`;
@@ -493,12 +495,16 @@
         return block(
           "Pagamento",
           (catalogMode ? "" : inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true })) + `<label class="pazo-field">Quando cobrar?
-        <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Antes do atendimento</option><option value="na_hora">Na hora do atendimento</option></select>
+        <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Cobran\xE7a no chat pela IA ou pela equipe</option><option value="na_hora">Na hora do atendimento presencial</option></select>
       </label>
-      <p class="pazo-field-hint">Se escolher Antes, a IA apresenta as condi\xE7\xF5es e aguarda o aceite para reservar. A cobran\xE7a fica com sua equipe.</p>` + inputField("payment_methods", "Formas de pagamento (opcional)", funnelTextLimits.long, { area: true }) + inputField("delay_tolerance", "Pol\xEDtica de atrasos e faltas (opcional)", funnelTextLimits.long, { area: true })
+      <p class="pazo-field-hint">Se escolher antes, a IA vai cobrar o pagamento atrav\xE9s dos m\xE9todos configurados e a verifica\xE7\xE3o do pagamento fica com voc\xEA ou com a sua equipe.</p><div class="pazo-field"><span>Formas de pagamento (opcional)</span>
+        <p class="pazo-field-hint">Se n\xE3o selecionar nenhuma op\xE7\xE3o, a IA usa as formas de pagamento das Configura\xE7\xF5es do neg\xF3cio.</p>
+        <input type="hidden" name="payment_methods">
+        <div data-funnel-payments class="flex flex-wrap gap-2 items-center"></div>
+      </div>`
         );
       case "schedule_free":
-        return block("Convite", inputField("invite_text", "Texto do convite ou da cortesia", funnelTextLimits.long, { required: true, area: true }));
+        return catalogMode ? "" : block("Convite", inputField("invite_text", "Texto do convite ou da cortesia", funnelTextLimits.long, { required: true, area: true }));
       case "qualify_handoff":
         return group("qualification_questions", "Perguntas de qualifica\xE7\xE3o", "Adicionar pergunta", true) + block(
           "Encaminhamento",
@@ -609,11 +615,33 @@
   }
   function readCatalogChoice() {
     const checked = Array.from(fields.querySelectorAll("[data-catalog-choice]:checked"));
-    if (objective !== "sell_link") return { service_ids: checked.map((item) => item.value) };
+    if (objective !== "sell_link") {
+      const checkedIds = new Set(checked.map((item) => item.value));
+      const ordered = selectedServiceOrder.filter((id) => checkedIds.has(id));
+      for (const id of checkedIds) if (!ordered.includes(id)) ordered.push(id);
+      return { service_ids: ordered };
+    }
     return { products: checked.map((item) => ({
       id: item.value,
       guidance: item.closest("li").querySelector("[data-catalog-guidance]").value.trim() || void 0
     })) };
+  }
+  function renderServiceOrder(picker, nameById) {
+    const container = picker.querySelector("[data-catalog-order]");
+    if (!container) return;
+    if (selectedServiceOrder.length < 2) {
+      container.innerHTML = "";
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    container.innerHTML = `<p class="pazo-field-hint font-semibold">Ordem de prefer\xEAncia para a IA oferecer</p>` + selectedServiceOrder.map((id, index) => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--pazo-line)] text-xs">
+      <span><strong>${index + 1}\xBA</strong> ${escapeHtml(nameById.get(id) ?? id)}</span>
+      <span class="flex items-center gap-1">
+        <button type="button" class="pazo-secondary px-2 py-0.5 text-xs" data-order-move="-1" data-order-id="${escapeHtml(id)}" aria-label="Subir ${escapeHtml(nameById.get(id) ?? id)}"${index === 0 ? " disabled" : ""}>\u2191</button>
+        <button type="button" class="pazo-secondary px-2 py-0.5 text-xs" data-order-move="1" data-order-id="${escapeHtml(id)}" aria-label="Descer ${escapeHtml(nameById.get(id) ?? id)}"${index === selectedServiceOrder.length - 1 ? " disabled" : ""}>\u2193</button>
+      </span>
+    </div>`).join("");
   }
   async function renderCatalogChoices(saved) {
     const picker = fields.querySelector("[data-catalog-picker]");
@@ -630,12 +658,14 @@
     try {
       const data = await catalogApi.list(activeWorkspace);
       if (!picker.isConnected || activeWorkspace !== funnelWorkspace()) return;
-      const matches = data.items.filter((item) => item.eligible && (service ? item.kind === "service" && item.pricing === expectedPrice : item.kind === "physical" || item.kind === "digital"));
+      const both = serviceCondition === "both";
+      const matches = data.items.filter((item) => item.eligible && (service ? item.kind === "service" && (both || item.pricing === expectedPrice) : item.kind === "physical" || item.kind === "digital"));
       const choices = matches.map((item) => ({
         id: item.id,
         name: item.name,
         details: [
           service ? item.duration : item.kind === "physical" ? "F\xEDsico" : "Digital",
+          both ? item.pricing === "free" ? "Gratuito" : "Pago" : "",
           service ? formatServicePrice(item) : formatCatalogPrice(item)
         ].filter(Boolean).join(" \xB7 ")
       }));
@@ -644,17 +674,42 @@
           choices.push({ id, name: data.items.find((item) => item.id === id)?.name ?? "Item removido", details: "Indispon\xEDvel. Desmarque para salvar." });
         }
       }
+      const nameById = new Map(choices.map((item) => [item.id, item.name]));
+      selectedServiceOrder = service ? Array.from(selected.keys()).filter((id) => nameById.has(id)) : [];
       picker.innerHTML = (choices.length ? '<ul class="pazo-catalog-choice-list">' + choices.map(
         (item) => `<li><label class="pazo-checkbox-line"><input type="checkbox" data-catalog-choice value="${escapeHtml(item.id)}"${selected.has(item.id) ? " checked" : ""}>
         <span><strong>${escapeHtml(item.name)}</strong>${item.details ? "<small>" + escapeHtml(item.details) + "</small>" : ""}</span></label>
       ${service ? "" : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? "" : " hidden"}>Quando oferecer (opcional)
          <textarea data-catalog-guidance maxlength="${funnelTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
-      ).join("") + "</ul>" : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em funis.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+      ).join("") + "</ul>" + (service ? '<div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : "") : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em funis.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+      if (service) renderServiceOrder(picker, nameById);
       picker.querySelector("[data-catalog-new]")?.addEventListener("click", create2);
       picker.addEventListener("change", (event) => {
         const field = event.target;
-        const instructions = field.closest("li")?.querySelector("[data-catalog-item-instructions]");
-        if (instructions && field.matches("[data-catalog-choice]")) instructions.hidden = !field.checked;
+        if (field.matches("[data-catalog-choice]")) {
+          if (service) {
+            if (field.checked) {
+              if (!selectedServiceOrder.includes(field.value)) selectedServiceOrder.push(field.value);
+            } else {
+              selectedServiceOrder = selectedServiceOrder.filter((id) => id !== field.value);
+            }
+            renderServiceOrder(picker, nameById);
+          }
+          const instructions = field.closest("li")?.querySelector("[data-catalog-item-instructions]");
+          if (instructions) instructions.hidden = !field.checked;
+        }
+      });
+      picker.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-order-move]");
+        if (!btn) return;
+        const id = btn.dataset.orderId;
+        const delta = Number(btn.dataset.orderMove);
+        const index = selectedServiceOrder.indexOf(id);
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= selectedServiceOrder.length) return;
+        [selectedServiceOrder[index], selectedServiceOrder[target]] = [selectedServiceOrder[target], selectedServiceOrder[index]];
+        dirty = true;
+        renderServiceOrder(picker, nameById);
       });
     } catch (error) {
       if (picker.isConnected && activeWorkspace === funnelWorkspace()) picker.textContent = error.message;
@@ -663,11 +718,30 @@
   function catalogFields() {
     const service = objective !== "sell_link";
     return block(
-      service ? "Servi\xE7os do cat\xE1logo" : "Produtos do cat\xE1logo",
-      (service ? `<label class="pazo-field">Condi\xE7\xE3o de pagamento
-      <select id="funnelServicePricing"><option value="schedule_paid">Pago</option><option value="schedule_free">Gratuito</option></select>
+      service ? "Quais servi\xE7os ser\xE3o oferecidos nesse funil?" : "Produtos do cat\xE1logo",
+      (service ? `<label class="pazo-field">Condi\xE7\xE3o
+      <select id="funnelServicePricing"><option value="schedule_paid">Pago</option><option value="schedule_free">Gratuito</option><option value="both">Os dois</option></select>
     </label>` : "") + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do cat\xE1logo"></div>'
     );
+  }
+  function renderFunnelPayments(savedValue) {
+    const container = fields.querySelector("[data-funnel-payments]");
+    const hiddenInput = fields.querySelector('input[name="payment_methods"]');
+    if (!container || !hiddenInput) return;
+    const options = ["Pix", "Dinheiro", "Cart\xE3o de D\xE9bito", "Cart\xE3o de Cr\xE9dito \xE0 vista", "Parcelamento no Cart\xE3o"];
+    const installments = ["At\xE9 2x", "At\xE9 3x", "At\xE9 6x", "At\xE9 10x", "At\xE9 12x", "At\xE9 18x", "At\xE9 24x"];
+    const install = installments.find((v) => savedValue.includes(`Parcelamento no Cart\xE3o (${v})`)) || "At\xE9 3x";
+    const normalized = savedValue.replace(/Parcelamento no Cartão \(Até \d+x\)/, "Parcelamento no Cart\xE3o");
+    const selected = new Set(normalized.split(" | ").map((v) => v.trim()).filter(Boolean));
+    container.innerHTML = options.map((opt) => `<label class="pazo-checkbox-line"><input type="checkbox" value="${escapeHtml(opt)}"${selected.has(opt) ? " checked" : ""}><span>${escapeHtml(opt)}</span></label>`).join("") + `<label class="inline-flex items-center gap-1.5 text-xs">Parcelas <select data-funnel-installments>${installments.map((v) => `<option${v === install ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
+    const select = container.querySelector("[data-funnel-installments]");
+    const sync = () => {
+      const checks = Array.from(container.querySelectorAll('input[type="checkbox"]'));
+      select.disabled = !checks.some((el) => el.checked && el.value === "Parcelamento no Cart\xE3o");
+      hiddenInput.value = checks.filter((el) => el.checked).map((el) => el.value === "Parcelamento no Cart\xE3o" ? `${el.value} (${select.value})` : el.value).join(" | ");
+    };
+    container.addEventListener("change", sync);
+    sync();
   }
   function renderDetails(saved) {
     const supportsReplies = objective !== "support_triage";
@@ -676,15 +750,19 @@
     fields.innerHTML = (catalogMode ? catalogFields() : catalogObjective(objective) && existing ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao cat\xE1logo</button>' : "") + fieldsFor(objective);
     const pricing = fields.querySelector("#funnelServicePricing");
     if (pricing) {
-      pricing.value = objective;
+      if (objective === "schedule_free") serviceCondition = "schedule_free";
+      else if (serviceCondition === "schedule_free") serviceCondition = "schedule_paid";
+      pricing.value = serviceCondition;
       pricing.addEventListener("change", () => {
         const draft = readDetails();
-        objective = pricing.value;
+        serviceCondition = pricing.value;
+        objective = serviceCondition === "schedule_free" ? "schedule_free" : "schedule_paid";
         delete draft.service_ids;
         renderDetails(draft);
         fields.querySelector("#funnelServicePricing")?.focus();
       });
     }
+    renderFunnelPayments(typeof saved.payment_methods === "string" ? saved.payment_methods : "");
     fields.querySelector("[data-link-catalog]")?.addEventListener("click", async () => {
       if (writing) return;
       const version = editorVersion;

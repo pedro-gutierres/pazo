@@ -1914,9 +1914,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     await window.happyDOM.whenAsyncComplete();
     field('funnelConfig').querySelector<HTMLInputElement>('[data-catalog-choice]')!.checked = true;
     const name = field('funnelDetailsForm').querySelector('[name="name"]') as HTMLInputElement;
-    const invite = field('funnelDetailsForm').querySelector('[name="invite_text"]') as HTMLTextAreaElement;
     name.value = 'Avaliação gratuita';
-    invite.value = 'Agende sua avaliação.';
     const behavior = field('funnelBehavior');
     assert.equal(behavior.hidden, true);
     click('funnelBehaviorTab');
@@ -1944,7 +1942,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.deepEqual(writes[0], {
       path: '/api/funnels', method: 'POST',
       body: { name: 'Avaliação gratuita', objective_type: 'schedule_free',
-        steps: { invite_text: 'Agende sua avaliação.', service_ids:['avaliacao'], objections: [], faq_items: [] },
+        steps: { invite_text: '', service_ids:['avaliacao'], objections: [], faq_items: [] },
         behavior: { tone: 'clinico', response_delay_seconds: 0, split_messages: true, custom_instructions: 'Use o primeiro nome.' } },
     });
   } finally { await window.happyDOM.close(); }
@@ -2105,7 +2103,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         await window.happyDOM.whenAsyncComplete();
         assert.equal(field('funnelConfig').querySelector<HTMLInputElement>('[name="name"]')!.value, 'Avaliação');
         assert.equal(field('funnelConfig').querySelector('[name="price"]'), null);
-        assert.ok(field('funnelConfig').querySelector('[name="invite_text"]'));
+        assert.equal(field('funnelConfig').querySelector('[name="invite_text"]'), null);
         assert.match(field('funnelConfig').textContent!, /Nenhum serviço disponível/);
       }
       click('cancelFunnelDetails');

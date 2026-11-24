@@ -128,7 +128,8 @@ export function validateFunnelDefinition(objective: unknown, value: unknown, all
     }
     case 'schedule_free':
       expectFields(steps, [...playbookFields, 'invite_text', 'service_ids']);
-      return { objective_type, steps: { ...playbook(), invite_text: text(steps.invite_text, limits.long, 'o texto do convite'),
+      return { objective_type, steps: { ...playbook(),
+        invite_text: steps.service_ids !== undefined ? (text(steps.invite_text, limits.long, 'o texto do convite', true) ?? '') : text(steps.invite_text, limits.long, 'o texto do convite'),
         ...(steps.service_ids === undefined ? {} : { service_ids: uniqueSelection(steps.service_ids, 'serviços', catalogId, id => id) }) } };
     case 'qualify_handoff': {
       const { attendance_mode } = steps;
