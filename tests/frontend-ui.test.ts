@@ -1204,6 +1204,11 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     window.showToast = (message: string, color?: string) => { notifications.push([message, color]); };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'DELETE') {
+        if (path === '/api/catalog/revisao') {
+          assert.deepEqual(JSON.parse(String(init.body)), { revision:'primeira' });
+          items.splice(items.findIndex(item => item.id === 'revisao'), 1);
+          return window.Response.json({ items, professionals, revision:'servico-excluido' });
+        }
         assert.match(path, /^\/api\/catalog\/produto-/);
         assert.deepEqual(JSON.parse(String(init.body)), { revision:'segunda' });
         const id = path.split('/').at(-1);
@@ -1242,6 +1247,19 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(serviceForm.querySelector<HTMLInputElement>('[name="price"]')!.value, '75');
     assert.equal(serviceForm.querySelector<HTMLSelectElement>('[name="currency"]')!.value, 'USD');
     click('cancelCatalogEdit');
+    const removeService = field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-delete="revisao"]')!;
+    assert.equal(removeService.getAttribute('aria-label'), 'Excluir Revisão');
+    removeService.click();
+    const serviceConfirmation = field('pazoConfirmDialog') as HTMLDialogElement;
+    assert.match(serviceConfirmation.textContent!, /Excluir serviço\?.*O serviço “Revisão” será excluído/s);
+    serviceConfirmation.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(field('catalogRows').textContent!.includes('Revisão'));
+    removeService.click();
+    serviceConfirmation.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(!field('catalogRows').textContent!.includes('Revisão'));
+    assert.deepEqual(notifications.pop(), ['Serviço excluído.', undefined]);
     click('createService');
     assert.match(field('catalogEditor').textContent!, /Profissionais que atendem.*Ana/s);
     const duration = serviceForm.querySelector<HTMLInputElement>('[name="duration"]')!;

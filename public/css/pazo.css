@@ -741,8 +741,8 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-catalog-table :is(th,td){vertical-align:middle}
 .pazo-catalog-table :is(th,td):last-child{text-align:center}
 .pazo-catalog-item-status{display:inline-flex;align-items:center;justify-content:center;gap:.4rem}
-.pazo-catalog-product-actions{display:grid;grid-template-columns:2rem minmax(0,1fr) 2rem;align-items:center}
-.pazo-catalog-product-state{grid-column:2;min-width:0;text-align:center}
+.pazo-catalog-actions{display:grid;grid-template-columns:2rem minmax(0,1fr) 2rem;align-items:center}
+.pazo-catalog-action-status{grid-column:2;min-width:0;text-align:center}
 .pazo-catalog-delete{grid-column:3;width:2rem;height:2rem;display:inline-grid;place-items:center;border:0;border-radius:8px;color:var(--pazo-muted)}
 .pazo-catalog-delete:hover,.pazo-catalog-delete:focus-visible{color:var(--pazo-danger);background:var(--pazo-soft)}
 .pazo-catalog-pending{color:#a37526}

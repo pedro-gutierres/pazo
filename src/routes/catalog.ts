@@ -1,4 +1,5 @@
 import { tenantConfig } from '../access';
+import { refreshAgendaAfterProfessionalChange } from '../agenda-readiness';
 import { requireSession } from '../api-auth';
 import { catalogPriceAmount, isCatalogCurrency } from '../catalog-price';
 import { catalogMigrationMessage, catalogMigrationPending, catalogItems, catalogName, catalogPending, catalogServices,
@@ -8,7 +9,7 @@ import { durationMinutes } from '../dates';
 import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnel-validation';
 import { jsonResponse, readBounded } from '../http';
 import { listProfessionals } from '../repositories/agenda';
-import type { Env, ProcedureItem, ProfessionalRecord } from '../types';
+import type { Env, ProcedureItem, ProfessionalRecord, Tenant } from '../types';
 import { parseWorkspaceModules } from '../workspace-modules';
 
 function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
@@ -79,6 +80,51 @@ const catalogRevision = (items: ProcedureItem[], professionals: ProfessionalReco
   items, professionals.map(p => [p.id, p.active, p.procedures_json, p.catalog_scope_json]),
 ]);
 
+function removeProfessionalService(pro: ProfessionalRecord, service: CatalogItem, services: CatalogItem[]): ProfessionalRecord {
+  const scope = professionalScope(pro, services);
+  const scopeIds = scope.ids.filter(id => id !== service.id);
+  let legacy = pro.procedures_json;
+  try {
+    const names: unknown = JSON.parse(legacy);
+    if (Array.isArray(names)) {
+      const remaining = names.filter(name => typeof name !== 'string' || catalogName(name) !== catalogName(service.name));
+      if (remaining.length !== names.length) legacy = JSON.stringify(remaining);
+    }
+  } catch {}
+  if (scopeIds.length === scope.ids.length && legacy === pro.procedures_json) return pro;
+  return { ...pro, procedures_json: legacy, catalog_scope_json: JSON.stringify({ ...scope, ids: scopeIds }) };
+}
+
+async function writeCatalog(db: Env['DB'], tenant: Tenant, itemId: string, items: ProcedureItem[],
+  professionals: ProfessionalRecord[], nextProfessionals: ProfessionalRecord[], rejectReferenced: boolean) {
+  const nextConfig = { ...tenantConfig(tenant), catalog_revision: crypto.randomUUID(), procedure_items: items,
+    procedures: items.filter(row => row.checked !== false).map(row => row.name) };
+  const serialized = JSON.stringify(nextConfig);
+  const update = db.prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
+    AND (?5=0 OR NOT EXISTS (${referenced}))
+    AND (SELECT count(*) FROM professionals WHERE tenant_id=?1)=json_array_length(?6)
+    AND NOT EXISTS (SELECT 1 FROM json_each(?6) input WHERE NOT EXISTS
+      (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=json_extract(input.value,'$.id')
+       AND p.active IS json_extract(input.value,'$.active') AND p.procedures_json IS json_extract(input.value,'$.legacy')
+       AND p.catalog_scope_json IS json_extract(input.value,'$.scope')))`)
+    .bind(tenant.id, itemId, serialized, tenant.bot_config, Number(rejectReferenced), JSON.stringify(professionals.map(p => ({
+      id:p.id, active:p.active, legacy:p.procedures_json, scope:p.catalog_scope_json ?? null,
+    }))));
+  let refreshAgenda = false;
+  const statements = [update, ...nextProfessionals.flatMap((pro, index) => {
+    const previous = professionals[index];
+    if (pro === previous) return [];
+    const legacyChanged = pro.procedures_json !== previous.procedures_json;
+    refreshAgenda ||= legacyChanged;
+    return [db.prepare(`UPDATE professionals SET catalog_scope_json=?1${legacyChanged ? ', procedures_json=?5' : ''}
+      WHERE tenant_id=?2 AND id=?3 AND EXISTS (SELECT 1 FROM tenants WHERE id=?2 AND bot_config IS ?4)`)
+      .bind(pro.catalog_scope_json ?? null, tenant.id, pro.id, serialized, ...(legacyChanged ? [pro.procedures_json] : []))];
+  })];
+  if (refreshAgenda) statements.push(refreshAgendaAfterProfessionalChange(db, tenant.id));
+  const [saved] = await db.batch(statements);
+  return Boolean(saved.meta.changes);
+}
+
 export async function handleCatalogRoutes(request: Request, env: Env, url: URL) {
   const match = url.pathname.match(/^\/api\/catalog(?:\/([A-Za-z0-9_-]{1,80}))?$/);
   if (!match) return null;
@@ -111,18 +157,19 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
     const before = items.find(item => item.id === id);
     if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
     if (body.revision !== await catalogRevision(original, professionals)) throw new FunnelInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
-    if (request.method === 'DELETE') {
+    if (request.method === 'DELETE' && before) {
       expectFields(body, ['revision']);
-      if (before?.kind !== 'physical' && before?.kind !== 'digital') throw new FunnelInputError('Selecione um produto para excluir.');
+      const service = !before.kind || before.kind === 'service';
+      const label = service ? 'serviço' : 'produto';
       const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
-      if (results.length) throw new FunnelInputError('Retire o produto destes funis antes de excluir: ' + results.map(row => row.name).join(', ') + '.', 409);
+      if (results.length) throw new FunnelInputError(`Retire o ${label} destes funis antes de excluir: ` + results.map(row => row.name).join(', ') + '.', 409);
       const remaining = items.filter(item => item.id !== id);
-      const nextConfig = { ...config, catalog_revision: crypto.randomUUID(), procedure_items: remaining,
-        procedures: remaining.filter(item => item.checked !== false).map(item => item.name) };
-      const updated = await db.prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
-        AND NOT EXISTS (${referenced})`).bind(tenant.id, id, JSON.stringify(nextConfig), tenant.bot_config).run();
-      if (!updated.meta.changes) throw new FunnelInputError('O catálogo ou os funis mudaram. Atualize a página antes de excluir.', 409);
-      return jsonResponse({ ...directory(remaining, professionals, agenda), revision: await catalogRevision(remaining, professionals) });
+      const services = catalogServices({ ...config, procedure_items: items });
+      const nextProfessionals = service ? professionals.map(pro => removeProfessionalService(pro, { ...before, id }, services)) : professionals;
+      if (!await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true)) {
+        throw new FunnelInputError('O catálogo, os funis ou a equipe mudaram. Atualize a página antes de excluir.', 409);
+      }
+      return jsonResponse({ ...directory(remaining, nextProfessionals, agenda), revision: await catalogRevision(remaining, nextProfessionals) });
     }
     const item = parseItem(body, id, before);
     const service = item.kind === 'service';
@@ -164,23 +211,9 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
       const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
       if (results.length) throw new FunnelInputError('Substitua ou retire o item destes funis antes de salvar: ' + results.map(row => row.name).join(', ') + '.', 409);
     }
-    const nextConfig = { ...config, catalog_revision: crypto.randomUUID(), procedure_items: nextItems, procedures: nextItems.filter(row => row.checked !== false).map(row => row.name) };
-    const serialized = JSON.stringify(nextConfig);
-    const update = db.prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
-      AND (?5=0 OR NOT EXISTS (${referenced}))
-      AND (SELECT count(*) FROM professionals WHERE tenant_id=?1)=json_array_length(?6)
-      AND NOT EXISTS (SELECT 1 FROM json_each(?6) input WHERE NOT EXISTS
-        (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=json_extract(input.value,'$.id')
-         AND p.active IS json_extract(input.value,'$.active') AND p.procedures_json IS json_extract(input.value,'$.legacy')
-         AND p.catalog_scope_json IS json_extract(input.value,'$.scope')))`)
-      .bind(tenant.id, id, serialized, tenant.bot_config, Number(invalidates), JSON.stringify(professionals.map(p => ({
-        id: p.id, active:p.active, legacy:p.procedures_json, scope:p.catalog_scope_json ?? null,
-      }))));
-    const statements = [update, ...scopeUpdates.map(({ pro, scope }) => db.prepare(`UPDATE professionals SET catalog_scope_json=?1
-      WHERE id=?2 AND tenant_id=?3 AND EXISTS (SELECT 1 FROM tenants WHERE id=?3 AND bot_config IS ?4)`)
-      .bind(scope, pro.id, tenant.id, serialized))];
-    const [saved] = await db.batch(statements);
-    if (!saved.meta.changes) throw new FunnelInputError('O catálogo ou a equipe mudou. Atualize a página antes de salvar.', 409);
+    if (!await writeCatalog(db, tenant, id, nextItems, professionals, nextProfessionals, invalidates)) {
+      throw new FunnelInputError('O catálogo ou a equipe mudou. Atualize a página antes de salvar.', 409);
+    }
     return jsonResponse({ ...nextDirectory, item: currentItem, revision: await catalogRevision(nextItems, nextProfessionals) }, before ? 200 : 201);
   } catch (error) {
     if (error instanceof SyntaxError) return jsonResponse({ error: 'Item do catálogo inválido.' }, 400);

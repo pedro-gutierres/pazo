@@ -2393,13 +2393,30 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const linkedRemoval = await remove(product.id, beforeRemoval.revision);
   assert.equal(linkedRemoval.status, 409);
   assert.match((await linkedRemoval.json() as any).error, /Catálogo sell_link/);
-  assert.equal((await remove(item.id, beforeRemoval.revision)).status, 400);
+  const linkedServiceRemoval = await remove(item.id, beforeRemoval.revision);
+  assert.equal(linkedServiceRemoval.status, 409);
+  assert.match((await linkedServiceRemoval.json() as any).error, /Retire o serviço.*Catálogo schedule_paid/);
   const spare = (await write({ ...physical, name:'Produto avulso' })).item;
   assert.equal((await remove(spare.id, beforeRemoval.revision)).status, 409);
   const latest = await read();
   const removed = await remove(spare.id, latest.revision);
   assert.equal(removed.status, 200);
   assert.ok(!(await read()).items.some((row: any) => row.id === spare.id));
+
+  const spareService = (await write({ ...service, name:'Serviço avulso' })).item;
+  await db.prepare('UPDATE professionals SET catalog_scope_json=?1 WHERE id=?2')
+    .bind(JSON.stringify({ mode:'only', ids:[spareService.id, item.id] }), first).run();
+  await db.prepare('UPDATE professionals SET catalog_scope_json=NULL, procedures_json=?1 WHERE id=?2')
+    .bind(JSON.stringify([spareService.name]), second).run();
+  const removedService = await remove(spareService.id, (await read()).revision);
+  assert.equal(removedService.status, 200);
+  const afterServiceRemoval = await read();
+  assert.equal((await removedService.json() as any).revision, afterServiceRemoval.revision);
+  assert.ok(!afterServiceRemoval.items.some((row: any) => row.id === spareService.id));
+  const scope = async (id: number) => db.prepare('SELECT catalog_scope_json, procedures_json FROM professionals WHERE id=?1').bind(id).first();
+  assert.equal((await scope(first))?.catalog_scope_json, JSON.stringify({ mode:'only', ids:[item.id] }));
+  assert.deepEqual({ ...await scope(second) }, { catalog_scope_json:JSON.stringify({ mode:'only', ids:[] }), procedures_json:'[]' });
+  assert.ok((await getTenantById(db, owner.id))?.agenda_ready_at);
 });
 
 test('Migração do catálogo atribui IDs e conserva o vínculo e as condições dos funis legados', () => {

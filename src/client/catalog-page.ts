@@ -51,19 +51,17 @@ function usageStatus(item: CatalogEntry) {
 
 function renderDirectory() {
   const service = kind === 'service';
+  const label = service ? 'serviço' : 'produto';
   const items = data.items.filter(item => (!item.kind || item.kind === 'service') === service)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   rows.innerHTML = items.map(item => {
     const name = `<th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
     const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? '—';
-    const state = usageStatus(item);
-    if (service) return `<tr role="row">${name}
-      <td role="cell">${escapeHtml(item.duration ?? '—')}</td><td role="cell">${escapeHtml(price)}</td>
-      <td role="cell" class="pazo-catalog-state">${state}</td></tr>`;
     const type = item.kind === 'digital' ? 'Digital' : 'Físico';
+    const details = service ? [item.duration ?? '—', price] : [price, type];
     return `<tr role="row">${name}
-      <td role="cell">${escapeHtml(price)}</td><td role="cell">${type}</td>
-      <td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-product-actions"><span class="pazo-catalog-product-state">${state}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir produto"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
+      ${details.map(detail => `<td role="cell">${escapeHtml(detail)}</td>`).join('')}
+      <td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-actions"><span class="pazo-catalog-action-status">${usageStatus(item)}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir ${label}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
   }).join('');
   table.hidden = !items.length;
   setStatus(items.length ? '' : service ? 'Nenhum serviço cadastrado.' : 'Nenhum produto cadastrado.');
@@ -313,13 +311,16 @@ if (directory) {
     if (removeButton) {
       if (writing) return;
       const item = data?.items.find(entry => entry.id === removeButton.dataset.catalogDelete);
-      if (!item || (item.kind !== 'physical' && item.kind !== 'digital')) return;
+      if (!item) return;
+      const service = !item.kind || item.kind === 'service';
+      const label = service ? 'serviço' : 'produto';
+      const view = service ? 'catalogo/servicos' : 'catalogo/produtos';
       const version = revision;
       const workspace = scope;
       const catalogVersion = data.revision;
       void (async () => {
-        if (!await confirmFunnelAction('Excluir produto?', `O produto “${item.name}” será excluído do catálogo.`, 'Excluir produto', removeButton)) return;
-        if (writing || version !== revision || workspace !== funnelWorkspace() || document.body.dataset.view !== 'catalogo/produtos') return;
+        if (!await confirmFunnelAction(`Excluir ${label}?`, `O ${label} “${item.name}” será excluído do catálogo.`, `Excluir ${label}`, removeButton)) return;
+        if (writing || version !== revision || workspace !== funnelWorkspace() || document.body.dataset.view !== view) return;
         writing = true;
         removeButton.disabled = true;
         try {
@@ -327,7 +328,10 @@ if (directory) {
           if (version !== revision || workspace !== funnelWorkspace()) return;
           storeCatalog(result);
           renderDirectory();
-          showToast('Produto excluído.');
+          if (document.body.dataset.view === view) {
+            (rows.querySelector('[data-catalog-id]') ?? node(service ? 'createService' : 'createProduct')).focus();
+          }
+          showToast(service ? 'Serviço excluído.' : 'Produto excluído.');
           void window.loadOnboarding?.();
         } catch (err) {
           if (version === revision && workspace === funnelWorkspace()) setStatus((err as Error).message);
