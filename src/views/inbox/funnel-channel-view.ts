@@ -59,12 +59,13 @@ export const FUNNEL_CHANNELS_HTML = `
             ${funnelChannelFormHtml(channel as SupportedChannel)}
           </section>
           <section class="pazo-card space-y-3" aria-labelledby="${channel}ReturningCustomersHeading">
-            <h3 id="${channel}ReturningCustomersHeading">Clientes antigos</h3>
-            <p class="pazo-description">A IA usa a mensagem e o histórico para entender o pedido. A equipe pode marcar um contato como cliente antigo em Conversas para dar mais contexto.</p>
+            <h3 id="${channel}ReturningCustomersHeading">Como a IA atende clientes antigos</h3>
+            <p class="pazo-description">A IA usa o pedido atual e as mensagens recentes para entender como ajudar. Em caso de dúvida, pergunta se a pessoa precisa de suporte ou quer contratar ou agendar algo novo.</p>
             <dl class="pazo-attendance-examples">
-              <div><dt>“Tenho uma dúvida sobre meu pedido.”</dt><dd>A IA orienta sobre o pedido existente com as informações disponíveis.</dd></div>
-              <div><dt>“Quero contratar outro serviço.”</dt><dd>A IA segue o funil deste canal para a nova contratação.</dd></div>
+              <div><dt>“Já comprei com vocês. Como acompanho meu pedido?”</dt><dd>A IA entende que é um pedido de suporte, mesmo na primeira mensagem no Pazo.</dd></div>
+              <div><dt>“Já fui atendido e quero contratar outro serviço.”</dt><dd>A IA usa o funil do canal para orientar a nova contratação.</dd></div>
             </dl>
+            <p class="pazo-description">Em <strong>Conversas</strong>, você pode marcar um contato como <strong>cliente antigo</strong> para indicar à IA que ele já é cliente. Para orientar sobre uma compra específica, a IA precisa dos detalhes na conversa.</p>
           </section>
         </div>`).join('')}
   </section>`;
