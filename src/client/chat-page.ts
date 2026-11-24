@@ -8,7 +8,6 @@ import type { ConversationAttribution, ConversationConversions } from '../tracki
 
 let listRequest = 0;
 let sending = false;
-const pendingCustomerMarks = new Set<string>();
 const activeChatChannel = () => dashboardState.activeChannel ?? 'whatsapp';
 const attachmentInput = () => document.getElementById('chatAttachInput') as HTMLInputElement | null;
 
@@ -49,7 +48,6 @@ function resetChatChannel(channel: SupportedChannel) {
   dashboardState.activeConversationId = null;
   dashboardState.activePhone = null;
   dashboardState.activeAiPaused = false;
-  renderReturningCustomer();
   dashboardState.highestKnownMsgId = 0;
   dashboardState.highestActiveMsgId = 0;
   resetAttachment();
@@ -243,7 +241,6 @@ function resetChatChannel(channel: SupportedChannel) {
         const target = dashboardState.conversations.find(item => item.id === conversationId);
         if (target && data.conversation) {
           target.ai_paused = data.conversation.ai_paused;
-          target.returning_customer = data.conversation.returning_customer;
           target.handoff_reason = data.conversation.handoff_reason ?? null;
           target.handoff_at = data.conversation.handoff_at ?? null;
         }
@@ -486,45 +483,7 @@ function resetChatChannel(channel: SupportedChannel) {
       area.scrollTop = area.scrollHeight;
     }
 
-    function renderReturningCustomer() {
-      const button = document.getElementById('chatReturningCustomer');
-      if (!button) return;
-      const id = dashboardState.activeConversationId;
-      const target = dashboardState.conversations.find(item => item.id === id);
-      button.hidden = !target;
-      button.disabled = pendingCustomerMarks.has(dashboardState.channelRevision + ':' + id);
-      button.textContent = target?.returning_customer === 1 ? 'Cliente antigo · Remover marcação' : 'Marcar como cliente antigo';
-    }
-
-    async function toggleReturningCustomer() {
-      const id = dashboardState.activeConversationId;
-      const target = dashboardState.conversations.find(item => item.id === id);
-      if (!target || !id) return;
-      const channel = activeChatChannel();
-      const revision = dashboardState.channelRevision;
-      const key = revision + ':' + id;
-      if (pendingCustomerMarks.has(key)) return;
-      pendingCustomerMarks.add(key);
-      renderReturningCustomer();
-      try {
-        const response = await chatApi.setReturningCustomer(id, target.returning_customer !== 1, channel);
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error);
-        if (revision !== dashboardState.channelRevision) return;
-        const updated = dashboardState.conversations.find(item => item.id === id);
-        if (updated) updated.returning_customer = data.returning_customer;
-      } catch (error) {
-        if (revision === dashboardState.channelRevision && id === dashboardState.activeConversationId) {
-          showToast(error.message || 'Não foi possível atualizar a marcação.', 'rose');
-        }
-      } finally {
-        pendingCustomerMarks.delete(key);
-        renderReturningCustomer();
-      }
-    }
-
     function updateAiStatusUI() {
-      renderReturningCustomer();
       const badge = document.getElementById('activeAiBadge');
       const toggleBtn = document.getElementById('toggleAiBtn');
       const toggleText = document.getElementById('toggleAiText');
@@ -738,7 +697,6 @@ function resetChatChannel(channel: SupportedChannel) {
     document.getElementById('chatSendForm')?.addEventListener('submit', handleSendMessage);
     for (const id of ['toggleAiBtn', 'sideToggleAiBtn'])
       document.getElementById(id)?.addEventListener('click', handleToggleAi);
-    document.getElementById('chatReturningCustomer')?.addEventListener('click', toggleReturningCustomer);
     document.getElementById('btnScheduleThisPatient')?.addEventListener('click', openAppointmentModalForCurrentPatient);
     document.getElementById('btnClearChat')?.addEventListener('click', handleClearCurrentChat);
     document.getElementById('conversationList')?.addEventListener('click', event => {

@@ -65,7 +65,7 @@ export async function askPatientSimulation(env: Env, tenant: Tenant, history: Ch
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
   if (latest?.role === 'user' && recent.length) recent[recent.length - 1].content = redactAssistantText(latest.content).trim();
-  const intent = await classifyAttendanceIntent(recent, false,
+  const intent = await classifyAttendanceIntent(recent,
     (instructions, turns) => askAssistantClaude(env, 'simulation', instructions, turns, attachment));
   if (intent === 'clarify') return { reply: clarifyAttendance };
 

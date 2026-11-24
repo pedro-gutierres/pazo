@@ -39,10 +39,6 @@ export const chatApi = {
     fetch(`${conversationPath(channel,id)}/pause`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paused }),
     }),
-  setReturningCustomer: (id: string, returning: boolean, channel: SupportedChannel): Promise<Response> =>
-    fetch(`${conversationPath(channel,id)}/customer-status`, {
-      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ returning_customer: returning }),
-    }),
   clear: (id: string, channel: SupportedChannel = 'whatsapp'): Promise<Response> =>
     fetch(`${conversationPath(channel,id)}/clear`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}),

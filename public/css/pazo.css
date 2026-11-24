@@ -680,9 +680,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-attendance-examples div{padding:10px 12px;border:1px solid var(--pazo-line);border-radius:8px}
 .pazo-attendance-examples dt{font-size:13px;font-weight:600}
 .pazo-attendance-examples dd{margin:4px 0 0;color:var(--pazo-muted);font-size:12px}
-.pazo-chat-customer-mark{margin-top:4px;text-align:left;color:var(--pazo-accent);font-size:11px;font-weight:600}
-.pazo-chat-customer-mark:hover{text-decoration:underline}
-.pazo-chat-customer-mark:disabled{opacity:.6}
 .pazo-simulation-action{margin-top:6px;color:var(--pazo-accent);font-weight:650;font-size:11px}
 
 /* Funis de atendimento */

@@ -122,7 +122,7 @@ test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa i
     if (String(input).includes('anthropic')) {
       if (isAttendanceClassification(body)) {
         classifications++;
-        assert.equal(body.system[0].text.includes('A equipe marcou'), classifications > 1);
+        assert.doesNotMatch(body.system[0].text, /A equipe marcou|contato sem marcação/);
         return attendanceClassification(intentions.shift());
       }
       const prompt = JSON.stringify(body.system);

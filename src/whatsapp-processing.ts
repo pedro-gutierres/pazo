@@ -46,11 +46,11 @@ export class DeferredWhatsAppReply extends Error {
   }
 }
 
-function signature(tenant: Tenant, channel: ChannelReplyJob['channel'], funnel: ResolvedFunnel | null, returningCustomer: boolean) {
+function signature(tenant: Tenant, channel: ChannelReplyJob['channel'], funnel: ResolvedFunnel | null) {
   const { channels, ...business } = tenantConfig(tenant);
   const config = { ...business, channels: { [channel ?? 'whatsapp']: channels?.[channel ?? 'whatsapp'] } };
   return JSON.stringify([config, funnelReference(funnel), tenant.modules_json, tenant.schedule_mode,
-    effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant), ...(returningCustomer ? [true] : [])]);
+    effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
 }
 
 export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<void> {
@@ -207,7 +207,7 @@ async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expec
     || context.conversation.ai_paused
     || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',context.account,context.funnel).can_operate) return null;
   if (job.channel === 'instagram' && Date.now() - await lastInstagramInboundMs(env.DB,job.conversationId,job.tenantId) >= instagramWindowMs) return null;
-  if (signature(context.tenant,job.channel,context.funnel,context.conversation.returning_customer === 1) !== expected) {
+  if (signature(context.tenant,job.channel,context.funnel) !== expected) {
     throw new Error('REPLY_CONFIGURATION_CHANGED');
   }
   return context;
@@ -243,9 +243,8 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, select
   if (!image && !usefulText) return { signature: expected, text: unsupportedMessage, intent: 'clarify' };
 
   const history = await replyHistory(env, job, rows);
-  const context = await currentReply(env, job, run, expected);
-  if (!context) return null;
-  const intent = await classifyAttendanceIntent(history, context.conversation.returning_customer === 1,
+  if (!await currentReply(env, job, run, expected)) return null;
+  const intent = await classifyAttendanceIntent(history,
     (instructions, recent) => askClaude(env, instructions, recent, image, undefined, job.channel));
   if (intent === 'clarify') return { signature: expected, text: clarifyAttendance, intent };
 
@@ -412,7 +411,7 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         confirmed:true, followup:commercialAccess(initial.tenant).modules.followup });
       return;
     }
-    const expected = signature(initial.tenant,job.channel,initial.funnel,conversation.returning_customer === 1);
+    const expected = signature(initial.tenant,job.channel,initial.funnel);
     const context = await currentReply(env, job, run, expected);
     if (!context) {
       await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });

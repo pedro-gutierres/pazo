@@ -52,7 +52,6 @@ export const INBOX_CHAT_VIEW_HTML = `
               <span id="activeAiBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded-full border"></span>
             </div>
             <p id="activeContactPhone" class="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 font-mono">Nenhum chat selecionado</p>
-            <button id="chatReturningCustomer" type="button" class="pazo-chat-customer-mark" hidden>Marcar como cliente antigo</button>
           </div>
         </div>
 

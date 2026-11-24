@@ -500,8 +500,6 @@
         renderConversationList();
       }
       const reason = data.active_handoff_reason ?? null;
-      const markChanged = target && typeof data.active_returning_customer === "boolean" && target.returning_customer === 1 !== data.active_returning_customer;
-      if (markChanged) target.returning_customer = Number(data.active_returning_customer);
       const pauseChanged = typeof data.active_ai_paused === "boolean" && (activeAiPaused !== data.active_ai_paused || (target?.handoff_reason ?? null) !== reason);
       if (pauseChanged) {
         activeAiPaused = data.active_ai_paused;
@@ -510,9 +508,9 @@
           target.handoff_reason = reason;
           target.handoff_at = data.active_handoff_at ?? null;
         }
+        updateAiStatusUI();
         renderConversationList();
       }
-      if (pauseChanged || markChanged) updateAiStatusUI();
       const previousMedia = polledMedia.conversationId === conversationId ? polledMedia.ready : 0;
       const ready = data.active_media_ready ?? 0;
       if (data.has_new_active || previousMedia !== ready) {

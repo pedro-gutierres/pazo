@@ -420,7 +420,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       const body = JSON.parse(String(init?.body));
       if (isAttendanceClassification(body)) {
         if (supportTurn) {
-          assert.match(body.system[0].text, /A equipe marcou este contato/);
+          assert.doesNotMatch(body.system[0].text, /A equipe marcou este contato/);
           assert.match(JSON.stringify(body.messages), /meu agendamento/);
         }
         return attendanceClassification(supportTurn ? 'support' : 'funnel');

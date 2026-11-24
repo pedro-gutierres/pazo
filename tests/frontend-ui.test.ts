@@ -2349,12 +2349,11 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     window.isCrucialTrainingComplete = () => true;
     const requests:string[] = [];
     let completeOldPoll!: (response: unknown) => void;
-    let returningCustomer = 0;
     window.fetch = (async (url:string, init?:RequestInit) => {
       requests.push(url);
       if (url.includes('/whatsapp/conversations/sync')) return new Promise(resolve=>{ completeOldPoll=resolve; });
       if (url.includes('/instagram/conversations/sync')) {
-        return window.Response.json({ active_can_send:false,active_ai_paused:false,active_returning_customer:returningCustomer === 1 });
+        return window.Response.json({ active_can_send:false,active_ai_paused:false,active_returning_customer:true });
       }
       if (url.endsWith('/whatsapp/conversations')) {
         return window.Response.json({ conversations:[{
@@ -2366,11 +2365,11 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       }
       if (url.endsWith('/instagram/conversations')) {
         return window.Response.json({ conversations:[{
-          id:'ig-convo',external_contact_id:'900',contact_name:'Nome Instagram',contact_username:'pazo.ig',ai_paused:0,can_send:1,returning_customer:returningCustomer,
+          id:'ig-convo',external_contact_id:'900',contact_name:'Nome Instagram',contact_username:'pazo.ig',ai_paused:0,can_send:1,returning_customer:1,
         }] });
       }
       if (url.endsWith('/ig-convo/messages')) {
-        return window.Response.json({ conversation:{ ai_paused:0, returning_customer:returningCustomer },messages:[{
+        return window.Response.json({ conversation:{ ai_paused:0, returning_customer:1 },messages:[{
           id:8,channel:'instagram',direction:'in',body:'Minha foto',created_at:'2026-11-19 15:00:00',
           media_type:'image',media_key:'private',attachments:[{ position:1,media_type:'audio' }],
         }] });
@@ -2379,11 +2378,6 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
         assert.equal(init?.method,'POST');
         assert.equal(JSON.parse(String(init?.body)).text,'Olá pelo Insta');
         return window.Response.json({ success:true,ai_paused:true,sent_parts:1 });
-      }
-      if (url.endsWith('/ig-convo/customer-status')) {
-        assert.equal(init?.method,'PATCH');
-        returningCustomer = Number(JSON.parse(String(init?.body)).returning_customer);
-        return window.Response.json({ returning_customer:returningCustomer });
       }
       throw new Error('Unexpected request: '+url);
     }) as any;
@@ -2420,15 +2414,8 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     assert.equal(window.document.getElementById('activeContactPhone')!.innerText,'@pazo.ig');
     assert.equal(window.document.getElementById('chatAttachButton')!.hidden,false);
     assert.ok(window.document.querySelector('#messagesArea audio[src*="attachment=1"]'));
-    const mark = doc.getElementById('chatReturningCustomer')!;
-    assert.equal(mark.textContent,'Marcar como cliente antigo');
-    mark.click();
-    await window.happyDOM.whenAsyncComplete();
-    assert.match(mark.textContent!,/Remover marcação/);
+    assert.equal(doc.getElementById('chatReturningCustomer'), null);
     assert.equal(window.pazoState.activeAiPaused,false);
-    mark.click();
-    await window.happyDOM.whenAsyncComplete();
-    assert.equal(mark.textContent,'Marcar como cliente antigo');
 
     const input = window.document.getElementById('messageInput') as any;
     input.value = 'Olá pelo Insta';
