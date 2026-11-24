@@ -30,27 +30,55 @@
     const color = sanitizeHexColor(prof ? prof.color : "#0ea5e9");
     return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-[10px] font-semibold text-neutral-700 dark:text-neutral-200 max-w-full"><span class="w-2 h-2 rounded-full shrink-0 pazo-professional-dot" style="background-color:' + color + '"></span><span class="truncate">' + escapeHtml(name) + "</span></span>";
   }
+  var professionalsView = "agenda/profissionais";
+  var professionalLoad = 0;
   async function loadProfessionals() {
+    const request = ++professionalLoad;
+    const scope = currentUser?.tenantId;
+    const management = document.body.dataset.view === professionalsView;
+    const status = document.getElementById("professionalsStatus");
+    const create = document.getElementById("createProfessional");
+    const retry = document.getElementById("retryProfessionals");
+    const isCurrent = () => request === professionalLoad && scope === currentUser?.tenantId;
+    if (management) {
+      status.textContent = "Carregando profissionais\u2026";
+      status.hidden = false;
+      retry.hidden = true;
+      create.disabled = true;
+    }
     try {
+      if (management) await window.loadClinicConfig?.();
+      if (!isCurrent()) return;
       const res = await fetch("/api/professionals");
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("N\xE3o foi poss\xEDvel carregar os profissionais.");
       const data = await res.json();
+      if (!isCurrent()) return;
       professionals = Array.isArray(data.professionals) ? data.professionals : [];
       const badge = document.getElementById("profCountBadge");
       if (badge) {
         badge.innerText = String(professionals.filter((p) => Number(p.active) === 1 || p.active === true).length);
       }
-      renderProfessionalsFilter();
-      await loadAgendaBlocks();
-      await loadOnboarding();
-      populateAppointmentProfessionalSelects();
-      const modalEl = document.getElementById("professionalsModal");
-      if (modalEl && !modalEl.classList.contains("hidden")) {
+      if (document.body.dataset.view === professionalsView) {
         renderProfessionalsList();
+        create.disabled = false;
+        void window.loadOnboarding?.();
+        return;
       }
+      if (document.body.dataset.view !== "agenda") return;
+      renderProfessionalsFilter();
+      populateAppointmentProfessionalSelects();
+      await loadAgendaBlocks();
+      if (!isCurrent() || document.body.dataset.view !== "agenda") return;
       renderCalendar();
       renderAppointmentsTable();
+      await loadOnboarding();
     } catch (err) {
+      if (isCurrent() && document.body.dataset.view === professionalsView) {
+        document.getElementById("professionalsList").replaceChildren();
+        status.textContent = "N\xE3o foi poss\xEDvel carregar os profissionais.";
+        status.hidden = false;
+        retry.hidden = false;
+      }
       console.error("Erro ao carregar profissionais:", err);
     }
   }
@@ -61,7 +89,7 @@
       opts += '<option value="unassigned">Agenda Geral (Sem profissional)</option>';
       professionals.forEach((p) => {
         const isActive = Number(p.active) === 1 || p.active === true;
-        const label = p.name + (p.specialty ? " \u2014 " + p.specialty : "") + (isActive ? "" : " (Pausado)");
+        const label = p.name + (isActive ? "" : " (Pausado)");
         opts += '<option value="' + p.id + '">' + escapeHtml(label) + "</option>";
       });
       select.innerHTML = opts;
@@ -113,7 +141,7 @@
       professionals.forEach((p) => {
         const isActive = Number(p.active) === 1 || p.active === true;
         if (!isActive && String(p.id) !== currentVal) return;
-        const label = p.name + (p.specialty ? " (" + p.specialty + ")" : "") + (isActive ? "" : " [Pausado]");
+        const label = p.name + (isActive ? "" : " [Pausado]");
         opts += '<option value="' + p.id + '">' + escapeHtml(label) + "</option>";
       });
       createSel.innerHTML = opts;
@@ -129,7 +157,7 @@
     let opts = '<option value="">Agenda Geral</option>';
     professionals.forEach((p) => {
       const isActive = Number(p.active) === 1 || p.active === true;
-      const label = p.name + (p.specialty ? " (" + p.specialty + ")" : "") + (isActive ? "" : " (Pausado)");
+      const label = p.name + (isActive ? "" : " (Pausado)");
       opts += '<option value="' + p.id + '">' + escapeHtml(label) + "</option>";
     });
     detSel.innerHTML = opts;
@@ -159,98 +187,100 @@
       return '<label class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]"><input type="checkbox" name="profProcedureItem" value="' + escapeHtml(name) + '"' + (id ? ' data-service-id="' + escapeHtml(id) + '"' : "") + (selected ? " checked" : "") + ' class="rounded"><span class="truncate">' + escapeHtml(name) + "</span></label>";
     }).join("");
   }
-  function resetProfessionalForm() {
-    window.pazoUI?.formError(document.getElementById("professionalForm"));
-    const editId = document.getElementById("profEditId");
-    if (editId) editId.value = "";
-    const title = document.getElementById("profFormTitle");
-    if (title) title.innerText = "Novo Profissional";
-    const saveBtn = document.getElementById("btnSaveProfessional");
-    if (saveBtn) saveBtn.innerText = "Salvar Profissional";
-    const nameEl = document.getElementById("profName");
-    if (nameEl) nameEl.value = "";
-    const specEl = document.getElementById("profSpecialty");
-    if (specEl) specEl.value = "";
-    const croEl = document.getElementById("profCro");
-    if (croEl) croEl.value = "";
-    document.querySelectorAll('input[name="profWorkDay"]').forEach((cb) => {
-      const day = parseInt(cb.value, 10);
-      cb.checked = day >= 1 && day <= 5;
+  var professionalDialog;
+  function setProfessionalSaving(dialog, saving) {
+    dialog.saving = saving;
+    if (dialog !== professionalDialog) return;
+    const button = document.getElementById("btnSaveProfessional");
+    button.disabled = saving;
+    button.textContent = saving ? "Salvando\u2026" : "Salvar profissional";
+    document.querySelectorAll("#professionalsModal [data-dismiss-professional]").forEach((control) => {
+      control.disabled = saving;
     });
-    const startEl = document.getElementById("profStartHour");
-    if (startEl) startEl.value = "08:00";
-    const endEl = document.getElementById("profEndHour");
-    if (endEl) endEl.value = "18:00";
-    const breakStartEl = document.getElementById("profBreakStart");
-    if (breakStartEl) breakStartEl.value = "12:00";
-    const breakEndEl = document.getElementById("profBreakEnd");
-    if (breakEndEl) breakEndEl.value = "13:00";
-    selectProfColor("#10b981");
-    populateProfProceduresCheckboxes();
   }
-  var quickProfessionalCreation;
-  function openProfessionalsModal(creation) {
+  function syncProfessionalBreak() {
+    const checked = document.getElementById("profHasBreak").checked;
+    const fields = document.getElementById("profBreakFields");
+    fields.hidden = !checked;
+    fields.disabled = !checked;
+    window.pazoUI?.refresh();
+  }
+  function openProfessionalsModal(options) {
+    if (!currentUser?.canManageWorkspace || window.currentAccess?.modules?.agenda !== true || professionalDialog) return;
+    const prof = options.professionalId ? professionals.find((p) => Number(p.id) === options.professionalId) : void 0;
+    if (options.professionalId && !prof) return;
+    professionalDialog = { ...options, professional: prof, saving: false };
     const modal = document.getElementById("professionalsModal");
-    if (!modal) return;
-    quickProfessionalCreation = creation;
-    modal.toggleAttribute("data-quick-create", Boolean(creation));
-    document.getElementById("professionalsModalHeading").textContent = creation ? "Cadastrar profissional" : "Equipe de Profissionais & Grades Independentes";
-    resetProfessionalForm();
-    modal.classList.remove("hidden");
-    if (creation) {
-      document.getElementById("profName").focus();
-      return;
+    const form = document.getElementById("professionalForm");
+    form.reset();
+    window.pazoUI?.formError(form);
+    document.getElementById("professionalsModalHeading").textContent = prof ? "Editar profissional" : "Cadastrar profissional";
+    setProfessionalSaving(professionalDialog, false);
+    document.getElementById("profName").value = prof?.name || "";
+    document.getElementById("profCro").value = prof?.cro_crm || "";
+    if (prof) {
+      const days = new Set(parseProfWorkingDays(prof.working_days));
+      form.querySelectorAll('input[name="profWorkDay"]').forEach((cb) => {
+        cb.checked = days.has(Number(cb.value));
+      });
+      document.getElementById("profStartHour").value = prof.start_hour;
+      document.getElementById("profEndHour").value = prof.end_hour;
+      document.getElementById("profHasBreak").checked = Boolean(prof.break_start || prof.break_end);
+      document.getElementById("profBreakStart").value = prof.break_start || "";
+      document.getElementById("profBreakEnd").value = prof.break_end || "";
     }
-    renderProfessionalsList();
-    loadProfessionals();
+    selectProfColor(prof?.color || "#10b981");
+    populateProfProceduresCheckboxes(prof);
+    syncProfessionalBreak();
+    modal.classList.remove("hidden");
+    document.getElementById("profName").focus();
   }
-  function closeProfessionalsModal() {
-    const modal = document.getElementById("professionalsModal");
-    if (!modal) return;
-    modal.classList.add("hidden");
-    const creation = quickProfessionalCreation;
-    quickProfessionalCreation = void 0;
-    creation?.opener.focus();
+  function closeProfessionalsModal(restoreFocus = true) {
+    const dialog = professionalDialog;
+    if (!dialog || dialog.saving && restoreFocus) return;
+    professionalDialog = void 0;
+    document.getElementById("professionalsModal").classList.add("hidden");
+    window.pazoUI?.close();
+    window.pazoUI?.refresh();
+    if (restoreFocus && dialog.opener.isConnected) dialog.opener.focus();
   }
   function renderProfessionalsList() {
-    const listEl = document.getElementById("professionalsList");
-    if (!listEl) return;
-    if (professionals.length === 0) {
-      listEl.innerHTML = '<div class="p-6 text-center rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-400 text-xs space-y-2"><i class="fa-solid fa-user-doctor text-2xl opacity-50"></i><p class="font-medium text-neutral-600 dark:text-neutral-300">Nenhum profissional cadastrado.</p><p class="text-[11px]">Cadastre dentistas ou esteticistas ao lado para liberar agendas independentes na mesma hora.</p></div>';
-      return;
-    }
-    listEl.innerHTML = professionals.map((p) => {
+    const list = document.getElementById("professionalsList");
+    const status = document.getElementById("professionalsStatus");
+    status.textContent = professionals.length ? "" : "Nenhum profissional cadastrado.";
+    status.hidden = professionals.length > 0;
+    document.getElementById("retryProfessionals").hidden = true;
+    const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
+    const services = catalogServices(currentConfig || { clinic_name: "" });
+    list.innerHTML = professionals.map((p) => {
       const isActive = Number(p.active) === 1 || p.active === true;
       const color = sanitizeHexColor(p.color);
       const days = parseProfWorkingDays(p.working_days).map((d) => PROF_WEEKDAY_SHORT[d] || "").filter(Boolean).join(", ");
-      const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-      const services = catalogServices(currentConfig || { clinic_name: "" });
       const scope = professionalScope(p, services);
-      const procs = services.filter((item) => item.checked !== false && professionalOffers(scope, item.id));
-      const breakTxt = p.break_start && p.break_end ? " \u2022 Intervalo " + p.break_start + "\u2013" + p.break_end : "";
-      const procsTxt = scope.mode === "all" && !scope.ids.length ? "Todos os servi\xE7os" : procs.length === 1 ? "1 servi\xE7o" : procs.length ? procs.length + " servi\xE7os" : "Nenhum servi\xE7o";
-      return '<div class="p-3 rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 space-y-2"><div class="flex items-start justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><span class="w-3 h-3 rounded-full shrink-0 pazo-professional-dot" style="background-color:' + color + '"></span><div class="min-w-0"><div class="font-bold text-xs text-neutral-900 dark:text-white truncate">' + escapeHtml(p.name) + '</div><div class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">' + escapeHtml([p.specialty, p.cro_crm].filter(Boolean).join(" \u2022 ") || "Sem especialidade informada") + '</div></div></div><button type="button" onclick="toggleProfessionalActive(' + p.id + ", " + (isActive ? "false" : "true") + ')" class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ' + (isActive ? "bg-neutral-100 dark:bg-neutral-950 text-neutral-700 dark:text-neutral-300" : "bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300") + '">' + (isActive ? "Ativo" : "Pausado") + '</button></div><div class="text-[10px] text-neutral-500 dark:text-neutral-400 space-y-0.5"><div><i class="fa-regular fa-calendar mr-1"></i>' + escapeHtml(days || "Dias n\xE3o definidos") + '</div><div><i class="fa-regular fa-clock mr-1"></i>' + escapeHtml((p.start_hour || "08:00") + " \xE0s " + (p.end_hour || "18:00") + breakTxt) + '</div><div><i class="fa-solid fa-tooth mr-1"></i>' + escapeHtml(procsTxt) + '</div></div><div class="flex items-center justify-end gap-1.5 pt-1 border-t border-neutral-100 dark:border-neutral-700/60"><button type="button" onclick="editProfessionalInModal(' + p.id + ')" class="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-600 text-[10px] font-bold hover:bg-neutral-100 dark:hover:bg-neutral-700">Editar</button><button type="button" onclick="handleDeleteProfessional(' + p.id + ')" class="px-2.5 py-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[10px] font-bold">Excluir</button></div></div>';
+      const offers = services.filter((item) => item.checked !== false && professionalOffers(scope, item.id));
+      const breakText = p.break_start && p.break_end ? " \xB7 Almo\xE7o " + p.break_start + "\u2013" + p.break_end : "";
+      const servicesText = scope.mode === "all" && !scope.ids.length ? "Todos os servi\xE7os" : offers.length === 1 ? "1 servi\xE7o" : offers.length ? offers.length + " servi\xE7os" : "Nenhum servi\xE7o";
+      const id = Number(p.id);
+      return `<article class="pazo-card space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="font-semibold break-words"><span class="inline-block w-2.5 h-2.5 rounded-full pazo-professional-dot mr-2" style="background-color:${color}"></span>${escapeHtml(p.name)}</h3>
+              ${p.cro_crm ? '<p class="pazo-field-hint">' + escapeHtml(p.cro_crm) + "</p>" : ""}
+            </div>
+            <span class="pazo-count shrink-0">${isActive ? "Ativo" : "Pausado"}</span>
+          </div>
+          <div class="pazo-description space-y-1">
+            <p>${escapeHtml(days || "Dias n\xE3o definidos")}</p>
+            <p>${escapeHtml((p.start_hour || "08:00") + " \xE0s " + (p.end_hour || "18:00") + breakText)}</p>
+            <p>${escapeHtml(servicesText)}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <button type="button" id="editProfessional-${id}" onclick="openProfessionalsModal({ opener: this, professionalId: ${id} })" class="pazo-text-button">Editar</button>
+            <button type="button" onclick="toggleProfessionalActive(${id}, ${!isActive})" class="pazo-text-button">${isActive ? "Pausar" : "Reativar"}</button>
+            <button type="button" onclick="handleDeleteProfessional(${id})" class="pazo-text-button text-rose-500">Excluir</button>
+          </div>
+        </article>`;
     }).join("");
-  }
-  function editProfessionalInModal(id) {
-    const prof = professionals.find((p) => Number(p.id) === Number(id));
-    if (!prof) return;
-    document.getElementById("profEditId").value = String(prof.id);
-    document.getElementById("profFormTitle").innerText = "Editando: " + prof.name;
-    document.getElementById("btnSaveProfessional").innerText = "Atualizar Profissional";
-    document.getElementById("profName").value = prof.name || "";
-    document.getElementById("profSpecialty").value = prof.specialty || "";
-    document.getElementById("profCro").value = prof.cro_crm || "";
-    const daysSet = new Set(parseProfWorkingDays(prof.working_days));
-    document.querySelectorAll('input[name="profWorkDay"]').forEach((cb) => {
-      cb.checked = daysSet.has(parseInt(cb.value, 10));
-    });
-    document.getElementById("profStartHour").value = prof.start_hour || "08:00";
-    document.getElementById("profEndHour").value = prof.end_hour || "18:00";
-    document.getElementById("profBreakStart").value = prof.break_start || "";
-    document.getElementById("profBreakEnd").value = prof.break_end || "";
-    selectProfColor(prof.color || "#10b981");
-    populateProfProceduresCheckboxes(prof);
   }
   async function toggleProfessionalActive(id, nextActive) {
     try {
@@ -259,7 +289,7 @@
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id: Number(id), active: Boolean(nextActive) })
       });
-      if (!res.ok) throw new Error("Falha ao atualizar status do profissional.");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Falha ao atualizar status do profissional.");
       await loadProfessionals();
       showToast(nextActive ? "Profissional ativado!" : "Profissional pausado!", "emerald");
     } catch (err) {
@@ -268,16 +298,17 @@
   }
   async function handleSaveProfessional(e) {
     e.preventDefault();
-    const editIdRaw = document.getElementById("profEditId")?.value || "";
-    const id = editIdRaw ? parseInt(editIdRaw, 10) : null;
-    const previous = id ? professionals.find((item) => Number(item.id) === id) : void 0;
+    const dialog = professionalDialog;
+    if (!dialog || dialog.saving) return;
+    const id = dialog.professionalId;
+    const previous = dialog.professional;
     const name = (document.getElementById("profName")?.value || "").trim();
-    const specialty = (document.getElementById("profSpecialty")?.value || "").trim();
     const croCrm = (document.getElementById("profCro")?.value || "").trim();
-    const startHour = document.getElementById("profStartHour")?.value || "08:00";
-    const endHour = document.getElementById("profEndHour")?.value || "18:00";
-    const breakStart = (document.getElementById("profBreakStart")?.value || "").trim() || null;
-    const breakEnd = (document.getElementById("profBreakEnd")?.value || "").trim() || null;
+    const startHour = document.getElementById("profStartHour").value;
+    const endHour = document.getElementById("profEndHour").value;
+    const hasBreak = () => document.getElementById("profHasBreak").checked;
+    const breakStart = hasBreak() ? document.getElementById("profBreakStart").value || null : null;
+    const breakEnd = hasBreak() ? document.getElementById("profBreakEnd").value || null : null;
     const color = document.getElementById("profColor")?.value || "#10b981";
     const workingDays = Array.from(document.querySelectorAll('input[name="profWorkDay"]:checked')).map((cb) => parseInt(cb.value, 10));
     const checkboxes = Array.from(document.querySelectorAll('input[name="profProcedureItem"]'));
@@ -303,36 +334,42 @@
       "Informe um hor\xE1rio posterior ao in\xEDcio.",
       () => value("profStartHour") < value("profEndHour")
     );
-    if (Boolean(breakStart) !== Boolean(breakEnd)) {
-      addIssue(
-        breakStart ? "profBreakEnd" : "profBreakStart",
-        "Preencha os dois hor\xE1rios de almo\xE7o ou deixe ambos vazios.",
-        () => Boolean(value("profBreakStart")) === Boolean(value("profBreakEnd"))
-      );
-    } else if (breakStart && breakEnd && breakStart >= breakEnd) {
-      addIssue(
-        "profBreakEnd",
-        "Informe um fim de intervalo posterior ao in\xEDcio.",
-        () => !value("profBreakStart") || !value("profBreakEnd") || value("profBreakStart") < value("profBreakEnd")
-      );
+    if (hasBreak()) {
+      if (!breakStart) addIssue("profBreakStart", "Informe o in\xEDcio do almo\xE7o.", () => !hasBreak() || !!value("profBreakStart"));
+      if (!breakEnd) addIssue("profBreakEnd", "Informe o fim do almo\xE7o.", () => !hasBreak() || !!value("profBreakEnd"));
+      if (breakStart && breakEnd && breakStart >= breakEnd) {
+        addIssue(
+          "profBreakEnd",
+          "Informe um fim de intervalo posterior ao in\xEDcio.",
+          () => !hasBreak() || value("profBreakStart") < value("profBreakEnd")
+        );
+      }
+      if (breakStart && breakStart < startHour) {
+        addIssue(
+          "profBreakStart",
+          "O almo\xE7o deve come\xE7ar dentro do hor\xE1rio de atendimento.",
+          () => !hasBreak() || value("profBreakStart") >= value("profStartHour")
+        );
+      }
+      if (breakEnd && breakEnd > endHour) {
+        addIssue(
+          "profBreakEnd",
+          "O almo\xE7o deve terminar dentro do hor\xE1rio de atendimento.",
+          () => !hasBreak() || value("profBreakEnd") <= value("profEndHour")
+        );
+      }
     }
     if (!window.pazoUI.showFieldErrors(issues)) return;
     window.pazoUI.formError(form);
-    const saveBtn = document.getElementById("btnSaveProfessional");
-    const prevTxt = saveBtn ? saveBtn.innerText : "Salvar Profissional";
-    if (saveBtn) {
-      saveBtn.disabled = true;
-      saveBtn.innerText = "Salvando...";
-    }
-    const creation = quickProfessionalCreation;
+    setProfessionalSaving(dialog, true);
+    const workspace = currentUser?.tenantId;
     try {
       const res = await fetch("/api/professionals", {
         method: id ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          id: id || void 0,
+          id,
           name,
-          specialty,
           croCrm,
           workingDays,
           startHour,
@@ -347,41 +384,41 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Erro ao salvar profissional.");
-      if (creation) {
-        if (quickProfessionalCreation === creation) closeProfessionalsModal();
-        await creation.onCreated(data.id);
-      } else {
-        resetProfessionalForm();
+      setProfessionalSaving(dialog, false);
+      if (professionalDialog === dialog) closeProfessionalsModal();
+      if (workspace !== currentUser?.tenantId) return;
+      if (dialog.onCreated) {
+        await dialog.onCreated(data.id);
+      } else if (document.body.dataset.view === professionalsView) {
+        const restoreFocus = document.activeElement?.isSameNode(dialog.opener);
         await loadProfessionals();
+        if (restoreFocus && document.body.dataset.view === professionalsView && document.activeElement?.isSameNode(document.body)) {
+          (document.getElementById("editProfessional-" + id) || document.getElementById("createProfessional")).focus();
+        }
       }
       showToast(id ? "Profissional atualizado!" : "Profissional cadastrado!", "emerald");
     } catch (err) {
-      window.pazoUI.formError(form, err?.message || "Erro de comunica\xE7\xE3o ao salvar profissional.");
-    } finally {
-      if (saveBtn) {
-        saveBtn.disabled = false;
-        saveBtn.innerText = prevTxt;
+      if (professionalDialog === dialog) {
+        window.pazoUI.formError(form, err?.message || "Erro de comunica\xE7\xE3o ao salvar profissional.");
       }
+    } finally {
+      if (dialog.saving) setProfessionalSaving(dialog, false);
     }
   }
   async function handleDeleteProfessional(id) {
     await window.pazoUI.runConfirmedAction({
       title: "Excluir profissional?",
-      message: "As consultas j\xE1 agendadas ser\xE3o mantidas na Agenda Geral.",
+      message: "O cadastro ser\xE1 removido da equipe.",
       action: "Excluir profissional",
       danger: true
     }, async () => {
       try {
         const res = await fetch("/api/professionals?id=" + id, { method: "DELETE" });
-        if (!res.ok) throw new Error("Falha ao excluir profissional.");
-        if (String(document.getElementById("profEditId")?.value || "") === String(id)) {
-          resetProfessionalForm();
-        }
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Falha ao excluir profissional.");
         if (String(selectedAgendaProfId) === String(id)) {
           selectedAgendaProfId = "all";
         }
         await loadProfessionals();
-        await loadAppointments();
         showToast("Profissional exclu\xEDdo!", "amber");
       } catch (err) {
         showToast(err?.message || "Erro ao excluir profissional.", "rose");
@@ -402,11 +439,8 @@
     populateDetailProfessionalSelect,
     selectProfColor,
     populateProfProceduresCheckboxes,
-    resetProfessionalForm,
     openProfessionalsModal,
     closeProfessionalsModal,
-    renderProfessionalsList,
-    editProfessionalInModal,
     toggleProfessionalActive,
     handleSaveProfessional,
     handleDeleteProfessional
@@ -415,8 +449,9 @@
     const checked = event.target.checked;
     for (const field of Array.from(document.querySelectorAll("#profProceduresCheckboxes [data-service-id]"))) field.checked = checked;
   });
+  document.getElementById("profHasBreak")?.addEventListener("change", syncProfessionalBreak);
   document.getElementById("professionalsModal")?.addEventListener("keydown", (event) => {
-    if (!quickProfessionalCreation) return;
+    if (!professionalDialog) return;
     if (event.key === "Escape") {
       event.preventDefault();
       closeProfessionalsModal();

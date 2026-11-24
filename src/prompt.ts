@@ -270,7 +270,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
 
       const breakText = p.break_start && p.break_end ? ` | Intervalo: ${p.break_start} às ${p.break_end}` : "";
       linhas.push(
-        `- [ID ${p.id}] ${p.name}${p.specialty ? ` (${p.specialty})` : ""}${health && p.cro_crm ? ` - ${p.cro_crm}` : ""}: ` +
+        `- [ID ${p.id}] ${p.name}${health && p.cro_crm ? ` - ${p.cro_crm}` : ""}: ` +
           `Atende ${daysLabel} das ${p.start_hour} às ${p.end_hour}${breakText} | Serviços: ${procLabel}`
       );
     }

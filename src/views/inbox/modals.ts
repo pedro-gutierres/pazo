@@ -193,113 +193,96 @@ export const INBOX_MODALS_HTML = `
   </div>
 
   <!-- ======================================================================= -->
-  <!-- MODAL 4: GERENCIAR PROFISSIONAIS (DENTISTAS / ESTETICISTAS)             -->
+  <!-- MODAL 4: CADASTRAR / EDITAR PROFISSIONAL                                -->
   <!-- ======================================================================= -->
   <div id="professionalsModal" role="dialog" aria-modal="true" aria-labelledby="professionalsModalHeading" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
+    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
       <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
+        <h3 id="professionalsModalHeading" class="text-sm font-bold">Cadastrar profissional</h3>
+        <button type="button" aria-label="Fechar cadastro de profissional" data-dismiss-professional onclick="closeProfessionalsModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+
+      <form id="professionalForm" onsubmit="handleSaveProfessional(event)" class="overflow-y-auto custom-scroll p-6 space-y-4 text-sm">
+        <div class="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-neutral-800">
+          <span id="profColorLabel" class="font-semibold">Cor na agenda</span>
+          <div class="flex items-center gap-1.5" id="profColorSwatches" role="group" aria-labelledby="profColorLabel">
+            <button type="button" onclick="selectProfColor('#10b981')" data-color="#10b981" aria-label="Tom de cinza 1 de 6" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-900 border border-neutral-500"></button>
+            <button type="button" onclick="selectProfColor('#0ea5e9')" data-color="#0ea5e9" aria-label="Tom de cinza 2 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-700 border border-neutral-500"></button>
+            <button type="button" onclick="selectProfColor('#8b5cf6')" data-color="#8b5cf6" aria-label="Tom de cinza 3 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-600 border border-neutral-500"></button>
+            <button type="button" onclick="selectProfColor('#f59e0b')" data-color="#f59e0b" aria-label="Tom de cinza 4 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-500 border border-neutral-500"></button>
+            <button type="button" onclick="selectProfColor('#ec4899')" data-color="#ec4899" aria-label="Tom de cinza 5 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-400 border border-neutral-500"></button>
+            <button type="button" onclick="selectProfColor('#14b8a6')" data-color="#14b8a6" aria-label="Tom de cinza 6 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-300 border border-neutral-500"></button>
+          </div>
+          <input type="hidden" id="profColor" value="#10b981">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label for="profName" class="block font-semibold mb-1">Nome completo *</label>
+            <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana Paula Costa"
+              class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
+          </div>
+          <div data-module="health" class="hidden">
+            <label for="profCro" class="block font-semibold mb-1">CRO / CRM</label>
+            <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456"
+              class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
+          </div>
+        </div>
+
         <div>
-          <h3 class="text-sm font-bold flex items-center gap-2">
-            <i class="fa-solid fa-user-doctor text-neutral-500"></i>
-            <span id="professionalsModalHeading">Equipe de Profissionais & Grades Independentes</span>
-          </h3>
-          <p class="text-[11px] text-neutral-500 dark:text-neutral-400">Defina os dias e horários de atendimento de cada profissional.</p>
-        </div>
-        <button type="button" aria-label="Fechar cadastro de profissionais" onclick="closeProfessionalsModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-
-      <div class="pazo-professionals-layout flex-1 overflow-y-auto custom-scroll p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- LISTA DE PROFISSIONAIS -->
-        <div id="professionalsExistingSection" class="lg:col-span-5 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Profissionais Cadastrados</span>
-            <button type="button" onclick="resetProfessionalForm()" class="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 hover:underline flex items-center gap-1">
-              <i class="fa-solid fa-plus"></i> Novo
-            </button>
-          </div>
-          <div id="professionalsList" class="space-y-2.5">
-            <div class="p-4 text-center text-xs text-neutral-400">Carregando...</div>
+          <label id="profWorkingDaysLabel" class="block font-semibold mb-1.5">Dias de Atendimento *</label>
+          <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0"><span>Dom</span></label>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="1" checked><span>Seg</span></label>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="2" checked><span>Ter</span></label>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="3" checked><span>Qua</span></label>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="4" checked><span>Qui</span></label>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="5" checked><span>Sex</span></label>
+            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="6"><span>Sáb</span></label>
           </div>
         </div>
 
-        <!-- FORMULÁRIO DE CADASTRO / EDIÇÃO -->
-        <form id="professionalForm" onsubmit="handleSaveProfessional(event)" class="lg:col-span-7 bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3 text-xs">
-          <input type="hidden" id="profEditId">
-          <div class="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-neutral-800">
-            <h4 id="profFormTitle" class="font-bold text-neutral-900 dark:text-white">Novo Profissional</h4>
-            <div class="flex items-center gap-1.5" id="profColorSwatches">
-              <button type="button" onclick="selectProfColor('#10b981')" data-color="#10b981" aria-label="Tom de cinza 1 de 6" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-900 border border-neutral-500"></button>
-              <button type="button" onclick="selectProfColor('#0ea5e9')" data-color="#0ea5e9" aria-label="Tom de cinza 2 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-700 border border-neutral-500"></button>
-              <button type="button" onclick="selectProfColor('#8b5cf6')" data-color="#8b5cf6" aria-label="Tom de cinza 3 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-600 border border-neutral-500"></button>
-              <button type="button" onclick="selectProfColor('#f59e0b')" data-color="#f59e0b" aria-label="Tom de cinza 4 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-500 border border-neutral-500"></button>
-              <button type="button" onclick="selectProfColor('#ec4899')" data-color="#ec4899" aria-label="Tom de cinza 5 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-400 border border-neutral-500"></button>
-              <button type="button" onclick="selectProfColor('#14b8a6')" data-color="#14b8a6" aria-label="Tom de cinza 6 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-300 border border-neutral-500"></button>
+        <fieldset class="space-y-2.5">
+          <legend class="font-semibold">Horário de atendimento</legend>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="pazo-field">
+              <label for="profStartHour">Início *</label>
+              <input type="time" id="profStartHour" value="08:00" required>
             </div>
-            <input type="hidden" id="profColor" value="#10b981">
+            <div class="pazo-field">
+              <label for="profEndHour">Fim *</label>
+              <input type="time" id="profEndHour" value="18:00" required>
+            </div>
           </div>
+          <label class="pazo-checkbox-line">
+            <input type="checkbox" id="profHasBreak" aria-controls="profBreakFields">
+            O profissional faz pausa para almoço?
+          </label>
+          <fieldset id="profBreakFields" hidden disabled>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="pazo-field">
+                <label for="profBreakStart">Início do almoço *</label>
+                <input type="time" id="profBreakStart" required data-required-message="Informe o início do almoço.">
+              </div>
+              <div class="pazo-field">
+                <label for="profBreakEnd">Fim do almoço *</label>
+                <input type="time" id="profBreakEnd" required data-required-message="Informe o fim do almoço.">
+              </div>
+            </div>
+          </fieldset>
+        </fieldset>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="sm:col-span-2">
-              <label class="block font-semibold mb-1">Nome Completo *</label>
-              <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana Paula Costa"
-                class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1">Especialidade</label>
-              <input type="text" id="profSpecialty" placeholder="Ex: Harmonização / Ortodontia"
-                class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-            <div data-module="health" class="hidden">
-              <label class="block font-semibold mb-1">CRO / CRM</label>
-              <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456"
-                class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
-            </div>
-          </div>
+        <div>
+          <p class="block font-semibold mb-1">Serviços que realiza</p>
+          <label class="pazo-checkbox-line"><input id="profAllCatalog" type="checkbox" checked> Incluir automaticamente novos serviços</label>
+          <div id="profProceduresCheckboxes" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+        </div>
 
-          <div>
-            <label id="profWorkingDaysLabel" class="block font-semibold mb-1.5">Dias de Atendimento *</label>
-            <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0"><span>Dom</span></label>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="1" checked><span>Seg</span></label>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="2" checked><span>Ter</span></label>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="3" checked><span>Qua</span></label>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="4" checked><span>Qui</span></label>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="5" checked><span>Sex</span></label>
-              <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="6"><span>Sáb</span></label>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div>
-              <label class="block font-semibold mb-1">Início *</label>
-              <input type="time" id="profStartHour" value="08:00" required class="w-full px-2 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1">Fim *</label>
-              <input type="time" id="profEndHour" value="18:00" required class="w-full px-2 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1">Almoço Início</label>
-              <input type="time" id="profBreakStart" value="12:00" class="w-full px-2 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none">
-            </div>
-            <div>
-              <label class="block font-semibold mb-1">Almoço Fim</label>
-              <input type="time" id="profBreakEnd" value="13:00" class="w-full px-2 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none">
-            </div>
-          </div>
-
-          <div>
-            <p class="block font-semibold mb-1">Serviços que realiza</p>
-            <label class="pazo-checkbox-line"><input id="profAllCatalog" type="checkbox" checked> Incluir automaticamente novos serviços</label>
-            <div id="profProceduresCheckboxes" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
-          </div>
-
-          <div class="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
-            <button type="button" onclick="resetProfessionalForm()" class="px-3 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 font-medium">Limpar</button>
-            <button type="submit" id="btnSaveProfessional" class="px-4 py-1.5 rounded-lg pazo-filled font-semibold shadow-sm transition">Salvar Profissional</button>
-          </div>
-        </form>
-      </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+          <button type="button" data-dismiss-professional onclick="closeProfessionalsModal()" class="pazo-secondary">Cancelar</button>
+          <button type="submit" id="btnSaveProfessional" class="pazo-primary">Salvar profissional</button>
+        </div>
+      </form>
     </div>
   </div>
 

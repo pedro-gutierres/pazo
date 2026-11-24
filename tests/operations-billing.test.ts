@@ -69,7 +69,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   assert.equal(enter.status,200);const cookie=enter.headers.get('set-cookie')!.split(';')[0];
   // Dados operacionais usados pelos testes de fila, Agenda e faturamento.
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1').bind(email,String(overrides.adminName||'Responsável')).run();
-  await env.DB.prepare("INSERT INTO professionals (tenant_id,name,specialty,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','Estética','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
+  await env.DB.prepare("INSERT INTO professionals (tenant_id,name,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
   const funnel = await seedFunnel(env.DB, workspace.id, { ...(workspace.modules.agenda ? paidFunnel : handoffFunnel), behavior: immediate });
   const attendance = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(attendance),new Date().toISOString()).run();
@@ -879,6 +879,70 @@ test('Remover profissional com bloqueios preserva a agenda e informa o impedimen
 });
 
 
+test('O almoço é opcional e mudanças inválidas de expediente preservam a disponibilidade', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  const url = '/api/professionals';
+  const create = await api(env, url, user.cookie, { name: 'Marina', active: false });
+  assert.equal(create.status, 200);
+  const { id } = await create.json() as { id: number };
+  await db.prepare('UPDATE professionals SET active=0 WHERE tenant_id=?1 AND id<>?2').bind(user.id, id).run();
+  const patch = (fields: Record<string, unknown>) => api(env, url, user.cookie, { id, ...fields }, 'PATCH');
+  assert.equal((await patch({ active: true })).status, 200);
+
+  const professional = () => db.prepare('SELECT break_start,break_end FROM professionals WHERE id=?1').bind(id).first();
+  const noon = () => checkAppointmentConflict(env.DB, user.id, '2030-01-01 12:30', '15 min', undefined, id);
+  assert.deepEqual({ ...await professional() }, { break_start: null, break_end: null });
+  assert.equal((await noon()).conflict, false);
+
+  for (const pause of [
+    { breakStart: '12:00' },
+    { breakStart: '13:00', breakEnd: '12:00' },
+    { breakStart: '07:30', breakEnd: '12:00' },
+    { breakStart: '12:00', breakEnd: '18:30' },
+    { breakStart: '12:65', breakEnd: '13:00' },
+  ]) {
+    assert.equal((await api(env, url, user.cookie, { name: 'Intervalo inválido', ...pause })).status, 400);
+    assert.equal((await patch(pause)).status, 400);
+  }
+
+  assert.equal((await patch({ breakStart: '12:00', breakEnd: '13:00' })).status, 200);
+  assert.match((await noon()).reason!, /intervalo de Marina/);
+  assert.equal((await patch({ startHour: '13:30' })).status, 400);
+  assert.equal((await patch({ breakStart: null })).status, 400);
+  assert.equal((await noon()).conflict, true);
+  assert.equal((await patch({ breakStart: null, breakEnd: null })).status, 200);
+  assert.deepEqual({ ...await professional() }, { break_start: null, break_end: null });
+  assert.equal((await noon()).conflict, false);
+});
+
+test('A migração de especialidade preserva a equipe, o vínculo de serviços e os agendamentos', async () => {
+  const db = new MockD1Database();
+  const migration = '0046_remove_professional_specialty.sql';
+  for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
+  }
+  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
+  const user = await account(env);
+  const id = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
+  const scope = JSON.stringify({ mode: 'only', ids: ['avaliacao'] });
+  await db.prepare("UPDATE professionals SET specialty='Estética', catalog_scope_json=?1 WHERE id=?2").bind(scope, id).run();
+  const appointment = await createAppointment(env.DB, user.id, null, 'Paciente', 'Avaliação',
+    '2030-01-01 10:00', 'agendado', '', '30 min', id, 'Profissional');
+  assert.equal(appointment.success, true);
+
+  db.sqlite.exec(fs.readFileSync(path.join('migrations', migration), 'utf8'));
+  const team = await api(env, '/api/professionals', user.cookie);
+  assert.equal(team.status, 200);
+  const { professionals: [professional] } = await team.json() as { professionals: Record<string, unknown>[] };
+  assert.equal(professional.id, id);
+  assert.equal(professional.catalog_scope_json, scope);
+  assert.equal(professional.break_start, '12:00');
+  assert.equal('specialty' in professional, false);
+  assert.equal(await db.prepare('SELECT professional_id FROM appointments WHERE id=?1').bind(appointment.id).first('professional_id'), id);
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
 test('Agenda externa aguarda revisão inicial e edições normais preservam prontidão',async()=>{
   const {db,env}=setup();const user=await account(env,{usesExternalSchedule:true,existingSystem:'Agenda externa'});
   let tenant=(await getTenantById(env.DB,user.id))!;
@@ -891,7 +955,7 @@ test('Agenda externa aguarda revisão inicial e edições normais preservam pron
   assert.ok((await getTenantById(env.DB,user.id))!.agenda_ready_at);
 });
 
-test('Equipe válida restpazo agenda; expediente inválido ou remoção do último profissional bloqueia',async()=>{
+test('Equipe válida mantém a agenda pronta; expediente inválido é rejeitado',async()=>{
   const {db,env}=setup();const user=await account(env),other=await account(env);
   await db.prepare("UPDATE users SET plan_tier='pro',subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
   const professional=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<any>();
@@ -900,8 +964,8 @@ test('Equipe válida restpazo agenda; expediente inválido ou remoção do últi
   assert.ok((await getTenantById(env.DB,user.id))!.agenda_ready_at);
   assert.equal((await api(env,'/api/professionals',user.cookie,{id:added.id},'DELETE')).status,200);
   assert.ok((await getTenantById(env.DB,user.id))!.agenda_ready_at);
-  assert.equal((await api(env,'/api/professionals',user.cookie,{id:professional.id,startHour:'19:00'},'PATCH')).status,200);
-  assert.equal((await getTenantById(env.DB,user.id))!.agenda_ready_at,null);
+  assert.equal((await api(env,'/api/professionals',user.cookie,{id:professional.id,startHour:'19:00'},'PATCH')).status,400);
+  assert.ok((await getTenantById(env.DB,user.id))!.agenda_ready_at);
   assert.ok((await getTenantById(env.DB,other.id))!.agenda_ready_at);
   assert.equal((await api(env,'/api/professionals',user.cookie,{id:professional.id,startHour:'08:00'},'PATCH')).status,200);
   assert.ok((await getTenantById(env.DB,user.id))!.agenda_ready_at);

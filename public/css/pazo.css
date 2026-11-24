@@ -771,7 +771,3 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-catalog-table thead th:nth-child(3){width:16%}
   .pazo-catalog-item-status{gap:.25rem;font-size:.6875rem}
 }
-
-#professionalsModal[data-quick-create] > div{max-width:42rem}
-#professionalsModal[data-quick-create] .pazo-professionals-layout{display:block}
-#professionalsModal[data-quick-create] #professionalsExistingSection{display:none}

@@ -2631,11 +2631,19 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     initial.checked = false;
     assert.equal(service.querySelector('[name="active"]'), null);
     click('catalogCreateProfessional');
+    field('professionalsModal').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(field('professionalsModal').classList.contains('hidden'), true);
+    assert.equal(name.value, 'Consulta inicial');
+    assert.equal(initial.checked, false);
+    click('catalogCreateProfessional');
     assert.equal(field('professionalsModal').classList.contains('hidden'), false);
     assert.equal(document.activeElement?.id, 'profName');
     (field('profName') as HTMLInputElement).value = 'Marina';
     await window.handleSaveProfessional(new window.Event('submit', { cancelable: true }));
     assert.equal(newProfessional.name, 'Marina');
+    assert.equal(newProfessional.breakStart, null);
+    assert.equal(newProfessional.breakEnd, null);
+    assert.equal('specialty' in newProfessional, false);
     assert.equal(field('professionalsModal').classList.contains('hidden'), true);
     assert.equal(name.value, 'Consulta inicial');
     assert.deepEqual([...service.querySelectorAll<HTMLInputElement>('[name="professional"]:checked')].map(node => node.value), ['2']);
@@ -2645,5 +2653,139 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     assert.equal(saveBody.revision, 'equipe-2');
     assert.equal(saveBody.checked, undefined);
     assert.deepEqual(notifications.pop(), ['Serviço salvo. Complete o cadastro para adicioná-lo a um funil.', 'amber']);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Agenda leva à página Profissionais e o formulário permite remover a pausa para almoço', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    source, 'public/js/inbox/core.js', 'public/js/inbox/professionals.js',
+  ]);
+  try {
+    const { document } = window;
+    const field = (id: string) => document.getElementById(id)!;
+    const input = (id: string) => field(id) as HTMLInputElement;
+    const click = (id: string) => (field(id) as HTMLButtonElement).click();
+    const settle = () => window.happyDOM.whenAsyncComplete();
+    const form = field('professionalForm') as HTMLFormElement;
+    const modal = field('professionalsModal');
+    const list = field('professionalsList');
+    const team: Array<Record<string, any>> = [];
+    let created: Record<string, any> | undefined;
+    let failLoad = false;
+    let failSave = true;
+
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: { agenda: true } };
+    window.loadAppointments = async () => {};
+    window.loadAgendaBlocks = async () => {};
+    window.showToast = () => {};
+    window.loadOnboarding = async () => {};
+    window.renderCalendar = () => {};
+    window.renderAppointmentsTable = () => {};
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      assert.match(path, /^\/api\/professionals/);
+      if (init?.method === 'DELETE') {
+        team.pop();
+        return window.Response.json({ success: true });
+      }
+      if (init?.method === 'POST' || init?.method === 'PATCH') {
+        if (failSave) return window.Response.json({ error: 'Não foi possível salvar.' }, { status: 500 });
+        const body = JSON.parse(String(init.body));
+        if (init.method === 'POST') {
+          created = body;
+          team.push({ id: 1, active: 1, name: body.name, working_days: '[1,2,3,4,5]', start_hour: '08:00',
+            end_hour: '18:00', break_start: body.breakStart, break_end: body.breakEnd, procedures_json: '[]' });
+        } else {
+          if ('active' in body) team[0].active = Number(body.active);
+          if ('breakStart' in body) team[0].break_start = body.breakStart;
+          if ('breakEnd' in body) team[0].break_end = body.breakEnd;
+        }
+        return window.Response.json({ success: true, id: 1 });
+      }
+      if (failLoad) return window.Response.json({}, { status: 503 });
+      return window.Response.json({ professionals: team });
+    }) as any;
+
+    window.selectNavigationTab('agenda');
+    await settle();
+    failLoad = true;
+    assert.equal(field('agendaProfessionalsLink').getAttribute('href'), '#agenda/profissionais');
+    click('agendaProfessionalsLink');
+    await settle();
+    assert.equal(window.location.hash, '#agenda/profissionais');
+    assert.equal(document.querySelector('[data-nav-tab="agenda"]')?.getAttribute('aria-current'), 'page');
+    assert.equal(field('viewProfessionals').classList.contains('hidden'), false);
+    assert.equal(modal.classList.contains('hidden'), true);
+    assert.equal(field('professionalsStatus').textContent, 'Não foi possível carregar os profissionais.');
+
+    failLoad = false;
+    field('retryProfessionals').querySelector<HTMLButtonElement>('button')!.click();
+    await settle();
+    assert.equal(field('professionalsStatus').textContent, 'Nenhum profissional cadastrado.');
+
+    click('createProfessional');
+    assert.equal(document.activeElement?.id, 'profName');
+    assert.equal(document.getElementById('profSpecialty'), null);
+    assert.equal(input('profHasBreak').checked, false);
+    assert.equal(field('profBreakFields').hidden, true);
+    input('profName').value = 'Marina';
+    input('profHasBreak').click();
+    assert.equal(field('profBreakFields').hidden, false);
+    assert.equal(input('profBreakStart').value, '');
+    form.requestSubmit();
+    assert.ok(form.querySelector('.pazo-field-error'));
+    input('profBreakStart').value = '12:00';
+    input('profBreakEnd').value = '13:00';
+    form.requestSubmit();
+    await settle();
+    assert.match(form.textContent!, /Não foi possível salvar/);
+    assert.equal(input('profName').value, 'Marina');
+    assert.equal(input('profBreakStart').value, '12:00');
+
+    failSave = false;
+    form.requestSubmit();
+    await settle();
+    assert.equal(created?.breakStart, '12:00');
+    assert.equal(created?.breakEnd, '13:00');
+    assert.match(list.textContent!, /Marina/);
+    assert.match(list.textContent!, /Almoço 12:00–13:00/);
+
+    click('editProfessional-1');
+    assert.equal(input('profHasBreak').checked, true);
+    assert.equal(input('profBreakEnd').value, '13:00');
+    modal.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(document.activeElement?.id, 'editProfessional-1');
+
+    click('editProfessional-1');
+    input('profHasBreak').click();
+    form.requestSubmit();
+    await settle();
+    assert.equal(team[0].break_start, null);
+    assert.equal(team[0].break_end, null);
+    assert.doesNotMatch(list.textContent!, /Almoço/);
+
+    const rowAction = (text: string) => [...list.querySelectorAll('button')].find(button => button.textContent === text)!.click();
+    rowAction('Pausar');
+    await settle();
+    assert.match(list.textContent!, /Pausado/);
+    rowAction('Reativar');
+    await settle();
+    assert.match(list.textContent!, /Ativo/);
+    rowAction('Excluir');
+    document.querySelector<HTMLButtonElement>('#pazoConfirmDialog [data-confirm-accept]')!.click();
+    await settle();
+    assert.equal(field('professionalsStatus').textContent, 'Nenhum profissional cadastrado.');
+
+    field('viewProfessionals').querySelector('a')!.click();
+    await settle();
+    assert.equal(document.body.dataset.view, 'agenda');
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: false };
+    window.selectNavigationTab('agenda/profissionais');
+    assert.equal(document.body.dataset.view, 'agenda');
+    assert.equal(field('agendaProfessionalsLink').classList.contains('hidden'), true);
+    window.pazoState.currentUser.canManageWorkspace = true;
+    window.currentAccess.modules.agenda = false;
+    window.selectNavigationTab('agenda/profissionais');
+    assert.equal(document.body.dataset.view, 'chat');
   } finally { await window.happyDOM.close(); }
 });

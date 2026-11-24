@@ -106,7 +106,8 @@ declare global {
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;
-    openProfessionalsModal?: (options?: { opener: HTMLElement; onCreated: (professionalId: number) => Promise<void> }) => void;
+    openProfessionalsModal?: (options: { opener: HTMLElement; onCreated?: (professionalId: number) => Promise<void>; professionalId?: number }) => void;
+    closeProfessionalsModal?: (restoreFocus?: boolean) => void;
     loadOnboarding?: (opts?: any) => Promise<boolean>;
     loadBilling?: (opts?: any) => Promise<void>;
     [key: string]: any;

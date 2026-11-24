@@ -1,6 +1,6 @@
 import { catalogMigrationMessage, catalogMigrationPending, catalogServices, type ProfessionalScope } from '../catalog';
 import { tenantConfig } from '../access';
-import type { Env } from '../types';
+import type { Env, ProfessionalRecord } from '../types';
 import { getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
   createAppointment, createAppointmentFromConversation, updateAppointmentDetails, deleteAppointment,
   listProfessionals, getProfessionalById, createProfessional, updateProfessional, deleteProfessional } from '../db';
@@ -18,6 +18,26 @@ function readCatalogScope(value: unknown, services: ReturnType<typeof catalogSer
     throw new Error('Selecione apenas serviços deste negócio.');
   }
   return { mode, ids: [...new Set(ids)] };
+}
+
+const professionalTime = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+function normalizeProfessionalTime(value: string | null | undefined) {
+  return typeof value === 'string' ? value.trim() || null : value;
+}
+
+function professionalHoursError(start: unknown, end: unknown, breakStart: unknown, breakEnd: unknown) {
+  if (typeof start !== 'string' || typeof end !== 'string'
+    || !professionalTime.test(start) || !professionalTime.test(end) || start >= end) {
+    return 'Informe um horário de atendimento válido, com início anterior ao fim.';
+  }
+  if (breakStart === null && breakEnd === null) return;
+  if (breakStart === null || breakEnd === null) return 'Informe o início e o fim do almoço.';
+  if (typeof breakStart !== 'string' || typeof breakEnd !== 'string'
+    || !professionalTime.test(breakStart) || !professionalTime.test(breakEnd) || breakStart >= breakEnd) {
+    return 'Informe um intervalo de almoço válido, com início anterior ao fim.';
+  }
+  if (breakStart < start || breakEnd > end) return 'O intervalo de almoço deve ficar dentro do horário de atendimento.';
 }
 
 export async function handleAgendaRoutes(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
@@ -38,7 +58,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
         try {
           const body = (await request.json()) as {
             name?: string;
-            specialty?: string;
             croCrm?: string;
             workingDays?: number[];
             startHour?: string;
@@ -56,20 +75,12 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             return jsonResponse({ error: "Nome do profissional é obrigatório." }, 400);
           }
 
-          const startHour = body.startHour?.trim() || "08:00";
-          const endHour = body.endHour?.trim() || "18:00";
-          if (!/^\d{2}:\d{2}$/.test(startHour) || !/^\d{2}:\d{2}$/.test(endHour) || startHour >= endHour) {
-            return jsonResponse({ error: "Horário de expediente inválido (início deve ser menor que fim)." }, 400);
-          }
-
-          const breakStart = body.breakStart?.trim() || null;
-          const breakEnd = body.breakEnd?.trim() || null;
-          if ((breakStart && !breakEnd) || (!breakStart && breakEnd)) {
-            return jsonResponse({ error: "Informe início e fim do intervalo de almoço ou deixe ambos vazios." }, 400);
-          }
-          if (breakStart && breakEnd && (!/^\d{2}:\d{2}$/.test(breakStart) || !/^\d{2}:\d{2}$/.test(breakEnd) || breakStart >= breakEnd)) {
-            return jsonResponse({ error: "Horário de intervalo inválido." }, 400);
-          }
+          const startHour = normalizeProfessionalTime(body.startHour) ?? "08:00";
+          const endHour = normalizeProfessionalTime(body.endHour) ?? "18:00";
+          const breakStart = normalizeProfessionalTime(body.breakStart) ?? null;
+          const breakEnd = normalizeProfessionalTime(body.breakEnd) ?? null;
+          const hoursError = professionalHoursError(startHour, endHour, breakStart, breakEnd);
+          if (hoursError) return jsonResponse({ error: hoursError }, 400);
 
           const workingDays = Array.isArray(body.workingDays)
             ? body.workingDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
@@ -83,7 +94,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
           catch (error) { return jsonResponse({ error: (error as Error).message }, 400); }
           const id = await createProfessional(env.DB, tenantId, {
             name,
-            specialty: body.specialty,
             croCrm: body.croCrm,
             workingDays,
             startHour,
@@ -108,7 +118,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
           const body = (await request.json()) as {
             id?: number;
             name?: string;
-            specialty?: string | null;
             croCrm?: string | null;
             workingDays?: number[];
             startHour?: string;
@@ -125,12 +134,6 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             return jsonResponse({ error: "id obrigatório" }, 400);
           }
 
-          if (body.startHour && body.endHour && body.startHour >= body.endHour) {
-            return jsonResponse({ error: "Horário de início deve ser menor que fim." }, 400);
-          }
-          if (body.breakStart && body.breakEnd && body.breakStart >= body.breakEnd) {
-            return jsonResponse({ error: "Intervalo inválido." }, 400);
-          }
           if (Array.isArray(body.workingDays) && body.workingDays.length === 0) {
             return jsonResponse({ error: "Selecione pelo menos 1 dia de atendimento." }, 400);
           }
@@ -143,10 +146,28 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             || typeof expected.procedures !== 'string')) {
             return jsonResponse({ error: 'Vínculo de serviços inválido.' }, 400);
           }
-          const updated = await updateProfessional(env.DB, tenantId, body.id, { ...body, catalogScope });
+          const startHour = typeof body.startHour === 'string' ? body.startHour.trim() : body.startHour;
+          const endHour = typeof body.endHour === 'string' ? body.endHour.trim() : body.endHour;
+          const breakStart = normalizeProfessionalTime(body.breakStart);
+          const breakEnd = normalizeProfessionalTime(body.breakEnd);
+          let expectedHours: ProfessionalRecord | null = null;
+          if ([startHour, endHour, breakStart, breakEnd].some(value => value !== undefined)) {
+            expectedHours = await getProfessionalById(env.DB, tenantId, body.id);
+            if (!expectedHours) return jsonResponse({ error: 'Profissional não encontrado.' }, 404);
+            const hoursError = professionalHoursError(
+              startHour === undefined ? expectedHours.start_hour : startHour,
+              endHour === undefined ? expectedHours.end_hour : endHour,
+              breakStart === undefined ? expectedHours.break_start : breakStart,
+              breakEnd === undefined ? expectedHours.break_end : breakEnd,
+            );
+            if (hoursError) return jsonResponse({ error: hoursError }, 400);
+          }
+          const updated = await updateProfessional(env.DB, tenantId, body.id, {
+            ...body, startHour, endHour, breakStart, breakEnd, catalogScope, expectedHours: expectedHours ?? undefined,
+          });
           if (!updated) {
-            if (expected && await getProfessionalById(env.DB, tenantId, body.id)) {
-              return jsonResponse({ error: 'Os serviços deste profissional mudaram. Reabra o cadastro antes de salvar.' }, 409);
+            if ((expected || expectedHours) && await getProfessionalById(env.DB, tenantId, body.id)) {
+              return jsonResponse({ error: 'O cadastro deste profissional mudou. Reabra o cadastro antes de salvar.' }, 409);
             }
             return jsonResponse({ error: "Profissional não encontrado." }, 404);
           }

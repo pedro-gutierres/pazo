@@ -289,7 +289,6 @@ export interface ProfessionalRecord {
   id: number;
   tenant_id: string;
   name: string;
-  specialty: string | null;
   cro_crm: string | null;
   working_days: string; // JSON array de dias 0..6
   start_hour: string;   // HH:MM

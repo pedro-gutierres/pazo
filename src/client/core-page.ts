@@ -89,6 +89,7 @@ type ChatChannel = import('../channels').SupportedChannel;
       overview: { title:'Visão geral', view:'viewOverview' },
       chat: { title:'Conversas', view:'viewChat' },
       agenda: { title:'Agenda', view:'viewAgenda' },
+      'agenda/profissionais': { title:'Profissionais', view:'viewProfessionals' },
       crm: { title:'Funil', view:'viewCrm' },
       followup: { title:'Follow-up', view:'viewFollowup' },
       tracking: { title:'Tráfego & Integrações', view:'viewTracking' },
@@ -241,11 +242,17 @@ type ChatChannel = import('../channels').SupportedChannel;
         }
         if (hasWorkspace) {
           const modules = window.currentAccess?.modules;
+          if (tabId === 'agenda/profissionais') {
+            if (modules?.agenda !== true) fallback();
+            else if (!currentUser?.canManageWorkspace) tabId = 'agenda';
+          }
           if (!currentUser?.canManageWorkspace && !['chat','agenda','account','crm','unavailable'].includes(tabId)) fallback();
           if (['agenda','tracking','crm'].includes(tabId) && modules?.[tabId] !== true) fallback();
         }
         const currentTab = retiredTab || route?.tab || tabId;
-        const menuTab = tabId === 'chat' ? 'conversas' : currentTab.startsWith('catalogo/') ? 'offers' : currentTab;
+        const menuTab = tabId === 'chat' ? 'conversas'
+          : tabId === 'agenda/profissionais' ? 'agenda'
+          : currentTab.startsWith('catalogo/') ? 'offers' : currentTab;
         const page = pazoPages[tabId];
         const visibleView = tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
         const channelName = route && window.pazoData.navigation.channelNames[route.channel];
@@ -263,6 +270,7 @@ type ChatChannel = import('../channels').SupportedChannel;
         if (previousView === 'funis' && tabId !== 'funis') {
           window.pauseAttendanceSimulation?.();
         }
+        if (previousView !== tabId) window.closeProfessionalsModal?.(false);
         if (previousView === 'atendimento-ia' && tabId !== 'atendimento-ia') window.closeAttendanceReview?.();
         document.body.dataset.view=tabId;
         if (route) document.body.dataset.channel=route.channel;
@@ -298,6 +306,9 @@ type ChatChannel = import('../channels').SupportedChannel;
           void Promise.resolve(window.loadClinicConfig?.()).then(() => loadProfessionals());
           loadAppointments();
           focusField();
+        }
+        else if (tabId==='agenda/profissionais' && hasWorkspace) {
+          void loadProfessionals().then(() => focusField());
         }
         else if (tabId==='unavailable') { document.getElementById('unavailableMessage')?.focus(); }
         else if (tabId==='overview') { void window.loadOverviewView?.(); }
@@ -910,6 +921,9 @@ function syncWorkspaceGatingUI() {
   const activeTab = document.body.dataset.view;
   if (hasWs && ((activeTab === 'tracking' && !trackingEnabled) || (activeTab === 'crm' && !crmEnabled)
     || (activeTab === 'followup' && !followupEnabled) || (!canManage && activeTab === 'workspace-settings'))) selectNavigationTab('chat');
+  if (hasWs && activeTab === 'agenda/profissionais' && (!canManage || modules?.agenda !== true)) {
+    selectNavigationTab('agenda');
+  }
   window.syncChatTrackingView?.();
   for (const item of document.querySelectorAll('[data-manage-workspace],[data-whatsapp-only]')) {
     item.classList.toggle('hidden', !canManage || (item.hasAttribute('data-whatsapp-only') && document.body.dataset.channel === 'instagram'));
