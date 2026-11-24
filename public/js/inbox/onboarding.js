@@ -78,7 +78,6 @@
   function readinessAction(blocker, channel) {
     const focusFunnel = "channelFunnel" + (channel === "instagram" ? "-instagram" : "");
     const actions = {
-      funnel: { label: "Escolher funil", tab: "atendimento-ia", focus: focusFunnel },
       business_info: { label: channel === "whatsapp" ? "Abrir configura\xE7\xF5es do neg\xF3cio" : "Adicionar informa\xE7\xF5es do neg\xF3cio", tab: "workspace-settings", focus: "trainingSchedule" },
       bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "catalogo/servicos", focus: "createService" },
       catalog_items: { label: "Revisar os itens do funil", tab: "atendimento-ia", focus: focusFunnel },
@@ -154,7 +153,7 @@
       badge.className = "pazo-readiness-badge " + (pending ? "is-pending" : "is-ready");
       badge.textContent = pending ? "Pendente" : "Pronto";
       cell.append(badge);
-      if (pending && !(channel === "whatsapp" && key === "funnel")) {
+      if (pending && key !== "funnel") {
         const action = readinessAction(key, channel);
         const button = document.createElement("button");
         button.type = "button";

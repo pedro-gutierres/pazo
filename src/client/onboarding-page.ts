@@ -64,10 +64,9 @@ function setOnboardingRefreshNotice(message) {
 }
 type ReadinessAction = { label: string; tab: string; focus: string };
 const attendanceChannels = ['whatsapp', 'instagram'] as const;
-function readinessAction(blocker: ReadinessBlocker, channel: SupportedChannel): ReadinessAction {
+function readinessAction(blocker: Exclude<ReadinessBlocker, 'funnel'>, channel: SupportedChannel): ReadinessAction {
   const focusFunnel = 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '');
-  const actions: Record<ReadinessBlocker, ReadinessAction> = {
-    funnel: { label: 'Escolher funil', tab: 'atendimento-ia', focus: focusFunnel },
+  const actions: Record<typeof blocker, ReadinessAction> = {
     business_info: { label: channel === 'whatsapp' ? 'Abrir configurações do negócio' : 'Adicionar informações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule' },
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'catalogo/servicos', focus: 'createService' },
     catalog_items: { label: 'Revisar os itens do funil', tab: 'atendimento-ia', focus: focusFunnel },
@@ -143,7 +142,7 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
     badge.className = 'pazo-readiness-badge ' + (pending ? 'is-pending' : 'is-ready');
     badge.textContent = pending ? 'Pendente' : 'Pronto';
     cell.append(badge);
-    if (pending && !(channel === 'whatsapp' && key === 'funnel')) {
+    if (pending && key !== 'funnel') {
       const action = readinessAction(key, channel);
       const button = document.createElement('button');
       button.type = 'button';

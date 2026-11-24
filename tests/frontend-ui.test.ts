@@ -470,7 +470,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         ? /Configurações do negócio.*Abrir configurações do negócio/s : /Adicionar informações do negócio/);
       const funnelRow = Array.from(actions.querySelectorAll('tr')).find(row => row.querySelector('th')?.textContent === 'Funil do canal')!;
       assert.match(funnelRow.textContent!, /Pendente/);
-      assert.equal(funnelRow.querySelector('button')?.textContent, channel === 'instagram' ? 'Escolher funil' : undefined);
+      assert.equal(funnelRow.querySelector('button'), null);
     }
     assert.ok(doc.querySelector('#whatsappFunnelCard #channelFunnel'));
     assert.ok(doc.querySelector('#instagramFunnelCard #channelFunnel-instagram'));
