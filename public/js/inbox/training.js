@@ -115,9 +115,12 @@
     let availableFunnels = [];
     let savedFunnel = null;
     const selector = field("channelFunnel");
+    const catalogActions = field("allowCatalogActions");
+    let savedCatalogActions = false;
     const concise = channel === "whatsapp";
     let saving = false;
     const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
+    const hasChanges = () => !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
     function renderFunnelHint() {
       const selected = availableFunnels.find((funnel) => funnel.id === selector?.value);
       const saved = availableFunnels.find((funnel) => funnel.id === savedFunnel);
@@ -127,7 +130,7 @@
         savedLabel.hidden = concise && !saved;
       }
       const changed = pending();
-      field("saveFunnelBinding").disabled = saving || !changed;
+      field("saveFunnelBinding").disabled = saving || !hasChanges();
       window.refreshAttendanceSimulation?.();
       window.refreshAttendanceControls?.();
       const message = field("funnelBindingHint");
@@ -155,6 +158,7 @@
       renderFunnelHint();
     }
     selector?.addEventListener("change", renderFunnelHint);
+    catalogActions.addEventListener("change", renderFunnelHint);
     async function loadChannelConfig(directory) {
       const workspace = funnelWorkspace();
       const revision = ++loadRevision;
@@ -177,6 +181,7 @@
         };
         availableFunnels = funnels;
         savedFunnel = data.config.funnel_id ?? null;
+        savedCatalogActions = catalogActions.checked = data.config.allow_catalog_actions === true;
         form2.hidden = false;
         renderOptions(savedFunnel);
         status.hidden = true;
@@ -187,11 +192,14 @@
     }
     async function saveFunnelBinding() {
       const button = field("saveFunnelBinding");
-      if (button.disabled || !pending()) return;
+      if (button.disabled || !hasChanges()) return;
       const revision = loadRevision;
       const workspace = funnelWorkspace();
       const current = () => revision === loadRevision && workspace === funnelWorkspace();
-      const patch2 = { funnel_id: selector.value || null, previous_funnel_id: savedFunnel };
+      const patch2 = {
+        ...pending() ? { funnel_id: selector.value || null, previous_funnel_id: savedFunnel } : {},
+        ...catalogActions.checked !== savedCatalogActions ? { allow_catalog_actions: catalogActions.checked } : {}
+      };
       saving = true;
       button.disabled = true;
       try {
@@ -207,10 +215,11 @@
         if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar o v\xEDnculo.");
         dashboardState.currentConfig = { ...dashboardState.currentConfig, channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config } };
         savedFunnel = data.config.funnel_id ?? null;
+        savedCatalogActions = data.config.allow_catalog_actions === true;
         await loadOnboarding();
         if (!current()) return;
         renderFunnelHint();
-        showToast("V\xEDnculo salvo.", "emerald");
+        showToast("Configura\xE7\xF5es do canal salvas.", "emerald");
       } catch (err) {
         if (current()) showToast(err.message, "rose");
       } finally {

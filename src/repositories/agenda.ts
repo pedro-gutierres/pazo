@@ -393,6 +393,7 @@ export interface AiAgendaAction {
   channel?: 'whatsapp' | 'instagram';
   funnelId: string;
   funnelVersion: string;
+  catalog?: true;
 }
 
 export type AppointmentService = { id: string; config: string; scope: string | null; legacy: string };
@@ -412,8 +413,12 @@ const currentAiWindow = (conversation: string, trigger: string, token: string, f
           AND a.status='connected' AND a.ai_enabled=1)))
       AND t.schedule_mode IS NOT 'request'
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
-      AND ${funnelCanScheduleSql({ channel: 'c.channel', tenant: 't', id: funnelId, version,
-        ...(booking ? { service: '?18', professional: '?9' } : {}) })}))`;
+      AND (${booking ? `(?25=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
+        AND json_type(t.bot_config,'$.channels.' || c.channel || '.allow_catalog_actions')='true'
+        AND EXISTS (SELECT 1 FROM funnels f WHERE f.tenant_id=t.id AND f.id=${funnelId} AND f.updated_at=${version}
+          AND f.id=json_extract(t.bot_config,'$.channels.' || c.channel || '.funnel_id')))
+        OR (?25=0 AND ` : ''}${funnelCanScheduleSql({ channel: 'c.channel', tenant: 't', id: funnelId, version,
+        ...(booking ? { service: '?18', professional: '?9' } : {}) })}${booking ? ')' : ''})))`;
 
 export async function createAppointment(
   db: D1Database,
@@ -432,7 +437,9 @@ export async function createAppointment(
   aiAction?: AiAgendaAction,
   service?: AppointmentService,
 ): Promise<CreateAppointmentResult> {
-  const funnelRevision = aiAction ? JSON.stringify([aiAction.funnelId, aiAction.funnelVersion]) : null;
+  const funnelRevision = aiAction ? JSON.stringify(aiAction.catalog
+    ? [aiAction.funnelId, aiAction.funnelVersion, service?.id]
+    : [aiAction.funnelId, aiAction.funnelVersion]) : null;
   if (aiAction) {
     const existing = await db.prepare('SELECT id,ai_funnel_revision FROM appointments WHERE tenant_id=?1 AND ai_reply_key=?2')
       .bind(tenantId, aiAction.key).first<{ id: number; ai_funnel_revision: string }>();
@@ -490,6 +497,7 @@ export async function createAppointment(
       aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null, aiAction?.channel ?? 'whatsapp',
       service?.id ?? null, aiAction?.funnelId ?? null, aiAction?.funnelVersion ?? null, funnelRevision,
       service?.config ?? null, service?.scope ?? null, service?.legacy ?? null,
+      Number(aiAction?.catalog === true),
     )
     .run();
   if (!result.meta.changes) return { success:false, conflict:true, message:'O serviço, o profissional ou a conversa mudou. Atualize e tente novamente.' };

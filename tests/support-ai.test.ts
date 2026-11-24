@@ -142,6 +142,30 @@ test('O suporte usa a FAQ de um funil de triagem e deixa a pausa da IA com a equ
   } finally { network.restore(); }
 });
 
+test('Simulador usa o catálogo do canal com escolha explícita entre itens parecidos', async () => {
+  const business = { ...tenant, bot_config: JSON.stringify({
+    clinic_name: 'Negócio real',
+    channels: { instagram: { allow_catalog_actions:true } },
+    procedure_items: ['Básico', 'Completo'].map((name, index) => ({
+      id: 'kit-' + index, kind:'physical', name:'Kit ' + name, checked:true, price:'25', currency:'BRL',
+      note:'Kit para cuidados.', fulfillment:'Retirada na loja', checkout_url:'https://example.test/kit-' + index,
+    })),
+  }) };
+  let query = 'Kit';
+  const network = mockClaude(() => assert.fail('A resposta deve usar somente os dados do catálogo'),
+    () => attendanceClassification(JSON.stringify({ intent:'funnel', catalog:{ action:'buy', query } })));
+  try {
+    const history: ChatTurn[] = [{ role:'user', content:'Quero comprar o kit.' }];
+    const first = await askPatientSimulation(env, business, history, 'instagram', undefined, freeFunnel);
+    assert.match(first.reply, /Kit Básico, Kit Completo/);
+    assert.doesNotMatch(first.reply, /https:/);
+    query = 'Kit Completo';
+    history.push({ role:'assistant', content:first.reply }, { role:'user', content:'Quero o Kit Completo.' });
+    assert.match((await askPatientSimulation(env, business, history, 'instagram', undefined, freeFunnel)).reply, /https:\/\/example\.test\/kit-1/);
+    assert.doesNotMatch((await askPatientSimulation(env, business, history, 'whatsapp', undefined, freeFunnel)).reply, /https:/);
+  } finally { network.restore(); }
+});
+
 test("real WhatsApp retains vision and booking protocol without patient procedure context", async () => {
   const config = JSON.parse(tenant.bot_config);
   const appointments = [{ scheduled_at: "2026-11-24 14:00", duration: "45 min", procedure: "PRIVATE PROCEDURE" }];

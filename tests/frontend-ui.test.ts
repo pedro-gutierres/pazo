@@ -1727,7 +1727,8 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/simulation.js']);
   try {
     const requests: any[] = [];
-    const settings = { funnel_id: null as string | null };
+    const settings = { funnel_id: null as string | null, allow_catalog_actions: false };
+    const instagramSettings = { ...settings };
     let hasFunnels = false;
     const funnels = [
       { id: 'vender', name: 'Venda', objective_type: 'sell_link', active: true },
@@ -1746,10 +1747,12 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         requests.push(patch);
-        settings.funnel_id = patch.funnel_id;
+        if ('funnel_id' in patch) settings.funnel_id = patch.funnel_id;
+        if ('allow_catalog_actions' in patch) settings.allow_catalog_actions = patch.allow_catalog_actions;
         return window.Response.json({ success: true, config: settings });
       }
-      return window.Response.json(url === '/api/funnels' ? { funnels: hasFunnels ? funnels : [] } : { config: settings });
+      return window.Response.json(url === '/api/funnels' ? { funnels: hasFunnels ? funnels : [] }
+        : { config: url.includes('/instagram/') ? instagramSettings : settings });
     }) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
     await window.loadFunnelChannels();
@@ -1761,8 +1764,18 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.equal(field('instagramSavedFunnel').textContent, 'Sem funil vinculado');
     hasFunnels = true;
     settings.funnel_id = 'vender';
+    instagramSettings.funnel_id = 'vender';
     await window.loadFunnelChannels();
     assert.equal(field('channelFunnel').value, 'vender');
+    assert.equal(field('allowCatalogActions').checked, false);
+    assert.equal(field('allowCatalogActions-instagram').checked, false);
+    field('allowCatalogActions').click();
+    assert.equal(field('saveFunnelBinding').disabled, false);
+    field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(requests, [{ allow_catalog_actions:true }]);
+    assert.equal(field('channelFunnel').value, 'vender');
+    assert.equal(field('allowCatalogActions-instagram').checked, false);
     assert.ok(field('channelFunnel').querySelector('option[value=inativo]'));
     window.refreshSimulationFunnels(funnels);
     field('simulationFunnelSelect').value = 'vender';
@@ -1779,7 +1792,8 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.equal(field('simulationFunnel').textContent, 'Venda');
     field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(requests, [{ funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
+    assert.deepEqual(requests, [{ allow_catalog_actions:true }, { funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
+    assert.equal(field('allowCatalogActions').checked, true);
     assert.equal(field('whatsappSavedFunnel').hidden, false);
     assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Suporte · Fazer triagem de suporte/);
     assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Enviar link de pagamento/);

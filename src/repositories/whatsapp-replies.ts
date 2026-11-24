@@ -162,19 +162,20 @@ export function saveReplyDelivery(db: D1Database, job: ChannelReplyJob, run: Rep
     .bind(job.conversationId, job.triggerMessageId, run.lease_token, delivery, Date.now(), Date.now()+LEASE_MS).run();
 }
 
-export async function beginReplyPart(db: D1Database, job: ChannelReplyJob, run: ReplyRun, part: number) {
+export async function beginReplyPart(db: D1Database, job: ChannelReplyJob, run: ReplyRun, part: number, catalogConfig?: string) {
   const result = await db.prepare(`UPDATE whatsapp_reply_runs SET sending_part=?4,lease_until=?5
     WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3 AND terminal=0
     AND sending_part IS NULL AND confirmed_parts=?4
     AND EXISTS (SELECT 1 FROM conversations c JOIN tenants t ON t.id=c.tenant_id WHERE c.id=?1
       AND c.last_inbound_msg_id=?2 AND c.reply_scheduled_for IS NOT NULL AND c.ai_paused=0
-      AND c.reply_epoch=whatsapp_reply_runs.reply_epoch AND t.active=1
+      AND c.reply_epoch=whatsapp_reply_runs.reply_epoch AND t.active=1 AND (?10 IS NULL OR t.bot_config IS ?10)
       AND c.channel=?7 AND ((?7='whatsapp' AND t.phone_number_id=?6 AND t.whatsapp_ai_enabled=1) OR (?7='instagram' AND EXISTS (
         SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel=c.channel
           AND a.external_account_id=?6 AND a.status='connected' AND a.ai_enabled=1 AND a.connection_version=?8 AND a.id=?9))))`)
     .bind(job.conversationId,job.triggerMessageId,run.lease_token,part,Date.now()+LEASE_MS,
       job.channel === 'instagram' ? job.externalAccountId : job.phoneNumberId,job.channel ?? 'whatsapp',
-      job.channel === 'instagram' ? job.connectionVersion : null,job.channel === 'instagram' ? job.channelAccountId : null).run();
+      job.channel === 'instagram' ? job.connectionVersion : null,job.channel === 'instagram' ? job.channelAccountId : null,
+      catalogConfig ?? null).run();
   return result.meta.changes > 0;
 }
 
@@ -206,7 +207,7 @@ export async function retryReply(db: D1Database, job: ChannelReplyJob, run: Repl
 }
 
 export async function finishReply(db: D1Database, job: ChannelReplyJob, run: ReplyRun,
-  options: { throughTrigger: boolean; handoff?: string; confirmed?: boolean; tags?: string[]; followup?: boolean }) {
+  options: { throughTrigger: boolean; handoff?: string; supportHandoff?: boolean; confirmed?: boolean; tags?: string[]; followup?: boolean }) {
   const now = Date.now();
   const statements = [];
   const confirmedAt = job.channel !== 'instagram' && options.confirmed && options.followup && !options.handoff
@@ -218,11 +219,12 @@ export async function finishReply(db: D1Database, job: ChannelReplyJob, run: Rep
     const occurredAt = new Date(now).toISOString();
     const handoffGuard = `id=?1 AND tenant_id=?4 AND ai_paused=0 AND reply_epoch=?5 AND ${ownsRun()}`;
     const handoffBindings = [job.conversationId, job.triggerMessageId, run.lease_token, job.tenantId, run.reply_epoch, occurredAt] as const;
-    statements.push(
-      db.prepare(`INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,capi_event,capi_flag)
+    if (!options.supportHandoff) {
+      statements.push(db.prepare(`INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,capi_event,capi_flag)
         SELECT tenant_id,id,'handoff:'||id||':'||?2,?6,'ai.handoff','QualifiedLead','qualified_on_handoff'
-        FROM conversations WHERE ${handoffGuard}`).bind(...handoffBindings),
-      db.prepare(`UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL
+        FROM conversations WHERE ${handoffGuard}`).bind(...handoffBindings));
+    }
+    statements.push(db.prepare(`UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL
         WHERE ${handoffGuard}`).bind(...handoffBindings,options.handoff),
     );
   }
@@ -235,7 +237,7 @@ export async function finishReply(db: D1Database, job: ChannelReplyJob, run: Rep
   }
   statements.push(db.prepare(`UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${ownsRun()}`)
     .bind(job.conversationId,job.triggerMessageId,run.lease_token));
-  if (options.confirmed) {
+  if (options.confirmed && !options.supportHandoff) {
     statements.push(db.prepare(`WITH next_stage AS MATERIALIZED (SELECT candidate.id FROM crm_stages candidate
       JOIN crm_effective_stages current ON current.conversation_id=?1 AND current.is_default_initial=1
       JOIN crm_stages initial ON initial.id=current.stage_id

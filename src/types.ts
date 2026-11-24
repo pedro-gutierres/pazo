@@ -253,6 +253,7 @@ export interface CustomProcedure {
 
 export interface ChannelAttendanceConfig {
   funnel_id?: string;
+  allow_catalog_actions?: boolean;
 }
 
 export interface BotConfig {

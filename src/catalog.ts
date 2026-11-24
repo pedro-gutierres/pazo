@@ -151,11 +151,19 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
 }
 
 export function catalogCheckoutReply(text: string, config: BotConfig, funnel?: FunnelDefinition | null) {
-  if (funnel?.objective_type !== 'sell_link' || !funnel.steps.products) return text;
-  const allowed = new Set(selectedCatalogItems(config, funnel)?.filter(item => item.no_checkout_url !== true)
-    .map(item => funnelWebUrl(item.checkout_url)).filter(Boolean));
   const links = text.match(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`]+/gi) ?? [];
-  const unknown = links.some(url => !allowed.has(funnelWebUrl(url)) && !allowed.has(funnelWebUrl(url.replace(/[.,!?;:)\]}]+$/, ''))));
+  if (!links.length) return text;
+  const sales = funnel?.objective_type === 'sell_link' ? funnel : undefined;
+  const allowed = new Set(sales?.steps.products
+    ? selectedCatalogItems(config, sales)?.filter(item => item.no_checkout_url !== true).map(item => funnelWebUrl(item.checkout_url))
+    : sales?.steps.conversion_offers?.map(item => funnelWebUrl(item.url)));
+  const registered = new Set(catalogItems(config).map(item => funnelWebUrl(item.checkout_url)).filter(Boolean));
+  const unknown = links.some(url => {
+    const bare = funnelWebUrl(url);
+    const trimmed = funnelWebUrl(url.replace(/[.,!?;:)\]}]+$/, ''));
+    return ![bare, trimmed].some(value => value && allowed.has(value))
+      && (Boolean(sales?.steps.products) || registered.has(bare) || registered.has(trimmed));
+  });
   if (!unknown) return text;
   return allowed.size
     ? 'Não consegui enviar o link de pagamento. Qual produto você quer comprar?'

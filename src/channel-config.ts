@@ -9,12 +9,15 @@ const BUSINESS_FIELDS = [
 ] as const;
 
 export function channelConfig(cfg: BotConfig, channel: string): ChannelAttendanceConfig {
-  const funnelId = cfg.channels?.[channel]?.funnel_id;
-  return typeof funnelId === 'string' ? { funnel_id: funnelId } : {};
+  const selected = cfg.channels?.[channel];
+  return {
+    ...(typeof selected?.funnel_id === 'string' ? { funnel_id: selected.funnel_id } : {}),
+    ...(selected?.allow_catalog_actions === true ? { allow_catalog_actions: true } : {}),
+  };
 }
 
 export function validateConfigPatch(patch: Record<string, unknown>, area: 'business' | 'channel') {
-  const allowed: readonly string[] = area === 'business' ? BUSINESS_FIELDS : ['funnel_id'];
+  const allowed: readonly string[] = area === 'business' ? BUSINESS_FIELDS : ['funnel_id', 'allow_catalog_actions'];
   if (Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('Campos de configuração inválidos.');
   if (area === 'business') {
     const offers = patch.procedure_items;
@@ -26,6 +29,9 @@ export function validateConfigPatch(patch: Record<string, unknown>, area: 'busin
   }
 
   const funnelId = patch.funnel_id;
+  if (Object.hasOwn(patch, 'allow_catalog_actions') && typeof patch.allow_catalog_actions !== 'boolean') {
+    throw new Error('Informe se o canal pode vender e agendar fora do funil.');
+  }
   if (funnelId != null && (typeof funnelId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(funnelId))) {
     throw new Error('Funil inválido.');
   }

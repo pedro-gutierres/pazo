@@ -2,6 +2,8 @@ import { attendanceCatalog, catalogCheckoutReply } from './catalog';
 import { cleanAssistantHistory, redactAssistantText, redactSecrets, withoutActionTags } from './assistant-text';
 import { attendanceAction, type SimulationAction } from './attendance-actions';
 import { classifyAttendanceIntent, clarifyAttendance, funnelForAttendanceIntent } from './attendance-intent';
+import { assistFromCatalog, catalogBookingTime } from './attendance-catalog';
+import { channelConfig } from './channel-config';
 import { parseWorkspaceModules } from './workspace-modules';
 import { tenantConfig } from "./access";
 import { askAssistantClaude, type ChatTurn, type SimulationAttachment } from "./claude";
@@ -65,12 +67,20 @@ export async function askPatientSimulation(env: Env, tenant: Tenant, history: Ch
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
   if (latest?.role === 'user' && recent.length) recent[recent.length - 1].content = redactAssistantText(latest.content).trim();
-  const intent = await classifyAttendanceIntent(recent,
+  const { intent, catalog: request } = await classifyAttendanceIntent(recent,
     (instructions, turns) => askAssistantClaude(env, 'simulation', instructions, turns, attachment));
-  if (intent === 'clarify') return { reply: clarifyAttendance };
-
   const modules = parseWorkspaceModules(tenant);
   const original = tenantConfig(tenant);
+  const alternative = assistFromCatalog({
+    config: original, funnel: selectedFunnel, intent, request, history: recent,
+    allowActions: channelConfig(original, channel).allow_catalog_actions === true,
+    canBook: Boolean(modules.agenda && tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request'),
+  });
+  if (alternative) {
+    if ('booking' in alternative) return { reply: 'Exemplo de reserva para ' + catalogBookingTime(alternative.booking.scheduledAt) + '.', action: 'schedule' };
+    return { reply: redactAssistantText(alternative.text), ...(alternative.handoff ? { action: 'handoff' } : {}) };
+  }
+  if (intent === 'clarify') return { reply: clarifyAttendance };
   const effectiveFunnel = funnelForAttendanceIntent(selectedFunnel, intent);
   const catalog = attendanceCatalog(original, effectiveFunnel);
   const config = simulationConfig(catalog.config);

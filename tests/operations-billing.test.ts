@@ -158,6 +158,86 @@ test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa i
   } finally { globalThis.fetch = original; }
 });
 
+test('Catálogo fora do funil consulta itens, respeita a opção e confirma reservas com as próprias condições', async () => {
+  const { db, env } = setup();
+  const owner = await account(env);
+  await ready(db, owner.id, false);
+  const funnel = await seedFunnel(env.DB, owner.id, {
+    ...freeFunnel, steps: { ...freeFunnel.steps, service_ids: ['avaliacao'] }, behavior: immediate,
+  });
+  const data = attendanceConfig(funnel);
+  await env.DB.prepare('UPDATE tenants SET bot_config=?2 WHERE id=?1').bind(owner.id, JSON.stringify({
+    ...data, procedure_items: [
+      { ...data.procedure_items[0], kind:'service', pricing:'free' },
+      { id:'limpeza', kind:'service', name:'Limpeza', checked:true, pricing:'paid', price:'120', currency:'BRL', duration:'40 min' },
+      { id:'kit', kind:'physical', name:'Kit de cuidados', checked:true, price:'50', currency:'BRL',
+        note:'Inclui dois itens.', fulfillment:'Retirada na loja', checkout_url:'https://example.test/kit' },
+      { id:'desativado', kind:'service', name:'Desativado', checked:false, duration:'30 min' },
+    ],
+  })).run();
+  assert.equal((await operate(env, owner.cookie)).status, 200);
+  const patch = (value: object, channel = 'whatsapp') => setChannelConfig(env, owner.cookie, channel, value);
+  assert.equal((await patch({ allow_catalog_actions: 'yes' })).status, 400);
+  const sent: string[] = [];
+  const old = globalThis.fetch;
+  let decision: Record<string, unknown>;
+  let changeDuringReply = false;
+  globalThis.fetch = async (input, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (String(input).includes('anthropic')) {
+      assert.ok(isAttendanceClassification(body));
+      if (changeDuringReply) {
+        changeDuringReply = false;
+        assert.equal((await patch({ allow_catalog_actions: false })).status, 200);
+      }
+      return attendanceClassification(JSON.stringify(decision));
+    }
+    sent.push(body.text.body);
+    return Response.json({ messages: [{ id: 'flex-' + sent.length }] });
+  };
+  const send = async (text: string, catalog: Record<string, unknown>) => {
+    decision = { intent: 'funnel', catalog };
+    assert.equal((await inbound(env, owner.id, crypto.randomUUID(), text)).acked, true);
+    return sent.at(-1)!;
+  };
+  try {
+    const buy = { action:'buy', query:'Kit de cuidados' };
+    assert.match(await send('Quanto custa o kit?', { ...buy, action:'info' }), /BRL 50,00/);
+    assert.doesNotMatch(sent.at(-1)!, /https:/);
+    assert.match(await send('Quero comprar o kit.', buy), /A equipe pode ajudar/);
+    assert.equal((await patch({ allow_catalog_actions: true }, 'instagram')).status, 200);
+    assert.match(await send('Quero comprar o kit.', buy), /A equipe pode ajudar/);
+    const saved = await patch({ allow_catalog_actions: true });
+    assert.deepEqual((await saved.json() as any).config, { funnel_id:funnel, allow_catalog_actions:true });
+    assert.match(await send('Quero comprar o kit.', buy), /https:\/\/example\.test\/kit/);
+
+    const booking = { action:'schedule', query:'Limpeza', scheduledAt:'2036-01-02 09:00', customerName:'Ana Silva' };
+    assert.match(await send('Quero limpeza dia 2 de janeiro de 2036 às 9h. Meu nome é Ana Silva.', booking), /Posso tentar reservar Limpeza.*BRL 120,00/);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 0);
+    assert.match(await send('Sim, pode marcar.', { action:'schedule', query:'Limpeza' }), /Horário reservado para Limpeza/);
+    const appointment = await db.prepare('SELECT service_id, procedure, duration FROM appointments').first();
+    assert.deepEqual({ ...appointment }, { service_id:'limpeza', procedure:'Limpeza', duration:'40 min' });
+    assert.match(await send('Quero outra limpeza no mesmo horário.', booking), /Posso tentar reservar/);
+    assert.match(await send('Confirmo', { action:'schedule', query:'Limpeza' }), /indisponível/);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 1);
+
+    changeDuringReply = true;
+    decision = { intent: 'funnel', catalog: buy };
+    const job = { phoneNumberId:'phone-' + owner.id, from:'5511999999999', waMessageId:'flex-revoked', type:'text', text:'Quero comprar o kit de novo.' };
+    const before = sent.length;
+    assert.equal((await queueJob(env, job)).retried, true);
+    assert.equal(sent.length, before);
+    assert.equal((await queueJob(env, job, 2)).acked, true);
+    assert.match(sent.at(-1)!, /A equipe pode ajudar/);
+
+    assert.match(await send('Vocês fazem Desativado?', { action:'info', query:'Desativado' }), /Qual é o nome/);
+    assert.match(await send('É o Desativado.', { action:'info', query:'Desativado' }), /Vou encaminhar/);
+    assert.match(String(await db.prepare('SELECT handoff_reason FROM conversations WHERE tenant_id=?1').bind(owner.id).first('handoff_reason')), /Faltam informações/);
+    assert.equal(await db.prepare('SELECT ai_paused FROM conversations WHERE tenant_id=?1').bind(owner.id).first('ai_paused'), 1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM tracking_events WHERE webhook_event='ai.handoff'").first('n'), 0);
+  } finally { globalThis.fetch = old; }
+});
+
 test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
   const { env } = setup();
   for (const health of [false, true]) {

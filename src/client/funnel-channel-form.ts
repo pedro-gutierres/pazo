@@ -14,9 +14,12 @@ function mountChannelForm(channel: SupportedChannel) {
   let availableFunnels: ListedFunnel[] = [];
   let savedFunnel: string | null = null;
   const selector = field('channelFunnel') as unknown as HTMLSelectElement;
+  const catalogActions = field('allowCatalogActions') as unknown as HTMLInputElement;
+  let savedCatalogActions = false;
   const concise = channel === 'whatsapp';
   let saving = false;
   const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
+  const hasChanges = () => !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
 
   function renderFunnelHint() {
     const selected = availableFunnels.find(funnel => funnel.id === selector?.value);
@@ -28,7 +31,7 @@ function mountChannelForm(channel: SupportedChannel) {
       savedLabel.hidden = concise && !saved;
     }
     const changed = pending();
-    field('saveFunnelBinding').disabled = saving || !changed;
+    field('saveFunnelBinding').disabled = saving || !hasChanges();
     window.refreshAttendanceSimulation?.();
     window.refreshAttendanceControls?.();
     const message = field('funnelBindingHint');
@@ -59,6 +62,7 @@ function mountChannelForm(channel: SupportedChannel) {
   }
 
   selector?.addEventListener('change', renderFunnelHint);
+  catalogActions.addEventListener('change', renderFunnelHint);
 
   async function loadChannelConfig(directory: Promise<ListedFunnel[]>) {
     const workspace = funnelWorkspace();
@@ -80,6 +84,7 @@ function mountChannelForm(channel: SupportedChannel) {
         channels: { ...dashboardState.currentConfig?.channels,[channel]:data.config } };
       availableFunnels = funnels;
       savedFunnel = data.config.funnel_id ?? null;
+      savedCatalogActions = catalogActions.checked = data.config.allow_catalog_actions === true;
       form.hidden = false;
       renderOptions(savedFunnel);
       status.hidden = true;
@@ -91,11 +96,14 @@ function mountChannelForm(channel: SupportedChannel) {
 
   async function saveFunnelBinding() {
     const button = field('saveFunnelBinding');
-    if (button.disabled || !pending()) return;
+    if (button.disabled || !hasChanges()) return;
     const revision = loadRevision;
     const workspace = funnelWorkspace();
     const current = () => revision === loadRevision && workspace === funnelWorkspace();
-    const patch = { funnel_id: selector.value || null, previous_funnel_id: savedFunnel };
+    const patch = {
+      ...(pending() ? { funnel_id: selector.value || null, previous_funnel_id: savedFunnel } : {}),
+      ...(catalogActions.checked !== savedCatalogActions ? { allow_catalog_actions: catalogActions.checked } : {}),
+    };
     saving = true;
     button.disabled = true;
     try {
@@ -111,10 +119,11 @@ function mountChannelForm(channel: SupportedChannel) {
       if(!res.ok)throw new Error(data.error||'Não foi possível salvar o vínculo.');
       dashboardState.currentConfig={...dashboardState.currentConfig,channels:{...dashboardState.currentConfig?.channels,[channel]:data.config}};
       savedFunnel = data.config.funnel_id ?? null;
+      savedCatalogActions = data.config.allow_catalog_actions === true;
       await loadOnboarding();
       if (!current()) return;
       renderFunnelHint();
-      showToast('Vínculo salvo.','emerald');
+      showToast('Configurações do canal salvas.','emerald');
     } catch(err) { if (current()) showToast(err.message,'rose'); }
     finally {
       saving = false;

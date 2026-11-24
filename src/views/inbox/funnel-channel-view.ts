@@ -14,8 +14,12 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
             <button type="button" data-edit-linked-funnel class="pazo-text-button hidden" hidden>Editar funil</button>
           </div>
         </div>
+        <div class="space-y-1">
+          <label class="pazo-checkbox-line"><input id="allowCatalogActions" type="checkbox" aria-describedby="catalogActionsHint"> Permitir vendas e agendamentos fora do funil</label>
+          <p id="catalogActionsHint" class="pazo-field-hint">A IA pode consultar todo o catálogo quando o cliente perguntar por outro item. Com esta opção, também pode enviar links de compra e reservar horários quando o cliente pedir.</p>
+        </div>
         <div class="${channel === 'instagram' ? 'pazo-save-bar ' : ''}flex justify-end">
-            <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar funil do canal</button>
+            <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar configurações do canal</button>
         </div>
     </form>
 `;

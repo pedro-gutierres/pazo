@@ -75,8 +75,13 @@ export async function patchTenantConfig(
         else (next as unknown as Record<string, unknown>)[key] = value;
       }
     } else {
-      const funnelId = patch.funnel_id === undefined ? channelConfig(old, channel).funnel_id : patch.funnel_id as string | null;
-      next.channels = { ...next.channels, [channel]: funnelId ? { funnel_id: funnelId } : {} };
+      const settings = channelConfig(old, channel);
+      const funnelId = patch.funnel_id === undefined ? settings.funnel_id : patch.funnel_id as string | null;
+      const allow = patch.allow_catalog_actions ?? settings.allow_catalog_actions;
+      next.channels = { ...next.channels, [channel]: {
+        ...(funnelId ? { funnel_id: funnelId } : {}),
+        ...(allow ? { allow_catalog_actions: true } : {}),
+      } };
     }
     if (patch.clinic_name !== undefined && patch.clinic_name !== null
       && (typeof patch.clinic_name !== 'string' || patch.clinic_name.trim().length < 2 || patch.clinic_name.trim().length > 120)) {
