@@ -1,6 +1,6 @@
 import { durationMinutes } from './dates';
 import { formatServicePrice, readCatalogPrice } from './catalog-price';
-import type { FunnelDefinition } from './funnel-contract';
+import { funnelMeeting, type FunnelDefinition } from './funnel-contract';
 import { funnelWebUrl } from './funnel-validation';
 import type { BotConfig, ProcedureItem, ProfessionalRecord } from './types';
 
@@ -24,6 +24,14 @@ export function catalogItems(config: BotConfig): ProcedureItem[] {
 
 export function catalogServices(config: BotConfig): CatalogItem[] {
   return catalogItems(config).filter((item): item is CatalogItem => Boolean(item?.id && (!item.kind || item.kind === 'service')));
+}
+
+export function bookableCatalogServices(config?: BotConfig | null) {
+  return config ? catalogServices(config).filter(item => item.checked !== false && item.name?.trim() && durationMinutes(item.duration) !== null) : [];
+}
+
+export function professionalOffersService(professional: ProfessionalRecord, config: BotConfig | null | undefined, serviceId: string) {
+  return Boolean(config && professionalOffers(professionalScope(professional, catalogServices(config)), serviceId));
 }
 
 export function professionalScope(professional: ProfessionalRecord, services: CatalogItem[]): ProfessionalScope {
@@ -75,6 +83,8 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
 }
 
 export function serviceIds(funnel?: FunnelDefinition | null) {
+  const meeting = funnelMeeting(funnel);
+  if (meeting) return meeting.service_id ? [meeting.service_id] : [];
   return funnel?.objective_type === 'schedule_paid' || funnel?.objective_type === 'schedule_free'
     ? funnel.steps.service_ids : undefined;
 }
@@ -92,16 +102,18 @@ export function selectedCatalogItems(config: BotConfig, funnel?: FunnelDefinitio
   const isProduct = funnel?.objective_type === 'sell_link';
   return selected.filter((item): item is CatalogItem => Boolean(item && item.checked !== false && !catalogPending(item).length
     && (isProduct ? item.kind === 'physical' || item.kind === 'digital'
-      : (!item.kind || item.kind === 'service') && item.pricing === expectedPrice)));
+      : (!item.kind || item.kind === 'service') && (Boolean(funnelMeeting(funnel)) || item.pricing === expectedPrice))));
 }
 
 export function catalogReady(config: BotConfig, funnel: FunnelDefinition, professionals?: ProfessionalRecord[]) {
   const selected = selectedCatalogItems(config, funnel);
   if (!selected) return true;
-  if (selected.length !== catalogSelection(funnel)?.length || new Set(selected.map(item => catalogName(item.name))).size !== selected.length) return false;
+  if (!selected.length || selected.length !== catalogSelection(funnel)?.length || new Set(selected.map(item => catalogName(item.name))).size !== selected.length) return false;
   if (!serviceIds(funnel) || !professionals) return true;
   const services = catalogServices(config);
-  const scopes = professionals.filter(professional => professional.active === 1).map(professional => professionalScope(professional, services));
+  const meeting = funnelMeeting(funnel);
+  const scopes = professionals.filter(professional => professional.active === 1 && (!meeting || professional.id === meeting.professional_id))
+    .map(professional => professionalScope(professional, services));
   return selected.every(item => scopes.some(scope => professionalOffers(scope, item.id)));
 }
 
@@ -123,7 +135,9 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
     return { config: scopedConfig, funnel: { ...funnel, steps: { ...funnel.steps, conversion_offers } }, professionals };
   }
   const services = catalogServices(config);
+  const meeting = funnelMeeting(funnel);
   const scopedProfessionals = professionals.flatMap(professional => {
+    if (meeting && professional.id !== meeting.professional_id) return [];
     const scope = professionalScope(professional, services);
     const names = selected.filter(item => professionalOffers(scope, item.id)).map(item => item.name);
     return names.length ? [{ ...professional, procedures_json: JSON.stringify(names) }] : [];

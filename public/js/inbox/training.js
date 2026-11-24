@@ -71,12 +71,6 @@
         headers: headers(workspace),
         body: JSON.stringify(body)
       });
-    },
-    async professionals(workspace) {
-      const response = await fetch("/api/professionals?active_only=1", { headers: headers(workspace) });
-      const result = await response.json();
-      if (!response.ok) throw new Error("Habilite a Agenda nas Configura\xE7\xF5es do neg\xF3cio para selecionar um profissional.");
-      return result.professionals;
     }
   };
   function confirmFunnelAction(title, message, action, opener) {

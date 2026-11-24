@@ -141,6 +141,11 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
       let count = 0;
       for (const option of Array.from(input.options) as any[]) {
         if (option.hidden || !normalize(option.textContent || '').includes(normalize(search ? search.value : query))) continue;
+        if (option.hasAttribute('data-divider-before') && list.children.length) {
+          const divider = node('hr', 'pazo-option-divider');
+          divider.setAttribute('role', 'presentation');
+          list.append(divider);
+        }
         const item = button('', 'pazo-option', () => commit(input, option.value));
         item.append(node('span', '', option.textContent || ''), node('span', '', option.selected ? '✓' : ''));
         item.setAttribute('role', 'option');

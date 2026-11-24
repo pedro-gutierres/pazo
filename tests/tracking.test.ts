@@ -252,8 +252,10 @@ test('records only a successful handoff and the first appointment confirmation',
 
   const professional = db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
     VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`).run();
+  db.sqlite.prepare('UPDATE tenants SET bot_config=? WHERE id=?')
+    .run(JSON.stringify({ procedure_items: [{ id: 'consulta', kind: 'service', name: 'Consulta', duration: '30 min' }] }), 'a');
   const booked = await owner('/api/appointments','POST', { conversationId: id, patientName: 'Contato',
-    procedure: 'Consulta', scheduledAt: '2031-01-06 09:00', status: 'agendado',
+    serviceId: 'consulta', scheduledAt: '2031-01-06 09:00', status: 'agendado',
     professionalId: Number(professional.lastInsertRowid) });
   assert.equal(booked.status, 200);
   const { id: appointmentId } = await booked.json() as any;

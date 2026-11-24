@@ -1,5 +1,5 @@
-import { attendanceCatalog, catalogCheckoutReply, catalogName, catalogServices, professionalOffers, professionalScope, selectedCatalogItems, serviceIds } from './catalog';
-import { resolveAttendance, closerMeetingLabel, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
+import { attendanceCatalog, bookableCatalogServices, catalogCheckoutReply, catalogName, professionalOffersService, selectedCatalogItems, serviceIds } from './catalog';
+import { resolveAttendance, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
 import { funnelReference, loadChannelFunnel } from './repositories/funnels';
 import { attendanceAction } from './attendance-actions';
 import { observeWhatsAppSend, recordWhatsAppHealth } from './whatsapp-health';
@@ -14,7 +14,6 @@ import { getInstagramContact, InstagramSendError, instagramWindowMs, splitInstag
 import { connectedInstagramForConversation, instagramConnectionMatches, invalidateInstagramCredential } from './repositories/instagram-accounts';
 import { askClaude, type ChatTurn, type ImageAttachment } from './claude';
 import { buildSystemPromptParts } from './prompt';
-import { bookableOffers } from './business-rules';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, createAppointment,
   getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from './auth';
@@ -314,29 +313,26 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
       if (book) {
         const meeting = funnelMeeting(funnel);
         const selected = serviceIds(funnel) ? selectedCatalogItems(config, funnel) : undefined;
-        const offers = meeting ? [] : selected ?? bookableOffers(config);
-        const name = field(book.procedure).toLocaleLowerCase('pt-BR');
-        const offer = name ? offers.find(item => catalogName(item.name) === name)
-          : offers.length === 1 ? offers[0] : undefined;
-        const duration = meeting?.duration ?? offer?.duration;
-        const procedure = meeting ? closerMeetingLabel : offer?.name;
-        if (!duration || !procedure) {
+        const offers = selected ?? bookableCatalogServices(config);
+        const name = catalogName(field(book.procedure));
+        const offer = meeting ? offers.find(item => item.id === meeting.service_id)
+          : name ? offers.find(item => catalogName(item.name) === name) : offers.length === 1 ? offers[0] : undefined;
+        if (!offer?.duration) {
           text = schedulingUnavailable;
         } else {
           const professionals = await listProfessionals(env.DB, tenant.id, true);
-          const eligible = selected && offer?.id ? professionals.filter(pro =>
-            professionalOffers(professionalScope(pro, catalogServices(config)), offer.id!)) : professionals;
+          const eligible = professionals.filter(pro => professionalOffersService(pro, config, offer.id));
           const requested = book.professional_id || book.professional_name;
-          const professional = meeting ? professionals.find(item => item.id === meeting.professional_id)
-            : findProfessional(eligible, book, Boolean(selected && requested));
+          const professional = meeting ? eligible.find(item => item.id === meeting.professional_id)
+            : findProfessional(eligible, book, Boolean(requested));
           const context = await currentReply(env, job, run, draft.signature);
           if (!context) return null;
-          const created = await createAppointment(env.DB, tenant.id, contactWaId,
-            field(book.patient_name, context.conversation.contact_name || 'Contato'), procedure,
+          const created = professional ? await createAppointment(env.DB, tenant.id, contactWaId,
+            field(book.patient_name, context.conversation.contact_name || 'Contato'), offer.name,
             field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
-            duration, professional?.id, professional?.name, 'IA', phoneId, selected && professional ? {
-              ...source, catalog: { config: tenant.bot_config, scope: professional.catalog_scope_json ?? null, legacy: professional.procedures_json },
-            } : source, meeting ? 'closer_meeting' : 'service');
+            offer.duration, professional.id, professional.name, 'IA', phoneId, source, {
+              id: offer.id, config: tenant.bot_config, scope: professional.catalog_scope_json ?? null, legacy: professional.procedures_json,
+            }) : { success: false, outsideHours: false };
           if (!created.success) {
             text = created.outsideHours && meeting?.outside_hours_instruction
               ? await outsideHoursReply(env, job, rows, meeting.outside_hours_instruction)

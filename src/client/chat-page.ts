@@ -649,8 +649,8 @@ function resetChatChannel(channel: SupportedChannel) {
       document.getElementById('appPatientName').value = name;
       document.getElementById('appPatientPhone').value = activeChatChannel() === 'instagram' ? '' : dashboardState.activePhone;
       if (activeChatChannel() === 'instagram') {
-        openAppointmentModal('Avaliação Inicial / Consulta','','09:00',dashboardState.activeConversationId,'instagram');
-      } else openAppointmentModal('Avaliação Inicial / Consulta','','09:00',dashboardState.activeConversationId);
+        openAppointmentModal('','','09:00',dashboardState.activeConversationId,'instagram');
+      } else openAppointmentModal('','','09:00',dashboardState.activeConversationId);
     }
 
     async function handleClearCurrentChat() {

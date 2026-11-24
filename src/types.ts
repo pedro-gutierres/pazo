@@ -251,12 +251,6 @@ export interface CustomProcedure {
   note?: string;
 }
 
-export interface InitialConsultationConfig {
-  duration?: string;
-  price?: string;
-  details?: string;
-}
-
 export interface ChannelAttendanceConfig {
   funnel_id?: string;
 }
@@ -271,7 +265,6 @@ export interface BotConfig {
   procedure_items?: ProcedureItem[];
   catalog_revision?: string;
   custom_procedures?: CustomProcedure[];
-  initial_consultation?: InitialConsultationConfig;
   payment_methods?: string;
   insurance?: string;
   address?: string;

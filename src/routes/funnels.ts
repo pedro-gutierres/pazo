@@ -96,7 +96,9 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
       const agenda = Boolean(serviceIds(funnel));
       const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
       if (agenda && !parseWorkspaceModules(tenant).agenda || !catalogReady(config, funnel, professionals)) {
-        throw new FunnelInputError('Selecione somente itens disponíveis do catálogo deste negócio.');
+        throw new FunnelInputError(funnelMeeting(funnel)
+          ? 'Escolha um serviço disponível em Serviços e um profissional habilitado para realizá-lo.'
+          : 'Selecione somente itens disponíveis do catálogo deste negócio.');
       }
       funnel.catalog_ready = true;
     }

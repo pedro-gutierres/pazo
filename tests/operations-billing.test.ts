@@ -29,7 +29,7 @@ function catalogPrice(id:string) {
     unit_price:{amount:String(PLANS[plan][cycle]),currency_code:'BRL'},billing_cycle:{interval:cycle==='monthly'?'month':'year',frequency:1}};
 }
 
-const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', initial_consultation:{duration:'30 min'}, procedure_items:[{name:'Avaliação',duration:'30 min',checked:true,note:'Avaliação inicial do atendimento.'}] };
+const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', procedure_items:[{id:'avaliacao',name:'Avaliação',duration:'30 min',checked:true,note:'Avaliação inicial do atendimento.'}] };
 const immediate = { response_delay_seconds: 0 };
 const attendanceConfig = (funnelId: string) => ({ ...config, channels: { whatsapp: { funnel_id: funnelId } } });
 
@@ -158,7 +158,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   assert.equal((await api(env, '/api/business/config', workspace.cookie, {
     hours: config.hours, procedure_items: [
       { name: 'Kit', kind: 'physical', checked: true, note: 'Kit completo.' },
-      { name: 'Consultoria', kind: 'service', duration: '30 min', checked: true },
+      { id: 'consultoria', name: 'Consultoria', kind: 'service', duration: '30 min', checked: true },
     ],
   }, 'PATCH')).status, 200);
   assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda']);
@@ -183,7 +183,7 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
   await db.prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc='mock',whatsapp_diagnosed_at=?3
     WHERE id=?1`).bind(workspace.id, 'phone-' + workspace.id, new Date().toISOString()).run();
   const configSave = await api(env, '/api/business/config', workspace.cookie, {
-    hours: null, initial_consultation: null, extra: 'Orçamentos de serviços locais.',
+    hours: null, extra: 'Orçamentos de serviços locais.',
   }, 'PATCH');
   assert.equal(configSave.status, 200);
   assert.equal((await operational(true)).status, 200);
@@ -606,19 +606,64 @@ test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia op
   assert.equal((await loadCommercialAccess(env.DB,(await getTenantById(env.DB,user.id))!)).readiness.training,false);
 });
 
-test('CSV exige prévia, confirmação e isolamento; repetir commit não duplica ocupações',async()=>{
-  const {db,env}=setup();const a=await account(env),b=await account(env);await ready(db,a.id);await ready(db,b.id);
-  const preview=await api(env,'/api/agenda/import/preview',a.cookie,{csv:'profissional,inicio,fim\nProfissional,2030-01-01 10:00,2030-01-01 11:00'});
-  assert.equal(preview.status,200);const data:any=await preview.json();assert.equal((await db.prepare('SELECT count(*) AS n FROM appointment_blocks').first<any>()).n,0);
-  assert.equal((await api(env,'/api/agenda/import/commit',b.cookie,{batchId:data.batchId,confirmed:true})).status,404);
-  assert.equal((await api(env,'/api/agenda/import/commit',a.cookie,{batchId:data.batchId})).status,400);
-  for(let i=0;i<2;i++)assert.equal((await api(env,'/api/agenda/import/commit',a.cookie,{batchId:data.batchId,confirmed:true})).status,200);
-  assert.equal((await db.prepare('SELECT count(*) AS n FROM appointment_blocks').first<any>()).n,1);assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n,0);
-  await api(env,'/api/agenda/import/undo',a.cookie,{batchId:data.batchId,confirmed:true});assert.equal((await db.prepare('SELECT count(*) AS n FROM appointment_blocks').first<any>()).n,0);
+test('Rotas de importação foram removidas e bloqueios antigos continuam removíveis', async () => {
+  const db = new MockD1Database();
+  const migration = '0048_retire_legacy_agenda.sql';
+  for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
+  }
+  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
+  const user = await account(env);
+  const employee = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
+  await db.prepare(`INSERT INTO appointment_blocks(tenant_id,professional_id,starts_at,ends_at,source,batch_id)
+    VALUES(?1,?2,'2030-01-01 10:00','2030-01-01 11:00','pazo_csv','old')`).bind(user.id, employee).run();
+  db.sqlite.exec(fs.readFileSync(path.join('migrations', migration), 'utf8'));
+
+  for (const operation of ['preview', 'commit', 'undo']) {
+    const response = await api(env, '/api/agenda/import/' + operation, user.cookie, { batchId: 'old', confirmed: true });
+    assert.equal(response.status, 404);
+  }
+  const response = await api(env, '/api/agenda/blocks', user.cookie);
+  const { blocks } = await response.json() as { blocks: { id: number; professional_id: number }[] };
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].professional_id, employee);
+  assert.equal((await api(env, '/api/agenda/blocks', user.cookie, { id: blocks[0].id }, 'DELETE')).status, 200);
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });
-test('CSV de outro formato, profissionais ambíguos e datas inválidas não são importados',async()=>{
-  const {db,env}=setup();const user=await account(env);await ready(db,user.id);
-  for(const csv of ['paciente,telefone,inicio\nPessoa,123,2030-01-01 10:00','profissional,inicio,fim\nProfissional,2030-02-30 10:00,2030-03-01 10:00','profissional,inicio,fim\nDesconhecido,2030-01-01 10:00,2030-01-01 11:00'])assert.equal((await api(env,'/api/agenda/import/preview',user.cookie,{csv})).status,400);
+
+test('Agendamento exige serviço e profissional habilitado e guarda os dados do catálogo', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  const professionalId = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
+  const url = '/api/appointments';
+  const booking = { patientName: 'Pessoa', serviceId: 'avaliacao', professionalId, scheduledAt: '2030-01-01 09:00', status: 'agendado' };
+  assert.equal((await api(env, url, user.cookie, { ...booking, serviceId: undefined })).status, 400);
+  assert.equal((await api(env, url, user.cookie, { ...booking, professionalId: null })).status, 400);
+  await db.prepare("UPDATE professionals SET catalog_scope_json=?2 WHERE id=?1").bind(professionalId, JSON.stringify({ mode: "only", ids: [] })).run();
+  assert.equal((await api(env, url, user.cookie, booking)).status, 400);
+  await db.prepare('UPDATE professionals SET catalog_scope_json=NULL,active=0 WHERE id=?1').bind(professionalId).run();
+  assert.equal((await api(env, url, user.cookie, booking)).status, 400);
+  await db.prepare('UPDATE professionals SET active=1 WHERE id=?1').bind(professionalId).run();
+  const saved = await api(env, url, user.cookie, { ...booking, procedure: 'Inventado', duration: '5 min' });
+  assert.equal(saved.status, 200);
+  const { id } = await saved.json() as { id: number };
+  const row = await db.prepare('SELECT service_id,procedure,duration,professional_id FROM appointments WHERE id=?1').bind(id).first();
+  assert.deepEqual({ ...row }, { service_id: 'avaliacao', procedure: 'Avaliação', duration: '30 min', professional_id: professionalId });
+  assert.equal((await api(env, url, user.cookie, { id, professionalId: null }, 'PATCH')).status, 400);
+  const alternate = await api(env, '/api/professionals', user.cookie, { name: 'Alternativa', active: false });
+  assert.equal(alternate.status, 200);
+  const { id: alternateId } = await alternate.json() as { id: number };
+  const reassign = () => api(env, url, user.cookie, { id, professionalId: alternateId }, 'PATCH');
+  assert.equal((await reassign()).status, 400);
+  await db.prepare('UPDATE professionals SET active=0 WHERE id=?1').bind(professionalId).run();
+  await db.prepare('UPDATE professionals SET active=1,catalog_scope_json=?2 WHERE id=?1')
+    .bind(alternateId, JSON.stringify({ mode: 'only', ids: [] })).run();
+  assert.equal((await reassign()).status, 400);
+  await db.prepare('UPDATE professionals SET catalog_scope_json=NULL WHERE id=?1').bind(alternateId).run();
+  assert.equal((await reassign()).status, 200);
+  assert.equal(await db.prepare('SELECT professional_id FROM appointments WHERE id=?1').bind(id).first('professional_id'), alternateId);
+  assert.equal((await api(env, url, user.cookie, { id, status: 'cancelado' }, 'PATCH')).status, 200);
+  assert.equal((await api(env, '/api/professionals', user.cookie, { id: alternateId }, 'DELETE')).status, 409);
 });
 
 function configureBilling(env:Env) {
@@ -927,9 +972,9 @@ test('A migração de especialidade preserva a equipe, o vínculo de serviços e
   const id = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
   const scope = JSON.stringify({ mode: 'only', ids: ['avaliacao'] });
   await db.prepare("UPDATE professionals SET specialty='Estética', catalog_scope_json=?1 WHERE id=?2").bind(scope, id).run();
-  const appointment = await createAppointment(env.DB, user.id, null, 'Paciente', 'Avaliação',
-    '2030-01-01 10:00', 'agendado', '', '30 min', id, 'Profissional');
-  assert.equal(appointment.success, true);
+  const { meta: { last_row_id: appointmentId } } = await db.prepare(`INSERT INTO appointments
+    (tenant_id,patient_name,procedure,scheduled_at,ends_at,status,professional_id)
+    VALUES(?1,'Paciente','Avaliação','2030-01-01 10:00','2030-01-01 10:30','agendado',?2)`).bind(user.id, id).run();
 
   db.sqlite.exec(fs.readFileSync(path.join('migrations', migration), 'utf8'));
   const team = await api(env, '/api/professionals', user.cookie);
@@ -939,7 +984,7 @@ test('A migração de especialidade preserva a equipe, o vínculo de serviços e
   assert.equal(professional.catalog_scope_json, scope);
   assert.equal(professional.break_start, '12:00');
   assert.equal('specialty' in professional, false);
-  assert.equal(await db.prepare('SELECT professional_id FROM appointments WHERE id=?1').bind(appointment.id).first('professional_id'), id);
+  assert.equal(await db.prepare('SELECT professional_id FROM appointments WHERE id=?1').bind(appointmentId).first('professional_id'), id);
   assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
@@ -2099,15 +2144,19 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   const user = await account(env);
   await ready(db, user.id);
   const professionalId = await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id');
+  await db.prepare("UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1")
+    .bind(user.id, JSON.stringify({ id: 'estrategia', kind: 'service', name: 'Sessão de estratégia', duration: '45 min', pricing: 'free' })).run();
   const roomLink = 'https://example.test/closer';
-  const create = (withRoom: boolean) => api(env, '/api/funnels', user.cookie, {
+  const create = (withRoom: boolean, serviceId: string | null = 'estrategia') => api(env, '/api/funnels', user.cookie, {
     name: withRoom ? 'Reunião com sala' : 'Reunião local',
     objective_type: 'qualify_handoff',
     behavior: immediate,
-    steps: { qualification_questions: ['Qual é o objetivo?'], professional_id: professionalId, duration: '45 min',
+    steps: { qualification_questions: ['Qual é o objetivo?'], professional_id: professionalId, service_id: serviceId,
       attendance_mode: withRoom ? 'local_agenda_with_room_link' : 'local_agenda',
       ...(withRoom ? { room_link: roomLink } : {}), outside_hours_instruction: 'Avise que respondemos em até duas horas úteis.' },
   });
+  assert.equal((await create(true, null)).status, 400);
+  assert.equal((await create(true, 'inexistente')).status, 400);
   const { funnel } = await (await create(true)).json() as any;
   assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnel.id })).status, 200);
   const booking = 'Horário reservado! <<<AGENDAR: {"professional_id":999,"patient_name":"Contato","procedure":"Serviço errado","duration":"5 min","scheduled_at":"2030-01-02 11:00"}>>>';
@@ -2115,9 +2164,9 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   try {
     await inbound(env, user.id, 'closer-reserva');
     await inbound(env, user.id, 'closer-reserva');
-    const appointments = db.sqlite.prepare('SELECT appointment_type,procedure,professional_id,duration FROM appointments WHERE tenant_id=?').all(user.id);
+    const appointments = db.sqlite.prepare('SELECT service_id,procedure,professional_id,duration FROM appointments WHERE tenant_id=?').all(user.id);
     assert.deepEqual(appointments.map(row => ({ ...row })), [
-      { appointment_type: 'closer_meeting', procedure: 'Reunião com closer', professional_id: professionalId, duration: '45 min' },
+      { service_id: 'estrategia', procedure: 'Sessão de estratégia', professional_id: professionalId, duration: '45 min' },
     ]);
     assert.equal(first.calls.filter(call => call.body?.type === 'text').length, 1);
     assert.match(first.calls.find(call => call.body?.type === 'text')!.body.text.body, /https:\/\/example.test\/closer/);
@@ -2139,7 +2188,7 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   try {
     await inbound(env, user.id, 'closer-local');
     assert.doesNotMatch(withoutRoom.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test/);
-    assert.equal(db.sqlite.prepare("SELECT count(*) AS total FROM appointments WHERE appointment_type='closer_meeting'").get()?.total, 2);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS total FROM appointments WHERE service_id='estrategia'").get()?.total, 2);
   } finally { withoutRoom.restore(); }
 });
 

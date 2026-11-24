@@ -87,7 +87,6 @@ declare global {
     activeChannel?: import('../channels').SupportedChannel;
     readonly channelRevision?: number;
     activePhone?: string | null;
-    selectedAgendaProfId?: string;
     conversations?: any[];
     appointments?: any[];
     professionals?: any[];

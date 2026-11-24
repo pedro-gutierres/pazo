@@ -24,15 +24,6 @@
     )
   };
 
-  // src/dates.ts
-  function durationMinutes(value) {
-    if (typeof value !== "string") return null;
-    const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
-    if (!match) return null;
-    const minutes = match[1] ? Number(match[1]) * 60 + Number(match[2] || 0) : Number(match[3]);
-    return minutes > 0 && minutes <= 720 ? minutes : null;
-  }
-
   // src/catalog-price.ts
   var catalogCurrencies = ["BRL", "USD", "EUR"];
   function isCatalogCurrency(value) {
@@ -107,6 +98,9 @@
     custom_instructions: 700,
     advanced_prompt: 4e3
   };
+  function funnelMeeting(funnel) {
+    return funnel?.objective_type === "qualify_handoff" && funnel.steps.attendance_mode !== "chat" ? funnel.steps : null;
+  }
 
   // src/funnel-validation.ts
   var FunnelInputError = class extends Error {
@@ -198,7 +192,7 @@
     for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
     return result;
   }
-  function validateFunnelDefinition(objective2, value) {
+  function validateFunnelDefinition(objective2, value, allowUnlinkedMeeting = false) {
     const objective_type = funnelObjectives.find((candidate) => candidate === objective2);
     if (!objective_type) throw new FunnelInputError("Escolha um objetivo v\xE1lido.");
     const steps = inputObject(value, "Formul\xE1rio do funil");
@@ -247,17 +241,22 @@
           expectFields(steps, baseFields);
           return { objective_type, steps: { ...base, attendance_mode } };
         }
-        const meetingFields = [...baseFields, "professional_id", "duration", "outside_hours_instruction"];
+        const meetingFields = [
+          ...baseFields,
+          "professional_id",
+          "service_id",
+          "outside_hours_instruction",
+          ...allowUnlinkedMeeting ? ["duration"] : []
+        ];
         const { professional_id } = steps;
-        const minutes = durationMinutes(steps.duration);
         if (typeof professional_id !== "number" || !Number.isSafeInteger(professional_id) || professional_id < 1) {
           throw new FunnelInputError("Escolha um profissional cadastrado na Agenda.");
         }
-        if (minutes === null) throw new FunnelInputError("Informe uma dura\xE7\xE3o de 1 a 720 minutos.");
+        const service_id = steps.service_id == null && allowUnlinkedMeeting ? null : catalogId(steps.service_id);
         const meeting = {
           ...base,
           professional_id,
-          duration: `${minutes} min`,
+          service_id,
           outside_hours_instruction: text(steps.outside_hours_instruction, funnelTextLimits.long, "a orienta\xE7\xE3o fora do expediente", true)
         };
         if (attendance_mode === "local_agenda_with_room_link") {
@@ -298,6 +297,8 @@
 
   // src/catalog.ts
   function serviceIds(funnel) {
+    const meeting = funnelMeeting(funnel);
+    if (meeting) return meeting.service_id ? [meeting.service_id] : [];
     return funnel?.objective_type === "schedule_paid" || funnel?.objective_type === "schedule_free" ? funnel.steps.service_ids : void 0;
   }
   function catalogSelection(funnel) {
@@ -337,12 +338,6 @@
         headers: headers(workspace2),
         body: JSON.stringify(body)
       });
-    },
-    async professionals(workspace2) {
-      const response = await fetch("/api/professionals?active_only=1", { headers: headers(workspace2) });
-      const result = await response.json();
-      if (!response.ok) throw new Error("Habilite a Agenda nas Configura\xE7\xF5es do neg\xF3cio para selecionar um profissional.");
-      return result.professionals;
     }
   };
   function confirmFunnelAction(title, message, action, opener) {
@@ -516,13 +511,14 @@
         </select>
       </label>` + inputField("handoff_rules", "Quando encaminhar ou agendar (opcional)", funnelTextLimits.long, { area: true }) + `<div data-meeting-fields class="space-y-3" hidden>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="pazo-field">Servi\xE7o<select name="service_id" required><option value="">Selecione</option></select></label>
           <label class="pazo-field">Profissional<select name="professional_id" required><option value="">Selecione</option></select></label>
-          <label class="pazo-field">Dura\xE7\xE3o (minutos)<input type="number" name="duration" min="1" max="720" step="1" required></label>
         </div>
         <p data-professionals-status class="pazo-field-hint" role="status"></p>
         <div class="flex flex-wrap items-center gap-3">
           <a class="pazo-text-button" href="#agenda" target="_blank" rel="noopener">Abrir Agenda em nova aba</a>
-          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar profissionais</button>
+          <button type="button" class="pazo-text-button" data-create-meeting-service hidden>Cadastre este servi\xE7o em Servi\xE7os</button>
+          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar servi\xE7os e profissionais</button>
         </div>` + inputField("outside_hours_instruction", "Orienta\xE7\xE3o fora do expediente (opcional)", funnelTextLimits.long, { area: true }) + "<div data-room-link hidden>" + inputField("room_link", "Link fixo da sala", funnelTextLimits.roomUrl, { url: true, required: true }) + '<p class="pazo-field-hint">O contato recebe esse link quando o hor\xE1rio for reservado.</p></div></div>'
         );
       case "sell_link":
@@ -563,22 +559,44 @@
     failure.hidden = !message;
     if (message) failure.focus();
   }
-  async function refreshProfessionals(initial) {
-    const select = fields.querySelector('[name="professional_id"]');
+  function meetingOption(label, value) {
+    const option = document.createElement("option");
+    option.textContent = label;
+    option.value = value;
+    return option;
+  }
+  async function refreshMeetingOptions(initialService, initialProfessional) {
+    const service = fields.querySelector('[name="service_id"]');
+    const professional = fields.querySelector('[name="professional_id"]');
     const hint = fields.querySelector("[data-professionals-status]");
-    const activeWorkspace = workspace;
-    const selected = initial ? String(initial) : select.value;
+    const create2 = fields.querySelector("[data-create-meeting-service]");
     const refresh = fields.querySelector("[data-refresh-professionals]");
+    const activeWorkspace = workspace;
+    const selectedService = initialService ?? service.value;
+    const selectedProfessional = initialProfessional ? String(initialProfessional) : professional.value;
     refresh.disabled = true;
-    hint.textContent = "Carregando profissionais\u2026";
+    hint.textContent = "Carregando servi\xE7os e profissionais\u2026";
     try {
-      const options = await funnelsApi.professionals(activeWorkspace);
-      if (funnelWorkspace() !== activeWorkspace || !select.isConnected) return;
-      select.replaceChildren(new Option("Selecione", ""), ...options.map((item) => new Option(item.name, String(item.id))));
-      select.value = options.some((item) => String(item.id) === selected) ? selected : "";
-      hint.textContent = options.length ? selected && !select.value ? "O profissional anterior est\xE1 indispon\xEDvel. Selecione outro profissional." : "" : "Cadastre um profissional e seu expediente na Agenda para continuar.";
+      let renderProfessionals2 = function(preferred) {
+        const item = choices.find((option) => option.id === service.value);
+        const options = data.professionals.filter((pro) => item?.professional_ids.includes(pro.id));
+        professional.replaceChildren(meetingOption("Selecione o profissional", ""), ...options.map((pro) => meetingOption(pro.name, String(pro.id))));
+        professional.value = options.some((pro) => String(pro.id) === preferred) ? preferred : "";
+        hint.textContent = !choices.length ? "A reuni\xE3o precisa de um servi\xE7o cadastrado." : item && !options.length ? "Vincule um profissional ativo a este servi\xE7o para continuar." : "";
+        window.pazoUI?.refresh();
+      };
+      var renderProfessionals = renderProfessionals2;
+      const data = await catalogApi.list(activeWorkspace);
+      if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
+      const choices = data.items.filter((item) => item.kind === "service" && item.eligible);
+      service.replaceChildren(meetingOption("Selecione o servi\xE7o", ""), ...choices.map((item) => meetingOption(item.name + " \xB7 " + item.duration, item.id)));
+      service.value = choices.some((item) => item.id === selectedService) ? selectedService : "";
+      create2.hidden = false;
+      create2.textContent = choices.length ? "Cadastrar servi\xE7o" : "Cadastre este servi\xE7o em Servi\xE7os";
+      service.onchange = () => renderProfessionals2(professional.value);
+      renderProfessionals2(selectedProfessional);
     } catch (error) {
-      if (select.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
+      if (service.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
     } finally {
       refresh.disabled = false;
     }
@@ -683,8 +701,7 @@
     for (const input of editableFields(fields)) {
       const value = saved[input.name];
       if (value === void 0) continue;
-      if (input.name === "duration") input.value = String(durationMinutes(value) || "");
-      else if (input.name !== "professional_id") input.value = String(value);
+      if (!["service_id", "professional_id"].includes(input.name)) input.value = String(value);
     }
     const mode = fields.querySelector('[name="attendance_mode"]');
     if (mode) {
@@ -696,7 +713,7 @@
         }
         if (!meeting.hidden && !loaded) {
           loaded = true;
-          void refreshProfessionals(Number(saved.professional_id));
+          void refreshMeetingOptions(typeof saved.service_id === "string" ? saved.service_id : "", Number(saved.professional_id));
         }
       };
       var syncMode = syncMode2;
@@ -704,7 +721,10 @@
       const room = meeting.querySelector("[data-room-link]");
       let loaded = false;
       mode.addEventListener("change", syncMode2);
-      fields.querySelector("[data-refresh-professionals]").addEventListener("click", () => void refreshProfessionals());
+      fields.querySelector("[data-refresh-professionals]").addEventListener("click", () => void refreshMeetingOptions());
+      fields.querySelector("[data-create-meeting-service]").addEventListener("click", () => {
+        selectNavigationTab("catalogo/servicos", { createCatalogItem: true, returnToFunnel: true });
+      });
       syncMode2();
     }
   }
@@ -794,7 +814,7 @@
       existing = result;
       origin = existing ? options.returnChannel : void 0;
       objective = existing?.objective_type;
-      catalogMode = Boolean(catalogSelection(existing));
+      catalogMode = catalogObjective(existing?.objective_type) && Boolean(catalogSelection(existing));
       nameInput.value = existing?.name || "";
       loadBehavior(existing?.behavior);
       if (existing) renderDetails(existing.steps);
@@ -865,6 +885,9 @@
       table.hidden = true;
       list2.replaceChildren();
       showDirectoryStatus("");
+    }
+    if (options.resumeCatalog && !editor.hidden && scope === workspace && fields.querySelector('[name="service_id"]')) {
+      return refreshMeetingOptions();
     }
     if (options.resumeCatalog && !editor.hidden && catalogMode && scope === workspace) {
       const saved = readCatalogChoice();

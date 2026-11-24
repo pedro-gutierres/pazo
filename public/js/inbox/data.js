@@ -1,14 +1,5 @@
 "use strict";
 (() => {
-  // src/dates.ts
-  function durationMinutes(value) {
-    if (typeof value !== "string") return null;
-    const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
-    if (!match) return null;
-    const minutes = match[1] ? Number(match[1]) * 60 + Number(match[2] || 0) : Number(match[3]);
-    return minutes > 0 && minutes <= 720 ? minutes : null;
-  }
-
   // src/catalog.ts
   var catalogName = (name) => name.trim().toLocaleLowerCase("pt-BR");
   function catalogItems(config) {
@@ -118,20 +109,10 @@
     saveChannel: (channel, value, workspace) => patch(channelPath(channel), value, workspace)
   };
 
-  // src/business-rules.ts
-  function hasText(value) {
-    return typeof value === "string" && value.trim().length > 0;
-  }
-  function bookableOffers(cfg) {
-    const offers = Array.isArray(cfg?.procedure_items) ? cfg.procedure_items : [];
-    return offers.filter((offer) => offer && offer.checked !== false && (!offer.kind || offer.kind === "service") && hasText(offer.name) && durationMinutes(offer.duration) !== null);
-  }
-
   // src/client/index.ts
   window.pazoData = Object.freeze({
     chat: chatApi,
     config: configApi,
-    bookableOffers,
     catalogServices,
     professionalOffers,
     professionalScope,

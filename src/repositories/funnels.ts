@@ -15,7 +15,7 @@ export const funnelSummary = ({ id, name, objective_type, updated_at }: Funnel):
   ({ id, name, objective_type, updated_at });
 
 function decode(row: FunnelRow): ResolvedFunnel {
-  const definition = validateFunnelDefinition(row.objective_type, JSON.parse(row.steps_json));
+  const definition = validateFunnelDefinition(row.objective_type, JSON.parse(row.steps_json), true);
   return { ...summary(row), ...definition, behavior: validateFunnelBehavior(JSON.parse(row.behavior_json)), professional_active: row.professional_active === 1 };
 }
 
@@ -93,14 +93,17 @@ export const channelFunnelIdSql = (channel: string, config = 't.bot_config') =>
 export const funnelInUseSql = (config: string, id: string) =>
   `(${channelFunnelIdSql("'whatsapp'", config)} IS ${id} OR ${channelFunnelIdSql("'instagram'", config)} IS ${id})`;
 
-export const funnelCanScheduleSql = (options: { channel: string; tenant: string; id: string; version: string; kind?: string; professional?: string; duration?: string }) => {
-  const { channel, tenant, id, version, kind, professional, duration } = options;
+export const funnelCanScheduleSql = (options: { channel: string; tenant: string; id: string; version: string; service?: string; professional?: string }) => {
+  const { channel, tenant, id, version, service, professional } = options;
   return `EXISTS (SELECT 1 FROM funnels f WHERE f.tenant_id=${tenant}.id AND f.id=${id} AND f.updated_at=${version}
     AND f.id=${channelFunnelIdSql(channel, tenant + '.bot_config')}
-    AND ((f.objective_type IN ('schedule_paid','schedule_free')${kind ? ` AND ${kind}='service'` : ''})
+    AND ((f.objective_type IN ('schedule_paid','schedule_free')
+        ${service ? `AND ${service} IS NOT NULL AND (json_type(f.steps_json,'$.service_ids') IS NULL
+          OR EXISTS(SELECT 1 FROM json_each(f.steps_json,'$.service_ids') WHERE value=${service}))` : ''})
       OR (f.objective_type='qualify_handoff' AND json_extract(f.steps_json,'$.attendance_mode') IN ('local_agenda','local_agenda_with_room_link')
+        AND json_type(f.steps_json,'$.service_id')='text'
         AND EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=f.tenant_id AND p.active=1
           AND p.id=json_extract(f.steps_json,'$.professional_id'))
-        ${kind ? ` AND ${kind}='closer_meeting' AND ${professional}=json_extract(f.steps_json,'$.professional_id')
-          AND ${duration}=json_extract(f.steps_json,'$.duration')` : ''})))`;
+        ${service ? `AND ${service}=json_extract(f.steps_json,'$.service_id')
+          AND ${professional}=json_extract(f.steps_json,'$.professional_id')` : ''})))`;
 };

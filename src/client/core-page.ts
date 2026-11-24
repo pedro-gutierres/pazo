@@ -26,7 +26,6 @@ type ChatChannel = import('../channels').SupportedChannel;
     let activeAiPaused = false;
     let appointments = [];
     let professionals = [];
-    let selectedAgendaProfId = 'all';
     let currentConfig = null;
     let currentUser = null;
 
@@ -303,7 +302,8 @@ type ChatChannel = import('../channels').SupportedChannel;
         if (tabId==='plan') { if (hasWorkspace) loadBilling(); }
         else if (tabId==='account') { loadAccountWorkspaces(); loadAccountInvites(); }
         else if (tabId==='agenda' && hasWorkspace) {
-          void Promise.resolve(window.loadClinicConfig?.()).then(() => loadProfessionals());
+          const config = currentUser?.canManageWorkspace ? window.loadClinicConfig?.() : undefined;
+          void Promise.resolve(config).then(() => loadProfessionals());
           loadAppointments();
           focusField();
         }
@@ -345,6 +345,10 @@ type ChatChannel = import('../channels').SupportedChannel;
         isNavigating = false;
       }
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && document.body.dataset.view === 'agenda') void window.loadAppointments?.();
+    });
 
     window.addEventListener('hashchange',() => {
       if (location.hash === lastNavHash) return;
@@ -412,7 +416,11 @@ type ChatChannel = import('../channels').SupportedChannel;
       revealAccountEntry();
       syncWorkspaceGatingUI();
       if (onboardingRefreshInterval) clearInterval(onboardingRefreshInterval);
-      onboardingRefreshInterval = setInterval(() => { if (!document.hidden && isWorkspaceSelected()) loadOnboarding({ background: true }); }, 30000);
+      onboardingRefreshInterval = setInterval(() => {
+        if (document.hidden || !isWorkspaceSelected()) return;
+        void loadOnboarding({ background: true });
+        if (document.body.dataset.view === 'agenda') void window.loadAppointments?.();
+      }, 30000);
     }
 
     // 7. LOGOUT
@@ -1084,8 +1092,6 @@ Object.assign(window, {
   set appointments(v) { appointments = v; },
   get professionals() { return professionals; },
   set professionals(v) { professionals = v; },
-  get selectedAgendaProfId() { return selectedAgendaProfId; },
-  set selectedAgendaProfId(v) { selectedAgendaProfId = v; },
   get currentConfig() { return currentConfig; },
   set currentConfig(v) { currentConfig = v; },
   get highestKnownMsgId() { return highestKnownMsgId; },

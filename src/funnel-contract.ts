@@ -31,7 +31,7 @@ export type ConversionOffer = { name: string; guidance?: string } & (
 );
 export type CatalogProductSelection = { id: string; guidance?: string };
 type Qualifying = Playbook & { qualification_questions: string[]; handoff_rules?: string };
-type Meeting = { professional_id: number; duration: string; outside_hours_instruction?: string };
+type Meeting = { professional_id: number; service_id: string | null; outside_hours_instruction?: string };
 
 export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
 export const funnelPriceStrategies = ['avaliacao', 'a_partir_de', 'tabela_fixa'] as const;
@@ -72,8 +72,6 @@ export type FunnelDetail = Funnel & { channels: FunnelChannel[] };
 export type ResolvedFunnel = Funnel & { professional_active: boolean; catalog_ready?: boolean };
 export type FunnelImpact = { channel: SupportedChannel; pauses: boolean };
 export type FunnelConfirmation = { confirmation: string; impact: FunnelImpact[] };
-
-export const closerMeetingLabel = 'Reunião com closer';
 
 export function funnelMeeting(funnel?: FunnelDefinition | null) {
   return funnel?.objective_type === 'qualify_handoff' && funnel.steps.attendance_mode !== 'chat' ? funnel.steps : null;

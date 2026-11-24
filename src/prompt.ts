@@ -1,6 +1,6 @@
-import type { BotConfig, ProfessionalRecord } from "./types";
+import type { BotConfig, ProcedureItem, ProfessionalRecord } from "./types";
 import type { WorkspaceModules } from './workspace-modules';
-import { bookableOffers } from './business-rules';
+import { bookableCatalogServices } from './catalog';
 import { formatCatalogPrice, formatServicePrice } from './catalog-price';
 import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
 
@@ -31,6 +31,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const funnel = context?.funnel;
   const attendance = resolveAttendance(funnel, context?.agendaEnabled !== false);
   const meeting = funnelMeeting(funnel);
+  const meetingService = meeting?.service_id ? cfg.procedure_items?.find(item => item.id === meeting.service_id) : undefined;
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
   const offers = funnel?.objective_type === 'sell_link' ? funnel.steps.conversion_offers ?? [] : [];
@@ -96,7 +97,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       break;
     case 'qualify_handoff':
       linhas.push(meeting
-        ? `- Conclua a qualificação e agende uma reunião com o especialista, com duração de ${meeting.duration}, exclusivamente na agenda do profissional de ID ${meeting.professional_id}.`
+        ? `- Conclua a qualificação e agende o serviço ${meetingService?.name || "cadastrado para a reunião"}, com duração de ${meetingService?.duration || "acordo com o cadastro"}, exclusivamente na agenda do profissional de ID ${meeting.professional_id}.`
         : '- Conclua a qualificação e encaminhe a conversa para a equipe assumir.');
       if (funnel.steps.handoff_rules) linhas.push(`- Critério de encaminhamento: ${funnel.steps.handoff_rules}`);
       if (meeting?.attendance_mode === 'local_agenda_with_room_link') {
@@ -214,7 +215,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     const ativos = cfg.procedure_items.filter(p => p.checked !== false);
     if (ativos.length > 0) {
       linhas.push("", "SERVIÇOS E OFERTAS:");
-      const bookable = new Set(agenda ? bookableOffers(cfg) : []);
+      const bookable = new Set<ProcedureItem>(agenda ? bookableCatalogServices(cfg) : []);
       for (const p of ativos) {
         let det = `- ${p.name}`;
         if (p.kind === 'physical') det += ' (Produto físico)';
@@ -228,16 +229,6 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     }
   } else if (cfg.procedures && cfg.procedures.length > 0) {
     linhas.push(`- Serviços oferecidos: ${cfg.procedures.join(", ")}`);
-  }
-
-  // Avaliação Inicial / Consulta focada
-  if (agenda && !meeting && cfg.initial_consultation) {
-    const ic = cfg.initial_consultation;
-    linhas.push("", health ? "AVALIAÇÃO INICIAL / CONSULTA:" : "ATENDIMENTO INICIAL:");
-    if (ic.duration) linhas.push(`- Tempo de Duração: ${ic.duration}`);
-    if (ic.details && ic.details.trim()) {
-      linhas.push(`- Como funciona o atendimento inicial: ${ic.details.trim()}`);
-    }
   }
 
   if (cfg.custom_procedures && cfg.custom_procedures.length > 0 && (!cfg.procedure_items || cfg.procedure_items.length === 0)) {

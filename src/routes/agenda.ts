@@ -1,4 +1,5 @@
-import { catalogMigrationMessage, catalogMigrationPending, catalogServices, type ProfessionalScope } from '../catalog';
+import type { AppointmentService } from '../repositories/agenda';
+import { bookableCatalogServices, professionalOffersService, catalogMigrationMessage, catalogMigrationPending, catalogServices, type ProfessionalScope } from '../catalog';
 import { tenantConfig } from '../access';
 import type { Env, ProfessionalRecord } from '../types';
 import { getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
@@ -40,6 +41,10 @@ function professionalHoursError(start: unknown, end: unknown, breakStart: unknow
   if (breakStart < start || breakEnd > end) return 'O intervalo de almoço deve ficar dentro do horário de atendimento.';
 }
 
+function appointmentServiceSnapshot(serviceId: string, config: string, professional: ProfessionalRecord): AppointmentService {
+  return { id: serviceId, config, scope: professional.catalog_scope_json ?? null, legacy: professional.procedures_json };
+}
+
 export async function handleAgendaRoutes(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
     // -------------------------------------------------------------------------
     // APIS DE PROFISSIONAIS (DENTISTAS / ESTETICISTAS DA CLÍNICA LOGADA)
@@ -51,7 +56,14 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
       if (request.method === "GET") {
         const activeOnly = url.searchParams.get("active_only") === "1";
         const professionals = await listProfessionals(env.DB, tenantId, activeOnly);
-        return jsonResponse({ professionals });
+        if (activeOnly) return jsonResponse({ professionals });
+        const config = tenantConfig(auth.tenant);
+        const services = bookableCatalogServices(config).map(({ id, name, duration }) => ({
+          id, name, duration,
+          professionalIds: professionals.filter(professional => professional.active
+            && professionalOffersService(professional, config, id)).map(professional => professional.id),
+        }));
+        return jsonResponse({ professionals, services });
       }
 
       if (request.method === "POST") {
@@ -220,12 +232,11 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             contact_wa_id?: string;
             phone?: string;
             name?: string;
-            procedure?: string;
+            serviceId?: string;
             scheduledAt?: string;
             scheduled_at?: string;
             status?: string;
             notes?: string;
-            duration?: string;
             professionalId?: number | string | null;
             professional_id?: number | string | null;
             conversationId?: string;
@@ -234,48 +245,32 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
 
           const pName = body.patientName || body.patient_name || body.name || "Paciente sem nome";
           const pPhone = body.contactWaId || body.contact_wa_id || body.phone || "";
-          const pProc = body.procedure || "Avaliação Geral";
           const pSched = body.scheduledAt || body.scheduled_at || "A combinar";
           const pStatus = body.status || "pre_agendado";
           const pNotes = body.notes || "";
-          const pDuration = body.duration || "30 min";
 
-          const rawProfId = body.professionalId ?? body.professional_id;
-          let profId: number | null = null;
-          let profName: string | null = null;
-          if (rawProfId !== null && rawProfId !== undefined && String(rawProfId).trim() !== "") {
-            const parsedId = Number(rawProfId);
-            if (!Number.isInteger(parsedId) || parsedId <= 0) {
-              return jsonResponse({ error: "Profissional inválido." }, 400);
-            }
-            const prof = await getProfessionalById(env.DB, tenantId, parsedId);
-            if (!prof) {
-              return jsonResponse({ error: "Profissional não encontrado para esta clínica." }, 404);
-            }
-            profId = prof.id;
-            profName = prof.name;
+          const config = tenantConfig(auth.tenant);
+          const service = bookableCatalogServices(config).find(item => item.id === body.serviceId);
+          if (!service) return jsonResponse({ error: 'Selecione um serviço cadastrado com duração.' }, 400);
+          const profId = Number(body.professionalId ?? body.professional_id);
+          if (!Number.isSafeInteger(profId) || profId <= 0) return jsonResponse({ error: 'Selecione um profissional.' }, 400);
+          const professional = await getProfessionalById(env.DB, tenantId, profId);
+          if (!professional?.active || !professionalOffersService(professional, config, service.id)) {
+            return jsonResponse({ error: 'Selecione um profissional ativo habilitado para este serviço.' }, 400);
           }
+          const assignment = appointmentServiceSnapshot(service.id, auth.tenant.bot_config, professional);
+          const actor = (await getUserById(env.DB, auth.session.userId))?.name || null;
 
           const originConversationId = body.conversationId || body.conversation_id;
           if (originConversationId && typeof originConversationId !== 'string') {
             return jsonResponse({ error: 'Conversa inválida.' }, 400);
           }
           const res = originConversationId ? await createAppointmentFromConversation(
-            env.DB,tenantId,originConversationId,pName,pProc,pSched,pStatus,pNotes,pDuration,
-            profId,profName,(await getUserById(env.DB, auth.session.userId))?.name || null
+            env.DB, tenantId, originConversationId, pName, service.name, pSched, pStatus, pNotes, service.duration,
+            professional.id, professional.name, actor, assignment,
           ) : await createAppointment(
-            env.DB,
-            tenantId,
-            pPhone,
-            pName,
-            pProc,
-            pSched,
-            pStatus,
-            pNotes,
-            pDuration,
-            profId,
-            profName,
-            (await getUserById(env.DB, auth.session.userId))?.name || null
+            env.DB, tenantId, pPhone, pName, service.name, pSched, pStatus, pNotes, service.duration,
+            professional.id, professional.name, actor, undefined, undefined, assignment,
           );
 
           if (!res.success && res.conflict) {
@@ -296,9 +291,7 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             id: number;
             status?: string;
             notes?: string;
-            procedure?: string;
             scheduledAt?: string;
-            duration?: string;
             professionalId?: number | string | null;
           };
           if (!body.id) {
@@ -310,58 +303,42 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
             return jsonResponse({ error: "Agendamento não encontrado." }, 404);
           }
 
-          let nextProfId: number | null | undefined = undefined;
-          let nextProfName: string | null | undefined = undefined;
-          if (typeof body.professionalId !== "undefined") {
-            if (body.professionalId === null || String(body.professionalId).trim() === "") {
-              nextProfId = null;
-              nextProfName = null;
-            } else {
-              const parsedId = Number(body.professionalId);
-              if (!Number.isInteger(parsedId) || parsedId <= 0) {
-                return jsonResponse({ error: "Profissional inválido." }, 400);
-              }
-              const prof = await getProfessionalById(env.DB, tenantId, parsedId);
-              if (!prof) {
-                return jsonResponse({ error: "Profissional não encontrado para esta clínica." }, 404);
-              }
-              nextProfId = prof.id;
-              nextProfName = prof.name;
-            }
-          }
-
           const targetStatus = body.status ?? existing.status;
           const targetSched = body.scheduledAt ?? existing.scheduled_at;
-          const targetDur = body.duration ?? existing.duration;
-          const targetProfId = typeof nextProfId !== "undefined" ? nextProfId : (existing.professional_id ?? null);
-
-          if (
-            targetStatus !== "cancelado" &&
-            (typeof body.scheduledAt !== "undefined" ||
-              typeof body.duration !== "undefined" ||
-              typeof body.professionalId !== "undefined" ||
-              (existing.status === "cancelado" && targetStatus !== "cancelado"))
-          ) {
-            const conflictCheck = await checkAppointmentConflict(env.DB, tenantId, targetSched, targetDur, body.id, targetProfId);
-            if (conflictCheck.conflict) {
-              const msg =
-                conflictCheck.reason ||
-                (conflictCheck.conflictWith
-                  ? `Conflito de horário com ${conflictCheck.conflictWith.patient_name} em ${conflictCheck.conflictWith.scheduled_at}.`
-                  : "Conflito de horário na grade.");
-              return jsonResponse({ error: msg, conflict: true }, 409);
+          const nextProfId = body.professionalId === undefined ? undefined : Number(body.professionalId);
+          if (nextProfId !== undefined && (!Number.isSafeInteger(nextProfId) || nextProfId <= 0)) {
+            return jsonResponse({ error: 'Selecione um profissional.' }, 400);
+          }
+          const reassigned = nextProfId !== undefined && nextProfId !== existing.professional_id;
+          const rescheduled = body.scheduledAt !== undefined || (existing.status === 'cancelado' && targetStatus !== 'cancelado');
+          let professional: ProfessionalRecord | null = null;
+          let assignment: AppointmentService & { professionalId: number; previousProfessionalId: number | null; previousScheduledAt: string } | undefined;
+          if (reassigned || rescheduled) {
+            const config = tenantConfig(auth.tenant);
+            const service = bookableCatalogServices(config).find(item => item.id === existing.service_id);
+            const targetProfId = nextProfId ?? existing.professional_id;
+            if (targetProfId) professional = await getProfessionalById(env.DB, tenantId, targetProfId);
+            if (!service || !professional?.active || !professionalOffersService(professional, config, service.id)) {
+              return jsonResponse({ error: 'Selecione um profissional ativo habilitado para este serviço.' }, 400);
+            }
+            assignment = {
+              ...appointmentServiceSnapshot(service.id, auth.tenant.bot_config, professional),
+              professionalId: professional.id, previousProfessionalId: existing.professional_id ?? null, previousScheduledAt: existing.scheduled_at,
+            };
+            if (targetStatus !== 'cancelado') {
+              const check = await checkAppointmentConflict(env.DB, tenantId, targetSched, existing.duration, body.id, professional.id);
+              if (check.conflict) {
+                return jsonResponse({ error: check.reason || 'Conflito de horário na grade.', conflict: true }, 409);
+              }
             }
           }
 
-          await updateAppointmentDetails(env.DB, tenantId, body.id, {
-            status: body.status,
-            notes: body.notes,
-            procedure: body.procedure,
-            scheduledAt: body.scheduledAt,
-            duration: body.duration,
-            professionalId: nextProfId,
-            professionalName: nextProfName,
+          const updated = await updateAppointmentDetails(env.DB, tenantId, body.id, {
+            status: body.status, notes: body.notes, scheduledAt: body.scheduledAt,
+            professionalId: reassigned ? professional?.id : undefined,
+            professionalName: reassigned ? professional?.name : undefined, service: assignment,
           });
+          if (!updated) return jsonResponse({ error: 'O agendamento mudou. Atualize e tente novamente.' }, 409);
           if (body.status === 'confirmado') startIntegrationDeliveries(env, ctx, tenantId);
           return jsonResponse({ success: true });
         } catch (err) {

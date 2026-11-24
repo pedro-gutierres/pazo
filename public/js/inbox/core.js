@@ -24,7 +24,6 @@
   var activeAiPaused = false;
   var appointments = [];
   var professionals = [];
-  var selectedAgendaProfId = "all";
   var currentConfig = null;
   var currentUser = null;
   window.pazoState = {
@@ -337,7 +336,8 @@
         loadAccountWorkspaces();
         loadAccountInvites();
       } else if (tabId === "agenda" && hasWorkspace) {
-        void Promise.resolve(window.loadClinicConfig?.()).then(() => loadProfessionals());
+        const config = currentUser?.canManageWorkspace ? window.loadClinicConfig?.() : void 0;
+        void Promise.resolve(config).then(() => loadProfessionals());
         loadAppointments();
         focusField2();
       } else if (tabId === "agenda/profissionais" && hasWorkspace) {
@@ -377,6 +377,9 @@
       isNavigating = false;
     }
   }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && document.body.dataset.view === "agenda") void window.loadAppointments?.();
+  });
   window.addEventListener("hashchange", () => {
     if (location.hash === lastNavHash) return;
     if (currentUser) selectNavigationTab(navigationTabFromHash());
@@ -438,7 +441,9 @@
     syncWorkspaceGatingUI();
     if (onboardingRefreshInterval) clearInterval(onboardingRefreshInterval);
     onboardingRefreshInterval = setInterval(() => {
-      if (!document.hidden && isWorkspaceSelected()) loadOnboarding({ background: true });
+      if (document.hidden || !isWorkspaceSelected()) return;
+      void loadOnboarding({ background: true });
+      if (document.body.dataset.view === "agenda") void window.loadAppointments?.();
     }, 3e4);
   }
   async function handleLogout() {
@@ -1080,12 +1085,6 @@
     },
     set professionals(v) {
       professionals = v;
-    },
-    get selectedAgendaProfId() {
-      return selectedAgendaProfId;
-    },
-    set selectedAgendaProfId(v) {
-      selectedAgendaProfId = v;
     },
     get currentConfig() {
       return currentConfig;

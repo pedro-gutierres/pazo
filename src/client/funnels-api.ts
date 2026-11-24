@@ -26,12 +26,6 @@ export const funnelsApi = {
       method, headers: headers(workspace), body: JSON.stringify(body),
     });
   },
-  async professionals(workspace: string): Promise<{ id: number; name: string }[]> {
-    const response = await fetch('/api/professionals?active_only=1', { headers: headers(workspace) });
-    const result = await response.json();
-    if (!response.ok) throw new Error('Habilite a Agenda nas Configurações do negócio para selecionar um profissional.');
-    return result.professionals;
-  },
 };
 
 export function confirmFunnelAction(title: string, message: string, action: string, opener?: HTMLElement): Promise<boolean> {

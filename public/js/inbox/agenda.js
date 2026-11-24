@@ -27,29 +27,22 @@
     "Sexta-feira",
     "S\xE1bado"
   ];
-  function getFilteredAppointments() {
-    if (selectedAgendaProfId === "all") return appointments;
-    if (selectedAgendaProfId === "unassigned") return appointments.filter((a) => !a.professional_id);
-    const pid = Number(selectedAgendaProfId);
-    return appointments.filter((a) => Number(a.professional_id) === pid);
-  }
+  var appointmentRefresh = 0;
   async function loadAppointments() {
-    const icon = document.getElementById("agendaRefreshIcon");
-    if (icon) icon.classList.add("fa-spin");
+    const request = ++appointmentRefresh;
+    const tenantId = currentUser?.tenantId;
     try {
-      const res = await fetch("/api/appointments");
-      const data = await res.json();
+      const response = await fetch("/api/appointments");
+      if (!response.ok) return;
+      const data = await response.json();
+      if (request !== appointmentRefresh || tenantId !== currentUser?.tenantId) return;
       appointments = data.appointments || [];
-      renderProfessionalsFilter();
-      updateAppointmentMetrics();
       renderAppointmentsTable();
       renderCalendar();
-      if (currentUser?.canManageWorkspace) await loadAgendaBlocks();
+      if (currentUser?.canManageWorkspace && document.body.dataset.view === "agenda") await loadAgendaBlocks();
       applyCommercialLocks();
-    } catch (err) {
-      console.error("Erro ao carregar agenda:", err);
-    } finally {
-      if (icon) setTimeout(() => icon.classList.remove("fa-spin"), 400);
+    } catch (error) {
+      console.error("Erro ao carregar agenda:", error);
     }
   }
   function formatScheduleDateTime(dateStr) {
@@ -74,58 +67,18 @@
     }
     return dateStr;
   }
-  function populateProcedureSelect(selectedProc = "") {
+  function populateProcedureSelect(selectedId = "") {
     const select = document.getElementById("appProcedure");
-    if (!select) return;
-    let optionsHtml = "";
-    optionsHtml += '<optgroup label="Atendimento inicial">';
-    optionsHtml += '<option value="Atendimento inicial">Atendimento inicial</option>';
-    optionsHtml += '<option value="Avalia\xE7\xE3o Inicial / Consulta" hidden>Avalia\xE7\xE3o Inicial / Consulta</option>';
-    optionsHtml += "</optgroup>";
-    const activeItems = window.pazoData.bookableOffers(currentConfig);
-    if (activeItems.length > 0) {
-      const categoriesMap = /* @__PURE__ */ new Map();
-      for (const item of activeItems) {
-        const cat = item.category?.trim() || "Servi\xE7os";
-        if (!categoriesMap.has(cat)) categoriesMap.set(cat, []);
-        categoriesMap.get(cat).push(item.name);
-      }
-      for (const [cat, names] of categoriesMap) {
-        optionsHtml += `<optgroup label="${escapeHtml(cat)}">`;
-        for (const name of names) {
-          optionsHtml += `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
-        }
-        optionsHtml += "</optgroup>";
-      }
-    }
-    select.innerHTML = optionsHtml;
-    if (selectedProc) {
-      const found = Array.from(select.options).some((o) => o.value.toLowerCase() === selectedProc.toLowerCase());
-      if (found) {
-        select.value = selectedProc;
-      } else {
-        const opt = document.createElement("option");
-        opt.value = selectedProc;
-        opt.textContent = selectedProc;
-        opt.selected = true;
-        select.appendChild(opt);
-      }
-    }
+    const services = getAgendaServices();
+    select.innerHTML = '<option value="">Selecione o servi\xE7o</option>' + services.map((item) => '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.name) + "</option>").join("");
+    if (services.some((item) => item.id === selectedId)) select.value = selectedId;
+    document.getElementById("appointmentServicesEmpty").hidden = services.length > 0;
+    document.getElementById("appointmentServicesManager").hidden = !currentUser?.canManageWorkspace;
+    document.getElementById("appointmentServicesMember").hidden = Boolean(currentUser?.canManageWorkspace);
   }
-  function updateAppointmentMetrics() {
-    const visibleApps = getFilteredAppointments();
-    const totalCadastrados = conversations.length > 0 ? conversations.length : appointments.length;
-    const metricTotalEl = document.getElementById("metricTotal");
-    if (metricTotalEl) metricTotalEl.textContent = String(totalCadastrados);
-    const agendados = visibleApps.filter((a) => a.status === "agendado" || a.status === "pre_agendado").length;
-    const metricAgendadosEl = document.getElementById("metricAgendados");
-    if (metricAgendadosEl) metricAgendadosEl.textContent = String(agendados);
-    const confirmed = visibleApps.filter((a) => a.status === "confirmado").length;
-    const metricConfirmedEl = document.getElementById("metricConfirmed");
-    if (metricConfirmedEl) metricConfirmedEl.textContent = String(confirmed);
-    const concluidos = visibleApps.filter((a) => a.status === "concluido").length;
-    const metricConcluidosEl = document.getElementById("metricConcluidos");
-    if (metricConcluidosEl) metricConcluidosEl.textContent = String(concluidos);
+  function onAppointmentServiceChange() {
+    populateAppointmentProfessionalSelects();
+    onAppointmentTimeOrProcChange();
   }
   function calNavigateMonth(offset) {
     calCurrentMonth += offset;
@@ -154,7 +107,7 @@
     openAppointmentModal("", calSelectedDate, "09:00");
   }
   function appointmentLabel(appointment, fallback = "Atendimento") {
-    return appointment.appointment_type === "closer_meeting" ? "Reuni\xE3o com closer" : appointment.procedure || fallback;
+    return appointment.procedure || fallback;
   }
   function renderCalendar() {
     const titleEl = document.getElementById("calendarMonthTitle");
@@ -176,8 +129,7 @@
       const dateKey = `${calCurrentYear}-${monthPadded}-${dayPadded}`;
       const isToday = dateKey === todayStr;
       const isSelected = dateKey === calSelectedDate;
-      const visibleApps = getFilteredAppointments();
-      const dayAppointments = visibleApps.filter((a) => {
+      const dayAppointments = appointments.filter((a) => {
         if (!a.scheduled_at) return false;
         return a.scheduled_at.startsWith(dateKey) || a.scheduled_at.includes(dateKey);
       });
@@ -191,19 +143,15 @@
       }
       let badgeHtml = "";
       if (dayAppointments.length > 0) {
-        const meetings = dayAppointments.filter((item) => item.appointment_type === "closer_meeting").length;
-        const count = dayAppointments.length - meetings;
-        const totals = [
-          count ? count + (count === 1 ? " atendimento" : " atendimentos") : "",
-          meetings ? meetings + (meetings === 1 ? " reuni\xE3o" : " reuni\xF5es") : ""
-        ].filter(Boolean);
+        const count = dayAppointments.length;
+        const label = count + (count === 1 ? " atendimento" : " atendimentos");
         let color = "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300";
         if (hasConfirmed && !hasScheduled) {
           color = "bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-300";
         }
         badgeHtml = `
             <div class="mt-1 flex flex-col items-center gap-1">
-              ${totals.map((label) => `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${color} truncate max-w-full">${label}</span>`).join("")}
+              <span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${color} truncate max-w-full">${label}</span>
             </div>
           `;
       }
@@ -232,9 +180,9 @@
     const weekday = WEEKDAY_NAMES[selectedDateObj.getDay()] || "";
     const dateFormatted = weekday + ", " + d + " de " + MONTH_NAMES[(m || 1) - 1] + " de " + y;
     if (titleEl) titleEl.innerText = dateFormatted;
-    const visibleApps = getFilteredAppointments();
-    const dayAppointments = visibleApps.filter((a) => {
-      if (!a.scheduled_at) return false;
+    const professionalId = document.getElementById("dailyProfessionalFilter")?.value;
+    const dayAppointments = appointments.filter((a) => {
+      if (!a.scheduled_at || professionalId && String(a.professional_id) !== professionalId) return false;
       return a.scheduled_at.startsWith(calSelectedDate) || a.scheduled_at.includes(calSelectedDate);
     });
     if (dayAppointments.length === 0) {
@@ -272,7 +220,7 @@
         "</div>",
         '<div class="flex items-center justify-between gap-2 text-xs pt-1 border-t border-neutral-200/60 dark:border-neutral-700/40 text-neutral-600 dark:text-neutral-300">',
         '<div class="flex items-center gap-1.5 truncate">',
-        '<i aria-hidden="true" class="fa-solid ' + (a.appointment_type === "closer_meeting" ? "fa-handshake" : "fa-calendar") + ' text-neutral-400 text-[10px]"></i>',
+        '<i aria-hidden="true" class="fa-solid fa-calendar text-neutral-400 text-[10px]"></i>',
         '<span class="font-medium">' + escapeHtml(appointmentLabel(a, "Consulta")) + "</span>",
         "</div>",
         profBadge ? '<div class="shrink-0">' + profBadge + "</div>" : "",
@@ -297,8 +245,7 @@
     const tbody = document.getElementById("appointmentTableBody");
     const search = (document.getElementById("appointmentSearchInput")?.value || "").toLowerCase().trim();
     const filter = document.getElementById("appointmentStatusFilter")?.value || "todos";
-    const visibleApps = getFilteredAppointments();
-    const filtered = visibleApps.filter((a) => {
+    const filtered = appointments.filter((a) => {
       const matchSearch = (a.patient_name || "").toLowerCase().includes(search) || (a.procedure || "").toLowerCase().includes(search) || (a.professional_name || "").toLowerCase().includes(search) || (a.contact_wa_id || "").includes(search);
       const matchStatus = filter === "todos" || (filter === "agendado" ? a.status === "agendado" || a.status === "pre_agendado" : a.status === filter);
       return matchSearch && matchStatus;
@@ -361,18 +308,7 @@
         body: JSON.stringify({ id, status: newStatus })
       });
       if (!response.ok) throw new Error();
-      const target = appointments.find((a) => a.id === id);
-      if (target) {
-        target.status = newStatus;
-        if (newStatus === "confirmado") {
-          target.confirmed_by = "ai";
-          target.confirmed_at = (/* @__PURE__ */ new Date()).toISOString();
-        }
-      }
-      updateAppointmentMetrics();
-      renderAppointmentsTable();
-      renderCalendar();
-      renderDailySchedule();
+      await loadAppointments();
       showToast("Status da consulta atualizado!", "emerald");
     } catch (err) {
       showToast("N\xE3o foi poss\xEDvel alterar o status da consulta.", "rose");
@@ -387,12 +323,7 @@
       try {
         const response = await fetch("/api/appointments?id=" + id, { method: "DELETE" });
         if (!response.ok) throw new Error();
-        appointments = appointments.filter((a) => a.id !== id);
-        renderProfessionalsFilter();
-        updateAppointmentMetrics();
-        renderAppointmentsTable();
-        renderCalendar();
-        renderDailySchedule();
+        await loadAppointments();
         showToast("Agendamento exclu\xEDdo!", "amber");
       } catch (err) {
         showToast("N\xE3o foi poss\xEDvel excluir o agendamento.", "rose");
@@ -418,20 +349,8 @@
     }
     return total > 0 ? total : 30;
   }
-  function getProcedureDuration(procName) {
-    if (!procName) return "30 min";
-    const nameNorm = procName.toLowerCase().trim();
-    if (nameNorm.includes("avalia\xE7\xE3o") || nameNorm.includes("avaliacao") || nameNorm.includes("consulta")) {
-      if (currentConfig && currentConfig.initial_consultation && currentConfig.initial_consultation.duration) {
-        return currentConfig.initial_consultation.duration;
-      }
-      return "30 min";
-    }
-    if (currentConfig && Array.isArray(currentConfig.procedure_items)) {
-      const item = currentConfig.procedure_items.find((p) => (p.name || "").toLowerCase().trim() === nameNorm);
-      if (item && item.duration) return item.duration;
-    }
-    return "30 min";
+  function getProcedureDuration(serviceId) {
+    return getAgendaServices().find((item) => item.id === serviceId)?.duration;
   }
   function populateHourSelect(selectedHour = "09") {
     const select = document.getElementById("appHourSelect");
@@ -493,12 +412,7 @@
       if (excludeId && a.id === excludeId) continue;
       if (a.status === "cancelado") continue;
       if (!a.scheduled_at) continue;
-      const existingProfId = a.professional_id ? Number(a.professional_id) : null;
-      if (targetProfId) {
-        if (existingProfId !== targetProfId) continue;
-      } else if (existingProfId) {
-        continue;
-      }
+      if (Number(a.professional_id) !== targetProfId) continue;
       let aDate = "";
       let aTime = "09:00";
       if (a.scheduled_at.includes("T")) {
@@ -515,7 +429,7 @@
       if (aDate !== dateStr) continue;
       const [ah, am] = aTime.split(":").map(Number);
       const aStart = (ah || 0) * 60 + (am || 0);
-      const aDur = parseDurationMinutes(a.duration || getProcedureDuration(a.procedure));
+      const aDur = parseDurationMinutes(a.duration || getProcedureDuration(a.service_id));
       const aEnd = aStart + aDur;
       if (startMinutes < aEnd && endMinutes > aStart) {
         const aEndH = String(Math.floor(aEnd / 60) % 24).padStart(2, "0");
@@ -547,6 +461,11 @@
     const profVal = profSelect ? profSelect.value : "";
     const profId = profVal ? Number(profVal) : null;
     const durStr = getProcedureDuration(procVal);
+    if (!durStr || !profId) {
+      feedbackEl.textContent = !durStr ? "Selecione um servi\xE7o." : "Selecione um profissional habilitado.";
+      if (submitBtn) submitBtn.disabled = true;
+      return;
+    }
     const durMin = parseDurationMinutes(durStr);
     const startTotalMin = parseInt(hourVal, 10) * 60 + parseInt(minVal, 10);
     const endTotalMin = startTotalMin + durMin;
@@ -602,8 +521,7 @@
       if (label) label.hidden = appointmentFromInstagram;
     }
     populateProcedureSelect(defaultProc);
-    const preferredProfId = selectedAgendaProfId !== "all" && selectedAgendaProfId !== "unassigned" ? selectedAgendaProfId : "";
-    populateAppointmentProfessionalSelects(preferredProfId);
+    populateAppointmentProfessionalSelects("");
     const dateInput = document.getElementById("appDate");
     if (dateInput) {
       dateInput.value = defaultDate || calSelectedDate || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
@@ -624,7 +542,10 @@
     }
     onAppointmentTimeOrProcChange();
     window.pazoUI.formError(document.getElementById("appointmentForm"));
-    document.getElementById("appointmentModal").classList.remove("hidden");
+    const modal = document.getElementById("appointmentModal");
+    modal.classList.remove("hidden");
+    if (conversationId) void loadProfessionals();
+    if (conversationId) void loadAppointments();
   }
   function closeAppointmentModal() {
     appointmentConversationId = void 0;
@@ -634,7 +555,7 @@
     e.preventDefault();
     const patientName = document.getElementById("appPatientName").value.trim();
     const contactWaId = document.getElementById("appPatientPhone").value.trim();
-    const procedure = document.getElementById("appProcedure").value.trim();
+    const serviceId = document.getElementById("appProcedure").value;
     const profRaw = document.getElementById("appProfessional")?.value || "";
     const professionalId = profRaw ? Number(profRaw) : null;
     const dateVal = document.getElementById("appDate").value;
@@ -646,11 +567,12 @@
     const issues = [
       { field: document.getElementById("appPatientName"), missing: !patientName, message: "Informe o nome do paciente." },
       { field: document.getElementById("appPatientPhone"), missing: !appointmentFromInstagram && !contactWaId, message: "Informe o telefone do paciente." },
+      { field: document.getElementById("appProcedure"), missing: !serviceId, message: "Selecione o servi\xE7o." },
+      { field: document.getElementById("appProfessional"), missing: !professionalId, message: "Selecione o profissional." },
       { field: document.getElementById("appDate"), missing: !dateVal, message: "Selecione a data da consulta." }
     ].filter((issue) => issue.missing).map(({ field, message }) => ({ field, message, resolved: () => !!field.value.trim() }));
     if (!window.pazoUI.showFieldErrors(issues)) return;
     window.pazoUI.formError(form);
-    const duration = getProcedureDuration(procedure);
     const scheduledAt = dateVal + " " + hourVal + ":" + minVal;
     const saveBtn = document.getElementById("btnSaveAppointmentModal");
     if (saveBtn) {
@@ -664,11 +586,10 @@
         body: JSON.stringify({
           patientName,
           contactWaId,
-          procedure,
+          serviceId,
           scheduledAt,
           status,
           notes,
-          duration,
           professionalId,
           conversationId: appointmentConversationId
         })
@@ -700,7 +621,7 @@
     document.getElementById("detPatientName").innerText = app.patient_name || "-";
     document.getElementById("detPatientPhone").innerText = app.contact_wa_id || "-";
     document.getElementById("detProcedure").innerText = appointmentLabel(app, "Avalia\xE7\xE3o Inicial");
-    const dur = app.duration || getProcedureDuration(app.procedure);
+    const dur = app.duration || getProcedureDuration(app.service_id);
     document.getElementById("detDuration").innerText = dur ? dur + " estimada" : "Tempo padr\xE3o";
     document.getElementById("detScheduledAt").innerText = formatScheduleDateTime(app.scheduled_at);
     const confirmBadge = document.getElementById("detConfirmationBadge");
@@ -711,7 +632,7 @@
         confirmBadge.innerHTML = "";
       }
     }
-    populateDetailProfessionalSelect(app.professional_id ? String(app.professional_id) : "");
+    populateDetailProfessionalSelect(app.service_id, app.professional_id);
     const detStatus = document.getElementById("detStatus");
     if (detStatus) {
       detStatus.value = app.status === "pre_agendado" ? "agendado" : app.status || "agendado";
@@ -757,27 +678,16 @@
       const res = await fetch("/api/appointments", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: activeDetailAppointmentId, status: newStatus, notes: newNotes, professionalId })
+        body: JSON.stringify({
+          id: activeDetailAppointmentId,
+          status: newStatus,
+          notes: newNotes,
+          professionalId: professionalId === Number(appointments.find((a) => a.id === activeDetailAppointmentId)?.professional_id) ? void 0 : professionalId
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Falha ao salvar");
-      const target = appointments.find((a) => a.id === activeDetailAppointmentId);
-      if (target) {
-        target.status = newStatus;
-        target.notes = newNotes;
-        target.professional_id = professionalId;
-        const profObj = professionalId ? professionals.find((p) => Number(p.id) === professionalId) : null;
-        target.professional_name = profObj ? profObj.name : null;
-        if (newStatus === "confirmado" && !target.confirmed_at) {
-          target.confirmed_by = "manual";
-          target.confirmed_at = (/* @__PURE__ */ new Date()).toISOString();
-        }
-      }
-      renderProfessionalsFilter();
-      updateAppointmentMetrics();
-      renderAppointmentsTable();
-      renderCalendar();
-      renderDailySchedule();
+      await loadAppointments();
       closeAppointmentDetailsModal();
       showToast("Altera\xE7\xF5es salvas com sucesso!", "emerald");
     } catch (err) {
@@ -800,12 +710,7 @@
       try {
         const response = await fetch("/api/appointments?id=" + id, { method: "DELETE" });
         if (!response.ok) throw new Error();
-        appointments = appointments.filter((a) => a.id !== id);
-        renderProfessionalsFilter();
-        updateAppointmentMetrics();
-        renderAppointmentsTable();
-        renderCalendar();
-        renderDailySchedule();
+        await loadAppointments();
         if (activeDetailAppointmentId === id) closeAppointmentDetailsModal();
         showToast("Consulta exclu\xEDda com sucesso!", "amber");
       } catch (err) {
@@ -840,11 +745,9 @@
     set activeDetailAppointmentId(v) {
       activeDetailAppointmentId = v;
     },
-    getFilteredAppointments,
     loadAppointments,
     formatScheduleDateTime,
     populateProcedureSelect,
-    updateAppointmentMetrics,
     calNavigateMonth,
     calGoToToday,
     calSelectDay,
@@ -859,11 +762,16 @@
     goToChatWithPatient,
     openAppointmentConversation,
     parseDurationMinutes,
-    getProcedureDuration,
     populateHourSelect,
     parseLocalHmMinutes,
     checkLocalConflict,
     onAppointmentTimeOrProcChange,
+    onAppointmentServiceChange,
+    refreshAppointmentServiceOptions: () => {
+      if (document.getElementById("appointmentModal").classList.contains("hidden")) return;
+      populateProcedureSelect(document.getElementById("appProcedure").value);
+      onAppointmentServiceChange();
+    },
     openAppointmentModal,
     closeAppointmentModal,
     handleSaveAppointment,

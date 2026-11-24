@@ -3,7 +3,6 @@ import { catalogSelection } from '../catalog';
 import { formatCatalogPrice, formatServicePrice } from '../catalog-price';
 import type { SupportedChannel } from '../channels';
 import { channelNames } from '../dashboard-navigation';
-import { durationMinutes } from '../dates';
 import { funnelDescriptions, funnelTextLimits as limits, playbookLimits, type AttendanceObjective, type FunnelBehavior, type FunnelChannel, type FunnelDetail, type ListedFunnel } from '../funnel-contract';
 import { funnelWebUrl, validateFunnelBehavior, validateFunnelDefinition } from '../funnel-validation';
 import { escapeHtml } from '../http';
@@ -89,13 +88,14 @@ function fieldsFor(key: AttendanceObjective) {
       + inputField('handoff_rules', 'Quando encaminhar ou agendar (opcional)', limits.long, { area: true })
       + `<div data-meeting-fields class="space-y-3" hidden>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="pazo-field">Serviço<select name="service_id" required><option value="">Selecione</option></select></label>
           <label class="pazo-field">Profissional<select name="professional_id" required><option value="">Selecione</option></select></label>
-          <label class="pazo-field">Duração (minutos)<input type="number" name="duration" min="1" max="720" step="1" required></label>
         </div>
         <p data-professionals-status class="pazo-field-hint" role="status"></p>
         <div class="flex flex-wrap items-center gap-3">
           <a class="pazo-text-button" href="#agenda" target="_blank" rel="noopener">Abrir Agenda em nova aba</a>
-          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar profissionais</button>
+          <button type="button" class="pazo-text-button" data-create-meeting-service hidden>Cadastre este serviço em Serviços</button>
+          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar serviços e profissionais</button>
         </div>`
       + inputField('outside_hours_instruction', 'Orientação fora do expediente (opcional)', limits.long, { area: true })
       + '<div data-room-link hidden>' + inputField('room_link', 'Link fixo da sala', limits.roomUrl, { url: true, required: true })
@@ -143,24 +143,46 @@ function showError(message: string) {
   if (message) failure.focus();
 }
 
-async function refreshProfessionals(initial?: number) {
-  const select = fields.querySelector('[name="professional_id"]') as unknown as HTMLSelectElement;
+function meetingOption(label: string, value: string) {
+  const option = document.createElement('option');
+  option.textContent = label;
+  option.value = value;
+  return option;
+}
+
+async function refreshMeetingOptions(initialService?: string, initialProfessional?: number) {
+  const service = fields.querySelector('[name="service_id"]') as unknown as HTMLSelectElement;
+  const professional = fields.querySelector('[name="professional_id"]') as unknown as HTMLSelectElement;
   const hint = fields.querySelector('[data-professionals-status]');
+  const create = fields.querySelector('[data-create-meeting-service]');
+  const refresh = fields.querySelector('[data-refresh-professionals]');
   const activeWorkspace = workspace;
-  const selected = initial ? String(initial) : select.value;
-  const refresh = fields.querySelector('[data-refresh-professionals]') as unknown as HTMLButtonElement;
+  const selectedService = initialService ?? service.value;
+  const selectedProfessional = initialProfessional ? String(initialProfessional) : professional.value;
   refresh.disabled = true;
-  hint.textContent = 'Carregando profissionais…';
+  hint.textContent = 'Carregando serviços e profissionais…';
   try {
-    const options = await funnelsApi.professionals(activeWorkspace);
-    if (funnelWorkspace() !== activeWorkspace || !select.isConnected) return;
-    select.replaceChildren(new Option('Selecione', ''), ...options.map(item => new Option(item.name, String(item.id))));
-    select.value = options.some(item => String(item.id) === selected) ? selected : '';
-    hint.textContent = options.length
-      ? selected && !select.value ? 'O profissional anterior está indisponível. Selecione outro profissional.' : ''
-      : 'Cadastre um profissional e seu expediente na Agenda para continuar.';
+    const data = await catalogApi.list(activeWorkspace);
+    if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
+    const choices = data.items.filter(item => item.kind === 'service' && item.eligible);
+    service.replaceChildren(meetingOption('Selecione o serviço', ''), ...choices.map(item =>
+      meetingOption(item.name + ' · ' + item.duration, item.id)));
+    service.value = choices.some(item => item.id === selectedService) ? selectedService : '';
+    create.hidden = false;
+    create.textContent = choices.length ? 'Cadastrar serviço' : 'Cadastre este serviço em Serviços';
+    service.onchange = () => renderProfessionals(professional.value);
+    function renderProfessionals(preferred: string) {
+      const item = choices.find(option => option.id === service.value);
+      const options = data.professionals.filter(pro => item?.professional_ids.includes(pro.id));
+      professional.replaceChildren(meetingOption('Selecione o profissional', ''), ...options.map(pro => meetingOption(pro.name, String(pro.id))));
+      professional.value = options.some(pro => String(pro.id) === preferred) ? preferred : '';
+      hint.textContent = !choices.length ? 'A reunião precisa de um serviço cadastrado.' : item && !options.length
+        ? 'Vincule um profissional ativo a este serviço para continuar.' : '';
+      window.pazoUI?.refresh();
+    }
+    renderProfessionals(selectedProfessional);
   } catch (error) {
-    if (select.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
+    if (service.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
   } finally {
     refresh.disabled = false;
   }
@@ -272,8 +294,7 @@ function renderDetails(saved: Parts) {
   for (const input of editableFields(fields)) {
     const value = saved[input.name];
     if (value === undefined) continue;
-    if (input.name === 'duration') input.value = String(durationMinutes(value) || '');
-    else if (input.name !== 'professional_id') input.value = String(value);
+    if (!['service_id', 'professional_id'].includes(input.name)) input.value = String(value);
   }
   const mode = fields.querySelector('[name="attendance_mode"]') as unknown as HTMLSelectElement;
   if (mode) {
@@ -286,10 +307,13 @@ function renderDetails(saved: Parts) {
       for (const input of editableFields(meeting)) {
         input.disabled = meeting.hidden || (input.name === 'room_link' && room.hidden);
       }
-      if (!meeting.hidden && !loaded) { loaded = true; void refreshProfessionals(Number(saved.professional_id)); }
+      if (!meeting.hidden && !loaded) { loaded = true; void refreshMeetingOptions(typeof saved.service_id === 'string' ? saved.service_id : '', Number(saved.professional_id)); }
     }
     mode.addEventListener('change', syncMode);
-    fields.querySelector('[data-refresh-professionals]').addEventListener('click', () => void refreshProfessionals());
+    fields.querySelector('[data-refresh-professionals]').addEventListener('click', () => void refreshMeetingOptions());
+    fields.querySelector('[data-create-meeting-service]').addEventListener('click', () => {
+      selectNavigationTab('catalogo/servicos', { createCatalogItem: true, returnToFunnel: true });
+    });
     syncMode();
   }
 }
@@ -391,7 +415,7 @@ async function openEditor(options: Entry = {}) {
     existing = result;
     origin = existing ? options.returnChannel : undefined;
     objective = existing?.objective_type;
-    catalogMode = Boolean(catalogSelection(existing));
+    catalogMode = catalogObjective(existing?.objective_type) && Boolean(catalogSelection(existing));
     nameInput.value = existing?.name || '';
     loadBehavior(existing?.behavior);
     if (existing) renderDetails(existing.steps);
@@ -469,6 +493,9 @@ window.loadFunnelsView = (options: Entry = {}) => {
     table.hidden = true;
     list.replaceChildren();
     showDirectoryStatus('');
+  }
+  if (options.resumeCatalog && !editor.hidden && scope === workspace && fields.querySelector('[name="service_id"]')) {
+    return refreshMeetingOptions();
   }
   if (options.resumeCatalog && !editor.hidden && catalogMode && scope === workspace) {
     const saved = readCatalogChoice();

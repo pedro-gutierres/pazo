@@ -9,15 +9,6 @@
       return [1, 2, 3, 4, 5];
     }
 
-    function parseProfProcedures(raw) {
-      if (Array.isArray(raw)) return raw.map(String);
-      try {
-        const parsed = JSON.parse(raw || '[]');
-        if (Array.isArray(parsed)) return parsed.map(String);
-      } catch {}
-      return [];
-    }
-
     function sanitizeHexColor(hex) {
       return /^#[0-9a-fA-F]{3,8}$/.test(String(hex || '').trim()) ? String(hex).trim() : '#10b981';
     }
@@ -33,6 +24,8 @@
              '</span>';
     }
 
+    type AgendaService = { id: string; name: string; duration: string; professionalIds: number[] };
+    let agendaServices: AgendaService[] = [];
     const professionalsView = 'agenda/profissionais';
     let professionalLoad = 0;
 
@@ -60,12 +53,14 @@
         const data = await res.json();
         if (!isCurrent()) return;
         professionals = Array.isArray(data.professionals) ? data.professionals : [];
+        agendaServices = Array.isArray(data.services) ? data.services : [];
 
         const badge = document.getElementById('profCountBadge');
         if (badge) {
           badge.innerText = String(professionals.filter(p => Number(p.active) === 1 || p.active === true).length);
         }
 
+        window.refreshAppointmentServiceOptions?.();
         if (document.body.dataset.view === professionalsView) {
           renderProfessionalsList();
           create.disabled = false;
@@ -74,7 +69,6 @@
         }
         if (document.body.dataset.view !== 'agenda') return;
         renderProfessionalsFilter();
-        populateAppointmentProfessionalSelects();
         await loadAgendaBlocks();
         if (!isCurrent() || document.body.dataset.view !== 'agenda') return;
         renderCalendar();
@@ -92,111 +86,46 @@
     }
 
     function renderProfessionalsFilter() {
-      const select = document.getElementById('agendaProfessionalFilter');
-      if (select) {
-        let opts = '<option value="all">Todos os Profissionais</option>';
-        opts += '<option value="unassigned">Agenda Geral (Sem profissional)</option>';
-        professionals.forEach(p => {
-          const isActive = Number(p.active) === 1 || p.active === true;
-          const label = p.name + (isActive ? '' : ' (Pausado)');
-          opts += '<option value="' + p.id + '">' + escapeHtml(label) + '</option>';
-        });
-        select.innerHTML = opts;
-        const hasVal = Array.from(select.options).some((o: any) => o.value === String(selectedAgendaProfId));
-        if (!hasVal) selectedAgendaProfId = 'all';
-        select.value = String(selectedAgendaProfId);
-      }
-
-      const chipsEl = document.getElementById('agendaProfChips');
-      if (!chipsEl) return;
-
-      if (professionals.length === 0) {
-        chipsEl.classList.add('hidden');
-        chipsEl.innerHTML = '';
-        return;
-      }
-
-      chipsEl.classList.remove('hidden');
-      let chipsHtml = '';
-      const allActive = selectedAgendaProfId === 'all';
-      chipsHtml += '<button type="button" onclick="setAgendaProfFilter(&quot;all&quot;)" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ' +
-        (allActive
-          ? 'bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-neutral-900 dark:border-white shadow-sm'
-          : 'bg-white dark:bg-[#171717] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-800 hover:border-neutral-400') +
-        '">Todos (' + appointments.length + ')</button>';
-
-      professionals.forEach(p => {
-        const isSel = String(selectedAgendaProfId) === String(p.id);
-        const color = sanitizeHexColor(p.color);
-        const count = appointments.filter(a => Number(a.professional_id) === Number(p.id)).length;
-        const isActive = Number(p.active) === 1 || p.active === true;
-        chipsHtml += '<button type="button" onclick="setAgendaProfFilter(&quot;' + p.id + '&quot;)" class="px-3 py-1.5 rounded-full text-xs font-bold border transition flex items-center gap-1.5 ' +
-          (isSel
-            ? 'bg-neutral-600 text-white border-neutral-600 shadow-sm'
-            : 'bg-white dark:bg-[#171717] text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-neutral-800 hover:border-neutral-400') +
-          (isActive ? '' : ' opacity-60') + '">' +
-          '<span class="w-2.5 h-2.5 rounded-full shrink-0 pazo-professional-dot" style="background-color:' + (isSel ? '#ffffff' : color) + '"></span>' +
-          '<span>' + escapeHtml(p.name) + '</span>' +
-          '<span class="text-[10px] opacity-75">(' + count + ')</span>' +
-        '</button>';
-      });
-
-      const unassignedCount = appointments.filter(a => !a.professional_id).length;
-      if (unassignedCount > 0) {
-        const isUnassigned = selectedAgendaProfId === 'unassigned';
-        chipsHtml += '<button type="button" onclick="setAgendaProfFilter(&quot;unassigned&quot;)" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ' +
-          (isUnassigned
-            ? 'bg-neutral-700 text-white border-neutral-700 shadow-sm'
-            : 'bg-white dark:bg-[#171717] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-800 hover:border-neutral-400') +
-          '">Agenda Geral (' + unassignedCount + ')</button>';
-      }
-
-      chipsEl.innerHTML = chipsHtml;
+      const select = document.getElementById('dailyProfessionalFilter');
+      if (!select) return;
+      const selected = select.value;
+      const options = professionals.map((professional, index) =>
+        '<option value="' + Number(professional.id) + '"' + (index === 0 ? ' data-divider-before' : '') + '>'
+          + escapeHtml(professional.name) + '</option>').join('');
+      select.innerHTML = '<option value="">Todos os atendimentos</option>' + (options
+        || '<option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>');
+      select.value = professionals.some(p => String(p.id) === selected) ? selected : '';
+      window.pazoUI?.refresh();
     }
 
-    function setAgendaProfFilter(id) {
-      selectedAgendaProfId = String(id || 'all');
-      renderProfessionalsFilter();
-      updateAppointmentMetrics();
-      renderCalendar();
-      renderAppointmentsTable();
+    function getAgendaServices() {
+      return agendaServices;
     }
 
-    function onAgendaProfessionalFilterChange() {
-      const sel = document.getElementById('agendaProfessionalFilter');
-      setAgendaProfFilter(sel ? sel.value : 'all');
+    function appointmentProfessionalOptions(serviceId: string, currentId = '') {
+      const eligible = agendaServices.find(item => item.id === serviceId)?.professionalIds ?? [];
+      return professionals.filter(p => String(p.id) === currentId || eligible.includes(Number(p.id))).map(p =>
+        '<option value="' + Number(p.id) + '">' + escapeHtml(p.name) + (Number(p.active) === 1 ? '' : ' (Pausado)') + '</option>'
+      ).join('');
     }
 
-    function populateAppointmentProfessionalSelects(preferredCreateId?: string) {
-      const createSel = document.getElementById('appProfessional');
-      if (createSel) {
-        const currentVal = preferredCreateId !== undefined ? String(preferredCreateId) : createSel.value;
-        let opts = '<option value="">Agenda Geral (Sem profissional específico)</option>';
-        professionals.forEach(p => {
-          const isActive = Number(p.active) === 1 || p.active === true;
-          if (!isActive && String(p.id) !== currentVal) return;
-          const label = p.name + (isActive ? '' : ' [Pausado]');
-          opts += '<option value="' + p.id + '">' + escapeHtml(label) + '</option>';
-        });
-        createSel.innerHTML = opts;
-        if (currentVal && Array.from(createSel.options).some((o: any) => o.value === currentVal)) {
-          createSel.value = currentVal;
-        }
-      }
+    function populateAppointmentProfessionalSelects(preferredId?: string) {
+      const select = document.getElementById('appProfessional');
+      const serviceId = document.getElementById('appProcedure').value;
+      const selected = preferredId ?? select.value;
+      const options = appointmentProfessionalOptions(serviceId);
+      select.innerHTML = '<option value="">' + (serviceId && !options
+        ? 'Nenhum profissional habilitado' : 'Selecione o profissional') + '</option>' + options;
+      select.value = Array.from(select.options).some((option: any) => option.value === selected) ? selected : '';
+      window.pazoUI?.refresh();
     }
 
-    function populateDetailProfessionalSelect(selectedId) {
-      const detSel = document.getElementById('detProfessional');
-      if (!detSel) return;
-      const valStr = selectedId ? String(selectedId) : '';
-      let opts = '<option value="">Agenda Geral</option>';
-      professionals.forEach(p => {
-        const isActive = Number(p.active) === 1 || p.active === true;
-        const label = p.name + (isActive ? '' : ' (Pausado)');
-        opts += '<option value="' + p.id + '">' + escapeHtml(label) + '</option>';
-      });
-      detSel.innerHTML = opts;
-      detSel.value = Array.from(detSel.options).some((o: any) => o.value === valStr) ? valStr : '';
+    function populateDetailProfessionalSelect(serviceId: string, selectedId: number | null) {
+      const select = document.getElementById('detProfessional');
+      const selected = selectedId ? String(selectedId) : '';
+      select.innerHTML = '<option value="">Selecione o profissional</option>' + appointmentProfessionalOptions(serviceId, selected);
+      select.value = selected;
+      window.pazoUI?.refresh();
     }
 
     function selectProfColor(hex) {
@@ -216,16 +145,11 @@
       const services = catalogServices(currentConfig || { clinic_name: '' });
       const scope = prof ? professionalScope(prof, services) : { mode: 'all' as const, ids: [] };
       document.getElementById('profAllCatalog').checked = scope.mode === 'all';
-      const legacy = new Set(prof ? parseProfProcedures(prof.procedures_json) : []);
-      const names = ['Avaliação Inicial / Consulta', ...window.pazoData.bookableOffers(currentConfig).map(item => item.name), ...legacy];
-      const rows = [...new Set(names)].map(name => ({ name, id: services.find(service => service.name === name)?.id }));
-      for (const service of services) if (!rows.some(row => row.id === service.id)) rows.push({ name: service.name, id: service.id });
-
-      container.innerHTML = rows.map(({ name, id }) => {
-        const selected = id ? professionalOffers(scope, id) : legacy.has(name);
+      container.innerHTML = services.map(({ name, id }) => {
+        const selected = professionalOffers(scope, id);
         return '<label class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]">' +
           '<input type="checkbox" name="profProcedureItem" value="' + escapeHtml(name) + '"' +
-          (id ? ' data-service-id="' + escapeHtml(id) + '"' : '') + (selected ? ' checked' : '') + ' class="rounded">' +
+          ' data-service-id="' + escapeHtml(id) + '"' + (selected ? ' checked' : '') + ' class="rounded">' +
           '<span class="truncate">' + escapeHtml(name) + '</span></label>';
       }).join('');
     }
@@ -473,9 +397,6 @@
           const res = await fetch('/api/professionals?id=' + id, { method: 'DELETE' });
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Falha ao excluir profissional.');
 
-          if (String(selectedAgendaProfId) === String(id)) {
-            selectedAgendaProfId = 'all';
-          }
           await loadProfessionals();
           showToast('Profissional excluído!', 'amber');
         } catch (err) {
@@ -487,13 +408,11 @@
 Object.assign(window, {
   PROF_WEEKDAY_SHORT,
   parseProfWorkingDays,
-  parseProfProcedures,
   sanitizeHexColor,
   getProfessionalBadgeHtml,
   loadProfessionals,
   renderProfessionalsFilter,
-  setAgendaProfFilter,
-  onAgendaProfessionalFilterChange,
+  getAgendaServices,
   populateAppointmentProfessionalSelects,
   populateDetailProfessionalSelect,
   selectProfColor,

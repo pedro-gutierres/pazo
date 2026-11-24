@@ -202,7 +202,27 @@ test('Time picker accepts exact minutes without rounding and rejects invalid hou
 });
 test('Block editor keeps day/time values and validates overnight periods',async()=>{
   const window=await dom(INBOX_BLOCKS_VIEW_HTML,[source,'public/js/inbox/onboarding.js']);
-  try{const value=(id:string,val:string)=>{(window.document.getElementById(id) as any).value=val;};value('blockDate','2030-01-01');value('blockStartTime','23:30');value('blockEndTime','00:30');assert.equal(window.syncBlockPeriod(),false);(window.document.getElementById('blockMultipleDays') as any).checked=true;value('blockEndDate','2030-01-02');assert.equal(window.syncBlockPeriod(),true);assert.equal((window.document.getElementById('blockStart') as any).value,'2030-01-01T23:30');assert.equal((window.document.getElementById('blockEnd') as any).value,'2030-01-02T00:30');assert.equal((window.document.getElementById('blockEndDate') as any).required,true);
+  try {
+    const field = (id: string) => window.document.getElementById(id) as unknown as HTMLInputElement;
+    field('blockDate').value = '2030-01-01';
+    field('blockStartTime').value = '23:30';
+    field('blockEndTime').value = '00:30';
+    assert.equal(window.syncBlockPeriod(), false);
+    field('blockMultipleDays').checked = true;
+    assert.equal(window.syncBlockPeriod(), false);
+    assert.equal(field('blockEndTime').disabled, true);
+    assert.equal(field('blockEndDate').value, '2030-01-02');
+    assert.equal(field('blockEndDayTime').required, true);
+    field('blockEndDayTime').value = '00:45';
+    assert.equal(window.syncBlockPeriod(), true);
+    assert.equal(field('blockStart').value, '2030-01-01T23:30');
+    assert.equal(field('blockEnd').value, '2030-01-02T00:45');
+    field('blockMultipleDays').checked = false;
+    field('blockEndTime').value = '23:50';
+    assert.equal(window.syncBlockPeriod(), true);
+    assert.equal(field('blockEnd').value, '2030-01-01T23:50');
+    assert.equal(field('blockEndDayTime').disabled, true);
+    assert.equal(window.document.getElementById('occupationCsv'), null);
   }finally{await window.happyDOM.close();}
 });
 test('Dashboard has unique field IDs and preserves every view and critical action',async()=>{
@@ -2787,5 +2807,108 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     window.currentAccess.modules.agenda = false;
     window.selectNavigationTab('agenda/profissionais');
     assert.equal(document.body.dataset.view, 'chat');
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o profissional', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    source, 'public/js/inbox/core.js', 'public/js/inbox/professionals.js', 'public/js/inbox/agenda.js',
+  ]);
+  try {
+    const { document } = window;
+    const select = document.getElementById('dailyProfessionalFilter') as unknown as HTMLSelectElement;
+    const day = document.getElementById('dailyScheduleList')!;
+    const table = document.getElementById('appointmentTableBody')!;
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: { agenda: true } };
+    window.loadAgendaBlocks = async () => {};
+    window.loadOnboarding = async () => {};
+    window.applyCommercialLocks = () => {};
+    const team: Array<{ id: number; name: string; active: number }> = [];
+    const appointment = (id: number, professionalId: number, patient: string, date: string) => ({
+      id, professional_id: professionalId, patient_name: patient, procedure: 'Consulta',
+      status: 'agendado', scheduled_at: date + ' 10:00', duration: '30 min',
+    });
+    const bookings = [appointment(1, 1, 'Joana', '2030-01-02'), appointment(2, 2, 'José', '2030-01-02')];
+    window.fetch = (async (path: string) => window.Response.json(path === '/api/professionals'
+      ? { professionals: team } : { appointments: bookings })) as any;
+
+    window.selectNavigationTab('agenda');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(select.value, '');
+    assert.equal(select.options[1].textContent, 'Sem profissionais cadastrados');
+    assert.equal(select.options[1].disabled, true);
+    trigger(window, 'dailyProfessionalFilter').click();
+    assert.ok(document.querySelector('.pazo-option-divider'));
+    window.pazoUI.close();
+    assert.equal(document.getElementById('agendaRefreshIcon'), null);
+
+    team.push({ id: 1, name: 'Ana', active: 1 }, { id: 2, name: 'Gil', active: 1 });
+    await window.loadProfessionals();
+    window.calSelectDay('2030-01-02');
+    assert.match(day.textContent!, /Joana/);
+    assert.match(day.textContent!, /José/);
+    select.value = '1';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.match(day.textContent!, /Joana/);
+    assert.doesNotMatch(day.textContent!, /José/);
+    assert.match(table.textContent!, /José/);
+
+    window.calSelectDay('2030-01-03');
+    bookings.push(appointment(3, 1, 'Pedido da IA', '2030-01-03'));
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(select.value, '1');
+    assert.match(day.textContent!, /Pedido da IA/);
+    assert.doesNotMatch(day.textContent!, /Joana/);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os profissionais habilitados', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/funnels.js',
+  ]);
+  try {
+    const field = (id: string) => window.document.getElementById(id)!;
+    const click = (id: string) => (field(id) as HTMLButtonElement).click();
+    const settle = () => window.happyDOM.whenAsyncComplete();
+    const config = field('funnelConfig');
+    let items: Record<string, unknown>[] = [];
+    const professionals = [{ id: 1, name: 'Ana', all_services: true }, { id: 2, name: 'Gil', all_services: false }];
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: { agenda: true } };
+    window.fetch = (async (path: string) => window.Response.json(path === '/api/catalog'
+      ? { items, professionals, revision: 'catálogo', agenda: true } : { funnels: [] })) as any;
+
+    window.selectNavigationTab('funis');
+    await settle();
+    click('createFunnel');
+    field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="qualify_handoff"]')!.checked = true;
+    click('continueFunnelObjective');
+    const mode = config.querySelector<HTMLSelectElement>('[name="attendance_mode"]')!;
+    mode.value = 'local_agenda';
+    mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await settle();
+    const link = config.querySelector<HTMLButtonElement>('[data-create-meeting-service]')!;
+    assert.equal(link.hidden, false);
+    assert.equal(link.textContent, 'Cadastre este serviço em Serviços');
+    assert.equal(config.querySelector('[name="duration"]'), null);
+    config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Meu funil';
+    link.click();
+    await settle();
+    assert.equal(window.location.hash, '#catalogo/servicos');
+
+    items = [{ id: 'estrategia', kind: 'service', name: 'Estratégia', duration: '45 min',
+      pricing: 'free', eligible: true, pending: [], professional_ids: [1] }];
+    window.selectNavigationTab('funis', { resumeCatalog: true });
+    await settle();
+    assert.equal(config.querySelector<HTMLInputElement>('[name="name"]')!.value, 'Meu funil');
+    const service = config.querySelector<HTMLSelectElement>('[name="service_id"]')!;
+    assert.equal(service.options[1].textContent, 'Estratégia · 45 min');
+    service.value = 'estrategia';
+    service.dispatchEvent(new window.Event('change', { bubbles: true }));
+    const professional = config.querySelector<HTMLSelectElement>('[name="professional_id"]')!;
+    assert.deepEqual([...professional.options].map(option => option.value), ['', '1']);
   } finally { await window.happyDOM.close(); }
 });

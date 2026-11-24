@@ -263,14 +263,20 @@
     const aiToggle = document.getElementById("toggleAiBtn");
     if (aiToggle) aiToggle.disabled = !window.pazoState?.activePhone;
     const form = document.getElementById("agendaBlockForm");
-    if (form) for (const control of form.elements) control.disabled = !agenda || !canManage;
+    if (form) {
+      for (const control of form.elements) control.disabled = !agenda || !canManage;
+      syncBlockPeriod(!agenda || !canManage);
+    }
     for (const element of document.querySelectorAll("#professionalsModal input,#professionalsModal select,#btnSaveProfessional")) {
       element.disabled = !agenda || !canManage;
     }
   }
+  var agendaBlocksRequest = 0;
   async function loadAgendaBlocks() {
     const select = document.getElementById("blockProfessional");
     if (!select) return;
+    const request = ++agendaBlocksRequest;
+    const selected = select.value;
     select.replaceChildren();
     for (const professional of professionals.filter((p) => p.active)) {
       const option = document.createElement("option");
@@ -278,9 +284,11 @@
       option.textContent = professional.name;
       select.append(option);
     }
+    if ([...select.options].some((option) => option.value === selected)) select.value = selected;
     const response = await fetch("/api/agenda/blocks");
     if (!response.ok) return;
     const data = await response.json();
+    if (request !== agendaBlocksRequest) return;
     const list = document.getElementById("agendaBlocksList");
     list.replaceChildren();
     for (const block of data.blocks) {
@@ -299,7 +307,7 @@
       button.className = "pazo-text-button";
       button.textContent = "Remover";
       button.setAttribute("aria-label", "Remover bloqueio de " + block.professional_name);
-      button.disabled = !currentAccess.can_prepare || !currentUser.canManageWorkspace;
+      button.disabled = !currentAccess?.can_prepare || !getCurrentUser()?.canManageWorkspace;
       button.onclick = async () => {
         try {
           const res = await fetch("/api/agenda/blocks", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: block.id }) });
@@ -336,58 +344,6 @@
       showToast(error.message, "amber");
     }
   }
-  var occupationImportPreview = null;
-  function downloadOccupationTemplate() {
-    const name = professionals.find((p) => p.active)?.name || "Nome do profissional";
-    const csv = '\uFEFFprofissional,inicio,fim\n"' + name.replace(/"/g, '""') + '",2030-01-01 10:00,2030-01-01 11:00\n';
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "ocupacoes-pazo.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
-  async function previewOccupationImport() {
-    occupationImportPreview = null;
-    document.getElementById("commitOccupationBtn").disabled = true;
-    try {
-      const file = document.getElementById("occupationCsv").files[0];
-      if (!file || file.size > 1e5) throw new Error("Selecione um CSV de at\xE9 100 KB.");
-      const response = await fetch("/api/agenda/import/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ csv: await file.text() }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      occupationImportPreview = data;
-      const container = document.getElementById("occupationImportPreview");
-      container.replaceChildren();
-      const notice = document.createElement("p");
-      notice.textContent = data.notice;
-      container.append(notice);
-      for (const row of data.rows) {
-        const line = document.createElement("p");
-        line.textContent = row.professionalName + ": " + row.startsAt + " at\xE9 " + row.endsAt;
-        container.append(line);
-      }
-      document.getElementById("commitOccupationBtn").disabled = false;
-    } catch (error) {
-      showToast(error.message, "amber");
-    }
-  }
-  async function commitOccupationImport() {
-    if (!occupationImportPreview) return;
-    const button = document.getElementById("commitOccupationBtn");
-    button.disabled = true;
-    try {
-      const response = await fetch("/api/agenda/import/commit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ batchId: occupationImportPreview.batchId, confirmed: true }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      occupationImportPreview = null;
-      document.getElementById("occupationImportPreview").textContent = "Bloqueios importados. Confira a lista de ocupa\xE7\xF5es acima.";
-      await loadAgendaBlocks();
-    } catch (error) {
-      button.disabled = false;
-      showToast(error.message, "amber");
-    }
-  }
   function openBlockEditor() {
     const editor = document.getElementById("blockEditor");
     editor.open = true;
@@ -398,18 +354,35 @@
     window.pazoUI.refresh();
     document.getElementById("agendaBlocksSection").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  function syncBlockPeriod() {
-    const date = document.getElementById("blockDate").value, start = document.getElementById("blockStartTime").value, end = document.getElementById("blockEndTime").value;
-    const multiple = document.getElementById("blockMultipleDays").checked, endDate = document.getElementById("blockEndDate");
-    document.getElementById("blockEndDateLabel").classList.toggle("hidden", !multiple);
-    endDate.required = multiple;
-    endDate.min = date;
-    if (!multiple || !endDate.value) endDate.value = date;
-    const startsAt = date && start ? date + "T" + start : "", endsAt = (multiple ? endDate.value : date) && end ? (multiple ? endDate.value : date) + "T" + end : "";
+  function syncBlockPeriod(locked = currentAccess !== null && (!currentAccess.modules?.agenda || getCurrentUser()?.canManageWorkspace !== true)) {
+    const date = document.getElementById("blockDate").value;
+    const start = document.getElementById("blockStartTime").value;
+    const sameDayEnd = document.getElementById("blockEndTime");
+    const multiple = document.getElementById("blockMultipleDays").checked;
+    const endDate = document.getElementById("blockEndDate");
+    const endTime = document.getElementById("blockEndDayTime");
+    document.getElementById("blockEndTimeLabel").hidden = multiple;
+    document.getElementById("blockEndPeriod").hidden = !multiple;
+    sameDayEnd.disabled = locked || multiple;
+    sameDayEnd.required = !multiple;
+    endDate.disabled = endTime.disabled = locked || !multiple;
+    endDate.required = endTime.required = multiple;
+    if (date) {
+      const next = /* @__PURE__ */ new Date(date + "T12:00:00Z");
+      next.setUTCDate(next.getUTCDate() + 1);
+      endDate.min = next.toISOString().slice(0, 10);
+      if (multiple && !endDate.value) endDate.value = endDate.min;
+    } else {
+      endDate.min = "";
+    }
+    const startsAt = date && start ? date + "T" + start : "";
+    const finalDate = multiple ? endDate.value : date;
+    const finalTime = multiple ? endTime.value : sameDayEnd.value;
+    const endsAt = finalDate && finalTime ? finalDate + "T" + finalTime : "";
+    const valid = Boolean(startsAt && endsAt && endsAt > startsAt && (!multiple || finalDate > date));
     document.getElementById("blockStart").value = startsAt;
-    document.getElementById("blockEnd").value = endsAt;
-    const valid = Boolean(startsAt && endsAt && endsAt > startsAt);
-    document.getElementById("blockPeriodError").textContent = startsAt && endsAt && !valid ? "O t\xE9rmino precisa ser depois do in\xEDcio. Para atravessar a meia-noite, marque \u201CTermina em outro dia\u201D." : "";
+    document.getElementById("blockEnd").value = valid ? endsAt : "";
+    document.getElementById("blockPeriodError").textContent = startsAt && endsAt && !valid ? multiple ? "Escolha um dia de t\xE9rmino posterior ao dia inicial." : "O t\xE9rmino precisa ser depois do in\xEDcio." : "";
     window.pazoUI?.refresh();
     return valid;
   }
@@ -431,9 +404,6 @@
     applyCommercialLocks,
     loadAgendaBlocks,
     saveAgendaBlock,
-    downloadOccupationTemplate,
-    previewOccupationImport,
-    commitOccupationImport,
     openBlockEditor,
     syncBlockPeriod,
     formatBlockPeriod

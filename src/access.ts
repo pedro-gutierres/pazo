@@ -1,6 +1,7 @@
 import type { BotConfig, Env, Tenant } from './types';
 import { getTenantById, isConfiguredPhoneNumberId } from './db';
-import { bookableOffers, businessSetup } from './business-rules';
+import { businessSetup } from './business-rules';
+import { bookableCatalogServices } from './catalog';
 import { effectivePlan } from './plans';
 import type { SupportedChannel } from './channels';
 import { parseWorkspaceModules } from './workspace-modules';
@@ -30,7 +31,7 @@ export function commercialAccess(tenant: Tenant, now = Date.now(), channel: Supp
   const requiresAgenda = attendance.requiresAgenda;
   const requiresCatalog = isServiceBooking(funnel);
   const setup = businessSetup(config);
-  const hasBookableOffer = !requiresCatalog || bookableOffers(config).length > 0;
+  const hasBookableOffer = !requiresCatalog || bookableCatalogServices(config).length > 0;
   const closerReady = !funnelMeeting(funnel) || funnel?.professional_active === true;
   const connected = channel === 'instagram'
     ? instagram?.status === 'connected' && Boolean(instagram.access_token_enc?.trim())

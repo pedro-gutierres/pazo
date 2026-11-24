@@ -472,7 +472,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     const tomorrow = new Intl.DateTimeFormat('en-CA',{ timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit' })
       .format(new Date(Date.now()+instagramWindowMs));
     const manualAppointment = await call('/api/appointments',{ method:'POST',
-      body:JSON.stringify({ patientName:'Outro contato',conversationId:id,scheduledAt:tomorrow+' 10:00',professionalId:1 }) });
+      body:JSON.stringify({ patientName:'Outro contato',serviceId:'consulta',conversationId:id,scheduledAt:tomorrow+' 10:00',professionalId:1 }) });
     assert.equal(manualAppointment.status,200);
     const manual = db.sqlite.prepare("SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE patient_name='Outro contato'").get()!;
     assert.equal(manual.origin_channel,'instagram');

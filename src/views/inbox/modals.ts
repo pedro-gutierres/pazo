@@ -45,15 +45,18 @@ export const INBOX_MODALS_HTML = `
         </div>
         <div>
           <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Serviço</label>
-          <select id="appProcedure" required onchange="onAppointmentTimeOrProcChange()"
+          <select id="appProcedure" required onchange="onAppointmentServiceChange()"
             class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-            <!-- Preenchido dinamicamente com base nos serviços cadastrados -->
           </select>
+          <p id="appointmentServicesEmpty" class="pazo-field-hint mt-1" hidden>
+            <span id="appointmentServicesManager">Cadastre um serviço com duração em <a href="#catalogo/servicos" onclick="closeAppointmentModal()" class="underline">Serviços</a>.</span>
+            <span id="appointmentServicesMember" hidden>Peça à administração do negócio para cadastrar um serviço com duração.</span>
+          </p>
         </div>
 
         <div>
           <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Profissional</label>
-          <select id="appProfessional" onchange="onAppointmentTimeOrProcChange()"
+          <select id="appProfessional" required onchange="onAppointmentTimeOrProcChange()"
             class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
             <option value="">Selecione o profissional</option>
           </select>
@@ -151,7 +154,7 @@ export const INBOX_MODALS_HTML = `
           <div>
             <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Profissional Responsável</label>
             <select id="detProfessional" class="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white font-medium focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)]">
-              <option value="">Agenda Geral</option>
+              <option value="">Selecione o profissional</option>
             </select>
           </div>
           <div>

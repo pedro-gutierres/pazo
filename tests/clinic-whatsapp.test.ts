@@ -211,7 +211,13 @@ test("Staff access is restricted and appointments retain their creator", async (
     assert.equal((await worker.fetch(new Request("https://pazo.test" + url, {headers:{cookie:staff}}), env)).status, 403);
   }
   const professionalId = await db.prepare("SELECT id FROM professionals WHERE tenant_id='clinica-a'").first('id');
-  const created = await worker.fetch(new Request("https://pazo.test/api/appointments", {method:"POST",headers:{cookie:staff,"content-type":"application/json"},body:JSON.stringify({patientName:"Pessoa",scheduledAt:"2031-05-20 10:00",phone:"55119999",professionalId})}),env);
+  await db.prepare("UPDATE tenants SET bot_config=json_set(bot_config,'$.procedure_items',json(?1)) WHERE id='clinica-a'")
+    .bind(JSON.stringify([{ id: 'consulta', kind: 'service', name: 'Consulta', duration: '30 min' }])).run();
+  const choices = await worker.fetch(new Request('https://pazo.test/api/professionals', { headers: { cookie: staff } }), env);
+  assert.deepEqual((await choices.json() as any).services, [
+    { id: 'consulta', name: 'Consulta', duration: '30 min', professionalIds: [professionalId] },
+  ]);
+  const created = await worker.fetch(new Request("https://pazo.test/api/appointments", {method:"POST",headers:{cookie:staff,"content-type":"application/json"},body:JSON.stringify({patientName:"Pessoa",serviceId:"consulta",scheduledAt:"2031-05-20 10:00",phone:"55119999",professionalId})}),env);
   assert.equal(created.status, 200);
   const data = await (await worker.fetch(new Request("https://pazo.test/api/appointments",{headers:{cookie:admin}}),env)).json() as any;
   assert.equal(data.appointments[0].created_by_name, "Recepção Alpha");

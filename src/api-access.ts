@@ -3,7 +3,6 @@ import { authenticatedBusiness, handleOnboarding } from './onboarding';
 import { handleAttendanceSimulation } from './attendance-simulation';
 import { handleSupport } from './support-chat';
 import { handleBilling } from './billing';
-import { agendaImport } from './agenda-import';
 import { agendaBlocks } from './agenda-blocks';
 import { handleChannelConversationApi } from './channel-conversations';
 import { jsonResponse } from './http';
@@ -39,7 +38,6 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
     if (!allowed) return adminOnly();
   }
 
-  if (path.startsWith('/api/agenda/import/')) return agendaImport(request, env, tenant, canManageWorkspace);
   if (path === '/api/agenda/blocks') return agendaBlocks(request, env, tenant, canManageWorkspace);
   if (path.startsWith('/api/onboarding')) return handleOnboarding(request, env, tenant, canManageWorkspace);
 

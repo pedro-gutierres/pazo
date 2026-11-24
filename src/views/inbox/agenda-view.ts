@@ -2,10 +2,10 @@ import { INBOX_BLOCKS_VIEW_HTML } from "./blocks-view";
 export const INBOX_AGENDA_VIEW_HTML = `
 <main id="viewAgenda" class="hidden flex-1 overflow-y-auto relative">
   <div class="pazo-view-content max-w-7xl mx-auto space-y-6">
-  <div class="pazo-page-heading"><div><h2>Agendamentos e disponibilidade</h2><p class="pazo-description">Veja os compromissos do dia e organize os horários do seu atendimento.</p></div><div class="flex flex-wrap gap-2"><a id="agendaProfessionalsLink" data-manage-workspace href="#agenda/profissionais" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></a><button id="btnNewAppointmentAgenda" onclick="openAppointmentModal()" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button></div></div>
-  <p id="agendaAccessNotice" class="pazo-field-hint"></p>
-  <div class="flex flex-wrap justify-between items-center gap-4"><div class="flex flex-wrap gap-5 text-xs text-neutral-500"><span><b id="metricAgendados">0</b> agendadas</span><span><b id="metricConfirmed">0</b> confirmadas</span><span><b id="metricConcluidos">0</b> concluídas</span><span id="metricTotal" hidden>0</span></div><div class="flex gap-2 items-center"><select id="agendaProfessionalFilter" aria-label="Filtrar agenda por profissional" onchange="onAgendaProfessionalFilterChange()"><option value="all">Todos os profissionais</option></select><button onclick="loadAppointments()" class="pazo-icon-button" aria-label="Atualizar agenda" title="Atualizar agenda"><i id="agendaRefreshIcon" class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></div></div>
-  <div id="agendaProfChips" class="hidden flex flex-wrap gap-2"></div>
+  <div class="flex items-center justify-between gap-2">
+    <button id="btnNewAppointmentAgenda" type="button" onclick="openAppointmentModal()" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button>
+    <a id="agendaProfessionalsLink" data-manage-workspace href="#agenda/profissionais" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></a>
+  </div>
   <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b class="text-xs">Complete as informações do negócio</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button type="button" onclick="goToTrainingAndHighlightMissing()" class="pazo-text-button">Preencher informações</button></div>
       <!-- SEÇÃO CALENDÁRIO INTERATIVO & GRADE DIÁRIA (ORGANIZADO POR DIA, MÊS E ANO) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -55,8 +55,14 @@ export const INBOX_AGENDA_VIEW_HTML = `
 
         <!-- GRADE DO DIA SELECIONADO (LADO DIREITO / 5 COLUNAS) -->
         <div class="lg:col-span-5 bg-white dark:bg-[#171717] rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-4 flex flex-col">
-          <div class="pb-3 border-b border-neutral-100 dark:border-neutral-800">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
             <h3 class="text-sm font-bold text-neutral-900 dark:text-white" id="dailyScheduleTitle">Selecione uma data</h3>
+            <div class="w-1/2 max-w-xs shrink-0">
+              <select id="dailyProfessionalFilter" aria-label="Filtrar os atendimentos do dia por profissional" onchange="renderDailySchedule()">
+                <option value="">Todos os atendimentos</option>
+                <option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>
+              </select>
+            </div>
           </div>
 
           <!-- LISTA DE HORÁRIOS & ATENDIMENTOS DO DIA -->

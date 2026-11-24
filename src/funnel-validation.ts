@@ -1,4 +1,3 @@
-import { durationMinutes } from './dates';
 import { funnelObjectives, funnelTextLimits as limits, playbookLimits, funnelBehaviorTextLimits, funnelTones, funnelPriceStrategies, funnelFallbacks, type FunnelBehavior, type FunnelDefinition } from './funnel-contract';
 
 export class FunnelInputError extends Error {
@@ -102,7 +101,7 @@ export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
   return result;
 }
 
-export function validateFunnelDefinition(objective: unknown, value: unknown): FunnelDefinition {
+export function validateFunnelDefinition(objective: unknown, value: unknown, allowUnlinkedMeeting = false): FunnelDefinition {
   const objective_type = funnelObjectives.find(candidate => candidate === objective);
   if (!objective_type) throw new FunnelInputError('Escolha um objetivo válido.');
   const steps = inputObject(value, 'Formulário do funil');
@@ -144,14 +143,14 @@ export function validateFunnelDefinition(objective: unknown, value: unknown): Fu
         expectFields(steps, baseFields);
         return { objective_type, steps: { ...base, attendance_mode } };
       }
-      const meetingFields = [...baseFields, 'professional_id', 'duration', 'outside_hours_instruction'];
+      const meetingFields = [...baseFields, 'professional_id', 'service_id', 'outside_hours_instruction',
+        ...(allowUnlinkedMeeting ? ['duration'] : [])];
       const { professional_id } = steps;
-      const minutes = durationMinutes(steps.duration);
       if (typeof professional_id !== 'number' || !Number.isSafeInteger(professional_id) || professional_id < 1) {
         throw new FunnelInputError('Escolha um profissional cadastrado na Agenda.');
       }
-      if (minutes === null) throw new FunnelInputError('Informe uma duração de 1 a 720 minutos.');
-      const meeting = { ...base, professional_id, duration: `${minutes} min`,
+      const service_id = steps.service_id == null && allowUnlinkedMeeting ? null : catalogId(steps.service_id);
+      const meeting = { ...base, professional_id, service_id,
         outside_hours_instruction: text(steps.outside_hours_instruction, limits.long, 'a orientação fora do expediente', true) };
       if (attendance_mode === 'local_agenda_with_room_link') {
         expectFields(steps, [...meetingFields, 'room_link']);

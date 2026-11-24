@@ -4,7 +4,7 @@ const BUSINESS_FIELDS = [
   'clinic_name', 'doctor_name', 'doctor_cro',
   'schedule_days', 'hours', 'holiday_service', 'address', 'parking',
   'payment_methods', 'insurance', 'procedure_items', 'procedures',
-  'custom_procedures', 'initial_consultation', 'specialties', 'extra',
+  'custom_procedures', 'specialties', 'extra',
   'delay_tolerance', 'clinical_rules', 'emergency_contact',
 ] as const;
 

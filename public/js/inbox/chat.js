@@ -1035,8 +1035,8 @@
     document.getElementById("appPatientName").value = name;
     document.getElementById("appPatientPhone").value = activeChatChannel() === "instagram" ? "" : dashboardState.activePhone;
     if (activeChatChannel() === "instagram") {
-      openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta", "", "09:00", dashboardState.activeConversationId, "instagram");
-    } else openAppointmentModal("Avalia\xE7\xE3o Inicial / Consulta", "", "09:00", dashboardState.activeConversationId);
+      openAppointmentModal("", "", "09:00", dashboardState.activeConversationId, "instagram");
+    } else openAppointmentModal("", "", "09:00", dashboardState.activeConversationId);
   }
   async function handleClearCurrentChat() {
     const conversationId = dashboardState.activeConversationId;

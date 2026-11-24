@@ -7,7 +7,6 @@ import type {
   ProfessionalRecord,
   ProcedureItem,
   CustomProcedure,
-  InitialConsultationConfig,
   ChannelAttendanceConfig,
 } from '../types';
 
@@ -19,7 +18,6 @@ export type {
   ProfessionalRecord,
   ProcedureItem,
   CustomProcedure,
-  InitialConsultationConfig,
   ChannelAttendanceConfig,
 };
 

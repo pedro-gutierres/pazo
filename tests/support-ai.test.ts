@@ -14,9 +14,9 @@ const tenant: Tenant = {
   waba_id: "private-waba-id", access_token_enc: "private-encrypted-token", active: 1,
   paddle_customer_id: "private-paddle-id", responsible_name: "Dado Pessoal",
   bot_config: JSON.stringify({
-    clinic_name: "Clínica Fictícia", hours: "Terça a sexta", initial_consultation: { duration: "45 min", price: "R$ 100" },
+    clinic_name: "Clínica Fictícia", hours: "Terça a sexta",
     channels: { whatsapp: { tone: "acolhedor" }, instagram: {} },
-    procedure_items: [{ name: "Avaliação", checked: true, duration: "45 min" }],
+    procedure_items: [{ id: "avaliacao", name: "Avaliação", checked: true, duration: "45 min" }],
     internal_token: "out-of-scope",
   }),
 };
