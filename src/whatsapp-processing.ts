@@ -400,7 +400,12 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   if (!draft.catalogReply) text = catalogCheckoutReply(text, config, funnel);
   text = text.trim().slice(0,4000) || waitForTeam;
   let voiceKey: string | undefined;
-  if (job.channel !== 'instagram' && !meetingRoom && format.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
+  const shouldUseVoice = format.voice_replies && (
+    typeof format.voice_reply_percentage === 'number'
+      ? Math.random() * 100 < format.voice_reply_percentage
+      : rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))
+  );
+  if (job.channel !== 'instagram' && !meetingRoom && shouldUseVoice) {
     try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key; }
     catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
   }

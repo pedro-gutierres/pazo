@@ -27,6 +27,11 @@ const replies = document.getElementById('funnelReplies');
 const repliesTab = document.getElementById('funnelRepliesTab');
 const tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []) as unknown as HTMLElement[];
 const behaviorFields = document.getElementById('funnelBehavior');
+behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener('input', event => {
+  const input = event.target as unknown as HTMLInputElement;
+  const digits = input.value.replace(/\D+/g, '');
+  if (input.value !== digits) input.value = digits;
+});
 const failure = document.getElementById('funnelEditorError');
 const save = document.getElementById('saveFunnel') as HTMLButtonElement;
 const create = document.getElementById('createFunnel') as HTMLButtonElement;
@@ -422,21 +427,41 @@ function readDetails() {
   return steps;
 }
 
+function syncVoiceFields() {
+  const voiceSelect = behaviorFields?.querySelector('[name="voice_replies"]') as unknown as HTMLSelectElement | null;
+  const pctField = behaviorFields?.querySelector('[data-voice-percentage-field]') as unknown as HTMLElement | null;
+  const pctSelect = behaviorFields?.querySelector('[name="voice_reply_percentage"]') as unknown as HTMLSelectElement | null;
+  if (!voiceSelect || !pctField || !pctSelect) return;
+  const enabled = voiceSelect.value === 'true';
+  pctField.hidden = !enabled;
+  pctSelect.disabled = !enabled;
+  if (enabled && !pctSelect.value) pctSelect.value = '50';
+}
+
+behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener('change', syncVoiceFields);
+
 function loadBehavior(behavior: FunnelBehavior = {}) {
   for (const field of editableFields(behaviorFields)) {
     const value = behavior[field.name as keyof FunnelBehavior];
     if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value === true;
+    else if (field.name === 'voice_replies') field.value = value === true ? 'true' : '';
     else field.value = value === undefined ? '' : String(value);
   }
+  syncVoiceFields();
 }
 
 function readBehavior() {
   const values: Parts = {};
   for (const field of editableFields(behaviorFields)) {
+    if (field.disabled) continue;
     if (field instanceof HTMLInputElement && field.type === 'checkbox') {
       if (field.checked) values[field.name] = true;
+    } else if (field.name === 'voice_replies') {
+      if (field.value === 'true') values.voice_replies = true;
     } else if (field.value.trim()) {
-      values[field.name] = field instanceof HTMLInputElement && field.type === 'number' ? field.valueAsNumber : field.value;
+      values[field.name] = field.name === 'response_delay_seconds' || field.name === 'voice_reply_percentage'
+        || (field instanceof HTMLInputElement && field.type === 'number')
+        ? Number(field.value.trim()) : field.value;
     }
   }
   return validateFunnelBehavior(values);

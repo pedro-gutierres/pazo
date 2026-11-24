@@ -1,4 +1,4 @@
-import { funnelObjectives, funnelTextLimits as limits, playbookLimits, funnelBehaviorTextLimits, funnelTones, funnelPriceStrategies, funnelFallbacks, type FunnelBehavior, type FunnelDefinition } from './funnel-contract';
+import { funnelObjectives, funnelTextLimits as limits, playbookLimits, funnelBehaviorTextLimits, funnelTones, funnelVoicePercentages, funnelPriceStrategies, funnelFallbacks, type FunnelBehavior, type FunnelDefinition } from './funnel-contract';
 
 export class FunnelInputError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -74,10 +74,14 @@ export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
   const behavior = inputObject(value, 'Comportamento do funil');
   const booleanKeys = ['voice_replies', 'split_messages', 'send_secondary_contact_on_finish'] as const;
   const textKeys = Object.keys(funnelBehaviorTextLimits) as (keyof typeof funnelBehaviorTextLimits)[];
-  expectFields(behavior, ['tone', 'response_delay_seconds', 'price_strategy', 'unfilled_fallback', ...booleanKeys, ...textKeys]);
+  expectFields(behavior, ['tone', 'response_delay_seconds', 'voice_reply_percentage', 'price_strategy', 'unfilled_fallback', ...booleanKeys, ...textKeys]);
   const delay = behavior.response_delay_seconds;
   if (delay !== undefined && (typeof delay !== 'number' || !Number.isInteger(delay) || delay < 0 || delay > 180)) {
     throw new FunnelInputError('Informe uma espera inteira de 0 a 180 segundos.');
+  }
+  const voiceRatio = behavior.voice_reply_percentage;
+  if (voiceRatio !== undefined && !funnelVoicePercentages.includes(voiceRatio as typeof funnelVoicePercentages[number])) {
+    throw new FunnelInputError('Frequência de resposta em voz inválida.');
   }
   const choice = <T extends string>(field: string, values: readonly T[], label: string) => {
     if (behavior[field] === undefined) return undefined;
@@ -90,6 +94,7 @@ export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
     price_strategy: choice('price_strategy', funnelPriceStrategies, 'Comportamento de preços'),
     unfilled_fallback: choice('unfilled_fallback', funnelFallbacks, 'Encaminhamento'),
     response_delay_seconds: typeof delay === 'number' ? delay : undefined,
+    voice_reply_percentage: typeof voiceRatio === 'number' ? (voiceRatio as typeof funnelVoicePercentages[number]) : undefined,
   };
   for (const key of booleanKeys) {
     const enabled = behavior[key];

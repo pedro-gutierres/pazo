@@ -62,9 +62,13 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     linhas.push(
       "- Tom de voz: Técnico, seguro e objetivo, com clareza e empatia."
     );
-  } else {
+  } else if (attendance.tone === "acolhedor") {
     linhas.push(
       "- Tom de voz: Acolhedor, gentil, caloroso e muito prestativo. Chame a pessoa pelo primeiro nome sempre que souber e seja empática."
+    );
+  } else {
+    linhas.push(
+      "- Tom de voz: Adaptativo ao estilo de comunicação do cliente (formal, descontraído, direto ou detalhista), mantendo cordialidade, clareza e naturalidade."
     );
   }
 

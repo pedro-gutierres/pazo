@@ -87,6 +87,7 @@
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, conversion_offers: 10 };
   var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
   var funnelTones = ["acolhedor", "sofisticado", "clinico"];
+  var funnelVoicePercentages = [25, 50, 75, 100];
   var funnelPriceStrategies = ["avaliacao", "a_partir_de", "tabela_fixa"];
   var funnelFallbacks = ["avaliacao_presencial", "contato_secundario", "aguardar_humano"];
   var funnelBehaviorTextLimits = {
@@ -166,10 +167,14 @@
     const behavior = inputObject(value, "Comportamento do funil");
     const booleanKeys = ["voice_replies", "split_messages", "send_secondary_contact_on_finish"];
     const textKeys = Object.keys(funnelBehaviorTextLimits);
-    expectFields(behavior, ["tone", "response_delay_seconds", "price_strategy", "unfilled_fallback", ...booleanKeys, ...textKeys]);
+    expectFields(behavior, ["tone", "response_delay_seconds", "voice_reply_percentage", "price_strategy", "unfilled_fallback", ...booleanKeys, ...textKeys]);
     const delay = behavior.response_delay_seconds;
     if (delay !== void 0 && (typeof delay !== "number" || !Number.isInteger(delay) || delay < 0 || delay > 180)) {
       throw new FunnelInputError("Informe uma espera inteira de 0 a 180 segundos.");
+    }
+    const voiceRatio = behavior.voice_reply_percentage;
+    if (voiceRatio !== void 0 && !funnelVoicePercentages.includes(voiceRatio)) {
+      throw new FunnelInputError("Frequ\xEAncia de resposta em voz inv\xE1lida.");
     }
     const choice = (field, values, label) => {
       if (behavior[field] === void 0) return void 0;
@@ -181,7 +186,8 @@
       tone: choice("tone", funnelTones, "Tom"),
       price_strategy: choice("price_strategy", funnelPriceStrategies, "Comportamento de pre\xE7os"),
       unfilled_fallback: choice("unfilled_fallback", funnelFallbacks, "Encaminhamento"),
-      response_delay_seconds: typeof delay === "number" ? delay : void 0
+      response_delay_seconds: typeof delay === "number" ? delay : void 0,
+      voice_reply_percentage: typeof voiceRatio === "number" ? voiceRatio : void 0
     };
     for (const key of booleanKeys) {
       const enabled = behavior[key];
@@ -497,6 +503,11 @@
   var repliesTab = document.getElementById("funnelRepliesTab");
   var tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []);
   var behaviorFields = document.getElementById("funnelBehavior");
+  behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener("input", (event) => {
+    const input = event.target;
+    const digits = input.value.replace(/\D+/g, "");
+    if (input.value !== digits) input.value = digits;
+  });
   var failure = document.getElementById("funnelEditorError");
   var save = document.getElementById("saveFunnel");
   var create = document.getElementById("createFunnel");
@@ -866,20 +877,36 @@
     }
     return steps;
   }
+  function syncVoiceFields() {
+    const voiceSelect = behaviorFields?.querySelector('[name="voice_replies"]');
+    const pctField = behaviorFields?.querySelector("[data-voice-percentage-field]");
+    const pctSelect = behaviorFields?.querySelector('[name="voice_reply_percentage"]');
+    if (!voiceSelect || !pctField || !pctSelect) return;
+    const enabled = voiceSelect.value === "true";
+    pctField.hidden = !enabled;
+    pctSelect.disabled = !enabled;
+    if (enabled && !pctSelect.value) pctSelect.value = "50";
+  }
+  behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener("change", syncVoiceFields);
   function loadBehavior(behavior = {}) {
     for (const field of editableFields(behaviorFields)) {
       const value = behavior[field.name];
       if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value === true;
+      else if (field.name === "voice_replies") field.value = value === true ? "true" : "";
       else field.value = value === void 0 ? "" : String(value);
     }
+    syncVoiceFields();
   }
   function readBehavior() {
     const values = {};
     for (const field of editableFields(behaviorFields)) {
+      if (field.disabled) continue;
       if (field instanceof HTMLInputElement && field.type === "checkbox") {
         if (field.checked) values[field.name] = true;
+      } else if (field.name === "voice_replies") {
+        if (field.value === "true") values.voice_replies = true;
       } else if (field.value.trim()) {
-        values[field.name] = field instanceof HTMLInputElement && field.type === "number" ? field.valueAsNumber : field.value;
+        values[field.name] = field.name === "response_delay_seconds" || field.name === "voice_reply_percentage" || field instanceof HTMLInputElement && field.type === "number" ? Number(field.value.trim()) : field.value;
       }
     }
     return validateFunnelBehavior(values);

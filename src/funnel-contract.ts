@@ -34,6 +34,7 @@ type Qualifying = Playbook & { qualification_questions: string[]; handoff_rules?
 type Meeting = { professional_id: number; service_id: string | null; outside_hours_instruction?: string };
 
 export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
+export const funnelVoicePercentages = [25, 50, 75, 100] as const;
 export const funnelPriceStrategies = ['avaliacao', 'a_partir_de', 'tabela_fixa'] as const;
 export const funnelFallbacks = ['avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
 export const funnelBehaviorTextLimits = {
@@ -45,6 +46,7 @@ export type FunnelBehavior = Partial<Record<keyof typeof funnelBehaviorTextLimit
   tone?: typeof funnelTones[number];
   response_delay_seconds?: number;
   voice_replies?: boolean;
+  voice_reply_percentage?: typeof funnelVoicePercentages[number];
   split_messages?: boolean;
   price_strategy?: typeof funnelPriceStrategies[number];
   unfilled_fallback?: typeof funnelFallbacks[number];
