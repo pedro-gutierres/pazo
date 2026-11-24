@@ -46,7 +46,7 @@ export async function handleAttendanceActivation(request: Request, env: Env, ten
   const access = publicWorkspaceAccess(tenant, instagram, funnels);
   const state = access.channels[channel];
   const conflicts = (updated = access) => jsonResponse({
-    error: 'Os dados do canal mudaram. Confira as pendências e revise a ativação novamente.', access: updated,
+    error: 'A configuração do canal mudou. Confira os requisitos e tente ativar novamente.', access: updated,
   }, 409, noStore);
   const refreshAccess = async () => loadWorkspaceAccess(env.DB, await getTenantById(env.DB, tenant.id) ?? tenant);
 

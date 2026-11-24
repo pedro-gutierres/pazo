@@ -1,8 +1,8 @@
-import { paidFunnel, freeFunnel, handoffFunnel, salesFunnel, triageFunnel } from './funnel-fixtures';
+import { paidFunnel, freeFunnel, handoffFunnel, salesFunnel, triageFunnel, isAttendanceClassification, attendanceClassification } from './funnel-fixtures';
 import type { FunnelDefinition } from '../src/funnel-contract';
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askClaude, ClaudeRequestError } from "../src/claude";
+import { askClaude, ClaudeRequestError, type ChatTurn } from "../src/claude";
 import { buildSystemPromptParts } from "../src/prompt";
 import { askPatientSimulation } from "../src/simulation-ai";
 import { answerSupportWithTitle, askSupportAssistant } from "../src/support-ai";
@@ -31,14 +31,17 @@ const env = {
 } as unknown as Env;
 
 type MockReply = Record<string, unknown> | Response;
-function mockClaude(reply: (body: any, headers: Headers, callNumber: number) => MockReply) {
+function mockClaude(reply: (body: any, headers: Headers, callNumber: number) => MockReply,
+  classify: (body: any) => Response = () => attendanceClassification()) {
   let calls = 0;
   let mockError: unknown;
   const previous = globalThis.fetch;
   globalThis.fetch = (async (_input, init) => {
     try {
       assert.ok(init?.signal);
-      const next = reply(JSON.parse(String(init?.body)), new Headers(init?.headers), ++calls);
+      const body = JSON.parse(String(init?.body));
+      if (isAttendanceClassification(body)) return classify(body);
+      const next = reply(body, new Headers(init?.headers), ++calls);
       return next instanceof Response ? next : Response.json(next);
     } catch (error) {
       mockError = error;
@@ -86,6 +89,56 @@ test("simulação do Instagram usa o objetivo e o link do próprio canal", async
   try {
     assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero comprar" }], "instagram", undefined, salesFunnel),
       { reply:"Use o link de compra." });
+  } finally { network.restore(); }
+});
+
+test('A simulação pode alternar entre suporte e uma nova contratação na mesma conversa', async () => {
+  const intents = ['support', 'funnel', 'invalid'];
+  const network = mockClaude((body, _headers, call) => {
+    const prompt = body.system.map((block: { text: string }) => block.text).join('\n');
+    if (call === 1) {
+      assert.match(prompt, /Resolva o assunto existente/);
+      assert.doesNotMatch(prompt, /example\.test\/comprar/);
+      return attendanceClassification('A equipe pode verificar seu pedido.');
+    }
+    assert.match(prompt, /example\.test\/comprar/);
+    assert.match(body.messages[0].content, /meu pedido/);
+    return attendanceClassification('Vamos ver o que você quer comprar.');
+  }, body => {
+    assert.equal(body.messages[0].role, 'user');
+    if (intents.length === 1) {
+      assert.equal(body.messages.at(-1).content.length, 1200);
+      assert.match(body.messages.at(-1).content, /Outra dúvida\?$/);
+    }
+    return attendanceClassification(intents.shift());
+  });
+  try {
+    const history: ChatTurn[] = [{ role: 'user', content: 'O que aconteceu com meu pedido?' }];
+    const support = await askPatientSimulation(env, tenant, history, 'instagram', undefined, salesFunnel);
+    assert.deepEqual(support, { reply: 'A equipe pode verificar seu pedido.' });
+    history.push({ role: 'assistant', content: support.reply }, { role: 'user', content: 'Quero comprar mais um kit.' });
+    assert.deepEqual(await askPatientSimulation(env, tenant, history, 'instagram', undefined, salesFunnel),
+      { reply: 'Vamos ver o que você quer comprar.' });
+    for (let turn = 0; turn < 3; turn++) {
+      history.push({ role: 'assistant', content: 'Qual kit você quer?' }, { role: 'user', content: 'Ainda estou pensando.' });
+    }
+    history[history.length - 1].content = 'Contexto. '.repeat(130) + 'Outra dúvida?';
+    assert.match((await askPatientSimulation(env, tenant, history, 'instagram', undefined, salesFunnel)).reply, /ajuda com um pedido/);
+    assert.equal(network.calls(), 2);
+  } finally { network.restore(); }
+});
+
+test('O suporte usa a FAQ de um funil de triagem e deixa a pausa da IA com a equipe', async () => {
+  const network = mockClaude(body => {
+    const prompt = JSON.stringify(body.system);
+    assert.match(prompt, /Qual é o prazo/);
+    assert.doesNotMatch(prompt, /<<<TRANSFERIR:/);
+    return attendanceClassification('A equipe pode ajudar. <<<TRANSFERIR: {"reason":"Dúvida de entrega"}>>>');
+  }, () => attendanceClassification('support'));
+  try {
+    const funnel = { ...triageFunnel, steps: { ...triageFunnel.steps, escalation_rule: 'Dúvidas de entrega' } };
+    assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: 'user', content: 'Onde está meu pedido?' }], 'whatsapp', undefined, funnel),
+      { reply: 'A equipe pode ajudar.' });
   } finally { network.restore(); }
 });
 

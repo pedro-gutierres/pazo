@@ -270,7 +270,7 @@ type ChatChannel = import('../channels').SupportedChannel;
           window.pauseAttendanceSimulation?.();
         }
         if (previousView !== tabId) window.closeProfessionalsModal?.(false);
-        if (previousView === 'atendimento-ia' && tabId !== 'atendimento-ia') window.closeAttendanceReview?.();
+        if (previousView === 'atendimento-ia' && tabId !== 'atendimento-ia') window.leaveAttendancePage?.();
         document.body.dataset.view=tabId;
         if (route) document.body.dataset.channel=route.channel;
         else delete document.body.dataset.channel;
@@ -329,7 +329,8 @@ type ChatChannel = import('../channels').SupportedChannel;
           void Promise.all([window.loadFunnelsView?.(options), previousView !== 'funis' ? window.loadFunnelChannels?.() : undefined]).then(() => focusField());
         }
         else if (tabId==='atendimento-ia' && hasWorkspace) {
-          void Promise.resolve(window.loadFunnelChannels?.()).then(() => focusField());
+          if (options?.returnChannel) window.selectAttendanceChannel?.(options.returnChannel);
+          void Promise.all([window.loadFunnelChannels?.(), window.loadOnboarding?.()]).then(() => focusField());
         }
         else if ((tabId==='catalogo/produtos' || tabId==='catalogo/servicos') && hasWorkspace) {
           void Promise.resolve(window.loadCatalogView?.(tabId.endsWith('/servicos') ? 'service' : 'product', options)).then(() => focusField());
@@ -479,17 +480,21 @@ type ChatChannel = import('../channels').SupportedChannel;
           renderConversationList();
         }
         const reason = data.active_handoff_reason ?? null;
-        if (typeof data.active_ai_paused === 'boolean' &&
-            (activeAiPaused !== data.active_ai_paused || (target?.handoff_reason ?? null) !== reason)) {
+        const markChanged = target && typeof data.active_returning_customer === 'boolean'
+          && (target.returning_customer === 1) !== data.active_returning_customer;
+        if (markChanged) target.returning_customer = Number(data.active_returning_customer);
+        const pauseChanged = typeof data.active_ai_paused === 'boolean'
+          && (activeAiPaused !== data.active_ai_paused || (target?.handoff_reason ?? null) !== reason);
+        if (pauseChanged) {
           activeAiPaused = data.active_ai_paused;
           if (target) {
             target.ai_paused = activeAiPaused ? 1 : 0;
             target.handoff_reason = reason;
             target.handoff_at = data.active_handoff_at ?? null;
           }
-          updateAiStatusUI();
           renderConversationList();
         }
+        if (pauseChanged || markChanged) updateAiStatusUI();
 
         const previousMedia = polledMedia.conversationId === conversationId ? polledMedia.ready : 0;
         const ready = data.active_media_ready ?? 0;

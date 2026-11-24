@@ -420,6 +420,11 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ paused })
     }),
+    setReturningCustomer: (id, returning, channel) => fetch(`${conversationPath(channel, id)}/customer-status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ returning_customer: returning })
+    }),
     clear: (id, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/clear`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -458,6 +463,7 @@
   // src/client/chat-page.ts
   var listRequest = 0;
   var sending = false;
+  var pendingCustomerMarks = /* @__PURE__ */ new Set();
   var activeChatChannel = () => dashboardState.activeChannel ?? "whatsapp";
   var attachmentInput = () => document.getElementById("chatAttachInput");
   function chatAiAvailable() {
@@ -497,6 +503,7 @@
     dashboardState.activeConversationId = null;
     dashboardState.activePhone = null;
     dashboardState.activeAiPaused = false;
+    renderReturningCustomer();
     dashboardState.highestKnownMsgId = 0;
     dashboardState.highestActiveMsgId = 0;
     resetAttachment();
@@ -653,6 +660,7 @@
       const target = dashboardState.conversations.find((item) => item.id === conversationId);
       if (target && data.conversation) {
         target.ai_paused = data.conversation.ai_paused;
+        target.returning_customer = data.conversation.returning_customer;
         target.handoff_reason = data.conversation.handoff_reason ?? null;
         target.handoff_at = data.conversation.handoff_at ?? null;
       }
@@ -877,7 +885,43 @@
     bindAudioPlayers();
     area.scrollTop = area.scrollHeight;
   }
+  function renderReturningCustomer() {
+    const button2 = document.getElementById("chatReturningCustomer");
+    if (!button2) return;
+    const id = dashboardState.activeConversationId;
+    const target = dashboardState.conversations.find((item) => item.id === id);
+    button2.hidden = !target;
+    button2.disabled = pendingCustomerMarks.has(dashboardState.channelRevision + ":" + id);
+    button2.textContent = target?.returning_customer === 1 ? "Cliente antigo \xB7 Remover marca\xE7\xE3o" : "Marcar como cliente antigo";
+  }
+  async function toggleReturningCustomer() {
+    const id = dashboardState.activeConversationId;
+    const target = dashboardState.conversations.find((item) => item.id === id);
+    if (!target || !id) return;
+    const channel = activeChatChannel();
+    const revision = dashboardState.channelRevision;
+    const key = revision + ":" + id;
+    if (pendingCustomerMarks.has(key)) return;
+    pendingCustomerMarks.add(key);
+    renderReturningCustomer();
+    try {
+      const response = await chatApi.setReturningCustomer(id, target.returning_customer !== 1, channel);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      if (revision !== dashboardState.channelRevision) return;
+      const updated = dashboardState.conversations.find((item) => item.id === id);
+      if (updated) updated.returning_customer = data.returning_customer;
+    } catch (error) {
+      if (revision === dashboardState.channelRevision && id === dashboardState.activeConversationId) {
+        showToast(error.message || "N\xE3o foi poss\xEDvel atualizar a marca\xE7\xE3o.", "rose");
+      }
+    } finally {
+      pendingCustomerMarks.delete(key);
+      renderReturningCustomer();
+    }
+  }
   function updateAiStatusUI() {
+    renderReturningCustomer();
     const badge = document.getElementById("activeAiBadge");
     const toggleBtn = document.getElementById("toggleAiBtn");
     const toggleText = document.getElementById("toggleAiText");
@@ -1082,6 +1126,7 @@
   document.getElementById("chatSendForm")?.addEventListener("submit", handleSendMessage);
   for (const id of ["toggleAiBtn", "sideToggleAiBtn"])
     document.getElementById(id)?.addEventListener("click", handleToggleAi);
+  document.getElementById("chatReturningCustomer")?.addEventListener("click", toggleReturningCustomer);
   document.getElementById("btnScheduleThisPatient")?.addEventListener("click", openAppointmentModalForCurrentPatient);
   document.getElementById("btnClearChat")?.addEventListener("click", handleClearCurrentChat);
   document.getElementById("conversationList")?.addEventListener("click", (event) => {

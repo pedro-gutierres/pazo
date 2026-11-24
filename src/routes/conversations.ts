@@ -10,6 +10,7 @@ import {
   listChannelConversations,
   channelSyncState,
   setChannelAiPaused,
+  setReturningCustomer,
   clearChannelConversation,
 } from '../repositories/channel-conversations';
 import { connectedInstagramForConversation } from '../repositories/instagram-accounts';
@@ -40,6 +41,7 @@ export async function handleChannelConversationApi(
       has_new_global: result.latest_id > Number(params.get('last_id') || 0),
       has_new_active: Boolean(activeId && result.active_latest_id > Number(params.get('active_msg_id') || 0)),
       active_ai_paused: active?.ai_paused === 1,
+      active_returning_customer: active?.returning_customer === 1,
       ...(channel === 'instagram' && active ? {
         active_can_send: Boolean(await connectedInstagramForConversation(env.DB,tenantId,active.channel_account_id)),
       } : {}),
@@ -78,7 +80,20 @@ export async function handleChannelConversationApi(
 
   if (method === 'GET' && path[1] === 'sync') {
     const result = await channelSyncState(env.DB, tenantId, channel, id);
-    return jsonResponse({ ...result, ai_paused: conversation.ai_paused, handoff_reason: conversation.handoff_reason, handoff_at: conversation.handoff_at });
+    return jsonResponse({ ...result, ai_paused: conversation.ai_paused, returning_customer: conversation.returning_customer,
+      handoff_reason: conversation.handoff_reason, handoff_at: conversation.handoff_at });
+  }
+
+  if (method === 'PATCH' && path[1] === 'customer-status' && path.length === 2) {
+    let body: { returning_customer?: unknown } | null;
+    try { body = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 1024))); }
+    catch { return jsonResponse({ error: 'Marcação de cliente inválida.' }, 400); }
+    const returning = body?.returning_customer;
+    if (typeof returning !== 'boolean') return jsonResponse({ error: 'Informe se o contato é um cliente antigo.' }, 400);
+    if (!await setReturningCustomer(env.DB, tenantId, channel, id, returning)) {
+      return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
+    }
+    return jsonResponse({ returning_customer: Number(returning) });
   }
 
   if (method === 'POST' && path[1] === 'pause') {

@@ -87,6 +87,11 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ paused })
     }),
+    setReturningCustomer: (id, returning, channel) => fetch(`${conversationPath(channel, id)}/customer-status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ returning_customer: returning })
+    }),
     clear: (id, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/clear`, {
       method: "POST",
       headers: { "content-type": "application/json" },

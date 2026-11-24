@@ -425,7 +425,6 @@ async function openEditor(options: Entry = {}) {
     }
     dirty = false;
     showDirectoryStatus('');
-    window.closeAttendanceReview?.();
     window.pauseAttendanceSimulation?.();
     overview.hidden = true;
     editor.hidden = false;
@@ -447,7 +446,7 @@ function leaveEditor() {
     ++editorVersion;
     editor.hidden = true;
     origin = undefined;
-    selectNavigationTab('atendimento-ia', { focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
+    selectNavigationTab('atendimento-ia', { returnChannel: channel, focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
     return;
   }
   return loadDirectory(existing?.id ?? '');

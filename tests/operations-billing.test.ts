@@ -20,7 +20,7 @@ import { createRegistrationVerification } from '../src/registration-verification
 import { LOGIN_HTML } from '../src/views/login';
 import { INBOX_HTML } from '../src/views/inbox';
 import fs from 'node:fs';
-import { paidFunnel, freeFunnel, handoffFunnel, salesFunnel, triageFunnel, seedFunnel } from './funnel-fixtures';
+import { paidFunnel, freeFunnel, handoffFunnel, salesFunnel, triageFunnel, seedFunnel, isAttendanceClassification, attendanceClassification } from './funnel-fixtures';
 import vm from 'node:vm';
 
 function catalogPrice(id:string) {
@@ -89,7 +89,9 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
 function mockNetwork(reply='Resposta de demonstração',fail=false) {
   const original=globalThis.fetch; const calls:{url:string;body:any}[]=[];
   globalThis.fetch=async(input,init)=>{
-    const url=String(input); const body=init?.body?JSON.parse(String(init.body)):null;calls.push({url,body});
+    const url=String(input); const body=init?.body?JSON.parse(String(init.body)):null;
+    if (url.includes('anthropic') && isAttendanceClassification(body)) return attendanceClassification();
+    calls.push({url,body});
     if(url.includes('anthropic'))return new Response(fail?'unavailable':JSON.stringify({content:[{type:'text',text:reply}],stop_reason:'end_turn'}),{status:fail?503:200});
     if(url.endsWith('/messages'))return new Response(JSON.stringify({messages:[{id:'sent-'+crypto.randomUUID()}]}));
     throw new Error('Unexpected external request: '+url);
@@ -106,6 +108,55 @@ async function queueJob(env: Env, job: QueueJob, attempts = 1) {
 function inbound(env: Env, id: string, messageId = crypto.randomUUID(), text = 'Olá') {
   return queueJob(env, {phoneNumberId:'phone-'+id,from:'5511999999999',waMessageId:messageId,type:'text',text});
 }
+
+test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa individual', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  const original = globalThis.fetch;
+  const sent: string[] = [];
+  const intentions = ['support', 'funnel', 'invalid'];
+  let classifications = 0;
+  globalThis.fetch = async (input, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (String(input).includes('anthropic')) {
+      if (isAttendanceClassification(body)) {
+        classifications++;
+        assert.equal(body.system[0].text.includes('A equipe marcou'), classifications > 1);
+        return attendanceClassification(intentions.shift());
+      }
+      const prompt = JSON.stringify(body.system);
+      if (classifications === 1) {
+        assert.match(prompt, /Resolva o assunto existente/);
+        assert.doesNotMatch(prompt, /<<<AGENDAR:/);
+        return attendanceClassification('Reserva feita. <<<AGENDAR: {"scheduled_at":"2030-01-02 09:00"}>>>');
+      }
+      assert.match(prompt, /<<<AGENDAR:/);
+      assert.match(JSON.stringify(body.messages), /meu agendamento/);
+      return attendanceClassification('Qual dia seria melhor para a nova consulta?');
+    }
+    sent.push(body.text.body);
+    return Response.json({ messages: [{ id: 'intent-' + sent.length }] });
+  };
+  try {
+    assert.equal((await inbound(env, user.id, 'existing', 'Preciso de ajuda com meu agendamento.')).acked, true);
+    assert.equal(sent[0], 'A equipe pode ajudar com horários e disponibilidade por aqui.');
+    assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments').first('n'), 0);
+    const id = await db.prepare('SELECT id FROM conversations WHERE tenant_id=?1').bind(user.id).first<string>('id');
+    const path = '/api/channels/whatsapp/conversations/' + id;
+    const marked = await api(env, path + '/customer-status', user.cookie, { returning_customer: true }, 'PATCH');
+    assert.equal(marked.status, 200);
+    assert.deepEqual(await marked.json(), { returning_customer: 1 });
+    assert.equal((await inbound(env, user.id, 'new-booking', 'Agora quero agendar uma consulta nova.')).acked, true);
+    assert.equal(sent[1], 'Qual dia seria melhor para a nova consulta?');
+    assert.equal((await inbound(env, user.id, 'ambiguous', 'Outra coisa.')).acked, true);
+    assert.match(sent[2], /ajuda com um pedido/);
+    assert.equal((await api(env, path + '/pause', user.cookie, { paused: true })).status, 200);
+    assert.equal((await inbound(env, user.id, 'paused', 'Mais uma consulta.')).acked, true);
+    assert.equal(classifications, 3);
+    assert.equal(sent.length, 3);
+  } finally { globalThis.fetch = original; }
+});
 
 test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
   const { env } = setup();
@@ -876,8 +927,12 @@ test('Banco impede duas consultas simultâneas no mesmo profissional e horário'
 });
 test('Pausa durante a geração impede envio e devolve reserva sem criar consulta',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id);const original=fetch;let sent=0;
-  globalThis.fetch=async(input)=>{
-    if(String(input).includes('anthropic')){await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id=?1').bind(user.id).run();return new Response(JSON.stringify({content:[{type:'text',text:'Olá!'}]}));}
+  globalThis.fetch=async(input, init)=>{
+    if(String(input).includes('anthropic')){
+      if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
+      await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id=?1').bind(user.id).run();
+      return Response.json({content:[{type:'text',text:'Olá!'}]});
+    }
     sent++;throw new Error('Não deveria enviar');
   };
   try{await inbound(env,user.id);assert.equal(sent,0);assert.equal(await db.prepare("SELECT status FROM plan_usage WHERE metric='responses' AND tenant_id=?1").bind(user.id).first('status'),'released');assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n,0);}finally{globalThis.fetch=original;}
@@ -1917,6 +1972,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url.includes('anthropic')) {
+      if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
       modelCalls++;
       return Response.json({ content: [{ type: 'text', text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4 <<<TRANSFERIR: {"reason":"Pediu equipe"}>>>' }] });
     }
@@ -2111,6 +2167,7 @@ test('Resposta em fila é regenerada quando a versão do funil muda durante a ge
     const url = String(input);
     const request = JSON.parse(String(init?.body));
     if (url.includes('anthropic')) {
+      if (isAttendanceClassification(request)) return attendanceClassification();
       if (++drafted === 1) {
         assert.match(JSON.stringify(request), /Qual é sua meta/);
         assert.match(JSON.stringify(request), /MARCADOR_ANTIGO/);
@@ -2276,8 +2333,9 @@ test('Envio sem confirmação não repete a transição nem grava transferência
   assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnelId })).status, 200);
   const original = globalThis.fetch;
   let sends = 0;
-  globalThis.fetch = async input => {
+  globalThis.fetch = async (input, init) => {
     if (String(input).includes('anthropic')) {
+      if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
       return Response.json({ content: [{ type: 'text', text: 'Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>' }] });
     }
     sends++;

@@ -14,20 +14,24 @@ function mountChannelForm(channel: SupportedChannel) {
   let availableFunnels: ListedFunnel[] = [];
   let savedFunnel: string | null = null;
   const selector = field('channelFunnel') as unknown as HTMLSelectElement;
-  const pending = () => (selector.value || null) !== savedFunnel;
+  let saving = false;
+  const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
 
   function renderFunnelHint() {
     const selected = availableFunnels.find(funnel => funnel.id === selector?.value);
     const saved = availableFunnels.find(funnel => funnel.id === savedFunnel);
     const savedLabel = document.getElementById(channel + 'SavedFunnel');
-    if (savedLabel) savedLabel.textContent = saved ? 'Em uso: ' + saved.name : 'Sem funil vinculado';
+    if (savedLabel) savedLabel.textContent = saved
+      ? 'Em uso: ' + saved.name + ' · ' + funnelDescriptions[saved.objective_type].label : 'Sem funil vinculado';
     const changed = pending();
+    field('saveFunnelBinding').disabled = saving || !changed;
     window.refreshAttendanceSimulation?.();
+    window.refreshAttendanceControls?.();
     const message = field('funnelBindingHint');
     if (message) {
       const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length
         ? 'Selecione um funil para preparar o atendimento.' : 'Crie um funil para usar neste canal.';
-      message.textContent = hint + (changed ? ' Salve o vínculo para aplicar a seleção.' : '');
+      message.textContent = hint + (changed ? ' Salve a seleção para aplicar o funil.' : '');
     }
     const edit = form.querySelector('[data-edit-linked-funnel]') as unknown as HTMLButtonElement;
     if (edit) {
@@ -71,9 +75,8 @@ function mountChannelForm(channel: SupportedChannel) {
         channels: { ...dashboardState.currentConfig?.channels,[channel]:data.config } };
       availableFunnels = funnels;
       savedFunnel = data.config.funnel_id ?? null;
-      renderOptions(savedFunnel);
       form.hidden = false;
-      button.disabled = false;
+      renderOptions(savedFunnel);
       status.hidden = true;
     } catch {
       if (revision !== loadRevision || workspace !== funnelWorkspace()) return;
@@ -88,6 +91,7 @@ function mountChannelForm(channel: SupportedChannel) {
     const workspace = funnelWorkspace();
     const current = () => revision === loadRevision && workspace === funnelWorkspace();
     const patch = { funnel_id: selector.value || null, previous_funnel_id: savedFunnel };
+    saving = true;
     button.disabled = true;
     try {
       let res = await configApi.saveChannel(channel,patch,workspace);
@@ -101,13 +105,16 @@ function mountChannelForm(channel: SupportedChannel) {
       if (!current()) return;
       if(!res.ok)throw new Error(data.error||'Não foi possível salvar o vínculo.');
       dashboardState.currentConfig={...dashboardState.currentConfig,channels:{...dashboardState.currentConfig?.channels,[channel]:data.config}};
+      savedFunnel = data.config.funnel_id ?? null;
       await loadOnboarding();
       if (!current()) return;
-      savedFunnel = data.config.funnel_id ?? null;
       renderFunnelHint();
       showToast('Vínculo salvo.','emerald');
     } catch(err) { if (current()) showToast(err.message,'rose'); }
-    finally { if (current()) button.disabled = false; }
+    finally {
+      saving = false;
+      if (loadedWorkspace === funnelWorkspace() && !form.hidden) renderFunnelHint();
+    }
   }
 
   form.querySelector('[data-edit-linked-funnel]')?.addEventListener('click', () => {

@@ -824,7 +824,6 @@
       }
       dirty = false;
       showDirectoryStatus("");
-      window.closeAttendanceReview?.();
       window.pauseAttendanceSimulation?.();
       overview.hidden = true;
       editor.hidden = false;
@@ -844,7 +843,7 @@
       ++editorVersion;
       editor.hidden = true;
       origin = void 0;
-      selectNavigationTab("atendimento-ia", { focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
+      selectNavigationTab("atendimento-ia", { returnChannel: channel, focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
       return;
     }
     return loadDirectory(existing?.id ?? "");

@@ -16,6 +16,7 @@ export interface ChannelConversation {
   contact_name: string | null;
   contact_username: string | null;
   ai_paused: number;
+  returning_customer: number;
   last_inbound_msg_id: number | null;
   reply_scheduled_for: number | null;
   handoff_reason: string | null;
@@ -39,7 +40,7 @@ export async function ensureConversation(db: D1Database, tenantId: string, chann
   const accountId = await ensureChannelAccount(db,tenantId,channel,externalAccountId);
   await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,tracking_inbound_seen,tracking_text_seen)
     VALUES(?1,?2,?3,?4,?5,?6,0,0)`).bind(crypto.randomUUID(),tenantId,channel,accountId,contactId,contactName ?? null).run();
-  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
+  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
     FROM conversations WHERE tenant_id=?1 AND channel=?2 AND channel_account_id=?3 AND external_contact_id=?4`)
     .bind(tenantId,channel,accountId,contactId).first<ChannelConversation>();
   if (!row) throw new Error('Conversa indisponível.');
@@ -73,7 +74,7 @@ export async function lastInstagramInboundMs(db: D1Database, conversationId: str
 }
 
 export async function conversationForTenant(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<ChannelConversation | null> {
-  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
+  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
     FROM conversations WHERE id=?1 AND tenant_id=?2 AND channel=?3`).bind(conversationId,tenantId,channel).first<ChannelConversation>();
 }
 
@@ -120,7 +121,7 @@ export async function channelMessages(db: D1Database, tenantId: string, channel:
 
 export async function listChannelConversations(db: D1Database, tenantId: string, channel: string, tracking = false) {
   const trackingFields = tracking ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid' : '';
-  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.contact_username,c.ai_paused,c.handoff_reason,c.handoff_at,
+  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.contact_username,c.ai_paused,c.returning_customer,c.handoff_reason,c.handoff_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL ELSE 1 END AS can_send,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
     (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count${trackingFields}
@@ -153,6 +154,12 @@ export async function setChannelAiPaused(db: D1Database, tenantId: string, chann
       .bind(conversationId,tenantId,channel));
   }
   const [result] = await db.batch(statements);
+  return result.meta.changes === 1;
+}
+
+export async function setReturningCustomer(db: D1Database, tenantId: string, channel: string, conversationId: string, returning: boolean) {
+  const result = await db.prepare(`UPDATE conversations SET returning_customer=?1
+    WHERE id=?2 AND tenant_id=?3 AND channel=?4`).bind(Number(returning), conversationId, tenantId, channel).run();
   return result.meta.changes === 1;
 }
 

@@ -657,11 +657,31 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-simulation-chat #simulationAttach,.pazo-simulation-chat #simulationRecord{padding-inline:10px}
 
 /* Atendimento IA */
-.pazo-attendance-next{display:grid;gap:8px}
-.pazo-attendance-next[hidden]{display:none}
-.pazo-attendance-channel-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.pazo-attendance-pending{display:grid;gap:6px}
-.pazo-attendance-pending[hidden]{display:none}
+.pazo-attendance-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pazo-attendance-tab{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;padding:10px 14px;border:1px solid var(--pazo-line);border-radius:10px;background:var(--pazo-panel);text-align:left;font-size:13px;font-weight:650}
+.pazo-attendance-tab[aria-selected=true]{border-color:var(--pazo-accent);background:var(--pazo-accent-soft)}
+.pazo-attendance-tab .pazo-readiness-badge{margin-left:auto;background:var(--pazo-soft);color:var(--pazo-muted)}
+.pazo-attendance-tab .pazo-readiness-badge.is-ready{background:var(--pazo-accent-soft);color:var(--pazo-accent)}
+.pazo-attendance-tab .pazo-readiness-badge.is-pending{background:var(--pazo-warning-soft);color:var(--pazo-warning)}
+.pazo-attendance-panel{display:grid;gap:16px}
+.pazo-attendance-panel[hidden]{display:none}
+.pazo-attendance-chat-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:12px}
+.pazo-attendance-chat-head h3{margin-bottom:2px}
+.pazo-attendance-table{width:100%;table-layout:fixed;font-size:13px}
+.pazo-attendance-table th,.pazo-attendance-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--pazo-line);overflow-wrap:anywhere}
+.pazo-attendance-table thead th{background:var(--pazo-soft);color:var(--pazo-muted);font-size:11px}
+.pazo-attendance-table tbody th{font-weight:600}
+.pazo-attendance-table tbody th .pazo-field-hint{display:block}
+.pazo-attendance-table .pazo-text-button{justify-content:start;min-height:28px;padding:4px 0;text-align:left}
+.pazo-attendance-table td .pazo-readiness-badge{margin-right:8px}
+.pazo-attendance-current{color:var(--pazo-text);font-size:13px;font-weight:600}
+.pazo-attendance-examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.pazo-attendance-examples div{padding:10px 12px;border:1px solid var(--pazo-line);border-radius:8px}
+.pazo-attendance-examples dt{font-size:13px;font-weight:600}
+.pazo-attendance-examples dd{margin:4px 0 0;color:var(--pazo-muted);font-size:12px}
+.pazo-chat-customer-mark{margin-top:4px;text-align:left;color:var(--pazo-accent);font-size:11px;font-weight:600}
+.pazo-chat-customer-mark:hover{text-decoration:underline}
+.pazo-chat-customer-mark:disabled{opacity:.6}
 .pazo-simulation-action{margin-top:6px;color:var(--pazo-accent);font-weight:650;font-size:11px}
 
 /* Funis de atendimento */

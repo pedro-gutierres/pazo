@@ -1,9 +1,10 @@
-import { funnelDescriptions } from '../funnel-contract';
 import { channelNames } from '../dashboard-navigation';
+import { funnelWorkspace } from './funnels-api';
 import type { SupportedChannel } from '../channels';
 
 type WorkspaceAccess = ReturnType<typeof import('../onboarding').publicWorkspaceAccess>;
-type ReadinessBlocker = Exclude<WorkspaceAccess['channels'][SupportedChannel]['blockers'][number], 'funnel'>;
+type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
+type ReadinessBlocker = ChannelAccess['blockers'][number];
 let currentAccess: WorkspaceAccess | null = null;
 const getCurrentUser = () => (typeof window !== 'undefined' && window.currentUser) ? window.currentUser : (typeof currentUser !== 'undefined' ? currentUser : null);
 let onboardingBusy = false;
@@ -62,24 +63,115 @@ function setOnboardingRefreshNotice(message) {
   if (notice) { notice.textContent = message; notice.classList.toggle('hidden', !message); }
 }
 type ReadinessAction = { label: string; tab: string; focus: string };
-type ActivationReview = { channel: SupportedChannel; id: string };
 const attendanceChannels = ['whatsapp', 'instagram'] as const;
 function readinessAction(blocker: ReadinessBlocker, channel: SupportedChannel): ReadinessAction {
+  const focusFunnel = 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '');
   const actions: Record<ReadinessBlocker, ReadinessAction> = {
+    funnel: { label: 'Escolher funil', tab: 'atendimento-ia', focus: focusFunnel },
     business_info: { label: 'Adicionar informações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule' },
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'catalogo/servicos', focus: 'createService' },
-    catalog_items: { label: 'Revisar os itens do funil', tab: 'atendimento-ia', focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') },
-    agenda_setup: { label: 'Habilitar Agenda', tab: 'workspace-settings', focus: 'wsEditAgenda' },
+    catalog_items: { label: 'Revisar os itens do funil', tab: 'atendimento-ia', focus: focusFunnel },
+    agenda_setup: { label: 'Escolher funil sem Agenda', tab: 'atendimento-ia', focus: focusFunnel },
     agenda: { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
-    closer_professional: { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') },
+    closer_professional: { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: focusFunnel },
     whatsapp_connection: { label: 'Conectar ou verificar WhatsApp', tab: 'whatsapp-conexao', focus: 'waNumberScenario' },
     instagram_connection: { label: 'Conectar Instagram', tab: 'instagram-conexao', focus: 'settingsInstagramConnect' },
   };
   return actions[blocker];
 }
 
-let review: ActivationReview | undefined;
-let reviewVersion = 0;
+function selectAttendanceChannel(selected: SupportedChannel, focus = false) {
+  for (const channel of attendanceChannels) {
+    const active = channel === selected;
+    const tab = document.getElementById(channel + 'AttendanceTab');
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(channel + 'FunnelCard').hidden = !active;
+    if (active && focus) tab.focus();
+  }
+}
+window.selectAttendanceChannel = selectAttendanceChannel;
+for (const channel of attendanceChannels) {
+  const tab = document.getElementById(channel + 'AttendanceTab');
+  tab?.addEventListener('click', () => selectAttendanceChannel(channel));
+  tab?.addEventListener('keydown', event => {
+    const key = (event as KeyboardEvent).key;
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
+    event.preventDefault();
+    const next = key === 'Home' ? 'whatsapp' : key === 'End' ? 'instagram'
+      : channel === 'whatsapp' ? 'instagram' : 'whatsapp';
+    selectAttendanceChannel(next, true);
+  });
+}
+
+function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agendaEnabled: boolean) {
+  const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
+  const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
+    { key: connection, title: channel === 'whatsapp' ? 'Número do WhatsApp' : 'Conta do Instagram', detail: state.account_label },
+    { key: 'business_info', title: 'Informações do negócio' },
+    { key: 'funnel', title: 'Funil do canal', detail: state.funnel?.name },
+  ];
+  if (state.requires_catalog) items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
+  if (state.requires_catalog || state.funnel?.objective_type === 'sell_link' || state.blockers.includes('catalog_items')) {
+    items.push({ key: 'catalog_items', title: 'Itens selecionados no funil' });
+  }
+  if (state.requires_agenda) {
+    items.push({ key: agendaEnabled ? 'agenda' : 'agenda_setup', title: 'Agenda',
+      detail: agendaEnabled ? undefined : 'Desativada neste negócio' });
+    if (state.funnel?.objective_type === 'qualify_handoff') {
+      items.push({ key: 'closer_professional', title: 'Profissional do funil' });
+    }
+  }
+  const rows = items.map(item => ({ ...item, pending: state.blockers.includes(item.key) || (item.key === connection && !state.connected) }));
+  const table = document.getElementById(channel + 'ReadinessActions');
+  const signature = JSON.stringify(rows);
+  if (table.dataset.rows === signature) return;
+  table.dataset.rows = signature;
+  table.replaceChildren(...rows.map(({ key, title, detail, pending }) => {
+    const row = document.createElement('tr');
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = title;
+    if (detail) {
+      const value = document.createElement('span');
+      value.className = 'pazo-field-hint';
+      value.textContent = detail;
+      heading.append(value);
+    }
+    const cell = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = 'pazo-readiness-badge ' + (pending ? 'is-pending' : 'is-ready');
+    badge.textContent = pending ? 'Pendente' : 'Pronto';
+    cell.append(badge);
+    if (pending) {
+      const action = readinessAction(key, channel);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pazo-text-button';
+      button.textContent = action.label;
+      button.onclick = () => {
+        if (action.tab === 'atendimento-ia') {
+          const funnelId = currentAccess?.channels[channel].funnel?.id;
+          if ((key === 'catalog_items' || key === 'closer_professional') && funnelId) {
+            selectNavigationTab('funis', { funnelId, returnChannel: channel });
+          }
+          else {
+            const control = document.querySelector(`[data-for="${action.focus}"] button`) || document.getElementById(action.focus);
+            control?.scrollIntoView({ block: 'center' });
+            control?.focus?.({ preventScroll: true });
+          }
+          return;
+        }
+        selectNavigationTab(action.tab, action);
+      };
+      cell.append(button);
+    }
+    row.append(heading, cell);
+    return row;
+  }));
+}
+
+let attendanceVersion = 0;
 
 function renderChannelStatus(access: WorkspaceAccess, canManage: boolean) {
   const card = document.getElementById('automaticServiceCard');
@@ -94,33 +186,20 @@ function renderChannelStatus(access: WorkspaceAccess, canManage: boolean) {
   for (const channel of attendanceChannels) {
     const state = access.channels[channel];
     const status = document.getElementById(channel + 'AttendanceStatus');
-    status.textContent = state.can_operate ? 'IA ativa' : state.enabled ? 'Atendimento interrompido' : state.ready ? 'IA desabilitada' : 'Com pendências';
+    status.textContent = state.can_operate ? 'IA ativa' : state.enabled ? 'IA interrompida' : state.ready ? 'IA pausada' : 'Com pendências';
     status.classList.toggle('is-ready', state.can_operate);
     status.classList.toggle('is-pending', !state.ready);
-    document.getElementById(channel + 'AttendanceAccount').textContent = state.account_label || 'Conta ainda não conectada';
-    const list = document.getElementById(channel + 'ReadinessActions');
-    const actions = state.blockers.filter(blocker => blocker !== 'funnel').map(blocker => readinessAction(blocker, channel));
-    list.hidden = !actions.length;
-    if (list.textContent !== actions.map(action => action.label).join('')) {
-      list.replaceChildren(...actions.map(action => {
-        const item = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'pazo-text-button';
-        button.textContent = action.label;
-        button.onclick = () => selectNavigationTab(action.tab, action);
-        item.append(button);
-        return item;
-      }));
-    }
+    renderReadiness(channel, state, access.modules?.agenda === true);
     const button = document.getElementById(channel + 'OperationalButton');
-    button.textContent = (state.enabled ? 'Pausar ' : 'Revisar ativação do ') + channelNames[channel];
-    button.hidden = !state.enabled && !state.ready;
-    button.disabled = onboardingBusy;
+    button.textContent = state.enabled ? 'Pausar IA' : 'Ativar IA';
+    button.disabled = onboardingBusy || (!state.enabled && (!state.ready || !access.can_prepare || window.hasPendingFunnel?.(channel) === true));
     button.onclick = () => void operateChannel(channel, button);
   }
-  document.getElementById('confirmWorkspaceActivation').disabled = onboardingBusy;
 }
+
+window.refreshAttendanceControls = () => {
+  if (currentAccess) renderChannelStatus(currentAccess, getCurrentUser()?.canManageWorkspace === true);
+};
 
 function renderOnboarding() {
   const access = currentAccess;
@@ -145,79 +224,73 @@ function renderOnboarding() {
   if (window.pazoState?.activePhone && typeof updateAiStatusUI === 'function') updateAiStatusUI();
 }
 
-let reviewSource: HTMLElement | undefined;
-function cancelWorkspaceActivation(restoreFocus = false) {
-  review = undefined;
-  const panel = document.getElementById('activationReview');
-  if (panel) panel.hidden = true;
-  if (restoreFocus && reviewSource && !reviewSource.hidden) reviewSource.focus();
-  reviewSource = undefined;
-}
-window.closeAttendanceReview = () => { reviewVersion++; cancelWorkspaceActivation(); };
-document.getElementById('cancelWorkspaceActivation')?.addEventListener('click', () => cancelWorkspaceActivation(true));
-document.getElementById('confirmWorkspaceActivation')?.addEventListener('click', () => {
-  if (review) void operateChannel(review.channel, reviewSource, review.id);
-});
+window.leaveAttendancePage = () => { attendanceVersion++; };
 
-async function operateChannel(channel: SupportedChannel, trigger?: HTMLElement, id?: string) {
-  if (onboardingBusy || !currentAccess || !getCurrentUser()?.canManageWorkspace) return;
-  if (!currentAccess.channels[channel].enabled && window.hasPendingFunnel?.(channel)) {
-    const message = document.getElementById('workspaceOperationalMessage');
-    message.textContent = 'Salve o vínculo antes de revisar a ativação.';
-    return;
-  }
+async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
+  if (trigger.disabled || onboardingBusy || !currentAccess || !getCurrentUser()?.canManageWorkspace) return;
   const enabled = !currentAccess.channels[channel].enabled;
-  if (id && !enabled) { cancelWorkspaceActivation(true); return; }
-  const opening = enabled && !id;
-  const message = document.getElementById('workspaceOperationalMessage');
-  message.textContent = '';
-  cancelWorkspaceActivation();
-  const version = reviewVersion;
+  const workspace = funnelWorkspace();
+  const version = attendanceVersion;
+  const inWorkspace = () => workspace === funnelWorkspace();
+  const isCurrent = () => inWorkspace() && version === attendanceVersion && document.body.dataset.view === 'atendimento-ia';
+  const message = document.getElementById(channel + 'OperationalMessage');
+  const announce = (text: string) => { message.textContent = text; message.hidden = !text; };
+  const endpoint = '/api/workspace/operational';
+  const headers = { 'X-Workspace-Slug': workspace };
+  announce('');
   onboardingBusy = true;
   renderOnboarding();
-  try {
-    const endpoint = '/api/workspace/operational';
-    const response = await (opening ? fetch(endpoint + '?channel=' + channel, { cache: 'no-store' })
-      : fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ channel, enabled, reviewId: id }) }));
+
+  async function requestOperation(response: Response) {
     const data = await response.json();
-    if (data.access) {
+    if (data.access && inWorkspace()) {
       onboardingRequestId++;
       currentAccess = data.access;
+      renderOnboarding();
     }
-    if (version !== reviewVersion || document.body.dataset.view !== 'atendimento-ia') return;
-    if (!response.ok) throw new Error(data.error);
-    if (!opening) {
-      message.textContent = enabled ? 'Atendimento ativado no ' + channelNames[channel] + '.'
-        : 'Atendimento pausado no ' + channelNames[channel] + '.';
-      return;
+    if (!response.ok) {
+      if (response.status === 409) {
+        const state = data.access?.channels?.[channel];
+        if (isCurrent() && !window.hasPendingFunnel?.(channel)) void window.loadFunnelChannels?.();
+        throw new Error(state?.blockers?.length
+          ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'
+          : 'O canal foi atualizado. Confira a conta e o funil neste quadro e tente novamente.');
+      }
+      throw new Error(data.error || 'Não foi possível atualizar o atendimento automático.');
     }
-    const state = currentAccess.channels[channel];
-    const objective = state.funnel && funnelDescriptions[state.funnel.objective_type];
-    if (!objective) return;
-    review = data.review;
-    reviewSource = trigger;
-    document.getElementById('activationReviewTitle').textContent = 'Revisar ativação do ' + channelNames[channel];
-    document.getElementById('activationReviewAccount').textContent = state.account_label;
-    document.getElementById('activationReviewObjective').textContent = state.funnel.name + ' · ' + objective.label;
-    document.getElementById('activationReviewSummary').textContent = objective.summary + ' A IA começa a responder às próximas mensagens reais quando você confirmar.';
-    document.getElementById('confirmWorkspaceActivation').textContent = 'Ativar ' + channelNames[channel];
-    const panel = document.getElementById('activationReview');
-    panel.hidden = false;
-    panel.scrollIntoView({ block: 'nearest' });
-    document.getElementById('activationReviewTitle').focus({ preventScroll: true });
+    return data;
+  }
+
+  try {
+    let reviewId: string | undefined;
+    if (enabled) {
+      const snapshot = await requestOperation(await fetch(endpoint + '?channel=' + channel, { headers, cache: 'no-store' }));
+      if (!isCurrent()) return;
+      const account = snapshot.access?.channels?.[channel]?.account_label || channelNames[channel];
+      reviewId = snapshot.review?.id;
+      if (!reviewId || snapshot.review?.channel !== channel) throw new Error('Não foi possível confirmar a conta deste canal.');
+      const confirmed = await window.pazoUI.confirmAction({
+        title: 'Ativar IA no ' + channelNames[channel] + '?',
+        message: 'A IA começará a responder às próximas mensagens reais de ' + account + '.',
+        action: 'Ativar IA',
+        opener: trigger,
+      });
+      if (!confirmed || !isCurrent()) return;
+      if (window.hasPendingFunnel?.(channel)) {
+        announce('Salve o funil escolhido antes de ativar a IA.');
+        return;
+      }
+    }
+    await requestOperation(await fetch(endpoint, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ channel, enabled, reviewId }) }));
+    if (isCurrent()) announce(enabled ? 'IA ativada.' : 'IA pausada.');
   } catch (error) {
-    if (version === reviewVersion) {
-      message.textContent = error.message || 'Não foi possível atualizar o atendimento automático.';
-      message.scrollIntoView({ block: 'nearest' });
-    }
+    if (isCurrent()) announce(error instanceof TypeError ? 'Não foi possível conectar. Tente novamente.'
+      : error.message || 'Não foi possível atualizar o atendimento automático.');
   } finally {
     onboardingBusy = false;
     renderOnboarding();
-    if (!opening && version === reviewVersion && document.body.dataset.view === 'atendimento-ia') {
-      const button = document.getElementById(channel + 'OperationalButton');
-      if (!button.hidden) button.focus({ preventScroll: true });
-    }
+    if (isCurrent() && !trigger.disabled && !document.getElementById(channel + 'FunnelCard').hidden) trigger.focus({ preventScroll: true });
   }
 }
 

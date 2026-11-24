@@ -2,6 +2,7 @@ import { attendanceCatalog, bookableCatalogServices, catalogCheckoutReply, catal
 import { resolveAttendance, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
 import { funnelReference, loadChannelFunnel } from './repositories/funnels';
 import { attendanceAction } from './attendance-actions';
+import { classifyAttendanceIntent, clarifyAttendance, funnelForAttendanceIntent, type AttendanceIntent } from './attendance-intent';
 import { observeWhatsAppSend, recordWhatsAppHealth } from './whatsapp-health';
 import { commercialAccess, tenantConfig } from './access';
 import { reservePlanUsage, finishPlanUsage, effectivePlan, graceUntil } from './plans';
@@ -32,6 +33,7 @@ const schedulingUnavailable = 'A equipe pode ajudar com horários e disponibilid
 type Delivery = {
   signature: string;
   text: string;
+  intent?: AttendanceIntent;
   parts?: string[];
   voiceKey?: string;
   handoff?: string;
@@ -44,10 +46,11 @@ export class DeferredWhatsAppReply extends Error {
   }
 }
 
-function signature(tenant: Tenant, channel: ChannelReplyJob['channel'], funnel: ResolvedFunnel | null) {
+function signature(tenant: Tenant, channel: ChannelReplyJob['channel'], funnel: ResolvedFunnel | null, returningCustomer: boolean) {
   const { channels, ...business } = tenantConfig(tenant);
   const config = { ...business, channels: { [channel ?? 'whatsapp']: channels?.[channel ?? 'whatsapp'] } };
-  return JSON.stringify([config, funnelReference(funnel), tenant.modules_json, tenant.schedule_mode, effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
+  return JSON.stringify([config, funnelReference(funnel), tenant.modules_json, tenant.schedule_mode,
+    effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant), ...(returningCustomer ? [true] : [])]);
 }
 
 export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<void> {
@@ -204,7 +207,9 @@ async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expec
     || context.conversation.ai_paused
     || !commercialAccess(context.tenant,Date.now(),job.channel ?? 'whatsapp',context.account,context.funnel).can_operate) return null;
   if (job.channel === 'instagram' && Date.now() - await lastInstagramInboundMs(env.DB,job.conversationId,job.tenantId) >= instagramWindowMs) return null;
-  if (signature(context.tenant,job.channel,context.funnel) !== expected) throw new Error('REPLY_CONFIGURATION_CHANGED');
+  if (signature(context.tenant,job.channel,context.funnel,context.conversation.returning_customer === 1) !== expected) {
+    throw new Error('REPLY_CONFIGURATION_CHANGED');
+  }
   return context;
 }
 
@@ -221,7 +226,7 @@ async function replyHistory(env: Env, job: ChannelReplyJob, rows: InboundRow[]) 
   return history;
 }
 
-async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel: ResolvedFunnel | null, rows: InboundRow[], run: ReplyRun, expected: string) {
+async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, selectedFunnel: ResolvedFunnel | null, rows: InboundRow[], run: ReplyRun, expected: string): Promise<Delivery | null> {
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
   let image: ImageAttachment | undefined;
   const newestImage = rows.filter(row => row.media_type === 'image' && row.media_key).at(-1);
@@ -235,8 +240,16 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel
     }
   }
   const usefulText = rows.some(row => row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
-  if (!image && !usefulText) return unsupportedMessage;
+  if (!image && !usefulText) return { signature: expected, text: unsupportedMessage, intent: 'clarify' };
 
+  const history = await replyHistory(env, job, rows);
+  const context = await currentReply(env, job, run, expected);
+  if (!context) return null;
+  const intent = await classifyAttendanceIntent(history, context.conversation.returning_customer === 1,
+    (instructions, recent) => askClaude(env, instructions, recent, image, undefined, job.channel));
+  if (intent === 'clarify') return { signature: expected, text: clarifyAttendance, intent };
+
+  const funnel = funnelForAttendanceIntent(selectedFunnel, intent);
   const attendance = resolveAttendance(funnel, access.modules.agenda);
   const [appointments, professionals] = attendance.canSchedule ? await Promise.all([
     getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true),
@@ -244,6 +257,7 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel
   const catalog = attendanceCatalog(config, funnel, professionals);
   const prompt = buildSystemPromptParts(catalog.config, {
     modules: access.modules,
+    support: intent === 'support',
     funnel: catalog.funnel,
     agendaEnabled: access.modules.agenda,
     nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
@@ -258,11 +272,10 @@ async function draftReply(env: Env, job: ChannelReplyJob, tenant: Tenant, funnel
       'Opcionalmente classifique o assunto comercial em até três tags curtas, sem nomes, telefone ou dados sensíveis. ' +
       'Use apenas metadados que você inferiu das mensagens novas. Ao final use <<<CRM: {"tags":["interesse"],"opt_out":false}>>>. Nunca exponha esses metadados na resposta.';
   }
-  const history = await replyHistory(env, job, rows);
   if (!await currentReply(env, job, run, expected)) return null;
   const text = await askClaude(env, prompt, history, image, undefined, job.channel);
   if (image) await finishPlanUsage(env, tenant.id, 'images', replyKey(job), !text);
-  return text || waitForTeam;
+  return { signature: expected, text: text || waitForTeam, intent };
 }
 
 
@@ -286,11 +299,14 @@ async function outsideHoursReply(env: Env, job: ChannelReplyJob, rows: InboundRo
   return reply && !reply.includes('<<<') ? reply : 'Esse horário está fora do expediente do especialista. A equipe pode orientar você.';
 }
 
-async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, funnel: ResolvedFunnel | null, draft: Delivery, rows: InboundRow[]) {
+async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, selectedFunnel: ResolvedFunnel | null, draft: Delivery, rows: InboundRow[]) {
+  const funnel = funnelForAttendanceIntent(selectedFunnel, draft.intent ?? 'funnel');
   const config = tenantConfig(tenant), access = commercialAccess(tenant);
   const attendance = resolveAttendance(funnel, access.modules.agenda);
+  const format = resolveAttendance(selectedFunnel, access.modules.agenda);
   const transition = attendanceAction(draft.text, 'TRANSFERIR');
-  const reason = attendance.canHandoff ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
+  const reason = attendance.canHandoff && draft.intent !== 'support'
+    ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
   const hasBookingTag = /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
   const hasHandoffTag = /<<<TRANSFERIR\b/i.test(draft.text);
   const book = attendanceAction(draft.text, 'AGENDAR');
@@ -351,22 +367,22 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   text = catalogCheckoutReply(text, config, funnel);
   text = text.trim().slice(0,4000) || waitForTeam;
   let voiceKey: string | undefined;
-  if (job.channel !== 'instagram' && !meetingRoom && attendance.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
-    try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, attendance.voice_id))?.key; }
+  if (job.channel !== 'instagram' && !meetingRoom && format.voice_replies && rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))) {
+    try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key; }
     catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
   }
-  const paragraphs = attendance.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];
+  const paragraphs = format.split_messages && !voiceKey ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean) : [text];
   const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
   if (job.channel === 'instagram') {
     const instagramParts = parts.flatMap(splitInstagramText);
     if (meetingRoom) instagramParts.push(meetingRoom);
-    return { signature: draft.signature, text, parts: instagramParts, handoff: reason || undefined, tags };
+    return { ...draft, text, parts: instagramParts, handoff: reason || undefined, tags };
   }
   if (meetingRoom) {
     const last = parts.length - 1;
     parts[last] = parts[last].slice(0, 4000 - meetingRoom.length - 2).trim() + '\n\n' + meetingRoom;
   }
-  return { signature: draft.signature, text, parts, voiceKey, handoff: reason || undefined, tags };
+  return { ...draft, text, parts, voiceKey, handoff: reason || undefined, tags };
 }
 
 async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
@@ -396,7 +412,7 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         confirmed:true, followup:commercialAccess(initial.tenant).modules.followup });
       return;
     }
-    const expected = signature(initial.tenant,job.channel,initial.funnel);
+    const expected = signature(initial.tenant,job.channel,initial.funnel,conversation.returning_customer === 1);
     const context = await currentReply(env, job, run, expected);
     if (!context) {
       await finishReply(env.DB, job, run, { throughTrigger:scheduled || confirmed > 0 });
@@ -412,7 +428,7 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
     }
     if (rows.some(row => !row.media_prepared)) throw new DeferredWhatsAppReply(10);
 
-    if (delivery?.signature !== expected) {
+    if (delivery?.signature !== expected || (delivery && !delivery.parts && !delivery.intent)) {
       if (confirmed) {
         await finishReply(env.DB, job, run, { throughTrigger:true });
         return;
@@ -427,13 +443,12 @@ async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
         return;
       }
       if (!delivery) {
-        const text = await draftReply(env, job, context.tenant, context.funnel, rows, run, expected);
-        if (text === null) {
+        delivery = await draftReply(env, job, context.tenant, context.funnel, rows, run, expected);
+        if (!delivery) {
           await finishReply(env.DB, job, run, { throughTrigger:false });
           await releaseCanceledReplyUsage(env.DB, job);
           return;
         }
-        delivery = { signature:expected, text };
         if (!(await saveReplyDelivery(env.DB, job, run, JSON.stringify(delivery))).meta.changes) {
           await releaseCanceledReplyUsage(env.DB, job);
           return;

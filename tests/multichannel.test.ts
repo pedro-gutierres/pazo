@@ -1,4 +1,4 @@
-import { paidFunnel, handoffFunnel, seedFunnel } from './funnel-fixtures';
+import { paidFunnel, handoffFunnel, seedFunnel, isAttendanceClassification, attendanceClassification } from './funnel-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -413,11 +413,25 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const sentTypes:string[] = [];
   let failNext = 0;
   let rejectSecond = false;
+  let supportTurn = false;
   globalThis.fetch = async (input,init) => {
     const url = new URL(String(input));
     if (url.hostname === 'api.anthropic.com') {
+      const body = JSON.parse(String(init?.body));
+      if (isAttendanceClassification(body)) {
+        if (supportTurn) {
+          assert.match(body.system[0].text, /A equipe marcou este contato/);
+          assert.match(JSON.stringify(body.messages), /meu agendamento/);
+        }
+        return attendanceClassification(supportTurn ? 'support' : 'funnel');
+      }
       aiCalls++;
-      const prompt = JSON.stringify(JSON.parse(String(init?.body)).system);
+      const prompt = JSON.stringify(body.system);
+      if (supportTurn) {
+        assert.match(prompt, /Resolva o assunto existente|Instagram Direct/);
+        assert.doesNotMatch(prompt, /MARCADOR_INSTAGRAM|<<<AGENDAR:/);
+        return attendanceClassification('A equipe pode consultar seu agendamento.');
+      }
       assert.match(prompt,/MARCADOR_INSTAGRAM/);
       assert.match(prompt,/Instagram Direct/);
       assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP|Serviço fora do funil/);
@@ -500,6 +514,24 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       assert.equal((await call(base+'/send',{ method:'POST',body:form })).status,200);
     }
     assert.deepEqual(sentTypes,['text','image','audio']);
+    const mark = { method:'PATCH', body:JSON.stringify({ returning_customer:true }) };
+    assert.equal((await call(base+'/customer-status',mark,'b')).status,404);
+    assert.equal((await call('/api/channels/whatsapp/conversations/'+id+'/customer-status',mark)).status,404);
+    assert.deepEqual(await (await call(base+'/customer-status',mark)).json(), { returning_customer:1 });
+    const sync = await call('/api/channels/instagram/conversations/sync?active_conversation_id='+id);
+    assert.equal((await sync.json() as { active_returning_customer:boolean }).active_returning_customer,true);
+    await call(base+'/pause',{ method:'POST',body:'{"paused":false}' });
+    supportTurn = true;
+    await hook(instagramPayload(Date.now(),{ message:{ mid:'support',text:'Preciso de ajuda com meu agendamento' } }));
+    await drain();
+    assert.equal(aiCalls,2);
+    assert.equal(db.sqlite.prepare("SELECT body FROM messages WHERE direction='out' ORDER BY id DESC LIMIT 1").get()?.body,
+      'A equipe pode consultar seu agendamento.');
+    await call(base+'/pause',{ method:'POST',body:'{"paused":true}' });
+    await hook(instagramPayload(Date.now(),{ message:{ mid:'support-paused',text:'Meu agendamento ainda está confirmado?' } }));
+    await drain();
+    assert.equal(aiCalls,2);
+    supportTurn = false;
     rejectSecond = true;
     const partial = await call(base+'/send',{method:'POST',body:JSON.stringify({text:'🙂'.repeat(300)})});
     assert.equal(partial.status,200);
@@ -523,7 +555,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     assert.equal(queue.length,2);
     assert.equal((await call('/api/channels/instagram/disconnect',{method:'POST'})).status,200);
     await drain();
-    assert.equal(aiCalls,1);
+    assert.equal(aiCalls,2);
     assert.equal(db.sqlite.prepare("SELECT status FROM messages WHERE external_message_id='scheduled'").get()!.status,'answered');
     assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE external_message_id='queued'").get()!.n,0);
     assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"off"}'})).status,409);

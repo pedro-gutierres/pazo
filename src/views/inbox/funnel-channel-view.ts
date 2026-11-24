@@ -6,7 +6,7 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
     <p id="funnelBindingStatus" class="pazo-field-hint" role="status" hidden></p>
     <form id="funnelBindingForm" class="space-y-4" hidden>
         <div class="space-y-3">
-          <label class="pazo-field">Funil deste canal
+          <label class="pazo-field">Funil do canal
             <select id="channelFunnel" aria-describedby="funnelBindingHint"><option value="">Sem funil selecionado</option></select>
           </label>
           <p id="funnelBindingHint" class="pazo-field-hint" aria-live="polite"></p>
@@ -15,7 +15,7 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
           </div>
         </div>
         <div class="pazo-save-bar flex justify-end">
-          <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar vínculo</button>
+            <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar funil do canal</button>
         </div>
     </form>
 `;
@@ -24,31 +24,47 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
 
 export const FUNNEL_CHANNELS_HTML = `
   <p id="onboardingStatus" class="sr-only" aria-live="polite"></p>
-  <section id="automaticServiceCard" class="pazo-card space-y-4" aria-labelledby="automaticServiceHeading" hidden>
-    <h3 id="automaticServiceHeading">Canais</h3>
-    <ul class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <section id="automaticServiceCard" class="space-y-4" aria-label="Atendimento por canal" hidden>
+    <div class="pazo-attendance-tabs" role="tablist" aria-label="Canais de atendimento">
       ${Object.entries(channelNames).map(([channel, name]) => `
-        <li class="pazo-card space-y-3 min-w-0" id="${channel}FunnelCard">
-          <div class="pazo-attendance-channel-head">
-            <strong>${name}</strong>
-            <span id="${channel}AttendanceStatus" class="pazo-readiness-badge"></span>
-          </div>
-          <p id="${channel}AttendanceAccount" class="pazo-field-hint"></p>
-          <ul id="${channel}ReadinessActions" class="pazo-attendance-pending" hidden></ul>
-          <p id="${channel}SavedFunnel" class="pazo-field-hint"></p>
-          ${funnelChannelFormHtml(channel as SupportedChannel)}
-          <button id="${channel}OperationalButton" type="button" class="pazo-secondary" disabled></button>
-        </li>`).join('')}
-    </ul>
-    <section id="activationReview" class="pazo-note pazo-attendance-next" aria-labelledby="activationReviewTitle" hidden>
-      <h4 id="activationReviewTitle" tabindex="-1">Revisar ativação</h4>
-      <p id="activationReviewAccount" class="text-sm font-semibold"></p>
-      <p id="activationReviewObjective" class="text-sm"></p>
-      <p id="activationReviewSummary" class="pazo-description"></p>
-      <div class="flex flex-wrap gap-3">
-        <button id="confirmWorkspaceActivation" type="button" class="pazo-primary"></button>
-        <button id="cancelWorkspaceActivation" type="button" class="pazo-text-button">Voltar</button>
-      </div>
-    </section>
-    <p id="workspaceOperationalMessage" class="pazo-field-hint" role="status"></p>
+        <button id="${channel}AttendanceTab" class="pazo-attendance-tab" type="button" role="tab"
+          data-attendance-tab="${channel}" aria-controls="${channel}FunnelCard"
+          aria-selected="${channel === 'whatsapp'}" tabindex="${channel === 'whatsapp' ? 0 : -1}">
+          <i class="fa-brands fa-${channel}" aria-hidden="true"></i>
+          <span>${name}</span>
+          <span id="${channel}AttendanceStatus" class="pazo-readiness-badge"></span>
+        </button>`).join('')}
+    </div>
+      ${Object.entries(channelNames).map(([channel, name]) => `
+        <div id="${channel}FunnelCard" class="pazo-attendance-panel" role="tabpanel" aria-labelledby="${channel}AttendanceTab" ${channel === 'whatsapp' ? '' : 'hidden'}>
+          <section class="pazo-card space-y-4" aria-labelledby="${channel}ChatHeading">
+            <div class="pazo-attendance-chat-head">
+              <div>
+                <h3 id="${channel}ChatHeading">Atendimento no chat</h3>
+                <p class="pazo-description">${channel === 'instagram' ? 'Mensagens do Instagram Direct' : 'Mensagens do WhatsApp'}</p>
+              </div>
+              <button id="${channel}OperationalButton" type="button" class="pazo-primary" disabled>Ativar IA</button>
+            </div>
+            <p id="${channel}OperationalMessage" class="pazo-field-hint" role="status" hidden></p>
+            <table class="pazo-attendance-table">
+              <caption class="sr-only">Requisitos de ativação do ${name}</caption>
+              <thead><tr><th scope="col">Requisito</th><th scope="col">Situação</th></tr></thead>
+              <tbody id="${channel}ReadinessActions"></tbody>
+            </table>
+          </section>
+          <section class="pazo-card space-y-3" aria-labelledby="${channel}NewCustomersHeading">
+            <h3 id="${channel}NewCustomersHeading">Novos clientes</h3>
+            <p class="pazo-description">O funil orienta a IA quando alguém quer contratar, comprar ou agendar um novo atendimento.</p>
+            <p id="${channel}SavedFunnel" class="pazo-attendance-current"></p>
+            ${funnelChannelFormHtml(channel as SupportedChannel)}
+          </section>
+          <section class="pazo-card space-y-3" aria-labelledby="${channel}ReturningCustomersHeading">
+            <h3 id="${channel}ReturningCustomersHeading">Clientes antigos</h3>
+            <p class="pazo-description">A IA usa a mensagem e o histórico para entender o pedido. A equipe pode marcar um contato como cliente antigo em Conversas para dar mais contexto.</p>
+            <dl class="pazo-attendance-examples">
+              <div><dt>“Tenho uma dúvida sobre meu pedido.”</dt><dd>A IA orienta sobre o pedido existente com as informações disponíveis.</dd></div>
+              <div><dt>“Quero contratar outro serviço.”</dt><dd>A IA segue o funil deste canal para a nova contratação.</dd></div>
+            </dl>
+          </section>
+        </div>`).join('')}
   </section>`;

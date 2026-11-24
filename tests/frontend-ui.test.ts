@@ -405,6 +405,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   const requests:string[]=[];
   const activations: unknown[] = [];
   const simulatedChannels: string[] = [];
+  let staleActivation = false;
   window.fetch=(async(input:any,options?:RequestInit)=>{
     const path=String(input).split('?')[0];requests.push(path);
     if(path==='/api/auth/me')assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'),'test');
@@ -416,6 +417,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       const update = JSON.parse(String(options.body));
       activations.push(update);
       const channel = access.channels[update.channel as 'whatsapp' | 'instagram'];
+      if (staleActivation) {
+        Object.assign(channel, { connected: false, ready: false, blockers: ['instagram_connection'] });
+        return window.Response.json({ access }, { status: 409 });
+      }
       channel.enabled = channel.can_operate = update.enabled;
       access.can_operate = access.channels.whatsapp.enabled || access.channels.instagram.enabled;
       return window.Response.json({ access });
@@ -544,13 +549,17 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.loadOnboarding();
     window.selectNavigationTab('atendimento-ia');
     await window.happyDOM.whenAsyncComplete();
+    assert.equal(doc.getElementById('whatsappFunnelCard')!.hidden, false);
+    assert.equal(doc.getElementById('instagramFunnelCard')!.hidden, true);
+    assert.equal(doc.getElementById('whatsappOperationalButton')!.textContent, 'Ativar IA');
     doc.getElementById('whatsappOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(doc.getElementById('activationReview')!.hidden,false);
-    assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'5511000000000');
-    assert.equal(doc.getElementById('confirmWorkspaceActivation')!.textContent,'Ativar WhatsApp');
+    const confirm = () => doc.querySelector<HTMLButtonElement>('#pazoConfirmDialog [data-confirm-accept]')!;
+    assert.equal((doc.getElementById('pazoConfirmDialog') as HTMLDialogElement).open,true);
+    assert.match(doc.getElementById('pazoConfirmMessage')!.textContent!, /mensagens reais de 5511000000000/);
+    assert.equal(confirm().textContent,'Ativar IA');
     assert.deepEqual(activations,[]);
-    doc.getElementById('confirmWorkspaceActivation')!.click();
+    confirm().click();
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(activations,[{enabled:true,channel:'whatsapp',reviewId:'whatsapp-review'}]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
@@ -569,11 +578,15 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(form.hidden, false);
     window.selectNavigationTab('atendimento-ia');
     await window.happyDOM.whenAsyncComplete();
+    doc.getElementById('whatsappAttendanceTab')!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    assert.equal(doc.activeElement?.id, 'instagramAttendanceTab');
+    assert.equal(doc.getElementById('instagramAttendanceTab')!.getAttribute('aria-selected'), 'true');
+    assert.equal(doc.getElementById('instagramFunnelCard')!.hidden, false);
+    assert.equal(doc.getElementById('whatsappFunnelCard')!.hidden, true);
     doc.getElementById('instagramOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(doc.getElementById('activationReviewAccount')!.textContent,'@solar.norte');
-    assert.equal(doc.getElementById('confirmWorkspaceActivation')!.textContent,'Ativar Instagram');
-    doc.getElementById('confirmWorkspaceActivation')!.click();
+    assert.match(doc.getElementById('pazoConfirmMessage')!.textContent!, /mensagens reais de @solar\.norte/);
+    confirm().click();
     await window.happyDOM.whenAsyncComplete();
     doc.getElementById('instagramOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
@@ -583,7 +596,15 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       {enabled:false,channel:'instagram'},
     ]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
-    assert.equal(doc.getElementById('instagramAttendanceStatus')!.textContent,'IA desabilitada');
+    assert.equal(doc.getElementById('instagramAttendanceStatus')!.textContent,'IA pausada');
+    staleActivation = true;
+    doc.getElementById('instagramOperationalButton')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    confirm().click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.match(doc.getElementById('instagramOperationalMessage')!.textContent!, /Confira as pendências atualizadas/);
+    assert.match(doc.getElementById('instagramReadinessActions')!.textContent!, /Conectar Instagram/);
+    assert.equal((doc.getElementById('instagramOperationalButton') as HTMLButtonElement).disabled, true);
     assert.deepEqual(simulatedChannels, ['whatsapp']);
     access.modules.agenda = false;
     window.currentUser = { ...window.currentUser, workspaceRole:'admin', canManageBilling:false };
@@ -1715,9 +1736,9 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.equal(field('simulationInput').disabled, false);
     field('channelFunnel').value = 'suporte';
     field('channelFunnel').dispatchEvent(new window.Event('change'));
-    assert.match(field('funnelBindingHint').textContent, /Salve o vínculo/);
-    assert.equal(field('whatsappSavedFunnel').textContent, 'Em uso: Venda');
-    assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
+    assert.match(field('funnelBindingHint').textContent, /Salve a seleção/);
+    assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Venda · Enviar link de pagamento/);
+    assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Enviar link de pagamento/);
     assert.equal(window.hasPendingFunnel('whatsapp'), true);
     assert.equal(window.hasPendingFunnel('instagram'), false);
     assert.equal(field('simulationInput').disabled, false);
@@ -1725,8 +1746,8 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(requests, [{ funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
-    assert.equal(field('whatsappSavedFunnel').textContent, 'Em uso: Suporte');
-    assert.equal(field('instagramSavedFunnel').textContent, 'Em uso: Venda');
+    assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Suporte · Fazer triagem de suporte/);
+    assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Enviar link de pagamento/);
     assert.equal(field('simulationInput').disabled, false);
     assert.equal(field('simulationFunnel').textContent, 'Venda');
   } finally { await window.happyDOM.close(); }
@@ -1734,11 +1755,12 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
 
 test('Editar funil vinculado retorna ao canal de origem', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
-    'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
+    'public/js/inbox/core.js', 'public/js/inbox/onboarding.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
   ]);
   try {
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
+    const state = { enabled: false, ready: false, connected: false, blockers: ['funnel'] };
+    window.currentAccess = { modules: {}, channels: { whatsapp: state, instagram: state } };
     window.loadOnboarding = async () => true;
     let savedName: string;
     window.showToast = () => {};
@@ -1753,7 +1775,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
       return window.Response.json({ config: { funnel_id: 'f1' } });
     }) as any;
     for (const channel of ['whatsapp', 'instagram']) {
-      window.selectNavigationTab('atendimento-ia');
+      window.selectNavigationTab('atendimento-ia', { returnChannel: channel });
       await window.happyDOM.whenAsyncComplete();
       const suffix = channel === 'instagram' ? '-instagram' : '';
       window.document.querySelector<HTMLButtonElement>('#funnelBindingForm' + suffix + ' [data-edit-linked-funnel]')!.click();
@@ -1765,6 +1787,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
       (window.document.getElementById('cancelFunnelDetails') as HTMLButtonElement).click();
       await window.happyDOM.whenAsyncComplete();
       assert.equal(window.location.hash, '#atendimento-ia');
+      assert.equal(window.document.getElementById(channel + 'FunnelCard')!.hidden, false);
       assert.equal(window.document.activeElement?.id, 'channelFunnel' + suffix);
     }
     window.document.querySelector<HTMLButtonElement>('#funnelBindingForm-instagram [data-edit-linked-funnel]')!.click();
@@ -2291,11 +2314,12 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     window.isCrucialTrainingComplete = () => true;
     const requests:string[] = [];
     let completeOldPoll!: (response: unknown) => void;
+    let returningCustomer = 0;
     window.fetch = (async (url:string, init?:RequestInit) => {
       requests.push(url);
       if (url.includes('/whatsapp/conversations/sync')) return new Promise(resolve=>{ completeOldPoll=resolve; });
       if (url.includes('/instagram/conversations/sync')) {
-        return window.Response.json({ active_can_send:false,active_ai_paused:false });
+        return window.Response.json({ active_can_send:false,active_ai_paused:false,active_returning_customer:returningCustomer === 1 });
       }
       if (url.endsWith('/whatsapp/conversations')) {
         return window.Response.json({ conversations:[{
@@ -2307,11 +2331,11 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       }
       if (url.endsWith('/instagram/conversations')) {
         return window.Response.json({ conversations:[{
-          id:'ig-convo',external_contact_id:'900',contact_name:'Nome Instagram',contact_username:'pazo.ig',ai_paused:0,can_send:1,
+          id:'ig-convo',external_contact_id:'900',contact_name:'Nome Instagram',contact_username:'pazo.ig',ai_paused:0,can_send:1,returning_customer:returningCustomer,
         }] });
       }
       if (url.endsWith('/ig-convo/messages')) {
-        return window.Response.json({ conversation:{ ai_paused:0 },messages:[{
+        return window.Response.json({ conversation:{ ai_paused:0, returning_customer:returningCustomer },messages:[{
           id:8,channel:'instagram',direction:'in',body:'Minha foto',created_at:'2026-11-19 15:00:00',
           media_type:'image',media_key:'private',attachments:[{ position:1,media_type:'audio' }],
         }] });
@@ -2320,6 +2344,11 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
         assert.equal(init?.method,'POST');
         assert.equal(JSON.parse(String(init?.body)).text,'Olá pelo Insta');
         return window.Response.json({ success:true,ai_paused:true,sent_parts:1 });
+      }
+      if (url.endsWith('/ig-convo/customer-status')) {
+        assert.equal(init?.method,'PATCH');
+        returningCustomer = Number(JSON.parse(String(init?.body)).returning_customer);
+        return window.Response.json({ returning_customer:returningCustomer });
       }
       throw new Error('Unexpected request: '+url);
     }) as any;
@@ -2356,6 +2385,15 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     assert.equal(window.document.getElementById('activeContactPhone')!.innerText,'@pazo.ig');
     assert.equal(window.document.getElementById('chatAttachButton')!.hidden,false);
     assert.ok(window.document.querySelector('#messagesArea audio[src*="attachment=1"]'));
+    const mark = doc.getElementById('chatReturningCustomer')!;
+    assert.equal(mark.textContent,'Marcar como cliente antigo');
+    mark.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.match(mark.textContent!,/Remover marcação/);
+    assert.equal(window.pazoState.activeAiPaused,false);
+    mark.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(mark.textContent,'Marcar como cliente antigo');
 
     const input = window.document.getElementById('messageInput') as any;
     input.value = 'Olá pelo Insta';

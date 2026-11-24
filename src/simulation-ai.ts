@@ -1,6 +1,7 @@
 import { attendanceCatalog, catalogCheckoutReply } from './catalog';
 import { cleanAssistantHistory, redactAssistantText, redactSecrets, withoutActionTags } from './assistant-text';
 import { attendanceAction, type SimulationAction } from './attendance-actions';
+import { classifyAttendanceIntent, clarifyAttendance, funnelForAttendanceIntent } from './attendance-intent';
 import { parseWorkspaceModules } from './workspace-modules';
 import { tenantConfig } from "./access";
 import { askAssistantClaude, type ChatTurn, type SimulationAttachment } from "./claude";
@@ -61,23 +62,28 @@ function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | n
 }
 
 export async function askPatientSimulation(env: Env, tenant: Tenant, history: ChatTurn[], channel: SupportedChannel = 'whatsapp', attachment?: SimulationAttachment, selectedFunnel: FunnelDefinition | null = null): Promise<{ reply: string; action?: SimulationAction }> {
-  const modules = parseWorkspaceModules(tenant);
-  const original = tenantConfig(tenant);
-  const catalog = attendanceCatalog(original, selectedFunnel);
-  const config = simulationConfig(catalog.config);
-  const funnel = simulationFunnel(catalog.funnel);
-  const attendance = resolveAttendance(funnel, modules.agenda);
-  const system = buildSystemPromptParts(config, { simulation: true, modules, agendaEnabled: modules.agenda, funnel }, channel);
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
   if (latest?.role === 'user' && recent.length) recent[recent.length - 1].content = redactAssistantText(latest.content).trim();
+  const intent = await classifyAttendanceIntent(recent, false,
+    (instructions, turns) => askAssistantClaude(env, 'simulation', instructions, turns, attachment));
+  if (intent === 'clarify') return { reply: clarifyAttendance };
+
+  const modules = parseWorkspaceModules(tenant);
+  const original = tenantConfig(tenant);
+  const effectiveFunnel = funnelForAttendanceIntent(selectedFunnel, intent);
+  const catalog = attendanceCatalog(original, effectiveFunnel);
+  const config = simulationConfig(catalog.config);
+  const funnel = simulationFunnel(catalog.funnel);
+  const attendance = resolveAttendance(funnel, modules.agenda);
+  const system = buildSystemPromptParts(config, { simulation: true, support: intent === 'support', modules, agendaEnabled: modules.agenda, funnel }, channel);
   const text = await askAssistantClaude(env, "simulation", system, recent, attachment);
-  const reply = catalogCheckoutReply(redactSecrets(withoutActionTags(text)), original, selectedFunnel);
+  const reply = catalogCheckoutReply(redactSecrets(withoutActionTags(text)), original, effectiveFunnel);
   if (!reply) throw new Error("CLAUDE_EMPTY_RESPONSE");
   const reason = attendanceAction(text, 'TRANSFERIR')?.reason;
   const time = attendanceAction(text, 'AGENDAR')?.scheduled_at;
   const name = attendanceAction(text, 'CONFIRMAR')?.patient_name;
-  if (attendance.canHandoff && typeof reason === 'string' && reason.trim()) return { reply, action:'handoff' };
+  if (intent === 'funnel' && attendance.canHandoff && typeof reason === 'string' && reason.trim()) return { reply, action:'handoff' };
   if (attendance.canSchedule && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) {
     const withRoom = funnelMeeting(funnel)?.attendance_mode === 'local_agenda_with_room_link';
     return { reply: withRoom ? reply + '\n\nLink da sala (exemplo): https://example.com/sala' : reply, action:'schedule' };

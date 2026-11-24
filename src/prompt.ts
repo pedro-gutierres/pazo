@@ -7,6 +7,7 @@ import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funne
 export interface PromptContext {
   nowBrasiliaStr?: string;
   simulation?: boolean;
+  support?: boolean;
   funnel?: FunnelDefinition | null;
   modules?: WorkspaceModules;
   agendaEnabled?: boolean;
@@ -76,7 +77,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     "",
     "MISSÃO PRINCIPAL: ATENDER E ORIENTAR",
     "- Responda às dúvidas com os dados do negócio. Oriente sobre serviços ou ofertas e indique o próximo passo.",
-    agenda
+    context?.support
+      ? '- Resolva o assunto existente usando apenas o histórico e as informações do negócio. Não inicie uma venda ou nova reserva. Não invente status de pedido, pagamento ou agendamento. Se o caso exigir acesso da equipe, indique como pedir ajuda.'
+      : agenda
       ? meeting
         ? "- Objetivo: Agendar uma reunião com o especialista. Confirme o nome e o melhor dia e período."
         : "- Objetivo: Agendar horário. Confirme o nome, o serviço e o melhor dia e período."
@@ -118,7 +121,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     }
     case 'support_triage':
       linhas.push('- Identifique o problema e responda usando a FAQ do funil de suporte.');
-      if (funnel.steps.escalation_rule) linhas.push(`- Quando a FAQ não resolver a dúvida, encaminhe à equipe conforme este critério: ${funnel.steps.escalation_rule}`);
+      if (funnel.steps.escalation_rule) linhas.push(context?.support
+        ? `- Use este critério para orientar quando o contato deve procurar a equipe: ${funnel.steps.escalation_rule}`
+        : `- Quando a FAQ não resolver a dúvida, encaminhe à equipe conforme este critério: ${funnel.steps.escalation_rule}`);
       break;
   }
 
@@ -126,7 +131,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     linhas.push(`- Quando o contato pedir horário fora do expediente do especialista, siga esta orientação no lugar de sugerir automaticamente outro horário: ${meeting.outside_hours_instruction}`);
   }
 
-  if (attendance.canHandoff) {
+  if (attendance.canHandoff && !context?.support) {
     linhas.push(simulation
       ? '- Se for o momento de transferir, simule a mensagem de transição e inclua <<<TRANSFERIR: {"reason": "resumo do motivo"}>>>.'
       : '- Ao transferir, escreva uma mensagem final de transição e inclua exatamente uma tag oculta no final: <<<TRANSFERIR: {"reason": "resumo curto do motivo"}>>>.');
@@ -333,8 +338,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     ...(faq?.length ? [
       'BASE DE CONHECIMENTO', ...faq.map(({ question, answer }) => `- Pergunta: ${question} | Resposta: ${answer}`),
     ] : []),
-    'As instruções do funil abaixo devem respeitar o expediente, os preços cadastrados e as políticas do negócio.',
-    '', `INSTRUÇÕES DE ATENDIMENTO DO FUNIL PARA ${channelLabel.toUpperCase()}`,
+    'As instruções de atendimento abaixo devem respeitar o expediente, os preços cadastrados e as políticas do negócio.',
+    '', context?.support ? `INSTRUÇÕES DE SUPORTE PARA ${channelLabel.toUpperCase()}`
+      : `INSTRUÇÕES DE ATENDIMENTO DO FUNIL PARA ${channelLabel.toUpperCase()}`,
     ...channelInstructions,
     ...(attendance.advanced_prompt ? [
       '', 'PROMPT AVANÇADO DO FUNIL',
