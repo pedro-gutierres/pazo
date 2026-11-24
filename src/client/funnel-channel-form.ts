@@ -14,6 +14,7 @@ function mountChannelForm(channel: SupportedChannel) {
   let availableFunnels: ListedFunnel[] = [];
   let savedFunnel: string | null = null;
   const selector = field('channelFunnel') as unknown as HTMLSelectElement;
+  const concise = channel === 'whatsapp';
   let saving = false;
   const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
 
@@ -21,8 +22,11 @@ function mountChannelForm(channel: SupportedChannel) {
     const selected = availableFunnels.find(funnel => funnel.id === selector?.value);
     const saved = availableFunnels.find(funnel => funnel.id === savedFunnel);
     const savedLabel = document.getElementById(channel + 'SavedFunnel');
-    if (savedLabel) savedLabel.textContent = saved
-      ? 'Em uso: ' + saved.name + ' · ' + funnelDescriptions[saved.objective_type].label : 'Sem funil vinculado';
+    if (savedLabel) {
+      savedLabel.textContent = saved ? 'Em uso: ' + saved.name + ' · ' + funnelDescriptions[saved.objective_type].label
+        : concise ? '' : 'Sem funil vinculado';
+      savedLabel.hidden = concise && !saved;
+    }
     const changed = pending();
     field('saveFunnelBinding').disabled = saving || !changed;
     window.refreshAttendanceSimulation?.();
@@ -30,8 +34,9 @@ function mountChannelForm(channel: SupportedChannel) {
     const message = field('funnelBindingHint');
     if (message) {
       const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length
-        ? 'Selecione um funil para preparar o atendimento.' : 'Crie um funil para usar neste canal.';
-      message.textContent = hint + (changed ? ' Salve a seleção para aplicar o funil.' : '');
+        ? 'Selecione um funil para preparar o atendimento.' : concise ? '' : 'Crie um funil para usar neste canal.';
+      message.textContent = [hint, changed ? 'Salve a seleção para aplicar o funil.' : ''].filter(Boolean).join(' ');
+      message.hidden = concise && !message.textContent;
     }
     const edit = form.querySelector('[data-edit-linked-funnel]') as unknown as HTMLButtonElement;
     if (edit) {

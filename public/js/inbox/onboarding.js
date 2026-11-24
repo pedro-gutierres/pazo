@@ -79,7 +79,7 @@
     const focusFunnel = "channelFunnel" + (channel === "instagram" ? "-instagram" : "");
     const actions = {
       funnel: { label: "Escolher funil", tab: "atendimento-ia", focus: focusFunnel },
-      business_info: { label: "Adicionar informa\xE7\xF5es do neg\xF3cio", tab: "workspace-settings", focus: "trainingSchedule" },
+      business_info: { label: channel === "whatsapp" ? "Abrir configura\xE7\xF5es do neg\xF3cio" : "Adicionar informa\xE7\xF5es do neg\xF3cio", tab: "workspace-settings", focus: "trainingSchedule" },
       bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "catalogo/servicos", focus: "createService" },
       catalog_items: { label: "Revisar os itens do funil", tab: "atendimento-ia", focus: focusFunnel },
       agenda_setup: { label: "Escolher funil sem Agenda", tab: "atendimento-ia", focus: focusFunnel },
@@ -116,7 +116,7 @@
     const connection = channel === "whatsapp" ? "whatsapp_connection" : "instagram_connection";
     const items = [
       { key: connection, title: channel === "whatsapp" ? "N\xFAmero do WhatsApp" : "Conta do Instagram", detail: state.account_label },
-      { key: "business_info", title: "Informa\xE7\xF5es do neg\xF3cio" },
+      { key: "business_info", title: channel === "whatsapp" ? "Configura\xE7\xF5es do neg\xF3cio" : "Informa\xE7\xF5es do neg\xF3cio" },
       { key: "funnel", title: "Funil do canal", detail: state.funnel?.name }
     ];
     if (state.requires_catalog) items.push({ key: "bookable_offer", title: "Servi\xE7os para agendamento" });
@@ -154,7 +154,7 @@
       badge.className = "pazo-readiness-badge " + (pending ? "is-pending" : "is-ready");
       badge.textContent = pending ? "Pendente" : "Pronto";
       cell.append(badge);
-      if (pending) {
+      if (pending && !(channel === "whatsapp" && key === "funnel")) {
         const action = readinessAction(key, channel);
         const button = document.createElement("button");
         button.type = "button";

@@ -14,7 +14,7 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
             <button type="button" data-edit-linked-funnel class="pazo-text-button hidden" hidden>Editar funil</button>
           </div>
         </div>
-        <div class="pazo-save-bar flex justify-end">
+        <div class="${channel === 'instagram' ? 'pazo-save-bar ' : ''}flex justify-end">
             <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar funil do canal</button>
         </div>
     </form>
@@ -39,10 +39,7 @@ export const FUNNEL_CHANNELS_HTML = `
         <div id="${channel}FunnelCard" class="pazo-attendance-panel" role="tabpanel" aria-labelledby="${channel}AttendanceTab" ${channel === 'whatsapp' ? '' : 'hidden'}>
           <section class="pazo-card space-y-4" aria-labelledby="${channel}ChatHeading">
             <div class="pazo-attendance-chat-head">
-              <div>
-                <h3 id="${channel}ChatHeading">Atendimento no chat</h3>
-                <p class="pazo-description">${channel === 'instagram' ? 'Mensagens do Instagram Direct' : 'Mensagens do WhatsApp'}</p>
-              </div>
+              <h3 id="${channel}ChatHeading">${channel === 'whatsapp' ? 'Conversas' : 'Direct'}</h3>
               <button id="${channel}OperationalButton" type="button" class="pazo-primary" disabled>Ativar IA</button>
             </div>
             <p id="${channel}OperationalMessage" class="pazo-field-hint" role="status" hidden></p>
@@ -53,9 +50,12 @@ export const FUNNEL_CHANNELS_HTML = `
             </table>
           </section>
           <section class="pazo-card space-y-3" aria-labelledby="${channel}NewCustomersHeading">
-            <h3 id="${channel}NewCustomersHeading">Novos clientes</h3>
-            <p class="pazo-description">O funil orienta a IA quando alguém quer contratar, comprar ou agendar um novo atendimento.</p>
-            <p id="${channel}SavedFunnel" class="pazo-attendance-current"></p>
+            ${channel === 'whatsapp' ? `<div class="pazo-attendance-customer-head flex items-center">
+              <h3 id="${channel}NewCustomersHeading">Novos clientes</h3>
+              <button type="button" class="pazo-inline-help" aria-label="Ajuda sobre novos clientes" data-pazo-help="Crie e selecione um funil para orientar a IA no atendimento de quem ainda não comprou do seu negócio. O funil define como a IA conduz a conversa até o objetivo escolhido, como uma compra ou um agendamento." data-pazo-help-hover>?</button>
+            </div>` : `<h3 id="${channel}NewCustomersHeading">Novos clientes</h3>
+            <p class="pazo-description">O funil orienta a IA quando alguém quer contratar, comprar ou agendar um novo atendimento.</p>`}
+            <p id="${channel}SavedFunnel" class="pazo-attendance-current" ${channel === 'whatsapp' ? 'hidden' : ''}></p>
             ${funnelChannelFormHtml(channel as SupportedChannel)}
           </section>
           <section class="pazo-card space-y-3" aria-labelledby="${channel}ReturningCustomersHeading">

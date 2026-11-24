@@ -443,6 +443,13 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const simulator = doc.getElementById('attendanceSimulation')!;
     const form = doc.getElementById('simulationForm')!;
     const notice = doc.getElementById('simulationNotice')!;
+    const whatsappCard = doc.getElementById('whatsappFunnelCard')!;
+    assert.equal(doc.getElementById('whatsappChatHeading')!.textContent, 'Conversas');
+    assert.equal(doc.getElementById('instagramChatHeading')!.textContent, 'Direct');
+    assert.doesNotMatch(doc.getElementById('instagramFunnelCard')!.textContent!, /Atendimento no chat|Mensagens do Instagram Direct/);
+    assert.doesNotMatch(whatsappCard.textContent!, /Mensagens do WhatsApp|O funil orienta a IA/);
+    assert.equal(doc.getElementById('saveFunnelBinding')!.closest('.pazo-save-bar'), null);
+    assert.ok(doc.getElementById('saveFunnelBinding-instagram')!.closest('.pazo-save-bar'));
     assert.ok(home.contains(simulator));
     assert.equal(home.contains(doc.getElementById('automaticServiceCard')), false);
     assert.ok(doc.getElementById('viewAttendanceAI')!.contains(doc.getElementById('automaticServiceCard')));
@@ -459,7 +466,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     for (const channel of ['whatsapp', 'instagram']) {
       const actions = doc.getElementById(channel + 'ReadinessActions')!;
       assert.doesNotMatch(actions.textContent, /Selecionar o funil do canal/);
-      assert.match(actions.textContent, /Adicionar informações do negócio/);
+      assert.match(actions.textContent, channel === 'whatsapp'
+        ? /Configurações do negócio.*Abrir configurações do negócio/s : /Adicionar informações do negócio/);
+      const funnelRow = Array.from(actions.querySelectorAll('tr')).find(row => row.querySelector('th')?.textContent === 'Funil do canal')!;
+      assert.match(funnelRow.textContent!, /Pendente/);
+      assert.equal(funnelRow.querySelector('button')?.textContent, channel === 'instagram' ? 'Escolher funil' : undefined);
     }
     assert.ok(doc.querySelector('#whatsappFunnelCard #channelFunnel'));
     assert.ok(doc.querySelector('#instagramFunnelCard #channelFunnel-instagram'));
@@ -552,6 +563,19 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(doc.getElementById('whatsappFunnelCard')!.hidden, false);
     assert.equal(doc.getElementById('instagramFunnelCard')!.hidden, true);
     assert.equal(doc.getElementById('whatsappOperationalButton')!.textContent, 'Ativar IA');
+    const newCustomerHelp = whatsappCard.querySelector<HTMLButtonElement>('[data-pazo-help-hover]')!;
+    assert.equal(newCustomerHelp.type, 'button');
+    assert.equal(newCustomerHelp.previousElementSibling?.textContent, 'Novos clientes');
+    newCustomerHelp.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+    assert.match(doc.querySelector('[role="tooltip"]')?.textContent ?? '', /ainda não comprou.*objetivo escolhido/);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(doc.querySelector('[role="tooltip"]'), null);
+    newCustomerHelp.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
+    assert.equal(doc.querySelector('[role="tooltip"]'), null);
+    newCustomerHelp.click();
+    assert.ok(doc.querySelector('[role="tooltip"]'));
+    newCustomerHelp.click();
+    assert.equal(doc.querySelector('[role="tooltip"]'), null);
     doc.getElementById('whatsappOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     const confirm = () => doc.querySelector<HTMLButtonElement>('#pazoConfirmDialog [data-confirm-accept]')!;
@@ -1703,7 +1727,8 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/simulation.js']);
   try {
     const requests: any[] = [];
-    const settings = { funnel_id: 'vender' };
+    const settings = { funnel_id: null as string | null };
+    let hasFunnels = false;
     const funnels = [
       { id: 'vender', name: 'Venda', objective_type: 'sell_link', active: true },
       { id: 'suporte', name: 'Suporte', objective_type: 'support_triage', active: true },
@@ -1724,10 +1749,19 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
         settings.funnel_id = patch.funnel_id;
         return window.Response.json({ success: true, config: settings });
       }
-      return window.Response.json(url === '/api/funnels' ? { funnels } : { config: settings });
+      return window.Response.json(url === '/api/funnels' ? { funnels: hasFunnels ? funnels : [] } : { config: settings });
     }) as any;
-    await window.loadFunnelChannels();
     const field = (id: string) => window.document.getElementById(id) as any;
+    await window.loadFunnelChannels();
+    assert.equal(field('channelFunnel').value, '');
+    assert.equal(field('whatsappSavedFunnel').hidden, true);
+    assert.equal(field('funnelBindingHint').hidden, true);
+    assert.ok(field('saveFunnelBinding').disabled);
+    assert.doesNotMatch(field('whatsappFunnelCard').textContent, /Sem funil vinculado|Crie um funil para usar neste canal/);
+    assert.equal(field('instagramSavedFunnel').textContent, 'Sem funil vinculado');
+    hasFunnels = true;
+    settings.funnel_id = 'vender';
+    await window.loadFunnelChannels();
     assert.equal(field('channelFunnel').value, 'vender');
     assert.ok(field('channelFunnel').querySelector('option[value=inativo]'));
     window.refreshSimulationFunnels(funnels);
@@ -1746,6 +1780,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(requests, [{ funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
+    assert.equal(field('whatsappSavedFunnel').hidden, false);
     assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Suporte · Fazer triagem de suporte/);
     assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Enviar link de pagamento/);
     assert.equal(field('simulationInput').disabled, false);
