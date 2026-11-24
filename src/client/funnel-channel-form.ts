@@ -16,7 +16,6 @@ function mountChannelForm(channel: SupportedChannel) {
   const selector = field('channelFunnel') as unknown as HTMLSelectElement;
   const catalogActions = field('allowCatalogActions') as unknown as HTMLInputElement;
   let savedCatalogActions = false;
-  const concise = channel === 'whatsapp';
   let saving = false;
   const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
   const hasChanges = () => !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
@@ -27,8 +26,8 @@ function mountChannelForm(channel: SupportedChannel) {
     const savedLabel = document.getElementById(channel + 'SavedFunnel');
     if (savedLabel) {
       savedLabel.textContent = saved ? 'Em uso: ' + saved.name + ' · ' + funnelDescriptions[saved.objective_type].label
-        : concise ? '' : 'Sem funil vinculado';
-      savedLabel.hidden = concise && !saved;
+        : '';
+      savedLabel.hidden = !saved;
     }
     const changed = pending();
     field('saveFunnelBinding').disabled = saving || !hasChanges();
@@ -37,9 +36,9 @@ function mountChannelForm(channel: SupportedChannel) {
     const message = field('funnelBindingHint');
     if (message) {
       const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length
-        ? 'Selecione um funil para preparar o atendimento.' : concise ? '' : 'Crie um funil para usar neste canal.';
+        ? 'Selecione um funil para preparar o atendimento.' : '';
       message.textContent = [hint, changed ? 'Salve a seleção para aplicar o funil.' : ''].filter(Boolean).join(' ');
-      message.hidden = concise && !message.textContent;
+      message.hidden = !message.textContent;
     }
     const edit = form.querySelector('[data-edit-linked-funnel]') as unknown as HTMLButtonElement;
     if (edit) {

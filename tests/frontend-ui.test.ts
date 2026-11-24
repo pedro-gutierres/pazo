@@ -449,7 +449,9 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.doesNotMatch(doc.getElementById('instagramFunnelCard')!.textContent!, /Atendimento no chat|Mensagens do Instagram Direct/);
     assert.doesNotMatch(whatsappCard.textContent!, /Mensagens do WhatsApp|O funil orienta a IA/);
     assert.equal(doc.getElementById('saveFunnelBinding')!.closest('.pazo-save-bar'), null);
-    assert.ok(doc.getElementById('saveFunnelBinding-instagram')!.closest('.pazo-save-bar'));
+    assert.equal(doc.getElementById('saveFunnelBinding-instagram')!.closest('.pazo-save-bar'), null);
+    assert.equal(doc.getElementById('instagramNewCustomersHeading')!.nextElementSibling?.getAttribute('data-pazo-help'),
+      doc.getElementById('whatsappNewCustomersHeading')!.nextElementSibling?.getAttribute('data-pazo-help'));
     assert.ok(home.contains(simulator));
     assert.equal(home.contains(doc.getElementById('automaticServiceCard')), false);
     assert.ok(doc.getElementById('viewAttendanceAI')!.contains(doc.getElementById('automaticServiceCard')));
@@ -1761,7 +1763,9 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.equal(field('funnelBindingHint').hidden, true);
     assert.ok(field('saveFunnelBinding').disabled);
     assert.doesNotMatch(field('whatsappFunnelCard').textContent, /Sem funil vinculado|Crie um funil para usar neste canal/);
-    assert.equal(field('instagramSavedFunnel').textContent, 'Sem funil vinculado');
+    assert.equal(field('instagramSavedFunnel').hidden, true);
+    assert.equal(field('funnelBindingHint-instagram').hidden, true);
+    assert.doesNotMatch(field('instagramFunnelCard').textContent, /Sem funil vinculado|Crie um funil para usar neste canal/);
     hasFunnels = true;
     settings.funnel_id = 'vender';
     instagramSettings.funnel_id = 'vender';

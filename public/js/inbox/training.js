@@ -117,7 +117,6 @@
     const selector = field("channelFunnel");
     const catalogActions = field("allowCatalogActions");
     let savedCatalogActions = false;
-    const concise = channel === "whatsapp";
     let saving = false;
     const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
     const hasChanges = () => !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
@@ -126,8 +125,8 @@
       const saved = availableFunnels.find((funnel) => funnel.id === savedFunnel);
       const savedLabel = document.getElementById(channel + "SavedFunnel");
       if (savedLabel) {
-        savedLabel.textContent = saved ? "Em uso: " + saved.name + " \xB7 " + funnelDescriptions[saved.objective_type].label : concise ? "" : "Sem funil vinculado";
-        savedLabel.hidden = concise && !saved;
+        savedLabel.textContent = saved ? "Em uso: " + saved.name + " \xB7 " + funnelDescriptions[saved.objective_type].label : "";
+        savedLabel.hidden = !saved;
       }
       const changed = pending();
       field("saveFunnelBinding").disabled = saving || !hasChanges();
@@ -135,9 +134,9 @@
       window.refreshAttendanceControls?.();
       const message = field("funnelBindingHint");
       if (message) {
-        const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length ? "Selecione um funil para preparar o atendimento." : concise ? "" : "Crie um funil para usar neste canal.";
+        const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length ? "Selecione um funil para preparar o atendimento." : "";
         message.textContent = [hint, changed ? "Salve a sele\xE7\xE3o para aplicar o funil." : ""].filter(Boolean).join(" ");
-        message.hidden = concise && !message.textContent;
+        message.hidden = !message.textContent;
       }
       const edit = form.querySelector("[data-edit-linked-funnel]");
       if (edit) {
