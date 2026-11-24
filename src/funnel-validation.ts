@@ -109,8 +109,9 @@ export function validateFunnelDefinition(objective: unknown, value: unknown, all
   function playbook() {
     const objections = list(steps.objections, 'objections', 'objeções').map(item => {
       const row = inputObject(item, 'Objeção');
-      expectFields(row, ['trigger', 'response']);
-      return { trigger: text(row.trigger, limits.short, 'a objeção'), response: text(row.response, limits.answer, 'a resposta à objeção') };
+      expectFields(row, ['trigger', 'response', 'target_id']);
+      const target_id = text(row.target_id, limits.name, 'o item relacionado', true);
+      return { trigger: text(row.trigger, limits.short, 'a objeção'), response: text(row.response, limits.answer, 'a resposta à objeção'), ...(target_id ? { target_id } : {}) };
     });
     return { objections, faq_items: faq(steps.faq_items) };
   }

@@ -69,7 +69,7 @@ export const INBOX_FUNNELS_VIEW_HTML = `
           </div>
           <div id="funnelDetailsFields"></div>
         </section>
-        <section id="funnelReplies" role="tabpanel" aria-labelledby="funnelRepliesTab" tabindex="0" hidden></section>
+        <section id="funnelReplies" role="tabpanel" aria-labelledby="funnelRepliesTab" class="space-y-6" tabindex="0" hidden></section>
         ${funnelBehaviorHtml}
         <p id="funnelEditorError" class="pazo-note" role="alert" tabindex="-1" hidden></p>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">

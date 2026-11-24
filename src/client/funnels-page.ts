@@ -8,7 +8,7 @@ import { funnelWebUrl, validateFunnelBehavior, validateFunnelDefinition } from '
 import { escapeHtml } from '../http';
 import type { FormField } from './form-ui';
 import { confirmFunnelAction, confirmFunnelImpact, funnelWorkspace, funnelsApi } from './funnels-api';
-import { loadPlaybook, readPlaybook } from './studio-fields';
+import { loadPlaybook, readPlaybook, setPlaybookTargets } from './studio-fields';
 
 type Entry = { funnelId?: string; returnChannel?: SupportedChannel; createFunnel?: boolean; resumeCatalog?: boolean };
 type Parts = Record<string, unknown>;
@@ -58,9 +58,13 @@ function inputField(key: string, label: string, limit: number, options: { requir
   return `<label class="pazo-field">${label}${input}</label>`;
 }
 
-function group(key: keyof typeof playbookLimits, title: string, action: string, required = false) {
-  return `<section data-playbook-group="${key}" data-required="${required}" class="pazo-funnel-section space-y-3">
-    <h3>${title}</h3>
+function group(key: keyof typeof playbookLimits, title: string, action: string, required = false, help?: string, card = false) {
+  const helpBtn = help
+    ? `<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>?</button>`
+    : '';
+  const cls = card ? 'pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3' : 'pazo-funnel-section space-y-3';
+  return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
+    <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? 'De 1 a' : 'Até'} ${playbookLimits[key]} itens.</p>
     <div data-playbook-list class="space-y-2"></div>
     <button type="button" class="pazo-secondary" data-playbook-add>${action}</button>
@@ -272,7 +276,12 @@ async function renderCatalogChoices(saved: Parts) {
     ).join('') + '</ul>' + (service ? '<div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : '')
       : '<p class="pazo-description">' + (service ? 'Nenhum serviço disponível para esta condição.' : 'Nenhum produto pronto para uso em funis.') + '</p>')
       + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? 'serviço' : 'produto'}</button>` : '');
+    const syncTargets = () => {
+      const checked = Array.from(picker.querySelectorAll('[data-catalog-choice]:checked')) as unknown as HTMLInputElement[];
+      setPlaybookTargets(detailsForm, checked.map(el => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
+    };
     if (service) renderServiceOrder(picker, nameById);
+    syncTargets();
     picker.querySelector('[data-catalog-new]')?.addEventListener('click', create);
     picker.addEventListener('change', event => {
       const field = event.target as unknown as HTMLInputElement;
@@ -285,6 +294,7 @@ async function renderCatalogChoices(saved: Parts) {
           }
           renderServiceOrder(picker, nameById);
         }
+        syncTargets();
         const instructions = field.closest('li')?.querySelector('[data-catalog-item-instructions]');
         if (instructions) instructions.hidden = !field.checked;
       }
@@ -369,8 +379,11 @@ function renderDetails(saved: Parts) {
     fields.querySelector('#funnelServicePricing, [data-catalog-picker]')?.focus();
   });
   if (catalogMode) void renderCatalogChoices(saved);
+  const faqHelp = 'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos deste funil.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
+  const objectionsHelp = 'Adicione objeções que podem aparecer sobre os serviços ou produtos cadastrados e descreva como você quer que sejam conduzidas.\n\nA IA usa a sua orientação como abordagem principal para responder o lead. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.';
   replies.innerHTML = supportsReplies
-    ? group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta') + group('objections', 'Objeções', 'Adicionar objeção')
+    ? group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true)
+      + group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp, true)
     : '';
   loadPlaybook(detailsForm, saved);
   for (const input of editableFields(fields)) {

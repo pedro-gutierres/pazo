@@ -24,8 +24,8 @@ export const funnelDescriptions = {
 export const playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, conversion_offers: 10 } as const;
 export const funnelTextLimits = { short: 300, answer: 1000, long: 2000, guidance: 500, name: 120, url: 2048, roomUrl: 986 } as const;
 
-type FaqItem = { question: string; answer: string };
-type Playbook = { objections?: { trigger: string; response: string }[]; faq_items?: FaqItem[] };
+type FaqItem = { question: string; answer: string; target_id?: string };
+type Playbook = { objections?: { trigger: string; response: string; target_id?: string }[]; faq_items?: FaqItem[] };
 export type ConversionOffer = { name: string; guidance?: string } & (
   { url: string; payment_instructions?: never } | { payment_instructions: string; url?: never }
 );

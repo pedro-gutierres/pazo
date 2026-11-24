@@ -200,8 +200,9 @@
     function playbook() {
       const objections = list(steps.objections, "objections", "obje\xE7\xF5es").map((item) => {
         const row = inputObject(item, "Obje\xE7\xE3o");
-        expectFields(row, ["trigger", "response"]);
-        return { trigger: text(row.trigger, funnelTextLimits.short, "a obje\xE7\xE3o"), response: text(row.response, funnelTextLimits.answer, "a resposta \xE0 obje\xE7\xE3o") };
+        expectFields(row, ["trigger", "response", "target_id"]);
+        const target_id = text(row.target_id, funnelTextLimits.name, "o item relacionado", true);
+        return { trigger: text(row.trigger, funnelTextLimits.short, "a obje\xE7\xE3o"), response: text(row.response, funnelTextLimits.answer, "a resposta \xE0 obje\xE7\xE3o"), ...target_id ? { target_id } : {} };
       });
       return { objections, faq_items: faq(steps.faq_items) };
     }
@@ -365,13 +366,35 @@
       { key: "guidance", title: "Quando enviar (opcional)", limit: funnelTextLimits.guidance, optional: true }
     ]
   };
+  var currentTargets = [];
   function rowInputs(row) {
     return Array.from(row.querySelectorAll("[data-playbook-field]"));
   }
   function updateRowRequired(row, required) {
     const inputs = rowInputs(row);
-    const filled = required || inputs.some((input) => Boolean(input.value.trim()));
+    const filled = required || inputs.some((input) => input.dataset.playbookField !== "target_id" && Boolean(input.value.trim()));
     for (const input of inputs) input.required = filled && input.dataset.optional !== "true";
+  }
+  function buildTargetSelect(selectedId) {
+    const label = document.createElement("label");
+    label.className = "pazo-field";
+    label.textContent = "Sobre qual servi\xE7o ou produto?";
+    const select = document.createElement("select");
+    select.dataset.playbookField = "target_id";
+    select.dataset.optional = "true";
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = "Geral / Todos";
+    select.append(allOpt);
+    for (const target of currentTargets) {
+      const opt = document.createElement("option");
+      opt.value = target.id;
+      opt.textContent = target.name;
+      select.append(opt);
+    }
+    select.value = currentTargets.some((t) => t.id === selectedId) ? selectedId : "";
+    label.append(select);
+    return label;
   }
   function addPlaybookRow(section, key, value) {
     const list3 = section.querySelector("[data-playbook-list]");
@@ -379,6 +402,9 @@
     if (list3.childElementCount >= playbookLimits[key]) return;
     const row = document.createElement("div");
     row.className = "pazo-funnel-playbook-row space-y-2";
+    if ((key === "faq_items" || key === "objections") && currentTargets.length >= 2) {
+      row.append(buildTargetSelect(typeof value === "string" ? "" : value?.target_id || ""));
+    }
     for (const field of groups[key]) {
       const label = document.createElement("label");
       label.className = "pazo-field";
@@ -414,7 +440,21 @@
     button.disabled = list3.childElementCount >= playbookLimits[key];
     return rowInputs(row)[0];
   }
-  function loadPlaybook(root, config) {
+  function setPlaybookTargets(root, targets) {
+    currentTargets = targets;
+    for (const section of Array.from(root.querySelectorAll("[data-playbook-group]"))) {
+      const key = section.dataset.playbookGroup;
+      if (key !== "faq_items" && key !== "objections") continue;
+      for (const row of Array.from(section.querySelector("[data-playbook-list]").children)) {
+        const existing2 = row.querySelector('[data-playbook-field="target_id"]');
+        const currentVal = existing2 ? existing2.value : "";
+        existing2?.closest(".pazo-field")?.remove();
+        if (currentTargets.length >= 2) row.insertBefore(buildTargetSelect(currentVal), row.firstChild);
+      }
+    }
+  }
+  function loadPlaybook(root, config, targets = []) {
+    currentTargets = targets;
     for (const section of Array.from(root.querySelectorAll("[data-playbook-group]"))) {
       const key = section.dataset.playbookGroup;
       const list3 = section.querySelector("[data-playbook-list]");
@@ -435,7 +475,9 @@
         const fields2 = rowInputs(row);
         const values = fields2.map((field) => field.value.trim());
         if (!values.some(Boolean)) return null;
-        return key === "qualification_questions" ? values[0] : Object.fromEntries(fields2.map((field, index) => [field.dataset.playbookField, values[index]]));
+        return key === "qualification_questions" ? values[0] : Object.fromEntries(
+          fields2.map((field, index) => [field.dataset.playbookField, values[index]]).filter(([k, v]) => k !== "target_id" || Boolean(v))
+        );
       }).filter(Boolean);
     }
     return result;
@@ -481,9 +523,11 @@
     const input = options.area ? `<textarea rows="3" ${common}></textarea>` : `<input type="${options.url ? "url" : "text"}" ${common}${options.url ? ' placeholder="https://"' : ""}>`;
     return `<label class="pazo-field">${label}${input}</label>`;
   }
-  function group(key, title, action, required = false) {
-    return `<section data-playbook-group="${key}" data-required="${required}" class="pazo-funnel-section space-y-3">
-    <h3>${title}</h3>
+  function group(key, title, action, required = false, help, card = false) {
+    const helpBtn = help ? `<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase("pt-BR"))}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>?</button>` : "";
+    const cls = card ? "pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" : "pazo-funnel-section space-y-3";
+    return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
+    <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? "De 1 a" : "At\xE9"} ${playbookLimits[key]} itens.</p>
     <div data-playbook-list class="space-y-2"></div>
     <button type="button" class="pazo-secondary" data-playbook-add>${action}</button>
@@ -682,7 +726,12 @@
       ${service ? "" : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? "" : " hidden"}>Quando oferecer (opcional)
          <textarea data-catalog-guidance maxlength="${funnelTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
       ).join("") + "</ul>" + (service ? '<div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : "") : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em funis.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+      const syncTargets = () => {
+        const checked = Array.from(picker.querySelectorAll("[data-catalog-choice]:checked"));
+        setPlaybookTargets(detailsForm, checked.map((el) => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
+      };
       if (service) renderServiceOrder(picker, nameById);
+      syncTargets();
       picker.querySelector("[data-catalog-new]")?.addEventListener("click", create2);
       picker.addEventListener("change", (event) => {
         const field = event.target;
@@ -695,6 +744,7 @@
             }
             renderServiceOrder(picker, nameById);
           }
+          syncTargets();
           const instructions = field.closest("li")?.querySelector("[data-catalog-item-instructions]");
           if (instructions) instructions.hidden = !field.checked;
         }
@@ -774,7 +824,9 @@
       fields.querySelector("#funnelServicePricing, [data-catalog-picker]")?.focus();
     });
     if (catalogMode) void renderCatalogChoices(saved);
-    replies.innerHTML = supportsReplies ? group("faq_items", "Perguntas frequentes", "Adicionar pergunta") + group("objections", "Obje\xE7\xF5es", "Adicionar obje\xE7\xE3o") : "";
+    const faqHelp = "Preencha com perguntas que s\xE3o feitas com frequ\xEAncia sobre os servi\xE7os ou produtos deste funil.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).";
+    const objectionsHelp = "Adicione obje\xE7\xF5es que podem aparecer sobre os servi\xE7os ou produtos cadastrados e descreva como voc\xEA quer que sejam conduzidas.\n\nA IA usa a sua orienta\xE7\xE3o como abordagem principal para responder o lead. Caso n\xE3o surta efeito, ela pode ajustar a estrat\xE9gia para tentar avan\xE7ar na conversa.";
+    replies.innerHTML = supportsReplies ? group("faq_items", "Perguntas frequentes", "Adicionar pergunta", false, faqHelp, true) + group("objections", "Obje\xE7\xF5es", "Adicionar obje\xE7\xE3o", false, objectionsHelp, true) : "";
     loadPlaybook(detailsForm, saved);
     for (const input of editableFields(fields)) {
       const value = saved[input.name];

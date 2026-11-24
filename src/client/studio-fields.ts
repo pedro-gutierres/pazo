@@ -18,15 +18,39 @@ const groups = {
 };
 type Group = keyof typeof groups;
 type Row = string | Record<string, string>;
+export type PlaybookTarget = { id: string; name: string };
+let currentTargets: PlaybookTarget[] = [];
 
 function rowInputs(row: { querySelectorAll: HTMLElement['querySelectorAll'] }) {
-  return Array.from(row.querySelectorAll('[data-playbook-field]')) as unknown as (HTMLInputElement | HTMLTextAreaElement)[];
+  return Array.from(row.querySelectorAll('[data-playbook-field]')) as unknown as (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)[];
 }
 
 function updateRowRequired(row: HTMLElement, required: boolean) {
   const inputs = rowInputs(row);
-  const filled = required || inputs.some(input => Boolean(input.value.trim()));
+  const filled = required || inputs.some(input => input.dataset.playbookField !== 'target_id' && Boolean(input.value.trim()));
   for (const input of inputs) input.required = filled && input.dataset.optional !== 'true';
+}
+
+function buildTargetSelect(selectedId: string) {
+  const label = document.createElement('label');
+  label.className = 'pazo-field';
+  label.textContent = 'Sobre qual serviço ou produto?';
+  const select = document.createElement('select');
+  select.dataset.playbookField = 'target_id';
+  select.dataset.optional = 'true';
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'Geral / Todos';
+  select.append(allOpt);
+  for (const target of currentTargets) {
+    const opt = document.createElement('option');
+    opt.value = target.id;
+    opt.textContent = target.name;
+    select.append(opt);
+  }
+  select.value = currentTargets.some(t => t.id === selectedId) ? selectedId : '';
+  label.append(select);
+  return label;
 }
 
 function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
@@ -35,6 +59,9 @@ function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
   if (list.childElementCount >= playbookLimits[key]) return;
   const row = document.createElement('div');
   row.className = 'pazo-funnel-playbook-row space-y-2';
+  if ((key === 'faq_items' || key === 'objections') && currentTargets.length >= 2) {
+    row.append(buildTargetSelect(typeof value === 'string' ? '' : value?.target_id || ''));
+  }
   for (const field of groups[key]) {
     const label = document.createElement('label');
     label.className = 'pazo-field';
@@ -69,7 +96,22 @@ function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
   return rowInputs(row)[0];
 }
 
-export function loadPlaybook(root: HTMLElement, config: Partial<Record<Group, Row[]>>) {
+export function setPlaybookTargets(root: HTMLElement, targets: PlaybookTarget[]) {
+  currentTargets = targets;
+  for (const section of Array.from(root.querySelectorAll('[data-playbook-group]')) as unknown as HTMLElement[]) {
+    const key = section.dataset.playbookGroup as Group;
+    if (key !== 'faq_items' && key !== 'objections') continue;
+    for (const row of Array.from(section.querySelector('[data-playbook-list]').children) as unknown as HTMLElement[]) {
+      const existing = row.querySelector('[data-playbook-field="target_id"]');
+      const currentVal = existing ? (existing as unknown as HTMLSelectElement).value : '';
+      existing?.closest('.pazo-field')?.remove();
+      if (currentTargets.length >= 2) row.insertBefore(buildTargetSelect(currentVal), row.firstChild);
+    }
+  }
+}
+
+export function loadPlaybook(root: HTMLElement, config: Partial<Record<Group, Row[]>>, targets: PlaybookTarget[] = []) {
+  currentTargets = targets;
   for (const section of Array.from(root.querySelectorAll('[data-playbook-group]')) as unknown as HTMLElement[]) {
     const key = section.dataset.playbookGroup as Group;
     const list = section.querySelector('[data-playbook-list]') as unknown as HTMLElement;
@@ -91,7 +133,10 @@ export function readPlaybook(root: HTMLElement) {
       const fields = rowInputs(row);
       const values = fields.map(field => field.value.trim());
       if (!values.some(Boolean)) return null;
-      return key === 'qualification_questions' ? values[0] : Object.fromEntries(fields.map((field, index) => [field.dataset.playbookField, values[index]]));
+      return key === 'qualification_questions' ? values[0] : Object.fromEntries(
+        fields.map((field, index) => [field.dataset.playbookField, values[index]])
+          .filter(([k, v]) => k !== 'target_id' || Boolean(v)),
+      );
     }).filter(Boolean);
   }
   return result;
