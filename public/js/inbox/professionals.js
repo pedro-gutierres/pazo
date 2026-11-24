@@ -121,13 +121,12 @@
     const container = document.getElementById("profProceduresCheckboxes");
     if (!container) return;
     const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-    const services = catalogServices(currentConfig || { clinic_name: "" });
-    const scope = prof ? professionalScope(prof, services) : { mode: "all", ids: [] };
-    document.getElementById("profAllCatalog").checked = scope.mode === "all";
+    const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: "" });
+    const scope = prof ? professionalScope(prof, services) : { mode: "only", ids: [] };
     container.innerHTML = services.map(({ name, id }) => {
       const selected = professionalOffers(scope, id);
       return '<label class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]"><input type="checkbox" name="profProcedureItem" value="' + escapeHtml(name) + '" data-service-id="' + escapeHtml(id) + '"' + (selected ? " checked" : "") + ' class="rounded"><span class="truncate">' + escapeHtml(name) + "</span></label>";
-    }).join("");
+    }).join("") || '<p class="pazo-empty-options col-span-full min-h-20 grid place-content-center">N\xE3o h\xE1 servi\xE7os cadastrados. Cadastre um servi\xE7o para poder selecion\xE1-lo.</p>';
   }
   var professionalDialog;
   function setProfessionalSaving(dialog, saving) {
@@ -193,7 +192,7 @@
     status.hidden = professionals.length > 0;
     document.getElementById("retryProfessionals").hidden = true;
     const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-    const services = catalogServices(currentConfig || { clinic_name: "" });
+    const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: "" });
     list.innerHTML = professionals.map((p) => {
       const isActive = Number(p.active) === 1 || p.active === true;
       const color = sanitizeHexColor(p.color);
@@ -253,14 +252,10 @@
     const breakEnd = hasBreak() ? document.getElementById("profBreakEnd").value || null : null;
     const color = document.getElementById("profColor")?.value || "#10b981";
     const workingDays = Array.from(document.querySelectorAll('input[name="profWorkDay"]:checked')).map((cb) => parseInt(cb.value, 10));
-    const checkboxes = Array.from(document.querySelectorAll('input[name="profProcedureItem"]'));
-    const procedures = checkboxes.filter((cb) => cb.checked).map((cb) => cb.value);
-    const all = document.getElementById("profAllCatalog").checked;
-    const linkedServices = checkboxes.filter((cb) => cb.dataset.serviceId);
-    const catalogScope = {
-      mode: all ? "all" : "only",
-      ids: linkedServices.filter((cb) => cb.checked !== all).map((cb) => cb.dataset.serviceId)
-    };
+    const checkboxes = Array.from(document.querySelectorAll("#profProceduresCheckboxes input[data-service-id]"));
+    const updateServices = !previous || checkboxes.some((cb) => cb.checked !== cb.hasAttribute("checked"));
+    const selected = checkboxes.filter((cb) => cb.checked);
+    const catalogScope = { mode: "only", ids: selected.map((cb) => cb.dataset.serviceId) };
     const form = document.getElementById("professionalForm");
     const value = (id2) => document.getElementById(id2).value;
     const issues = [];
@@ -318,9 +313,9 @@
           endHour,
           breakStart,
           breakEnd,
-          procedures,
-          catalogScope,
-          expectedCatalogScope: previous ? { scope: previous.catalog_scope_json ?? null, procedures: previous.procedures_json } : void 0,
+          procedures: updateServices ? selected.map((cb) => cb.value) : void 0,
+          catalogScope: updateServices ? catalogScope : void 0,
+          expectedCatalogScope: updateServices && previous ? { scope: previous.catalog_scope_json ?? null, procedures: previous.procedures_json } : void 0,
           color
         })
       });
@@ -382,14 +377,11 @@
     handleSaveProfessional,
     handleDeleteProfessional
   });
-  document.getElementById("profAllCatalog")?.addEventListener("change", (event) => {
-    const checked = event.target.checked;
-    for (const field of Array.from(document.querySelectorAll("#profProceduresCheckboxes [data-service-id]"))) field.checked = checked;
-  });
   document.getElementById("profHasBreak")?.addEventListener("change", syncProfessionalBreak);
   document.getElementById("professionalsModal")?.addEventListener("keydown", (event) => {
     if (!professionalDialog) return;
     if (event.key === "Escape") {
+      if (document.querySelector('#professionalsModal [data-pazo-help][aria-expanded="true"]')) return;
       event.preventDefault();
       closeProfessionalsModal();
       return;

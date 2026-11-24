@@ -2627,7 +2627,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/professionals' && init?.method === 'POST') {
         newProfessional = JSON.parse(String(init.body));
-        personnel.push({ id: 2, name: newProfessional.name, all_services: true });
+        personnel.push({ id: 2, name: newProfessional.name, all_services: newProfessional.catalogScope.mode === 'all' });
         return window.Response.json({ success: true, id: 2 });
       }
       assert.equal(path, '/api/catalog');
@@ -2661,6 +2661,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     (field('profName') as HTMLInputElement).value = 'Marina';
     await window.handleSaveProfessional(new window.Event('submit', { cancelable: true }));
     assert.equal(newProfessional.name, 'Marina');
+    assert.deepEqual(newProfessional.catalogScope, { mode: 'only', ids: [] });
     assert.equal(newProfessional.breakStart, null);
     assert.equal(newProfessional.breakEnd, null);
     assert.equal('specialty' in newProfessional, false);
@@ -2691,6 +2692,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     const list = field('professionalsList');
     const team: Array<Record<string, any>> = [];
     let created: Record<string, any> | undefined;
+    let edited: Record<string, any> | undefined;
     let failLoad = false;
     let failSave = true;
 
@@ -2714,11 +2716,17 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
         if (init.method === 'POST') {
           created = body;
           team.push({ id: 1, active: 1, name: body.name, working_days: '[1,2,3,4,5]', start_hour: '08:00',
-            end_hour: '18:00', break_start: body.breakStart, break_end: body.breakEnd, procedures_json: '[]' });
+            end_hour: '18:00', break_start: body.breakStart, break_end: body.breakEnd,
+            procedures_json: JSON.stringify(body.procedures), catalog_scope_json: JSON.stringify(body.catalogScope) });
         } else {
+          edited = body;
           if ('active' in body) team[0].active = Number(body.active);
           if ('breakStart' in body) team[0].break_start = body.breakStart;
           if ('breakEnd' in body) team[0].break_end = body.breakEnd;
+          if ('catalogScope' in body) {
+            team[0].catalog_scope_json = JSON.stringify(body.catalogScope);
+            team[0].procedures_json = JSON.stringify(body.procedures);
+          }
         }
         return window.Response.json({ success: true, id: 1 });
       }
@@ -2745,6 +2753,16 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
 
     click('createProfessional');
     assert.equal(document.activeElement?.id, 'profName');
+    assert.equal(form.querySelector('label[for="profName"]')?.textContent, 'Nome *');
+    assert.equal(field('profServicesLabel').textContent, 'Serviços');
+    assert.match(field('profProceduresCheckboxes').textContent!, /Não há serviços cadastrados/);
+    assert.doesNotMatch(form.textContent!, /Incluir automaticamente novos serviços/);
+    const help = form.querySelector('[data-pazo-help-hover]')!;
+    help.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+    assert.match(document.querySelector('[role="tooltip"]')?.textContent ?? '', /A IA usa essas informações/);
+    help.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(document.querySelector('[role="tooltip"]'), null);
+    assert.equal(modal.classList.contains('hidden'), false);
     assert.equal(document.getElementById('profSpecialty'), null);
     assert.equal(input('profHasBreak').checked, false);
     assert.equal(field('profBreakFields').hidden, true);
@@ -2782,7 +2800,18 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     await settle();
     assert.equal(team[0].break_start, null);
     assert.equal(team[0].break_end, null);
+    assert.equal(edited?.catalogScope, undefined);
     assert.doesNotMatch(list.textContent!, /Almoço/);
+
+    window.pazoState.currentConfig = { procedure_items: [{ id: 'consulta', name: 'Consulta' }] };
+    click('editProfessional-1');
+    const service = form.querySelector<HTMLInputElement>('input[data-service-id="consulta"]')!;
+    assert.equal(service.checked, false);
+    assert.doesNotMatch(field('profProceduresCheckboxes').textContent!, /Não há serviços cadastrados/);
+    service.click();
+    form.requestSubmit();
+    await settle();
+    assert.deepEqual(edited?.catalogScope, { mode: 'only', ids: ['consulta'] });
 
     const rowAction = (text: string) => [...list.querySelectorAll('button')].find(button => button.textContent === text)!.click();
     rowAction('Pausar');
