@@ -207,7 +207,7 @@
     digital: "Informe por onde e em quanto tempo o cliente recebe o acesso ap\xF3s a compra. Por exemplo, por e-mail ap\xF3s a confirma\xE7\xE3o do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto."
   };
   var serviceHelp = {
-    name: "Use o nome oficial do servi\xE7o, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o para identificar o atendimento e pode citar uma vers\xE3o mais curta na conversa.",
+    name: "Use o nome oficial do servi\xE7o, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o como contexto e pode citar uma vers\xE3o mais curta na conversa.",
     description: "Explique o que acontece no atendimento, para quem ele \xE9 indicado e o que est\xE1 inclu\xEDdo. Use frases curtas e fatos concretos. A IA usa essas informa\xE7\xF5es para responder \xE0s d\xFAvidas do cliente e pode resumir a descri\xE7\xE3o.",
     pricing: "Um servi\xE7o gratuito pode ser o primeiro contato do cliente com o seu neg\xF3cio, em um atendimento presencial ou online. Durante esse atendimento, voc\xEA ou sua equipe podem apresentar um servi\xE7o pago adequado \xE0s necessidades do cliente."
   };

@@ -77,7 +77,7 @@ const productHelp = {
 };
 
 const serviceHelp = {
-  name: 'Use o nome oficial do serviço, de forma curta e fácil de reconhecer. A IA usa o nome e a descrição para identificar o atendimento e pode citar uma versão mais curta na conversa.',
+  name: 'Use o nome oficial do serviço, de forma curta e fácil de reconhecer. A IA usa o nome e a descrição como contexto e pode citar uma versão mais curta na conversa.',
   description: 'Explique o que acontece no atendimento, para quem ele é indicado e o que está incluído. Use frases curtas e fatos concretos. A IA usa essas informações para responder às dúvidas do cliente e pode resumir a descrição.',
   pricing: 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, você ou sua equipe podem apresentar um serviço pago adequado às necessidades do cliente.',
 };
