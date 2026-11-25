@@ -58,7 +58,7 @@ export const INBOX_FUNNELS_VIEW_HTML = `
         </div>
         <section id="funnelConfig" role="tabpanel" aria-labelledby="funnelConfigTab" class="space-y-4" tabindex="0">
           <div class="pazo-funnel-section space-y-4">
-            <label class="pazo-field">Nome do funil<input name="name" required maxlength="${funnelTextLimits.name}" autocomplete="off" placeholder="Ex. Avaliação inicial"></label>
+            <label class="pazo-field">Nome do funil<input name="name" required maxlength="${funnelTextLimits.name}" autocomplete="off" placeholder="Ex. Avaliação inicial" class="w-full max-w-md"></label>
             <div class="pazo-funnel-config-objective">
               <div>
                 <p class="pazo-field-hint">Objetivo</p>

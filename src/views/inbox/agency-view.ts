@@ -36,7 +36,7 @@ export function inboxOverviewViewHtml(isHidden: boolean) { return `
     <form id="agencyQuotaForm" class="space-y-4">
       <h2 id="agencyQuotaTitle">Sub-cota de respostas</h2>
       <p id="agencyQuotaWorkspace" class="pazo-field-hint"></p>
-      <label class="pazo-field">Teto mensal de respostas<input name="limit" type="number" min="0" step="1" placeholder="Sem teto"></label>
+      <label class="pazo-field">Teto mensal de respostas<input name="limit" type="number" min="0" step="1" placeholder="Sem teto" class="w-full max-w-[13rem]"></label>
       <p class="pazo-field-hint">Deixe em branco para usar o pool da conta sem teto individual. Use zero para bloquear novas respostas da IA.</p>
       <p id="agencyQuotaStatus" role="status" class="pazo-field-hint"></p>
       <div class="pazo-agency-actions"><button class="pazo-secondary" id="agencyQuotaCancel" type="button">Cancelar</button><button class="pazo-primary" type="submit">Salvar teto</button></div>

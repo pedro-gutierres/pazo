@@ -236,6 +236,7 @@
     estimate.type = "number";
     estimate.min = "0";
     estimate.step = "0.01";
+    estimate.className = "w-full max-w-[12rem]";
     estimate.value = card.deal_value_cents === null ? "" : String(card.deal_value_cents / 100);
     const choices = [.../* @__PURE__ */ new Set([...reasons, ...card.lost_reason ? [card.lost_reason] : []])];
     const reason = select([{ value: "", label: "Selecione um motivo" }, ...choices.map((item) => ({ value: item, label: item }))], card.lost_reason ?? "");
@@ -252,6 +253,7 @@
     value.type = "number";
     value.min = "0.01";
     value.step = "0.01";
+    value.className = "w-full max-w-[12rem]";
     value.value = estimate.value;
     const gain = el("section", void 0, "space-y-2");
     const estimateField = field("Valor estimado em R$", estimate);

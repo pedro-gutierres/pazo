@@ -47,7 +47,7 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
     <input id="resetEmail" type="email" autocomplete="off" required placeholder="voce@exemplo.com" readonly style="opacity:0.75; cursor:not-allowed;">
   </label>
   <label class="pazo-field" for="resetCode">Código de 6 dígitos
-    <input id="resetCode" type="text" autocomplete="off" data-required-message="Informe o código de recuperação." data-pattern-message="Informe o código de 6 dígitos." pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required placeholder="Ex: 123456" style="letter-spacing:4px; font-weight:700; font-family:monospace; font-size:16px;">
+    <input id="resetCode" type="text" autocomplete="off" data-required-message="Informe o código de recuperação." data-pattern-message="Informe o código de 6 dígitos." pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required placeholder="Ex: 123456" style="max-width:12rem; letter-spacing:4px; font-weight:700; font-family:monospace; font-size:16px;">
   </label>
   <label class="pazo-field" for="newPassword">Nova senha
     <div class="pazo-password-field">

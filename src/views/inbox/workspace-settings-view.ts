@@ -13,7 +13,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
       </div>
 
       <form class="space-y-4" onsubmit="handleUpdateWorkspaceName(event)">
-        <label class="pazo-field">Nome do negócio<input id="wsEditName" required minlength="2" maxlength="120"></label>
+        <label class="pazo-field">Nome do negócio<input id="wsEditName" required minlength="2" maxlength="120" class="w-full max-w-md"></label>
         <div class="pt-1">
           <label class="flex items-center gap-2 cursor-pointer font-medium text-neutral-800 dark:text-neutral-200">
             <input type="checkbox" id="wsEditHealth" class="rounded text-[var(--pazo-accent)] focus:ring-0" onchange="for (const el of document.querySelectorAll('[data-module=\'health\']')) el.classList.toggle('hidden', !this.checked)">
@@ -29,7 +29,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <details data-module="health" class="pazo-training-section hidden" open><summary>Profissional responsável e saúde</summary><div class="pazo-training-body space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <label class="pazo-field">Doutor(a) / Responsável Técnico
-              <input type="text" id="cfgDoctorName" maxlength="120" placeholder="Ex: Dr. Roberto Silva">
+              <input type="text" id="cfgDoctorName" maxlength="120" placeholder="Ex: Dr. Roberto Silva" class="w-full max-w-md">
             </label>
             <div>
               <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Registro Profissional (CRO / CRM)</label>

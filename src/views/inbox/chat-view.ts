@@ -17,9 +17,9 @@ export const INBOX_CHAT_VIEW_HTML = `
           <option value="instagram">Instagram</option>
         </select>
         <div class="relative mt-2">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-neutral-400 text-xs"></i>
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-400 text-xs"></i>
           <input type="text" id="searchInput" placeholder="Pesquisar conversa ou telefone..."
-            class="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-800 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] transition">
+            class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-white dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700/60 text-neutral-800 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)] transition">
         </div>
         <div class="hidden" style="display: none !important;" aria-hidden="true">
           <span id="chatCount"></span>
@@ -166,7 +166,7 @@ export const INBOX_CHAT_VIEW_HTML = `
               <ul id="chatConversionList" class="space-y-2"></ul>
               <button id="toggleChatConversion" type="button" class="pazo-secondary" aria-expanded="false" aria-controls="chatConversionForm">Registrar conversão / venda (R$)</button>
               <form id="chatConversionForm" hidden class="space-y-2">
-                <label class="pazo-field">Valor em reais<input name="value" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+                <label class="pazo-field">Valor em reais<input name="value" type="number" inputmode="decimal" min="0.01" step="0.01" required class="w-full max-w-[12rem]"></label>
                 <label class="pazo-field">Observação (opcional)<textarea name="notes" maxlength="1000" rows="2"></textarea></label>
                 <button type="submit" class="pazo-primary">Salvar venda</button>
               </form>

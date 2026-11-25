@@ -185,7 +185,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   title.textContent = item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto');
   const helpText = kind === 'service' ? serviceHelp : productHelp;
   node('catalogFields').innerHTML = `
-    ${fieldWithHelp('name', 'Nome', helpText.name, id => `<input id="${id}" type="text" name="name" maxlength="120" required>`)}
+    ${fieldWithHelp('name', 'Nome', helpText.name, id => `<input id="${id}" type="text" name="name" maxlength="120" required class="w-full max-w-md">`)}
     ${fieldWithHelp('note', 'Descrição', helpText.description, id => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}
     ${dataFields(item)}`;
   const createProfessional = node('catalogCreateProfessional');

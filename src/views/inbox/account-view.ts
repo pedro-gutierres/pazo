@@ -2,7 +2,7 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
 <main id="viewAccount" class="hidden flex-1 overflow-y-auto p-4 lg:p-8"><div class="max-w-5xl mx-auto space-y-6">
 <section class="pazo-card text-xs">
   <label for="accountEmail" class="block font-semibold mb-1">E-mail de acesso</label>
-  <div class="flex items-start gap-3">
+  <div class="flex items-start gap-3 max-w-lg">
     <div class="flex-1 min-w-0"><input id="accountEmail" type="email" required disabled class="w-full px-3 py-2"></div>
     <button type="button" id="accountEmailEdit" class="pazo-secondary" onclick="editAccountEmail()">Editar</button>
   </div>
@@ -14,10 +14,10 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
               <i class="fa-solid fa-shield-halved text-neutral-500"></i>
               <span>Senha</span>
             </h3>
-            <div class="flex items-center gap-3 mt-3"><input type="password" value="password" disabled aria-label="Senha protegida" class="w-full px-3 py-2"><button type="button" class="pazo-secondary whitespace-nowrap" onclick="togglePasswordFields()" aria-expanded="false" aria-controls="passwordFields" id="togglePasswordFields">Alterar senha</button></div>
+            <div class="flex items-center gap-3 mt-3 max-w-lg"><input type="password" value="password" disabled aria-label="Senha protegida" class="w-full px-3 py-2"><button type="button" class="pazo-secondary whitespace-nowrap" onclick="togglePasswordFields()" aria-expanded="false" aria-controls="passwordFields" id="togglePasswordFields">Alterar senha</button></div>
           </div>
 
-          <div id="passwordFields" hidden>
+          <div id="passwordFields" class="space-y-4 max-w-md" hidden>
           <div>
             <label for="spCurrentPassword" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Senha Atual *</label>
             <input type="password" id="spCurrentPassword" required autocomplete="off" placeholder="••••••••"

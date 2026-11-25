@@ -154,7 +154,7 @@ function manageStages() {
         if (stage.kind!=='open') {stage.is_default_initial=0;stage.is_system_booking=0;}
         draw();
       });
-      const color=el('input');color.type='color';color.value=stage.color;
+      const color=el('input');color.type='color';color.className='w-16';color.value=stage.color;
       color.addEventListener('input',()=>{stage.color=color.value;});
       row.append(field('Nome',name),field('Tipo',type),field('Cor',color));
       if (stage.kind==='open') for (const [label,prop] of [['Estágio inicial','is_default_initial'],['Estágio de agendamento','is_system_booking']] as const) {

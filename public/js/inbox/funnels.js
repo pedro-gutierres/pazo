@@ -537,7 +537,8 @@
   var hasOnlyFreeServices = false;
   var block = (title, html) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
   function inputField(key, label, limit, options = {}) {
-    const common = `name="${key}" maxlength="${limit}" ${options.required ? "required" : ""}`;
+    const cls = options.maxWidth ? ` class="w-full ${options.maxWidth}"` : "";
+    const common = `name="${key}" maxlength="${limit}" ${options.required ? "required" : ""}${cls}`;
     const input = options.area ? `<textarea rows="3" ${common}></textarea>` : `<input type="${options.url ? "url" : "text"}" ${common}${options.url ? ' placeholder="https://"' : ""}>`;
     return `<label class="pazo-field">${label}${input}</label>`;
   }
@@ -556,7 +557,7 @@
       case "schedule_paid":
         return block(
           "Pagamento",
-          (catalogMode ? "" : inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true })) + `<label class="pazo-field">Quando cobrar?
+          (catalogMode ? "" : inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true, maxWidth: "max-w-md" })) + `<label class="pazo-field">Quando cobrar?
         <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Cobran\xE7a no chat pela IA ou pela equipe</option><option value="na_hora">Na hora do atendimento presencial</option></select>
       </label>
       <p class="pazo-field-hint">Se escolher antes, a IA vai cobrar o pagamento atrav\xE9s dos m\xE9todos configurados e a verifica\xE7\xE3o do pagamento fica com voc\xEA ou com a sua equipe.</p><div class="pazo-field"><span>Formas de pagamento (opcional)</span>

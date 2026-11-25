@@ -45,7 +45,7 @@ export const funnelBehaviorHtml = `
       </div>
       <div class="pazo-field">
         <span class="flex items-center gap-1">ID da voz no ElevenLabs<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre ID da voz no ElevenLabs" data-pazo-help="Você pode definir uma voz específica que deseje usar — ela precisa estar cadastrada no ElevenLabs para funcionar corretamente.&#10;&#10;Caso deseje criar ou escolher uma voz específica, acesse o ElevenLabs e cole o ID da voz neste campo. Se deixar em branco, será usada uma voz feminina padrão." data-pazo-help-hover>?</button></span>
-        <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="ID da voz no ElevenLabs">
+        <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="ID da voz no ElevenLabs" class="w-full max-w-sm">
       </div>
     </fieldset>
     <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
@@ -66,7 +66,7 @@ export const funnelBehaviorHtml = `
         </select>
       </label>
       <label class="pazo-field" data-handoff-phone-field hidden>Telefone Celular
-        <input type="tel" name="handoff_phone" inputmode="numeric" pattern="[0-9]*" maxlength="16" autocomplete="off">
+        <input type="tel" name="handoff_phone" inputmode="numeric" pattern="[0-9]*" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]">
       </label>
     </fieldset>
 </section>`;

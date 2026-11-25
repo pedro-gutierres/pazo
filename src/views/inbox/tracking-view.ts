@@ -16,10 +16,10 @@ export const INBOX_TRACKING_VIEW_HTML = `
       <form id="trackingMetaForm" class="space-y-4">
         <label class="flex items-center gap-2"><input type="checkbox" name="meta_capi_enabled" role="switch"> Ativar a CAPI</label>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="pazo-field">Dataset / Pixel ID<input name="meta_dataset_id" inputmode="numeric" pattern="[0-9]+" maxlength="40"></label>
-          <label class="pazo-field">Page ID (opcional)<input name="meta_page_id" inputmode="numeric" pattern="[0-9]+" maxlength="40"></label>
+          <label class="pazo-field">Dataset / Pixel ID<input name="meta_dataset_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
+          <label class="pazo-field">Page ID (opcional)<input name="meta_page_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
           <label class="pazo-field">Access Token<input name="meta_access_token" type="password" autocomplete="off" maxlength="4096"><small id="trackingTokenStatus"></small></label>
-          <label class="pazo-field">Test Event Code<input name="meta_test_event_code" maxlength="150" autocomplete="off"></label>
+          <label class="pazo-field">Test Event Code<input name="meta_test_event_code" maxlength="150" autocomplete="off" class="w-full max-w-xs"></label>
         </div>
         <fieldset class="space-y-2">
           <legend class="font-semibold">Eventos enviados à Meta</legend>
@@ -56,7 +56,7 @@ export const INBOX_TRACKING_VIEW_HTML = `
       <form id="trackingHookForm" hidden class="space-y-3">
         <h3 id="trackingHookFormHeading" class="font-semibold">Novo webhook</h3>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="pazo-field">Nome<input name="name" required maxlength="120"></label>
+          <label class="pazo-field">Nome<input name="name" required maxlength="120" class="w-full max-w-sm"></label>
           <label class="pazo-field">URL HTTPS<input name="url" type="url" required maxlength="2048" placeholder="https://"></label>
           <label class="pazo-field">Segredo HMAC (opcional)<input name="secret" type="password" autocomplete="off" maxlength="512"><small id="trackingSecretStatus"></small></label>
           <label class="flex items-center gap-2"><input type="checkbox" name="active" checked> Webhook ativo</label>

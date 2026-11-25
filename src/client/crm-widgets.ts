@@ -56,14 +56,14 @@ export function editOpportunity(card: Card, stages: Stage[], reasons: string[],
   const form=el('form',undefined,'space-y-3');
   const stage=select(stages.map(item=>({value:item.id,label:item.name})),destination);
   const estimate=el('input');
-  estimate.type='number';estimate.min='0';estimate.step='0.01';
+  estimate.type='number';estimate.min='0';estimate.step='0.01';estimate.className='w-full max-w-[12rem]';
   estimate.value=card.deal_value_cents===null?'':String(card.deal_value_cents/100);
   const choices=[...new Set([...reasons,...(card.lost_reason?[card.lost_reason]:[])])];
   const reason=select([{value:'',label:'Selecione um motivo'},...choices.map(item=>({value:item,label:item}))],card.lost_reason??'');
   const lossNotes=el('textarea');lossNotes.maxLength=500;lossNotes.rows=2;lossNotes.value=card.lost_notes??'';
   const tags=el('input');tags.value=card.tags.map(tag=>tag.name).join(', ');tags.maxLength=1300;
   const record=el('input');record.type='checkbox';
-  const value=el('input');value.type='number';value.min='0.01';value.step='0.01';value.value=estimate.value;
+  const value=el('input');value.type='number';value.min='0.01';value.step='0.01';value.className='w-full max-w-[12rem]';value.value=estimate.value;
   const gain=el('section',undefined,'space-y-2');
   const estimateField=field('Valor estimado em R$',estimate);
   const lostFields=el('div',undefined,'space-y-2');

@@ -57,8 +57,9 @@ let hasOnlyFreeServices = false;
 
 const block = (title: string, html: string) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
 
-function inputField(key: string, label: string, limit: number, options: { required?: boolean; area?: boolean; url?: boolean } = {}) {
-  const common = `name="${key}" maxlength="${limit}" ${options.required ? 'required' : ''}`;
+function inputField(key: string, label: string, limit: number, options: { required?: boolean; area?: boolean; url?: boolean; maxWidth?: string } = {}) {
+  const cls = options.maxWidth ? ` class="w-full ${options.maxWidth}"` : '';
+  const common = `name="${key}" maxlength="${limit}" ${options.required ? 'required' : ''}${cls}`;
   const input = options.area ? `<textarea rows="3" ${common}></textarea>`
     : `<input type="${options.url ? 'url' : 'text'}" ${common}${options.url ? ' placeholder="https://"' : ''}>`;
   return `<label class="pazo-field">${label}${input}</label>`;
@@ -80,7 +81,7 @@ function group(key: keyof typeof playbookLimits, title: string, action: string, 
 function fieldsFor(key: AttendanceObjective) {
   switch (key) {
     case 'schedule_paid': return block('Pagamento',
-      (catalogMode ? '' : inputField('price', 'Valor do atendimento', limits.short, { required: true }))
+      (catalogMode ? '' : inputField('price', 'Valor do atendimento', limits.short, { required: true, maxWidth: 'max-w-md' }))
       + `<label class="pazo-field">Quando cobrar?
         <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Cobrança no chat pela IA ou pela equipe</option><option value="na_hora">Na hora do atendimento presencial</option></select>
       </label>
