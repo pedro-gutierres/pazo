@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import worker from "../src/index";
-import { generateUserSlug, generateWorkspaceSlug, isUserSlug, isWorkspaceSlug } from "../src/slug";
-import type { Env } from "../src/types";
+import { generateUserSlug, generateWorkspaceSlug, isUserSlug, isWorkspaceSlug } from "../src/shared/slug";
+import type { Env } from "../src/shared/types";
 import { MockD1Database } from "./d1-mock";
 import { getTenantById } from "../src/db";
-import { createRegistrationVerification } from "../src/registration-verification";
-import { reservePlanUsage, planUsage, PLANS } from "../src/plans";
+import { createRegistrationVerification } from "../src/account/registration-verification";
+import { reservePlanUsage, planUsage, PLANS } from "../src/billing/plans";
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -748,7 +748,7 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
   assert.match((await downgraded.json() as any).error, /Free.*1 negócio ativo/);
 });
 
-import { createSessionToken, makeSessionCookie } from "../src/auth";
+import { createSessionToken, makeSessionCookie } from "../src/account/auth";
 
 test("Global error boundary catches unhandled worker exceptions and returns friendly 500", async () => {
   const db = new MockD1Database();

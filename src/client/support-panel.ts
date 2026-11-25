@@ -1,4 +1,4 @@
-import type { SupportConversation, SupportHistory, SupportMessage, SupportSummary } from '../support-store';
+import type { SupportConversation, SupportHistory, SupportMessage, SupportSummary } from '../support/store';
 import { groupSupportHistory } from './support-history';
 
 interface SendAttempt {

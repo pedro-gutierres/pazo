@@ -1,0 +1,304 @@
+import {
+  allFunnelServicesFree, catalogItems, catalogPending, catalogProducts,
+  itemBelongsToFunnel, normalizeCatalogText, selectedCatalogItems, serviceAdvancePayment,
+  type CatalogItem,
+} from '../catalog/catalog';
+import { formatCatalogPrice, formatServicePrice } from '../catalog/price';
+import { funnelMeeting, resolveAttendance, type FunnelDefinition } from '../funnels/contract';
+import { funnelWebUrl } from '../funnels/validation';
+import type { WorkspaceModules } from '../account/workspace-modules';
+import type { ClaudeTool } from '../shared/claude';
+import type { BotConfig } from '../shared/types';
+import { redactSecrets, withoutActionTags } from './text';
+
+export interface AttendanceToolOptions {
+  config: BotConfig;
+  funnel: FunnelDefinition | null;
+  modules: WorkspaceModules;
+  allowCatalogActions: boolean;
+  canBookCatalog: boolean;
+  scheduleMode?: string | null;
+  simulation: boolean;
+}
+
+const cleanText = (value: string | undefined, limit = 600) =>
+  withoutActionTags(redactSecrets(value ?? '')).replace(/\s+/g, ' ').trim().slice(0, limit);
+
+export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool[] {
+  const { config, funnel, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } = options;
+  const attendance = resolveAttendance(funnel, modules.agenda);
+  const meeting = funnelMeeting(funnel);
+  const activeCatalog = catalogItems(config).filter(item => item.id && item.checked !== false && item.name?.trim());
+  const hasProducts = catalogProducts(config).some(item => item.checked !== false);
+  const canScheduleFunnel = attendance.canSchedule && scheduleMode !== 'request';
+  const canScheduleAny = canScheduleFunnel || (allowCatalogActions && canBookCatalog);
+
+  const tools: ClaudeTool[] = [];
+
+  if (activeCatalog.length > 0) {
+    tools.push({
+      name: 'consultar_catalogo',
+      description: 'Consulta detalhes oficiais de serviços e produtos do catálogo do negócio (descrição, duração, preço conforme política, modalidade, entrega e condições de pagamento antecipado).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Nome ou termo do serviço ou produto procurado (opcional).' },
+          kind: { type: 'string', enum: ['service', 'product'], description: 'Filtrar por serviço ou produto (opcional).' },
+        },
+      },
+    });
+  }
+
+  if (funnel?.objective_type === 'sell_link' || (allowCatalogActions && hasProducts)) {
+    tools.push({
+      name: 'obter_link_compra',
+      description: 'Obtém o link de pagamento oficial ou as instruções de pagamento cadastradas para um produto específico escolhido pelo contato.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          product_id: { type: 'string', description: 'ID do produto no catálogo (quando conhecido).' },
+          product_name: { type: 'string', description: 'Nome exato do produto escolhido pelo contato.' },
+        },
+      },
+    });
+  }
+
+  if (meeting && canScheduleFunnel) {
+    tools.push({
+      name: 'oferecer_horario_reuniao',
+      description: 'Consulta a agenda real dos closers selecionados para obter o próximo horário disponível da reunião. Use somente após concluir que o lead se qualifica.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          qualified: { type: 'boolean', description: 'Deve ser true somente após concluir a qualificação do lead.' },
+          agreed: { type: 'boolean', description: 'true quando o lead aceitou prosseguir para a reunião (estratégia earliest_available).' },
+          preferred_at: { type: 'string', description: 'Data e hora de preferência no formato YYYY-MM-DD HH:MM.' },
+        },
+        required: ['qualified'],
+      },
+    });
+  }
+
+  if (canScheduleAny) {
+    tools.push({
+      name: 'agendar_horario',
+      description: 'Registra um agendamento na Agenda após o contato confirmar nome, serviço, dia e horário (e aceitar a oferta de horário, quando for reunião).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          customer_name: { type: 'string', description: 'Nome do contato.' },
+          service_id: { type: 'string', description: 'ID do serviço no catálogo (quando conhecido).' },
+          service_name: { type: 'string', description: 'Nome do serviço a agendar.' },
+          scheduled_at: { type: 'string', description: 'Data e hora no formato YYYY-MM-DD HH:MM.' },
+          professional_id: { type: 'number', description: 'ID do profissional escolhido (quando aplicável).' },
+          professional_name: { type: 'string', description: 'Nome do profissional escolhido (quando aplicável).' },
+          notes: { type: 'string', description: 'Observações curtas sobre o agendamento (opcional).' },
+          qualified: { type: 'boolean', description: 'Obrigatório ser true em funis de qualificação.' },
+        },
+        required: ['scheduled_at'],
+      },
+    });
+  }
+
+  if (modules.agenda && (canScheduleAny || funnel?.objective_type === 'support_triage')) {
+    tools.push({
+      name: 'confirmar_agendamento',
+      description: 'Confirma um agendamento previamente marcado pelo contato.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          customer_name: { type: 'string', description: 'Nome do contato.' },
+        },
+      },
+    });
+  }
+
+  tools.push({
+    name: 'transferir_para_equipe',
+    description: 'Encaminha a conversa para atendimento humano da equipe (ou envia o contato de WhatsApp cadastrado em qualificação). Use em encaminhamentos qualificados, escalonamento de suporte ou quando não houver informação cadastrada e a regra exigir especialista.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        reason: { type: 'string', description: 'Resumo curto e objetivo do motivo do encaminhamento.' },
+        qualified: { type: 'boolean', description: 'Deve ser true em encaminhamento comercial de funil de qualificação.' },
+        support: { type: 'boolean', description: 'true quando se tratar de dúvida ou suporte de cliente existente (sem qualificação comercial).' },
+      },
+      required: ['reason'],
+    },
+  });
+
+  if (!simulation && (modules.crm || modules.followup)) {
+    tools.push({
+      name: 'registrar_crm',
+      description: 'Registra silenciosamente até 3 tags comerciais curtas (sem dados pessoais) e/ou sinaliza opt_out se o contato pedir explicitamente para parar de receber mensagens.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          tags: {
+            type: 'array',
+            items: { type: 'string' },
+            maxItems: 3,
+            description: 'Até 3 tags curtas sobre o assunto comercial.',
+          },
+          opt_out: { type: 'boolean', description: 'true apenas se o contato pediu explicitamente para parar de receber mensagens.' },
+        },
+      },
+    });
+  }
+
+  return tools;
+}
+
+export function executeCatalogLookup(
+  config: BotConfig,
+  funnel: FunnelDefinition | null,
+  allowCatalogActions: boolean,
+  input: Record<string, unknown>,
+) {
+  const kind = input.kind === 'service' || input.kind === 'product' ? input.kind : undefined;
+  const query = typeof input.query === 'string' ? normalizeCatalogText(input.query) : '';
+  const allFree = allFunnelServicesFree(config, funnel);
+  const priceNever = funnel?.behavior?.price_strategy === 'nunca';
+
+  const active = catalogItems(config).filter((item): item is CatalogItem => Boolean(
+    item?.id && item.name?.trim() && item.checked !== false
+    && (!kind || (kind === 'service' ? (!item.kind || item.kind === 'service') : (item.kind === 'physical' || item.kind === 'digital'))),
+  ));
+
+  const funnelOrder = new Map((selectedCatalogItems(config, funnel) ?? []).map((item, idx) => [item.id, idx]));
+  const ordered = [...active].sort((a, b) => {
+    const aPos = funnelOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+    const bPos = funnelOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+    return aPos - bPos;
+  });
+
+  const matched = !query ? ordered : (() => {
+    const exact = ordered.filter(item => normalizeCatalogText(item.name) === query);
+    if (exact.length) return exact;
+    const contains = ordered.filter(item =>
+      (' ' + normalizeCatalogText(item.name) + ' ').includes(' ' + query + ' ')
+      || normalizeCatalogText(item.name).includes(query)
+      || normalizeCatalogText(item.note ?? '').includes(query),
+    );
+    return contains;
+  })();
+
+  if (!matched.length) {
+    return {
+      ok: true,
+      found: 0,
+      items: [],
+      note: 'Nenhum item ativo correspondeu à busca no catálogo.',
+    };
+  }
+
+  return {
+    ok: true,
+    found: matched.length,
+    allow_catalog_actions: allowCatalogActions,
+    items: matched.slice(0, 12).map(item => {
+      const inFunnel = itemBelongsToFunnel(funnel, item.id);
+      const isService = !item.kind || item.kind === 'service';
+      const isFree = isService && item.pricing === 'free';
+      const hidePrice = !isFree && (priceNever || (allFree && inFunnel));
+      const price = hidePrice ? undefined : (isService ? formatServicePrice(item) : formatCatalogPrice(item) ?? item.price);
+      return {
+        id: item.id,
+        name: cleanText(item.name, 160),
+        kind: item.kind ?? 'service',
+        in_funnel: inFunnel,
+        can_act: inFunnel || allowCatalogActions,
+        eligible: catalogPending(item).length === 0,
+        description: cleanText(item.note) || undefined,
+        price: price || undefined,
+        duration: isService ? cleanText(item.duration, 50) || undefined : undefined,
+        modality: item.modality,
+        fulfillment: !isService ? cleanText(item.fulfillment) || undefined : undefined,
+        advance_payment: isService ? serviceAdvancePayment(item) : undefined,
+      };
+    }),
+  };
+}
+
+export function executeGetCheckoutLink(
+  config: BotConfig,
+  funnel: FunnelDefinition | null,
+  allowCatalogActions: boolean,
+  input: Record<string, unknown>,
+) {
+  const products = catalogProducts(config).filter(item => item.checked !== false);
+  const productId = typeof input.product_id === 'string' ? input.product_id.trim() : '';
+  const query = typeof input.product_name === 'string' ? normalizeCatalogText(input.product_name) : '';
+
+  let item: CatalogItem | undefined;
+  if (productId) {
+    item = products.find(entry => entry.id === productId);
+  }
+  if (!item && query) {
+    item = products.find(entry => normalizeCatalogText(entry.name) === query)
+      ?? products.find(entry => (' ' + normalizeCatalogText(entry.name) + ' ').includes(' ' + query + ' '));
+  }
+  if (!item && funnel?.objective_type === 'sell_link') {
+    const selected = selectedCatalogItems(config, funnel);
+    if (selected?.length === 1) item = selected[0];
+  }
+
+  if (!item) {
+    return {
+      ok: false as const,
+      error: 'product_not_found',
+      message: 'Não encontrei esse produto no catálogo. Pergunte ao cliente qual produto ele deseja.',
+    };
+  }
+
+  const inFunnel = itemBelongsToFunnel(funnel, item.id);
+  if (!inFunnel && !allowCatalogActions) {
+    return {
+      ok: false as const,
+      error: 'outside_funnel_not_allowed',
+      message: 'Este produto está fora do funil e ações fora do funil estão desativadas. Informe que a equipe humana pode ajudar a concluir a compra por aqui.',
+    };
+  }
+
+  if (catalogPending(item).length > 0) {
+    return {
+      ok: false as const,
+      error: 'incomplete_product',
+      message: 'Faltam informações de pagamento ou entrega neste produto. Encaminhe para a equipe.',
+    };
+  }
+
+  const price = funnel?.behavior?.price_strategy === 'nunca' ? undefined : (formatCatalogPrice(item) ?? item.price);
+  if (item.no_checkout_url === true) {
+    return {
+      ok: true as const,
+      inFunnel,
+      product_id: item.id,
+      product_name: cleanText(item.name, 160),
+      mode: 'manual_instructions' as const,
+      price,
+      payment_instructions: cleanText(item.payment_instructions, 1000),
+      fulfillment: cleanText(item.fulfillment, 600),
+    };
+  }
+
+  const checkoutUrl = funnelWebUrl(item.checkout_url);
+  if (!checkoutUrl) {
+    return {
+      ok: false as const,
+      error: 'missing_checkout_url',
+      message: 'Este produto não tem link de pagamento válido. Encaminhe para a equipe.',
+    };
+  }
+
+  return {
+    ok: true as const,
+    inFunnel,
+    product_id: item.id,
+    product_name: cleanText(item.name, 160),
+    mode: 'checkout_link' as const,
+    price,
+    checkout_url: checkoutUrl,
+    fulfillment: cleanText(item.fulfillment, 600),
+  };
+}

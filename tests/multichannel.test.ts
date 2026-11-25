@@ -1,20 +1,20 @@
-import { paidFunnel, handoffFunnel, seedFunnel, isAttendanceClassification, attendanceClassification } from './funnel-fixtures';
+import { serviceFunnel, handoffFunnel, seedFunnel, claudeText, claudeToolUse, lastToolResult } from './funnel-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MockD1Database } from './d1-mock';
 import { patchTenantConfig, getTenantConfig, isCrucialConfigComplete, createAppointmentFromConversation } from '../src/db';
-import { channelConfig } from '../src/channel-config';
-import { loadChannelFunnel } from '../src/repositories/funnels';
+import { channelConfig } from '../src/channels/config';
+import { loadChannelFunnel } from '../src/funnels/repository';
 import { ensureConversation, claimChannelInbound, channelMessages, listChannelConversations,
-  channelSyncState, setChannelAiPaused, conversationForTenant } from '../src/channel-conversations';
-import { buildSystemPromptParts } from '../src/prompt';
+  channelSyncState, setChannelAiPaused, conversationForTenant } from '../src/channels/conversations';
+import { buildSystemPromptParts } from '../src/attendance/prompt';
 import worker, { runDayBeforeConfirmations } from '../src/index';
-import { createSessionToken, decryptEncryptedTenantTokenForEnv, encryptTenantTokenForEnv } from '../src/auth';
-import type { Env, QueueJob } from '../src/types';
+import { createSessionToken, decryptEncryptedTenantTokenForEnv, encryptTenantTokenForEnv } from '../src/account/auth';
+import type { Env, QueueJob } from '../src/shared/types';
 
-import { extractInstagramJobs, hexBytes, instagramWindowMs, splitInstagramText } from '../src/instagram';
+import { extractInstagramJobs, hexBytes, instagramWindowMs, splitInstagramText } from '../src/channels/instagram';
 
 const migrations = path.resolve('migrations');
 function setup() { const db=new MockD1Database(); db.applyMigrations(migrations); return db; }
@@ -339,7 +339,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       { id:'consulta', kind:'service', checked:true, name:'Consulta', duration:'30 min', pricing:'paid', price:'R$ 125', note:'Consulta inicial.' },
       { id:'outro', kind:'service', checked:true, name:'Serviço fora do funil', duration:'45 min', pricing:'paid', price:'R$ 190' },
     ],
-    channels:{ whatsapp:{ funnel_id:'a-whatsapp' }, instagram:{ funnel_id:'a-schedule_paid' } },
+    channels:{ whatsapp:{ funnel_id:'a-whatsapp' }, instagram:{ funnel_id:'a-schedule_service' } },
   };
   db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
@@ -350,10 +350,11 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
-  await seedFunnel(db as unknown as D1Database, 'a', { objective_type:'schedule_paid',
+  await seedFunnel(db as unknown as D1Database, 'a', { objective_type:'schedule_service',
     steps:{ service_ids:['consulta'] },
     behavior: { custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } });
-  await seedFunnel(db as unknown as D1Database, 'a', { ...paidFunnel,
+  await seedFunnel(db as unknown as D1Database, 'a', { ...serviceFunnel,
+    steps:{ service_ids:['consulta'] },
     behavior: { custom_instructions:'MARCADOR_WHATSAPP' } }, 'whatsapp');
   const queue: QueueJob[] = [];
   const objects = new Map<string,{ bytes:ArrayBuffer; contentType:string }>();
@@ -418,26 +419,31 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     const url = new URL(String(input));
     if (url.hostname === 'api.anthropic.com') {
       const body = JSON.parse(String(init?.body));
-      if (isAttendanceClassification(body)) {
-        if (supportTurn) {
-          assert.doesNotMatch(body.system[0].text, /A equipe marcou este contato/);
-          assert.match(JSON.stringify(body.messages), /meu agendamento/);
-        }
-        return attendanceClassification(supportTurn ? 'support' : 'funnel');
-      }
-      aiCalls++;
       const prompt = JSON.stringify(body.system);
       if (supportTurn) {
-        assert.match(prompt, /Resolva o assunto existente|Instagram Direct/);
-        assert.doesNotMatch(prompt, /MARCADOR_INSTAGRAM|<<<AGENDAR:/);
-        return attendanceClassification('A equipe pode consultar seu agendamento.');
+        aiCalls++;
+        assert.match(prompt, /Suporte a cliente existente/);
+        assert.match(prompt, /Este contato já interagiu anteriormente/);
+        assert.match(JSON.stringify(body.messages), /meu agendamento/);
+        return Response.json(claudeText('A equipe pode consultar seu agendamento.'));
       }
+      const toolResult = lastToolResult(body);
+      if (toolResult) {
+        assert.equal(toolResult.ok, true);
+        return Response.json(claudeText('Agendamento anotado.'));
+      }
+      aiCalls++;
       assert.match(prompt,/MARCADOR_INSTAGRAM/);
       assert.match(prompt,/Instagram Direct/);
-      assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP|Serviço fora do funil/);
+      assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP/);
+      assert.match(prompt,/Ações fora do funil DESATIVADAS/);
       assert.match(prompt,/Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125\]/);
-      return Response.json({content:[{type:'text',
-        text:'Agendamento anotado. <<<AGENDAR: {"patient_name":"Contato","scheduled_at":"2030-01-02 09:00","professional_id":1}>>>'}]});
+      return Response.json(claudeToolUse('agendar_horario', {
+        customer_name: 'Contato',
+        service_name: 'Consulta',
+        scheduled_at: '2030-01-02 09:00',
+        professional_id: 1,
+      }));
     }
     if (url.hostname === 'scontent.cdninstagram.com') return new Response(new Uint8Array([255,216,255,0]),{ headers:{'content-type':'image/jpeg'} });
     if (url.hostname === 'cdn.fbsbx.com') return new Response('audio',{ headers:{'content-type':'audio/mp4'} });
@@ -539,7 +545,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     db.sqlite.prepare("UPDATE messages SET provider_received_at=? WHERE direction='in'").run(new Date(Date.now()-instagramWindowMs-1000).toISOString());
     assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"tarde"}'})).status,409);
     await call(base+'/pause',{method:'POST',body:'{"paused":false}'});
-    const funnelUrl = '/api/funnels/a-schedule_paid';
+    const funnelUrl = '/api/funnels/a-schedule_service';
     const { funnel } = await (await call(funnelUrl)).json() as any;
     const patch = { updated_at: funnel.updated_at, behavior: { ...funnel.behavior, response_delay_seconds: 90 } };
     const preview = await call(funnelUrl,{method:'PATCH',body:JSON.stringify(patch)});

@@ -1,4 +1,4 @@
-import { funnelBehaviorTextLimits as limits } from '../../funnel-contract';
+import { funnelBehaviorTextLimits as limits } from '../../funnels/contract';
 
 function instructions(field: keyof typeof limits, label: string, placeholder = '', rows = 2) {
   return `<label class="pazo-field">${label}<textarea name="${field}" rows="${rows}" maxlength="${limits[field]}" placeholder="${placeholder}"></textarea></label>`;

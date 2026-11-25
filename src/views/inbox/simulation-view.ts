@@ -1,5 +1,5 @@
-import { channelNames } from '../../dashboard-navigation';
-import { SIMULATION_ATTACHMENT_ACCEPT } from '../../simulation-media';
+import { channelNames } from '../../shared/dashboard-navigation';
+import { SIMULATION_ATTACHMENT_ACCEPT } from '../../attendance/simulation-media';
 import { CHAT_AVATAR_CLASS, CHAT_HEADER_CLASS, CHAT_LOG_CLASS, chatComposerHtml } from './chat-surface';
 
 export const INBOX_SIMULATION_VIEW_HTML = `

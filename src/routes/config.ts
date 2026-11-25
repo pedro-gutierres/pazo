@@ -1,14 +1,13 @@
-import { isSupportedChannel } from '../channels';
-import type { Env } from '../types';
-import { requireSession } from '../api-auth';
+import { isSupportedChannel } from '../channels/channels';
+import type { Env } from '../shared/types';
+import { requireSession } from '../account/api-auth';
 import { ConfigChangedError, getTenantConfig, patchTenantConfig, type ChannelConfigGuard } from '../db';
-import { channelConfig, validateConfigPatch } from '../channel-config';
-import { jsonResponse } from '../http';
-import { tenantConfig } from '../access';
-import { attendanceSnapshot, liveFunnelImpact, funnelConfirmation } from '../funnel-changes';
-import { funnelMeeting } from '../funnel-contract';
-import { findFunnel, funnelReference } from '../repositories/funnels';
-import { instagramAccountForWorkspace } from '../repositories/instagram-accounts';
+import { channelConfig, validateConfigPatch } from '../channels/config';
+import { jsonResponse } from '../shared/http';
+import { tenantConfig } from '../account/access';
+import { attendanceSnapshot, liveFunnelImpact, funnelConfirmation } from '../funnels/changes';
+import { findFunnel, funnelReference } from '../funnels/repository';
+import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
 
 export async function handleConfigRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
     // -------------------------------------------------------------------------
@@ -73,7 +72,7 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
             }, 409);
             const pauses = impact.some(item => item.pauses);
             guard = { snapshot, funnelId: id, funnelVersion: funnel?.updated_at ?? null,
-              closerId: funnelMeeting(funnel)?.professional_id ?? null, closerActive: funnel?.professional_active ?? false,
+              closersActive: funnel?.professional_active ?? false,
               pauseWhatsApp: pauses && channel === 'whatsapp', pauseInstagramId: pauses && channel === 'instagram' ? instagram?.id ?? null : null };
           } else {
             // Omitting an unchanged selection avoids overwriting a concurrent channel change.

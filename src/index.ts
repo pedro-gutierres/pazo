@@ -1,10 +1,10 @@
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
-import { paddleWebhook, processPaddleInbox } from './billing';
-import { purgeExpiredSupportData } from './support-store';
-import { purgeExpiredSimulationData } from './attendance-simulation';
-import type { Env, QueueJob } from './types';
-import { handleWorkspaceRoutes } from './workspace';
-import { preflightApi } from './api-access';
+import { paddleWebhook, processPaddleInbox } from './billing/billing';
+import { purgeExpiredSupportData } from './support/store';
+import { purgeExpiredSimulationData } from './attendance/simulation';
+import type { Env, QueueJob } from './shared/types';
+import { handleWorkspaceRoutes } from './account/workspace';
+import { preflightApi } from './account/api-access';
 import { handlePageRoutes } from './routes/pages';
 import { handleAgencyRoutes } from './routes/agency';
 import { handleAccountRoutes } from './routes/account';
@@ -17,16 +17,16 @@ import { handleFunnelRoutes } from './routes/funnels';
 import { handleMediaRoutes } from './routes/media';
 import { handleInstagramConnect } from './routes/instagram-connect';
 import { handleInstagramWebhook } from './routes/instagram-webhook';
-import { serveInstagramMedia } from './instagram';
+import { serveInstagramMedia } from './channels/instagram';
 import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
-import { DeferredWhatsAppReply, processJob } from './whatsapp-processing';
-import { runDayBeforeConfirmations } from './confirmations';
-import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './integration-deliveries';
-import { processFollowups, purgeFollowups } from './followup-processing';
-import { flushWhatsAppAlerts } from './whatsapp-health';
-import { createRequestLimiter } from './limited-fetch';
-import { htmlResponse, jsonResponse } from './http';
-export { runDayBeforeConfirmations } from './confirmations';
+import { DeferredWhatsAppReply, processJob } from './channels/pipeline';
+import { runDayBeforeConfirmations } from './agenda/confirmations';
+import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './crm/integration-deliveries';
+import { processFollowups, purgeFollowups } from './crm/followup-processing';
+import { flushWhatsAppAlerts } from './channels/whatsapp-health';
+import { createRequestLimiter } from './shared/limited-fetch';
+import { htmlResponse, jsonResponse } from './shared/http';
+export { runDayBeforeConfirmations } from './agenda/confirmations';
 
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {

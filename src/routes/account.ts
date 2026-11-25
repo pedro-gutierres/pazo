@@ -1,27 +1,27 @@
-import { authorizeWorkspace, selectedWorkspace } from '../api-auth';
+import { authorizeWorkspace, selectedWorkspace } from '../account/api-auth';
 // Ponto de entrada do Cloudflare Worker.
 // Portas de entrada:
 //   fetch     -> Landing Page (/), Login (/login), Painel (/inbox), Webhooks da Meta e APIs REST autenticadas
 //   queue     -> Processa cada mensagem recebida (busca clínica, checa pausa da IA, chama Claude, responde no WhatsApp)
 //   scheduled -> Cron diário (23:00 UTC / 20h Brasília) para confirmações de véspera multi-tenant
 
-import { loadWorkspaceAccess, registerAccount } from "../onboarding";
-import { handleRegistrationVerification } from "../registration-verification";
+import { loadWorkspaceAccess, registerAccount } from "../account/onboarding";
+import { handleRegistrationVerification } from "../account/registration-verification";
 
-import type { Env } from "../types";
+import type { Env } from "../shared/types";
 
 import { getUserByEmail, getUserById, listAdminOverview, createPasswordReset, findValidPasswordReset, consumePasswordReset } from "../db";
-import { sendPasswordResetEmail } from "../email";
-import { getSessionFromRequest, createSessionToken, hashPassword, verifyPassword, makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized } from "../auth";
-import { jsonResponse } from "../http";
+import { sendPasswordResetEmail } from "../account/email";
+import { getSessionFromRequest, createSessionToken, hashPassword, verifyPassword, makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized } from "../account/auth";
+import { jsonResponse } from "../shared/http";
 
-import { billingAdmin } from "../offer-migrations";
+import { billingAdmin } from "../billing/offer-migrations";
 
-import { generateUserSlug } from "../slug";
-import { accountOverviewPath } from "../dashboard-navigation";
-import { requireSuperAdmin } from "../api-auth";
+import { generateUserSlug } from "../shared/slug";
+import { accountOverviewPath } from "../shared/dashboard-navigation";
+import { requireSuperAdmin } from "../account/api-auth";
 
-export { runDayBeforeConfirmations } from "../confirmations";
+export { runDayBeforeConfirmations } from "../agenda/confirmations";
 
 export async function handleAccountRoutes(request: Request, env: Env, url: URL, isSecure: boolean): Promise<Response | null> {
     // -------------------------------------------------------------------------

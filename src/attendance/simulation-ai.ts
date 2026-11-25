@@ -1,0 +1,133 @@
+import { tenantConfig } from '../account/access';
+import { parseWorkspaceModules } from '../account/workspace-modules';
+import { formatBookingTime } from '../catalog/catalog';
+import type { SupportedChannel } from '../channels/channels';
+import { channelConfig } from '../channels/config';
+import type { FunnelDefinition } from '../funnels/contract';
+import type { ChatTurn, SimulationAttachment } from '../shared/claude';
+import type { BotConfig, Env, Tenant } from '../shared/types';
+import type { SimulationAction } from './actions';
+import { runAttendanceEngine, type AttendanceRuntime } from './engine';
+import { cleanAssistantHistory, redactAssistantText, redactSecrets, withoutActionTags } from './text';
+
+function shorten(text: unknown, max = 240): string | undefined {
+  return typeof text === 'string' ? withoutActionTags(redactAssistantText(text)).slice(0, max) || undefined : undefined;
+}
+
+function simulationConfig(config: BotConfig): BotConfig {
+  const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
+  return {
+    clinic_name: shorten(config.clinic_name, 160) || 'nosso negócio',
+    doctor_name: shorten(config.doctor_name),
+    doctor_cro: shorten(config.doctor_cro),
+    specialties: Array.isArray(config.specialties) ? config.specialties.slice(0, 30).flatMap(value => shorten(value, 120) || []) : [],
+    procedure_items: procedures.flatMap(item => {
+      const name = shorten(item?.name, 160);
+      if (!name) return [];
+      return {
+        id: item.id, name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40),
+        price: shorten(item.price, 120), currency: item.currency, note: shorten(item.note), pricing: item.pricing,
+        checkout_url: item.checkout_url, no_checkout_url: item.no_checkout_url, fulfillment: shorten(item.fulfillment, 1000),
+        advance_payment: item.advance_payment, payment_methods: item.payment_methods,
+        payment_instructions: shorten(item.payment_instructions, 1000),
+      };
+    }),
+    insurance: shorten(config.insurance),
+    address: shorten(config.address),
+    parking: shorten(config.parking),
+    hours: shorten(config.hours),
+    holiday_service: typeof config.holiday_service === 'boolean' ? config.holiday_service : undefined,
+    delay_tolerance: shorten(config.delay_tolerance),
+    emergency_contact: typeof config.emergency_contact === 'string' ? redactSecrets(config.emergency_contact).slice(0, 240) : undefined,
+    clinical_rules: shorten(config.clinical_rules, 700),
+    extra: shorten(config.extra, 700),
+  };
+}
+
+function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | null {
+  if (!funnel) return null;
+  const sanitize = (value: unknown): unknown => {
+    if (typeof value === 'string') return withoutActionTags(redactAssistantText(value));
+    if (Array.isArray(value)) return value.map(sanitize);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitize(item)]));
+    }
+    return value;
+  };
+  return { objective_type: funnel.objective_type, steps: sanitize(funnel.steps), behavior: sanitize(funnel.behavior) } as FunnelDefinition;
+}
+
+export async function askPatientSimulation(
+  env: Env,
+  tenant: Tenant,
+  history: ChatTurn[],
+  channel: SupportedChannel = 'whatsapp',
+  attachment?: SimulationAttachment,
+  selectedFunnel: FunnelDefinition | null = null,
+): Promise<{ reply: string; action?: SimulationAction }> {
+  const latest = history.at(-1);
+  const recent = cleanAssistantHistory(history);
+  if (latest?.role === 'user' && recent.length) {
+    recent[recent.length - 1].content = redactAssistantText(latest.content).trim();
+  }
+
+  const modules = parseWorkspaceModules(tenant);
+  const original = tenantConfig(tenant);
+  const allowCatalogActions = channelConfig(original, channel).allow_catalog_actions === true;
+  const canBookCatalog = Boolean(
+    modules.agenda && tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
+  );
+
+  const runtime: AttendanceRuntime = {
+    proposeMeeting: async ({ preferredAt }) => {
+      const slot = preferredAt || '2030-01-15 14:00';
+      const formattedTime = formatBookingTime(slot);
+      return {
+        ok: true,
+        scheduledAt: slot,
+        formattedTime,
+        professionalName: 'Especialista (exemplo)',
+        message: `Exemplo de horário disponível: ${formattedTime} com Especialista (exemplo). Esse horário funciona para você?`,
+      };
+    },
+    bookAppointment: async ({ offer, scheduledAt }) => {
+      const formattedTime = formatBookingTime(scheduledAt);
+      return {
+        ok: true,
+        scheduledAt,
+        formattedTime,
+        professionalName: 'Especialista (exemplo)',
+        message: `Exemplo de reserva para ${offer.name} em ${formattedTime}.`,
+      };
+    },
+    confirmAppointment: async () => ({
+      ok: true,
+      message: 'Confirmação de agendamento fictício registrada (simulação).',
+    }),
+  };
+
+  const result = await runAttendanceEngine({
+    env,
+    mode: 'simulation',
+    channel,
+    config: original,
+    promptConfig: simulationConfig(original),
+    funnel: selectedFunnel,
+    promptFunnel: simulationFunnel(selectedFunnel),
+    modules,
+    allowCatalogActions,
+    canBookCatalog,
+    scheduleMode: tenant.schedule_mode,
+    history: recent,
+    attachment,
+    runtime,
+  });
+
+  if (!result) throw new Error('SIMULATION_ABORTED');
+
+  const reply = result.followUpLink
+    ? `${result.reply}\n\n${result.followUpLink}`
+    : result.reply;
+
+  return result.simulationAction ? { reply, action: result.simulationAction } : { reply };
+}

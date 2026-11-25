@@ -1,7 +1,7 @@
-import type { Env } from "../types";
-import { jsonResponse } from "../http";
-import { hashPassword, verifyPassword } from "../auth";
-import { authenticateAccount, workspacePermissions } from "../api-auth";
+import type { Env } from "../shared/types";
+import { jsonResponse } from "../shared/http";
+import { hashPassword, verifyPassword } from "../account/auth";
+import { authenticateAccount, workspacePermissions } from "../account/api-auth";
 import { getTenantById, updateClinicProfile, resetUserPassword } from "../db";
 import { requireActiveClinicUser, serializeClinicSummary, buildClinicWhatsAppStatus } from "./clinic-common";
 

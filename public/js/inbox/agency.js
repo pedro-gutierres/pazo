@@ -1,12 +1,12 @@
 "use strict";
 (() => {
-  // src/dashboard-navigation.ts
+  // src/shared/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function connectionTab(channel) {
     return channel + "-conexao";
   }
 
-  // src/http.ts
+  // src/shared/http.ts
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
   }

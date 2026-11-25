@@ -1,5 +1,5 @@
-import { channelNames } from '../../dashboard-navigation';
-import type { SupportedChannel } from '../../channels';
+import { channelNames } from '../../shared/dashboard-navigation';
+import type { SupportedChannel } from '../../channels/channels';
 
 function funnelChannelFormHtml(channel: SupportedChannel) {
   const markup = `
@@ -20,7 +20,7 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
         </div>
         <div class="flex items-start">
           <label class="pazo-checkbox-line"><input id="allowCatalogActions" type="checkbox"> Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro do funil</label>
-          <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre vendas e agendamentos fora do funil" data-pazo-help="Com esta opção ativa, a IA pode vender ou agendar itens do catálogo que estejam fora do funil. Se o cliente mostrar resistência à oferta do funil e pedir uma alternativa, a IA pode ajudá-lo com o serviço ou produto solicitado." data-pazo-help-hover>?</button>
+          <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre vendas e agendamentos fora do funil" data-pazo-help="Marcado: a IA continua priorizando as ofertas do funil selecionado, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.&#10;&#10;Desmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora do funil — se o cliente insistir, ela orienta ou encaminha para a sua equipe." data-pazo-help-hover>?</button>
         </div>
         <div class="flex justify-end">
             <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar configurações do canal</button>

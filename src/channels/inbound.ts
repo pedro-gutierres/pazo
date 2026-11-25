@@ -1,0 +1,143 @@
+import { commercialAccess, tenantConfig } from '../account/access';
+import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../account/auth';
+import { finishPlanUsage, reservePlanUsage } from '../billing/plans';
+import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../db';
+import { resolveAttendance } from '../funnels/contract';
+import { loadChannelFunnel } from '../funnels/repository';
+import { audioSeconds } from '../shared/audio-duration';
+import { mimeToExtension } from '../shared/media';
+import type { ChannelInboundJob, ChannelReplyJob, Env, InstagramInboundJob, Tenant } from '../shared/types';
+import { conversationForTenant, ensureConversation, ensureInstagramConversation, setInstagramContact, type StoredMedia } from './channel-conversations-repo';
+import { processReply } from './delivery';
+import { getInstagramContact, instagramWindowMs } from './instagram';
+import { connectedInstagramForConversation, instagramConnectionMatches } from './instagram-accounts-repo';
+import { DeferredWhatsAppReply } from './reply-context';
+import { instagramTransport, whatsappTransport } from './transport';
+import { arrayBufferToBase64 } from './whatsapp';
+import { recordWhatsAppHealth } from './whatsapp-health';
+import { claimMedia, completeMedia, recordInstagramInbound, recordWhatsAppInbound, releaseMedia } from './whatsapp-replies-repo';
+
+const { downloadMedia } = whatsappTransport;
+
+async function transcribeAudio(env: Env, tenant: Tenant, key: string, messageId: number,
+  media: { bytes: ArrayBuffer; mimeType: string }) {
+  if (!env.AI) return '';
+  try {
+    const duration = audioSeconds(media.bytes, media.mimeType);
+    const quota = duration === null ? 'limit' : await reservePlanUsage(env, tenant, 'transcription', key, duration);
+    if (quota !== 'pending' && quota !== 'reserved') return '';
+    let transcript = '';
+    try {
+      const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+        audio: arrayBufferToBase64(media.bytes), language: 'pt', vad_filter: true,
+      }) as { text?: string };
+      transcript = result.text?.trim() || '';
+      return transcript;
+    } finally {
+      await finishPlanUsage(env, tenant.id, 'transcription', key, !transcript);
+    }
+  } catch {
+    console.warn('[WHISPER_ERR]', { tenantId: tenant.id, messageId });
+    return '';
+  }
+}
+
+async function prepareInstagramMedia(env: Env, tenant: Tenant, job: InstagramInboundJob, messageId: number, body: string | null) {
+  const files: StoredMedia[] = [];
+  const transcripts: string[] = [];
+  const month = new Date(Math.min(job.timestampMs, Date.now())).toISOString().slice(0, 7);
+  for (const [position, attachment] of job.attachments.entries()) {
+    try {
+      const media = await instagramTransport.downloadMedia(attachment);
+      if (env.MEDIA_BUCKET) {
+        const key = `tenants/${tenant.id}/${month}/ig-in-${messageId}-${position}.${mimeToExtension(media.mimeType)}`;
+        await env.MEDIA_BUCKET.put(key, media.bytes, { httpMetadata: { contentType: media.mimeType } });
+        files.push({ key, mime: media.mimeType, type: attachment.type, position });
+      }
+      if (attachment.type === 'audio') {
+        const transcript = await transcribeAudio(env, tenant, `instagram:${job.channelAccountId}:${job.externalMessageId}:${position}`, messageId, media);
+        if (transcript) transcripts.push('[Áudio transcrito]: ' + transcript);
+      }
+    } catch {
+      console.warn('[INSTAGRAM_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId, position });
+    }
+  }
+
+  const primaryIndex = files.findIndex(file => file.type === 'image');
+  const [primary] = files.splice(Math.max(primaryIndex, 0), 1);
+  return { ...primary, body: [job.text?.trim(), ...transcripts].filter(Boolean).join('\n\n') || body, extras: files };
+}
+
+async function prepareInboundMedia(env: Env, tenant: Tenant, job: ChannelInboundJob, messageId: number, body: string | null) {
+  if (job.channel === 'instagram') return prepareInstagramMedia(env, tenant, job, messageId, body);
+  const audio = job.type === 'audio' || job.type === 'voice';
+  const image = job.type === 'image';
+  const token = await resolveTenantAccessToken(tenant, env);
+  if ((!audio && !image) || !job.mediaId || !token) return { body };
+
+  try {
+    const media = await downloadMedia(env, token, job.mediaId, (image ? 5 : 10) * 1024 * 1024);
+    const key = env.MEDIA_BUCKET
+      ? `tenants/${tenant.id}/${new Date().toISOString().slice(0, 7)}/in-${messageId}.${mimeToExtension(media.mimeType)}`
+      : undefined;
+    if (key) await env.MEDIA_BUCKET!.put(key, media.bytes, { httpMetadata: { contentType: media.mimeType } });
+    const transcript = audio ? await transcribeAudio(env, tenant, job.waMessageId, messageId, media) : '';
+    return { body: transcript ? '[Áudio transcrito]: ' + transcript : body, key, mime: media.mimeType, type: audio ? 'audio' : 'image' };
+  } catch {
+    console.warn('[WHATSAPP_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId });
+    return { body };
+  }
+}
+
+export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: number) {
+  const instagram = job.channel === 'instagram';
+  const channel = job.channel ?? 'whatsapp';
+  const tenant = instagram ? await getTenantById(env.DB, job.tenantId) : await getTenantByPhoneNumberId(env.DB, job.phoneNumberId);
+  if (!tenant || tenant.active !== 1 || (!instagram && !isConfiguredPhoneNumberId(tenant.phone_number_id))) return;
+  const account = instagram ? await connectedInstagramForConversation(env.DB, job.tenantId, job.channelAccountId) : null;
+  if (instagram && !instagramConnectionMatches(account, job, job.externalAccountId)) return;
+  const conversation = instagram ? await ensureInstagramConversation(env.DB, job)
+    : await ensureConversation(env.DB, tenant.id, channel, job.phoneNumberId, job.from, job.contactName);
+  if (!conversation) return;
+  if (instagram && account && !conversation.contact_name) {
+    const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
+    const contact = token ? await getInstagramContact(token, job.externalContactId) : null;
+    await setInstagramContact(env.DB, conversation, contact?.name ?? null, contact?.username ?? null);
+  }
+
+  const config = tenantConfig(tenant);
+  const funnel = await loadChannelFunnel(env.DB, tenant.id, config, channel);
+  const access = commercialAccess(tenant, Date.now(), channel, account, funnel);
+  const delay = resolveAttendance(funnel, access.modules.agenda).response_delay_seconds;
+  const type = instagram ? job.attachments[0]?.type : job.type;
+  const body = job.text?.trim() || (type === 'audio' || type === 'voice' ? '[Mensagem de áudio recebida]' : type === 'image' ? '[Imagem recebida]' : null);
+  const scheduledFor = Date.now() + delay * 1000;
+  const message = instagram
+    ? await recordInstagramInbound(env.DB, conversation, job, body, scheduledFor,
+      access.can_operate && Date.now() - job.timestampMs < instagramWindowMs, account?.ai_version ?? 0)
+    : await recordWhatsAppInbound(env.DB, conversation, job, body, scheduledFor, access.can_operate, tenant.whatsapp_ai_version ?? 0);
+  if (!message) return;
+  if (!instagram && tenant.wa_health_status === 'unknown') await recordWhatsAppHealth(env, tenant, 'inbound');
+
+  if (!message.media_prepared) {
+    const lease = await claimMedia(env.DB, message.id);
+    if (!lease) throw new DeferredWhatsAppReply(15);
+    try {
+      await completeMedia(env.DB, message.id, lease, await prepareInboundMedia(env, tenant, job, message.id, body));
+    } catch (error) {
+      await releaseMedia(env.DB, message.id, lease);
+      throw error;
+    }
+  }
+
+  const latest = await conversationForTenant(env.DB, tenant.id, channel, conversation.id);
+  if (message.status !== 'received' || latest?.last_inbound_msg_id !== message.id || latest.reply_scheduled_for == null) return;
+  const source = { kind: 'reply' as const, tenantId: tenant.id, conversationId: conversation.id, triggerMessageId: message.id };
+  const reply: ChannelReplyJob = instagram ? {
+    ...source, channel: 'instagram', externalAccountId: job.externalAccountId, externalContactId: job.externalContactId,
+    channelAccountId: job.channelAccountId, connectionVersion: job.connectionVersion,
+  } : { ...source, channel: 'whatsapp', phoneNumberId: job.phoneNumberId, from: job.from, contactName: job.contactName };
+  const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
+  if (delay === 0 && remaining === 0) await processReply(env, reply, attempt);
+  else await env.INBOX.send(reply, { delaySeconds: remaining });
+}

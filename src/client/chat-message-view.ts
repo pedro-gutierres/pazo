@@ -1,4 +1,4 @@
-import { escapeHtml } from '../http';
+import { escapeHtml } from '../shared/http';
 
 interface ChatMessageBody {
   id: number | string;

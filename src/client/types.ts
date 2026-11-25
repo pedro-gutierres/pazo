@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels';
+import type { SupportedChannel } from '../channels/channels';
 import type {
   BotConfig,
   ClinicWhatsAppStatus,
@@ -6,9 +6,8 @@ import type {
   WorkspaceMemberItem,
   ProfessionalRecord,
   ProcedureItem,
-  CustomProcedure,
   ChannelAttendanceConfig,
-} from '../types';
+} from '../shared/types';
 
 export type {
   BotConfig,
@@ -17,7 +16,6 @@ export type {
   WorkspaceMemberItem,
   ProfessionalRecord,
   ProcedureItem,
-  CustomProcedure,
   ChannelAttendanceConfig,
 };
 

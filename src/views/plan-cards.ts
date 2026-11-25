@@ -1,4 +1,4 @@
-import { PLANS, type PlanOffer } from '../plans';
+import { PLANS, type PlanOffer } from '../billing/plans';
 
 const safe=(value:string)=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 export function planCards(inbox = false, offers:Record<string,PlanOffer> | typeof PLANS=PLANS) {

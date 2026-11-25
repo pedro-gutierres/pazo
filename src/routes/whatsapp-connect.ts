@@ -1,12 +1,12 @@
-import type { Env } from "../types";
-import { flushWhatsAppAlerts, recordWhatsAppFailure, recordWhatsAppHealth } from "../whatsapp-health";
-import { jsonResponse } from "../http";
+import type { Env } from "../shared/types";
+import { flushWhatsAppAlerts, recordWhatsAppFailure, recordWhatsAppHealth } from "../channels/whatsapp-health";
+import { jsonResponse } from "../shared/http";
 import {
   encryptTenantTokenForEnv,
   resolveTenantAccessToken,
   getPrimaryMetaAppSecret,
   isEncryptedTenantToken,
-} from "../auth";
+} from "../account/auth";
 import {
   disconnectTenantWhatsApp,
   getTenantById,
@@ -22,7 +22,7 @@ import {
   listWabaPhoneNumbers,
   registerWhatsAppPhoneNumber,
   subscribeAppToWaba,
-} from "../whatsapp";
+} from "../channels/whatsapp";
 import { requireActiveClinicUser, buildClinicWhatsAppStatus } from "./clinic-common";
 
 export async function handleWhatsAppConnectRoutes(

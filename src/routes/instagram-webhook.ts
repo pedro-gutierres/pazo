@@ -1,7 +1,7 @@
-import { instagramTransport } from '../channel-transport';
-import { SECURITY_HEADERS, readBounded } from '../http';
-import { connectedInstagramByExternalId } from '../repositories/instagram-accounts';
-import type { Env, InstagramInboundJob } from '../types';
+import { instagramTransport } from '../channels/transport';
+import { SECURITY_HEADERS, readBounded } from '../shared/http';
+import { connectedInstagramByExternalId } from '../channels/instagram-accounts-repo';
+import type { Env, InstagramInboundJob } from '../shared/types';
 
 async function validVerifyToken(token: string | null, expected?: string) {
   if (!token || !expected) return false;

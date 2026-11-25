@@ -1,6 +1,6 @@
 import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from "./brand";
-import type { Env } from '../types';
-import { paddleCheckoutAvailable } from '../plan-billing';
+import type { Env } from '../shared/types';
+import { paddleCheckoutAvailable } from '../billing/plan-billing';
 
 // Default payment link for Paddle recovery/payment emails. Only the public token
 // is embedded; the API key and webhook signing secret never reach this page.

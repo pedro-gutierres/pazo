@@ -1,0 +1,95 @@
+import { freeTextWindow, metaDay, scheduleFollowup, utcEpoch, type FollowupJob, type FollowupRule } from './followup-contract';
+
+export const followupWorkspaceEnabled = "t.active=1 AND t.whatsapp_ai_enabled=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.followup'),0)=1";
+
+const cycleTables = `FROM conversations c JOIN tenants t ON t.id=c.tenant_id
+  JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id AND a.channel='whatsapp'
+  JOIN crm_effective_stages s ON s.conversation_id=c.id
+  JOIN messages anchor ON anchor.id=c.followup_anchor_msg_id AND anchor.conversation_id=c.id`;
+const cycleGuard = `${followupWorkspaceEnabled} AND c.channel='whatsapp'
+  AND a.external_account_id=t.phone_number_id AND t.waba_id IS NOT NULL AND c.followup_consent_waba_id=t.waba_id
+  AND c.followup_consent_at IS NOT NULL AND c.ai_paused=0 AND c.followup_paused=0 AND c.followup_opt_out=0
+  AND c.reply_scheduled_for IS NULL AND s.kind='open' AND anchor.provider_received_at=c.last_inbound_at
+  AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.direction='in' AND m.status='received')`;
+const stageGuard = `(json_array_length(r.allowed_stage_ids_json)=0 OR s.stage_id IN (SELECT value FROM json_each(r.allowed_stage_ids_json)))`;
+const templateGuard = `(r.message_mode<>'meta_template' OR r.template_waba_id=t.waba_id)`;
+
+export async function followupRules(db: D1Database, tenantId: string) {
+  return (await db.prepare('SELECT * FROM followup_rules WHERE tenant_id=?1 ORDER BY position')
+    .bind(tenantId).all<FollowupRule>()).results;
+}
+
+export async function planFollowup(
+  db: D1Database, tenantId: string, conversationId: string, anchor: number, base: number, after = -1, templatesOnly = false,
+) {
+  const [conversation, rules] = await Promise.all([
+    db.prepare('SELECT last_inbound_at FROM conversations WHERE id=?1 AND tenant_id=?2 AND followup_anchor_msg_id=?3')
+      .bind(conversationId,tenantId,anchor).first<{ last_inbound_at: string }>(),
+    followupRules(db,tenantId),
+  ]);
+  const inbound = utcEpoch(conversation?.last_inbound_at ?? null);
+  if (!Number.isFinite(inbound)) return [];
+  return rules.filter(rule => rule.enabled && rule.position > after && (!templatesOnly || rule.window_mode==='template_after_24h')).map(rule => {
+    const { when, outside } = scheduleFollowup(rule,inbound,base);
+    return { id: crypto.randomUUID(), rule: rule.id, when, outside: outside ? 1 : 0 };
+  });
+}
+
+export function enqueueFollowup(
+  db: D1Database, tenantId: string, conversationId: string, anchor: number,
+  planned: Awaited<ReturnType<typeof planFollowup>>, now: number,
+  source: { after: number; jobId?: string; replyLease?: string },
+) {
+  return db.prepare(`WITH candidates AS MATERIALIZED (
+    SELECT json_extract(p.value,'$.id') AS id,r.id AS rule_id,r.position,r.window_mode,
+      json_extract(p.value,'$.when') AS due,json_extract(p.value,'$.outside') AS outside
+    ${cycleTables} CROSS JOIN json_each(?4) p JOIN followup_rules r ON r.id=json_extract(p.value,'$.rule') AND r.tenant_id=c.tenant_id
+    WHERE ${cycleGuard} AND ${stageGuard} AND ${templateGuard} AND r.enabled=1
+    AND c.id=?1 AND c.tenant_id=?2 AND c.followup_anchor_msg_id=?3 AND r.position>?5
+    AND NOT EXISTS (SELECT 1 FROM followup_jobs f WHERE f.conversation_id=c.id AND f.cycle_anchor_msg_id=?3 AND f.step_position>?5)
+    AND CASE WHEN ?6 IS NOT NULL THEN EXISTS (SELECT 1 FROM followup_jobs previous
+      JOIN followup_rules previous_rule ON previous_rule.id=previous.rule_id AND previous_rule.tenant_id=c.tenant_id
+      WHERE previous.id=?6 AND previous.conversation_id=c.id
+        AND previous.stop_after_send=0 AND (previous.status='sent' OR (previous.status='canceled' AND previous.cancel_reason='outside_24h_window')))
+      ELSE EXISTS (SELECT 1 FROM whatsapp_reply_runs run WHERE run.conversation_id=c.id
+        AND run.trigger_message_id=?3 AND run.lease_token=?7 AND run.terminal=0 AND run.confirmed_parts>0) END
+    AND coalesce(c.followup_consent_at,'')<>''
+  ), eligible AS MATERIALIZED (
+    SELECT id,rule_id,position,due,CASE WHEN window_mode='within_24h' AND position>=(SELECT min(position) FROM candidates WHERE outside=1)
+      THEN 1 ELSE outside END AS outside FROM candidates
+  ) INSERT INTO followup_jobs(id,tenant_id,conversation_id,rule_id,cycle_anchor_msg_id,step_position,scheduled_for,status,
+      cancel_reason,next_attempt_at,created_at,updated_at)
+  SELECT id,?2,?1,rule_id,?3,position,due,CASE WHEN outside=1 THEN 'canceled' ELSE 'pending' END,
+    CASE WHEN outside=1 THEN 'outside_24h_window' END,due,?8,?8 FROM eligible
+  WHERE position<=coalesce((SELECT min(position) FROM eligible WHERE outside=0),4)
+  ON CONFLICT(conversation_id,cycle_anchor_msg_id,step_position) DO NOTHING`)
+    .bind(conversationId,tenantId,anchor,JSON.stringify(planned),source.after,source.jobId ?? null,source.replyLease ?? null,now);
+}
+
+export interface FollowupContext extends FollowupRule {
+  contact_id: string;
+  contact_name: string | null;
+  last_inbound_at: string;
+  phone_number_id: string;
+  waba_id: string;
+}
+
+export function followupContext(db: D1Database, job: FollowupJob) {
+  return db.prepare(`SELECT r.*,c.external_contact_id AS contact_id,c.contact_name,c.last_inbound_at,t.phone_number_id,t.waba_id
+    ${cycleTables} JOIN followup_rules r ON r.id=?4 AND r.tenant_id=c.tenant_id
+    WHERE ${cycleGuard} AND ${stageGuard} AND ${templateGuard} AND r.enabled=1
+    AND c.id=?1 AND c.tenant_id=?2 AND c.followup_anchor_msg_id=?3`)
+    .bind(job.conversation_id,job.tenant_id,job.cycle_anchor_msg_id,job.rule_id).first<FollowupContext>();
+}
+
+export async function beginFollowupSend(db: D1Database, job: FollowupJob, now: number, inbound: string) {
+  const result = await db.prepare(`UPDATE followup_jobs SET sending_at=?3,attempts=attempts+1,updated_at=?3
+    WHERE id=?1 AND lease_token=?2 AND status='processing' AND sending_at IS NULL AND lease_until>?3
+      AND EXISTS (SELECT 1 ${cycleTables} JOIN followup_rules r ON r.id=followup_jobs.rule_id AND r.tenant_id=c.tenant_id
+        WHERE ${cycleGuard} AND ${stageGuard} AND ${templateGuard} AND r.enabled=1
+          AND c.id=followup_jobs.conversation_id AND c.tenant_id=followup_jobs.tenant_id
+          AND c.followup_anchor_msg_id=followup_jobs.cycle_anchor_msg_id AND c.last_inbound_at=?4
+          AND CASE r.window_mode WHEN 'within_24h' THEN ?3<=?5 ELSE ?3>?6 END)`)
+    .bind(job.id,job.lease_token,now,inbound,utcEpoch(inbound)+freeTextWindow,utcEpoch(inbound)+metaDay).run();
+  return result.meta.changes === 1;
+}

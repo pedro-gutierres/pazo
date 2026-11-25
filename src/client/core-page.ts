@@ -1,4 +1,4 @@
-type ChatChannel = import('../channels').SupportedChannel;
+type ChatChannel = import('../channels/channels').SupportedChannel;
     // Interceptor para injetar X-Workspace-Slug dinamicamente sempre que houver um workspaceSlug ativo
     if (typeof window !== 'undefined' && window.fetch) {
       const _pazoOrigFetch = window.fetch;
@@ -836,7 +836,7 @@ function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, failed 
 // =========================================================================
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
 // =========================================================================
-type SidebarWorkspace = Pick<import('../types').WorkspaceSummary, 'id' | 'slug' | 'name' | 'is_owner' | 'role'>;
+type SidebarWorkspace = Pick<import('../shared/types').WorkspaceSummary, 'id' | 'slug' | 'name' | 'is_owner' | 'role'>;
 let availableWorkspaces: SidebarWorkspace[] | null = null;
 let currentActiveWorkspace: SidebarWorkspace | null = null;
 

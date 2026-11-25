@@ -1,18 +1,18 @@
-import { accountOverviewPath, connectionTab } from '../dashboard-navigation';
-import { publishedOffers } from '../plans';
-import type { Env, Tenant } from '../types';
+import { accountOverviewPath, connectionTab } from '../shared/dashboard-navigation';
+import { publishedOffers } from '../billing/plans';
+import type { Env, Tenant } from '../shared/types';
 import { getUserById } from '../db';
-import { getSessionFromRequest, createSessionToken, makeSessionCookie, isSuperAdminAuthorized } from '../auth';
-import { SECURITY_HEADERS, htmlResponse } from '../http';
+import { getSessionFromRequest, createSessionToken, makeSessionCookie, isSuperAdminAuthorized } from '../account/auth';
+import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
 import { landingHtml } from '../views/landing';
 import { LOGIN_HTML } from '../views/login';
 import { REGISTER_HTML } from '../views/register';
 import { inboxHtml } from '../views/inbox';
 import { ADMIN_HTML } from '../views/admin';
 import { checkoutHtml } from '../views/checkout';
-import { authorizeWorkspace } from '../api-auth';
-import { generateUserSlug } from '../slug';
-import { requireSuperAdmin } from '../api-auth';
+import { authorizeWorkspace } from '../account/api-auth';
+import { generateUserSlug } from '../shared/slug';
+import { requireSuperAdmin } from '../account/api-auth';
 
 export async function handlePageRoutes(request: Request, env: Env, url: URL, isSecure: boolean): Promise<Response | null> {
     if (url.pathname === "/health") {

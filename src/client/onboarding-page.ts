@@ -1,8 +1,8 @@
-import { channelNames } from '../dashboard-navigation';
+import { channelNames } from '../shared/dashboard-navigation';
 import { funnelWorkspace } from './funnels-api';
-import type { SupportedChannel } from '../channels';
+import type { SupportedChannel } from '../channels/channels';
 
-type WorkspaceAccess = ReturnType<typeof import('../onboarding').publicWorkspaceAccess>;
+type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
 type ReadinessBlocker = ChannelAccess['blockers'][number];
 let currentAccess: WorkspaceAccess | null = null;

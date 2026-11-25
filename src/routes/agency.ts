@@ -1,8 +1,8 @@
-import { authenticateAccount, authorizeWorkspace } from '../api-auth';
-import { isSuperAdminAuthorized } from '../auth';
-import { jsonResponse } from '../http';
-import { agencyOverview, periodRange } from '../repositories/agency';
-import type { Env } from '../types';
+import { authenticateAccount, authorizeWorkspace } from '../account/api-auth';
+import { isSuperAdminAuthorized } from '../account/auth';
+import { jsonResponse } from '../shared/http';
+import { agencyOverview, periodRange } from '../account/agency-repo';
+import type { Env } from '../shared/types';
 
 const noStore = { 'Cache-Control':'private, no-store' };
 const retiredRoutes = /^\/(?:r|api\/public\/report-logo|api\/workspace\/reports|api\/agency\/branding)(?:\/|$)/;

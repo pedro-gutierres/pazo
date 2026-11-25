@@ -1,7 +1,7 @@
-import type { SimulationAction } from '../attendance-actions';
-import type { SupportedChannel } from '../channels';
-import { escapeHtml } from '../http';
-import { SIMULATION_MEDIA_HINT, SIMULATION_MEDIA_LIMIT, simulationFileType } from '../simulation-media';
+import type { SimulationAction } from '../attendance/actions';
+import type { SupportedChannel } from '../channels/channels';
+import { escapeHtml } from '../shared/http';
+import { SIMULATION_MEDIA_HINT, SIMULATION_MEDIA_LIMIT, simulationFileType } from '../attendance/simulation-media';
 import { createChatAudioPlayers, renderChatBubble, renderChatMessageBody } from './chat-message-view';
 import { startSimulationRecording } from './simulation-recording';
 
@@ -23,7 +23,7 @@ if (root) {
   const messages = field('simulationMessages');
   const input = field('simulationInput') as HTMLInputElement;
   const funnelSelect = field('simulationFunnelSelect') as unknown as HTMLSelectElement;
-  let funnels: import('../funnel-contract').ListedFunnel[] = [];
+  let funnels: import('../funnels/contract').ListedFunnel[] = [];
   const channelSelect = field('simulationChannel') as unknown as HTMLSelectElement;
   const fileInput = field('simulationFile') as HTMLInputElement;
   const attach = field('simulationAttach');

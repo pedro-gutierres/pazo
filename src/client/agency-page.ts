@@ -1,7 +1,7 @@
-import { channelNames, connectionTab } from '../dashboard-navigation';
-import type { SupportedChannel } from '../channels';
-import { escapeHtml } from '../http';
-import type { agencyOverview } from '../repositories/agency';
+import { channelNames, connectionTab } from '../shared/dashboard-navigation';
+import type { SupportedChannel } from '../channels/channels';
+import { escapeHtml } from '../shared/http';
+import type { agencyOverview } from '../account/agency-repo';
 
 type Overview = Awaited<ReturnType<typeof agencyOverview>>;
 type Workspace = Overview['workspaces'][number];

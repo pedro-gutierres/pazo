@@ -1,5 +1,5 @@
 import { planCards } from '../plan-cards';
-import type { PlanOffer } from '../../plans';
+import type { PlanOffer } from '../../billing/plans';
 export function inboxPlanView(offers?:Record<string,PlanOffer>) { return `
 <main id="viewPlan" class="hidden flex-1 overflow-y-auto relative">
   <div class="pazo-view-content max-w-6xl mx-auto space-y-6">

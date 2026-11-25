@@ -52,7 +52,7 @@
     }
   });
 
-  // src/dates.ts
+  // src/shared/dates.ts
   function durationMinutes(value) {
     if (typeof value !== "string") return null;
     const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
@@ -61,7 +61,7 @@
     return minutes > 0 && minutes <= 720 ? minutes : null;
   }
 
-  // src/catalog-price.ts
+  // src/catalog/price.ts
   var catalogCurrencies = ["BRL", "USD", "EUR"];
   function isCatalogCurrency(value) {
     return catalogCurrencies.some((currency) => currency === value);
@@ -97,10 +97,10 @@
     return item.currency ? formatCatalogPrice(item) ?? item.price : item.price;
   }
 
-  // src/funnel-contract.ts
+  // src/funnels/contract.ts
   var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
 
-  // src/funnel-validation.ts
+  // src/funnels/validation.ts
   function funnelWebUrl(value, limit = funnelTextLimits.url) {
     if (typeof value !== "string") return;
     const raw = value.trim();
@@ -112,7 +112,7 @@
     }
   }
 
-  // src/catalog.ts
+  // src/catalog/catalog.ts
   function productFulfillmentLabel(kind2) {
     return kind2 === "digital" ? "Como o cliente recebe o acesso" : "Entrega ou retirada";
   }
@@ -143,7 +143,7 @@
     return missing;
   }
 
-  // src/http.ts
+  // src/shared/http.ts
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
   }

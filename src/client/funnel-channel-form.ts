@@ -1,8 +1,8 @@
-import type { SupportedChannel } from '../channels';
+import type { SupportedChannel } from '../channels/channels';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
 import { confirmFunnelImpact, funnelWorkspace, funnelsApi } from './funnels-api';
-import { funnelDescriptions, type ListedFunnel } from '../funnel-contract';
+import { funnelDescriptions, type ListedFunnel } from '../funnels/contract';
 
 function mountChannelForm(channel: SupportedChannel) {
   const field = (id: string) => document.getElementById(id + (channel === 'instagram' ? '-instagram' : ''));

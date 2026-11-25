@@ -1,7 +1,7 @@
 import './funnel-channel-form';
-import type { SupportedChannel } from '../channels';
-import { businessDataBlockers } from '../business-rules';
-import type { BotConfig } from '../types';
+import type { SupportedChannel } from '../channels/channels';
+import { businessDataBlockers } from '../shared/business-rules';
+import type { BotConfig } from '../shared/types';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
 

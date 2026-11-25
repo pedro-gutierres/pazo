@@ -1,4 +1,4 @@
-import { defaultCapiEvents, type CapiEvents, type TextTrackingRule, type TrackingWebhookEvent } from '../tracking-contract';
+import { defaultCapiEvents, type CapiEvents, type TextTrackingRule, type TrackingWebhookEvent } from '../crm/tracking-contract';
 
 interface Hook {
   id: string;

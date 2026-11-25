@@ -1,7 +1,7 @@
-import type { ClinicWhatsAppStatus, Env, Tenant } from "../types";
-import { jsonResponse } from "../http";
-import { requireSession } from '../api-auth';
-import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../auth';
+import type { ClinicWhatsAppStatus, Env, Tenant } from "../shared/types";
+import { jsonResponse } from "../shared/http";
+import { requireSession } from '../account/api-auth';
+import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account/auth';
 import { isConfiguredPhoneNumberId, type UserRecord } from '../db';
 
 export interface ActiveClinicAuth {

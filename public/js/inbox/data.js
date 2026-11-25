@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/catalog.ts
+  // src/catalog/catalog.ts
   var catalogName = (name) => name.trim().toLocaleLowerCase("pt-BR");
   function catalogItems(config) {
     return Array.isArray(config.procedure_items) ? config.procedure_items : [];
@@ -24,7 +24,7 @@
     return scope.mode === "all" ? !scope.ids.includes(serviceId) : scope.ids.includes(serviceId);
   }
 
-  // src/dashboard-navigation.ts
+  // src/shared/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
   function connectionTab(channel) {
     return channel + "-conexao";

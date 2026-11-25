@@ -1,13 +1,13 @@
-import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../auth';
-import { jsonResponse } from '../http';
-import { buildMetaPayload, processIntegrationDeliveries } from '../integration-deliveries';
+import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account/auth';
+import { jsonResponse } from '../shared/http';
+import { buildMetaPayload, processIntegrationDeliveries } from '../crm/integration-deliveries';
 import {
   defaultCapiEvents, trackingWebhookEvents, type CapiEvents, type TextTrackingRule,
   type WorkspaceTrackingConfig, type WorkspaceWebhook,
-} from '../tracking-contract';
-import type { Env, Tenant } from '../types';
-import { verifyWebhookDestination, WebhookDestinationError } from '../webhook-destination';
-import { parseWorkspaceModules } from '../workspace-modules';
+} from '../crm/tracking-contract';
+import type { Env, Tenant } from '../shared/types';
+import { verifyWebhookDestination, WebhookDestinationError } from '../crm/webhook-destination';
+import { parseWorkspaceModules } from '../account/workspace-modules';
 
 class TrackingInputError extends Error {}
 

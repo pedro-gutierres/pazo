@@ -1,0 +1,296 @@
+import type { SupportedChannel } from '../channels/channels';
+import type { Env } from "./types";
+import type { SystemPromptParts } from "../attendance/prompt";
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ImageAttachment {
+  mimeType: string;
+  base64Data: string;
+}
+export type SimulationAttachment = ImageAttachment;
+
+export interface ClaudeTool {
+  name: string;
+  description: string;
+  input_schema: {
+    type: "object";
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+  cache_control?: { type: "ephemeral" };
+}
+
+type VisionMime = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+export interface TextBlock {
+  type: "text";
+  text: string;
+}
+export interface ImageBlock {
+  type: "image";
+  source: { type: "base64"; media_type: VisionMime; data: string };
+}
+export interface PdfBlock {
+  type: "document";
+  source: { type: "base64"; media_type: "application/pdf"; data: string };
+}
+export interface ToolUseBlock {
+  type: "tool_use";
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+export interface ToolResultBlock {
+  type: "tool_result";
+  tool_use_id: string;
+  content: string;
+  is_error?: boolean;
+}
+export type ClaudeContentBlock = TextBlock | ImageBlock | PdfBlock | ToolUseBlock | ToolResultBlock;
+export type ClaudeMessage = { role: ChatTurn["role"]; content: string | ClaudeContentBlock[] };
+
+interface TokenUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+}
+interface ClaudeResponse {
+  content?: (TextBlock | ToolUseBlock)[];
+  stop_reason?: string;
+  usage?: TokenUsage;
+}
+interface ClaudeOptions {
+  apiKey: string;
+  model: string;
+  effort: string;
+  apiVersion: string;
+  channel: SupportedChannel | "support" | "simulation";
+  signal: AbortSignal;
+  request?: (url: string, init: RequestInit) => Promise<Response>;
+}
+
+export interface ClaudeTurnResult {
+  text: string;
+  toolUses: ToolUseBlock[];
+  content: (TextBlock | ToolUseBlock)[];
+  stopReason?: string;
+}
+
+const SUPPORT_API_VERSION = "2026-10-21";
+
+export class ClaudeRequestError extends Error {
+  constructor(readonly code: string, readonly status?: number, readonly requestId?: string) {
+    super(code);
+    this.name = "ClaudeRequestError";
+  }
+}
+
+function normalizeVisionMime(mimeType: string): VisionMime | null {
+  const base = mimeType.split(";")[0].trim().toLowerCase();
+  if (base === "image/jpg" || base === "image/jpeg") return "image/jpeg";
+  if (base === "image/png" || base === "image/gif" || base === "image/webp") return base;
+  return null;
+}
+
+export function buildClaudeMessages(
+  history: ChatTurn[],
+  attachment?: ImageAttachment | null,
+  allowPdf = false,
+): ClaudeMessage[] {
+  const messages: ClaudeMessage[] = [...history];
+  const latest = history.at(-1);
+  if (latest?.role === "user" && attachment) {
+    const mime = normalizeVisionMime(attachment.mimeType);
+    const block: ImageBlock | PdfBlock | undefined = mime
+      ? { type: "image", source: { type: "base64", media_type: mime, data: attachment.base64Data } }
+      : allowPdf && attachment.mimeType === "application/pdf"
+        ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: attachment.base64Data } }
+        : undefined;
+    if (block) {
+      messages[messages.length - 1] = {
+        role: "user",
+        content: [block, { type: "text", text: latest.content || "O contato enviou esta imagem." }],
+      };
+    }
+  }
+  return messages;
+}
+
+function withCachedTools(tools?: ClaudeTool[]): ClaudeTool[] | undefined {
+  if (!tools?.length) return undefined;
+  return tools.map((tool, index) => (
+    index === tools.length - 1 && !tool.cache_control
+      ? { ...tool, cache_control: { type: "ephemeral" } }
+      : tool
+  ));
+}
+
+async function createMessage(
+  options: ClaudeOptions,
+  system: string | SystemPromptParts,
+  messages: ClaudeMessage[],
+  tools?: ClaudeTool[],
+): Promise<ClaudeResponse> {
+  const stable = typeof system === "string" ? system : system.staticPrompt;
+  const dynamic = typeof system === "string" ? "" : system.dynamicContext;
+  const cachedTools = withCachedTools(tools);
+  const startedAt = Date.now();
+  let response: Response;
+  try {
+    response = await (options.request ?? fetch)("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal: options.signal,
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": options.apiKey,
+        "anthropic-version": options.apiVersion,
+      },
+      body: JSON.stringify({
+        model: options.model,
+        max_tokens: 2000,
+        system: [
+          { type: "text", text: stable, cache_control: { type: "ephemeral" } },
+          ...(dynamic.trim() ? [{ type: "text", text: dynamic }] : []),
+        ],
+        ...(cachedTools ? { tools: cachedTools } : {}),
+        messages,
+        output_config: { effort: options.effort },
+      }),
+    });
+  } catch {
+    throw new ClaudeRequestError(options.signal.aborted ? "CLAUDE_TIMEOUT" : "CLAUDE_NETWORK_ERROR");
+  }
+  const header = response.headers.get("request-id") || "";
+  const requestId = /^req_[A-Za-z0-9]{1,100}$/.test(header) ? header : undefined;
+  if (!response.ok) {
+    console.warn("[CLAUDE_ERROR]", JSON.stringify({
+      channel: options.channel, status: response.status, requestId, elapsedMs: Date.now() - startedAt,
+    }));
+    throw new ClaudeRequestError("CLAUDE_HTTP_ERROR", response.status, requestId);
+  }
+  const data = await response.json().catch(() => null) as ClaudeResponse | null;
+  if (!Array.isArray(data?.content)) throw new ClaudeRequestError("CLAUDE_INVALID_RESPONSE", response.status, requestId);
+  const usage = data.usage;
+  if (usage) {
+    console.log("[CLAUDE_USAGE]", JSON.stringify({
+      channel: options.channel, requestId, elapsedMs: Date.now() - startedAt,
+      input: usage.input_tokens ?? 0, output: usage.output_tokens ?? 0,
+      cacheWrite: usage.cache_creation_input_tokens ?? 0, cacheRead: usage.cache_read_input_tokens ?? 0,
+    }));
+  }
+  return data;
+}
+
+function getTextBlocks(content: (TextBlock | ToolUseBlock)[]): TextBlock[] {
+  return content.filter((block): block is TextBlock => block?.type === "text" && typeof block.text === "string");
+}
+
+function getToolUseBlocks(content: (TextBlock | ToolUseBlock)[]): ToolUseBlock[] {
+  return content.filter((block): block is ToolUseBlock =>
+    block?.type === "tool_use"
+    && typeof block.id === "string"
+    && typeof block.name === "string"
+    && Boolean(block.input)
+    && typeof block.input === "object"
+    && !Array.isArray(block.input));
+}
+
+// Fluxo estruturado (texto + Tool Calling) usado pelo motor único de atendimento (Produção e Simulador).
+export async function askClaudeTurn(
+  env: Env,
+  options: {
+    mode: "production" | "simulation";
+    channel: SupportedChannel;
+    request?: ClaudeOptions["request"];
+  },
+  system: string | SystemPromptParts,
+  messages: ClaudeMessage[],
+  tools?: ClaudeTool[],
+): Promise<ClaudeTurnResult> {
+  const simulation = options.mode === "simulation";
+  const apiKey = (simulation ? (env.ANTHROPIC_API_KEY || env.ANTHROPIC_SUPPORT_API_KEY) : env.ANTHROPIC_API_KEY)?.trim() ?? "";
+  if (simulation && !apiKey) throw new ClaudeRequestError("CLAUDE_SUPPORT_NOT_CONFIGURED");
+
+  const result = await createMessage({
+    apiKey,
+    model: simulation
+      ? env.SUPPORT_SIMULATION_MODEL?.trim() || env.CLAUDE_MODEL || "claude-haiku-5-5"
+      : env.CLAUDE_MODEL,
+    effort: simulation ? env.CLAUDE_EFFORT || "low" : env.CLAUDE_EFFORT,
+    apiVersion: simulation ? SUPPORT_API_VERSION : "2023-06-01",
+    channel: simulation ? "simulation" : options.channel,
+    signal: AbortSignal.timeout(options.request ? 15_000 : 25_000),
+    request: options.request,
+  }, system, messages, tools);
+
+  if (simulation && result.stop_reason && !["end_turn", "stop_sequence", "tool_use"].includes(result.stop_reason)) {
+    throw new ClaudeRequestError("CLAUDE_UNFINISHED_RESPONSE");
+  }
+
+  const content = (result.content ?? []).filter(
+    (block): block is TextBlock | ToolUseBlock =>
+      (block?.type === "text" && typeof block.text === "string")
+      || (block?.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string"),
+  );
+  return {
+    text: getTextBlocks(content).map(block => block.text).join("").trim(),
+    toolUses: getToolUseBlocks(content),
+    content,
+    stopReason: result.stop_reason,
+  };
+}
+
+// Fluxo simples de texto e visão (follow-ups e chamadas diretas).
+export async function askClaude(
+  env: Env,
+  system: string | SystemPromptParts,
+  history: ChatTurn[],
+  latestImage?: ImageAttachment | null,
+  request?: ClaudeOptions["request"],
+  channel: SupportedChannel = "whatsapp",
+): Promise<string | null> {
+  const messages = buildClaudeMessages(history, latestImage, false);
+  const result = await createMessage({
+    apiKey: env.ANTHROPIC_API_KEY,
+    model: env.CLAUDE_MODEL,
+    effort: env.CLAUDE_EFFORT,
+    apiVersion: "2023-06-01",
+    channel,
+    signal: AbortSignal.timeout(request ? 15_000 : 25_000),
+    request,
+  }, system, messages);
+  return getTextBlocks(result.content ?? []).map(block => block.text).join("").trim() || null;
+}
+
+export async function askAssistantClaude(
+  env: Env,
+  channel: "support" | "simulation",
+  system: string | SystemPromptParts,
+  history: ChatTurn[],
+  attachment?: SimulationAttachment,
+): Promise<string> {
+  const apiKey = (env.ANTHROPIC_API_KEY || env.ANTHROPIC_SUPPORT_API_KEY)?.trim();
+  if (!apiKey) throw new ClaudeRequestError("CLAUDE_SUPPORT_NOT_CONFIGURED");
+  const options: ClaudeOptions = {
+    apiKey,
+    model: channel === "simulation"
+      ? env.SUPPORT_SIMULATION_MODEL?.trim() || env.CLAUDE_MODEL || "claude-haiku-5-5"
+      : env.SUPPORT_CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
+    effort: channel === "simulation" ? env.CLAUDE_EFFORT || "low" : "medium",
+    apiVersion: SUPPORT_API_VERSION,
+    signal: AbortSignal.timeout(25_000),
+    channel,
+  };
+  const messages = buildClaudeMessages(history, channel === "simulation" ? attachment : undefined, channel === "simulation");
+  const result = await createMessage(options, system, messages);
+  if (result.stop_reason && result.stop_reason !== "end_turn" && result.stop_reason !== "stop_sequence") {
+    throw new ClaudeRequestError("CLAUDE_UNFINISHED_RESPONSE");
+  }
+  const text = getTextBlocks(result.content ?? []).map(block => block.text).join("").trim();
+  if (!text) throw new ClaudeRequestError("CLAUDE_EMPTY_RESPONSE");
+  return text;
+}

@@ -1,12 +1,12 @@
-import { jsonResponse } from '../http';
-import { connectedFollowupToken, FollowupProviderError, listMetaTemplates, templateMatches } from '../followup-whatsapp';
-import type { FollowupRule, TemplateVariable } from '../followup-contract';
+import { jsonResponse } from '../shared/http';
+import { connectedFollowupToken, FollowupProviderError, listMetaTemplates, templateMatches } from '../crm/followup-whatsapp';
+import type { FollowupRule, TemplateVariable } from '../crm/followup-contract';
 import { crmPipeline, crmStages, CrmInputError, editCrmConversation, booleanInput, object, readInput, replaceLostReasons, replaceStages,
-  requiredText, type Actor, type Input } from '../repositories/crm';
-import { followupRules } from '../repositories/followup';
-import { conversionKey, validReais } from '../repositories/tracking';
-import type { Env, Tenant } from '../types';
-import { parseWorkspaceModules } from '../workspace-modules';
+  requiredText, type Actor, type Input } from '../crm/crm-repo';
+import { followupRules } from '../crm/followup-repo';
+import { conversionKey, validReais } from '../crm/tracking-repo';
+import type { Env, Tenant } from '../shared/types';
+import { parseWorkspaceModules } from '../account/workspace-modules';
 
 function failure(error: unknown) {
   if (error instanceof CrmInputError) return jsonResponse({error:error.message},error.status);

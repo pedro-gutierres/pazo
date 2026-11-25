@@ -1,14 +1,14 @@
-import type { AppointmentService } from '../repositories/agenda';
-import { bookableCatalogServices, professionalOffersService, catalogMigrationMessage, catalogMigrationPending, catalogServices, type ProfessionalScope } from '../catalog';
-import { tenantConfig } from '../access';
-import type { Env, ProfessionalRecord } from '../types';
+import type { AppointmentService } from '../agenda/repository';
+import { bookableCatalogServices, professionalOffersService, catalogMigrationMessage, catalogMigrationPending, catalogServices, type ProfessionalScope } from '../catalog/catalog';
+import { tenantConfig } from '../account/access';
+import type { Env, ProfessionalRecord } from '../shared/types';
 import { getUserById, listAppointments, getAppointmentById, checkAppointmentConflict,
   createAppointment, createAppointmentFromConversation, updateAppointmentDetails, deleteAppointment,
   listProfessionals, getProfessionalById, createProfessional, updateProfessional, deleteProfessional } from '../db';
-import { requireSession } from '../api-auth';
-import { runDayBeforeConfirmations } from '../confirmations';
-import { jsonResponse } from '../http';
-import { startIntegrationDeliveries } from '../integration-deliveries';
+import { requireSession } from '../account/api-auth';
+import { runDayBeforeConfirmations } from '../agenda/confirmations';
+import { jsonResponse } from '../shared/http';
+import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 
 function readCatalogScope(value: unknown, services: ReturnType<typeof catalogServices>): ProfessionalScope | undefined {
   if (value === undefined) return;

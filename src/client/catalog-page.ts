@@ -1,12 +1,12 @@
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
 import { catalogProductPending, productFulfillmentLabel, productPaymentInstructionsLabel, productPaymentInstructionsLimit,
-  servicePaymentInstructionsLimit, servicePaymentMethods, type CatalogEntry } from '../catalog';
-import { catalogCurrencies, formatCatalogPrice, formatServicePrice, readCatalogPrice } from '../catalog-price';
-import { durationMinutes } from '../dates';
-import { escapeHtml } from '../http';
+  servicePaymentInstructionsLimit, servicePaymentMethods, type CatalogEntry } from '../catalog/catalog';
+import { catalogCurrencies, formatCatalogPrice, formatServicePrice, readCatalogPrice } from '../catalog/price';
+import { durationMinutes } from '../shared/dates';
+import { escapeHtml } from '../shared/http';
 import { confirmFunnelAction, funnelWorkspace } from './funnels-api';
-import type { ProcedureItem } from '../types';
+import type { ProcedureItem } from '../shared/types';
 
 const node = (id: string) => document.getElementById(id);
 const directory = node('catalogDirectory');

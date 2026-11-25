@@ -1,5 +1,5 @@
-import { accountOverviewPath, channelNames, connectionTab } from '../../dashboard-navigation';
-import type { SupportedChannel } from '../../channels';
+import { accountOverviewPath, channelNames, connectionTab } from '../../shared/dashboard-navigation';
+import type { SupportedChannel } from '../../channels/channels';
 
 function escapeHtml(str: string): string {
   return str

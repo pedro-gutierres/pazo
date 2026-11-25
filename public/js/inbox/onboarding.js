@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/dashboard-navigation.ts
+  // src/shared/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
 
   // src/client/funnels-api.ts

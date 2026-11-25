@@ -137,7 +137,7 @@
       });
     }
 
-    function populateProfProceduresCheckboxes(prof?: import('../types').ProfessionalRecord) {
+    function populateProfProceduresCheckboxes(prof?: import('../shared/types').ProfessionalRecord) {
       const container = document.getElementById('profProceduresCheckboxes');
       if (!container) return;
 
@@ -160,7 +160,7 @@
     };
 
     type ProfessionalDialog = ProfessionalDialogOptions & {
-      professional?: import('../types').ProfessionalRecord;
+      professional?: import('../shared/types').ProfessionalRecord;
       saving: boolean;
     };
 

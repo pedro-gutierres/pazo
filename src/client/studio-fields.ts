@@ -1,4 +1,4 @@
-import { funnelTextLimits as limits, playbookLimits } from '../funnel-contract';
+import { funnelTextLimits as limits, playbookLimits } from '../funnels/contract';
 
 const groups = {
   qualification_questions: [{ key: 'question', title: 'Pergunta de qualificação', limit: limits.short }],
@@ -9,11 +9,6 @@ const groups = {
   faq_items: [
     { key: 'question', title: 'Pergunta frequente', limit: limits.short },
     { key: 'answer', title: 'Resposta', limit: limits.answer },
-  ],
-  conversion_offers: [
-    { key: 'name', title: 'Nome do produto ou plano', limit: limits.name },
-    { key: 'url', title: 'Link de pagamento', limit: limits.url },
-    { key: 'guidance', title: 'Quando enviar (opcional)', limit: limits.guidance, optional: true },
   ],
 };
 type Group = keyof typeof groups;

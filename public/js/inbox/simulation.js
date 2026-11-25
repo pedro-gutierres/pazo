@@ -1,11 +1,11 @@
 "use strict";
 (() => {
-  // src/http.ts
+  // src/shared/http.ts
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
   }
 
-  // src/simulation-media.ts
+  // src/attendance/simulation-media.ts
   var SIMULATION_AUDIO_SECONDS = 120;
   var formats = {
     "image/jpeg": "image",

@@ -1,5 +1,5 @@
-import { catalogServices, professionalOffers, professionalScope } from '../catalog';
-import { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab } from '../dashboard-navigation';
+import { catalogServices, professionalOffers, professionalScope } from '../catalog/catalog';
+import { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab } from '../shared/dashboard-navigation';
 import { chatApi } from './chat-api';
 import { configApi } from './config-api';
 

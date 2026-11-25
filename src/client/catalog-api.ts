@@ -1,4 +1,4 @@
-import type { CatalogDirectory, CatalogEntry } from '../catalog';
+import type { CatalogDirectory, CatalogEntry } from '../catalog/catalog';
 
 export type CatalogData = CatalogDirectory & { revision: string; item?: CatalogEntry };
 

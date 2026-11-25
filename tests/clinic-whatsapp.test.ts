@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import worker from "../src/index";
-import { hashPassword, verifyPassword, decryptTenantToken, encryptTenantToken } from "../src/auth";
-import type { Env } from "../src/types";
+import { hashPassword, verifyPassword, decryptTenantToken, encryptTenantToken } from "../src/account/auth";
+import type { Env } from "../src/shared/types";
 import { MockD1Database } from "./d1-mock";
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {

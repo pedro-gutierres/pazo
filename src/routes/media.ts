@@ -1,8 +1,8 @@
-import type { Env } from '../types';
-import { authenticateAccount, requireSession } from '../api-auth';
+import type { Env } from '../shared/types';
+import { authenticateAccount, requireSession } from '../account/api-auth';
 import { getMessageMediaForTenant } from '../db';
-import { mimeToExtension } from '../media';
-import { jsonResponse } from '../http';
+import { mimeToExtension } from '../shared/media';
+import { jsonResponse } from '../shared/http';
 
 export async function handleMediaRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
     // -------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 declare global {
-  var currentAccess: ReturnType<typeof import('../onboarding').publicWorkspaceAccess> | null;
+  var currentAccess: ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess> | null;
   const loadOnboarding: (options?: { background?: boolean }) => Promise<boolean>;
   const loadAgendaBlocks: () => Promise<void>;
   const applyCommercialLocks: () => void;
@@ -69,13 +69,13 @@ declare global {
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (str: string | null | undefined) => string;
     updateChatComposer?: () => void;
-    openChannelChat?: (channel: import('../channels').SupportedChannel, conversationId?: string) => Promise<void>;
+    openChannelChat?: (channel: import('../channels/channels').SupportedChannel, conversationId?: string) => Promise<void>;
     loadFunnelChannels?: () => Promise<void>;
-    hasPendingFunnel?: (channel: import('../channels').SupportedChannel) => boolean;
-    refreshSimulationFunnels?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
-    refreshFunnelOptions?: (funnels: import('../funnel-contract').ListedFunnel[]) => void;
+    hasPendingFunnel?: (channel: import('../channels/channels').SupportedChannel) => boolean;
+    refreshSimulationFunnels?: (funnels: import('../funnels/contract').ListedFunnel[]) => void;
+    refreshFunnelOptions?: (funnels: import('../funnels/contract').ListedFunnel[]) => void;
     loadCatalogView?: (kind: 'service' | 'product', options?: { createCatalogItem?: boolean; returnToFunnel?: boolean; servicePricing?: 'paid' | 'free' }) => Promise<void>;
-    loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; resumeCatalog?: boolean; returnChannel?: import('../channels').SupportedChannel }) => void | Promise<void>;
+    loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; resumeCatalog?: boolean; returnChannel?: import('../channels/channels').SupportedChannel }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
     currentUser?: any;
@@ -84,7 +84,7 @@ declare global {
     currentWorkspaces?: any[];
     currentWorkspace?: any;
     activeConversationId?: string | null;
-    activeChannel?: import('../channels').SupportedChannel;
+    activeChannel?: import('../channels/channels').SupportedChannel;
     readonly channelRevision?: number;
     activePhone?: string | null;
     conversations?: any[];
@@ -98,11 +98,11 @@ declare global {
     loadOverviewView?: () => Promise<void>;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
-    openCrmChat?: (id:string, channel?: import('../channels').SupportedChannel) => Promise<void>;
+    openCrmChat?: (id:string, channel?: import('../channels/channels').SupportedChannel) => Promise<void>;
     syncChatTrackingView?: () => void;
     leaveAttendancePage?: () => void;
     refreshAttendanceControls?: () => void;
-    selectAttendanceChannel?: (channel: import('../channels').SupportedChannel) => void;
+    selectAttendanceChannel?: (channel: import('../channels/channels').SupportedChannel) => void;
     refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
@@ -123,7 +123,7 @@ declare global {
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;
   const getMissingListFromConfig: (cfg?: any) => string[];
-  const isCrucialTrainingComplete: (channel?: import('../channels').SupportedChannel) => boolean;
+  const isCrucialTrainingComplete: (channel?: import('../channels/channels').SupportedChannel) => boolean;
   const goToTrainingAndHighlightMissing: () => void;
   const formatAudioSeconds: (secs: any) => string;
   const updateAiStatusUI: () => void;

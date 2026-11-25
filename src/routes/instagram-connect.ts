@@ -1,11 +1,11 @@
-import { connectionTab } from '../dashboard-navigation';
-import { authenticateAccount, authorizeWorkspace, requireSession } from '../api-auth';
-import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret, isSuperAdminAuthorized } from '../auth';
-import { jsonResponse, SECURITY_HEADERS } from '../http';
-import { hexBytes, instagramGraph, instagramId } from '../instagram';
+import { connectionTab } from '../shared/dashboard-navigation';
+import { authenticateAccount, authorizeWorkspace, requireSession } from '../account/api-auth';
+import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret, isSuperAdminAuthorized } from '../account/auth';
+import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
+import { hexBytes, instagramGraph, instagramId } from '../channels/instagram';
 import { connectedInstagramByExternalId, instagramAccountForWorkspace, saveInstagramConnection,
-  disconnectWorkspaceInstagram, type InstagramAccount } from '../repositories/instagram-accounts';
-import type { Env } from '../types';
+  disconnectWorkspaceInstagram, type InstagramAccount } from '../channels/instagram-accounts-repo';
+import type { Env } from '../shared/types';
 
 const base = '/api/channels/instagram';
 const callbackPath = base + '/callback';

@@ -1,6 +1,6 @@
 import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from "./brand";
 import { inboxPlanView } from "./inbox/plan-view";
-import type { PlanOffer } from "../plans";
+import type { PlanOffer } from "../billing/plans";
 import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
 import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
 import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";

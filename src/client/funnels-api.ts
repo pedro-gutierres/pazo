@@ -1,5 +1,5 @@
-import type { FunnelConfirmation, FunnelDetail, ListedFunnel } from '../funnel-contract';
-import { channelNames } from '../dashboard-navigation';
+import type { FunnelConfirmation, FunnelDetail, ListedFunnel } from '../funnels/contract';
+import { channelNames } from '../shared/dashboard-navigation';
 
 export function funnelWorkspace() {
   return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || '';

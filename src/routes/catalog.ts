@@ -1,17 +1,17 @@
-import { tenantConfig } from '../access';
-import { refreshAgendaAfterProfessionalChange } from '../agenda-readiness';
-import { requireSession } from '../api-auth';
-import { catalogPriceAmount, isCatalogCurrency } from '../catalog-price';
+import { tenantConfig } from '../account/access';
+import { refreshAgendaAfterProfessionalChange } from '../agenda/readiness';
+import { requireSession } from '../account/api-auth';
+import { catalogPriceAmount, isCatalogCurrency } from '../catalog/price';
 import { catalogMigrationMessage, catalogMigrationPending, catalogItems, catalogName, catalogPending, catalogServices,
   productPaymentInstructionsLimit, professionalOffers, professionalScope, servicePaymentInstructionsLimit,
-  servicePaymentMethods, type CatalogDirectory, type CatalogItem } from '../catalog';
-import { funnelConfirmation } from '../funnel-changes';
-import { durationMinutes } from '../dates';
-import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnel-validation';
-import { jsonResponse, readBounded } from '../http';
-import { listProfessionals } from '../repositories/agenda';
-import type { Env, ProcedureItem, ProfessionalRecord, Tenant } from '../types';
-import { parseWorkspaceModules } from '../workspace-modules';
+  servicePaymentMethods, type CatalogDirectory, type CatalogItem } from '../catalog/catalog';
+import { funnelConfirmation } from '../funnels/changes';
+import { durationMinutes } from '../shared/dates';
+import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnels/validation';
+import { jsonResponse, readBounded } from '../shared/http';
+import { listProfessionals } from '../agenda/repository';
+import type { Env, ProcedureItem, ProfessionalRecord, Tenant } from '../shared/types';
+import { parseWorkspaceModules } from '../account/workspace-modules';
 
 function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
   const { kind, pricing, modality } = body;
@@ -69,6 +69,7 @@ function validatedPrice(value: string | undefined, selectedCurrency: unknown, be
 
 const referenced = `SELECT f.name FROM funnels f WHERE f.tenant_id=?1 AND (
   EXISTS (SELECT 1 FROM json_each(f.steps_json,'$.service_ids') WHERE value=?2)
+  OR json_extract(f.steps_json,'$.service_id')=?2
   OR EXISTS (SELECT 1 FROM json_each(f.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))`;
 
 function directory(items: ProcedureItem[], all: ProfessionalRecord[], agenda: boolean): CatalogDirectory {
@@ -110,8 +111,7 @@ function removeProfessionalService(pro: ProfessionalRecord, service: CatalogItem
 
 async function writeCatalog(db: Env['DB'], tenant: Tenant, itemId: string, items: ProcedureItem[],
   professionals: ProfessionalRecord[], nextProfessionals: ProfessionalRecord[], rejectReferenced: boolean) {
-  const nextConfig = { ...tenantConfig(tenant), catalog_revision: crypto.randomUUID(), procedure_items: items,
-    procedures: items.filter(row => row.checked !== false).map(row => row.name) };
+  const nextConfig = { ...tenantConfig(tenant), catalog_revision: crypto.randomUUID(), procedure_items: items };
   const serialized = JSON.stringify(nextConfig);
   const update = db.prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
     AND (?5=0 OR NOT EXISTS (${referenced}))
@@ -219,7 +219,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
     if (!service && currentItem.pending.length && body.confirm_incomplete !== true) {
       throw new FunnelInputError('Confirme o salvamento do produto com informações incompletas.', 409);
     }
-    const invalidates = Boolean(before && (!currentItem.eligible || item.pricing !== before.pricing));
+    const invalidates = Boolean(before && !currentItem.eligible);
     if (invalidates) {
       const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
       if (results.length) throw new FunnelInputError('Substitua ou retire o item destes funis antes de salvar: ' + results.map(row => row.name).join(', ') + '.', 409);

@@ -1,6 +1,6 @@
-import type { Env } from '../types';
-import { whatsappTransport } from '../channel-transport';
-import { SECURITY_HEADERS } from '../http';
+import type { Env } from '../shared/types';
+import { whatsappTransport } from '../channels/transport';
+import { SECURITY_HEADERS } from '../shared/http';
 
 const { verifySignature, extractJobs } = whatsappTransport;
 

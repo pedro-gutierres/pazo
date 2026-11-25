@@ -1,16 +1,16 @@
-import { catalogReady, catalogSelection, professionalOffersService, serviceIds } from '../catalog';
-import { listProfessionals } from '../repositories/agenda';
-import { parseWorkspaceModules } from '../workspace-modules';
-import { tenantConfig } from '../access';
-import { requireSession } from '../api-auth';
-import { channelConfig } from '../channel-config';
-import { attendanceChannels, attendanceSnapshot, liveFunnelImpact, funnelConfirmation, sameAttendanceSnapshot } from '../funnel-changes';
-import { funnelMeeting, type FunnelChannel, type ResolvedFunnel } from '../funnel-contract';
-import { expectFields, FunnelInputError, inputObject, validateFunnelBehavior, validateFunnelDefinition, validFunnelName } from '../funnel-validation';
-import { jsonResponse, readBounded } from '../http';
-import { allFunnelClosersActiveSql, createFunnel, findFunnel, funnelVersion, hasFunnelProfessional, listFunnels } from '../repositories/funnels';
-import { instagramAccountForWorkspace } from '../repositories/instagram-accounts';
-import type { Env } from '../types';
+import { catalogReady, catalogSelection, professionalOffersService, serviceIds } from '../catalog/catalog';
+import { listProfessionals } from '../agenda/repository';
+import { parseWorkspaceModules } from '../account/workspace-modules';
+import { tenantConfig } from '../account/access';
+import { requireSession } from '../account/api-auth';
+import { channelConfig } from '../channels/config';
+import { attendanceChannels, attendanceSnapshot, liveFunnelImpact, funnelConfirmation, sameAttendanceSnapshot } from '../funnels/changes';
+import { funnelMeeting, type FunnelChannel, type ResolvedFunnel } from '../funnels/contract';
+import { expectFields, FunnelInputError, inputObject, validateFunnelBehavior, validateFunnelDefinition, validFunnelName } from '../funnels/validation';
+import { jsonResponse, readBounded } from '../shared/http';
+import { allFunnelClosersActiveSql, createFunnel, findFunnel, funnelVersion, listFunnels } from '../funnels/repository';
+import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
+import type { Env } from '../shared/types';
 
 export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
   const match = url.pathname.match(/^\/api\/funnels(?:\/([a-zA-Z0-9_-]{1,80}))?$/);
@@ -45,9 +45,6 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
   }
 
   const conflict = () => jsonResponse({ error: 'O funil ou os canais mudaram. Atualize os dados antes de salvar.' }, 409);
-  const inUse = (channels: FunnelChannel[]) => jsonResponse({
-    error: 'Troque ou remova o funil nos canais vinculados antes de continuar.', code: 'FUNNEL_IN_USE', channels,
-  }, 409);
 
   try {
     let payload: unknown;
@@ -86,10 +83,6 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     expectFields(input, ['name', 'objective_type', 'steps', 'behavior', 'updated_at', 'confirmation']);
     if (previous && input.updated_at !== previous.updated_at) return conflict();
     const definition = validateFunnelDefinition(input.objective_type ?? previous?.objective_type, input.steps ?? previous?.steps);
-    if (definition.objective_type === 'schedule_paid' && !definition.steps.service_ids
-      && (previous?.objective_type !== 'schedule_paid' || definition.steps.price !== previous.steps.price)) {
-      throw new FunnelInputError('Selecione os serviços deste funil no catálogo.');
-    }
     const funnel: ResolvedFunnel = {
       ...definition, behavior: input.behavior === undefined ? previous?.behavior : validateFunnelBehavior(input.behavior),
       id: previous?.id ?? crypto.randomUUID(),
@@ -100,24 +93,16 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     if (catalogSelection(funnel)) {
       const agenda = Boolean(serviceIds(funnel));
       const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
-      const meetingServiceId = meeting?.service_id;
-      const invalidCloser = input.steps !== undefined && meetingServiceId && meeting?.professional_ids?.some(id =>
-        !professionals?.some(professional => professional.id === id && professionalOffersService(professional, config, meetingServiceId)));
-      if (invalidCloser || agenda && !parseWorkspaceModules(tenant).agenda || !catalogReady(config, funnel, professionals)) {
-        throw new FunnelInputError(meeting?.professional_ids
-          ? 'Escolha um serviço disponível no catálogo e closers ativos vinculados a ele.' : meeting
-          ? 'Escolha um serviço disponível em Serviços e um profissional habilitado para realizá-lo.'
+      const invalidCloser = input.steps !== undefined && meeting?.professional_ids.some(closerId =>
+        !professionals?.some(professional => professional.id === closerId && professionalOffersService(professional, config, meeting.service_id)));
+      if (invalidCloser || (agenda && !parseWorkspaceModules(tenant).agenda) || !catalogReady(config, funnel, professionals)) {
+        throw new FunnelInputError(meeting
+          ? 'Escolha um serviço disponível no catálogo e closers ativos vinculados a ele.'
           : 'Selecione somente itens disponíveis do catálogo deste negócio.');
       }
       funnel.catalog_ready = true;
     }
-    const unchangedMeeting = Boolean(meeting && previous && funnelMeeting(previous)?.professional_id === meeting.professional_id
-      && input.steps === undefined);
-    funnel.professional_active = meeting?.professional_id === null ? funnel.catalog_ready === true
-      : meeting ? await hasFunnelProfessional(db, tenant.id, funnel) : false;
-    if (meeting && !funnel.professional_active && !unchangedMeeting) {
-      throw new FunnelInputError('Escolha um profissional ativo deste negócio.');
-    }
+    funnel.professional_active = Boolean(meeting && funnel.catalog_ready === true);
     if (!previous) {
       await createFunnel(db, tenant.id, funnel, catalogSelection(funnel) ? tenant.bot_config : undefined);
       return jsonResponse({ funnel: detail(funnel) }, 201);
@@ -140,14 +125,13 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
 
     const pauseWhatsApp = impact.some(item => item.channel === 'whatsapp' && item.pauses);
     const pauseInstagram = impact.some(item => item.channel === 'instagram' && item.pauses);
-    const statements = [db.prepare(`UPDATE funnels SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?10
+    const statements = [db.prepare(`UPDATE funnels SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?9
       WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-      AND (?9 IS NULL OR EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=?9 AND p.active=1))
       ${input.steps !== undefined ? `AND ${allFunnelClosersActiveSql('?6', '?1')}` : ''}
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(11)}
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(10)}
 )`).bind(tenant.id, previous.id, previous.updated_at,
         funnel.name, funnel.objective_type, JSON.stringify(funnel.steps), 1, funnel.updated_at,
-        unchangedMeeting ? null : meeting?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {}), ...snapshot)];
+        JSON.stringify(funnel.behavior ?? {}), ...snapshot)];
     if (pauseWhatsApp) statements.push(db.prepare(`UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
       WHERE id=?1 AND changes()=1`).bind(tenant.id));
     if (pauseInstagram) statements.push(db.prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1

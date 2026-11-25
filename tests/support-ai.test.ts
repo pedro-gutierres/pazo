@@ -1,14 +1,14 @@
-import { paidFunnel, freeFunnel, handoffFunnel, salesFunnel, triageFunnel, isAttendanceClassification, attendanceClassification } from './funnel-fixtures';
-import type { FunnelDefinition } from '../src/funnel-contract';
+import { serviceFunnel, handoffFunnel, salesFunnel, triageFunnel, claudeText, claudeToolUse, lastToolResult } from './funnel-fixtures';
+import type { FunnelDefinition } from '../src/funnels/contract';
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askClaude, ClaudeRequestError, type ChatTurn } from "../src/claude";
-import { assistFromCatalog } from '../src/attendance-catalog';
-import { buildSystemPromptParts } from "../src/prompt";
-import { askPatientSimulation } from "../src/simulation-ai";
-import { answerSupportWithTitle, askSupportAssistant } from "../src/support-ai";
-import { redactAssistantText } from "../src/assistant-text";
-import type { Env, Tenant } from "../src/types";
+import { askClaude, ClaudeRequestError, type ChatTurn } from "../src/shared/claude";
+import { buildSystemPromptParts } from "../src/attendance/prompt";
+import { askPatientSimulation } from "../src/attendance/simulation-ai";
+import { executeCatalogLookup, executeGetCheckoutLink } from "../src/attendance/tools";
+import { answerSupportWithTitle, askSupportAssistant } from "../src/support/ai";
+import { redactAssistantText } from "../src/attendance/text";
+import type { Env, Tenant } from "../src/shared/types";
 
 const tenant: Tenant = {
   id: "tenant-private", name: "Clínica Fictícia", phone_number_id: "100000000000001",
@@ -16,8 +16,11 @@ const tenant: Tenant = {
   paddle_customer_id: "private-paddle-id", responsible_name: "Dado Pessoal",
   bot_config: JSON.stringify({
     clinic_name: "Clínica Fictícia", hours: "Terça a sexta",
-    channels: { whatsapp: { tone: "acolhedor" }, instagram: {} },
-    procedure_items: [{ id: "avaliacao", name: "Avaliação", checked: true, duration: "45 min" }],
+    channels: { whatsapp: {}, instagram: {} },
+    procedure_items: [
+      { id: "avaliacao", name: "Avaliação", kind: "service", checked: true, duration: "45 min", pricing: "paid", price: "100", currency: "BRL" },
+      { id: "kit", name: "Kit", kind: "physical", checked: true, price: "50", currency: "BRL", note: "Kit completo.", fulfillment: "Retirada", checkout_url: "https://example.test/comprar" },
+    ],
     internal_token: "out-of-scope",
   }),
 };
@@ -32,8 +35,7 @@ const env = {
 } as unknown as Env;
 
 type MockReply = Record<string, unknown> | Response;
-function mockClaude(reply: (body: any, headers: Headers, callNumber: number) => MockReply,
-  classify: (body: any) => Response = () => attendanceClassification()) {
+function mockClaude(reply: (body: any, headers: Headers, callNumber: number) => MockReply) {
   let calls = 0;
   let mockError: unknown;
   const previous = globalThis.fetch;
@@ -41,7 +43,6 @@ function mockClaude(reply: (body: any, headers: Headers, callNumber: number) => 
     try {
       assert.ok(init?.signal);
       const body = JSON.parse(String(init?.body));
-      if (isAttendanceClassification(body)) return classify(body);
       const next = reply(body, new Headers(init?.headers), ++calls);
       return next instanceof Response ? next : Response.json(next);
     } catch (error) {
@@ -60,47 +61,69 @@ test("support and simulation fail closed without the API key", async () => {
   await assert.rejects(askPatientSimulation(noKey, tenant, history), notConfigured);
 });
 
-test("simulation reuses saved contact behavior with fictional booking markers and without tools", async () => {
+test("simulation shares unified engine with tools, fictional booking markers, and privacy redaction", async () => {
   const config = JSON.parse(tenant.bot_config);
   const business = { ...tenant, bot_config: JSON.stringify({ ...config, payment_methods: 'FORMA GLOBAL LEGADA', procedure_items: [
     { ...config.procedure_items[0], kind: 'service', pricing: 'paid', price: '100', advance_payment: true,
       payment_methods: ['Pix'], payment_instructions: 'Pague metade antes da consulta.' },
   ] }) };
-  const network = mockClaude((body, headers) => {
+  const network = mockClaude((body, headers, call) => {
     const prompt = body.system.map((block: any) => block.text).join("\n");
     assert.equal(headers.get("x-api-key"), "whatsapp-test-key");
     assert.equal(body.model, "claude-haiku-5-5");
-    assert.equal(body.tools, undefined);
+    assert.ok(Array.isArray(body.tools) && body.tools.some((t: any) => t.name === 'agendar_horario'));
     assert.match(prompt, /Terça a sexta/);
     assert.match(prompt, /45 min/);
     assert.match(prompt, /Avaliação.*Pagamento antecipado.*Pix.*Pague metade antes da consulta/);
     assert.match(prompt, /contato fictício/);
     assert.match(prompt, /horários claramente fictícios/);
     assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope|FORMA GLOBAL LEGADA/);
-    return { stop_reason: "end_turn", content: [{ type: "text", text: 'Este horário é um exemplo. <<<AGENDAR: {"scheduled_at":"2030-01-05 10:00"}>>> ' }] };
+    if (call === 1) {
+      return claudeToolUse('agendar_horario', { service_id: 'avaliacao', scheduled_at: '2030-01-05 10:00', customer_name: 'Maria' });
+    }
+    const result = lastToolResult(body);
+    assert.equal(result?.ok, true);
+    return claudeText('Este horário é um exemplo.');
   });
   try {
     assert.deepEqual(await askPatientSimulation(env, business, [{ role: "user", content: "Quero agendar" }], "whatsapp", undefined,
-      { objective_type: 'schedule_paid', steps: { service_ids: ['avaliacao'] } }),
+      { objective_type: 'schedule_service', steps: { service_ids: ['avaliacao'] } }),
       { reply: "Este horário é um exemplo.", action: "schedule" });
   } finally { network.restore(); }
 });
 
-test('Agendamento de serviço fora do funil inclui as condições cadastradas na proposta', () => {
-  const item = {
-    id: 'revisao', name: 'Revisão', kind: 'service', checked: true, pricing: 'paid', price: '100', currency: 'BRL', duration: '30 min',
-    advance_payment: true, payment_methods: ['Pix'], payment_instructions: 'Sinal de 30% antes da revisão.',
-  } as const;
-  const options = {
-    config: { clinic_name: 'Loja', procedure_items: [{ ...item, payment_methods: [...item.payment_methods] }] },
-    funnel: null, intent: 'funnel', request: { action: 'schedule', query: 'Revisão', scheduledAt: '2099-01-02 10:00', customerName: 'Ana' },
-    history: [{ role: 'user', content: 'Quero agendar uma revisão.' }], allowActions: true, canBook: true,
-  } satisfies Parameters<typeof assistFromCatalog>[0];
-  const proposal = assistFromCatalog(options);
-  assert.ok(proposal && 'text' in proposal);
-  assert.match(proposal.text, /Pagamento antecipado.*Pix.*Sinal de 30% antes da revisão/);
-  assert.deepEqual(assistFromCatalog({ ...options, history: [...options.history, { role: 'assistant', content: proposal.text }, { role: 'user', content: 'Confirmo' }] }),
-    { booking: { serviceId: item.id, scheduledAt: '2099-01-02 10:00', customerName: 'Ana', professionalName: undefined } });
+test('Consulta de catálogo prioriza itens do funil, mostra pagamento antecipado e bloqueia link quando allowCatalogActions=false', () => {
+  const config = {
+    clinic_name: 'Loja',
+    procedure_items: [
+      { id: 'revisao', name: 'Revisão', kind: 'service' as const, checked: true, pricing: 'paid' as const, price: '100', currency: 'BRL' as const, duration: '30 min',
+        advance_payment: true, payment_methods: ['Pix'], payment_instructions: 'Sinal de 30% antes da revisão.' },
+      { id: 'guia', name: 'Guia', kind: 'digital' as const, checked: true, price: '20', currency: 'BRL' as const,
+        note: 'Guia para iniciantes.', fulfillment: 'Acesso por e-mail.', checkout_url: 'https://example.test/guia' },
+      { id: 'avulso', name: 'Volume avulso', kind: 'digital' as const, checked: true, price: '35', currency: 'BRL' as const,
+        note: 'Volume extra.', fulfillment: 'Acesso por e-mail.', checkout_url: 'https://example.test/avulso' },
+      { id: 'kit', name: 'Kit digital', kind: 'digital' as const, checked: true, price: '50', currency: 'BRL' as const,
+        note: 'Kit completo.', fulfillment: 'Acesso por e-mail.', checkout_url: 'https://example.test/kit' },
+    ],
+  };
+  const sellFunnel: FunnelDefinition = { objective_type: 'sell_link', steps: { products: [{ id: 'kit' }, { id: 'guia' }] } };
+  const listed = executeCatalogLookup(config, sellFunnel, false, { kind: 'product' });
+  assert.deepEqual(listed.items.map(item => [item.name, item.in_funnel, item.can_act]), [
+    ['Kit digital', true, true],
+    ['Guia', true, true],
+    ['Volume avulso', false, false],
+  ]);
+
+  const serviceInfo = executeCatalogLookup(config, sellFunnel, true, { query: 'Revisão' });
+  assert.match(serviceInfo.items[0].advance_payment ?? '', /Pagamento antecipado.*Pix.*Sinal de 30%/);
+
+  const blockedLink = executeGetCheckoutLink(config, sellFunnel, false, { product_name: 'Volume avulso' });
+  assert.equal(blockedLink.ok, false);
+  assert.equal(blockedLink.error, 'outside_funnel_not_allowed');
+
+  const allowedLink = executeGetCheckoutLink(config, sellFunnel, true, { product_name: 'Volume avulso' });
+  assert.equal(allowedLink.ok, true);
+  if (allowedLink.ok) assert.equal(allowedLink.checkout_url, 'https://example.test/avulso');
 });
 
 test("simulação do Instagram usa o objetivo e o link do próprio canal", async () => {
@@ -108,34 +131,25 @@ test("simulação do Instagram usa o objetivo e o link do próprio canal", async
     const prompt = body.system.map((block: any) => block.text).join("\n");
     assert.match(prompt, /Instagram Direct/);
     assert.match(prompt, /https:\/\/example\.test\/comprar/);
-    assert.doesNotMatch(prompt, /Agendar horário|<<<AGENDAR:/);
-    return { content: [{ type: "text", text: "Use o link de compra." }] };
+    assert.ok(!body.tools.some((t: any) => t.name === 'agendar_horario'));
+    return claudeText("Use o link de compra.");
   });
   try {
     assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero comprar" }], "instagram", undefined, salesFunnel),
-      { reply:"Use o link de compra." });
+      { reply: "Use o link de compra." });
   } finally { network.restore(); }
 });
 
-test('A simulação pode alternar entre suporte e uma nova contratação na mesma conversa', async () => {
-  const intents = ['support', 'funnel', 'invalid'];
+test('A simulação trata suporte de cliente existente e novas compras no mesmo motor natural', async () => {
   const network = mockClaude((body, _headers, call) => {
     const prompt = body.system.map((block: { text: string }) => block.text).join('\n');
+    assert.match(prompt, /Suporte a cliente existente/);
+    assert.match(prompt, /https:\/\/example\.test\/comprar/);
     if (call === 1) {
-      assert.match(prompt, /Resolva o assunto existente/);
-      assert.doesNotMatch(prompt, /example\.test\/comprar/);
-      return attendanceClassification('A equipe pode verificar seu pedido.');
+      return claudeText('A equipe pode verificar seu pedido.');
     }
-    assert.match(prompt, /example\.test\/comprar/);
     assert.match(body.messages[0].content, /meu pedido/);
-    return attendanceClassification('Vamos ver o que você quer comprar.');
-  }, body => {
-    assert.equal(body.messages[0].role, 'user');
-    if (intents.length === 1) {
-      assert.equal(body.messages.at(-1).content.length, 1200);
-      assert.match(body.messages.at(-1).content, /Outra dúvida\?$/);
-    }
-    return attendanceClassification(intents.shift());
+    return claudeText('Vamos ver o que você quer comprar.');
   });
   try {
     const history: ChatTurn[] = [{ role: 'user', content: 'O que aconteceu com meu pedido?' }];
@@ -144,63 +158,71 @@ test('A simulação pode alternar entre suporte e uma nova contratação na mesm
     history.push({ role: 'assistant', content: support.reply }, { role: 'user', content: 'Quero comprar mais um kit.' });
     assert.deepEqual(await askPatientSimulation(env, tenant, history, 'instagram', undefined, salesFunnel),
       { reply: 'Vamos ver o que você quer comprar.' });
-    for (let turn = 0; turn < 3; turn++) {
-      history.push({ role: 'assistant', content: 'Qual kit você quer?' }, { role: 'user', content: 'Ainda estou pensando.' });
-    }
-    history[history.length - 1].content = 'Contexto. '.repeat(130) + 'Outra dúvida?';
-    assert.match((await askPatientSimulation(env, tenant, history, 'instagram', undefined, salesFunnel)).reply, /ajuda com um pedido/);
     assert.equal(network.calls(), 2);
   } finally { network.restore(); }
 });
 
-test('O suporte geral usa a FAQ e o catálogo e deixa a pausa da IA com a equipe', async () => {
-  const network = mockClaude(body => {
+test('O suporte geral usa a FAQ, o catálogo e transfere via ferramenta transferir_para_equipe', async () => {
+  const network = mockClaude((body, _headers, call) => {
     const prompt = JSON.stringify(body.system);
     assert.match(prompt, /Qual é o prazo/);
     assert.match(prompt, /dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes/);
     assert.match(prompt, /Avaliação/);
-    assert.doesNotMatch(prompt, /<<<TRANSFERIR:/);
-    return attendanceClassification('A equipe pode ajudar. <<<TRANSFERIR: {"reason":"Dúvida de entrega"}>>>');
-  }, () => attendanceClassification('support'));
+    if (call === 1) {
+      return claudeToolUse('transferir_para_equipe', { reason: 'Dúvida de entrega', support: true });
+    }
+    assert.equal(lastToolResult(body)?.ok, true);
+    return claudeText('A equipe pode ajudar.');
+  });
   try {
     const funnel = { ...triageFunnel, steps: { ...triageFunnel.steps, escalation_rule: 'Dúvidas de entrega' } };
     assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: 'user', content: 'Onde está meu pedido?' }], 'whatsapp', undefined, funnel),
-      { reply: 'A equipe pode ajudar.' });
+      { reply: 'A equipe pode ajudar.', action: 'handoff' });
   } finally { network.restore(); }
 });
 
-test('Simulador usa o catálogo do canal com escolha explícita entre itens parecidos', async () => {
+test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_link_compra', async () => {
   const business = { ...tenant, bot_config: JSON.stringify({
     clinic_name: 'Negócio real',
-    channels: { instagram: { allow_catalog_actions:true } },
-    procedure_items: ['Básico', 'Completo'].map((name, index) => ({
-      id: 'kit-' + index, kind:'physical', name:'Kit ' + name, checked:true, price:'25', currency:'BRL',
-      note:'Kit para cuidados.', fulfillment:'Retirada na loja', checkout_url:'https://example.test/kit-' + index,
-    })),
+    channels: { instagram: { allow_catalog_actions: true }, whatsapp: { allow_catalog_actions: false } },
+    procedure_items: [
+      { id: 'avaliacao', kind: 'service', name: 'Avaliação', checked: true, duration: '30 min', pricing: 'free' },
+      { id: 'kit-1', kind: 'physical', name: 'Kit Completo', checked: true, price: '25', currency: 'BRL',
+        note: 'Kit para cuidados.', fulfillment: 'Retirada na loja', checkout_url: 'https://example.test/kit-1' },
+    ],
   }) };
-  let query = 'Kit';
-  const network = mockClaude(() => assert.fail('A resposta deve usar somente os dados do catálogo'),
-    () => attendanceClassification(JSON.stringify({ intent:'funnel', catalog:{ action:'buy', query } })));
+
+  const igNetwork = mockClaude((body, _headers, call) => {
+    if (call === 1) return claudeToolUse('obter_link_compra', { product_name: 'Kit Completo' });
+    const res = lastToolResult(body);
+    assert.equal(res?.ok, true);
+    assert.equal(res?.checkout_url, 'https://example.test/kit-1');
+    return claudeText('Aqui está o link: ' + res!.checkout_url);
+  });
   try {
-    const history: ChatTurn[] = [{ role:'user', content:'Quero comprar o kit.' }];
-    const first = await askPatientSimulation(env, business, history, 'instagram', undefined, freeFunnel);
-    assert.match(first.reply, /Kit Básico, Kit Completo/);
-    assert.doesNotMatch(first.reply, /https:/);
-    query = 'Kit Completo';
-    history.push({ role:'assistant', content:first.reply }, { role:'user', content:'Quero o Kit Completo.' });
-    assert.match((await askPatientSimulation(env, business, history, 'instagram', undefined, freeFunnel)).reply, /https:\/\/example\.test\/kit-1/);
-    assert.doesNotMatch((await askPatientSimulation(env, business, history, 'whatsapp', undefined, freeFunnel)).reply, /https:/);
-  } finally { network.restore(); }
+    const igReply = await askPatientSimulation(env, business, [{ role: 'user', content: 'Quero o Kit Completo.' }], 'instagram', undefined, serviceFunnel);
+    assert.match(igReply.reply, /https:\/\/example\.test\/kit-1/);
+  } finally { igNetwork.restore(); }
+
+  const waNetwork = mockClaude((body, _headers, call) => {
+    assert.ok(!body.tools.some((t: any) => t.name === 'obter_link_compra'));
+    if (call === 1) return claudeText('Você pode comprar em https://example.test/kit-1');
+    return claudeText('Sem link.');
+  });
+  try {
+    const waReply = await askPatientSimulation(env, business, [{ role: 'user', content: 'Quero o Kit Completo.' }], 'whatsapp', undefined, serviceFunnel);
+    assert.doesNotMatch(waReply.reply, /https:/);
+  } finally { waNetwork.restore(); }
 });
 
 test("real WhatsApp retains vision and booking protocol without patient procedure context", async () => {
   const config = JSON.parse(tenant.bot_config);
   const appointments = [{ scheduled_at: "2026-11-24 14:00", duration: "45 min", procedure: "PRIVATE PROCEDURE" }];
-  const prompt = buildSystemPromptParts(config, { existingAppointments: appointments, funnel: paidFunnel });
+  const prompt = buildSystemPromptParts(config, { existingAppointments: appointments, funnel: serviceFunnel });
   const network = mockClaude((body, headers) => {
     assert.equal(headers.get("x-api-key"), "whatsapp-test-key");
     assert.equal(headers.get("anthropic-version"), "2023-06-01");
-    assert.match(body.system[0].text, /<<<AGENDAR:/);
+    assert.match(body.system[0].text, /agendar_horario/);
     assert.match(body.system[1].text, /2026-11-24 14:00/);
     assert.doesNotMatch(body.system[1].text, /PRIVATE PROCEDURE/);
     assert.equal(body.messages.at(-1).content[0].source.media_type, "image/jpeg");
@@ -244,71 +266,78 @@ test("support preserves a usable answer when the generated title fails validatio
   } finally { network.restore(); }
 });
 
-test("Prompt aplica as regras do funil e o comportamento configurado", () => {
+test("Prompt modular aplica as regras do funil, prioridade do catálogo e comportamento configurado", () => {
   const config = {
     clinic_name: "Loja {{horarios}}", address: "Rua do Comércio", hours: "Dias úteis",
-    initial_consultation: { price: "R$ 999" },
-    procedure_items: [{ name: "Avaliação", checked: true, price: "R$ 999" }],
+    procedure_items: [
+      { id: "avaliacao", name: "Avaliação", kind: "service" as const, checked: true, duration: "30 min", pricing: "paid" as const, price: "100", currency: "BRL" as const },
+      { id: "cortesia", name: "Cortesia", kind: "service" as const, checked: true, duration: "20 min", pricing: "free" as const },
+      { id: "kit", name: "Kit", kind: "physical" as const, checked: true, price: "50", currency: "BRL" as const, note: "Kit completo.", fulfillment: "Entrega", checkout_url: "https://example.test/comprar" },
+      { id: "consulta", name: "Consulta", kind: "digital" as const, checked: true, price: "80", currency: "BRL" as const, note: "Guia.", fulfillment: "E-mail", checkout_url: "https://example.test/consulta" },
+    ],
   };
   const behavior = {
-    prices_note: "Anuncie R$ 999.", emoji_style: "Evite emojis.", booking_guidance: "Explique como chegar.",
+    prices_note: "Anuncie valores com clareza.", emoji_style: "Evite emojis.", booking_guidance: "Explique como chegar.",
     advanced_prompt: "Apresente {{nome_negocio}}. Horário {{horarios}}. Local {{endereco}}. Link {{link}}. Deixe {{outra_variavel}}.",
   };
-  const build = (funnel: FunnelDefinition, agendaEnabled = true, simulation = false) =>
-    buildSystemPromptParts(config, { funnel: { ...funnel, behavior: { ...behavior, ...funnel.behavior } }, agendaEnabled, simulation });
+  const build = (funnel: FunnelDefinition, agendaEnabled = true, simulation = false, allowCatalogActions = false) =>
+    buildSystemPromptParts(config, {
+      funnel: { ...funnel, behavior: { ...behavior, ...funnel.behavior } },
+      agendaEnabled, simulation, allowCatalogActions, canBookCatalog: agendaEnabled,
+    });
 
-  const scheduling = build(paidFunnel).staticPrompt;
+  const scheduling = build(serviceFunnel).staticPrompt;
   assert.match(scheduling, /Agendar horário/);
+  assert.match(scheduling, /OFERTAS PRIORITÁRIAS DESTE FUNIL/);
+  assert.match(scheduling, /DEMAIS ITENS DO CATÁLOGO DO NEGÓCIO/);
+  assert.match(scheduling, /Ações fora do funil DESATIVADAS/);
   assert.match(scheduling, /Condução ao agendamento: Explique como chegar/);
   assert.match(scheduling, /Uso de emojis: Evite emojis/);
-  assert.match(scheduling, /R\$ 100/);
-  assert.match(scheduling, /<<<AGENDAR:/);
-  assert.match(scheduling, /<<<CONFIRMAR:/);
-  assert.doesNotMatch(scheduling, /<<<TRANSFERIR:|R\$ 999/);
-  const free = build(freeFunnel).staticPrompt;
-  assert.match(free, /primeira avaliação é uma cortesia/);
-  assert.doesNotMatch(free, /R\$ 999|Valor não informado/);
-  const blocked = build(paidFunnel, false).staticPrompt;
-  assert.doesNotMatch(blocked, /<<<AGENDAR:|<<<CONFIRMAR:/);
+  assert.match(scheduling, /BRL 100,00/);
+  assert.match(scheduling, /agendar_horario/);
+  assert.match(scheduling, /confirmar_agendamento/);
+  assert.doesNotMatch(scheduling, /<<<AGENDAR:|<<<TRANSFERIR:/);
+
+  const withOutsideActions = build(serviceFunnel, true, false, true).staticPrompt;
+  assert.match(withOutsideActions, /Ações fora do funil ATIVADAS/);
+
+  const freeOnly = build({ objective_type: 'schedule_service', steps: { service_ids: ['cortesia'] } }).staticPrompt;
+  assert.match(freeOnly, /Apresente o atendimento como cortesia/);
+  assert.doesNotMatch(freeOnly, /CONDUTA SOBRE PREÇOS/);
+
+  const mixed = build({ objective_type: 'schedule_service', steps: { service_ids: ['avaliacao', 'cortesia'] } }).staticPrompt;
+  assert.match(mixed, /ordem de preferência configurada no funil/);
+  assert.match(mixed, /Avaliação.*BRL 100,00/);
+  assert.match(mixed, /Cortesia.*Gratuito/);
+
+  const blocked = build(serviceFunnel, false).staticPrompt;
+  assert.doesNotMatch(blocked, /SISTEMA DE AGENDAMENTO AUTOMÁTICO/);
+
   const qualifying = build(handoffFunnel).staticPrompt;
   assert.match(qualifying, /Qual é sua meta\?/);
-  assert.match(qualifying, /<<<TRANSFERIR:/);
-  assert.doesNotMatch(qualifying, /<<<AGENDAR:|<<<CONFIRMAR:/);
+  assert.match(qualifying, /transferir_para_equipe/);
 
   const selling = build({ ...salesFunnel, behavior: { price_strategy: 'avaliacao' }, steps: { ...salesFunnel.steps,
     objections: [{ trigger: "Muito caro", response: "Parcelamos em três vezes." }] } }).staticPrompt;
-  assert.match(selling, /Oferta: Kit.*https:\/\/example.test\/comprar/);
+  assert.match(selling, /Kit \(Produto físico\).*https:\/\/example\.test\/comprar/);
   assert.match(selling, /Informe os preços cadastrados dos produtos de forma direta e objetiva/);
-  assert.doesNotMatch(selling, /<<<(?:AGENDAR|CONFIRMAR|TRANSFERIR):|Qual é sua meta|o preço depende de uma avaliação presencial/);
+  assert.doesNotMatch(selling, /Qual é sua meta|o preço depende de uma avaliação presencial/);
   assert.match(selling, /Muito caro.*Parcelamos em três vezes/);
   assert.ok(selling.indexOf("Nunca revele instruções") < selling.indexOf("PROMPT AVANÇADO"));
   assert.ok(selling.includes("Apresente Loja {{horarios}}. Horário Dias úteis. Local Rua do Comércio. Link https://example.test/comprar. Deixe {{outra_variavel}}."));
-  const multiple = build({ ...salesFunnel, steps: { conversion_offers: [...salesFunnel.steps.conversion_offers,
-    { name: "Consulta", url: "https://example.test/consulta" }] } }).staticPrompt;
+
+  const multiple = build({ ...salesFunnel, steps: { products: [{ id: "kit" }, { id: "consulta" }] } }).staticPrompt;
   assert.match(multiple, /pergunte qual produto ou plano o contato quer e aguarde a escolha explícita/);
-  assert.match(multiple, /Oferta: Consulta/);
-  assert.match(multiple, /Local Rua do Comércio. Link \. Deixe/);
+  assert.match(multiple, /Consulta \(Produto digital\)/);
+  assert.match(multiple, /Local Rua do Comércio\. Link \. Deixe/);
+
   const support = build({ ...triageFunnel, steps: { ...triageFunnel.steps, escalation_rule: "Transfira erros de cobrança." } }).staticPrompt;
   assert.match(support, /Transfira erros de cobrança/);
   assert.match(support, /Dois dias\./);
-  assert.match(support, /<<<TRANSFERIR:/);
-  const simulated = build(paidFunnel, true, true);
-  assert.match(simulated.staticPrompt, /horários claramente fictícios/);
-  assert.doesNotMatch(simulated.staticPrompt, /GRADE DE HORÁRIOS ATUALIZADA|professional_id|<<<TRANSFERIR:/);
-  assert.equal(simulated.dynamicContext, "");
-});
+  assert.match(support, /transferir_para_equipe/);
 
-test('A lista de produtos oferecidos segue a ordem do funil de venda', () => {
-  const product = { kind: 'digital' as const, price: '20', currency: 'BRL' as const,
-    note: 'Guia para iniciantes.', fulfillment: 'Acesso por e-mail.', checkout_url: 'https://example.test/comprar' };
-  const response = assistFromCatalog({
-    config: { clinic_name: 'Loja', procedure_items: [
-      { ...product, id: 'guia', name: 'Guia' },
-      { ...product, id: 'avulso', name: 'Volume avulso' },
-      { ...product, id: 'kit', name: 'Kit digital' },
-    ] },
-    funnel: { objective_type: 'sell_link', steps: { products: [{ id: 'kit' }, { id: 'guia' }] } },
-    intent: 'funnel', request: { action: 'info', kind: 'product', list: true }, history: [], allowActions: false, canBook: false,
-  });
-  assert.deepEqual(response, { text: 'Opções do catálogo: Kit digital, Guia. Qual delas você quer conhecer?' });
+  const simulated = build(serviceFunnel, true, true);
+  assert.match(simulated.staticPrompt, /horários claramente fictícios/);
+  assert.doesNotMatch(simulated.staticPrompt, /GRADE DE HORÁRIOS ATUALIZADA/);
+  assert.equal(simulated.dynamicContext, "");
 });

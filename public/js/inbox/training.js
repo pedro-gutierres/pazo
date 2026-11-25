@@ -43,7 +43,7 @@
     }
   });
 
-  // src/dashboard-navigation.ts
+  // src/shared/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
 
   // src/client/funnels-api.ts
@@ -81,23 +81,19 @@
     return confirmFunnelAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
   }
 
-  // src/funnel-contract.ts
+  // src/funnels/contract.ts
   var funnelDescriptions = {
-    schedule_paid: {
-      label: "Agendar atendimento pago",
-      summary: "Oriente o cliente sobre os servi\xE7os selecionados e reserve um hor\xE1rio na Agenda."
-    },
-    schedule_free: {
-      label: "Agendar atendimento gratuito",
-      summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda."
+    schedule_service: {
+      label: "Agendar servi\xE7o",
+      summary: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
     },
     qualify_handoff: {
       label: "Qualificar e agendar",
       summary: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
     },
     sell_link: {
-      label: "Enviar link de pagamento",
-      summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento."
+      label: "Vender produto",
+      summary: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
     },
     support_triage: {
       label: "Prestar suporte geral",
@@ -258,7 +254,7 @@
     for (const form of Object.values(channelForms)) form?.refreshOptions(funnels);
   };
 
-  // src/dates.ts
+  // src/shared/dates.ts
   function durationMinutes(value) {
     if (typeof value !== "string") return null;
     const match = value.trim().toLowerCase().match(/^(?:(\d{1,2})\s*h(?:\s*(\d{1,2})(?:\s*min)?)?|(\d{1,3})(?:\s*(?:min|m))?)$/);
@@ -267,14 +263,14 @@
     return minutes > 0 && minutes <= 720 ? minutes : null;
   }
 
-  // src/business-rules.ts
+  // src/shared/business-rules.ts
   function hasText(value) {
     return typeof value === "string" && value.trim().length > 0;
   }
   function businessDataBlockers(cfg, agenda) {
     if (!cfg || !hasText(cfg.clinic_name)) return ["business_data"];
     if (!agenda) {
-      const ready = hasText(cfg.hours) || hasText(cfg.extra) || Array.isArray(cfg.procedure_items) && cfg.procedure_items.some((item) => item && item.checked !== false && hasText(item.name)) || Array.isArray(cfg.procedures) && cfg.procedures.some(hasText) || Array.isArray(cfg.custom_procedures) && cfg.custom_procedures.some((item) => hasText(item?.name));
+      const ready = hasText(cfg.hours) || hasText(cfg.extra) || Array.isArray(cfg.procedure_items) && cfg.procedure_items.some((item) => item && item.checked !== false && hasText(item.name));
       return ready ? [] : ["business_data"];
     }
     const blockers = [];

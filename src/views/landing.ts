@@ -1,6 +1,6 @@
 import { PAZO_STYLE_LINKS } from "./brand";
 import { planCards } from './plan-cards';
-import type { PlanOffer } from '../plans';
+import type { PlanOffer } from '../billing/plans';
 export function landingHtml(offers?:Record<string,PlanOffer>) { return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pazo · Atendimento com IA para agências e gestores de tráfego</title><meta name="description" content="Gerencie o atendimento de vários clientes pelo WhatsApp. Configure a IA e a agenda de cada negócio.">${PAZO_STYLE_LINKS}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"></head>
 <body class="pazo-public pazo-commercial">

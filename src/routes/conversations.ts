@@ -1,9 +1,9 @@
-import { isSupportedChannel } from '../channels';
-import { InstagramManualError, sendInstagramFromChat } from '../instagram-outbound';
-import { instagramMediaLimit } from '../instagram';
-import type { Env } from '../types';
-import { jsonResponse, readBounded } from '../http';
-import { sendChannelText } from '../channel-conversations';
+import { isSupportedChannel } from '../channels/channels';
+import { InstagramManualError, sendInstagramFromChat } from '../channels/instagram-outbound';
+import { instagramMediaLimit } from '../channels/instagram';
+import type { Env } from '../shared/types';
+import { jsonResponse, readBounded } from '../shared/http';
+import { sendChannelText } from '../channels/conversations';
 import {
   conversationForTenant,
   channelMessages,
@@ -12,10 +12,10 @@ import {
   setChannelAiPaused,
   setReturningCustomer,
   clearChannelConversation,
-} from '../repositories/channel-conversations';
-import { connectedInstagramForConversation } from '../repositories/instagram-accounts';
-import { conversationTracking, recordConversion } from '../repositories/tracking';
-import { conversationCrm } from '../repositories/crm';
+} from '../channels/channel-conversations-repo';
+import { connectedInstagramForConversation } from '../channels/instagram-accounts-repo';
+import { conversationTracking, recordConversion } from '../crm/tracking-repo';
+import { conversationCrm } from '../crm/crm-repo';
 import { patchConversationCrm } from './crm';
 
 export async function handleChannelConversationApi(

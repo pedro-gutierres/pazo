@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/tracking-contract.ts
+  // src/crm/tracking-contract.ts
   var defaultCapiEvents = {
     lead_on_ad_message: true,
     qualified_on_handoff: true,

@@ -1,4 +1,4 @@
-import { trackingWebhookEvents } from '../../tracking-contract';
+import { trackingWebhookEvents } from '../../crm/tracking-contract';
 
 const capiEvents = [
   ['lead_on_ad_message', 'Primeira mensagem de anúncio'],

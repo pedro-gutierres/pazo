@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendVerificationEmail, sendPasswordResetEmail, sendWelcomeEmail, sendTransactionalEmail, sendSubscriptionConfirmedEmail } from "../src/email";
-import type { Env } from "../src/types";
+import { sendVerificationEmail, sendPasswordResetEmail, sendWelcomeEmail, sendTransactionalEmail, sendSubscriptionConfirmedEmail } from "../src/account/email";
+import type { Env } from "../src/shared/types";
 
 function mockResend(handler: (body: any, headers: Headers) => { status?: number; data?: any; errorText?: string }) {
   const previousFetch = globalThis.fetch;

@@ -1,14 +1,7 @@
 import { funnelBehaviorHtml } from './funnel-behavior-view';
 import { INBOX_SIMULATION_VIEW_HTML } from './simulation-view';
-import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../funnel-contract';
-import { escapeHtml } from '../../http';
-
-const objectiveHelp = {
-  schedule_paid: 'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
-  qualify_handoff: funnelDescriptions.qualify_handoff.summary,
-  sell_link: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
-  support_triage: funnelDescriptions.support_triage.summary,
-};
+import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../funnels/contract';
+import { escapeHtml } from '../../shared/http';
 
 export const INBOX_FUNNELS_VIEW_HTML = `
 <main id="viewFunnels" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
@@ -44,9 +37,9 @@ export const INBOX_FUNNELS_VIEW_HTML = `
       <form id="funnelObjectiveForm" class="space-y-4">
         <fieldset class="pazo-funnel-objectives" data-pazo-field-group>
           <legend class="sr-only">Objetivo do funil</legend>
-          ${funnelObjectives.filter(key => key !== 'schedule_free').map(key => {
-            const title = key === 'schedule_paid' ? 'Agendar serviço' : key === 'sell_link' ? 'Vender produto' : funnelDescriptions[key].label;
-            const help = escapeHtml(objectiveHelp[key]).replaceAll('\n', '&#10;');
+          ${funnelObjectives.map(key => {
+            const title = funnelDescriptions[key].label;
+            const help = escapeHtml(funnelDescriptions[key].summary).replaceAll('\n', '&#10;');
             return `<div class="pazo-funnel-objective">
               <label class="flex items-start gap-3 flex-1 min-w-0 cursor-pointer">
                 <input type="radio" name="objective" value="${key}" required>

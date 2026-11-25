@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels';
+import type { SupportedChannel } from '../channels/channels';
 import { button, editOpportunity, el, field, localDate, money, workspaceApi, type CrmDetail, type FollowupDetail } from './crm-widgets';
 
 export function renderChatCrm(

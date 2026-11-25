@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/http.ts
+  // src/shared/http.ts
   function escapeHtml2(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
   }
@@ -179,7 +179,7 @@
     }
   }
 
-  // src/dashboard-navigation.ts
+  // src/shared/dashboard-navigation.ts
   function conversationTab(channel) {
     return channel === "instagram" ? "conversas/instagram" : "conversas";
   }

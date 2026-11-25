@@ -1,26 +1,26 @@
-import { purgeExpiredSupportData } from '../src/support-store';
+import { purgeExpiredSupportData } from '../src/support/store';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker, { runDayBeforeConfirmations } from '../src/index';
 import { MockD1Database } from './d1-mock';
-import { loadCommercialAccess } from '../src/access';
-import { resolveAttendance, type FunnelBehavior } from '../src/funnel-contract';
+import { loadCommercialAccess } from '../src/account/access';
+import { resolveAttendance, type FunnelBehavior } from '../src/funnels/contract';
 import { getTenantById, isCrucialConfigComplete, checkAppointmentConflict, createAppointment } from '../src/db';
-import { createSessionToken, verifyPassword, hashPassword } from '../src/auth';
-import type { Env, QueueJob, WhatsAppReplyJob } from '../src/types';
-import { verifyPaddleSignature, inspectPaddleSignature, processPaddleInbox } from '../src/billing';
-import { PLANS, effectivePlan, reservePlanUsage, finishPlanUsage, usageMonth, usageWindow, planUsage } from '../src/plans';
-import { billingAdmin, reconcileOfferMigrations } from '../src/offer-migrations';
-import { audioSeconds } from '../src/audio-duration';
-import { prepareVoice } from '../src/voice';
-import sandboxWorker from '../src/paddle-sandbox';
+import { createSessionToken, verifyPassword, hashPassword } from '../src/account/auth';
+import type { Env, QueueJob, WhatsAppReplyJob } from '../src/shared/types';
+import { verifyPaddleSignature, inspectPaddleSignature, processPaddleInbox } from '../src/billing/billing';
+import { PLANS, effectivePlan, reservePlanUsage, finishPlanUsage, usageMonth, usageWindow, planUsage } from '../src/billing/plans';
+import { billingAdmin, reconcileOfferMigrations } from '../src/billing/offer-migrations';
+import { audioSeconds } from '../src/shared/audio-duration';
+import { prepareVoice } from '../src/shared/voice';
+import sandboxWorker from '../src/billing/paddle-sandbox';
 import { REGISTER_HTML } from '../src/views/register';
-import { createRegistrationVerification } from '../src/registration-verification';
+import { createRegistrationVerification } from '../src/account/registration-verification';
 import { LOGIN_HTML } from '../src/views/login';
 import { INBOX_HTML } from '../src/views/inbox';
 import fs from 'node:fs';
-import { paidFunnel, freeFunnel, handoffFunnel, salesFunnel, triageFunnel, seedFunnel, isAttendanceClassification, attendanceClassification } from './funnel-fixtures';
+import { serviceFunnel, handoffFunnel, salesFunnel, triageFunnel, seedFunnel, claudeText, claudeToolUse, lastToolResult } from './funnel-fixtures';
 import vm from 'node:vm';
 
 function catalogPrice(id:string) {
@@ -29,7 +29,10 @@ function catalogPrice(id:string) {
     unit_price:{amount:String(PLANS[plan][cycle]),currency_code:'BRL'},billing_cycle:{interval:cycle==='monthly'?'month':'year',frequency:1}};
 }
 
-const config = { clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h', procedure_items:[{id:'avaliacao',name:'Avaliação',duration:'30 min',checked:true,note:'Avaliação inicial do atendimento.'}] };
+const config = {
+  clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h',
+  procedure_items:[{ id:'avaliacao', kind:'service', name:'Avaliação', duration:'30 min', pricing:'paid', price:'100', currency:'BRL', checked:true, note:'Avaliação inicial do atendimento.' }],
+};
 const immediate = { response_delay_seconds: 0 };
 const attendanceConfig = (funnelId: string) => ({ ...config, channels: { whatsapp: { funnel_id: funnelId } } });
 
@@ -70,7 +73,9 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
   // Dados operacionais usados pelos testes de fila, Agenda e faturamento.
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1').bind(email,String(overrides.adminName||'Responsável')).run();
   await env.DB.prepare("INSERT INTO professionals (tenant_id,name,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)").bind(workspace.id).run();
-  const funnel = await seedFunnel(env.DB, workspace.id, { ...(workspace.modules.agenda ? paidFunnel : handoffFunnel), behavior: immediate });
+  const funnelsSql = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='funnels'").first<string>('sql');
+  const defaultFunnel = workspace.modules.agenda && funnelsSql?.includes('schedule_service') ? serviceFunnel : handoffFunnel;
+  const funnel = await seedFunnel(env.DB, workspace.id, { ...defaultFunnel, behavior: immediate });
   const attendance = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1').bind(workspace.id,JSON.stringify(attendance),new Date().toISOString()).run();
   if(overrides.usesExternalSchedule)await env.DB.prepare("UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1").bind(workspace.id).run();
@@ -78,7 +83,7 @@ async function account(env:Env,overrides:Record<string,unknown>={}) {
 }
 async function ready(db: MockD1Database, id: string, enabled = true) {
   const now = new Date().toISOString();
-  const funnel = await seedFunnel(db as unknown as D1Database, id, { ...paidFunnel, behavior: immediate });
+  const funnel = await seedFunnel(db as unknown as D1Database, id, { ...serviceFunnel, behavior: immediate });
   await db.prepare("UPDATE professionals SET working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1")
     .bind(id).run();
   await db.prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo',
@@ -86,17 +91,24 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
     .bind(id, JSON.stringify(attendanceConfig(funnel)), now, 'phone-'+id).run();
   await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=?2 WHERE id=?1').bind(id, Number(enabled)).run();
 }
-function mockNetwork(reply='Resposta de demonstração',fail=false) {
-  const original=globalThis.fetch; const calls:{url:string;body:any}[]=[];
-  globalThis.fetch=async(input,init)=>{
-    const url=String(input); const body=init?.body?JSON.parse(String(init.body)):null;
-    if (url.includes('anthropic') && isAttendanceClassification(body)) return attendanceClassification();
-    calls.push({url,body});
-    if(url.includes('anthropic'))return new Response(fail?'unavailable':JSON.stringify({content:[{type:'text',text:reply}],stop_reason:'end_turn'}),{status:fail?503:200});
-    if(url.endsWith('/messages'))return new Response(JSON.stringify({messages:[{id:'sent-'+crypto.randomUUID()}]}));
-    throw new Error('Unexpected external request: '+url);
+type MockClaudeReply = string | ((body: any, callIndex: number) => Record<string, unknown>);
+function mockNetwork(reply: MockClaudeReply = 'Resposta de demonstração', fail = false) {
+  const original = globalThis.fetch;
+  const calls: { url: string; body: any }[] = [];
+  let aiCall = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    calls.push({ url, body });
+    if (url.includes('anthropic')) {
+      if (fail) return new Response('unavailable', { status: 503 });
+      if (typeof reply === 'function') return Response.json(reply(body, ++aiCall));
+      return Response.json(claudeText(reply));
+    }
+    if (url.endsWith('/messages')) return new Response(JSON.stringify({ messages: [{ id: 'sent-' + crypto.randomUUID() }] }));
+    throw new Error('Unexpected external request: ' + url);
   };
-  return {calls,restore:()=>{globalThis.fetch=original;}};
+  return { calls, restore: () => { globalThis.fetch = original; } };
 }
 async function queueJob(env: Env, job: QueueJob, attempts = 1) {
   let retried = false;
@@ -115,25 +127,22 @@ test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa i
   await ready(db, user.id);
   const original = globalThis.fetch;
   const sent: string[] = [];
-  const intentions = ['support', 'funnel', 'invalid'];
-  let classifications = 0;
+  let aiTurns = 0;
   globalThis.fetch = async (input, init) => {
     const body = JSON.parse(String(init?.body));
     if (String(input).includes('anthropic')) {
-      if (isAttendanceClassification(body)) {
-        classifications++;
-        assert.doesNotMatch(body.system[0].text, /A equipe marcou|contato sem marcação/);
-        return attendanceClassification(intentions.shift());
-      }
+      aiTurns++;
       const prompt = JSON.stringify(body.system);
-      if (classifications === 1) {
-        assert.match(prompt, /Resolva o assunto existente/);
-        assert.doesNotMatch(prompt, /<<<AGENDAR:/);
-        return attendanceClassification('Reserva feita. <<<AGENDAR: {"scheduled_at":"2030-01-02 09:00"}>>>');
+      if (aiTurns === 1) {
+        assert.match(prompt, /Suporte a cliente existente/);
+        return Response.json(claudeText('A equipe pode ajudar com horários e disponibilidade por aqui.'));
       }
-      assert.match(prompt, /<<<AGENDAR:/);
-      assert.match(JSON.stringify(body.messages), /meu agendamento/);
-      return attendanceClassification('Qual dia seria melhor para a nova consulta?');
+      if (aiTurns === 2) {
+        assert.match(prompt, /Este contato já interagiu anteriormente/);
+        assert.match(JSON.stringify(body.messages), /meu agendamento/);
+        return Response.json(claudeText('Qual dia seria melhor para a nova consulta?'));
+      }
+      return Response.json(claudeText('Claro! Como posso ajudar você hoje?'));
     }
     sent.push(body.text.body);
     return Response.json({ messages: [{ id: 'intent-' + sent.length }] });
@@ -149,11 +158,11 @@ test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa i
     assert.deepEqual(await marked.json(), { returning_customer: 1 });
     assert.equal((await inbound(env, user.id, 'new-booking', 'Agora quero agendar uma consulta nova.')).acked, true);
     assert.equal(sent[1], 'Qual dia seria melhor para a nova consulta?');
-    assert.equal((await inbound(env, user.id, 'ambiguous', 'Outra coisa.')).acked, true);
-    assert.match(sent[2], /ajuda com um pedido/);
+    assert.equal((await inbound(env, user.id, 'greeting', 'Oi!')).acked, true);
+    assert.equal(sent[2], 'Claro! Como posso ajudar você hoje?');
     assert.equal((await api(env, path + '/pause', user.cookie, { paused: true })).status, 200);
     assert.equal((await inbound(env, user.id, 'paused', 'Mais uma consulta.')).acked, true);
-    assert.equal(classifications, 3);
+    assert.equal(aiTurns, 3);
     assert.equal(sent.length, 3);
   } finally { globalThis.fetch = original; }
 });
@@ -163,16 +172,16 @@ test('Catálogo fora do funil consulta itens, respeita a opção e confirma rese
   const owner = await account(env);
   await ready(db, owner.id, false);
   const funnel = await seedFunnel(env.DB, owner.id, {
-    ...freeFunnel, steps: { ...freeFunnel.steps, service_ids: ['avaliacao'] }, behavior: immediate,
+    ...serviceFunnel, steps: { service_ids: ['avaliacao'] }, behavior: immediate,
   });
   const data = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2 WHERE id=?1').bind(owner.id, JSON.stringify({
     ...data, procedure_items: [
-      { ...data.procedure_items[0], kind:'service', pricing:'free' },
-      { id:'limpeza', kind:'service', name:'Limpeza', checked:true, pricing:'paid', price:'120', currency:'BRL', duration:'40 min' },
-      { id:'kit', kind:'physical', name:'Kit de cuidados', checked:true, price:'50', currency:'BRL',
-        note:'Inclui dois itens.', fulfillment:'Retirada na loja', checkout_url:'https://example.test/kit' },
-      { id:'desativado', kind:'service', name:'Desativado', checked:false, duration:'30 min' },
+      { ...data.procedure_items[0], kind: 'service', pricing: 'free' },
+      { id: 'limpeza', kind: 'service', name: 'Limpeza', checked: true, pricing: 'paid', price: '120', currency: 'BRL', duration: '40 min' },
+      { id: 'kit', kind: 'physical', name: 'Kit de cuidados', checked: true, price: '50', currency: 'BRL',
+        note: 'Inclui dois itens.', fulfillment: 'Retirada na loja', checkout_url: 'https://example.test/kit' },
+      { id: 'desativado', kind: 'service', name: 'Desativado', checked: false, duration: '30 min' },
     ],
   })).run();
   assert.equal((await operate(env, owner.cookie)).status, 200);
@@ -180,62 +189,151 @@ test('Catálogo fora do funil consulta itens, respeita a opção e confirma rese
   assert.equal((await patch({ allow_catalog_actions: 'yes' })).status, 400);
   const sent: string[] = [];
   const old = globalThis.fetch;
-  let decision: Record<string, unknown>;
+  let handler!: (body: any, step: number) => Record<string, unknown>;
+  let step = 0;
   let changeDuringReply = false;
   globalThis.fetch = async (input, init) => {
     const body = JSON.parse(String(init?.body));
     if (String(input).includes('anthropic')) {
-      assert.ok(isAttendanceClassification(body));
-      if (changeDuringReply) {
+      step++;
+      if (changeDuringReply && step === 1) {
         changeDuringReply = false;
         assert.equal((await patch({ allow_catalog_actions: false })).status, 200);
       }
-      return attendanceClassification(JSON.stringify(decision));
+      return Response.json(handler(body, step));
     }
     sent.push(body.text.body);
     return Response.json({ messages: [{ id: 'flex-' + sent.length }] });
   };
-  const send = async (text: string, catalog: Record<string, unknown>) => {
-    decision = { intent: 'funnel', catalog };
+  const send = async (text: string, nextHandler: (body: any, step: number) => Record<string, unknown>) => {
+    step = 0;
+    handler = nextHandler;
     assert.equal((await inbound(env, owner.id, crypto.randomUUID(), text)).acked, true);
     return sent.at(-1)!;
   };
   try {
-    const buy = { action:'buy', query:'Kit de cuidados' };
-    assert.match(await send('Quanto custa o kit?', { ...buy, action:'info' }), /BRL 50,00/);
-    assert.doesNotMatch(sent.at(-1)!, /https:/);
-    assert.match(await send('Quero comprar o kit.', buy), /A equipe pode ajudar/);
-    assert.equal((await patch({ allow_catalog_actions: true }, 'instagram')).status, 200);
-    assert.match(await send('Quero comprar o kit.', buy), /A equipe pode ajudar/);
-    const saved = await patch({ allow_catalog_actions: true });
-    assert.deepEqual((await saved.json() as any).config, { funnel_id:funnel, allow_catalog_actions:true });
-    assert.match(await send('Quero comprar o kit.', buy), /https:\/\/example\.test\/kit/);
+    // 1. Com allow_catalog_actions=false, pode consultar detalhes mas link de compra fora do funil é bloqueado.
+    const infoReply = await send('Quanto custa o kit?', (body, round) => {
+      if (round === 1) return claudeToolUse('consultar_catalogo', { query: 'Kit de cuidados' });
+      const result = lastToolResult(body);
+      assert.equal(result?.items?.[0]?.price, 'BRL 50,00');
+      assert.equal(result?.items?.[0]?.can_act, false);
+      return claudeText('O Kit de cuidados custa BRL 50,00.');
+    });
+    assert.match(infoReply, /BRL 50,00/);
+    assert.doesNotMatch(infoReply, /https:/);
 
-    const booking = { action:'schedule', query:'Limpeza', scheduledAt:'2036-01-02 09:00', customerName:'Ana Silva' };
-    assert.match(await send('Quero limpeza dia 2 de janeiro de 2036 às 9h. Meu nome é Ana Silva.', booking), /Posso tentar reservar Limpeza.*BRL 120,00/);
-    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 0);
-    assert.match(await send('Sim, pode marcar.', { action:'schedule', query:'Limpeza' }), /Horário reservado para Limpeza/);
+    const blockedBuy = await send('Quero comprar o kit.', (body, round) => {
+      assert.ok(!body.tools.some((t: any) => t.name === 'obter_link_compra'));
+      if (round === 1) return claudeText('A equipe pode ajudar com a compra do kit.');
+      return claudeText('A equipe pode ajudar.');
+    });
+    assert.match(blockedBuy, /A equipe pode ajudar/);
+
+    // Ativar no Instagram não libera WhatsApp.
+    assert.equal((await patch({ allow_catalog_actions: true }, 'instagram')).status, 200);
+    const stillBlocked = await send('Quero comprar o kit.', body => {
+      assert.ok(!body.tools.some((t: any) => t.name === 'obter_link_compra'));
+      return claudeText('A equipe pode ajudar por aqui.');
+    });
+    assert.match(stillBlocked, /A equipe pode ajudar/);
+
+    // 2. Ativando allow_catalog_actions no WhatsApp, libera obter_link_compra e agendar_horario fora do funil.
+    const saved = await patch({ allow_catalog_actions: true });
+    assert.deepEqual((await saved.json() as any).config, { funnel_id: funnel, allow_catalog_actions: true });
+    const bought = await send('Quero comprar o kit.', (body, round) => {
+      if (round === 1) return claudeToolUse('obter_link_compra', { product_name: 'Kit de cuidados' });
+      const result = lastToolResult(body);
+      assert.equal(result?.ok, true);
+      assert.equal(result?.checkout_url, 'https://example.test/kit');
+      return claudeText('Aqui está o link do Kit de cuidados: ' + result!.checkout_url);
+    });
+    assert.match(bought, /https:\/\/example\.test\/kit/);
+
+    // 3. Agendar serviço fora do funil grava no banco com id, nome e duração oficiais, e rejeita conflito.
+    const booked = await send('Quero limpeza dia 2 de janeiro de 2036 às 9h. Meu nome é Ana Silva.', (body, round) => {
+      if (round === 1) {
+        return claudeToolUse('agendar_horario', {
+          service_name: 'Limpeza', scheduled_at: '2036-01-02 09:00', customer_name: 'Ana Silva',
+        });
+      }
+      const result = lastToolResult(body);
+      assert.equal(result?.ok, true);
+      return claudeText(result!.message);
+    });
+    assert.match(booked, /Horário reservado para Limpeza/);
     const appointment = await db.prepare('SELECT service_id, procedure, duration FROM appointments').first();
-    assert.deepEqual({ ...appointment }, { service_id:'limpeza', procedure:'Limpeza', duration:'40 min' });
-    assert.match(await send('Quero outra limpeza no mesmo horário.', booking), /Posso tentar reservar/);
-    assert.match(await send('Confirmo', { action:'schedule', query:'Limpeza' }), /indisponível/);
+    assert.deepEqual({ ...appointment }, { service_id: 'limpeza', procedure: 'Limpeza', duration: '40 min' });
+
+    const conflict = await send('Quero outra limpeza no mesmo horário.', (body, round) => {
+      if (round === 1) {
+        return claudeToolUse('agendar_horario', {
+          service_name: 'Limpeza', scheduled_at: '2036-01-02 09:00', customer_name: 'Ana Silva',
+        });
+      }
+      const result = lastToolResult(body);
+      assert.equal(result?.ok, false);
+      return claudeText(result!.message);
+    });
+    assert.match(conflict, /indisponível/);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 1);
 
+    // 4. Desativar allow_catalog_actions durante a geração descarta e regenera sem permissão.
     changeDuringReply = true;
-    decision = { intent: 'funnel', catalog: buy };
-    const job = { phoneNumberId:'phone-' + owner.id, from:'5511999999999', waMessageId:'flex-revoked', type:'text', text:'Quero comprar o kit de novo.' };
+    step = 0;
+    handler = (body, round) => {
+      if (body.tools.some((t: any) => t.name === 'obter_link_compra') && round === 1) {
+        return claudeToolUse('obter_link_compra', { product_name: 'Kit de cuidados' });
+      }
+      return claudeText('A equipe pode ajudar você a concluir esse pedido por aqui.');
+    };
+    const job = { phoneNumberId: 'phone-' + owner.id, from: '5511999999999', waMessageId: 'flex-revoked', type: 'text', text: 'Quero comprar o kit de novo.' };
     const before = sent.length;
     assert.equal((await queueJob(env, job)).retried, true);
     assert.equal(sent.length, before);
+    step = 0;
     assert.equal((await queueJob(env, job, 2)).acked, true);
     assert.match(sent.at(-1)!, /A equipe pode ajudar/);
 
-    assert.match(await send('Vocês fazem Desativado?', { action:'info', query:'Desativado' }), /Qual é o nome/);
-    assert.match(await send('É o Desativado.', { action:'info', query:'Desativado' }), /Vou encaminhar/);
+    // 5. Item desativado não aparece na consulta; encaminhamento de suporte pausa sem disparar QualifiedLead.
+    const missingItem = await send('Vocês fazem Desativado?', (body, round) => {
+      if (round === 1) return claudeToolUse('consultar_catalogo', { query: 'Desativado' });
+      if (round === 2) {
+        assert.equal(lastToolResult(body)?.found, 0);
+        return claudeToolUse('transferir_para_equipe', { reason: 'Faltam informações no catálogo.', support: true });
+      }
+      return claudeText('Vou encaminhar sua dúvida para a equipe.');
+    });
+    assert.match(missingItem, /Vou encaminhar/);
     assert.match(String(await db.prepare('SELECT handoff_reason FROM conversations WHERE tenant_id=?1').bind(owner.id).first('handoff_reason')), /Faltam informações/);
     assert.equal(await db.prepare('SELECT ai_paused FROM conversations WHERE tenant_id=?1').bind(owner.id).first('ai_paused'), 1);
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM tracking_events WHERE webhook_event='ai.handoff'").first('n'), 0);
   } finally { globalThis.fetch = old; }
+});
+
+test('Migração 0050 unifica schedule_paid e schedule_free em schedule_service e limpa chaves legadas', () => {
+  const db = new MockD1Database();
+  for (const file of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0050').sort()) {
+    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
+  }
+  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES('t50','Negócio','50000',?)")
+    .run(JSON.stringify({ clinic_name: 'Negócio', procedures: ['A'], custom_procedures: [{ name: 'A' }], procedure_items: [{ id: 's1', name: 'A', kind: 'service' }] }));
+  db.sqlite.exec(`
+    INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,behavior_json) VALUES
+      ('f-paid','t50','Pago','schedule_paid','{"service_ids":["s1"],"price":"R$ 100","charge_timing":"antes"}','{}'),
+      ('f-free','t50','Gratuito','schedule_free','{"service_ids":["s1"],"invite_text":"Venha"}','{}');
+  `);
+  db.sqlite.exec(fs.readFileSync('migrations/0050_unify_funnel_objectives.sql', 'utf8'));
+  const rows = db.sqlite.prepare('SELECT id,objective_type,steps_json FROM funnels ORDER BY id').all() as any[];
+  assert.deepEqual(rows.map(row => ({ id: row.id, objective_type: row.objective_type, steps: JSON.parse(row.steps_json) })), [
+    { id: 'f-free', objective_type: 'schedule_service', steps: { service_ids: ['s1'] } },
+    { id: 'f-paid', objective_type: 'schedule_service', steps: { service_ids: ['s1'] } },
+  ]);
+  const cfg = JSON.parse(String(db.sqlite.prepare("SELECT bot_config FROM tenants WHERE id='t50'").get()!.bot_config));
+  assert.equal(cfg.procedures, undefined);
+  assert.equal(cfg.custom_procedures, undefined);
+  assert.equal(cfg.procedure_items.length, 1);
+  assert.throws(() => db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json) VALUES('bad','t50','Legado','schedule_free','{}')`));
 });
 
 test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
@@ -255,7 +353,8 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   const configWithChannelFunnels = {
     clinic_name: 'Negócio real',
     address:'Rua do cliente, 100',
-    procedure_items: [{ name: 'Kit', kind: 'physical', checked: true, note: 'Kit completo.' }],
+    procedure_items: [{ id: 'kit', name: 'Kit', kind: 'physical', checked: true, price: '50', currency: 'BRL',
+      note: 'Kit completo.', fulfillment: 'Retirada', checkout_url: 'https://example.test/comprar' }],
     channels: { instagram: { funnel_id: instagramFunnel } },
   };
   const operational = () => operate(env, workspace.cookie);
@@ -278,18 +377,19 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   assert.equal((await operate(env, workspace.cookie, true, 'instagram')).status, 409);
   assert.equal((await operational()).status, 200);
 
-  assert.equal((await saveWhatsApp({ funnel_id: await seedFunnel(env.DB, workspace.id, freeFunnel) })).status, 200);
+  assert.equal((await saveWhatsApp({ funnel_id: await seedFunnel(env.DB, workspace.id, { objective_type: 'schedule_service', steps: { service_ids: ['consultoria'] } }) })).status, 200);
   const schedule = await status();
   assert.equal(schedule.channels.whatsapp.can_operate, false);
-  assert.deepEqual(schedule.channels.whatsapp.blockers, ['bookable_offer', 'agenda']);
+  assert.deepEqual(schedule.channels.whatsapp.blockers, ['bookable_offer', 'catalog_items', 'agenda']);
 
   assert.equal((await api(env, '/api/workspace/settings', workspace.cookie, { modules: { agenda: false } }, 'PATCH')).status, 200);
-  assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda_setup', 'bookable_offer']);
+  assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda_setup', 'bookable_offer', 'catalog_items']);
   assert.equal((await api(env, '/api/workspace/settings', workspace.cookie, { modules: { agenda: true } }, 'PATCH')).status, 200);
   assert.equal((await api(env, '/api/business/config', workspace.cookie, {
     hours: config.hours, procedure_items: [
-      { name: 'Kit', kind: 'physical', checked: true, note: 'Kit completo.' },
-      { id: 'consultoria', name: 'Consultoria', kind: 'service', duration: '30 min', checked: true },
+      { id: 'kit', name: 'Kit', kind: 'physical', checked: true, price: '50', currency: 'BRL',
+        note: 'Kit completo.', fulfillment: 'Retirada', checkout_url: 'https://example.test/comprar' },
+      { id: 'consultoria', name: 'Consultoria', kind: 'service', duration: '30 min', pricing: 'free', checked: true },
     ],
   }, 'PATCH')).status, 200);
   assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda']);
@@ -324,13 +424,18 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
     assert.equal(blocked.status, 403);
     assert.equal((await blocked.json() as any).code, 'MODULE_DISABLED');
   }
-  const network = mockNetwork('Agendado <<<AGENDAR: {"patient_name":"Contato","scheduled_at":"2030-01-01 11:00"}>>>');
+  const network = mockNetwork((body, call) => {
+    if (call === 1) return claudeToolUse('agendar_horario', { customer_name: 'Contato', scheduled_at: '2030-01-01 11:00' });
+    assert.equal(lastToolResult(body)?.ok, false);
+    return claudeText('A equipe pode ajudar com horários por aqui.');
+  });
   try {
     await inbound(env, workspace.id);
     assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments').first('n'), 0);
     const model = network.calls.find(call => call.url.includes('anthropic'));
     const automatic = network.calls.find(call => call.url.endsWith('/messages') && call.body?.type === 'text');
     assert.ok(model);
+    assert.ok(!model.body.tools.some((t: any) => t.name === 'agendar_horario'));
     assert.doesNotMatch(JSON.stringify(model.body), /Odontologia|<<<AGENDAR/);
     assert.doesNotMatch(automatic?.body.text.body || '', /Agendado|<<<AGENDAR/);
     assert.equal((await operational(false)).status, 200);
@@ -1007,11 +1112,10 @@ test('Banco impede duas consultas simultâneas no mesmo profissional e horário'
 });
 test('Pausa durante a geração impede envio e devolve reserva sem criar consulta',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id);const original=fetch;let sent=0;
-  globalThis.fetch=async(input, init)=>{
+  globalThis.fetch=async(input)=>{
     if(String(input).includes('anthropic')){
-      if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
       await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id=?1').bind(user.id).run();
-      return Response.json({content:[{type:'text',text:'Olá!'}]});
+      return Response.json(claudeText('Olá!'));
     }
     sent++;throw new Error('Não deveria enviar');
   };
@@ -2024,7 +2128,12 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
   const { funnel } = await created.json() as any;
   assert.equal(funnel.steps.whatsapp_phone, '11987654321');
   assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnel.id })).status, 200);
-  const early = mockNetwork('Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>');
+  const early = mockNetwork((body, call) => {
+    if (call === 1) return claudeToolUse('transferir_para_equipe', { reason: 'Pediu proposta' });
+    assert.equal(lastToolResult(body)?.ok, false);
+    assert.equal(lastToolResult(body)?.error, 'not_qualified');
+    return claudeText('Qual é sua meta principal?');
+  });
   try {
     assert.equal((await inbound(env, user.id, 'handoff-early')).acked, true);
     assert.equal(await db.prepare('SELECT ai_paused FROM conversations').first('ai_paused'), 0);
@@ -2032,7 +2141,11 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
   } finally { early.restore(); }
 
   const transition = 'Você pode seguir com nossa equipe.';
-  const network = mockNetwork(transition + ' <<<TRANSFERIR: {"reason":"Pediu proposta","qualified":true}>>>');
+  const network = mockNetwork((body, call) => {
+    if (call === 1) return claudeToolUse('transferir_para_equipe', { reason: 'Pediu proposta', qualified: true });
+    assert.equal(lastToolResult(body)?.ok, true);
+    return claudeText(transition);
+  });
   try {
     assert.equal((await inbound(env, user.id)).acked, true);
     const conversation = await db.prepare('SELECT id,ai_paused,handoff_reason,handoff_at FROM conversations').first<any>();
@@ -2064,9 +2177,11 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url.includes('anthropic')) {
-      if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
       modelCalls++;
-      return Response.json({ content: [{ type: 'text', text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4 <<<TRANSFERIR: {"reason":"Pediu equipe","qualified":true}>>>' }] });
+      return Response.json(claudeToolUse('transferir_para_equipe', { reason: 'Pediu equipe', qualified: true }, {
+        text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4',
+        stopReason: 'end_turn',
+      }));
     }
     assert.ok(url.endsWith('/messages'));
     const { text } = JSON.parse(String(init?.body));
@@ -2098,9 +2213,12 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
   assert.equal((await api(env, channel, owner.cookie, { response_delay_seconds: 180.5 }, 'PATCH')).status, 400);
   assert.equal((await api(env, channel, owner.cookie, { objective: 'schedule' }, 'PATCH')).status, 400);
   for (const definition of [
-    { objective_type: 'sell_link', steps: { conversion_offers: [] } },
-    { objective_type: 'sell_link', steps: { conversion_offers: [{ name: 'Kit', url: 'javascript:alert(1)' }] } },
-    { objective_type: 'schedule_free', steps: { invite_text: 'Cortesia', price: 'R$ 20' } },
+    { objective_type: 'sell_link', steps: { products: [] } },
+    { objective_type: 'sell_link', steps: { conversion_offers: [{ name: 'Kit', url: 'https://example.test/kit' }] } },
+    { objective_type: 'schedule_paid', steps: { service_ids: ['avaliacao'] } },
+    { objective_type: 'schedule_free', steps: { invite_text: 'Cortesia' } },
+    { objective_type: 'schedule_service', steps: { service_ids: [] } },
+    { objective_type: 'qualify_handoff', steps: { attendance_mode: 'local_agenda', qualification_questions: ['Pergunta'] } },
     { objective_type: 'qualify_handoff', steps: { attendance_mode: 'chat', qualification_questions: Array(11).fill('Pergunta') } },
     { objective_type: 'support_triage', steps: { faq_items: [{ question: 'Prazo', answer: '' }] } },
   ]) assert.equal((await create(definition)).status, 400);
@@ -2223,7 +2341,7 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   assert.notEqual(edited.updated_at, current.updated_at);
 
   await db.prepare("UPDATE tenants SET agenda_ready_at=NULL WHERE id=?1").bind(user.id).run();
-  const schedule = { ...freeFunnel, updated_at: edited.updated_at };
+  const schedule = { ...serviceFunnel, updated_at: edited.updated_at };
   const updated = await edit(schedule);
   assert.equal(updated.status, 409);
   const next = await updated.json() as any;
@@ -2259,7 +2377,6 @@ test('Resposta em fila é regenerada quando a versão do funil muda durante a ge
     const url = String(input);
     const request = JSON.parse(String(init?.body));
     if (url.includes('anthropic')) {
-      if (isAttendanceClassification(request)) return attendanceClassification();
       if (++drafted === 1) {
         assert.match(JSON.stringify(request), /Qual é sua meta/);
         assert.match(JSON.stringify(request), /MARCADOR_ANTIGO/);
@@ -2288,7 +2405,7 @@ test('Resposta em fila é regenerada quando a versão do funil muda durante a ge
   } finally { globalThis.fetch = previousFetch; }
 });
 
-test('Fila usa o profissional e a duração do closer, envia sala só após reservar e mantém idempotência', async () => {
+test('Fila usa os closers e a duração da reunião, envia sala só após reservar e mantém idempotência', async () => {
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
@@ -2296,26 +2413,53 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   await db.prepare("UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1")
     .bind(user.id, JSON.stringify({ id: 'estrategia', kind: 'service', name: 'Sessão de estratégia', duration: '45 min', pricing: 'free' })).run();
   const roomLink = 'https://example.test/closer';
-  const create = (withRoom: boolean, serviceId: string | null = 'estrategia', professional: number | null = professionalId) => api(env, '/api/funnels', user.cookie, {
-    name: withRoom ? 'Reunião com sala' : 'Reunião local',
+  const create = (serviceId: string | null = 'estrategia', professionalIds: number[] = [professionalId!]) => api(env, '/api/funnels', user.cookie, {
+    name: 'Reunião com sala',
     objective_type: 'qualify_handoff',
     behavior: immediate,
-    steps: { qualification_questions: ['Qual é o objetivo?'], professional_id: professional, service_id: serviceId,
-      attendance_mode: withRoom ? 'local_agenda_with_room_link' : 'local_agenda',
-      ...(withRoom ? { room_link: roomLink } : {}), outside_hours_instruction: 'Avise que respondemos em até duas horas úteis.' },
+    steps: {
+      qualification_questions: ['Qual é o objetivo?'],
+      attendance_mode: 'local_agenda_with_room_link',
+      service_id: serviceId,
+      professional_ids: professionalIds,
+      scheduling_policy: 'customer_preference',
+      room_link: roomLink,
+    },
   });
-  assert.equal((await create(true, null)).status, 400);
-  assert.equal((await create(true, 'inexistente')).status, 400);
-  const { funnel } = await (await create(true)).json() as any;
+  assert.equal((await create(null)).status, 400);
+  assert.equal((await create('inexistente')).status, 400);
+  assert.equal((await create('estrategia', [])).status, 400);
+  const { funnel } = await (await create()).json() as any;
   assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnel.id })).status, 200);
-  const booking = 'Horário reservado! <<<AGENDAR: {"professional_id":999,"patient_name":"Contato","procedure":"Serviço errado","duration":"5 min","scheduled_at":"2030-01-02 11:00","qualified":true}>>>';
-  const early = mockNetwork(booking.replace('"qualified":true', '"qualified":false'));
+  const offerMock = (): MockClaudeReply => (body, call) => {
+    if (call === 1) return claudeToolUse('oferecer_horario_reuniao', { qualified: true, preferred_at: '2030-01-02 11:00' });
+    return claudeText(String(lastToolResult(body)?.message ?? 'Horário disponível.'));
+  };
+  const bookingMock = (qualified = true): MockClaudeReply => (body, call) => {
+    if (call === 1) {
+      return claudeToolUse('agendar_horario', {
+        professional_id: 999, customer_name: 'Contato', service_name: 'Serviço errado', scheduled_at: '2030-01-02 11:00', qualified,
+      });
+    }
+    const res = lastToolResult(body);
+    return claudeText(res?.ok ? String(res.message) : String(res?.message ?? 'Vamos continuar a qualificação.'));
+  };
+
+  const early = mockNetwork(bookingMock(false));
   try {
     await inbound(env, user.id, 'closer-sem-qualificacao');
     assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments').get()?.total, 0);
     assert.doesNotMatch(early.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test|reservado!/);
   } finally { early.restore(); }
-  const first = mockNetwork(booking);
+
+  const offered = mockNetwork(offerMock());
+  try {
+    await inbound(env, user.id, 'closer-oferta');
+    assert.match(offered.calls.find(call => call.body?.type === 'text')!.body.text.body, /02\/01\/2030 às 11:00/);
+    assert.doesNotMatch(offered.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test/);
+  } finally { offered.restore(); }
+
+  const first = mockNetwork(bookingMock(true));
   try {
     await inbound(env, user.id, 'closer-reserva');
     await inbound(env, user.id, 'closer-reserva');
@@ -2328,38 +2472,26 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
     await inbound(env, user.id, 'closer-conflito');
     assert.doesNotMatch(first.calls.filter(call => call.body?.type === 'text').at(-1)!.body.text.body, /example.test/);
   } finally { first.restore(); }
-  const outOfHours = mockNetwork(booking.replace('11:00', '21:00'));
-  try {
-    await inbound(env, user.id, 'closer-fora');
-    const prompts = outOfHours.calls.filter(call => call.url.includes('anthropic')).map(call => JSON.stringify(call.body));
-    assert.equal(prompts.length, 2);
-    assert.match(prompts[1], /duas horas úteis/);
-    assert.match(outOfHours.calls.find(call => call.body?.type === 'text')!.body.text.body, /fora do expediente do especialista/);
-    assert.doesNotMatch(outOfHours.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test|<<<AGENDAR|reservado!/);
-  } finally { outOfHours.restore(); }
-  const local = (await (await create(false)).json() as any).funnel;
-  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: local.id })).status, 200);
-  const withoutRoom = mockNetwork(booking.replace('11:00', '14:00'));
-  try {
-    await inbound(env, user.id, 'closer-local');
-    assert.doesNotMatch(withoutRoom.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test/);
-    assert.equal(db.sqlite.prepare("SELECT count(*) AS total FROM appointments WHERE service_id='estrategia'").get()?.total, 2);
-  } finally { withoutRoom.restore(); }
 
   const added = await api(env, '/api/professionals', user.cookie, { name: 'Outra profissional', workingDays: [0, 1, 2, 3, 4, 5, 6] });
   assert.equal(added.status, 200);
   const { id: otherId } = await added.json() as { id: number };
-  const automatic = await create(true, 'estrategia', null);
-  assert.equal(automatic.status, 201);
-  const automaticId = (await automatic.json() as any).funnel.id;
-  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: automaticId })).status, 200);
+  const multi = await create('estrategia', [professionalId!, otherId]);
+  assert.equal(multi.status, 201);
+  const multiId = (await multi.json() as any).funnel.id;
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: multiId })).status, 200);
   const access = await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!);
-  assert.equal(access.funnel?.id, automaticId);
+  assert.equal(access.funnel?.id, multiId);
   assert.deepEqual(access.blockers, []);
   assert.equal(access.can_operate, true);
-  const available = mockNetwork(booking.replace('"professional_id":999', '"professional_id":' + otherId));
+  const secondOffer = mockNetwork(offerMock());
   try {
-    assert.equal((await inbound(env, user.id, 'closer-automatico')).acked, true);
+    assert.equal((await inbound(env, user.id, 'closer-multi-oferta')).acked, true);
+    assert.match(secondOffer.calls.find(call => call.body?.type === 'text')!.body.text.body, /Outra profissional/);
+  } finally { secondOffer.restore(); }
+  const available = mockNetwork(bookingMock(true));
+  try {
+    assert.equal((await inbound(env, user.id, 'closer-multi-reserva')).acked, true);
     assert.match(available.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test\/closer/);
     assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments WHERE professional_id=?').get(otherId)?.total, 1);
   } finally { available.restore(); }
@@ -2399,7 +2531,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
 
   const now = Date.parse('2030-01-02T11:00:00Z');
   const clock = t.mock.method(Date, 'now', () => now);
-  const send = async (messageId: string, userText: string, reply: string, timestamp = now) => {
+  const send = async (messageId: string, userText: string, reply: MockClaudeReply, timestamp = now) => {
     const network = mockNetwork(reply);
     try {
       assert.equal((await queueJob(env, { phoneNumberId: 'phone-' + user.id, from: '5511999999999', waMessageId: messageId,
@@ -2407,29 +2539,31 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
       return network.calls.find(call => call.body?.type === 'text')!.body.text.body as string;
     } finally { network.restore(); }
   };
+  const callToolAndEcho = (tool: string, input: Record<string, unknown>): MockClaudeReply => (body, call) =>
+    call === 1 ? claudeToolUse(tool, input) : claudeText(String(lastToolResult(body)?.message ?? 'Ok.'));
   try {
-    const early = await send('reuniao-antes', 'Como funciona?', '<<<OFERECER_REUNIAO: {"qualified":false}>>>');
+    const early = await send('reuniao-antes', 'Como funciona?', callToolAndEcho('oferecer_horario_reuniao', { qualified: false }));
     assert.doesNotMatch(early, /Posso marcar a reunião/);
-    const waiting = await send('reuniao-sem-aceite', 'Entendi, valeu.', '<<<OFERECER_REUNIAO: {"qualified":true}>>>');
-    assert.equal(waiting, 'Você quer prosseguir para a reunião?');
-    const invitation = await send('reuniao-aceite', 'Sim, quero prosseguir para a reunião.', '<<<OFERECER_REUNIAO: {"qualified":true,"agreed":true}>>>');
+    const waiting = await send('reuniao-sem-aceite', 'Entendi, valeu.', callToolAndEcho('oferecer_horario_reuniao', { qualified: true }));
+    assert.match(waiting, /prosseguir para a reunião/);
+    const invitation = await send('reuniao-aceite', 'Sim, quero prosseguir para a reunião.', callToolAndEcho('oferecer_horario_reuniao', { qualified: true, agreed: true }));
     assert.match(invitation, /02\/01\/2030 às 11:30 com Closer B/);
     assert.doesNotMatch(invitation, /example.test/);
     assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments').get()?.total, 0);
-    const confirmation = await send('reuniao-confirmacao', 'Confirmo 11h30.', '<<<AGENDAR: ' + JSON.stringify({
-      patient_name: 'Contato', scheduled_at: '2030-01-02 11:30', professional_id: other, qualified: true,
-    }) + '>>>');
+    const confirmation = await send('reuniao-confirmacao', 'Confirmo 11h30.', callToolAndEcho('agendar_horario', {
+      customer_name: 'Contato', scheduled_at: '2030-01-02 11:30', professional_id: other, qualified: true,
+    }));
     assert.match(confirmation, /11:30 com Closer B/);
     assert.match(confirmation, /https:\/\/example\.test\/sala/);
     assert.deepEqual({ ...db.sqlite.prepare('SELECT professional_id,scheduled_at FROM appointments').get() },
       { professional_id: second, scheduled_at: '2030-01-02 11:30' });
-    const another = await send('reuniao-nova', 'E se eu quiser outra reunião?', '<<<OFERECER_REUNIAO: {"qualified":true}>>>');
-    assert.equal(another, 'Você quer prosseguir para a reunião?');
+    const another = await send('reuniao-nova', 'E se eu quiser outra reunião?', callToolAndEcho('oferecer_horario_reuniao', { qualified: true }));
+    assert.match(another, /prosseguir para a reunião/);
   } finally { clock.mock.restore(); }
 
   assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: (await preferred.json() as any).funnel.id })).status, 200);
   const alternative = await send('reuniao-preferencia', 'Prefiro 2 de janeiro de 2030 às 11h30.',
-    '<<<OFERECER_REUNIAO: {"qualified":true,"preferred_at":"2030-01-02 11:30"}>>>', Date.now());
+    callToolAndEcho('oferecer_horario_reuniao', { qualified: true, preferred_at: '2030-01-02 11:30' }), Date.now());
   assert.match(alternative, /02\/01\/2030 às 12:00/);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments').get()?.total, 1);
 });
@@ -2520,8 +2654,10 @@ test('Envio sem confirmação não repete a transição nem grava transferência
   let sends = 0;
   globalThis.fetch = async (input, init) => {
     if (String(input).includes('anthropic')) {
-      if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
-      return Response.json({ content: [{ type: 'text', text: 'Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta","qualified":true}>>>' }] });
+      return Response.json(claudeToolUse('transferir_para_equipe', { reason: 'Pediu proposta', qualified: true }, {
+        text: 'Vou encaminhar.',
+        stopReason: 'end_turn',
+      }));
     }
     sends++;
     return new Response('', { status: 503 });
@@ -2604,7 +2740,7 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
   const professional = await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(workspace.id).first('id');
   assert.equal((await api(env, '/api/professionals', workspace.cookie, { id:professional, active:false }, 'PATCH')).status,200);
   assert.equal((await status()).whatsapp.enabled,true);
-  assert.deepEqual((await status()).whatsapp.blockers,['agenda']);
+  assert.deepEqual((await status()).whatsapp.blockers,['catalog_items', 'agenda']);
   assert.equal((await api(env, '/api/professionals', workspace.cookie, { id:professional, active:true }, 'PATCH')).status,200);
   assert.equal((await status()).whatsapp.can_operate,true);
   await db.prepare("UPDATE tenants SET phone_number_id='outro-numero' WHERE id=?1").bind(workspace.id).run();
@@ -2684,17 +2820,21 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   assert.equal((await create('sell_link', { products:[{ id:incomplete.id }] })).status, 400);
   const digital = (await write({ ...draft, note:'Guia em PDF', price:'15', fulfillment:'Link enviado por e-mail' }, incomplete.id)).item;
   assert.equal(digital.currency, 'BRL');
-  const paidSteps = { service_ids:[item.id, secondService.id], charge_timing:'na_hora' };
-  assert.equal((await create('schedule_paid', paidSteps, other.cookie)).status, 400);
-  assert.equal((await create('schedule_paid', { ...paidSteps, service_ids:[item.id, firstFree.id] })).status, 400);
-  assert.equal((await create('schedule_paid', { price:'R$ 100' })).status, 400);
-  const paid = await create('schedule_paid', { service_ids:paidSteps.service_ids });
+  const paidSteps = { service_ids:[item.id, secondService.id] };
+  assert.equal((await create('schedule_service', paidSteps, other.cookie)).status, 400);
+  assert.equal((await create('schedule_paid', paidSteps)).status, 400);
+  assert.equal((await create('schedule_service', { price:'R$ 100' })).status, 400);
+  const paid = await create('schedule_service', paidSteps);
   assert.equal(paid.status, 201);
   const paidFunnel = (await paid.json() as any).funnel;
   const paidFunnelId = paidFunnel.id;
-  assert.equal(paidFunnel.steps.charge_timing, undefined);
-  db.sqlite.prepare("UPDATE funnels SET steps_json=json_set(steps_json,'$.charge_timing','antes','$.payment_methods','MEIO LEGADO') WHERE id=?").run(paidFunnelId);
-  assert.equal((await create('schedule_free', { invite_text:'Escolha um horário.', service_ids:[firstFree.id,secondFree.id] })).status, 201);
+  const mixed = await api(env, '/api/funnels', owner.cookie, {
+    name: 'Serviços mistos', objective_type: 'schedule_service',
+    steps: { service_ids: [item.id, firstFree.id] }, behavior: immediate,
+  });
+  assert.equal(mixed.status, 201);
+  assert.deepEqual((await mixed.json() as any).funnel.steps.service_ids, [item.id, firstFree.id]);
+  assert.equal((await create('schedule_service', { service_ids:[firstFree.id, secondFree.id] })).status, 201);
   const products = [{ id: digital.id, guidance: 'Quando pedir o guia' }, { id: product.id }];
   const faq_items = [{ question: 'Como recebo o guia?', answer: 'O acesso chega por e-mail.', target_id: digital.id }];
   const objections = [{ trigger: 'Não sei se vou usar tudo.', response: 'O kit pode ser usado por etapas.', target_id: product.id }];
@@ -2728,12 +2868,20 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     id:second, catalogScope:{ mode:'only', ids:[item.id] },
     expectedCatalogScope:{ scope:JSON.stringify({ mode:'only', ids:[item.id] }), procedures:'[]' },
   }, 'PATCH')).status, 409);
-  assert.match((await write({ ...service, name:'Limpeza completa', checked:false }, item.id, 409)).error, /Catálogo schedule_paid/);
+  assert.match((await write({ ...service, name:'Limpeza completa', checked:false }, item.id, 409)).error, /Catálogo schedule_service/);
   assert.match((await write({ ...physical, fulfillment:'', confirm_incomplete:true }, product.id, 409)).error, /Catálogo sell_link/);
   await write({ ...physical, checkout_url:'https://example.test/kit-atual' }, product.id);
   assert.equal((await setChannelConfig(env, owner.cookie, 'whatsapp', { funnel_id:paidFunnelId })).status, 200);
 
-  const invalidBooking = mockNetwork('Reservado! <<<AGENDAR: {"patient_name":"Cliente","procedure":"Limpeza completa","professional_id":' + second + ',"scheduled_at":"2030-01-02 11:00"}>>>');
+  const invalidBooking = mockNetwork((body, call) => {
+    if (call === 1) {
+      return claudeToolUse('agendar_horario', {
+        customer_name: 'Cliente', service_name: 'Limpeza completa', professional_id: second, scheduled_at: '2030-01-02 11:00',
+      });
+    }
+    assert.equal(lastToolResult(body)?.ok, false);
+    return claudeText('Profissional indisponível para esse serviço.');
+  });
   try {
     await inbound(env, owner.id, 'catalog-invalid-professional');
     assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id=?1').bind(owner.id).first('n'), 0);
@@ -2743,7 +2891,15 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     assert.doesNotMatch(prompt, /MEIO LEGADO|Revisão[^\n]*?Pagamento antecipado/);
   } finally { invalidBooking.restore(); }
 
-  const validBooking = mockNetwork('Reservado! <<<AGENDAR: {"patient_name":"Cliente","procedure":"Revisão","professional_id":' + first + ',"scheduled_at":"2030-01-02 11:00"}>>>');
+  const validBooking = mockNetwork((body, call) => {
+    if (call === 1) {
+      return claudeToolUse('agendar_horario', {
+        customer_name: 'Cliente', service_name: 'Revisão', professional_id: first, scheduled_at: '2030-01-02 11:00',
+      });
+    }
+    assert.equal(lastToolResult(body)?.ok, true);
+    return claudeText('Reservado!');
+  });
   try {
     await inbound(env, owner.id, 'catalog-valid-professional');
     const appointment = await db.prepare('SELECT procedure,duration,professional_id FROM appointments WHERE tenant_id=?1').bind(owner.id).first();
@@ -2763,9 +2919,9 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     for (const prompt of prompts) {
       assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
       assert.match(prompt, /USD 20,50/);
-      assert.match(prompt, /Guia \| Sem link de pagamento \| Como pagar: Pague por Pix após a confirmação/);
-      assert.match(prompt, /ordem de preferência abaixo/);
-      assert.match(prompt, /Oferta: Guia.*Oferta: Kit/);
+      assert.match(prompt, /- Guia \(Produto digital\)[^\\]*\| Sem link de pagamento \| Como pagar: Pague por Pix após a confirmação/);
+      assert.match(prompt, /ordem de preferência das ofertas prioritárias do funil/);
+      assert.match(prompt, /- Guia \(Produto digital\).*- Kit \(Produto físico\)/);
       assert.match(prompt, /Sobre: Guia \| Pergunta: Como recebo o guia\?/);
       assert.match(prompt, /Sobre: Kit \| Objeção: Não sei se vou usar tudo\./);
       assert.match(prompt, /explique o valor do produto destacando benefícios ou características descritas no catálogo/);
@@ -2779,7 +2935,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   assert.match((await linkedRemoval.json() as any).error, /Catálogo sell_link/);
   const linkedServiceRemoval = await remove(item.id, beforeRemoval.revision);
   assert.equal(linkedServiceRemoval.status, 409);
-  assert.match((await linkedServiceRemoval.json() as any).error, /Retire o serviço.*Catálogo schedule_paid/);
+  assert.match((await linkedServiceRemoval.json() as any).error, /Retire o serviço.*Catálogo schedule_service/);
   const spare = (await write({ ...physical, name:'Produto avulso' })).item;
   assert.equal((await remove(spare.id, beforeRemoval.revision)).status, 409);
   const latest = await read();

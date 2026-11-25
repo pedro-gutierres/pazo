@@ -1,10 +1,10 @@
 import { createChatAudioPlayers, renderChatBubble, renderChatMessageBody } from './chat-message-view';
-import { conversationTab } from '../dashboard-navigation';
-import type { SupportedChannel } from '../channels';
+import { conversationTab } from '../shared/dashboard-navigation';
+import type { SupportedChannel } from '../channels/channels';
 import { renderChatCrm } from './chat-crm';
 import { chatApi } from './chat-api';
 import { dashboardState } from './state';
-import type { ConversationAttribution, ConversationConversions } from '../tracking-contract';
+import type { ConversationAttribution, ConversationConversions } from '../crm/tracking-contract';
 
 let listRequest = 0;
 let sending = false;

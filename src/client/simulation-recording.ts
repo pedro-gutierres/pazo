@@ -1,4 +1,4 @@
-import { SIMULATION_AUDIO_SECONDS } from '../simulation-media';
+import { SIMULATION_AUDIO_SECONDS } from '../attendance/simulation-media';
 
 const sampleRate = 16_000;
 

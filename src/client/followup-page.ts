@@ -1,6 +1,6 @@
 import { button, el, field, localDate, select, workspaceApi, type Stage } from './crm-widgets';
-import type { FollowupMode, TemplateVariable } from '../followup-contract';
-import type { FollowupTemplate } from '../followup-whatsapp';
+import type { FollowupMode, TemplateVariable } from '../crm/followup-contract';
+import type { FollowupTemplate } from '../crm/followup-whatsapp';
 
 type Step = {
   enabled:boolean;delay_minutes:number;message_mode:FollowupMode;message_body:string|null;
