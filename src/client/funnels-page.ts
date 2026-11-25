@@ -477,7 +477,8 @@ function loadBehavior(behavior: FunnelBehavior = {}) {
     const value = behavior[field.name as keyof FunnelBehavior];
     if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value === true;
     else if (field.name === 'voice_replies') field.value = value === true ? 'true' : '';
-    else if (field.name === 'price_strategy' && value === 'tabela_fixa') field.value = 'direto';
+    else if (field.name === 'price_strategy') field.value = value === 'tabela_fixa' || !value || value === 'a_partir_de' ? 'direto' : String(value);
+    else if (field.name === 'unfilled_fallback') field.value = value === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista';
     else field.value = value === undefined ? '' : String(value);
   }
   syncVoiceFields();

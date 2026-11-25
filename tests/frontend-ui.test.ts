@@ -1943,7 +1943,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       path: '/api/funnels', method: 'POST',
       body: { name: 'Avaliação gratuita', objective_type: 'schedule_free',
         steps: { invite_text: '', service_ids:['avaliacao'], objections: [], faq_items: [] },
-        behavior: { tone: 'clinico', response_delay_seconds: 0, emoji_style: 'Use poucos emojis.' } },
+        behavior: { tone: 'clinico', response_delay_seconds: 0, emoji_style: 'Use poucos emojis.', unfilled_fallback: 'aguardar_especialista' } },
     });
   } finally { await window.happyDOM.close(); }
 });

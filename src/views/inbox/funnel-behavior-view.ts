@@ -53,22 +53,20 @@ export const funnelBehaviorHtml = `
       <div data-pricing-behavior-field>
         <label class="pazo-field">Como falar sobre preços
           <select name="price_strategy">
-            <option value="">Usar a orientação padrão</option>
+            <option value="direto" selected>Falar abertamente sobre preços de forma direta</option>
             <option value="nunca">Nunca falar sobre preços</option>
-            <option value="direto">Falar abertamente sobre preços de forma direta</option>
             <option value="avaliacao">Falar que o preço depende de avaliação presencial</option>
           </select>
         </label>
       </div>
       <label class="pazo-field">Caso a IA não possa, não deva ou não consiga responder uma pergunta, o que ela deve fazer?
         <select name="unfilled_fallback">
-          <option value="">Usar a orientação padrão</option>
-          <option value="aguardar_especialista">Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)</option>
+          <option value="aguardar_especialista" selected>Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)</option>
           <option value="contato_suporte">Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)</option>
         </select>
       </label>
-      <label class="pazo-field" data-handoff-phone-field hidden>Celular com DDD do suporte especializado
-        <input type="tel" name="handoff_phone" inputmode="numeric" maxlength="16" placeholder="Ex. 11999999999" autocomplete="off">
+      <label class="pazo-field" data-handoff-phone-field hidden>Telefone Celular
+        <input type="tel" name="handoff_phone" inputmode="numeric" pattern="[0-9]*" maxlength="16" autocomplete="off">
       </label>
     </fieldset>
 </section>`;
