@@ -1995,7 +1995,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     await window.happyDOM.whenAsyncComplete();
     const rows = [...field('funnelList').querySelectorAll('tr')];
     assert.deepEqual(rows.map(row => row.querySelector('button')!.textContent), ['Ágil', 'Implantes', 'Particular']);
-    assert.equal(rows[1].cells[1].textContent, 'Qualificar e agendar agora');
+    assert.equal(rows[1].cells[1].textContent, 'Qualificar e agendar');
     assert.match(rows[1].cells[2].textContent!, /WhatsApp · IA desabilitada.*Instagram · IA habilitada/);
     assert.equal(rows[2].cells[2].textContent, 'Sem canal vinculado');
     assert.equal(field('funnelList').textContent!.includes('Excluir'), false);

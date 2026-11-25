@@ -11,7 +11,7 @@ export const funnelDescriptions = {
     label: 'Agendar atendimento gratuito', summary: 'Convide o contato para uma cortesia e reserve um horário na Agenda.',
   },
   qualify_handoff: {
-    label: 'Qualificar e agendar agora',
+    label: 'Qualificar e agendar',
     summary: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
   },
   sell_link: {
