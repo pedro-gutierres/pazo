@@ -48,32 +48,27 @@ export const funnelBehaviorHtml = `
         <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="ID da voz no ElevenLabs">
       </div>
     </fieldset>
-    <fieldset class="pazo-funnel-section space-y-3">
-      <legend class="font-semibold mb-2">Preços, encaminhamento e agendamento</legend>
-      <label class="pazo-field">Como informar preços
-        <select name="price_strategy">
-          <option value="">Usar a orientação padrão</option>
-          <option value="avaliacao">Encaminhar à equipe para definir o orçamento</option>
-          <option value="a_partir_de">Informar os valores de referência cadastrados</option>
-          <option value="tabela_fixa">Informar os valores cadastrados para cada serviço</option>
-        </select>
-      </label>
-      ${instructions('prices_note', 'Orientações sobre preços', 'Ex. Explique o que está incluído e quando pedir orçamento')}
-      <label class="pazo-field">Quando faltar uma informação
+    <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
+      <legend class="font-semibold mb-2">Preços e encaminhamento</legend>
+      <div data-pricing-behavior-field>
+        <label class="pazo-field">Como falar sobre preços
+          <select name="price_strategy">
+            <option value="">Usar a orientação padrão</option>
+            <option value="nunca">Nunca falar sobre preços</option>
+            <option value="direto">Falar abertamente sobre preços de forma direta</option>
+            <option value="avaliacao">Falar que o preço depende de avaliação presencial</option>
+          </select>
+        </label>
+      </div>
+      <label class="pazo-field">Caso a IA não possa, não deva ou não consiga responder uma pergunta, o que ela deve fazer?
         <select name="unfilled_fallback">
           <option value="">Usar a orientação padrão</option>
-          <option value="aguardar_humano">Orientar a falar com a equipe</option>
-          <option value="contato_secundario">Informar o contato secundário da equipe</option>
-          <option value="avaliacao_presencial">Orientar a tirar dúvidas na avaliação presencial (saúde com Agenda)</option>
+          <option value="aguardar_especialista">Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)</option>
+          <option value="contato_suporte">Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)</option>
         </select>
       </label>
-      ${instructions('booking_guidance', 'Como conduzir o agendamento', 'Ex. Explique como chegar ou acessar a reunião')}
-      <label class="pazo-checkbox-line"><input type="checkbox" name="send_secondary_contact_on_finish">Compartilhar o contato secundário da equipe ao concluir o agendamento</label>
-    </fieldset>
-    <fieldset class="pazo-funnel-section space-y-3">
-      <legend class="font-semibold mb-2">Instruções da IA</legend>
-      ${instructions('custom_instructions', 'Instruções adicionais')}
-      ${instructions('advanced_prompt', 'Instruções avançadas', '', 4)}
-      <p class="pazo-field-hint">Variáveis disponíveis <code>{{nome_negocio}}</code>, <code>{{horarios}}</code>, <code>{{endereco}}</code> e <code>{{link}}</code>.</p>
+      <label class="pazo-field" data-handoff-phone-field hidden>Celular com DDD do suporte especializado
+        <input type="tel" name="handoff_phone" inputmode="numeric" maxlength="16" placeholder="Ex. 11999999999" autocomplete="off">
+      </label>
     </fieldset>
 </section>`;

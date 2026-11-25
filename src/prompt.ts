@@ -155,7 +155,24 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     "",
     "CONDUTA PARA DÚVIDAS NÃO CADASTRADAS (CAMPOS EM BRANCO)"
   );
-  if (attendance.unfilled_fallback === "contato_secundario") {
+  if (attendance.unfilled_fallback === "aguardar_especialista") {
+    linhas.push(
+      `- Caso não possa, não deva ou não consiga responder uma pergunta, verifique o horário comercial da equipe (${cfg.hours || 'horário de atendimento cadastrado'}):`,
+      "- Se estiver dentro do horário comercial, peça para o cliente aguardar no mesmo chat porque um especialista vai esclarecer a dúvida.",
+      "- Se estiver fora do horário comercial, explique ao cliente que o suporte especializado funciona durante o horário comercial informado e que uma pessoa da equipe entrará em contato em breve.",
+      simulation
+        ? '- Ao transferir para o especialista, inclua <<<TRANSFERIR: {"reason": "resumo da dúvida"}>>>.'
+        : '- Ao transferir para o especialista, inclua exatamente uma tag oculta no final: <<<TRANSFERIR: {"reason": "resumo curto da dúvida"}>>>.'
+    );
+  } else if (attendance.unfilled_fallback === "contato_suporte") {
+    const rawPhone = attendance.handoff_phone?.replace(/\D+/g, '') || cfg.emergency_contact?.replace(/\D+/g, '') || '';
+    const waPhone = rawPhone.startsWith('55') && rawPhone.length >= 12 ? rawPhone : rawPhone ? `55${rawPhone}` : '';
+    linhas.push(
+      waPhone
+        ? `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com o suporte especializado enviando o link clicável https://wa.me/${waPhone}?text= seguido de um resumo curto da dúvida do cliente codificado para URL (URL-encoded), para que ele apenas envie a mensagem pronta.`
+        : `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com o suporte especializado (${cfg.emergency_contact || 'canal da equipe'}).`
+    );
+  } else if (attendance.unfilled_fallback === "contato_secundario") {
     linhas.push(`- Encaminhe dúvidas sem resposta cadastrada ao contato secundário da equipe (${cfg.emergency_contact || "da recepção"}).`);
   } else if (agenda && health && attendance.unfilled_fallback === "avaliacao_presencial") {
     linhas.push("- Oriente que a equipe esclareça dúvidas específicas na avaliação presencial.");
@@ -167,20 +184,22 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     linhas.push('- Apresente o atendimento como cortesia. Omita valores e condições comerciais, inclusive se sugeridos pelos dados do negócio ou pelas instruções adicionais.');
   } else {
     linhas.push("", "CONDUTA SOBRE PREÇOS E ORÇAMENTOS");
-    if (paid) {
+    if (attendance.price_strategy === "nunca") {
+      linhas.push("- NUNCA fale sobre preços ou valores no chat, mesmo que existam valores cadastrados. Direcione o cliente para a avaliação ou atendimento com a equipe.");
+    } else if (attendance.price_strategy === "direto" || attendance.price_strategy === "tabela_fixa") {
+      linhas.push("- Fale abertamente sobre os preços e valores cadastrados de forma direta.");
+    } else if (paid) {
       linhas.push('- Para o preço e as condições deste atendimento, prevalecem os dados do funil pago.');
     } else if (attendance.price_strategy === "a_partir_de") {
       linhas.push("- Informe apenas os valores de referência cadastrados e encaminhe orçamentos específicos à equipe.");
-    } else if (attendance.price_strategy === "tabela_fixa") {
-      linhas.push("- Informe os valores cadastrados para os serviços solicitados.");
+    } else if (attendance.price_strategy === "avaliacao") {
+      linhas.push("- Explique que o preço depende de uma avaliação presencial.");
     } else if (agenda && health) {
       linhas.push("- Encaminhe a definição de orçamento exato para uma avaliação presencial.");
-    } else if (attendance.price_strategy === "avaliacao") {
-      linhas.push("- Encaminhe a definição de orçamento à equipe. Informe valores somente quando já estiverem definidos para o serviço.");
     } else {
       linhas.push("- Use os preços informados e encaminhe à equipe quando os valores dependerem de cotação.");
     }
-    if (attendance.prices_note && !paid) linhas.push(`- Orientação para comunicar preços neste funil: ${attendance.prices_note}`);
+    if (attendance.prices_note && !paid && attendance.price_strategy !== "nunca") linhas.push(`- Orientação para comunicar preços neste funil: ${attendance.prices_note}`);
   }
   if (agenda && attendance.booking_guidance) linhas.push(`- Condução ao agendamento: ${attendance.booking_guidance}`);
   if (attendance.custom_instructions) linhas.push(`- Instruções adicionais deste funil: ${attendance.custom_instructions}`);

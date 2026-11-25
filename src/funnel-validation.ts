@@ -103,6 +103,11 @@ export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
     result[key] = enabled;
   }
   for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
+  if (result.handoff_phone) {
+    const digits = result.handoff_phone.replace(/\D+/g, '');
+    if (digits.length < 10 || digits.length > 13) throw new FunnelInputError('Informe um celular com DDD válido para encaminhamento.');
+    result.handoff_phone = digits;
+  }
   return result;
 }
 

@@ -1921,7 +1921,8 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.equal(behavior.hidden, false);
     (behavior.querySelector('[name="tone"]') as HTMLSelectElement).value = 'clinico';
     (behavior.querySelector('[name="response_delay_seconds"]') as HTMLInputElement).value = '0';
-    (behavior.querySelector('[name="custom_instructions"]') as HTMLTextAreaElement).value = 'Use o primeiro nome.';
+    (behavior.querySelector('[name="emoji_style"]') as HTMLTextAreaElement).value = 'Use poucos emojis.';
+    assert.equal((behavior.querySelector('[data-pricing-behavior-field]') as HTMLElement).hidden, true);
     click('saveFunnel');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#funis');
@@ -1942,7 +1943,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       path: '/api/funnels', method: 'POST',
       body: { name: 'Avaliação gratuita', objective_type: 'schedule_free',
         steps: { invite_text: '', service_ids:['avaliacao'], objections: [], faq_items: [] },
-        behavior: { tone: 'clinico', response_delay_seconds: 0, custom_instructions: 'Use o primeiro nome.' } },
+        behavior: { tone: 'clinico', response_delay_seconds: 0, emoji_style: 'Use poucos emojis.' } },
     });
   } finally { await window.happyDOM.close(); }
 });

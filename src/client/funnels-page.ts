@@ -53,6 +53,7 @@ let catalogMode = false;
 let writing = false;
 let serviceCondition: 'schedule_paid' | 'schedule_free' | 'both' = 'schedule_paid';
 let selectedServiceOrder: string[] = [];
+let hasOnlyFreeServices = false;
 
 const block = (title: string, html: string) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
 
@@ -281,8 +282,11 @@ async function renderCatalogChoices(saved: Parts) {
     ).join('') + '</ul>' + (service ? '<div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : '')
       : '<p class="pazo-description">' + (service ? 'Nenhum serviço disponível para esta condição.' : 'Nenhum produto pronto para uso em funis.') + '</p>')
       + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? 'serviço' : 'produto'}</button>` : '');
+    const pricingById = new Map(matches.map(item => [item.id, item.pricing]));
     const syncTargets = () => {
       const checked = Array.from(picker.querySelectorAll('[data-catalog-choice]:checked')) as unknown as HTMLInputElement[];
+      hasOnlyFreeServices = service && checked.length > 0 && checked.every(el => pricingById.get(el.value) === 'free');
+      syncPricingBehaviorVisibility();
       setPlaybookTargets(detailsForm, checked.map(el => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
     };
     if (service) renderServiceOrder(picker, nameById);
@@ -352,6 +356,8 @@ function renderFunnelPayments(savedValue: string) {
 
 function renderDetails(saved: Parts) {
   const supportsReplies = objective !== 'support_triage';
+  hasOnlyFreeServices = false;
+  syncPricingBehaviorVisibility();
   document.getElementById('funnelCurrentObjective').textContent = catalogMode
     ? objective === 'sell_link' ? 'Vender produto' : 'Agendar serviço' : funnelDescriptions[objective].label;
   repliesTab.hidden = !supportsReplies;
@@ -438,16 +444,45 @@ function syncVoiceFields() {
   if (enabled && !pctSelect.value) pctSelect.value = '50';
 }
 
+function syncPricingBehaviorVisibility() {
+  const container = behaviorFields?.querySelector('[data-pricing-behavior-field]') as unknown as HTMLElement | null;
+  const select = container?.querySelector('[name="price_strategy"]') as unknown as HTMLSelectElement | null;
+  if (!container || !select) return;
+  const hidePricing = objective === 'schedule_free' || (objective === 'schedule_paid' && catalogMode && hasOnlyFreeServices);
+  container.hidden = hidePricing;
+  select.disabled = hidePricing;
+}
+
+function syncHandoffFields() {
+  const fallbackSelect = behaviorFields?.querySelector('[name="unfilled_fallback"]') as unknown as HTMLSelectElement | null;
+  const phoneField = behaviorFields?.querySelector('[data-handoff-phone-field]') as unknown as HTMLElement | null;
+  const phoneInput = phoneField?.querySelector('[name="handoff_phone"]') as unknown as HTMLInputElement | null;
+  if (!fallbackSelect || !phoneField || !phoneInput) return;
+  const showPhone = fallbackSelect.value === 'contato_suporte';
+  phoneField.hidden = !showPhone;
+  phoneInput.disabled = !showPhone;
+  phoneInput.required = showPhone;
+}
+
 behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener('change', syncVoiceFields);
+behaviorFields?.querySelector('[name="unfilled_fallback"]')?.addEventListener('change', syncHandoffFields);
+behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener('input', event => {
+  const input = event.target as unknown as HTMLInputElement;
+  const digits = input.value.replace(/\D+/g, '');
+  if (input.value !== digits) input.value = digits;
+});
 
 function loadBehavior(behavior: FunnelBehavior = {}) {
   for (const field of editableFields(behaviorFields)) {
     const value = behavior[field.name as keyof FunnelBehavior];
     if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value === true;
     else if (field.name === 'voice_replies') field.value = value === true ? 'true' : '';
+    else if (field.name === 'price_strategy' && value === 'tabela_fixa') field.value = 'direto';
     else field.value = value === undefined ? '' : String(value);
   }
   syncVoiceFields();
+  syncHandoffFields();
+  syncPricingBehaviorVisibility();
 }
 
 function readBehavior() {

@@ -35,10 +35,10 @@ type Meeting = { professional_id: number; service_id: string | null; outside_hou
 
 export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
 export const funnelVoicePercentages = [25, 50, 75, 100] as const;
-export const funnelPriceStrategies = ['avaliacao', 'a_partir_de', 'tabela_fixa'] as const;
-export const funnelFallbacks = ['avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
+export const funnelPriceStrategies = ['nunca', 'direto', 'avaliacao', 'a_partir_de', 'tabela_fixa'] as const;
+export const funnelFallbacks = ['aguardar_especialista', 'contato_suporte', 'avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
 export const funnelBehaviorTextLimits = {
-  voice_id: 128, prices_note: 700, message_style: 500, emoji_style: 500,
+  voice_id: 128, handoff_phone: 32, prices_note: 700, message_style: 500, emoji_style: 500,
   booking_guidance: 500, custom_instructions: 700, advanced_prompt: 4000,
 } as const;
 

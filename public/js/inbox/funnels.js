@@ -88,10 +88,11 @@
   var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
   var funnelTones = ["acolhedor", "sofisticado", "clinico"];
   var funnelVoicePercentages = [25, 50, 75, 100];
-  var funnelPriceStrategies = ["avaliacao", "a_partir_de", "tabela_fixa"];
-  var funnelFallbacks = ["avaliacao_presencial", "contato_secundario", "aguardar_humano"];
+  var funnelPriceStrategies = ["nunca", "direto", "avaliacao", "a_partir_de", "tabela_fixa"];
+  var funnelFallbacks = ["aguardar_especialista", "contato_suporte", "avaliacao_presencial", "contato_secundario", "aguardar_humano"];
   var funnelBehaviorTextLimits = {
     voice_id: 128,
+    handoff_phone: 32,
     prices_note: 700,
     message_style: 500,
     emoji_style: 500,
@@ -196,6 +197,11 @@
       result[key] = enabled;
     }
     for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
+    if (result.handoff_phone) {
+      const digits = result.handoff_phone.replace(/\D+/g, "");
+      if (digits.length < 10 || digits.length > 13) throw new FunnelInputError("Informe um celular com DDD v\xE1lido para encaminhamento.");
+      result.handoff_phone = digits;
+    }
     return result;
   }
   function validateFunnelDefinition(objective2, value, allowUnlinkedMeeting = false) {
@@ -528,6 +534,7 @@
   var writing = false;
   var serviceCondition = "schedule_paid";
   var selectedServiceOrder = [];
+  var hasOnlyFreeServices = false;
   var block = (title, html) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
   function inputField(key, label, limit, options = {}) {
     const common = `name="${key}" maxlength="${limit}" ${options.required ? "required" : ""}`;
@@ -737,8 +744,11 @@
       ${service ? "" : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? "" : " hidden"}>Quando oferecer (opcional)
          <textarea data-catalog-guidance maxlength="${funnelTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
       ).join("") + "</ul>" + (service ? '<div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : "") : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em funis.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+      const pricingById = new Map(matches.map((item) => [item.id, item.pricing]));
       const syncTargets = () => {
         const checked = Array.from(picker.querySelectorAll("[data-catalog-choice]:checked"));
+        hasOnlyFreeServices = service && checked.length > 0 && checked.every((el) => pricingById.get(el.value) === "free");
+        syncPricingBehaviorVisibility();
         setPlaybookTargets(detailsForm, checked.map((el) => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
       };
       if (service) renderServiceOrder(picker, nameById);
@@ -806,6 +816,8 @@
   }
   function renderDetails(saved) {
     const supportsReplies = objective !== "support_triage";
+    hasOnlyFreeServices = false;
+    syncPricingBehaviorVisibility();
     document.getElementById("funnelCurrentObjective").textContent = catalogMode ? objective === "sell_link" ? "Vender produto" : "Agendar servi\xE7o" : funnelDescriptions[objective].label;
     repliesTab.hidden = !supportsReplies;
     fields.innerHTML = (catalogMode ? catalogFields() : catalogObjective(objective) && existing ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao cat\xE1logo</button>' : "") + fieldsFor(objective);
@@ -887,15 +899,42 @@
     pctSelect.disabled = !enabled;
     if (enabled && !pctSelect.value) pctSelect.value = "50";
   }
+  function syncPricingBehaviorVisibility() {
+    const container = behaviorFields?.querySelector("[data-pricing-behavior-field]");
+    const select = container?.querySelector('[name="price_strategy"]');
+    if (!container || !select) return;
+    const hidePricing = objective === "schedule_free" || objective === "schedule_paid" && catalogMode && hasOnlyFreeServices;
+    container.hidden = hidePricing;
+    select.disabled = hidePricing;
+  }
+  function syncHandoffFields() {
+    const fallbackSelect = behaviorFields?.querySelector('[name="unfilled_fallback"]');
+    const phoneField = behaviorFields?.querySelector("[data-handoff-phone-field]");
+    const phoneInput = phoneField?.querySelector('[name="handoff_phone"]');
+    if (!fallbackSelect || !phoneField || !phoneInput) return;
+    const showPhone = fallbackSelect.value === "contato_suporte";
+    phoneField.hidden = !showPhone;
+    phoneInput.disabled = !showPhone;
+    phoneInput.required = showPhone;
+  }
   behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener("change", syncVoiceFields);
+  behaviorFields?.querySelector('[name="unfilled_fallback"]')?.addEventListener("change", syncHandoffFields);
+  behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener("input", (event) => {
+    const input = event.target;
+    const digits = input.value.replace(/\D+/g, "");
+    if (input.value !== digits) input.value = digits;
+  });
   function loadBehavior(behavior = {}) {
     for (const field of editableFields(behaviorFields)) {
       const value = behavior[field.name];
       if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value === true;
       else if (field.name === "voice_replies") field.value = value === true ? "true" : "";
+      else if (field.name === "price_strategy" && value === "tabela_fixa") field.value = "direto";
       else field.value = value === void 0 ? "" : String(value);
     }
     syncVoiceFields();
+    syncHandoffFields();
+    syncPricingBehaviorVisibility();
   }
   function readBehavior() {
     const values = {};
