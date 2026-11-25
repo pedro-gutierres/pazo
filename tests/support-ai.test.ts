@@ -129,10 +129,12 @@ test('A simulação pode alternar entre suporte e uma nova contratação na mesm
   } finally { network.restore(); }
 });
 
-test('O suporte usa a FAQ de um funil de triagem e deixa a pausa da IA com a equipe', async () => {
+test('O suporte geral usa a FAQ e o catálogo e deixa a pausa da IA com a equipe', async () => {
   const network = mockClaude(body => {
     const prompt = JSON.stringify(body.system);
     assert.match(prompt, /Qual é o prazo/);
+    assert.match(prompt, /dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes/);
+    assert.match(prompt, /Avaliação/);
     assert.doesNotMatch(prompt, /<<<TRANSFERIR:/);
     return attendanceClassification('A equipe pode ajudar. <<<TRANSFERIR: {"reason":"Dúvida de entrega"}>>>');
   }, () => attendanceClassification('support'));

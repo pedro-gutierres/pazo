@@ -59,8 +59,10 @@ function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
   if (list.childElementCount >= playbookLimits[key]) return;
   const row = document.createElement('div');
   row.className = 'pazo-funnel-playbook-row space-y-2';
-  if ((key === 'faq_items' || key === 'objections') && currentTargets.length >= 2) {
-    row.append(buildTargetSelect(typeof value === 'string' ? '' : value?.target_id || ''));
+  if (key === 'faq_items' || key === 'objections') {
+    const targetId = typeof value === 'string' ? '' : value?.target_id ?? '';
+    if (currentTargets.length >= 2) row.append(buildTargetSelect(targetId));
+    else if (targetId) row.dataset.savedTargetId = targetId;
   }
   for (const field of groups[key]) {
     const label = document.createElement('label');
@@ -103,7 +105,8 @@ export function setPlaybookTargets(root: HTMLElement, targets: PlaybookTarget[])
     if (key !== 'faq_items' && key !== 'objections') continue;
     for (const row of Array.from(section.querySelector('[data-playbook-list]').children) as unknown as HTMLElement[]) {
       const existing = row.querySelector('[data-playbook-field="target_id"]');
-      const currentVal = existing ? (existing as unknown as HTMLSelectElement).value : '';
+      const currentVal = existing ? (existing as unknown as HTMLSelectElement).value : row.dataset.savedTargetId ?? '';
+      delete row.dataset.savedTargetId;
       existing?.closest('.pazo-field')?.remove();
       if (currentTargets.length >= 2) row.insertBefore(buildTargetSelect(currentVal), row.firstChild);
     }
@@ -132,7 +135,7 @@ export function readPlaybook(root: HTMLElement) {
     result[key] = Array.from(section.querySelector('[data-playbook-list]').children).map(row => {
       const fields = rowInputs(row);
       const values = fields.map(field => field.value.trim());
-      if (!values.some(Boolean)) return null;
+      if (!fields.some((field, index) => field.dataset.playbookField !== 'target_id' && values[index])) return null;
       return key === 'qualification_questions' ? values[0] : Object.fromEntries(
         fields.map((field, index) => [field.dataset.playbookField, values[index]])
           .filter(([k, v]) => k !== 'target_id' || Boolean(v)),

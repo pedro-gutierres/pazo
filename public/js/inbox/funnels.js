@@ -80,8 +80,8 @@
       summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento."
     },
     support_triage: {
-      label: "Fazer triagem de suporte",
-      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra."
+      label: "Prestar suporte geral",
+      summary: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es do neg\xF3cio e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
     }
   };
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, conversion_offers: 10 };
@@ -136,8 +136,9 @@
   function faq(value, required = false) {
     return list(value, "faq_items", "perguntas frequentes", required).map((item) => {
       const row = inputObject(item, "Item de FAQ");
-      expectFields(row, ["question", "answer"]);
-      return { question: text(row.question, funnelTextLimits.short, "a pergunta frequente"), answer: text(row.answer, funnelTextLimits.answer, "a resposta") };
+      expectFields(row, ["question", "answer", "target_id"]);
+      const target_id = text(row.target_id, funnelTextLimits.name, "o item relacionado", true);
+      return { question: text(row.question, funnelTextLimits.short, "a pergunta frequente"), answer: text(row.answer, funnelTextLimits.answer, "a resposta"), ...target_id ? { target_id } : {} };
     });
   }
   function funnelWebUrl(value, limit = funnelTextLimits.url) {
@@ -418,8 +419,10 @@
     if (list3.childElementCount >= playbookLimits[key]) return;
     const row = document.createElement("div");
     row.className = "pazo-funnel-playbook-row space-y-2";
-    if ((key === "faq_items" || key === "objections") && currentTargets.length >= 2) {
-      row.append(buildTargetSelect(typeof value === "string" ? "" : value?.target_id || ""));
+    if (key === "faq_items" || key === "objections") {
+      const targetId = typeof value === "string" ? "" : value?.target_id ?? "";
+      if (currentTargets.length >= 2) row.append(buildTargetSelect(targetId));
+      else if (targetId) row.dataset.savedTargetId = targetId;
     }
     for (const field of groups[key]) {
       const label = document.createElement("label");
@@ -463,7 +466,8 @@
       if (key !== "faq_items" && key !== "objections") continue;
       for (const row of Array.from(section.querySelector("[data-playbook-list]").children)) {
         const existing2 = row.querySelector('[data-playbook-field="target_id"]');
-        const currentVal = existing2 ? existing2.value : "";
+        const currentVal = existing2 ? existing2.value : row.dataset.savedTargetId ?? "";
+        delete row.dataset.savedTargetId;
         existing2?.closest(".pazo-field")?.remove();
         if (currentTargets.length >= 2) row.insertBefore(buildTargetSelect(currentVal), row.firstChild);
       }
@@ -490,7 +494,7 @@
       result[key] = Array.from(section.querySelector("[data-playbook-list]").children).map((row) => {
         const fields2 = rowInputs(row);
         const values = fields2.map((field) => field.value.trim());
-        if (!values.some(Boolean)) return null;
+        if (!fields2.some((field, index) => field.dataset.playbookField !== "target_id" && values[index])) return null;
         return key === "qualification_questions" ? values[0] : Object.fromEntries(
           fields2.map((field, index) => [field.dataset.playbookField, values[index]]).filter(([k, v]) => k !== "target_id" || Boolean(v))
         );
@@ -628,7 +632,9 @@
       case "sell_link":
         return catalogMode ? "" : group("conversion_offers", "Ofertas e links de pagamento", "Adicionar oferta", true);
       case "support_triage":
-        return group("faq_items", "Perguntas frequentes", "Adicionar pergunta", true) + block("Encaminhamento", inputField("escalation_rule", "Quando encaminhar para a equipe (opcional)", funnelTextLimits.long, { area: true }));
+        return group("faq_items", "Perguntas frequentes", "Adicionar pergunta", true, void 0, true) + block("Encaminhamento", `<div class="pazo-field">
+        <textarea name="escalation_rule" rows="3" maxlength="${funnelTextLimits.long}" aria-label="Situa\xE7\xF5es de encaminhamento (opcional)"></textarea>
+      </div>`, { card: true, help: "Defina em quais situa\xE7\xF5es a IA deve encaminhar o atendimento para voc\xEA ou sua equipe." });
     }
   }
   function showSection(id) {
@@ -852,7 +858,7 @@
     const supportsReplies = objective !== "support_triage";
     const qualifying = objective === "qualify_handoff";
     for (const className of cardClasses.split(" ")) identity.classList.toggle(className, qualifying);
-    fields.classList.toggle("space-y-4", qualifying);
+    fields.classList.toggle("space-y-4", qualifying || objective === "support_triage");
     hasOnlyFreeServices = false;
     syncBehaviorVisibility();
     document.getElementById("funnelCurrentObjective").textContent = catalogMode ? objective === "sell_link" ? "Vender produto" : "Agendar servi\xE7o" : funnelDescriptions[objective].label;
@@ -956,10 +962,12 @@
   function syncBehaviorVisibility() {
     if (!pricingHandoffCard) return;
     const hideCard = objective === "qualify_handoff";
+    const support = objective === "support_triage";
     pricingHandoffCard.hidden = hideCard;
+    pricingHandoffCard.querySelector("legend").textContent = support ? "Encaminhamento" : "Pre\xE7os e encaminhamento";
     const container = pricingHandoffCard.querySelector("[data-pricing-behavior-field]");
     if (!container) return;
-    const hidePricing = hideCard || objective === "schedule_free" || objective === "schedule_paid" && catalogMode && hasOnlyFreeServices;
+    const hidePricing = hideCard || support || objective === "schedule_free" || objective === "schedule_paid" && catalogMode && hasOnlyFreeServices;
     container.hidden = hidePricing;
     const options = objective === "sell_link" ? "product" : "general";
     for (const label of Array.from(container.querySelectorAll("[data-pricing-options]"))) {
@@ -1002,6 +1010,7 @@
       unfilled_fallback: saved.unfilled_fallback,
       handoff_phone: saved.handoff_phone
     } : {};
+    if (objective === "support_triage" && existing?.objective_type === objective) values.price_strategy = saved?.price_strategy;
     for (const field of editableFields(behaviorFields)) {
       if (field.disabled) continue;
       if (field instanceof HTMLInputElement && field.type === "checkbox") {

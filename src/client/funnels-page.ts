@@ -136,8 +136,10 @@ function fieldsFor(key: AttendanceObjective, legacyMeeting = false) {
       + inputField('outside_hours_instruction', 'Orientação fora do expediente (opcional)', limits.long, { area: true })
       + '</div>', { card: true, help: 'Depois que o lead for qualificado, como você ou sua equipe vão assumir o atendimento?' });
     case 'sell_link': return catalogMode ? '' : group('conversion_offers', 'Ofertas e links de pagamento', 'Adicionar oferta', true);
-    case 'support_triage': return group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true)
-      + block('Encaminhamento', inputField('escalation_rule', 'Quando encaminhar para a equipe (opcional)', limits.long, { area: true }));
+    case 'support_triage': return group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true, undefined, true)
+      + block('Encaminhamento', `<div class="pazo-field">
+        <textarea name="escalation_rule" rows="3" maxlength="${limits.long}" aria-label="Situações de encaminhamento (opcional)"></textarea>
+      </div>`, { card: true, help: 'Defina em quais situações a IA deve encaminhar o atendimento para você ou sua equipe.' });
   }
 }
 
@@ -374,7 +376,7 @@ function renderDetails(saved: Parts) {
   const supportsReplies = objective !== 'support_triage';
   const qualifying = objective === 'qualify_handoff';
   for (const className of cardClasses.split(' ')) identity.classList.toggle(className, qualifying);
-  fields.classList.toggle('space-y-4', qualifying);
+  fields.classList.toggle('space-y-4', qualifying || objective === 'support_triage');
   hasOnlyFreeServices = false;
   syncBehaviorVisibility();
   document.getElementById('funnelCurrentObjective').textContent = catalogMode
@@ -484,10 +486,12 @@ function syncVoiceFields() {
 function syncBehaviorVisibility() {
   if (!pricingHandoffCard) return;
   const hideCard = objective === 'qualify_handoff';
+  const support = objective === 'support_triage';
   pricingHandoffCard.hidden = hideCard;
+  pricingHandoffCard.querySelector('legend').textContent = support ? 'Encaminhamento' : 'Preços e encaminhamento';
   const container = pricingHandoffCard.querySelector('[data-pricing-behavior-field]') as unknown as HTMLElement | null;
   if (!container) return;
-  const hidePricing = hideCard || objective === 'schedule_free' || (objective === 'schedule_paid' && catalogMode && hasOnlyFreeServices);
+  const hidePricing = hideCard || support || objective === 'schedule_free' || (objective === 'schedule_paid' && catalogMode && hasOnlyFreeServices);
   container.hidden = hidePricing;
   const options = objective === 'sell_link' ? 'product' : 'general';
   for (const label of Array.from(container.querySelectorAll('[data-pricing-options]')) as unknown as HTMLElement[]) {
@@ -532,6 +536,7 @@ function readBehavior() {
   const values: Parts = pricingHandoffCard?.hidden && saved ? {
     price_strategy: saved.price_strategy, unfilled_fallback: saved.unfilled_fallback, handoff_phone: saved.handoff_phone,
   } : {};
+  if (objective === 'support_triage' && existing?.objective_type === objective) values.price_strategy = saved?.price_strategy;
   for (const field of editableFields(behaviorFields)) {
     if (field.disabled) continue;
     if (field instanceof HTMLInputElement && field.type === 'checkbox') {

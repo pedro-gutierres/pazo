@@ -1799,7 +1799,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.deepEqual(requests, [{ allow_catalog_actions:true }, { funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
     assert.equal(field('allowCatalogActions').checked, true);
     assert.equal(field('whatsappSavedFunnel').hidden, false);
-    assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Suporte · Fazer triagem de suporte/);
+    assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Suporte · Prestar suporte geral/);
     assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Enviar link de pagamento/);
     assert.equal(field('simulationInput').disabled, false);
     assert.equal(field('simulationFunnel').textContent, 'Venda');
@@ -2087,7 +2087,16 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { modules: {} };
-    window.fetch = (async () => window.Response.json({ funnels: [], items: [] })) as any;
+    let saved: any;
+    window.showToast = () => {};
+    window.loadOnboarding = async () => true;
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/funnels' && init?.method === 'POST') {
+        saved = JSON.parse(String(init.body));
+        return window.Response.json({ funnel: { ...saved, id: 'suporte', channels: [] } }, { status: 201 });
+      }
+      return window.Response.json({ funnels: [], items: [] });
+    }) as any;
     const objectives = [
       [paidFunnel.objective_type, ['#funnelServicePricing', '[name="charge_timing"]']],
       [handoffFunnel.objective_type, ['[name="attendance_mode"]', '[data-playbook-group="qualification_questions"]']],
@@ -2098,11 +2107,14 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
     await window.happyDOM.whenAsyncComplete();
     for (const [objective, fields] of objectives) {
       click('createFunnel');
-      field('funnelObjectiveForm').querySelector<HTMLInputElement>(`input[value="${objective}"]`)!.checked = true;
+      const option = field('funnelObjectiveForm').querySelector<HTMLInputElement>(`input[value="${objective}"]`)!;
+      option.checked = true;
       click('continueFunnelObjective');
       for (const selector of fields) assert.ok(field('funnelConfig').querySelector(selector), selector);
       assert.equal(field('funnelRepliesTab').hidden, objective === 'support_triage');
-      assert.equal(field('funnelBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!.hidden, objective === handoffFunnel.objective_type);
+      const behaviorCard = field('funnelBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!;
+      assert.equal(behaviorCard.hidden, objective === handoffFunnel.objective_type);
+      assert.equal(behaviorCard.querySelector('legend')!.textContent, objective === 'support_triage' ? 'Encaminhamento' : 'Preços e encaminhamento');
       if (objective === 'schedule_paid') {
         field('funnelConfig').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Avaliação';
         const pricing = field('funnelServicePricing') as HTMLSelectElement;
@@ -2114,6 +2126,40 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.equal(field('funnelConfig').querySelector('[name="invite_text"]'), null);
         assert.match(field('funnelConfig').textContent!, /Nenhum serviço disponível/);
       }
+      if (objective === 'support_triage') {
+        const optionRow = option.closest('.pazo-funnel-objective')!;
+        assert.equal(optionRow.querySelector('strong')!.textContent, 'Prestar suporte geral');
+        assert.equal(optionRow.querySelector('.pazo-description'), null);
+        assert.match(optionRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /Configurações do negócio e todo o catálogo de produtos e serviços/);
+        const config = field('funnelConfig');
+        const faq = config.querySelector('[data-playbook-group="faq_items"]')!;
+        assert.ok(faq.classList.contains('border'));
+        faq.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+        const faqRows = faq.querySelectorAll('.pazo-funnel-playbook-row');
+        assert.equal(faqRows.length, 2);
+        for (const [index, row] of Array.from(faqRows).entries()) {
+          row.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value = `Pergunta ${index + 1}`;
+          row.querySelector<HTMLTextAreaElement>('[data-playbook-field="answer"]')!.value = `Resposta ${index + 1}`;
+        }
+        const escalation = config.querySelector<HTMLTextAreaElement>('[name="escalation_rule"]')!;
+        const handoff = escalation.closest('section')!;
+        assert.ok(handoff.classList.contains('border'));
+        assert.match(handoff.querySelector('h3 [data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /em quais situações a IA deve encaminhar/);
+        assert.doesNotMatch(handoff.textContent!, /Quando encaminhar para a equipe/);
+        escalation.value = 'Quando o cliente pedir para falar com a equipe.';
+        config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Suporte da loja';
+        click('funnelBehaviorTab');
+        assert.equal(behaviorCard.querySelector<HTMLElement>('[data-pricing-behavior-field]')!.hidden, true);
+        assert.equal(behaviorCard.querySelector('[name="price_strategy"]:not(:disabled)'), null);
+        assert.ok(behaviorCard.querySelector('[name="unfilled_fallback"]:not(:disabled)'));
+        click('saveFunnel');
+        await window.happyDOM.whenAsyncComplete();
+        assert.equal(saved.objective_type, 'support_triage');
+        assert.equal(saved.steps.faq_items.length, 2);
+        assert.equal(saved.steps.escalation_rule, escalation.value);
+        assert.deepEqual(saved.behavior, { unfilled_fallback: 'aguardar_especialista' });
+        continue;
+      }
       click('cancelFunnelDetails');
       [...field('pazoConfirmDialog').querySelectorAll('button')].find(button => button.textContent === 'Descartar')!.click();
       await window.happyDOM.whenAsyncComplete();
@@ -2121,7 +2167,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
   } finally { await window.happyDOM.close(); }
 });
 
-test('Funil de venda salva a ordem dos produtos e o estilo de preços', async () => {
+test('Funil de venda salva a ordem dos produtos, o estilo de preços e os vínculos do roteiro', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/funnels.js']);
   try {
     const { document } = window;
@@ -2152,7 +2198,18 @@ test('Funil de venda salva a ordem dos produtos e o estilo de preços', async ()
     window.selectNavigationTab('funis');
     await settle();
     click('createFunnel');
-    field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="sell_link"]')!.checked = true;
+    const objective = field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="sell_link"]')!;
+    const objectiveRow = objective.closest('.pazo-funnel-objective')!;
+    assert.equal(objectiveRow.querySelector('strong')?.textContent, 'Vender produto');
+    assert.equal(objectiveRow.querySelector('.pazo-description'), null);
+    const help = objectiveRow.querySelector<HTMLButtonElement>('[aria-label="Ajuda sobre vender produto"]')!;
+    help.click();
+    const helpText = document.querySelector('[role="tooltip"]')?.textContent ?? '';
+    assert.match(helpText, /compra de um ou mais produtos físicos ou digitais/);
+    assert.match(helpText, /verificação automática, o sistema externo confirma o pagamento/);
+    assert.match(helpText, /você ou sua equipe confirma o pagamento antes de liberar o produto/);
+    help.click();
+    objective.checked = true;
     click('continueFunnelObjective');
     await settle();
     assert.equal(config.querySelector('[data-catalog-picker]')!.closest('section')!.querySelector('h3')!.textContent, 'Quais produtos serão oferecidos?');
@@ -2168,6 +2225,24 @@ test('Funil de venda salva a ordem dos produtos e o estilo de preços', async ()
     config.querySelector('[data-catalog-choice][value="guia"]')!.closest('li')!.querySelector<HTMLTextAreaElement>('[data-catalog-guidance]')!.value = 'Para quem quer começar.';
     config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Ofertas de novembro';
 
+    click('funnelRepliesTab');
+    const faq = field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!;
+    const objections = field('funnelReplies').querySelector('[data-playbook-group="objections"]')!;
+    const add = (group: Element) => group.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+    const target = (group: Element) => group.querySelector<HTMLSelectElement>('[data-playbook-field="target_id"]')!;
+    add(faq);
+    add(objections);
+    assert.deepEqual([...target(faq).options].map(option => option.value), ['', 'kit', 'guia']);
+    assert.equal(target(faq).selectedOptions[0].textContent, 'Geral / Todos');
+    target(faq).value = 'guia';
+    faq.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value = 'Como recebo o guia?';
+    faq.querySelector<HTMLTextAreaElement>('[data-playbook-field="answer"]')!.value = 'O acesso chega por e-mail.';
+    target(objections).value = 'kit';
+    objections.querySelector<HTMLTextAreaElement>('[data-playbook-field="trigger"]')!.value = 'Não sei se vou usar tudo.';
+    objections.querySelector<HTMLTextAreaElement>('[data-playbook-field="response"]')!.value = 'O kit pode ser usado por etapas.';
+    add(faq);
+    faq.querySelectorAll<HTMLSelectElement>('[data-playbook-field="target_id"]')[1].value = 'kit';
+
     click('funnelBehaviorTab');
     assert.deepEqual([...pricing().options].map(option => option.value), ['direto', 'valor_produto']);
     assert.equal(pricing().value, 'direto');
@@ -2175,6 +2250,8 @@ test('Funil de venda salva a ordem dos produtos e o estilo de preços', async ()
     click('saveFunnel');
     await settle();
     assert.deepEqual(saved.steps.products, [{ id: 'guia', guidance: 'Para quem quer começar.' }, { id: 'kit' }]);
+    assert.deepEqual(saved.steps.faq_items, [{ question: 'Como recebo o guia?', answer: 'O acesso chega por e-mail.', target_id: 'guia' }]);
+    assert.deepEqual(saved.steps.objections, [{ trigger: 'Não sei se vou usar tudo.', response: 'O kit pode ser usado por etapas.', target_id: 'kit' }]);
     assert.equal(saved.behavior.price_strategy, 'valor_produto');
 
     const reopen = async () => {
@@ -2184,6 +2261,8 @@ test('Funil de venda salva a ordem dos produtos e o estilo de preços', async ()
     await reopen();
     assert.deepEqual(preferredIds(), ['guia', 'kit']);
     assert.equal(pricing().value, 'valor_produto');
+    assert.equal(target(field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!).value, 'guia');
+    assert.equal(target(field('funnelReplies').querySelector('[data-playbook-group="objections"]')!).value, 'kit');
     click('cancelFunnelDetails');
     await settle();
     saved.behavior.price_strategy = 'avaliacao';

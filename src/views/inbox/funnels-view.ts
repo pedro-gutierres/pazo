@@ -1,6 +1,14 @@
 import { funnelBehaviorHtml } from './funnel-behavior-view';
 import { INBOX_SIMULATION_VIEW_HTML } from './simulation-view';
 import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../funnel-contract';
+import { escapeHtml } from '../../http';
+
+const objectiveHelp = {
+  schedule_paid: 'Conduz o lead até um atendimento agendado com você ou sua equipe — seja para um serviço pago ou para um atendimento inicial gratuito, conforme a sua estratégia.\n\nA IA tem integração direta com a Agenda Pazo para consultar disponibilidade, organizar horários e direcionar para os profissionais certos de forma automática.\n\nSe o serviço for pago, ela também informa valores e condições antes de reservar o horário (a verificação do pagamento fica com a sua equipe).',
+  qualify_handoff: funnelDescriptions.qualify_handoff.summary,
+  sell_link: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
+  support_triage: funnelDescriptions.support_triage.summary,
+};
 
 export const INBOX_FUNNELS_VIEW_HTML = `
 <main id="viewFunnels" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
@@ -36,15 +44,17 @@ export const INBOX_FUNNELS_VIEW_HTML = `
       <form id="funnelObjectiveForm" class="space-y-4">
         <fieldset class="pazo-funnel-objectives" data-pazo-field-group>
           <legend class="sr-only">Objetivo do funil</legend>
-          ${funnelObjectives.filter(key => key !== 'schedule_free').map(key => `<div class="pazo-funnel-objective">
-            <label class="flex items-start gap-3 flex-1 min-w-0 cursor-pointer">
-              <input type="radio" name="objective" value="${key}" required>
-              <span><strong class="block">${key === 'schedule_paid' ? 'Agendar serviço' : key === 'sell_link' ? 'Vender produto' : funnelDescriptions[key].label}</strong>
-                ${key === 'schedule_paid' || key === 'qualify_handoff' ? '' : `<span class="pazo-description">${key === 'sell_link' ? 'Selecione produtos do catálogo e oriente o cliente sobre o pagamento.' : funnelDescriptions[key].summary}</span>`}</span>
-            </label>
-            ${key === 'schedule_paid' ? `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre agendar serviço" data-pazo-help="Conduz o lead até um atendimento agendado com você ou sua equipe — seja para um serviço pago ou para um atendimento inicial gratuito, conforme a sua estratégia.&#10;&#10;A IA tem integração direta com a Agenda Pazo para consultar disponibilidade, organizar horários e direcionar para os profissionais certos de forma automática.&#10;&#10;Se o serviço for pago, ela também informa valores e condições antes de reservar o horário (a verificação do pagamento fica com a sua equipe)." data-pazo-help-hover>?</button>` : ''}
-            ${key === 'qualify_handoff' ? `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre qualificar e agendar agora" data-pazo-help="${funnelDescriptions.qualify_handoff.summary}" data-pazo-help-hover>?</button>` : ''}
-          </div>`).join('')}
+          ${funnelObjectives.filter(key => key !== 'schedule_free').map(key => {
+            const title = key === 'schedule_paid' ? 'Agendar serviço' : key === 'sell_link' ? 'Vender produto' : funnelDescriptions[key].label;
+            const help = escapeHtml(objectiveHelp[key]).replaceAll('\n', '&#10;');
+            return `<div class="pazo-funnel-objective">
+              <label class="flex items-start gap-3 flex-1 min-w-0 cursor-pointer">
+                <input type="radio" name="objective" value="${key}" required>
+                <strong class="block">${escapeHtml(title)}</strong>
+              </label>
+              <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${help}" data-pazo-help-hover>?</button>
+            </div>`;
+          }).join('')}
         </fieldset>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <button id="cancelFunnelObjective" type="button" class="pazo-text-button">Cancelar</button>

@@ -2615,13 +2615,17 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const paidFunnelId = (await paid.json() as any).funnel.id;
   assert.equal((await create('schedule_free', { invite_text:'Escolha um horário.', service_ids:[firstFree.id,secondFree.id] })).status, 201);
   const products = [{ id: digital.id, guidance: 'Quando pedir o guia' }, { id: product.id }];
+  const faq_items = [{ question: 'Como recebo o guia?', answer: 'O acesso chega por e-mail.', target_id: digital.id }];
+  const objections = [{ trigger: 'Não sei se vou usar tudo.', response: 'O kit pode ser usado por etapas.', target_id: product.id }];
   const sell = await api(env, '/api/funnels', owner.cookie, {
-    name: 'Catálogo sell_link', objective_type: 'sell_link', steps: { products },
+    name: 'Catálogo sell_link', objective_type: 'sell_link', steps: { products, faq_items, objections },
     behavior: { ...immediate, price_strategy: 'valor_produto' },
   });
   assert.equal(sell.status, 201);
   const sale = (await sell.json() as any).funnel;
   assert.deepEqual(sale.steps.products, products);
+  assert.deepEqual(sale.steps.faq_items, faq_items);
+  assert.deepEqual(sale.steps.objections, objections);
   assert.equal(sale.steps.conversion_offers, undefined);
   const guidePayment = { ...draft, note:'Guia em PDF', price:'15', fulfillment:'Enviado por e-mail', no_checkout_url:true };
   assert.match((await write(guidePayment, digital.id, 409)).error, /Confirme o salvamento/);
@@ -2678,6 +2682,8 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
       assert.match(prompt, /Guia \| Sem link de pagamento \| Como pagar: Pague por Pix após a confirmação/);
       assert.match(prompt, /ordem de preferência abaixo/);
       assert.match(prompt, /Oferta: Guia.*Oferta: Kit/);
+      assert.match(prompt, /Sobre: Guia \| Pergunta: Como recebo o guia\?/);
+      assert.match(prompt, /Sobre: Kit \| Objeção: Não sei se vou usar tudo\./);
       assert.match(prompt, /explique o valor do produto destacando benefícios ou características descritas no catálogo/);
       assert.doesNotMatch(prompt, /https:\/\/example\.test\/guia/);
     }

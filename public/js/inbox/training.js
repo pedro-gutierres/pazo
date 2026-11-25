@@ -100,8 +100,8 @@
       summary: "Ajude o contato a escolher uma oferta e envie o link de pagamento."
     },
     support_triage: {
-      label: "Fazer triagem de suporte",
-      summary: "Responda \xE0s d\xFAvidas frequentes e encaminhe casos \xE0 equipe conforme sua regra."
+      label: "Prestar suporte geral",
+      summary: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es do neg\xF3cio e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
     }
   };
 

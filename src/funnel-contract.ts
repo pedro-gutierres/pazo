@@ -18,7 +18,8 @@ export const funnelDescriptions = {
     label: 'Enviar link de pagamento', summary: 'Ajude o contato a escolher uma oferta e envie o link de pagamento.',
   },
   support_triage: {
-    label: 'Fazer triagem de suporte', summary: 'Responda às dúvidas frequentes e encaminhe casos à equipe conforme sua regra.',
+    label: 'Prestar suporte geral',
+    summary: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações do negócio e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
   },
 } satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 

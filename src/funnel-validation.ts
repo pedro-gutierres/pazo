@@ -34,8 +34,9 @@ function list(value: unknown, key: keyof typeof playbookLimits, label: string, r
 function faq(value: unknown, required = false) {
   return list(value, 'faq_items', 'perguntas frequentes', required).map(item => {
     const row = inputObject(item, 'Item de FAQ');
-    expectFields(row, ['question', 'answer']);
-    return { question: text(row.question, limits.short, 'a pergunta frequente'), answer: text(row.answer, limits.answer, 'a resposta') };
+    expectFields(row, ['question', 'answer', 'target_id']);
+    const target_id = text(row.target_id, limits.name, 'o item relacionado', true);
+    return { question: text(row.question, limits.short, 'a pergunta frequente'), answer: text(row.answer, limits.answer, 'a resposta'), ...(target_id ? { target_id } : {}) };
   });
 }
 

@@ -139,7 +139,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       break;
     }
     case 'support_triage':
-      linhas.push('- Identifique o problema e responda usando a FAQ do funil de suporte.');
+      linhas.push('- Preste suporte geral usando os dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes deste funil. Adapte o próximo passo ao que o cliente precisa.');
       if (funnel.steps.escalation_rule) linhas.push(context?.support
         ? `- Use este critério para orientar quando o contato deve procurar a equipe: ${funnel.steps.escalation_rule}`
         : `- Quando a FAQ não resolver a dúvida, encaminhe à equipe conforme este critério: ${funnel.steps.escalation_rule}`);
