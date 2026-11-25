@@ -60,22 +60,22 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 
 ## Organização do código
 
-- `src/index.ts` despacha entradas HTTP, fila e tarefas agendadas.
-  As rotas HTTP ficam organizadas por domínio em `src/routes/`:
-  - `pages.ts`: renderização das telas públicas e privadas.
-  - `account.ts`: autenticação, registro, senha e administração.
-  - `clinic.ts`: perfil do negócio, usuários e equipe interna.
-  - `whatsapp-connect.ts`: Meta Embedded Signup, status, diagnóstico e desconexão de número.
-  - `instagram-connect.ts`: conexão, consulta de estado e desconexão por Unified Login.
-  - `whatsapp-webhook.ts` e `instagram-webhook.ts`: recebimento e validação de assinatura de webhooks da Meta.
-  - `agenda.ts`: consultas, agendamentos e gestão de profissionais.
-  - `config.ts`: leitura e gravação segura de configurações do negócio e do canal.
-  - `conversations.ts`: endpoints da API multicanal (listagem, mensagens, envio, pausa e limpeza).
-  - `media.ts`: download e streaming seguro de mídias de atendimento.
-- `src/api-access.ts` e `src/api-auth.ts` concentram as políticas de permissão, plano e sessão.
-- `src/repositories/` contém consultas D1 por domínio (`business`, `conversations`, `channel-conversations`, `agenda`, `users`). `src/db.ts` é a superfície de exportação consolidada.
-- `src/channel-transport.ts` define a identificação de entrada e o envio de texto para adaptadores de WhatsApp e Instagram.
-- `src/client/` contém os módulos de desenvolvimento do painel (`core-page.ts`, `chat-page.ts`, `training-page.ts`, `settings-page.ts`, `agenda-page.ts`, `professionals-page.ts`, `support-panel.ts`, `billing-page.ts`, `onboarding-page.ts`, `ui.ts`, `checkout.ts`, `plan-checkout.ts`), com APIs dedicadas e tipagem forte em TypeScript. O comando `npm run build:client` compila todos os scripts diretamente para `public/js/` e `public/js/inbox/` via esbuild.
+Consulte também o mapa completo e as regras de evolução em `AGENTS.md`.
+
+- `src/index.ts` despacha entradas HTTP, fila e tarefas agendadas. `src/db.ts` consolida a superfície pública de consultas.
+- Os módulos de backend ficam organizados por domínio:
+  - `src/attendance/`: atendimento por IA (`prompt/` modular, `engine.ts` motor único de atendimento, `tools.ts` ferramentas nativas do Claude, `reply-engine.ts` adaptador de produção, `simulation.ts`, `simulation-ai.ts`, `actions.ts`, `activation.ts`, `text.ts`).
+  - `src/funnels/`: contrato dos 4 objetivos oficiais (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), validação, impacto de mudanças e repositório D1.
+  - `src/catalog/`: catálogo unificado de serviços e produtos, preços e escopo de profissionais.
+  - `src/channels/`: pipeline da fila (`pipeline.ts` → `inbound.ts` → `attendance/reply-engine.ts` → `delivery.ts`), adaptadores de WhatsApp e Instagram, configuração de canal e repositórios de conversas.
+  - `src/agenda/`: agendamentos, bloqueios, prontidão e confirmações de véspera.
+  - `src/crm/`: pipeline CRM, follow-ups, tracking/CAPI e entregas de webhooks.
+  - `src/billing/`: planos, cotas e integração Paddle.
+  - `src/account/`: autenticação, sessão, permissões, workspaces, onboarding e e-mails.
+  - `src/support/`: suporte da própria plataforma Pazo.
+  - `src/shared/`: utilitários transversais (`types.ts`, `claude.ts`, `http.ts`, `dates.ts`, `media.ts`, `voice.ts`, `dashboard-navigation.ts`).
+- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `clinic.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `funnels.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `agency.ts`, `media.ts`).
+- `src/client/` contém os módulos TypeScript do painel compilados para `public/js/` e `public/js/inbox/` via `npm run build:client` (esbuild).
 
 ## Ajuda de preenchimento
 
