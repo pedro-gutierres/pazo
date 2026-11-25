@@ -51,11 +51,17 @@ export const funnelBehaviorHtml = `
     <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" data-pricing-handoff-card>
       <legend class="font-semibold mb-2">Preços e encaminhamento</legend>
       <div data-pricing-behavior-field>
-        <label class="pazo-field">Como falar sobre preços
+        <label class="pazo-field" data-pricing-options="general">Como falar sobre preços
           <select name="price_strategy">
             <option value="direto" selected>Falar abertamente sobre preços de forma direta</option>
             <option value="nunca">Nunca falar sobre preços</option>
             <option value="avaliacao">Falar que o preço depende de avaliação presencial</option>
+          </select>
+        </label>
+        <label class="pazo-field" data-pricing-options="product" hidden>Como falar sobre preços
+          <select name="price_strategy" disabled>
+            <option value="direto">Falar sobre preços de forma direta e objetiva</option>
+            <option value="valor_produto">Informar o preço e reforçar o valor do produto</option>
           </select>
         </label>
       </div>

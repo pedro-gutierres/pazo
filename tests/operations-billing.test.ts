@@ -2614,10 +2614,14 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   assert.equal(paid.status, 201);
   const paidFunnelId = (await paid.json() as any).funnel.id;
   assert.equal((await create('schedule_free', { invite_text:'Escolha um horário.', service_ids:[firstFree.id,secondFree.id] })).status, 201);
-  const sell = await create('sell_link', { products:[{ id:product.id }, { id:digital.id, guidance:'Quando pedir o guia' }] });
+  const products = [{ id: digital.id, guidance: 'Quando pedir o guia' }, { id: product.id }];
+  const sell = await api(env, '/api/funnels', owner.cookie, {
+    name: 'Catálogo sell_link', objective_type: 'sell_link', steps: { products },
+    behavior: { ...immediate, price_strategy: 'valor_produto' },
+  });
   assert.equal(sell.status, 201);
   const sale = (await sell.json() as any).funnel;
-  assert.deepEqual(sale.steps.products, [{ id:product.id }, { id:digital.id, guidance:'Quando pedir o guia' }]);
+  assert.deepEqual(sale.steps.products, products);
   assert.equal(sale.steps.conversion_offers, undefined);
   const guidePayment = { ...draft, note:'Guia em PDF', price:'15', fulfillment:'Enviado por e-mail', no_checkout_url:true };
   assert.match((await write(guidePayment, digital.id, 409)).error, /Confirme o salvamento/);
@@ -2672,6 +2676,9 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
       assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
       assert.match(prompt, /USD 20,50/);
       assert.match(prompt, /Guia \| Sem link de pagamento \| Como pagar: Pague por Pix após a confirmação/);
+      assert.match(prompt, /ordem de preferência abaixo/);
+      assert.match(prompt, /Oferta: Guia.*Oferta: Kit/);
+      assert.match(prompt, /explique o valor do produto destacando benefícios ou características descritas no catálogo/);
       assert.doesNotMatch(prompt, /https:\/\/example\.test\/guia/);
     }
   } finally { sales.restore(); }

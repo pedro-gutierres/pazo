@@ -36,7 +36,7 @@ type Meeting = { service_id: string | null; outside_hours_instruction?: string }
 
 export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
 export const funnelVoicePercentages = [25, 50, 75, 100] as const;
-export const funnelPriceStrategies = ['nunca', 'direto', 'avaliacao', 'a_partir_de', 'tabela_fixa'] as const;
+export const funnelPriceStrategies = ['nunca', 'direto', 'avaliacao', 'a_partir_de', 'tabela_fixa', 'valor_produto'] as const;
 export const funnelFallbacks = ['aguardar_especialista', 'contato_suporte', 'avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
 export const funnelBehaviorTextLimits = {
   voice_id: 128, handoff_phone: 32, prices_note: 700, message_style: 500, emoji_style: 500,

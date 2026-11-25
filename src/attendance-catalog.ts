@@ -1,6 +1,6 @@
 import { redactSecrets, withoutActionTags } from './assistant-text';
 import type { AttendanceIntent, CatalogRequest } from './attendance-intent';
-import { bookableCatalogServices, catalogItems, catalogPending, catalogSelection, type CatalogItem } from './catalog';
+import { bookableCatalogServices, catalogItems, catalogPending, catalogSelection, selectedCatalogItems, type CatalogItem } from './catalog';
 import { formatCatalogPrice, formatServicePrice } from './catalog-price';
 import type { ChatTurn } from './claude';
 import { isServiceBooking, type FunnelDefinition } from './funnel-contract';
@@ -131,9 +131,11 @@ export function assistFromCatalog(options: {
     && (request.kind === 'service' ? isService(item) : request.kind !== 'product' || !isService(item)),
   ));
   if (request.list) {
-    if (!entries.length) return { text: noCatalogContext, handoff: true };
-    const names = entries.slice(0, 5).map(item => publicText(item.name, 160));
-    return { text: (entries.length > names.length ? 'Algumas opções do catálogo: ' : 'Opções do catálogo: ')
+    const offers = intent === 'funnel' && request.kind !== 'service' && funnel?.objective_type === 'sell_link'
+      ? selectedCatalogItems(config, funnel) ?? entries : entries;
+    if (!offers.length) return { text: noCatalogContext, handoff: true };
+    const names = offers.slice(0, 5).map(item => publicText(item.name, 160));
+    return { text: (offers.length > names.length ? 'Algumas opções do catálogo: ' : 'Opções do catálogo: ')
       + names.join(', ') + '. Qual delas você quer conhecer?' };
   }
 

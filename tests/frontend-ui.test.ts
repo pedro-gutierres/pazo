@@ -2121,6 +2121,77 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
   } finally { await window.happyDOM.close(); }
 });
 
+test('Funil de venda salva a ordem dos produtos e o estilo de preços', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/funnels.js']);
+  try {
+    const { document } = window;
+    const field = (id: string) => document.getElementById(id)!;
+    const click = (id: string) => (field(id) as HTMLButtonElement).click();
+    const settle = () => window.happyDOM.whenAsyncComplete();
+    const config = field('funnelConfig');
+    const pricing = () => field('funnelBehavior').querySelector<HTMLSelectElement>('[name="price_strategy"]:not(:disabled)')!;
+    const items = [
+      { id: 'kit', name: 'Kit', kind: 'physical', price: '60', currency: 'BRL', eligible: true },
+      { id: 'guia', name: 'Guia', kind: 'digital', price: '20', currency: 'BRL', eligible: true },
+    ];
+    let saved: any;
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: {} };
+    window.loadOnboarding = async () => true;
+    window.showToast = () => {};
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        saved = { ...JSON.parse(String(init.body)), id: 'venda', updated_at: '1', channels: [] };
+        return window.Response.json({ funnel: saved }, { status: 201 });
+      }
+      if (path === '/api/catalog') return window.Response.json({ items });
+      if (path === '/api/funnels/venda') return window.Response.json({ funnel: saved });
+      return window.Response.json({ funnels: saved ? [saved] : [] });
+    }) as any;
+
+    window.selectNavigationTab('funis');
+    await settle();
+    click('createFunnel');
+    field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="sell_link"]')!.checked = true;
+    click('continueFunnelObjective');
+    await settle();
+    assert.equal(config.querySelector('[data-catalog-picker]')!.closest('section')!.querySelector('h3')!.textContent, 'Quais produtos serão oferecidos?');
+    const order = () => config.querySelector<HTMLElement>('[data-catalog-order]')!;
+    const preferredIds = () => [...order().querySelectorAll<HTMLButtonElement>('[data-order-move="-1"]')].map(button => button.dataset.orderId);
+    config.querySelector<HTMLInputElement>('[data-catalog-choice][value="kit"]')!.click();
+    assert.equal(order().hidden, true);
+    config.querySelector<HTMLInputElement>('[data-catalog-choice][value="guia"]')!.click();
+    assert.equal(order().hidden, false);
+    assert.deepEqual(preferredIds(), ['kit', 'guia']);
+    config.querySelector<HTMLButtonElement>('[data-order-id="guia"][data-order-move="-1"]')!.click();
+    assert.deepEqual(preferredIds(), ['guia', 'kit']);
+    config.querySelector('[data-catalog-choice][value="guia"]')!.closest('li')!.querySelector<HTMLTextAreaElement>('[data-catalog-guidance]')!.value = 'Para quem quer começar.';
+    config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Ofertas de novembro';
+
+    click('funnelBehaviorTab');
+    assert.deepEqual([...pricing().options].map(option => option.value), ['direto', 'valor_produto']);
+    assert.equal(pricing().value, 'direto');
+    pricing().value = 'valor_produto';
+    click('saveFunnel');
+    await settle();
+    assert.deepEqual(saved.steps.products, [{ id: 'guia', guidance: 'Para quem quer começar.' }, { id: 'kit' }]);
+    assert.equal(saved.behavior.price_strategy, 'valor_produto');
+
+    const reopen = async () => {
+      field('funnelList').querySelector<HTMLButtonElement>('[data-funnel-id="venda"]')!.click();
+      await settle();
+    };
+    await reopen();
+    assert.deepEqual(preferredIds(), ['guia', 'kit']);
+    assert.equal(pricing().value, 'valor_produto');
+    click('cancelFunnelDetails');
+    await settle();
+    saved.behavior.price_strategy = 'avaliacao';
+    await reopen();
+    assert.equal(pricing().value, 'direto');
+  } finally { await window.happyDOM.close(); }
+});
+
 test('Transferência aparece na conversa e no painel lateral e some ao reativar', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {

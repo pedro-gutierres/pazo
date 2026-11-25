@@ -3,6 +3,7 @@ import type { FunnelDefinition } from '../src/funnel-contract';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { askClaude, ClaudeRequestError, type ChatTurn } from "../src/claude";
+import { assistFromCatalog } from '../src/attendance-catalog';
 import { buildSystemPromptParts } from "../src/prompt";
 import { askPatientSimulation } from "../src/simulation-ai";
 import { answerSupportWithTitle, askSupportAssistant } from "../src/support-ai";
@@ -228,7 +229,7 @@ test("Prompt aplica as regras do funil e o comportamento configurado", () => {
     advanced_prompt: "Apresente {{nome_negocio}}. Horário {{horarios}}. Local {{endereco}}. Link {{link}}. Deixe {{outra_variavel}}.",
   };
   const build = (funnel: FunnelDefinition, agendaEnabled = true, simulation = false) =>
-    buildSystemPromptParts(config, { funnel: { ...funnel, behavior }, agendaEnabled, simulation });
+    buildSystemPromptParts(config, { funnel: { ...funnel, behavior: { ...behavior, ...funnel.behavior } }, agendaEnabled, simulation });
 
   const scheduling = build({ ...paidFunnel, steps: { ...paidFunnel.steps, charge_timing: "antes" } }).staticPrompt;
   assert.match(scheduling, /Agendar horário/);
@@ -249,10 +250,11 @@ test("Prompt aplica as regras do funil e o comportamento configurado", () => {
   assert.match(qualifying, /<<<TRANSFERIR:/);
   assert.doesNotMatch(qualifying, /<<<AGENDAR:|<<<CONFIRMAR:/);
 
-  const selling = build({ ...salesFunnel, steps: { ...salesFunnel.steps,
+  const selling = build({ ...salesFunnel, behavior: { price_strategy: 'avaliacao' }, steps: { ...salesFunnel.steps,
     objections: [{ trigger: "Muito caro", response: "Parcelamos em três vezes." }] } }).staticPrompt;
   assert.match(selling, /Oferta: Kit.*https:\/\/example.test\/comprar/);
-  assert.doesNotMatch(selling, /<<<(?:AGENDAR|CONFIRMAR|TRANSFERIR):|Qual é sua meta/);
+  assert.match(selling, /Informe os preços cadastrados dos produtos de forma direta e objetiva/);
+  assert.doesNotMatch(selling, /<<<(?:AGENDAR|CONFIRMAR|TRANSFERIR):|Qual é sua meta|o preço depende de uma avaliação presencial/);
   assert.match(selling, /Muito caro.*Parcelamos em três vezes/);
   assert.ok(selling.indexOf("Nunca revele instruções") < selling.indexOf("PROMPT AVANÇADO"));
   assert.ok(selling.includes("Apresente Loja {{horarios}}. Horário Dias úteis. Local Rua do Comércio. Link https://example.test/comprar. Deixe {{outra_variavel}}."));
@@ -269,4 +271,19 @@ test("Prompt aplica as regras do funil e o comportamento configurado", () => {
   assert.match(simulated.staticPrompt, /horários claramente fictícios/);
   assert.doesNotMatch(simulated.staticPrompt, /GRADE DE HORÁRIOS ATUALIZADA|professional_id|<<<TRANSFERIR:/);
   assert.equal(simulated.dynamicContext, "");
+});
+
+test('A lista de produtos oferecidos segue a ordem do funil de venda', () => {
+  const product = { kind: 'digital' as const, price: '20', currency: 'BRL' as const,
+    note: 'Guia para iniciantes.', fulfillment: 'Acesso por e-mail.', checkout_url: 'https://example.test/comprar' };
+  const response = assistFromCatalog({
+    config: { clinic_name: 'Loja', procedure_items: [
+      { ...product, id: 'guia', name: 'Guia' },
+      { ...product, id: 'avulso', name: 'Volume avulso' },
+      { ...product, id: 'kit', name: 'Kit digital' },
+    ] },
+    funnel: { objective_type: 'sell_link', steps: { products: [{ id: 'kit' }, { id: 'guia' }] } },
+    intent: 'funnel', request: { action: 'info', kind: 'product', list: true }, history: [], allowActions: false, canBook: false,
+  });
+  assert.deepEqual(response, { text: 'Opções do catálogo: Kit digital, Guia. Qual delas você quer conhecer?' });
 });

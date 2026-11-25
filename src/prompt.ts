@@ -37,7 +37,8 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const meetingService = meeting?.service_id ? cfg.procedure_items?.find(item => item.id === meeting.service_id) : undefined;
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
-  const offers = funnel?.objective_type === 'sell_link' ? funnel.steps.conversion_offers ?? [] : [];
+  const selling = funnel?.objective_type === 'sell_link';
+  const offers = selling ? funnel.steps.conversion_offers ?? [] : [];
   const singleLink = offers.length === 1 ? offers[0].url ?? '' : '';
   const agenda = attendance.canSchedule;
   const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
@@ -127,6 +128,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       linhas.push(hasPaymentInstructions
         ? '- Objetivo: Orientar a compra. Envie apenas o link de pagamento cadastrado para a oferta escolhida. Se ela não tiver link, explique como funciona o pagamento com base nas instruções cadastradas e não invente um link.'
         : '- Objetivo: Orientar a compra e compartilhar somente o link cadastrado da oferta escolhida.');
+      if (funnel.steps.products && offers.length > 1) {
+        linhas.push('- Ao recomendar produtos, siga a ordem de preferência abaixo entre as opções que atendem à necessidade do contato. Respeite a escolha expressa do contato e as orientações de cada produto.');
+      }
       if (offers.length > 1) linhas.push(`- Antes de ${hasPaymentInstructions ? 'orientar o pagamento ou enviar um link' : 'enviar qualquer link'}, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.`);
       for (const offer of offers) {
         if (offer.url) linhas.push(`- Oferta: ${offer.name} | Link: ${offer.url}${offer.guidance ? ' | Quando enviar: ' + offer.guidance : ''}`);
@@ -191,7 +195,11 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     linhas.push('- Apresente o atendimento como cortesia. Omita valores e condições comerciais, inclusive se sugeridos pelos dados do negócio ou pelas instruções adicionais.');
   } else {
     linhas.push("", "CONDUTA SOBRE PREÇOS E ORÇAMENTOS");
-    if (attendance.price_strategy === "nunca") {
+    if (selling) {
+      linhas.push(attendance.price_strategy === 'valor_produto'
+        ? '- Sempre que informar o preço cadastrado, explique o valor do produto destacando benefícios ou características descritas no catálogo e relevantes para o contato. Não invente benefícios, descontos ou promessas.'
+        : '- Informe os preços cadastrados dos produtos de forma direta e objetiva.');
+    } else if (attendance.price_strategy === "nunca") {
       linhas.push("- NUNCA fale sobre preços ou valores no chat, mesmo que existam valores cadastrados. Direcione o cliente para a avaliação ou atendimento com a equipe.");
     } else if (attendance.price_strategy === "direto" || attendance.price_strategy === "tabela_fixa") {
       linhas.push("- Fale abertamente sobre os preços e valores cadastrados de forma direta.");
