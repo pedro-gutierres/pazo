@@ -92,8 +92,8 @@
       summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda."
     },
     qualify_handoff: {
-      label: "Qualificar e encaminhar",
-      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe."
+      label: "Qualificar e agendar agora",
+      summary: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
     },
     sell_link: {
       label: "Enviar link de pagamento",

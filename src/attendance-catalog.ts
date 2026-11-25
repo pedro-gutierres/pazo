@@ -124,6 +124,7 @@ export function assistFromCatalog(options: {
   const missing = (): CatalogAssistance => clarificationAsked
     ? { text: noCatalogContext, handoff: true } : { text: clarifyCatalog };
   if (!request) return intent === 'clarify' && clarificationAsked ? missing() : undefined;
+  if (request.action === 'schedule' && intent === 'funnel' && funnel?.objective_type === 'qualify_handoff') return;
 
   const entries = catalogItems(config).filter((item): item is CatalogItem => Boolean(
     item?.id && item.name?.trim() && item.checked !== false

@@ -22,16 +22,19 @@ const editor = document.getElementById('funnelEditor');
 const objectiveForm = document.getElementById('funnelObjectiveForm') as HTMLFormElement;
 const detailsForm = document.getElementById('funnelDetailsForm') as HTMLFormElement;
 const heading = document.getElementById('funnelEditorHeading');
+const identity = document.getElementById('funnelIdentity');
 const fields = document.getElementById('funnelDetailsFields');
 const replies = document.getElementById('funnelReplies');
 const repliesTab = document.getElementById('funnelRepliesTab');
 const tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []) as unknown as HTMLElement[];
 const behaviorFields = document.getElementById('funnelBehavior');
-behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener('input', event => {
+const pricingHandoffCard = behaviorFields?.querySelector('[data-pricing-handoff-card]') as unknown as HTMLElement | null;
+function digitsOnly(event: Event) {
   const input = event.target as unknown as HTMLInputElement;
   const digits = input.value.replace(/\D+/g, '');
   if (input.value !== digits) input.value = digits;
-});
+}
+behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener('input', digitsOnly);
 const failure = document.getElementById('funnelEditorError');
 const save = document.getElementById('saveFunnel') as HTMLButtonElement;
 const create = document.getElementById('createFunnel') as HTMLButtonElement;
@@ -55,21 +58,28 @@ let serviceCondition: 'schedule_paid' | 'schedule_free' | 'both' = 'schedule_pai
 let selectedServiceOrder: string[] = [];
 let hasOnlyFreeServices = false;
 
-const block = (title: string, html: string) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
+const cardClasses = 'rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4';
 
-function inputField(key: string, label: string, limit: number, options: { required?: boolean; area?: boolean; url?: boolean; maxWidth?: string } = {}) {
+function helpButton(title: string, text: string) {
+  return `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${escapeHtml(text)}" data-pazo-help-hover>?</button>`;
+}
+
+function block(title: string, html: string, options: { help?: string; card?: boolean } = {}) {
+  return `<section class="pazo-funnel-section space-y-3${options.card ? ' ' + cardClasses : ''}">
+    <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ''}</h3>${html}</section>`;
+}
+
+function inputField(key: string, label: string, limit: number, options: { required?: boolean; area?: boolean; maxWidth?: string } = {}) {
   const cls = options.maxWidth ? ` class="w-full ${options.maxWidth}"` : '';
   const common = `name="${key}" maxlength="${limit}" ${options.required ? 'required' : ''}${cls}`;
   const input = options.area ? `<textarea rows="3" ${common}></textarea>`
-    : `<input type="${options.url ? 'url' : 'text'}" ${common}${options.url ? ' placeholder="https://"' : ''}>`;
+    : `<input type="text" ${common}>`;
   return `<label class="pazo-field">${label}${input}</label>`;
 }
 
 function group(key: keyof typeof playbookLimits, title: string, action: string, required = false, help?: string, card = false) {
-  const helpBtn = help
-    ? `<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>?</button>`
-    : '';
-  const cls = card ? 'pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3' : 'pazo-funnel-section space-y-3';
+  const helpBtn = help ? helpButton(title, help) : '';
+  const cls = `pazo-funnel-section space-y-3${card ? ' ' + cardClasses : ''}`;
   return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
     <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? 'De 1 a' : 'Até'} ${playbookLimits[key]} itens.</p>
@@ -78,7 +88,7 @@ function group(key: keyof typeof playbookLimits, title: string, action: string, 
   </section>`;
 }
 
-function fieldsFor(key: AttendanceObjective) {
+function fieldsFor(key: AttendanceObjective, legacyMeeting = false) {
   switch (key) {
     case 'schedule_paid': return block('Pagamento',
       (catalogMode ? '' : inputField('price', 'Valor do atendimento', limits.short, { required: true, maxWidth: 'max-w-md' }))
@@ -92,20 +102,30 @@ function fieldsFor(key: AttendanceObjective) {
         <div data-funnel-payments class="flex flex-wrap gap-2 items-center"></div>
       </div>`);
     case 'schedule_free': return catalogMode ? '' : block('Convite', inputField('invite_text', 'Texto do convite ou da cortesia', limits.long, { required: true, area: true }));
-    case 'qualify_handoff': return group('qualification_questions', 'Perguntas de qualificação', 'Adicionar pergunta', true) + block('Encaminhamento',
-      `<label class="pazo-field">Como a equipe assume o atendimento?
-        <select name="attendance_mode" required>
-          <option value="">Selecione</option>
-          <option value="chat">Transferir a conversa</option>
-          <option value="local_agenda">Agendar reunião na Agenda Pazo</option>
-          <option value="local_agenda_with_room_link">Agendar reunião e enviar link da sala</option>
-        </select>
-      </label>`
-      + inputField('handoff_rules', 'Quando encaminhar ou agendar (opcional)', limits.long, { area: true })
-      + `<div data-meeting-fields class="space-y-3" hidden>
+    case 'qualify_handoff': return group('qualification_questions', 'Perguntas de qualificação', 'Adicionar pergunta', false,
+      'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.', true) + block('Encaminhamento',
+      `<div class="pazo-field"><select id="funnelAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
+        <option value="">Selecione</option>
+        <option value="chat">Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem</option>
+        <option value="local_agenda_with_room_link">Agendar reunião no Google Meet ou no Zoom</option>
+        ${legacyMeeting ? '<option value="local_agenda">Agendar reunião na Agenda Pazo (configuração anterior)</option>' : ''}
+      </select></div>
+      <div data-qualification-phone-field hidden>
+        <label class="pazo-field">WhatsApp para encaminhamento
+          <input type="tel" name="whatsapp_phone" inputmode="numeric" pattern="[0-9]{10,13}" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]" disabled>
+        </label>
+        <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>Com o número em branco, a equipe assume neste mesmo chat.</p>
+      </div>
+      <div data-meeting-fields class="space-y-3" hidden>
+        <div class="pazo-field" data-room-link hidden>
+          <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião',
+            'A IA consulta a Agenda Pazo e o expediente dos profissionais habilitados para identificar horários livres e definir com quem agendar.')}</div>
+          <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google Meet que ainda estará válido na data do atendimento.</p>
+          <input id="funnelRoomLink" type="url" name="room_link" maxlength="${limits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="pazo-field">Serviço<select name="service_id" required><option value="">Selecione</option></select></label>
-          <label class="pazo-field">Profissional<select name="professional_id" required><option value="">Selecione</option></select></label>
+          <label class="pazo-field">Profissional<select name="professional_id"><option value="">Automático pela Agenda Pazo</option></select></label>
         </div>
         <p data-professionals-status class="pazo-field-hint" role="status"></p>
         <div class="flex flex-wrap items-center gap-3">
@@ -114,8 +134,7 @@ function fieldsFor(key: AttendanceObjective) {
           <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar serviços e profissionais</button>
         </div>`
       + inputField('outside_hours_instruction', 'Orientação fora do expediente (opcional)', limits.long, { area: true })
-      + '<div data-room-link hidden>' + inputField('room_link', 'Link fixo da sala', limits.roomUrl, { url: true, required: true })
-      + '<p class="pazo-field-hint">O contato recebe esse link quando o horário for reservado.</p></div></div>');
+      + '</div>', { card: true, help: 'Depois que o lead for qualificado, como você ou sua equipe vão assumir o atendimento?' });
     case 'sell_link': return catalogMode ? '' : group('conversion_offers', 'Ofertas e links de pagamento', 'Adicionar oferta', true);
     case 'support_triage': return group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true)
       + block('Encaminhamento', inputField('escalation_rule', 'Quando encaminhar para a equipe (opcional)', limits.long, { area: true }));
@@ -190,7 +209,8 @@ async function refreshMeetingOptions(initialService?: string, initialProfessiona
     function renderProfessionals(preferred: string) {
       const item = choices.find(option => option.id === service.value);
       const options = data.professionals.filter(pro => item?.professional_ids.includes(pro.id));
-      professional.replaceChildren(meetingOption('Selecione o profissional', ''), ...options.map(pro => meetingOption(pro.name, String(pro.id))));
+      professional.replaceChildren(meetingOption(professional.required ? 'Selecione o profissional' : 'Automático pela Agenda Pazo', ''),
+        ...options.map(pro => meetingOption(pro.name, String(pro.id))));
       professional.value = options.some(pro => String(pro.id) === preferred) ? preferred : '';
       hint.textContent = !choices.length ? 'A reunião precisa de um serviço cadastrado.' : item && !options.length
         ? 'Vincule um profissional ativo a este serviço para continuar.' : '';
@@ -287,7 +307,7 @@ async function renderCatalogChoices(saved: Parts) {
     const syncTargets = () => {
       const checked = Array.from(picker.querySelectorAll('[data-catalog-choice]:checked')) as unknown as HTMLInputElement[];
       hasOnlyFreeServices = service && checked.length > 0 && checked.every(el => pricingById.get(el.value) === 'free');
-      syncPricingBehaviorVisibility();
+      syncBehaviorVisibility();
       setPlaybookTargets(detailsForm, checked.map(el => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
     };
     if (service) renderServiceOrder(picker, nameById);
@@ -357,13 +377,16 @@ function renderFunnelPayments(savedValue: string) {
 
 function renderDetails(saved: Parts) {
   const supportsReplies = objective !== 'support_triage';
+  const qualifying = objective === 'qualify_handoff';
+  for (const className of cardClasses.split(' ')) identity.classList.toggle(className, qualifying);
+  fields.classList.toggle('space-y-4', qualifying);
   hasOnlyFreeServices = false;
-  syncPricingBehaviorVisibility();
+  syncBehaviorVisibility();
   document.getElementById('funnelCurrentObjective').textContent = catalogMode
     ? objective === 'sell_link' ? 'Vender produto' : 'Agendar serviço' : funnelDescriptions[objective].label;
   repliesTab.hidden = !supportsReplies;
   fields.innerHTML = (catalogMode ? catalogFields() : catalogObjective(objective) && existing
-    ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao catálogo</button>' : '') + fieldsFor(objective);
+    ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao catálogo</button>' : '') + fieldsFor(objective, saved.attendance_mode === 'local_agenda');
   const pricing = fields.querySelector('#funnelServicePricing');
   if (pricing) {
     if (objective === 'schedule_free') serviceCondition = 'schedule_free';
@@ -405,17 +428,35 @@ function renderDetails(saved: Parts) {
   }
   const mode = fields.querySelector('[name="attendance_mode"]') as unknown as HTMLSelectElement;
   if (mode) {
+    const phoneField = fields.querySelector('[data-qualification-phone-field]') as unknown as HTMLElement;
+    const phone = phoneField.querySelector('input') as unknown as HTMLInputElement;
     const meeting = fields.querySelector('[data-meeting-fields]') as unknown as HTMLElement;
     const room = meeting.querySelector('[data-room-link]') as unknown as HTMLElement;
+    const professional = meeting.querySelector('[name="professional_id"]') as unknown as HTMLSelectElement;
+    const previousChatWithoutPhone = existing?.objective_type === 'qualify_handoff'
+      && existing.steps.attendance_mode === 'chat' && !existing.steps.whatsapp_phone;
+    if (previousChatWithoutPhone) {
+      const hint = phoneField.querySelector('[data-qualification-phone-hint]') as unknown as HTMLElement;
+      hint.id = 'funnelQualificationPhoneHint';
+      hint.hidden = false;
+      phone.setAttribute('aria-describedby', hint.id);
+    }
     let loaded = false;
     function syncMode() {
+      phoneField.hidden = mode.value !== 'chat';
+      phone.disabled = phoneField.hidden;
+      phone.required = !phone.disabled && !previousChatWithoutPhone;
       meeting.hidden = !mode.value || mode.value === 'chat';
       room.hidden = mode.value !== 'local_agenda_with_room_link';
+      professional.required = mode.value === 'local_agenda';
+      professional.options[0].textContent = professional.required ? 'Selecione o profissional' : 'Automático pela Agenda Pazo';
       for (const input of editableFields(meeting)) {
         input.disabled = meeting.hidden || (input.name === 'room_link' && room.hidden);
       }
       if (!meeting.hidden && !loaded) { loaded = true; void refreshMeetingOptions(typeof saved.service_id === 'string' ? saved.service_id : '', Number(saved.professional_id)); }
+      window.pazoUI?.refresh();
     }
+    phone.addEventListener('input', digitsOnly);
     mode.addEventListener('change', syncMode);
     fields.querySelector('[data-refresh-professionals]').addEventListener('click', () => void refreshMeetingOptions());
     fields.querySelector('[data-create-meeting-service]').addEventListener('click', () => {
@@ -429,7 +470,7 @@ function readDetails() {
   const steps: Parts = { ...readPlaybook(detailsForm), ...(catalogMode ? readCatalogChoice() : {}) };
   for (const field of editableFields(fields)) {
     if (field.disabled) continue;
-    steps[field.name] = field.name === 'professional_id' ? Number(field.value) : field.value.trim();
+    steps[field.name] = field.name === 'professional_id' ? (field.value ? Number(field.value) : null) : field.value.trim();
   }
   return steps;
 }
@@ -445,13 +486,17 @@ function syncVoiceFields() {
   if (enabled && !pctSelect.value) pctSelect.value = '50';
 }
 
-function syncPricingBehaviorVisibility() {
-  const container = behaviorFields?.querySelector('[data-pricing-behavior-field]') as unknown as HTMLElement | null;
+function syncBehaviorVisibility() {
+  if (!pricingHandoffCard) return;
+  const hideCard = objective === 'qualify_handoff';
+  pricingHandoffCard.hidden = hideCard;
+  const container = pricingHandoffCard.querySelector('[data-pricing-behavior-field]') as unknown as HTMLElement | null;
   const select = container?.querySelector('[name="price_strategy"]') as unknown as HTMLSelectElement | null;
   if (!container || !select) return;
-  const hidePricing = objective === 'schedule_free' || (objective === 'schedule_paid' && catalogMode && hasOnlyFreeServices);
+  const hidePricing = hideCard || objective === 'schedule_free' || (objective === 'schedule_paid' && catalogMode && hasOnlyFreeServices);
   container.hidden = hidePricing;
   select.disabled = hidePricing;
+  syncHandoffFields();
 }
 
 function syncHandoffFields() {
@@ -459,7 +504,8 @@ function syncHandoffFields() {
   const phoneField = behaviorFields?.querySelector('[data-handoff-phone-field]') as unknown as HTMLElement | null;
   const phoneInput = phoneField?.querySelector('[name="handoff_phone"]') as unknown as HTMLInputElement | null;
   if (!fallbackSelect || !phoneField || !phoneInput) return;
-  const showPhone = fallbackSelect.value === 'contato_suporte';
+  fallbackSelect.disabled = Boolean(pricingHandoffCard?.hidden);
+  const showPhone = !fallbackSelect.disabled && fallbackSelect.value === 'contato_suporte';
   phoneField.hidden = !showPhone;
   phoneInput.disabled = !showPhone;
   phoneInput.required = showPhone;
@@ -467,11 +513,7 @@ function syncHandoffFields() {
 
 behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener('change', syncVoiceFields);
 behaviorFields?.querySelector('[name="unfilled_fallback"]')?.addEventListener('change', syncHandoffFields);
-behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener('input', event => {
-  const input = event.target as unknown as HTMLInputElement;
-  const digits = input.value.replace(/\D+/g, '');
-  if (input.value !== digits) input.value = digits;
-});
+behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener('input', digitsOnly);
 
 function loadBehavior(behavior: FunnelBehavior = {}) {
   for (const field of editableFields(behaviorFields)) {
@@ -483,12 +525,14 @@ function loadBehavior(behavior: FunnelBehavior = {}) {
     else field.value = value === undefined ? '' : String(value);
   }
   syncVoiceFields();
-  syncHandoffFields();
-  syncPricingBehaviorVisibility();
+  syncBehaviorVisibility();
 }
 
 function readBehavior() {
-  const values: Parts = {};
+  const saved = existing?.behavior;
+  const values: Parts = pricingHandoffCard?.hidden && saved ? {
+    price_strategy: saved.price_strategy, unfilled_fallback: saved.unfilled_fallback, handoff_phone: saved.handoff_phone,
+  } : {};
   for (const field of editableFields(behaviorFields)) {
     if (field.disabled) continue;
     if (field instanceof HTMLInputElement && field.type === 'checkbox') {

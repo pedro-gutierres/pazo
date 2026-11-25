@@ -1,3 +1,5 @@
+import type { FunnelDefinition } from './funnel-contract';
+
 export function attendanceAction(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 'CONFIRMAR' | 'CRM') {
   const match = new RegExp(`<<<${name}:\\s*([\\s\\S]*?)>>>`, 'i').exec(text);
   if (!match) return null;
@@ -7,5 +9,7 @@ export function attendanceAction(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 
   } catch { return null; }
 }
 
-
+export function hasQualifiedLead(funnel: FunnelDefinition | null | undefined, action: Record<string, unknown> | null) {
+  return funnel?.objective_type !== 'qualify_handoff' || action?.qualified === true;
+}
 export type SimulationAction = "handoff" | "schedule" | "confirm";

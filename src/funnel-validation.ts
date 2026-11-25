@@ -64,6 +64,14 @@ export function catalogId(value: unknown): string {
   return value;
 }
 
+function handoffPhone(value: unknown, label: string) {
+  const raw = text(value, funnelBehaviorTextLimits.handoff_phone, label, true);
+  if (!raw) return;
+  const digits = raw.replace(/\D+/g, '');
+  if (digits.length < 10 || digits.length > 13) throw new FunnelInputError('Informe um celular com DDD válido para encaminhamento.');
+  return digits;
+}
+
 function uniqueSelection<T>(value: unknown, label: string, parse: (value: unknown) => T, id: (item: T) => string): T[] {
   const parsed = list(value, 'conversion_offers', label, true).map(parse);
   if (new Set(parsed.map(id)).size !== parsed.length) throw new FunnelInputError('Selecione cada item apenas uma vez.');
@@ -102,11 +110,8 @@ export function validateFunnelBehavior(value: unknown = {}): FunnelBehavior {
     if (typeof enabled !== 'boolean') throw new FunnelInputError('Opção inválida: ' + key + '.');
     result[key] = enabled;
   }
-  for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
-  if (result.handoff_phone) {
-    const digits = result.handoff_phone.replace(/\D+/g, '');
-    if (digits.length < 10 || digits.length > 13) throw new FunnelInputError('Informe um celular com DDD válido para encaminhamento.');
-    result.handoff_phone = digits;
+  for (const key of textKeys) {
+    result[key] = key === 'handoff_phone' ? handoffPhone(behavior[key], key) : text(behavior[key], funnelBehaviorTextLimits[key], key, true);
   }
   return result;
 }
@@ -147,29 +152,32 @@ export function validateFunnelDefinition(objective: unknown, value: unknown, all
       if (attendance_mode !== 'chat' && attendance_mode !== 'local_agenda' && attendance_mode !== 'local_agenda_with_room_link') {
         throw new FunnelInputError('Escolha como encaminhar ou agendar.');
       }
+      // Older saved configurations may still include handoff_rules.
       const baseFields = [...playbookFields, 'attendance_mode', 'qualification_questions', 'handoff_rules'];
-      const base = { ...playbook(), handoff_rules: text(steps.handoff_rules, limits.long, 'as regras de encaminhamento', true),
+      const base = { ...playbook(),
         qualification_questions: list(steps.qualification_questions, 'qualification_questions', 'perguntas de qualificação', true)
           .map(question => text(question, limits.short, 'a pergunta de qualificação')) };
       if (attendance_mode === 'chat') {
-        expectFields(steps, baseFields);
-        return { objective_type, steps: { ...base, attendance_mode } };
+        expectFields(steps, [...baseFields, 'whatsapp_phone']);
+        const whatsapp_phone = handoffPhone(steps.whatsapp_phone, 'o número de WhatsApp para encaminhamento');
+        return { objective_type, steps: { ...base, attendance_mode, ...(whatsapp_phone ? { whatsapp_phone } : {}) } };
       }
       const meetingFields = [...baseFields, 'professional_id', 'service_id', 'outside_hours_instruction',
         ...(allowUnlinkedMeeting ? ['duration'] : [])];
-      const { professional_id } = steps;
-      if (typeof professional_id !== 'number' || !Number.isSafeInteger(professional_id) || professional_id < 1) {
+      const professional_id = typeof steps.professional_id === 'number' ? steps.professional_id : null;
+      if (professional_id === null ? steps.professional_id != null : !Number.isSafeInteger(professional_id) || professional_id < 1) {
         throw new FunnelInputError('Escolha um profissional cadastrado na Agenda.');
       }
       const service_id = steps.service_id == null && allowUnlinkedMeeting ? null : catalogId(steps.service_id);
-      const meeting = { ...base, professional_id, service_id,
+      const meeting = { ...base, service_id,
         outside_hours_instruction: text(steps.outside_hours_instruction, limits.long, 'a orientação fora do expediente', true) };
       if (attendance_mode === 'local_agenda_with_room_link') {
         expectFields(steps, [...meetingFields, 'room_link']);
-        return { objective_type, steps: { ...meeting, attendance_mode, room_link: link(steps.room_link, 'a sala', limits.roomUrl) } };
+        return { objective_type, steps: { ...meeting, attendance_mode, professional_id, room_link: link(steps.room_link, 'a sala', limits.roomUrl) } };
       }
+      if (professional_id === null) throw new FunnelInputError('Escolha um profissional cadastrado na Agenda.');
       expectFields(steps, meetingFields);
-      return { objective_type, steps: { ...meeting, attendance_mode } };
+      return { objective_type, steps: { ...meeting, attendance_mode, professional_id } };
     }
     case 'sell_link':
       if (steps.products !== undefined) {

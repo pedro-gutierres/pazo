@@ -2018,18 +2018,30 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  const funnelId = await seedFunnel(env.DB, user.id, { ...handoffFunnel, behavior: immediate });
-  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnelId })).status, 200);
-  const transition = 'Vou encaminhar para nossa equipe.';
-  const network = mockNetwork(transition + ' <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>');
+  const created = await api(env, '/api/funnels', user.cookie, { ...handoffFunnel, name: 'Equipe', behavior: immediate,
+    steps: { ...handoffFunnel.steps, whatsapp_phone: '(11) 98765-4321' } });
+  assert.equal(created.status, 201);
+  const { funnel } = await created.json() as any;
+  assert.equal(funnel.steps.whatsapp_phone, '11987654321');
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnel.id })).status, 200);
+  const early = mockNetwork('Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>');
+  try {
+    assert.equal((await inbound(env, user.id, 'handoff-early')).acked, true);
+    assert.equal(await db.prepare('SELECT ai_paused FROM conversations').first('ai_paused'), 0);
+    assert.doesNotMatch(early.calls.find(({ body }) => body?.type === 'text')!.body.text.body, /wa\.me|Vou encaminhar/);
+  } finally { early.restore(); }
+
+  const transition = 'Você pode seguir com nossa equipe.';
+  const network = mockNetwork(transition + ' <<<TRANSFERIR: {"reason":"Pediu proposta","qualified":true}>>>');
   try {
     assert.equal((await inbound(env, user.id)).acked, true);
     const conversation = await db.prepare('SELECT id,ai_paused,handoff_reason,handoff_at FROM conversations').first<any>();
     assert.equal(conversation.ai_paused, 1);
     assert.equal(conversation.handoff_reason, 'Pediu proposta');
     assert.ok(Number.isFinite(Date.parse(conversation.handoff_at)));
-    assert.equal(await db.prepare("SELECT body FROM messages WHERE direction='out'").first('body'), transition);
-    assert.equal(network.calls.find(({ body }) => body?.type === 'text')?.body.text.body, transition);
+    const expected = transition + '\n\nEnvie uma mensagem pelo WhatsApp para continuar o atendimento: https://wa.me/5511987654321';
+    assert.equal(await db.prepare("SELECT body FROM messages WHERE direction='out' ORDER BY id DESC LIMIT 1").first('body'), expected);
+    assert.equal(network.calls.find(({ body }) => body?.type === 'text')?.body.text.body, expected);
 
     const sync = await api(env, '/api/channels/whatsapp/conversations/sync?active_conversation_id=' + conversation.id, user.cookie);
     assert.equal((await sync.json() as any).active_handoff_reason, 'Pediu proposta');
@@ -2054,7 +2066,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
     if (url.includes('anthropic')) {
       if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
       modelCalls++;
-      return Response.json({ content: [{ type: 'text', text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4 <<<TRANSFERIR: {"reason":"Pediu equipe"}>>>' }] });
+      return Response.json({ content: [{ type: 'text', text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4 <<<TRANSFERIR: {"reason":"Pediu equipe","qualified":true}>>>' }] });
     }
     assert.ok(url.endsWith('/messages'));
     const { text } = JSON.parse(String(init?.body));
@@ -2284,11 +2296,11 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   await db.prepare("UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1")
     .bind(user.id, JSON.stringify({ id: 'estrategia', kind: 'service', name: 'Sessão de estratégia', duration: '45 min', pricing: 'free' })).run();
   const roomLink = 'https://example.test/closer';
-  const create = (withRoom: boolean, serviceId: string | null = 'estrategia') => api(env, '/api/funnels', user.cookie, {
+  const create = (withRoom: boolean, serviceId: string | null = 'estrategia', professional: number | null = professionalId) => api(env, '/api/funnels', user.cookie, {
     name: withRoom ? 'Reunião com sala' : 'Reunião local',
     objective_type: 'qualify_handoff',
     behavior: immediate,
-    steps: { qualification_questions: ['Qual é o objetivo?'], professional_id: professionalId, service_id: serviceId,
+    steps: { qualification_questions: ['Qual é o objetivo?'], professional_id: professional, service_id: serviceId,
       attendance_mode: withRoom ? 'local_agenda_with_room_link' : 'local_agenda',
       ...(withRoom ? { room_link: roomLink } : {}), outside_hours_instruction: 'Avise que respondemos em até duas horas úteis.' },
   });
@@ -2296,7 +2308,13 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
   assert.equal((await create(true, 'inexistente')).status, 400);
   const { funnel } = await (await create(true)).json() as any;
   assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: funnel.id })).status, 200);
-  const booking = 'Horário reservado! <<<AGENDAR: {"professional_id":999,"patient_name":"Contato","procedure":"Serviço errado","duration":"5 min","scheduled_at":"2030-01-02 11:00"}>>>';
+  const booking = 'Horário reservado! <<<AGENDAR: {"professional_id":999,"patient_name":"Contato","procedure":"Serviço errado","duration":"5 min","scheduled_at":"2030-01-02 11:00","qualified":true}>>>';
+  const early = mockNetwork(booking.replace('"qualified":true', '"qualified":false'));
+  try {
+    await inbound(env, user.id, 'closer-sem-qualificacao');
+    assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments').get()?.total, 0);
+    assert.doesNotMatch(early.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test|reservado!/);
+  } finally { early.restore(); }
   const first = mockNetwork(booking);
   try {
     await inbound(env, user.id, 'closer-reserva');
@@ -2327,6 +2345,24 @@ test('Fila usa o profissional e a duração do closer, envia sala só após rese
     assert.doesNotMatch(withoutRoom.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test/);
     assert.equal(db.sqlite.prepare("SELECT count(*) AS total FROM appointments WHERE service_id='estrategia'").get()?.total, 2);
   } finally { withoutRoom.restore(); }
+
+  const added = await api(env, '/api/professionals', user.cookie, { name: 'Outra profissional', workingDays: [0, 1, 2, 3, 4, 5, 6] });
+  assert.equal(added.status, 200);
+  const { id: otherId } = await added.json() as { id: number };
+  const automatic = await create(true, 'estrategia', null);
+  assert.equal(automatic.status, 201);
+  const automaticId = (await automatic.json() as any).funnel.id;
+  assert.equal((await setChannelConfig(env, user.cookie, 'whatsapp', { funnel_id: automaticId })).status, 200);
+  const access = await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!);
+  assert.equal(access.funnel?.id, automaticId);
+  assert.deepEqual(access.blockers, []);
+  assert.equal(access.can_operate, true);
+  const available = mockNetwork(booking.replace('"professional_id":999', '"professional_id":' + otherId));
+  try {
+    assert.equal((await inbound(env, user.id, 'closer-automatico')).acked, true);
+    assert.match(available.calls.find(call => call.body?.type === 'text')!.body.text.body, /example.test\/closer/);
+    assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments WHERE professional_id=?').get(otherId)?.total, 1);
+  } finally { available.restore(); }
 });
 
 test('Migração dos funis mantém dados do negócio e estilo e limpa objetivos de teste', () => {
@@ -2416,7 +2452,7 @@ test('Envio sem confirmação não repete a transição nem grava transferência
   globalThis.fetch = async (input, init) => {
     if (String(input).includes('anthropic')) {
       if (isAttendanceClassification(JSON.parse(String(init?.body)))) return attendanceClassification();
-      return Response.json({ content: [{ type: 'text', text: 'Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta"}>>>' }] });
+      return Response.json({ content: [{ type: 'text', text: 'Vou encaminhar. <<<TRANSFERIR: {"reason":"Pediu proposta","qualified":true}>>>' }] });
     }
     sends++;
     return new Response('', { status: 503 });

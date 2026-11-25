@@ -105,7 +105,8 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     const meeting = funnelMeeting(funnel);
     const unchangedMeeting = Boolean(meeting && previous && funnelMeeting(previous)?.professional_id === meeting.professional_id
       && input.steps === undefined);
-    funnel.professional_active = meeting ? await hasFunnelProfessional(db, tenant.id, funnel) : false;
+    funnel.professional_active = meeting?.professional_id === null ? funnel.catalog_ready === true
+      : meeting ? await hasFunnelProfessional(db, tenant.id, funnel) : false;
     if (meeting && !funnel.professional_active && !unchangedMeeting) {
       throw new FunnelInputError('Escolha um profissional ativo deste negócio.');
     }

@@ -1,6 +1,6 @@
 import { attendanceCatalog, catalogCheckoutReply } from './catalog';
 import { cleanAssistantHistory, redactAssistantText, redactSecrets, withoutActionTags } from './assistant-text';
-import { attendanceAction, type SimulationAction } from './attendance-actions';
+import { attendanceAction, hasQualifiedLead, type SimulationAction } from './attendance-actions';
 import { classifyAttendanceIntent, clarifyAttendance, funnelForAttendanceIntent } from './attendance-intent';
 import { assistFromCatalog, catalogBookingTime } from './attendance-catalog';
 import { channelConfig } from './channel-config';
@@ -9,7 +9,7 @@ import { tenantConfig } from "./access";
 import { askAssistantClaude, type ChatTurn, type SimulationAttachment } from "./claude";
 import { buildSystemPromptParts } from "./prompt";
 import type { SupportedChannel } from './channels';
-import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, funnelWhatsAppLink, type FunnelDefinition } from './funnel-contract';
 import type { BotConfig, Env, Tenant } from "./types";
 
 function shorten(text: unknown, max = 240): string | undefined {
@@ -90,11 +90,16 @@ export async function askPatientSimulation(env: Env, tenant: Tenant, history: Ch
   const text = await askAssistantClaude(env, "simulation", system, recent, attachment);
   const reply = catalogCheckoutReply(redactSecrets(withoutActionTags(text)), original, effectiveFunnel);
   if (!reply) throw new Error("CLAUDE_EMPTY_RESPONSE");
-  const reason = attendanceAction(text, 'TRANSFERIR')?.reason;
-  const time = attendanceAction(text, 'AGENDAR')?.scheduled_at;
+  const transfer = attendanceAction(text, 'TRANSFERIR');
+  const booking = attendanceAction(text, 'AGENDAR');
+  const reason = transfer?.reason;
+  const time = booking?.scheduled_at;
   const name = attendanceAction(text, 'CONFIRMAR')?.patient_name;
-  if (intent === 'funnel' && attendance.canHandoff && typeof reason === 'string' && reason.trim()) return { reply, action:'handoff' };
-  if (attendance.canSchedule && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) {
+  if (intent === 'funnel' && attendance.canHandoff && hasQualifiedLead(funnel, transfer) && typeof reason === 'string' && reason.trim()) {
+    const withContact = Boolean(funnelWhatsAppLink(effectiveFunnel));
+    return { reply: withContact ? reply + '\n\nContato de WhatsApp (exemplo): https://example.com/whatsapp' : reply, action:'handoff' };
+  }
+  if (attendance.canSchedule && hasQualifiedLead(funnel, booking) && typeof time === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time)) {
     const withRoom = funnelMeeting(funnel)?.attendance_mode === 'local_agenda_with_room_link';
     return { reply: withRoom ? reply + '\n\nLink da sala (exemplo): https://example.com/sala' : reply, action:'schedule' };
   }

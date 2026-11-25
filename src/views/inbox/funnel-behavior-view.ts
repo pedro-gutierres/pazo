@@ -48,7 +48,7 @@ export const funnelBehaviorHtml = `
         <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="ID da voz no ElevenLabs" class="w-full max-w-sm">
       </div>
     </fieldset>
-    <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
+    <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" data-pricing-handoff-card>
       <legend class="font-semibold mb-2">Preços e encaminhamento</legend>
       <div data-pricing-behavior-field>
         <label class="pazo-field">Como falar sobre preços

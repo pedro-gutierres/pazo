@@ -715,6 +715,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-funnel-config-objective{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem}
 .pazo-funnel-section{padding-block:.75rem 1rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}
 .pazo-funnel-section h3,.pazo-funnel-section legend{font-size:.9375rem;font-weight:650}
+.pazo-control[data-for=funnelAttendanceMode] .pazo-control-trigger>span:first-child{white-space:normal}
 #funnelBehavior > .pazo-funnel-section{margin-top:1.25rem}
 .pazo-funnel-playbook-row{padding-block:.5rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 45%,transparent)}
 #funnelEditor .pazo-save-bar{scroll-margin-block-end:4.5rem}

@@ -26,7 +26,9 @@ export async function listFunnels(db: D1Database, tenantId: string) {
 }
 
 const rowWithProfessional = `SELECT f.*,EXISTS(SELECT 1 FROM professionals p WHERE p.tenant_id=f.tenant_id
-  AND p.id=json_extract(f.steps_json,'$.professional_id') AND p.active=1) AS professional_active FROM funnels f`;
+  AND p.active=1 AND (p.id=json_extract(f.steps_json,'$.professional_id')
+    OR (f.objective_type='qualify_handoff' AND json_extract(f.steps_json,'$.attendance_mode')='local_agenda_with_room_link'
+      AND json_extract(f.steps_json,'$.professional_id') IS NULL))) AS professional_active FROM funnels f`;
 
 export async function findFunnel(db: D1Database, tenantId: string, id: string) {
   const row = await db.prepare(`${rowWithProfessional} WHERE f.tenant_id=?1 AND f.id=?2`)
@@ -103,7 +105,7 @@ export const funnelCanScheduleSql = (options: { channel: string; tenant: string;
       OR (f.objective_type='qualify_handoff' AND json_extract(f.steps_json,'$.attendance_mode') IN ('local_agenda','local_agenda_with_room_link')
         AND json_type(f.steps_json,'$.service_id')='text'
         AND EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=f.tenant_id AND p.active=1
-          AND p.id=json_extract(f.steps_json,'$.professional_id'))
+          AND (json_extract(f.steps_json,'$.professional_id') IS NULL OR p.id=json_extract(f.steps_json,'$.professional_id')))
         ${service ? `AND ${service}=json_extract(f.steps_json,'$.service_id')
-          AND ${professional}=json_extract(f.steps_json,'$.professional_id')` : ''})))`;
+          AND (json_extract(f.steps_json,'$.professional_id') IS NULL OR ${professional}=json_extract(f.steps_json,'$.professional_id'))` : ''})))`;
 };

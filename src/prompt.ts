@@ -2,7 +2,7 @@ import type { BotConfig, ProcedureItem, ProfessionalRecord } from "./types";
 import type { WorkspaceModules } from './workspace-modules';
 import { bookableCatalogServices } from './catalog';
 import { formatCatalogPrice, formatServicePrice } from './catalog-price';
-import { resolveAttendance, funnelMeeting, type FunnelDefinition } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, funnelWhatsAppLink, type FunnelDefinition } from './funnel-contract';
 
 export interface PromptContext {
   nowBrasiliaStr?: string;
@@ -31,7 +31,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const simulation = context?.simulation === true;
   const funnel = context?.funnel;
   const attendance = resolveAttendance(funnel, context?.agendaEnabled !== false);
+  const qualifying = funnel?.objective_type === 'qualify_handoff';
   const meeting = funnelMeeting(funnel);
+  const whatsappHandoff = Boolean(funnelWhatsAppLink(funnel));
   const meetingService = meeting?.service_id ? cfg.procedure_items?.find(item => item.id === meeting.service_id) : undefined;
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
@@ -83,10 +85,8 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     "- Responda às dúvidas com os dados do negócio. Oriente sobre serviços ou ofertas e indique o próximo passo.",
     context?.support
       ? '- Resolva o assunto existente usando apenas o histórico e as informações do negócio. Não inicie uma venda ou nova reserva. Não invente status de pedido, pagamento ou agendamento. Se o caso exigir acesso da equipe, indique como pedir ajuda.'
-      : agenda
-      ? meeting
-        ? "- Objetivo: Agendar uma reunião com o especialista. Confirme o nome e o melhor dia e período."
-        : "- Objetivo: Agendar horário. Confirme o nome, o serviço e o melhor dia e período."
+      : qualifying ? '- Objetivo: Qualificar o contato usando as perguntas do funil.'
+      : agenda ? "- Objetivo: Agendar horário. Confirme o nome, o serviço e o melhor dia e período."
       : "- Encaminhe dúvidas de disponibilidade à equipe. Evite oferecer, registrar ou confirmar horários."
   );
 
@@ -109,10 +109,15 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       }
       break;
     case 'qualify_handoff':
+      linhas.push('- Faça as perguntas de qualificação uma por vez e aproveite as respostas já dadas. Avalie se o perfil e a necessidade demonstrados nas respostas se encaixam no que o negócio oferece.',
+        '- Só encaminhe ou ofereça uma reunião depois de concluir que o contato se qualifica. Se faltarem respostas para decidir, continue a qualificação. Receber um pedido de contato ou de horário, por si só, não qualifica o lead.');
       linhas.push(meeting
-        ? `- Conclua a qualificação e agende o serviço ${meetingService?.name || "cadastrado para a reunião"}, com duração de ${meetingService?.duration || "acordo com o cadastro"}, exclusivamente na agenda do profissional de ID ${meeting.professional_id}.`
-        : '- Conclua a qualificação e encaminhe a conversa para a equipe assumir.');
-      if (funnel.steps.handoff_rules) linhas.push(`- Critério de encaminhamento: ${funnel.steps.handoff_rules}`);
+        ? `- Após qualificar, agende o serviço ${meetingService?.name || 'cadastrado para a reunião'}, com duração de ${meetingService?.duration || 'acordo com o cadastro'}. ${meeting.professional_id === null
+          ? 'Use a agenda de um profissional habilitado que esteja disponível.' + (simulation ? '' : ' Indique seu ID na ação de agendamento.')
+          : `Use exclusivamente a agenda do profissional de ID ${meeting.professional_id}.`}`
+        : whatsappHandoff
+          ? '- Após qualificar, informe que o atendimento pode continuar com a equipe. O sistema anexa o contato de WhatsApp cadastrado e pede que o lead envie uma mensagem. Não digite um número ou link para esse encaminhamento.'
+          : '- Após qualificar, encaminhe a conversa para a equipe assumir.');
       if (meeting?.attendance_mode === 'local_agenda_with_room_link') {
         linhas.push('- Informe na confirmação da reserva que a mensagem inclui o link da sala. O sistema anexa o link fixo após confirmar o horário. Não invente nem digite um link.');
       }
@@ -142,7 +147,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   }
 
   if (attendance.canHandoff && !context?.support) {
-    linhas.push(simulation
+    linhas.push(qualifying
+      ? '- Ao encaminhar um contato qualificado, escreva a mensagem final e inclua no final a tag oculta <<<TRANSFERIR: {"reason": "resumo da qualificação", "qualified": true}>>>.'
+      : simulation
       ? '- Se for o momento de transferir, simule a mensagem de transição e inclua <<<TRANSFERIR: {"reason": "resumo do motivo"}>>>.'
       : '- Ao transferir, escreva uma mensagem final de transição e inclua exatamente uma tag oculta no final: <<<TRANSFERIR: {"reason": "resumo curto do motivo"}>>>.');
   }
@@ -160,9 +167,9 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       `- Caso não possa, não deva ou não consiga responder uma pergunta, verifique o horário comercial da equipe (${cfg.hours || 'horário de atendimento cadastrado'}):`,
       "- Se estiver dentro do horário comercial, peça para o cliente aguardar no mesmo chat porque um especialista vai esclarecer a dúvida.",
       "- Se estiver fora do horário comercial, explique ao cliente que o suporte especializado funciona durante o horário comercial informado e que uma pessoa da equipe entrará em contato em breve.",
-      simulation
+      ...(qualifying ? [] : [simulation
         ? '- Ao transferir para o especialista, inclua <<<TRANSFERIR: {"reason": "resumo da dúvida"}>>>.'
-        : '- Ao transferir para o especialista, inclua exatamente uma tag oculta no final: <<<TRANSFERIR: {"reason": "resumo curto da dúvida"}>>>.'
+        : '- Ao transferir para o especialista, inclua exatamente uma tag oculta no final: <<<TRANSFERIR: {"reason": "resumo curto da dúvida"}>>>.'])
     );
   } else if (attendance.unfilled_fallback === "contato_suporte") {
     const rawPhone = attendance.handoff_phone?.replace(/\D+/g, '') || cfg.emergency_contact?.replace(/\D+/g, '') || '';
@@ -272,7 +279,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     }
   }
 
-  const activeProfs = (agenda ? context?.professionals || [] : []).filter(p => p.active !== 0 && (!meeting || p.id === meeting.professional_id));
+  const activeProfs = (agenda ? context?.professionals || [] : []).filter(p => p.active !== 0 && (meeting?.professional_id == null || p.id === meeting.professional_id));
   if (activeProfs.length > 0) {
     const dayNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
     linhas.push("", "EQUIPE DE PROFISSIONAIS & AGENDAS INDEPENDENTES:");
@@ -305,9 +312,10 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   }
 
   // Regras estáveis de agendamento (mantidas no bloco em cache)
+  const qualifiedField = qualifying ? ', "qualified": true' : '';
   if (simulation && agenda) linhas.push(
     '- Use exemplos de horários claramente fictícios. Mostre a ação de agenda somente quando o contato alinhar e confirmar o horário.',
-    '- Ao simular uma reserva confirmada na conversa, inclua <<<AGENDAR: {"scheduled_at": "YYYY-MM-DD HH:MM"}>>>.',
+    `- Ao simular uma reserva confirmada na conversa, inclua <<<AGENDAR: {"scheduled_at": "YYYY-MM-DD HH:MM"${qualifiedField}}>>>.`,
     '- Ao simular a confirmação de uma reserva fictícia anterior, inclua <<<CONFIRMAR: {"patient_name": "Nome fictício"}>>>.'
   );
 
@@ -315,7 +323,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     "",
     "SISTEMA DE AGENDAMENTO AUTOMÁTICO & CONTROLE DE HORÁRIOS",
     meeting
-      ? '- Agende uma Reunião com closer usando a duração e o profissional do funil.'
+      ? '- Registre uma reunião somente após qualificar o contato. Use a duração do serviço e a agenda do profissional que fará o atendimento.'
       : "- Agende somente ofertas marcadas como agendáveis. Use o nome e a duração cadastrados.",
     "- REGRA DE CONFLITO: Sempre consulte os horários ocupados informados no contexto dinâmico antes de sugerir ou aceitar um horário. Cada procedimento ocupa o horário de início mais sua duração.",
     meeting?.outside_hours_instruction
@@ -325,8 +333,8 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       (activeProfs.length > 0 ? " e profissional" : "") +
       ", confirme amigavelmente no texto e inclua OBRIGATORIAMENTE no final da mensagem a tag oculta de agendamento:",
     activeProfs.length > 0
-      ? '  <<<AGENDAR: {"patient_name": "Nome", "procedure": "Procedimento", "scheduled_at": "YYYY-MM-DD HH:MM", "duration": "30 min", "professional_id": 1, "professional_name": "Nome do Profissional", "notes": "Detalhes"}>>>'
-      : '  <<<AGENDAR: {"patient_name": "Nome", "procedure": "Procedimento", "scheduled_at": "YYYY-MM-DD HH:MM", "duration": "30 min", "notes": "Detalhes"}>>>',
+      ? `  <<<AGENDAR: {"patient_name": "Nome", "procedure": "Procedimento", "scheduled_at": "YYYY-MM-DD HH:MM", "duration": "30 min", "professional_id": 1, "professional_name": "Nome do Profissional", "notes": "Detalhes"${qualifiedField}}>>>`
+      : `  <<<AGENDAR: {"patient_name": "Nome", "procedure": "Procedimento", "scheduled_at": "YYYY-MM-DD HH:MM", "duration": "30 min", "notes": "Detalhes"${qualifiedField}}>>>`,
     "- Se o contato estiver confirmando um atendimento previamente agendada para amanhã, confirme e inclua no final:",
     '  <<<CONFIRMAR: {"patient_name": "Nome"}>>>'
   );

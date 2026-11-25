@@ -1,7 +1,7 @@
 import { attendanceCatalog, bookableCatalogServices, catalogCheckoutReply, catalogName, professionalOffersService, selectedCatalogItems, serviceIds } from './catalog';
-import { resolveAttendance, funnelMeeting, type ResolvedFunnel } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, funnelWhatsAppLink, type ResolvedFunnel } from './funnel-contract';
 import { funnelReference, loadChannelFunnel } from './repositories/funnels';
-import { attendanceAction } from './attendance-actions';
+import { attendanceAction, hasQualifiedLead } from './attendance-actions';
 import { classifyAttendanceIntent, clarifyAttendance, funnelForAttendanceIntent, type AttendanceIntent } from './attendance-intent';
 import { assistFromCatalog, catalogBookingService, catalogBookingTime, catalogSupportReason, catalogTeamNextStep,
   futureCatalogSlot, type CatalogBooking } from './attendance-catalog';
@@ -32,6 +32,7 @@ const { downloadMedia, sendText, sendAudio } = whatsappTransport;
 const unsupportedMessage = 'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
 const waitForTeam = 'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.';
 const schedulingUnavailable = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
+const continueQualification = 'Para seguir com o atendimento, preciso entender melhor o que você está buscando. Pode me contar um pouco mais?';
 
 type Delivery = {
   signature: string;
@@ -324,7 +325,7 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   const attendance = resolveAttendance(funnel, access.modules.agenda);
   const format = resolveAttendance(selectedFunnel, access.modules.agenda);
   const transition = attendanceAction(draft.text, 'TRANSFERIR');
-  const reason = draft.supportHandoff ? draft.handoff : attendance.canHandoff && draft.intent !== 'support'
+  const reason = draft.supportHandoff ? draft.handoff : attendance.canHandoff && draft.intent !== 'support' && hasQualifiedLead(funnel, transition)
     ? field(transition?.reason, '', 240).replace(/[\r\n]+/g, ' ') : '';
   const hasBookingTag = Boolean(alternate) || /<<<(?:AGENDAR|CONFIRMAR)\b/i.test(draft.text);
   const hasHandoffTag = /<<<TRANSFERIR\b/i.test(draft.text);
@@ -334,17 +335,20 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   const crm = access.modules.crm || access.modules.followup ? attendanceAction(draft.text, 'CRM') : null;
   if (job.channel !== 'instagram' && crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
   const tags = access.modules.crm && Array.isArray(crm?.tags) ? crm.tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
-  let meetingRoom: string | undefined;
+  const whatsappLink = reason && !draft.supportHandoff ? funnelWhatsAppLink(funnel) : undefined;
+  let followUpLink = whatsappLink ? 'Envie uma mensagem pelo WhatsApp para continuar o atendimento: ' + whatsappLink : undefined;
   let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
-  if (reason) text ||= waitForTeam;
-  else if (hasHandoffTag) text = 'A equipe pode ajudar com essa solicitação.';
+  if (reason) text ||= whatsappLink ? 'Você pode seguir com nossa equipe.' : waitForTeam;
+  else if (hasHandoffTag) text = hasQualifiedLead(funnel, transition) ? 'A equipe pode ajudar com essa solicitação.' : continueQualification;
   else if (hasBookingTag) {
     const maySchedule = alternate
       ? channelConfig(config, job.channel ?? 'whatsapp').allow_catalog_actions === true && access.modules.agenda
         && Boolean(tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request')
         && futureCatalogSlot(alternate.scheduledAt)
       : attendance.canSchedule && tenant.schedule_mode !== 'request';
-    if (!funnel || !maySchedule || (!book && !confirm)) {
+    if (book && !hasQualifiedLead(funnel, book)) {
+      text = continueQualification;
+    } else if (!funnel || !maySchedule || (!book && !confirm)) {
       text = schedulingUnavailable;
     } else {
       const source = { key:replyKey(job), conversationId:job.conversationId, triggerMessageId:job.triggerMessageId,
@@ -366,7 +370,7 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
           const professionals = await listProfessionals(env.DB, tenant.id, true);
           const eligible = professionals.filter(pro => professionalOffersService(pro, config, offer.id));
           const requested = book.professional_id || book.professional_name;
-          const professional = meeting ? eligible.find(item => item.id === meeting.professional_id)
+          const professional = meeting?.professional_id != null ? eligible.find(item => item.id === meeting.professional_id)
             : findProfessional(eligible, book, Boolean(requested));
           const context = await currentReply(env, job, run, draft.signature);
           if (!context) return null;
@@ -387,7 +391,7 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
           } else if (created.success && alternate) {
             text = 'Horário reservado para ' + offer.name + ' em ' + catalogBookingTime(alternate.scheduledAt) + '.';
           } else if (meeting?.attendance_mode === 'local_agenda_with_room_link') {
-            meetingRoom = 'Link da sala: ' + meeting.room_link;
+            followUpLink = 'Link da sala: ' + meeting.room_link;
             text ||= 'Horário reservado.';
           }
         }
@@ -405,7 +409,7 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
       ? Math.random() * 100 < format.voice_reply_percentage
       : rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))
   );
-  if (job.channel !== 'instagram' && !meetingRoom && shouldUseVoice) {
+  if (job.channel !== 'instagram' && !followUpLink && shouldUseVoice) {
     try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key; }
     catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
   }
@@ -413,12 +417,12 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
   if (job.channel === 'instagram') {
     const instagramParts = parts.flatMap(splitInstagramText);
-    if (meetingRoom) instagramParts.push(meetingRoom);
+    if (followUpLink) instagramParts.push(followUpLink);
     return { ...draft, text, parts: instagramParts, handoff: reason || undefined, tags };
   }
-  if (meetingRoom) {
+  if (followUpLink) {
     const last = parts.length - 1;
-    parts[last] = parts[last].slice(0, 4000 - meetingRoom.length - 2).trim() + '\n\n' + meetingRoom;
+    parts[last] = parts[last].slice(0, 4000 - followUpLink.length - 2).trim() + '\n\n' + followUpLink;
   }
   return { ...draft, text, parts, voiceKey, handoff: reason || undefined, tags };
 }

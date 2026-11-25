@@ -11,7 +11,8 @@ export const funnelDescriptions = {
     label: 'Agendar atendimento gratuito', summary: 'Convide o contato para uma cortesia e reserve um horário na Agenda.',
   },
   qualify_handoff: {
-    label: 'Qualificar e encaminhar', summary: 'Faça perguntas de qualificação e transfira a conversa ou agende uma reunião com a equipe.',
+    label: 'Qualificar e agendar agora',
+    summary: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
   },
   sell_link: {
     label: 'Enviar link de pagamento', summary: 'Ajude o contato a escolher uma oferta e envie o link de pagamento.',
@@ -30,8 +31,8 @@ export type ConversionOffer = { name: string; guidance?: string } & (
   { url: string; payment_instructions?: never } | { payment_instructions: string; url?: never }
 );
 export type CatalogProductSelection = { id: string; guidance?: string };
-type Qualifying = Playbook & { qualification_questions: string[]; handoff_rules?: string };
-type Meeting = { professional_id: number; service_id: string | null; outside_hours_instruction?: string };
+type Qualifying = Playbook & { qualification_questions: string[] };
+type Meeting = { service_id: string | null; outside_hours_instruction?: string };
 
 export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
 export const funnelVoicePercentages = [25, 50, 75, 100] as const;
@@ -59,9 +60,9 @@ export type FunnelDefinition = { behavior?: FunnelBehavior } & (
     } }
   | { objective_type: 'schedule_free'; steps: Playbook & { invite_text: string; service_ids?: string[] } }
   | { objective_type: 'qualify_handoff'; steps: Qualifying & (
-      { attendance_mode: 'chat' }
-      | (Meeting & { attendance_mode: 'local_agenda' })
-      | (Meeting & { attendance_mode: 'local_agenda_with_room_link'; room_link: string })
+      { attendance_mode: 'chat'; whatsapp_phone?: string }
+      | (Meeting & { attendance_mode: 'local_agenda'; professional_id: number })
+      | (Meeting & { attendance_mode: 'local_agenda_with_room_link'; professional_id: number | null; room_link: string })
     ) }
   | { objective_type: 'sell_link'; steps: Playbook & { conversion_offers?: ConversionOffer[]; products?: CatalogProductSelection[] } }
   | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } });
@@ -77,6 +78,12 @@ export type FunnelConfirmation = { confirmation: string; impact: FunnelImpact[] 
 
 export function funnelMeeting(funnel?: FunnelDefinition | null) {
   return funnel?.objective_type === 'qualify_handoff' && funnel.steps.attendance_mode !== 'chat' ? funnel.steps : null;
+}
+
+export function funnelWhatsAppLink(funnel?: FunnelDefinition | null) {
+  if (funnel?.objective_type !== 'qualify_handoff' || funnel.steps.attendance_mode !== 'chat') return;
+  const phone = funnel.steps.whatsapp_phone;
+  if (phone) return 'https://wa.me/' + (phone.length <= 11 ? '55' + phone : phone);
 }
 
 export function isServiceBooking(funnel?: FunnelDefinition | null) {

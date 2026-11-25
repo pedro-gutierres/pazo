@@ -1956,6 +1956,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
     const funnel = {
       ...handoffFunnel, id: 'implantes', name: 'Implantes', updated_at: '1',
+      behavior: { price_strategy: 'avaliacao', unfilled_fallback: 'contato_suporte', handoff_phone: '11912345678' },
       channels: [{ channel: 'whatsapp', enabled: false }, { channel: 'instagram', enabled: true }],
     };
     const records = [
@@ -1994,7 +1995,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     await window.happyDOM.whenAsyncComplete();
     const rows = [...field('funnelList').querySelectorAll('tr')];
     assert.deepEqual(rows.map(row => row.querySelector('button')!.textContent), ['Ágil', 'Implantes', 'Particular']);
-    assert.equal(rows[1].cells[1].textContent, 'Qualificar e encaminhar');
+    assert.equal(rows[1].cells[1].textContent, 'Qualificar e agendar agora');
     assert.match(rows[1].cells[2].textContent!, /WhatsApp · IA desabilitada.*Instagram · IA habilitada/);
     assert.equal(rows[2].cells[2].textContent, 'Sem canal vinculado');
     assert.equal(field('funnelList').textContent!.includes('Excluir'), false);
@@ -2006,7 +2007,12 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     assert.equal(field('funnelBehavior').hidden, true);
     assert.equal(field('deleteFunnel').hidden, false);
     assert.equal(field('saveFunnel').textContent, 'Salvar alterações');
+    click('funnelBehaviorTab');
+    const pricingCard = field('funnelBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!;
+    assert.equal(pricingCard.hidden, true);
+    assert.equal(pricingCard.querySelector<HTMLInputElement>('[name="handoff_phone"]')!.disabled, true);
 
+    click('funnelConfigTab');
     field('funnelConfigTab').focus();
     field('funnelConfigTab').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     assert.equal(field('funnelReplies').hidden, false);
@@ -2052,6 +2058,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     assert.equal(writes.length, 3);
     assert.equal(writes[2].confirmation, 'token');
     assert.deepEqual(writes[2].steps.faq_items, [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }]);
+    assert.deepEqual(writes[2].behavior, funnel.behavior);
     assert.equal(field('funnelOverview').hidden, false);
     assert.equal(field('funnelStatus').hidden, true);
     assert.equal(field('toastMsg').textContent, 'Edição do funil concluída');
@@ -2095,6 +2102,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
       click('continueFunnelObjective');
       for (const selector of fields) assert.ok(field('funnelConfig').querySelector(selector), selector);
       assert.equal(field('funnelRepliesTab').hidden, objective === 'support_triage');
+      assert.equal(field('funnelBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!.hidden, objective === handoffFunnel.objective_type);
       if (objective === 'schedule_paid') {
         field('funnelConfig').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Avaliação';
         const pricing = field('funnelServicePricing') as HTMLSelectElement;
@@ -2980,20 +2988,62 @@ test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os pro
     const settle = () => window.happyDOM.whenAsyncComplete();
     const config = field('funnelConfig');
     let items: Record<string, unknown>[] = [];
+    const writes: any[] = [];
     const professionals = [{ id: 1, name: 'Ana', all_services: true }, { id: 2, name: 'Gil', all_services: false }];
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { modules: { agenda: true } };
-    window.fetch = (async (path: string) => window.Response.json(path === '/api/catalog'
-      ? { items, professionals, revision: 'catálogo', agenda: true } : { funnels: [] })) as any;
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/funnels' && init?.method === 'POST') {
+        const data = JSON.parse(String(init.body));
+        writes.push(data);
+        return window.Response.json({ funnel: { ...data, id: 'criado', channels: [] } });
+      }
+      return window.Response.json(path === '/api/catalog'
+        ? { items, professionals, revision: 'catálogo', agenda: true } : { funnels: [] });
+    }) as any;
 
     window.selectNavigationTab('funis');
     await settle();
     click('createFunnel');
-    field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="qualify_handoff"]')!.checked = true;
+    const objective = field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="qualify_handoff"]')!;
+    const objectiveRow = objective.closest('.pazo-funnel-objective')!;
+    assert.equal(objectiveRow.querySelector('.pazo-description'), null);
+    assert.match(objectiveRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /Se o lead for qualificado/);
+    objective.checked = true;
     click('continueFunnelObjective');
     const mode = config.querySelector<HTMLSelectElement>('[name="attendance_mode"]')!;
-    mode.value = 'local_agenda';
-    mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+    const setMode = (value: string) => {
+      mode.value = value;
+      mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+    };
+    assert.deepEqual([...mode.options].map(option => option.value), ['', 'chat', 'local_agenda_with_room_link']);
+    assert.equal(config.querySelector('[name="handoff_rules"]'), null);
+    assert.ok(mode.closest('section')?.querySelector('h3 [data-pazo-help-hover]'));
+    const questions = config.querySelector('[data-playbook-group="qualification_questions"]')!;
+    assert.equal(questions.className, field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!.className);
+    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
+    questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+    const question = questions.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!;
+    question.value = 'Qual é sua meta?';
+    questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 2);
+    questions.querySelectorAll<HTMLButtonElement>('[data-playbook-remove]')[1].click();
+    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 1);
+    const phone = config.querySelector<HTMLInputElement>('input[name="whatsapp_phone"]')!;
+    const room = config.querySelector<HTMLInputElement>('input[name="room_link"]')!;
+    assert.equal(phone.disabled, true);
+    assert.equal(room.disabled, true);
+    setMode('chat');
+    assert.equal(phone.required, true);
+    assert.equal(phone.disabled, false);
+    assert.equal(room.disabled, true);
+    phone.value = '(11) 99999-0000';
+    phone.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(phone.value, '11999990000');
+    setMode('local_agenda_with_room_link');
+    assert.equal(phone.disabled, true);
+    assert.equal(room.disabled, false);
+    assert.ok(room.closest('[data-room-link]')?.querySelector('label + [data-pazo-help-hover]'));
     await settle();
     const link = config.querySelector<HTMLButtonElement>('[data-create-meeting-service]')!;
     assert.equal(link.hidden, false);
@@ -3015,5 +3065,22 @@ test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os pro
     service.dispatchEvent(new window.Event('change', { bubbles: true }));
     const professional = config.querySelector<HTMLSelectElement>('[name="professional_id"]')!;
     assert.deepEqual([...professional.options].map(option => option.value), ['', '1']);
+    assert.equal(professional.options[0].textContent, 'Automático pela Agenda Pazo');
+    room.value = 'https://meet.google.com/abc-defg-hij';
+    questions.querySelector<HTMLButtonElement>('[data-playbook-remove]')!.click();
+    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
+    click('saveFunnel');
+    assert.equal(writes.length, 0);
+    assert.match(field('funnelEditorError').textContent!, /Informe de 1 a 10 perguntas de qualificação/);
+    questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+    questions.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value = 'Qual é sua meta?';
+    click('saveFunnel');
+    await settle();
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].steps.qualification_questions, ['Qual é sua meta?']);
+    assert.equal(writes[0].steps.whatsapp_phone, undefined);
+    assert.equal(writes[0].steps.room_link, room.value);
+    assert.equal(writes[0].steps.professional_id, null);
+    assert.deepEqual(writes[0].behavior, {});
   } finally { await window.happyDOM.close(); }
 });

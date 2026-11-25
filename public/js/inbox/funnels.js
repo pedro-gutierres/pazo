@@ -72,8 +72,8 @@
       summary: "Convide o contato para uma cortesia e reserve um hor\xE1rio na Agenda."
     },
     qualify_handoff: {
-      label: "Qualificar e encaminhar",
-      summary: "Fa\xE7a perguntas de qualifica\xE7\xE3o e transfira a conversa ou agende uma reuni\xE3o com a equipe."
+      label: "Qualificar e agendar agora",
+      summary: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
     },
     sell_link: {
       label: "Enviar link de pagamento",
@@ -159,6 +159,13 @@
     if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new FunnelInputError("Item do cat\xE1logo inv\xE1lido.");
     return value;
   }
+  function handoffPhone(value, label) {
+    const raw = text(value, funnelBehaviorTextLimits.handoff_phone, label, true);
+    if (!raw) return;
+    const digits = raw.replace(/\D+/g, "");
+    if (digits.length < 10 || digits.length > 13) throw new FunnelInputError("Informe um celular com DDD v\xE1lido para encaminhamento.");
+    return digits;
+  }
   function uniqueSelection(value, label, parse, id) {
     const parsed = list(value, "conversion_offers", label, true).map(parse);
     if (new Set(parsed.map(id)).size !== parsed.length) throw new FunnelInputError("Selecione cada item apenas uma vez.");
@@ -196,11 +203,8 @@
       if (typeof enabled !== "boolean") throw new FunnelInputError("Op\xE7\xE3o inv\xE1lida: " + key + ".");
       result[key] = enabled;
     }
-    for (const key of textKeys) result[key] = text(behavior[key], funnelBehaviorTextLimits[key], key, true);
-    if (result.handoff_phone) {
-      const digits = result.handoff_phone.replace(/\D+/g, "");
-      if (digits.length < 10 || digits.length > 13) throw new FunnelInputError("Informe um celular com DDD v\xE1lido para encaminhamento.");
-      result.handoff_phone = digits;
+    for (const key of textKeys) {
+      result[key] = key === "handoff_phone" ? handoffPhone(behavior[key], key) : text(behavior[key], funnelBehaviorTextLimits[key], key, true);
     }
     return result;
   }
@@ -247,12 +251,12 @@
         const baseFields = [...playbookFields, "attendance_mode", "qualification_questions", "handoff_rules"];
         const base = {
           ...playbook(),
-          handoff_rules: text(steps.handoff_rules, funnelTextLimits.long, "as regras de encaminhamento", true),
           qualification_questions: list(steps.qualification_questions, "qualification_questions", "perguntas de qualifica\xE7\xE3o", true).map((question) => text(question, funnelTextLimits.short, "a pergunta de qualifica\xE7\xE3o"))
         };
         if (attendance_mode === "chat") {
-          expectFields(steps, baseFields);
-          return { objective_type, steps: { ...base, attendance_mode } };
+          expectFields(steps, [...baseFields, "whatsapp_phone"]);
+          const whatsapp_phone = handoffPhone(steps.whatsapp_phone, "o n\xFAmero de WhatsApp para encaminhamento");
+          return { objective_type, steps: { ...base, attendance_mode, ...whatsapp_phone ? { whatsapp_phone } : {} } };
         }
         const meetingFields = [
           ...baseFields,
@@ -261,23 +265,23 @@
           "outside_hours_instruction",
           ...allowUnlinkedMeeting ? ["duration"] : []
         ];
-        const { professional_id } = steps;
-        if (typeof professional_id !== "number" || !Number.isSafeInteger(professional_id) || professional_id < 1) {
+        const professional_id = typeof steps.professional_id === "number" ? steps.professional_id : null;
+        if (professional_id === null ? steps.professional_id != null : !Number.isSafeInteger(professional_id) || professional_id < 1) {
           throw new FunnelInputError("Escolha um profissional cadastrado na Agenda.");
         }
         const service_id = steps.service_id == null && allowUnlinkedMeeting ? null : catalogId(steps.service_id);
         const meeting = {
           ...base,
-          professional_id,
           service_id,
           outside_hours_instruction: text(steps.outside_hours_instruction, funnelTextLimits.long, "a orienta\xE7\xE3o fora do expediente", true)
         };
         if (attendance_mode === "local_agenda_with_room_link") {
           expectFields(steps, [...meetingFields, "room_link"]);
-          return { objective_type, steps: { ...meeting, attendance_mode, room_link: link(steps.room_link, "a sala", funnelTextLimits.roomUrl) } };
+          return { objective_type, steps: { ...meeting, attendance_mode, professional_id, room_link: link(steps.room_link, "a sala", funnelTextLimits.roomUrl) } };
         }
+        if (professional_id === null) throw new FunnelInputError("Escolha um profissional cadastrado na Agenda.");
         expectFields(steps, meetingFields);
-        return { objective_type, steps: { ...meeting, attendance_mode } };
+        return { objective_type, steps: { ...meeting, attendance_mode, professional_id } };
       }
       case "sell_link":
         if (steps.products !== void 0) {
@@ -504,16 +508,19 @@
   var objectiveForm = document.getElementById("funnelObjectiveForm");
   var detailsForm = document.getElementById("funnelDetailsForm");
   var heading = document.getElementById("funnelEditorHeading");
+  var identity = document.getElementById("funnelIdentity");
   var fields = document.getElementById("funnelDetailsFields");
   var replies = document.getElementById("funnelReplies");
   var repliesTab = document.getElementById("funnelRepliesTab");
   var tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []);
   var behaviorFields = document.getElementById("funnelBehavior");
-  behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener("input", (event) => {
+  var pricingHandoffCard = behaviorFields?.querySelector("[data-pricing-handoff-card]");
+  function digitsOnly(event) {
     const input = event.target;
     const digits = input.value.replace(/\D+/g, "");
     if (input.value !== digits) input.value = digits;
-  });
+  }
+  behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener("input", digitsOnly);
   var failure = document.getElementById("funnelEditorError");
   var save = document.getElementById("saveFunnel");
   var create = document.getElementById("createFunnel");
@@ -535,16 +542,23 @@
   var serviceCondition = "schedule_paid";
   var selectedServiceOrder = [];
   var hasOnlyFreeServices = false;
-  var block = (title, html) => `<section class="pazo-funnel-section space-y-3"><h3>${title}</h3>${html}</section>`;
+  var cardClasses = "rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4";
+  function helpButton(title, text2) {
+    return `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase("pt-BR"))}" data-pazo-help="${escapeHtml(text2)}" data-pazo-help-hover>?</button>`;
+  }
+  function block(title, html, options = {}) {
+    return `<section class="pazo-funnel-section space-y-3${options.card ? " " + cardClasses : ""}">
+    <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ""}</h3>${html}</section>`;
+  }
   function inputField(key, label, limit, options = {}) {
     const cls = options.maxWidth ? ` class="w-full ${options.maxWidth}"` : "";
     const common = `name="${key}" maxlength="${limit}" ${options.required ? "required" : ""}${cls}`;
-    const input = options.area ? `<textarea rows="3" ${common}></textarea>` : `<input type="${options.url ? "url" : "text"}" ${common}${options.url ? ' placeholder="https://"' : ""}>`;
+    const input = options.area ? `<textarea rows="3" ${common}></textarea>` : `<input type="text" ${common}>`;
     return `<label class="pazo-field">${label}${input}</label>`;
   }
   function group(key, title, action, required = false, help, card = false) {
-    const helpBtn = help ? `<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase("pt-BR"))}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>?</button>` : "";
-    const cls = card ? "pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" : "pazo-funnel-section space-y-3";
+    const helpBtn = help ? helpButton(title, help) : "";
+    const cls = `pazo-funnel-section space-y-3${card ? " " + cardClasses : ""}`;
     return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
     <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? "De 1 a" : "At\xE9"} ${playbookLimits[key]} itens.</p>
@@ -552,7 +566,7 @@
     <button type="button" class="pazo-secondary" data-playbook-add>${action}</button>
   </section>`;
   }
-  function fieldsFor(key) {
+  function fieldsFor(key, legacyMeeting = false) {
     switch (key) {
       case "schedule_paid":
         return block(
@@ -569,26 +583,47 @@
       case "schedule_free":
         return catalogMode ? "" : block("Convite", inputField("invite_text", "Texto do convite ou da cortesia", funnelTextLimits.long, { required: true, area: true }));
       case "qualify_handoff":
-        return group("qualification_questions", "Perguntas de qualifica\xE7\xE3o", "Adicionar pergunta", true) + block(
+        return group(
+          "qualification_questions",
+          "Perguntas de qualifica\xE7\xE3o",
+          "Adicionar pergunta",
+          false,
+          "Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead est\xE1 pronto para seguir com o atendimento.",
+          true
+        ) + block(
           "Encaminhamento",
-          `<label class="pazo-field">Como a equipe assume o atendimento?
-        <select name="attendance_mode" required>
-          <option value="">Selecione</option>
-          <option value="chat">Transferir a conversa</option>
-          <option value="local_agenda">Agendar reuni\xE3o na Agenda Pazo</option>
-          <option value="local_agenda_with_room_link">Agendar reuni\xE3o e enviar link da sala</option>
-        </select>
-      </label>` + inputField("handoff_rules", "Quando encaminhar ou agendar (opcional)", funnelTextLimits.long, { area: true }) + `<div data-meeting-fields class="space-y-3" hidden>
+          `<div class="pazo-field"><select id="funnelAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
+        <option value="">Selecione</option>
+        <option value="chat">Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem</option>
+        <option value="local_agenda_with_room_link">Agendar reuni\xE3o no Google Meet ou no Zoom</option>
+        ${legacyMeeting ? '<option value="local_agenda">Agendar reuni\xE3o na Agenda Pazo (configura\xE7\xE3o anterior)</option>' : ""}
+      </select></div>
+      <div data-qualification-phone-field hidden>
+        <label class="pazo-field">WhatsApp para encaminhamento
+          <input type="tel" name="whatsapp_phone" inputmode="numeric" pattern="[0-9]{10,13}" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]" disabled>
+        </label>
+        <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>Com o n\xFAmero em branco, a equipe assume neste mesmo chat.</p>
+      </div>
+      <div data-meeting-fields class="space-y-3" hidden>
+        <div class="pazo-field" data-room-link hidden>
+          <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reuni\xE3o</label>${helpButton(
+            "Link da sala de reuni\xE3o",
+            "A IA consulta a Agenda Pazo e o expediente dos profissionais habilitados para identificar hor\xE1rios livres e definir com quem agendar."
+          )}</div>
+          <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reuni\xE3o futura do Google Meet que ainda estar\xE1 v\xE1lido na data do atendimento.</p>
+          <input id="funnelRoomLink" type="url" name="room_link" maxlength="${funnelTextLimits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="pazo-field">Servi\xE7o<select name="service_id" required><option value="">Selecione</option></select></label>
-          <label class="pazo-field">Profissional<select name="professional_id" required><option value="">Selecione</option></select></label>
+          <label class="pazo-field">Profissional<select name="professional_id"><option value="">Autom\xE1tico pela Agenda Pazo</option></select></label>
         </div>
         <p data-professionals-status class="pazo-field-hint" role="status"></p>
         <div class="flex flex-wrap items-center gap-3">
           <a class="pazo-text-button" href="#agenda" target="_blank" rel="noopener">Abrir Agenda em nova aba</a>
           <button type="button" class="pazo-text-button" data-create-meeting-service hidden>Cadastre este servi\xE7o em Servi\xE7os</button>
           <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar servi\xE7os e profissionais</button>
-        </div>` + inputField("outside_hours_instruction", "Orienta\xE7\xE3o fora do expediente (opcional)", funnelTextLimits.long, { area: true }) + "<div data-room-link hidden>" + inputField("room_link", "Link fixo da sala", funnelTextLimits.roomUrl, { url: true, required: true }) + '<p class="pazo-field-hint">O contato recebe esse link quando o hor\xE1rio for reservado.</p></div></div>'
+        </div>` + inputField("outside_hours_instruction", "Orienta\xE7\xE3o fora do expediente (opcional)", funnelTextLimits.long, { area: true }) + "</div>",
+          { card: true, help: "Depois que o lead for qualificado, como voc\xEA ou sua equipe v\xE3o assumir o atendimento?" }
         );
       case "sell_link":
         return catalogMode ? "" : group("conversion_offers", "Ofertas e links de pagamento", "Adicionar oferta", true);
@@ -649,7 +684,10 @@
       let renderProfessionals2 = function(preferred) {
         const item = choices.find((option) => option.id === service.value);
         const options = data.professionals.filter((pro) => item?.professional_ids.includes(pro.id));
-        professional.replaceChildren(meetingOption("Selecione o profissional", ""), ...options.map((pro) => meetingOption(pro.name, String(pro.id))));
+        professional.replaceChildren(
+          meetingOption(professional.required ? "Selecione o profissional" : "Autom\xE1tico pela Agenda Pazo", ""),
+          ...options.map((pro) => meetingOption(pro.name, String(pro.id)))
+        );
         professional.value = options.some((pro) => String(pro.id) === preferred) ? preferred : "";
         hint.textContent = !choices.length ? "A reuni\xE3o precisa de um servi\xE7o cadastrado." : item && !options.length ? "Vincule um profissional ativo a este servi\xE7o para continuar." : "";
         window.pazoUI?.refresh();
@@ -749,7 +787,7 @@
       const syncTargets = () => {
         const checked = Array.from(picker.querySelectorAll("[data-catalog-choice]:checked"));
         hasOnlyFreeServices = service && checked.length > 0 && checked.every((el) => pricingById.get(el.value) === "free");
-        syncPricingBehaviorVisibility();
+        syncBehaviorVisibility();
         setPlaybookTargets(detailsForm, checked.map((el) => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
       };
       if (service) renderServiceOrder(picker, nameById);
@@ -817,11 +855,14 @@
   }
   function renderDetails(saved) {
     const supportsReplies = objective !== "support_triage";
+    const qualifying = objective === "qualify_handoff";
+    for (const className of cardClasses.split(" ")) identity.classList.toggle(className, qualifying);
+    fields.classList.toggle("space-y-4", qualifying);
     hasOnlyFreeServices = false;
-    syncPricingBehaviorVisibility();
+    syncBehaviorVisibility();
     document.getElementById("funnelCurrentObjective").textContent = catalogMode ? objective === "sell_link" ? "Vender produto" : "Agendar servi\xE7o" : funnelDescriptions[objective].label;
     repliesTab.hidden = !supportsReplies;
-    fields.innerHTML = (catalogMode ? catalogFields() : catalogObjective(objective) && existing ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao cat\xE1logo</button>' : "") + fieldsFor(objective);
+    fields.innerHTML = (catalogMode ? catalogFields() : catalogObjective(objective) && existing ? '<button type="button" class="pazo-secondary" data-link-catalog>Vincular ao cat\xE1logo</button>' : "") + fieldsFor(objective, saved.attendance_mode === "local_agenda");
     const pricing = fields.querySelector("#funnelServicePricing");
     if (pricing) {
       if (objective === "schedule_free") serviceCondition = "schedule_free";
@@ -860,8 +901,13 @@
     const mode = fields.querySelector('[name="attendance_mode"]');
     if (mode) {
       let syncMode2 = function() {
+        phoneField.hidden = mode.value !== "chat";
+        phone.disabled = phoneField.hidden;
+        phone.required = !phone.disabled && !previousChatWithoutPhone;
         meeting.hidden = !mode.value || mode.value === "chat";
         room.hidden = mode.value !== "local_agenda_with_room_link";
+        professional.required = mode.value === "local_agenda";
+        professional.options[0].textContent = professional.required ? "Selecione o profissional" : "Autom\xE1tico pela Agenda Pazo";
         for (const input of editableFields(meeting)) {
           input.disabled = meeting.hidden || input.name === "room_link" && room.hidden;
         }
@@ -869,11 +915,23 @@
           loaded = true;
           void refreshMeetingOptions(typeof saved.service_id === "string" ? saved.service_id : "", Number(saved.professional_id));
         }
+        window.pazoUI?.refresh();
       };
       var syncMode = syncMode2;
+      const phoneField = fields.querySelector("[data-qualification-phone-field]");
+      const phone = phoneField.querySelector("input");
       const meeting = fields.querySelector("[data-meeting-fields]");
       const room = meeting.querySelector("[data-room-link]");
+      const professional = meeting.querySelector('[name="professional_id"]');
+      const previousChatWithoutPhone = existing?.objective_type === "qualify_handoff" && existing.steps.attendance_mode === "chat" && !existing.steps.whatsapp_phone;
+      if (previousChatWithoutPhone) {
+        const hint = phoneField.querySelector("[data-qualification-phone-hint]");
+        hint.id = "funnelQualificationPhoneHint";
+        hint.hidden = false;
+        phone.setAttribute("aria-describedby", hint.id);
+      }
       let loaded = false;
+      phone.addEventListener("input", digitsOnly);
       mode.addEventListener("change", syncMode2);
       fields.querySelector("[data-refresh-professionals]").addEventListener("click", () => void refreshMeetingOptions());
       fields.querySelector("[data-create-meeting-service]").addEventListener("click", () => {
@@ -886,7 +944,7 @@
     const steps = { ...readPlaybook(detailsForm), ...catalogMode ? readCatalogChoice() : {} };
     for (const field of editableFields(fields)) {
       if (field.disabled) continue;
-      steps[field.name] = field.name === "professional_id" ? Number(field.value) : field.value.trim();
+      steps[field.name] = field.name === "professional_id" ? field.value ? Number(field.value) : null : field.value.trim();
     }
     return steps;
   }
@@ -900,31 +958,32 @@
     pctSelect.disabled = !enabled;
     if (enabled && !pctSelect.value) pctSelect.value = "50";
   }
-  function syncPricingBehaviorVisibility() {
-    const container = behaviorFields?.querySelector("[data-pricing-behavior-field]");
+  function syncBehaviorVisibility() {
+    if (!pricingHandoffCard) return;
+    const hideCard = objective === "qualify_handoff";
+    pricingHandoffCard.hidden = hideCard;
+    const container = pricingHandoffCard.querySelector("[data-pricing-behavior-field]");
     const select = container?.querySelector('[name="price_strategy"]');
     if (!container || !select) return;
-    const hidePricing = objective === "schedule_free" || objective === "schedule_paid" && catalogMode && hasOnlyFreeServices;
+    const hidePricing = hideCard || objective === "schedule_free" || objective === "schedule_paid" && catalogMode && hasOnlyFreeServices;
     container.hidden = hidePricing;
     select.disabled = hidePricing;
+    syncHandoffFields();
   }
   function syncHandoffFields() {
     const fallbackSelect = behaviorFields?.querySelector('[name="unfilled_fallback"]');
     const phoneField = behaviorFields?.querySelector("[data-handoff-phone-field]");
     const phoneInput = phoneField?.querySelector('[name="handoff_phone"]');
     if (!fallbackSelect || !phoneField || !phoneInput) return;
-    const showPhone = fallbackSelect.value === "contato_suporte";
+    fallbackSelect.disabled = Boolean(pricingHandoffCard?.hidden);
+    const showPhone = !fallbackSelect.disabled && fallbackSelect.value === "contato_suporte";
     phoneField.hidden = !showPhone;
     phoneInput.disabled = !showPhone;
     phoneInput.required = showPhone;
   }
   behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener("change", syncVoiceFields);
   behaviorFields?.querySelector('[name="unfilled_fallback"]')?.addEventListener("change", syncHandoffFields);
-  behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener("input", (event) => {
-    const input = event.target;
-    const digits = input.value.replace(/\D+/g, "");
-    if (input.value !== digits) input.value = digits;
-  });
+  behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener("input", digitsOnly);
   function loadBehavior(behavior = {}) {
     for (const field of editableFields(behaviorFields)) {
       const value = behavior[field.name];
@@ -935,11 +994,15 @@
       else field.value = value === void 0 ? "" : String(value);
     }
     syncVoiceFields();
-    syncHandoffFields();
-    syncPricingBehaviorVisibility();
+    syncBehaviorVisibility();
   }
   function readBehavior() {
-    const values = {};
+    const saved = existing?.behavior;
+    const values = pricingHandoffCard?.hidden && saved ? {
+      price_strategy: saved.price_strategy,
+      unfilled_fallback: saved.unfilled_fallback,
+      handoff_phone: saved.handoff_phone
+    } : {};
     for (const field of editableFields(behaviorFields)) {
       if (field.disabled) continue;
       if (field instanceof HTMLInputElement && field.type === "checkbox") {
