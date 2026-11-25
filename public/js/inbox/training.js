@@ -85,7 +85,7 @@
   var funnelDescriptions = {
     schedule_paid: {
       label: "Agendar atendimento pago",
-      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda."
+      summary: "Oriente o cliente sobre os servi\xE7os selecionados e reserve um hor\xE1rio na Agenda."
     },
     schedule_free: {
       label: "Agendar atendimento gratuito",
@@ -369,7 +369,6 @@
       for (const [id, value] of Object.entries({
         cfgDoctorName: dashboardState.currentConfig.doctor_name,
         cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
-        cfgPaymentMethods: dashboardState.currentConfig.payment_methods,
         cfgInsurance: dashboardState.currentConfig.insurance,
         cfgDelayTolerance: dashboardState.currentConfig.delay_tolerance,
         cfgAddress: dashboardState.currentConfig.address,
@@ -408,7 +407,6 @@
       ...unstructuredHours ? {} : { schedule_days: trainingScheduleDays() },
       doctor_name: document.getElementById("cfgDoctorName")?.value.trim() || void 0,
       doctor_cro: document.getElementById("cfgDoctorCro")?.value.trim() || void 0,
-      payment_methods: document.getElementById("cfgPaymentMethods")?.value.trim() || void 0,
       insurance: document.getElementById("cfgInsurance")?.value.trim() || void 0,
       clinical_rules: document.getElementById("cfgClinicalRules")?.value.trim() || void 0,
       hours: document.getElementById("cfgHours")?.value.trim() || void 0,
@@ -543,8 +541,6 @@
   }
   function loadStructuredTraining(config) {
     const el = (id) => document.getElementById(id);
-    const payEl = el("cfgPaymentMethods");
-    if (payEl) payEl.value = config.payment_methods || "";
     const parkEl = el("cfgParking");
     if (parkEl) parkEl.value = config.parking || "";
     const delayEl = el("cfgDelayTolerance");
@@ -578,30 +574,6 @@
       document.getElementById("trainingCouncilNumber").parentElement.hidden = !match;
       document.getElementById("trainingCouncilState").disabled = !match;
       document.getElementById("trainingCouncilNumber").disabled = !match;
-    }
-    if (document.getElementById("trainingPayments")) {
-      const installments = ["At\xE9 2x", "At\xE9 3x", "At\xE9 6x", "At\xE9 10x", "At\xE9 12x", "At\xE9 18x", "At\xE9 24x"];
-      const payment = config.payment_methods || "", install = installments.find((v) => payment.includes("Parcelamento no Cart\xE3o (" + v + ")"));
-      renderTrainingChecks("trainingPayments", ["Pix", "Dinheiro", "Cart\xE3o de D\xE9bito", "Cart\xE3o de Cr\xE9dito \xE0 vista", "Parcelamento no Cart\xE3o"], payment.replace(/Parcelamento no Cartão \(Até \d+x\)/, "Parcelamento no Cart\xE3o"), "cfgPaymentMethods");
-      const paymentContainer = document.getElementById("trainingPayments");
-      if (paymentContainer) {
-        const label = document.createElement("label");
-        label.textContent = "Parcelas ";
-        const select = document.createElement("select");
-        select.id = "trainingInstallments";
-        select.innerHTML = installments.map((v) => "<option" + (v === (install || "At\xE9 3x") ? " selected" : "") + ">" + v + "</option>").join("");
-        select.value = install || "At\xE9 3x";
-        label.append(select);
-        paymentContainer.append(label);
-        const syncPayment = () => {
-          select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el2) => el2.checked && el2.value === "Parcelamento no Cart\xE3o");
-          const cfgPay = document.getElementById("cfgPaymentMethods");
-          if (cfgPay) cfgPay.value = [...paymentContainer.querySelectorAll("input")].filter((el2) => el2.checked).map((el2) => el2.value === "Parcelamento no Cart\xE3o" ? el2.value + " (" + select.value + ")" : el2.value).join(" | ");
-          window.pazoUI?.refresh();
-        };
-        paymentContainer.onchange = syncPayment;
-        select.disabled = ![...paymentContainer.querySelectorAll("input")].some((el2) => el2.checked && el2.value === "Parcelamento no Cart\xE3o");
-      }
     }
     const insuranceEl = document.getElementById("trainingInsurance");
     if (insuranceEl) {

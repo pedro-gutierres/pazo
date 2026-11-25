@@ -239,6 +239,8 @@ export interface ProcedureItem {
   modality?: 'presencial' | 'online';
   checkout_url?: string;
   no_checkout_url?: boolean;
+  advance_payment?: boolean;
+  payment_methods?: string[];
   payment_instructions?: string;
   fulfillment?: string;
 }

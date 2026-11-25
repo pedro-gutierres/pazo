@@ -118,6 +118,17 @@
   }
   var productPaymentInstructionsLabel = "Como funciona o pagamento desse produto";
   var productPaymentInstructionsLimit = 1e3;
+  var servicePaymentMethods = [
+    "Pix",
+    "Boleto",
+    "Transfer\xEAncia banc\xE1ria",
+    "Dinheiro",
+    "Cart\xE3o de d\xE9bito",
+    "Cart\xE3o de cr\xE9dito \xE0 vista",
+    "Cart\xE3o de cr\xE9dito parcelado",
+    "Outro"
+  ];
+  var servicePaymentInstructionsLimit = 1e3;
   function catalogProductPending(item) {
     const missing = [];
     const hasText = (value) => typeof value === "string" && Boolean(value.trim());
@@ -296,6 +307,23 @@
     ${fieldWithHelp("pricing", "Condi\xE7\xE3o de pagamento", serviceHelp.pricing, (id) => `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, "i")}
     ${priceFields()}
   </div>
+  <section class="pazo-funnel-section space-y-3" data-service-payment hidden>
+    <label class="pazo-field">O pagamento deste servi\xE7o \xE9 feito de forma antecipada?
+      <select name="advance_payment" class="w-full max-w-md" disabled><option value="no">N\xE3o</option><option value="yes">Sim</option></select>
+    </label>
+    <div class="space-y-3" data-service-payment-details hidden>
+      <fieldset class="space-y-2">
+        <legend>Formas de pagamento antecipado</legend>
+        <div class="flex flex-wrap gap-3">
+          ${servicePaymentMethods.map((method) => `<label class="pazo-checkbox-line"><input type="checkbox" name="payment_methods" value="${method}"${item?.payment_methods?.includes(method) ? " checked" : ""} disabled>${method}</label>`).join("")}
+        </div>
+      </fieldset>
+      <label class="pazo-field">Detalhe como funciona esse pagamento
+        <textarea name="payment_instructions" maxlength="${servicePaymentInstructionsLimit}" rows="3"
+          placeholder="Ex.: cobramos 30% por Pix para reservar. O restante \xE9 pago no dia do atendimento." disabled></textarea>
+      </label>
+    </div>
+  </section>
   <fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : void 0)}</div>
     ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>' : '<p class="pazo-field-hint">Habilite a Agenda nas configura\xE7\xF5es do neg\xF3cio para cadastrar profissionais.</p>'}
@@ -351,12 +379,22 @@
       const duration = form.elements.namedItem("duration");
       numericInput(duration, /^[0-9]+$/, /^[0-9]{0,3}$/);
       const priceGroup = price.closest(".pazo-catalog-price-fields");
+      const advancePayment = form.querySelector('[name="advance_payment"]');
+      const payment = form.querySelector("[data-service-payment]");
+      const details = form.querySelector("[data-service-payment-details]");
+      advancePayment.value = item?.advance_payment === true ? "yes" : "no";
       const refresh = () => {
         const free = pricing.value === "free";
+        const paid = pricing.value === "paid";
         priceGroup.hidden = price.disabled = currency.disabled = free;
-        price.required = pricing.value === "paid";
+        price.required = paid;
+        payment.hidden = advancePayment.disabled = !paid;
+        details.hidden = !paid || advancePayment.value !== "yes";
+        for (const field of details.querySelectorAll("input, textarea")) field.disabled = details.hidden;
+        window.pazoUI?.refresh();
       };
       pricing.addEventListener("change", refresh);
+      advancePayment.addEventListener("change", refresh);
       refresh();
     }
     node("catalogTabs").hidden = true;
@@ -477,6 +515,9 @@
       const values = new FormData(form);
       const body = Object.fromEntries(values);
       if (values.has("no_checkout_url")) body.no_checkout_url = true;
+      const advancePayment = values.get("advance_payment") === "yes";
+      delete body.advance_payment;
+      delete body.payment_methods;
       delete body.professional;
       const version = revision;
       const workspace = scope;
@@ -499,7 +540,12 @@
         const result = await catalogApi.save(workspace, itemId, {
           ...body,
           revision: data.revision,
-          ...service ? { kind: "service", professional_ids: values.getAll("professional").map(Number) } : {},
+          ...service ? {
+            kind: "service",
+            professional_ids: values.getAll("professional").map(Number),
+            advance_payment: advancePayment,
+            ...advancePayment ? { payment_methods: values.getAll("payment_methods") } : {}
+          } : {},
           ...pending.length ? { confirm_incomplete: true } : {}
         });
         if (version !== revision || scope !== funnelWorkspace()) return;

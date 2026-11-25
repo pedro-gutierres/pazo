@@ -86,6 +86,10 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     expectFields(input, ['name', 'objective_type', 'steps', 'behavior', 'updated_at', 'confirmation']);
     if (previous && input.updated_at !== previous.updated_at) return conflict();
     const definition = validateFunnelDefinition(input.objective_type ?? previous?.objective_type, input.steps ?? previous?.steps);
+    if (definition.objective_type === 'schedule_paid' && !definition.steps.service_ids
+      && (previous?.objective_type !== 'schedule_paid' || definition.steps.price !== previous.steps.price)) {
+      throw new FunnelInputError('Selecione os serviços deste funil no catálogo.');
+    }
     const funnel: ResolvedFunnel = {
       ...definition, behavior: input.behavior === undefined ? previous?.behavior : validateFunnelBehavior(input.behavior),
       id: previous?.id ?? crypto.randomUUID(),

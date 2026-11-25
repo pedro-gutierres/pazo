@@ -2643,9 +2643,14 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   };
 
   const service = { kind:'service', name:'Limpeza', pricing:'paid', duration:'30', price:'120,50', currency:'USD', professional_ids:[first] };
-  const item = (await write({ ...service, category:'Categoria legada' })).item;
+  const advance = { advance_payment:true, payment_methods:['Pix', 'Boleto'], payment_instructions:'Sinal de 30% antes do atendimento.' };
+  const item = (await write({ ...service, ...advance, category:'Categoria legada' })).item;
   assert.equal(item.price, '120.50');
   assert.equal(item.currency, 'USD');
+  assert.deepEqual(item.payment_methods, advance.payment_methods);
+  assert.equal(item.payment_instructions, advance.payment_instructions);
+  await write({ ...service, ...advance, payment_methods:['inválido'] }, undefined, 400);
+  await write({ ...service, ...advance, payment_instructions:'a'.repeat(1001) }, undefined, 400);
   await write({ ...service, duration:undefined }, undefined, 400);
   await write({ ...service, duration:'1h' }, undefined, 400);
   await write({ ...service, duration:'721' }, undefined, 400);
@@ -2653,7 +2658,10 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   await write({ ...service, price:'' }, undefined, 400);
   await write({ ...service, currency:'CAD' }, undefined, 400);
   const secondService = (await write({ ...service, name:'Revisão', duration:'45', price:'180', currency:'BRL' })).item;
-  const firstFree = (await write({ ...service, name:'Retorno', pricing:'free' })).item;
+  const firstFree = (await write({ ...service, ...advance, name:'Retorno', pricing:'free' })).item;
+  assert.equal(firstFree.advance_payment, undefined);
+  assert.equal(firstFree.payment_methods, undefined);
+  assert.equal(firstFree.payment_instructions, undefined);
   const secondFree = (await write({ ...service, name:'Consulta de cortesia', pricing:'free' })).item;
   const physical = { kind:'physical', name:'Kit', note:'Kit de cuidados', fulfillment:'Retirada na loja',
     checkout_url:'https://example.test/kit', price:'20,50', currency:'USD' };
@@ -2679,9 +2687,13 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const paidSteps = { service_ids:[item.id, secondService.id], charge_timing:'na_hora' };
   assert.equal((await create('schedule_paid', paidSteps, other.cookie)).status, 400);
   assert.equal((await create('schedule_paid', { ...paidSteps, service_ids:[item.id, firstFree.id] })).status, 400);
-  const paid = await create('schedule_paid', paidSteps);
+  assert.equal((await create('schedule_paid', { price:'R$ 100' })).status, 400);
+  const paid = await create('schedule_paid', { service_ids:paidSteps.service_ids });
   assert.equal(paid.status, 201);
-  const paidFunnelId = (await paid.json() as any).funnel.id;
+  const paidFunnel = (await paid.json() as any).funnel;
+  const paidFunnelId = paidFunnel.id;
+  assert.equal(paidFunnel.steps.charge_timing, undefined);
+  db.sqlite.prepare("UPDATE funnels SET steps_json=json_set(steps_json,'$.charge_timing','antes','$.payment_methods','MEIO LEGADO') WHERE id=?").run(paidFunnelId);
   assert.equal((await create('schedule_free', { invite_text:'Escolha um horário.', service_ids:[firstFree.id,secondFree.id] })).status, 201);
   const products = [{ id: digital.id, guidance: 'Quando pedir o guia' }, { id: product.id }];
   const faq_items = [{ question: 'Como recebo o guia?', answer: 'O acesso chega por e-mail.', target_id: digital.id }];
@@ -2711,6 +2723,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   const edited = await write({ ...service, name:'Limpeza completa', price:'130' }, item.id);
   assert.deepEqual(edited.item.professional_ids, [first]);
   assert.equal(edited.item.category, 'Categoria legada');
+  assert.equal(edited.item.advance_payment, true);
   assert.equal((await api(env, '/api/professionals', owner.cookie, {
     id:second, catalogScope:{ mode:'only', ids:[item.id] },
     expectedCatalogScope:{ scope:JSON.stringify({ mode:'only', ids:[item.id] }), procedures:'[]' },
@@ -2724,8 +2737,10 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   try {
     await inbound(env, owner.id, 'catalog-invalid-professional');
     assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id=?1').bind(owner.id).first('n'), 0);
-    const prompt = JSON.stringify(invalidBooking.calls.find(call => call.url.includes('anthropic'))!.body.system);
-    assert.match(prompt, /Limpeza completa — USD 130,00.*Revisão — BRL 180,00/);
+    const prompt = invalidBooking.calls.find(call => call.url.includes('anthropic'))!.body.system[0].text;
+    assert.match(prompt, /Limpeza completa[^\n]*?USD 130,00[^\n]*?Pix, Boleto[^\n]*?Sinal de 30%/);
+    assert.match(prompt, /Revisão[^\n]*?BRL 180,00/);
+    assert.doesNotMatch(prompt, /MEIO LEGADO|Revisão[^\n]*?Pagamento antecipado/);
   } finally { invalidBooking.restore(); }
 
   const validBooking = mockNetwork('Reservado! <<<AGENDAR: {"patient_name":"Cliente","procedure":"Revisão","professional_id":' + first + ',"scheduled_at":"2030-01-02 11:00"}>>>');

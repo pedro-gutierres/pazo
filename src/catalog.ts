@@ -1,5 +1,6 @@
+import { redactSecrets, withoutActionTags } from './assistant-text';
 import { durationMinutes } from './dates';
-import { formatServicePrice, readCatalogPrice } from './catalog-price';
+import { readCatalogPrice } from './catalog-price';
 import { funnelMeeting, meetingAllowsProfessional, type FunnelDefinition } from './funnel-contract';
 import { funnelWebUrl } from './funnel-validation';
 import type { BotConfig, ProcedureItem, ProfessionalRecord } from './types';
@@ -67,6 +68,18 @@ export function productFulfillmentLabel(kind: ProcedureItem['kind']) {
 
 export const productPaymentInstructionsLabel = 'Como funciona o pagamento desse produto';
 export const productPaymentInstructionsLimit = 1000;
+export const servicePaymentMethods = ['Pix', 'Boleto', 'Transferência bancária', 'Dinheiro', 'Cartão de débito',
+  'Cartão de crédito à vista', 'Cartão de crédito parcelado', 'Outro'] as const;
+export const servicePaymentInstructionsLimit = 1000;
+
+export function serviceAdvancePayment(item: ProcedureItem) {
+  if ((item.kind && item.kind !== 'service') || item.pricing !== 'paid' || item.advance_payment !== true) return;
+  return [
+    'Pagamento antecipado.',
+    Array.isArray(item.payment_methods) && item.payment_methods.length ? 'Formas de pagamento: ' + item.payment_methods.join(', ') + '.' : '',
+    typeof item.payment_instructions === 'string' ? withoutActionTags(redactSecrets(item.payment_instructions)) : '',
+  ].filter(Boolean).join(' ');
+}
 
 export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   const missing: string[] = [];
@@ -142,11 +155,6 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
     const names = selected.filter(item => professionalOffers(scope, item.id)).map(item => item.name);
     return names.length ? [{ ...professional, procedures_json: JSON.stringify(names) }] : [];
   });
-  if (funnel.objective_type === 'schedule_paid') {
-    return { config: scopedConfig, funnel: { ...funnel, steps: { ...funnel.steps,
-      price: selected.map(item => item.name + ' — ' + formatServicePrice(item)).join(', '),
-    } }, professionals: scopedProfessionals };
-  }
   return { config: scopedConfig, funnel, professionals: scopedProfessionals };
 }
 

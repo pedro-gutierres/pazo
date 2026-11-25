@@ -107,7 +107,6 @@ import { dashboardState } from './state';
         for (const [id, value] of Object.entries({
           cfgDoctorName: dashboardState.currentConfig.doctor_name,
           cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
-          cfgPaymentMethods: dashboardState.currentConfig.payment_methods,
           cfgInsurance: dashboardState.currentConfig.insurance,
           cfgDelayTolerance: dashboardState.currentConfig.delay_tolerance,
           cfgAddress: dashboardState.currentConfig.address,
@@ -155,7 +154,6 @@ import { dashboardState } from './state';
         ...(unstructuredHours ? {} : { schedule_days: trainingScheduleDays() }),
         doctor_name: (document.getElementById('cfgDoctorName') as any)?.value.trim() || undefined,
         doctor_cro: (document.getElementById('cfgDoctorCro') as any)?.value.trim() || undefined,
-        payment_methods: (document.getElementById('cfgPaymentMethods') as any)?.value.trim() || undefined,
         insurance: (document.getElementById('cfgInsurance') as any)?.value.trim() || undefined,
         clinical_rules: (document.getElementById('cfgClinicalRules') as any)?.value.trim() || undefined,
         hours: (document.getElementById('cfgHours') as any)?.value.trim() || undefined,
@@ -278,7 +276,6 @@ function renderTrainingChecks(container,options,current,target){
 }
 function loadStructuredTraining(config){
   const el = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
-  const payEl = el('cfgPaymentMethods'); if (payEl) payEl.value=config.payment_methods||'';
   const parkEl = el('cfgParking'); if (parkEl) parkEl.value=config.parking||'';
   const delayEl = el('cfgDelayTolerance');
   if (delayEl) {
@@ -299,16 +296,6 @@ function loadStructuredTraining(config){
     councilEl.oninput=syncCouncil;councilEl.onchange=syncCouncil;
     document.getElementById('trainingCouncilState').parentElement.hidden=!match;document.getElementById('trainingCouncilNumber').parentElement.hidden=!match;
     document.getElementById('trainingCouncilState').disabled=!match;document.getElementById('trainingCouncilNumber').disabled=!match;
-  }
-  if (document.getElementById('trainingPayments')) {
-    const installments=['Até 2x','Até 3x','Até 6x','Até 10x','Até 12x','Até 18x','Até 24x'];
-    const payment=config.payment_methods||'',install=installments.find(v=>payment.includes('Parcelamento no Cartão ('+v+')'));
-    renderTrainingChecks('trainingPayments',['Pix','Dinheiro','Cartão de Débito','Cartão de Crédito à vista','Parcelamento no Cartão'],payment.replace(/Parcelamento no Cartão \(Até \d+x\)/,'Parcelamento no Cartão'),'cfgPaymentMethods');
-    const paymentContainer: any=document.getElementById('trainingPayments');
-    if (paymentContainer) {
-      const label: any=document.createElement('label');label.textContent='Parcelas ';const select: any=document.createElement('select');select.id='trainingInstallments';select.innerHTML=installments.map(v=>'<option'+(v===(install||'Até 3x')?' selected':'')+'>'+v+'</option>').join('');select.value=install||'Até 3x';label.append(select);paymentContainer.append(label);
-      const syncPayment=()=>{select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');const cfgPay = document.getElementById('cfgPaymentMethods') as HTMLInputElement | null; if (cfgPay) cfgPay.value=[...paymentContainer.querySelectorAll('input')].filter(el=>el.checked).map(el=>el.value==='Parcelamento no Cartão'?el.value+' ('+select.value+')':el.value).join(' | ');window.pazoUI?.refresh();};paymentContainer.onchange=syncPayment;select.disabled=![...paymentContainer.querySelectorAll('input')].some(el=>el.checked&&el.value==='Parcelamento no Cartão');
-    }
   }
   const insuranceEl = document.getElementById('trainingInsurance');
   if (insuranceEl) {

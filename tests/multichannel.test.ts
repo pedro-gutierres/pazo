@@ -351,7 +351,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
   await seedFunnel(db as unknown as D1Database, 'a', { objective_type:'schedule_paid',
-    steps:{ service_ids:['consulta'], charge_timing:'na_hora' },
+    steps:{ service_ids:['consulta'] },
     behavior: { custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } });
   await seedFunnel(db as unknown as D1Database, 'a', { ...paidFunnel,
     behavior: { custom_instructions:'MARCADOR_WHATSAPP' } }, 'whatsapp');
@@ -435,7 +435,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       assert.match(prompt,/MARCADOR_INSTAGRAM/);
       assert.match(prompt,/Instagram Direct/);
       assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP|Serviço fora do funil/);
-      assert.match(prompt,/Consulta — R\$ 125/);
+      assert.match(prompt,/Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125\]/);
       return Response.json({content:[{type:'text',
         text:'Agendamento anotado. <<<AGENDAR: {"patient_name":"Contato","scheduled_at":"2030-01-02 09:00","professional_id":1}>>>'}]});
     }

@@ -1,6 +1,6 @@
 import type { BotConfig, ProcedureItem, ProfessionalRecord } from "./types";
 import type { WorkspaceModules } from './workspace-modules';
-import { bookableCatalogServices } from './catalog';
+import { bookableCatalogServices, serviceAdvancePayment } from './catalog';
 import { formatCatalogPrice, formatServicePrice } from './catalog-price';
 import { resolveAttendance, funnelMeeting, funnelWhatsAppLink, type FunnelDefinition } from './funnel-contract';
 
@@ -37,6 +37,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   const meetingService = meeting?.service_id ? cfg.procedure_items?.find(item => item.id === meeting.service_id) : undefined;
   const free = funnel?.objective_type === 'schedule_free';
   const paid = funnel?.objective_type === 'schedule_paid';
+  const legacyPrice = paid && !funnel.steps.service_ids ? funnel.steps.price : undefined;
   const selling = funnel?.objective_type === 'sell_link';
   const offers = selling ? funnel.steps.conversion_offers ?? [] : [];
   const singleLink = offers.length === 1 ? offers[0].url ?? '' : '';
@@ -93,11 +94,7 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
 
   switch (funnel?.objective_type) {
     case 'schedule_paid':
-      linhas.push(`- Valor do atendimento: ${funnel.steps.price}.`);
-      linhas.push(funnel.steps.charge_timing === 'antes'
-        ? '- Informe o valor e as condições e cobre o pagamento através dos métodos configurados antes de agendar. Registre somente após o contato aceitar as condições e confirmar o horário. Não afirme que um pagamento foi realizado ou verificado.'
-        : '- Informe o valor e explique que o pagamento é feito na hora do atendimento presencial.');
-      if (funnel.steps.payment_methods) linhas.push(`- Formas de pagamento do atendimento: ${funnel.steps.payment_methods}`);
+      if (legacyPrice) linhas.push(`- Valor do atendimento: ${legacyPrice}.`);
       if (funnel.steps.delay_tolerance) linhas.push(`- Política de atraso e ausência: ${funnel.steps.delay_tolerance}`);
       if (funnel.steps.service_ids && funnel.steps.service_ids.length > 1) {
         linhas.push('- Priorize oferecer os serviços na ordem de preferência configurada no funil.');
@@ -268,7 +265,6 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
   }
   if (cfg.delay_tolerance && !paid && !free) linhas.push(`- Tolerância para atrasos: ${cfg.delay_tolerance}`);
   if (cfg.emergency_contact) linhas.push(`- Contato da equipe humana/urgência: ${cfg.emergency_contact}`);
-  if (cfg.payment_methods && !paid && !free) linhas.push(`- Formas de pagamento: ${cfg.payment_methods}`);
   if (health && cfg.insurance) linhas.push(`- Convênios / Planos / Reembolso: ${cfg.insurance}`);
 
   // Se tiver lista rica de procedimentos com duração e observações:
@@ -277,13 +273,18 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
     if (ativos.length > 0) {
       linhas.push("", "SERVIÇOS E OFERTAS:");
       const bookable = new Set<ProcedureItem>(agenda ? bookableCatalogServices(cfg) : []);
+      if (paid || ativos.some(serviceAdvancePayment)) linhas.push(
+        '- Use apenas as condições de pagamento antecipado cadastradas para o serviço escolhido. Quando houver condições, confirme que o contato as aceita antes de agendar. Se a reserva depender de comprovação, encaminhe a verificação para a equipe. Nunca afirme que recebeu ou verificou um pagamento.',
+      );
       for (const p of ativos) {
         let det = `- ${p.name}`;
         if (p.kind === 'physical') det += ' (Produto físico)';
         else if (p.kind === 'digital') det += ' (Produto digital)';
         else if (bookable.has(p)) det += ` (Agendável, duração: ${p.duration})`;
         const price = p.kind === 'physical' || p.kind === 'digital' ? formatCatalogPrice(p) ?? p.price : formatServicePrice(p);
-        if (price && !free && !paid) det += ` [Preço: ${price}]`;
+        if (price && !free && !legacyPrice) det += ` [Preço: ${price}]`;
+        const payment = serviceAdvancePayment(p);
+        if (payment) det += ` [${payment}]`;
         if (p.note) det += ` [Observações: ${p.note}]`;
         linhas.push(det);
       }

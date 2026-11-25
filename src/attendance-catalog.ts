@@ -1,6 +1,6 @@
-import { redactSecrets, withoutActionTags } from './assistant-text';
+import { redactAssistantText, redactSecrets, withoutActionTags } from './assistant-text';
 import type { AttendanceIntent, CatalogRequest } from './attendance-intent';
-import { bookableCatalogServices, catalogItems, catalogPending, catalogSelection, selectedCatalogItems, type CatalogItem } from './catalog';
+import { bookableCatalogServices, catalogItems, catalogPending, catalogSelection, selectedCatalogItems, serviceAdvancePayment, type CatalogItem } from './catalog';
 import { formatCatalogPrice, formatServicePrice } from './catalog-price';
 import type { ChatTurn } from './claude';
 import { isServiceBooking, type FunnelDefinition } from './funnel-contract';
@@ -59,6 +59,7 @@ function details(item: CatalogItem) {
     duration: isService(item) ? publicText(item.duration, 50) : '',
     modality: item.modality === 'online' ? 'Online' : item.modality === 'presencial' ? 'Presencial' : '',
     fulfillment: publicText(item.fulfillment),
+    payment: serviceAdvancePayment(item),
   };
 }
 
@@ -71,6 +72,7 @@ function describe(item: CatalogItem) {
     detail.duration && 'Duração: ' + detail.duration,
     detail.modality,
     detail.fulfillment,
+    detail.payment,
   ].filter(Boolean).join('\n');
 }
 
@@ -80,17 +82,19 @@ export function catalogBookingService(config: BotConfig, id: string) {
     && catalogPending(item).length === 0);
 }
 
-function prepareBooking(item: CatalogItem, request: CatalogRequest, history: ChatTurn[]): CatalogAssistance {
+function prepareBooking(item: CatalogItem, request: CatalogRequest, history: ChatTurn[], simulation: boolean): CatalogAssistance {
   const name = publicText(item.name, 160);
   const prefix = 'Posso tentar reservar ' + name + ' em ';
   const price = formatServicePrice(item);
-  const suffix = '? Condição: ' + price + '.';
+  const payment = details(item).payment;
+  const suffix = '? Condição: ' + price + '.' + (payment ? '\n\n' + payment : '');
+  const expectedSuffix = simulation ? redactAssistantText(suffix) : suffix;
   const previous = history.slice(0, -1).at(-1);
   const consent = normalize(history.at(-1)?.content ?? '');
   const confirmed = /^(?:sim|confirmo|confirmado|pode|pode sim|pode marcar|pode agendar|pode reservar|pode confirmar|sim pode (?:marcar|agendar|reservar|confirmar))(?: por favor)?$/.test(consent);
   if (confirmed && previous?.role === 'assistant'
-    && previous.content.startsWith(prefix) && previous.content.endsWith(suffix)) {
-    const slot = previous.content.slice(prefix.length, -suffix.length);
+    && previous.content.startsWith(prefix) && previous.content.endsWith(expectedSuffix)) {
+    const slot = previous.content.slice(prefix.length, -expectedSuffix.length);
     const match = /^(\d{2}\/\d{2}\/\d{4}) às (\d{2}:\d{2}) para (.+?)(?: com profissional (.+))?$/.exec(slot);
     if (match) {
       const scheduledAt = match[1].split('/').reverse().join('-') + ' ' + match[2];
@@ -117,8 +121,9 @@ export function assistFromCatalog(options: {
   history: ChatTurn[];
   allowActions: boolean;
   canBook: boolean;
+  simulation?: boolean;
 }): CatalogAssistance | undefined {
-  const { config, funnel, intent, request, history, allowActions, canBook } = options;
+  const { config, funnel, intent, request, history, allowActions, canBook, simulation = false } = options;
   const previous = history.slice(0, -1).at(-1);
   const clarificationAsked = previous?.role === 'assistant' && previous.content.startsWith(clarifyCatalog);
   const missing = (): CatalogAssistance => clarificationAsked
@@ -154,6 +159,9 @@ export function assistFromCatalog(options: {
   if (request.action === 'info' || intent !== 'funnel') {
     const detail = details(item);
     const requested = request.detail;
+    if (requested === 'payment' && isService(item) && item.pricing === 'paid' && !detail.payment) {
+      return { text: 'O cadastro de ' + publicText(item.name, 160) + ' não prevê pagamento antecipado.' };
+    }
     if (requested && (!(requested in detail) || !detail[requested as keyof typeof detail])) {
       return { text: describe(item) + '\n\n' + noCatalogContext, handoff: true };
     }
@@ -169,7 +177,7 @@ export function assistFromCatalog(options: {
   }
   if (request.action === 'schedule' && isService(item)) {
     if (!canBook) return { text: describe(item) + '\n\n' + catalogTeamNextStep };
-    if (catalogBookingService(config, item.id)) return prepareBooking(item, request, history);
+    if (catalogBookingService(config, item.id)) return prepareBooking(item, request, history, simulation);
     return { text: describe(item) + '\n\n' + noCatalogContext, handoff: true };
   }
   return { text: describe(item) + '\n\n' + catalogTeamNextStep };

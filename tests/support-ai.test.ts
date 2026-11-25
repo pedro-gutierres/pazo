@@ -61,6 +61,11 @@ test("support and simulation fail closed without the API key", async () => {
 });
 
 test("simulation reuses saved contact behavior with fictional booking markers and without tools", async () => {
+  const config = JSON.parse(tenant.bot_config);
+  const business = { ...tenant, bot_config: JSON.stringify({ ...config, payment_methods: 'FORMA GLOBAL LEGADA', procedure_items: [
+    { ...config.procedure_items[0], kind: 'service', pricing: 'paid', price: '100', advance_payment: true,
+      payment_methods: ['Pix'], payment_instructions: 'Pague metade antes da consulta.' },
+  ] }) };
   const network = mockClaude((body, headers) => {
     const prompt = body.system.map((block: any) => block.text).join("\n");
     assert.equal(headers.get("x-api-key"), "whatsapp-test-key");
@@ -68,15 +73,34 @@ test("simulation reuses saved contact behavior with fictional booking markers an
     assert.equal(body.tools, undefined);
     assert.match(prompt, /Terça a sexta/);
     assert.match(prompt, /45 min/);
+    assert.match(prompt, /Avaliação.*Pagamento antecipado.*Pix.*Pague metade antes da consulta/);
     assert.match(prompt, /contato fictício/);
     assert.match(prompt, /horários claramente fictícios/);
-    assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope/);
+    assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope|FORMA GLOBAL LEGADA/);
     return { stop_reason: "end_turn", content: [{ type: "text", text: 'Este horário é um exemplo. <<<AGENDAR: {"scheduled_at":"2030-01-05 10:00"}>>> ' }] };
   });
   try {
-    assert.deepEqual(await askPatientSimulation(env, tenant, [{ role: "user", content: "Quero agendar" }], "whatsapp", undefined, paidFunnel),
+    assert.deepEqual(await askPatientSimulation(env, business, [{ role: "user", content: "Quero agendar" }], "whatsapp", undefined,
+      { objective_type: 'schedule_paid', steps: { service_ids: ['avaliacao'] } }),
       { reply: "Este horário é um exemplo.", action: "schedule" });
   } finally { network.restore(); }
+});
+
+test('Agendamento de serviço fora do funil inclui as condições cadastradas na proposta', () => {
+  const item = {
+    id: 'revisao', name: 'Revisão', kind: 'service', checked: true, pricing: 'paid', price: '100', currency: 'BRL', duration: '30 min',
+    advance_payment: true, payment_methods: ['Pix'], payment_instructions: 'Sinal de 30% antes da revisão.',
+  } as const;
+  const options = {
+    config: { clinic_name: 'Loja', procedure_items: [{ ...item, payment_methods: [...item.payment_methods] }] },
+    funnel: null, intent: 'funnel', request: { action: 'schedule', query: 'Revisão', scheduledAt: '2099-01-02 10:00', customerName: 'Ana' },
+    history: [{ role: 'user', content: 'Quero agendar uma revisão.' }], allowActions: true, canBook: true,
+  } satisfies Parameters<typeof assistFromCatalog>[0];
+  const proposal = assistFromCatalog(options);
+  assert.ok(proposal && 'text' in proposal);
+  assert.match(proposal.text, /Pagamento antecipado.*Pix.*Sinal de 30% antes da revisão/);
+  assert.deepEqual(assistFromCatalog({ ...options, history: [...options.history, { role: 'assistant', content: proposal.text }, { role: 'user', content: 'Confirmo' }] }),
+    { booking: { serviceId: item.id, scheduledAt: '2099-01-02 10:00', customerName: 'Ana', professionalName: undefined } });
 });
 
 test("simulação do Instagram usa o objetivo e o link do próprio canal", async () => {
@@ -233,12 +257,11 @@ test("Prompt aplica as regras do funil e o comportamento configurado", () => {
   const build = (funnel: FunnelDefinition, agendaEnabled = true, simulation = false) =>
     buildSystemPromptParts(config, { funnel: { ...funnel, behavior: { ...behavior, ...funnel.behavior } }, agendaEnabled, simulation });
 
-  const scheduling = build({ ...paidFunnel, steps: { ...paidFunnel.steps, charge_timing: "antes" } }).staticPrompt;
+  const scheduling = build(paidFunnel).staticPrompt;
   assert.match(scheduling, /Agendar horário/);
   assert.match(scheduling, /Condução ao agendamento: Explique como chegar/);
   assert.match(scheduling, /Uso de emojis: Evite emojis/);
   assert.match(scheduling, /R\$ 100/);
-  assert.match(scheduling, /aceitar as condições e confirmar o horário/);
   assert.match(scheduling, /<<<AGENDAR:/);
   assert.match(scheduling, /<<<CONFIRMAR:/);
   assert.doesNotMatch(scheduling, /<<<TRANSFERIR:|R\$ 999/);

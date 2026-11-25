@@ -29,14 +29,15 @@ function simulationConfig(config: BotConfig): BotConfig {
       const name = shorten(item?.name, 160);
       if (!name) return [];
       return { id: item.id, name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40),
-        price: shorten(item.price, 120), currency: item.currency, note: shorten(item.note) };
+        price: shorten(item.price, 120), currency: item.currency, note: shorten(item.note), pricing: item.pricing,
+        advance_payment: item.advance_payment, payment_methods: item.payment_methods,
+        payment_instructions: shorten(item.payment_instructions, 1000) };
     }),
     custom_procedures: custom.flatMap(item => {
       const name = shorten(item?.name, 160);
       if (!name) return [];
       return { name, duration: shorten(item.duration, 40), price: shorten(item.price, 120), note: shorten(item.note) };
     }),
-    payment_methods: shorten(config.payment_methods),
     insurance: shorten(config.insurance),
     address: shorten(config.address),
     parking: shorten(config.parking),
@@ -75,6 +76,7 @@ export async function askPatientSimulation(env: Env, tenant: Tenant, history: Ch
     config: original, funnel: selectedFunnel, intent, request, history: recent,
     allowActions: channelConfig(original, channel).allow_catalog_actions === true,
     canBook: Boolean(modules.agenda && tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request'),
+    simulation: true,
   });
   if (alternative) {
     if ('booking' in alternative) return { reply: 'Exemplo de reserva para ' + catalogBookingTime(alternative.booking.scheduledAt) + '.', action: 'schedule' };

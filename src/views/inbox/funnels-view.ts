@@ -4,7 +4,7 @@ import { funnelDescriptions, funnelObjectives, funnelTextLimits } from '../../fu
 import { escapeHtml } from '../../http';
 
 const objectiveHelp = {
-  schedule_paid: 'Conduz o lead até um atendimento agendado com você ou sua equipe — seja para um serviço pago ou para um atendimento inicial gratuito, conforme a sua estratégia.\n\nA IA tem integração direta com a Agenda Pazo para consultar disponibilidade, organizar horários e direcionar para os profissionais certos de forma automática.\n\nSe o serviço for pago, ela também informa valores e condições antes de reservar o horário (a verificação do pagamento fica com a sua equipe).',
+  schedule_paid: 'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
   qualify_handoff: funnelDescriptions.qualify_handoff.summary,
   sell_link: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
   support_triage: funnelDescriptions.support_triage.summary,

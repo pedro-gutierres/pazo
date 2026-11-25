@@ -5,7 +5,7 @@ export type AttendanceObjective = typeof funnelObjectives[number];
 
 export const funnelDescriptions = {
   schedule_paid: {
-    label: 'Agendar atendimento pago', summary: 'Informe as condições de pagamento e reserve um horário na Agenda.',
+    label: 'Agendar atendimento pago', summary: 'Oriente o cliente sobre os serviços selecionados e reserve um horário na Agenda.',
   },
   schedule_free: {
     label: 'Agendar atendimento gratuito', summary: 'Convide o contato para uma cortesia e reserve um horário na Agenda.',
@@ -63,7 +63,7 @@ export type FunnelBehavior = Partial<Record<keyof typeof funnelBehaviorTextLimit
 
 export type FunnelDefinition = { behavior?: FunnelBehavior } & (
   | { objective_type: 'schedule_paid'; steps: Playbook & {
-      price?: string; service_ids?: string[]; charge_timing: 'antes' | 'na_hora'; payment_methods?: string; delay_tolerance?: string;
+      price?: string; service_ids?: string[]; delay_tolerance?: string;
     } }
   | { objective_type: 'schedule_free'; steps: Playbook & { invite_text: string; service_ids?: string[] } }
   | { objective_type: 'qualify_handoff'; steps: Qualifying & (

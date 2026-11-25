@@ -134,13 +134,11 @@ export function validateFunnelDefinition(objective: unknown, value: unknown, all
 
   switch (objective_type) {
     case 'schedule_paid': {
+      // Ignore payment settings from older saved funnels and clients.
       expectFields(steps, [...playbookFields, steps.service_ids === undefined ? 'price' : 'service_ids', 'charge_timing', 'payment_methods', 'delay_tolerance']);
-      const { charge_timing } = steps;
-      if (charge_timing !== 'antes' && charge_timing !== 'na_hora') throw new FunnelInputError('Escolha o momento da cobrança.');
       const service = steps.service_ids === undefined ? { price: text(steps.price, limits.short, 'o valor do atendimento') }
         : { service_ids: uniqueSelection(steps.service_ids, 'serviços', catalogId, id => id) };
-      return { objective_type, steps: { ...playbook(), charge_timing, ...service,
-        payment_methods: text(steps.payment_methods, limits.long, 'as formas de pagamento', true),
+      return { objective_type, steps: { ...playbook(), ...service,
         delay_tolerance: text(steps.delay_tolerance, limits.long, 'a política de atrasos', true) } };
     }
     case 'schedule_free':

@@ -90,17 +90,7 @@ function group(key: keyof typeof playbookLimits, title: string, action: string, 
 
 function fieldsFor(key: AttendanceObjective, legacyMeeting = false) {
   switch (key) {
-    case 'schedule_paid': return block('Pagamento',
-      (catalogMode ? '' : inputField('price', 'Valor do atendimento', limits.short, { required: true, maxWidth: 'max-w-md' }))
-      + `<label class="pazo-field">Quando cobrar?
-        <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Cobrança no chat pela IA ou pela equipe</option><option value="na_hora">Na hora do atendimento presencial</option></select>
-      </label>
-      <p class="pazo-field-hint">Se escolher antes, a IA vai cobrar o pagamento através dos métodos configurados e a verificação do pagamento fica com você ou com a sua equipe.</p>`
-      + `<div class="pazo-field"><span>Formas de pagamento (opcional)</span>
-        <p class="pazo-field-hint">Se não selecionar nenhuma opção, a IA usa as formas de pagamento das Configurações do negócio.</p>
-        <input type="hidden" name="payment_methods">
-        <div data-funnel-payments class="flex flex-wrap gap-2 items-center"></div>
-      </div>`);
+    case 'schedule_paid': return '';
     case 'schedule_free': return catalogMode ? '' : block('Convite', inputField('invite_text', 'Texto do convite ou da cortesia', limits.long, { required: true, area: true }));
     case 'qualify_handoff': return group('qualification_questions', 'Perguntas de qualificação', 'Adicionar pergunta', false,
       'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.', true) + block('Encaminhamento',
@@ -380,27 +370,6 @@ function catalogFields() {
     </label>` : '') + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do catálogo"></div>');
 }
 
-function renderFunnelPayments(savedValue: string) {
-  const container = fields.querySelector('[data-funnel-payments]');
-  const hiddenInput = fields.querySelector('input[name="payment_methods"]') as unknown as HTMLInputElement | null;
-  if (!container || !hiddenInput) return;
-  const options = ['Pix', 'Dinheiro', 'Cartão de Débito', 'Cartão de Crédito à vista', 'Parcelamento no Cartão'];
-  const installments = ['Até 2x', 'Até 3x', 'Até 6x', 'Até 10x', 'Até 12x', 'Até 18x', 'Até 24x'];
-  const install = installments.find(v => savedValue.includes(`Parcelamento no Cartão (${v})`)) || 'Até 3x';
-  const normalized = savedValue.replace(/Parcelamento no Cartão \(Até \d+x\)/, 'Parcelamento no Cartão');
-  const selected = new Set(normalized.split(' | ').map(v => v.trim()).filter(Boolean));
-  container.innerHTML = options.map(opt => `<label class="pazo-checkbox-line"><input type="checkbox" value="${escapeHtml(opt)}"${selected.has(opt) ? ' checked' : ''}><span>${escapeHtml(opt)}</span></label>`).join('')
-    + `<label class="inline-flex items-center gap-1.5 text-xs">Parcelas <select data-funnel-installments>${installments.map(v => `<option${v === install ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`;
-  const select = container.querySelector('[data-funnel-installments]') as unknown as HTMLSelectElement;
-  const sync = () => {
-    const checks = Array.from(container.querySelectorAll('input[type="checkbox"]')) as unknown as HTMLInputElement[];
-    select.disabled = !checks.some(el => el.checked && el.value === 'Parcelamento no Cartão');
-    hiddenInput.value = checks.filter(el => el.checked).map(el => el.value === 'Parcelamento no Cartão' ? `${el.value} (${select.value})` : el.value).join(' | ');
-  };
-  container.addEventListener('change', sync);
-  sync();
-}
-
 function renderDetails(saved: Parts) {
   const supportsReplies = objective !== 'support_triage';
   const qualifying = objective === 'qualify_handoff';
@@ -427,7 +396,6 @@ function renderDetails(saved: Parts) {
       fields.querySelector('#funnelServicePricing')?.focus();
     });
   }
-  renderFunnelPayments(typeof saved.payment_methods === 'string' ? saved.payment_methods : '');
   fields.querySelector('[data-link-catalog]')?.addEventListener('click', async () => {
     if (writing) return;
     const version = editorVersion;
@@ -506,6 +474,10 @@ function readDetails() {
   for (const field of editableFields(fields)) {
     if (field.disabled || field.name === 'professional_ids') continue;
     steps[field.name] = field.name === 'professional_id' ? (field.value ? Number(field.value) : null) : field.value.trim();
+  }
+  if (objective === 'schedule_paid' && existing?.objective_type === 'schedule_paid') {
+    if (!catalogMode) steps.price = existing.steps.price;
+    if (existing.steps.delay_tolerance) steps.delay_tolerance = existing.steps.delay_tolerance;
   }
   if (steps.attendance_mode === 'local_agenda_with_room_link') steps.professional_ids = selectedMeetingClosers();
   return steps;

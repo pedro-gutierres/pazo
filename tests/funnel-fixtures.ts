@@ -1,6 +1,6 @@
 import type { FunnelDefinition } from '../src/funnel-contract';
 
-export const paidFunnel = { objective_type: 'schedule_paid', steps: { price: 'R$ 100', charge_timing: 'na_hora' } } satisfies FunnelDefinition;
+export const paidFunnel = { objective_type: 'schedule_paid', steps: { price: 'R$ 100' } } satisfies FunnelDefinition;
 export const freeFunnel = { objective_type: 'schedule_free', steps: { invite_text: 'Sua primeira avaliação é uma cortesia.' } } satisfies FunnelDefinition;
 export const handoffFunnel = { objective_type: 'qualify_handoff', steps: { attendance_mode: 'chat', qualification_questions: ['Qual é sua meta?'] } } satisfies FunnelDefinition;
 export const salesFunnel = { objective_type: 'sell_link', steps: { conversion_offers: [{ name: 'Kit', url: 'https://example.test/comprar' }] } } satisfies FunnelDefinition;

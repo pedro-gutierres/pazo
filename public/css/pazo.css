@@ -667,7 +667,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-attendance-panel[hidden]{display:none}
 .pazo-attendance-chat-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:12px}
 .pazo-attendance-chat-head h3{margin-bottom:2px}
-.pazo-attendance-customer-head h3{margin:0}
 .pazo-attendance-table{width:100%;table-layout:fixed;font-size:13px}
 .pazo-attendance-table th,.pazo-attendance-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--pazo-line);overflow-wrap:anywhere}
 .pazo-attendance-table thead th{background:var(--pazo-soft);color:var(--pazo-muted);font-size:11px}
@@ -676,10 +675,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-attendance-table .pazo-text-button{justify-content:start;min-height:28px;padding:4px 0;text-align:left}
 .pazo-attendance-table td .pazo-readiness-badge{margin-right:8px}
 .pazo-attendance-current{color:var(--pazo-text);font-size:13px;font-weight:600}
-.pazo-attendance-examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
-.pazo-attendance-examples div{padding:10px 12px;border:1px solid var(--pazo-line);border-radius:8px}
-.pazo-attendance-examples dt{font-size:13px;font-weight:600}
-.pazo-attendance-examples dd{margin:4px 0 0;color:var(--pazo-muted);font-size:12px}
 .pazo-simulation-action{margin-top:6px;color:var(--pazo-accent);font-weight:650;font-size:11px}
 
 /* Funis de atendimento */

@@ -65,7 +65,7 @@
   var funnelDescriptions = {
     schedule_paid: {
       label: "Agendar atendimento pago",
-      summary: "Informe as condi\xE7\xF5es de pagamento e reserve um hor\xE1rio na Agenda."
+      summary: "Oriente o cliente sobre os servi\xE7os selecionados e reserve um hor\xE1rio na Agenda."
     },
     schedule_free: {
       label: "Agendar atendimento gratuito",
@@ -227,14 +227,10 @@
     switch (objective_type) {
       case "schedule_paid": {
         expectFields(steps, [...playbookFields, steps.service_ids === void 0 ? "price" : "service_ids", "charge_timing", "payment_methods", "delay_tolerance"]);
-        const { charge_timing } = steps;
-        if (charge_timing !== "antes" && charge_timing !== "na_hora") throw new FunnelInputError("Escolha o momento da cobran\xE7a.");
         const service = steps.service_ids === void 0 ? { price: text(steps.price, funnelTextLimits.short, "o valor do atendimento") } : { service_ids: uniqueSelection(steps.service_ids, "servi\xE7os", catalogId, (id) => id) };
         return { objective_type, steps: {
           ...playbook(),
-          charge_timing,
           ...service,
-          payment_methods: text(steps.payment_methods, funnelTextLimits.long, "as formas de pagamento", true),
           delay_tolerance: text(steps.delay_tolerance, funnelTextLimits.long, "a pol\xEDtica de atrasos", true)
         } };
       }
@@ -592,17 +588,7 @@
   function fieldsFor(key, legacyMeeting = false) {
     switch (key) {
       case "schedule_paid":
-        return block(
-          "Pagamento",
-          (catalogMode ? "" : inputField("price", "Valor do atendimento", funnelTextLimits.short, { required: true, maxWidth: "max-w-md" })) + `<label class="pazo-field">Quando cobrar?
-        <select name="charge_timing" required><option value="">Selecione</option><option value="antes">Cobran\xE7a no chat pela IA ou pela equipe</option><option value="na_hora">Na hora do atendimento presencial</option></select>
-      </label>
-      <p class="pazo-field-hint">Se escolher antes, a IA vai cobrar o pagamento atrav\xE9s dos m\xE9todos configurados e a verifica\xE7\xE3o do pagamento fica com voc\xEA ou com a sua equipe.</p><div class="pazo-field"><span>Formas de pagamento (opcional)</span>
-        <p class="pazo-field-hint">Se n\xE3o selecionar nenhuma op\xE7\xE3o, a IA usa as formas de pagamento das Configura\xE7\xF5es do neg\xF3cio.</p>
-        <input type="hidden" name="payment_methods">
-        <div data-funnel-payments class="flex flex-wrap gap-2 items-center"></div>
-      </div>`
-        );
+        return "";
       case "schedule_free":
         return catalogMode ? "" : block("Convite", inputField("invite_text", "Texto do convite ou da cortesia", funnelTextLimits.long, { required: true, area: true }));
       case "qualify_handoff":
@@ -887,25 +873,6 @@
     </label>` : "") + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do cat\xE1logo"></div>'
     );
   }
-  function renderFunnelPayments(savedValue) {
-    const container = fields.querySelector("[data-funnel-payments]");
-    const hiddenInput = fields.querySelector('input[name="payment_methods"]');
-    if (!container || !hiddenInput) return;
-    const options = ["Pix", "Dinheiro", "Cart\xE3o de D\xE9bito", "Cart\xE3o de Cr\xE9dito \xE0 vista", "Parcelamento no Cart\xE3o"];
-    const installments = ["At\xE9 2x", "At\xE9 3x", "At\xE9 6x", "At\xE9 10x", "At\xE9 12x", "At\xE9 18x", "At\xE9 24x"];
-    const install = installments.find((v) => savedValue.includes(`Parcelamento no Cart\xE3o (${v})`)) || "At\xE9 3x";
-    const normalized = savedValue.replace(/Parcelamento no Cartão \(Até \d+x\)/, "Parcelamento no Cart\xE3o");
-    const selected = new Set(normalized.split(" | ").map((v) => v.trim()).filter(Boolean));
-    container.innerHTML = options.map((opt) => `<label class="pazo-checkbox-line"><input type="checkbox" value="${escapeHtml(opt)}"${selected.has(opt) ? " checked" : ""}><span>${escapeHtml(opt)}</span></label>`).join("") + `<label class="inline-flex items-center gap-1.5 text-xs">Parcelas <select data-funnel-installments>${installments.map((v) => `<option${v === install ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
-    const select = container.querySelector("[data-funnel-installments]");
-    const sync = () => {
-      const checks = Array.from(container.querySelectorAll('input[type="checkbox"]'));
-      select.disabled = !checks.some((el) => el.checked && el.value === "Parcelamento no Cart\xE3o");
-      hiddenInput.value = checks.filter((el) => el.checked).map((el) => el.value === "Parcelamento no Cart\xE3o" ? `${el.value} (${select.value})` : el.value).join(" | ");
-    };
-    container.addEventListener("change", sync);
-    sync();
-  }
   function renderDetails(saved) {
     const supportsReplies = objective !== "support_triage";
     const qualifying = objective === "qualify_handoff";
@@ -930,7 +897,6 @@
         fields.querySelector("#funnelServicePricing")?.focus();
       });
     }
-    renderFunnelPayments(typeof saved.payment_methods === "string" ? saved.payment_methods : "");
     fields.querySelector("[data-link-catalog]")?.addEventListener("click", async () => {
       if (writing) return;
       const version = editorVersion;
@@ -1002,6 +968,10 @@
     for (const field of editableFields(fields)) {
       if (field.disabled || field.name === "professional_ids") continue;
       steps[field.name] = field.name === "professional_id" ? field.value ? Number(field.value) : null : field.value.trim();
+    }
+    if (objective === "schedule_paid" && existing?.objective_type === "schedule_paid") {
+      if (!catalogMode) steps.price = existing.steps.price;
+      if (existing.steps.delay_tolerance) steps.delay_tolerance = existing.steps.delay_tolerance;
     }
     if (steps.attendance_mode === "local_agenda_with_room_link") steps.professional_ids = selectedMeetingClosers();
     return steps;

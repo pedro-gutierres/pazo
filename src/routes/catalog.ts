@@ -3,7 +3,8 @@ import { refreshAgendaAfterProfessionalChange } from '../agenda-readiness';
 import { requireSession } from '../api-auth';
 import { catalogPriceAmount, isCatalogCurrency } from '../catalog-price';
 import { catalogMigrationMessage, catalogMigrationPending, catalogItems, catalogName, catalogPending, catalogServices,
-  productPaymentInstructionsLimit, professionalOffers, professionalScope, type CatalogDirectory, type CatalogItem } from '../catalog';
+  productPaymentInstructionsLimit, professionalOffers, professionalScope, servicePaymentInstructionsLimit,
+  servicePaymentMethods, type CatalogDirectory, type CatalogItem } from '../catalog';
 import { funnelConfirmation } from '../funnel-changes';
 import { durationMinutes } from '../dates';
 import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnel-validation';
@@ -16,7 +17,7 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
   const { kind, pricing, modality } = body;
   if (kind !== 'service' && kind !== 'physical' && kind !== 'digital') throw new FunnelInputError('Escolha o tipo do item.');
   expectFields(body, ['kind', 'name', 'note', 'price', 'currency', 'category', 'checked', 'revision',
-    ...(kind === 'service' ? ['duration', 'pricing', 'modality', 'professional_ids'] : [
+    ...(kind === 'service' ? ['duration', 'pricing', 'modality', 'professional_ids', 'advance_payment', 'payment_methods', 'payment_instructions'] : [
       'checkout_url', 'no_checkout_url', 'payment_instructions', 'fulfillment', 'confirm_incomplete',
     ])]);
   if (body.checked !== undefined && typeof body.checked !== 'boolean') throw new FunnelInputError('Situação inválida.');
@@ -30,9 +31,21 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
     if (!raw || !/^[0-9]+$/.test(raw) || minutes === null) throw new FunnelInputError('Informe uma duração de 1 a 720 minutos.');
     if (pricing && pricing !== 'paid' && pricing !== 'free') throw new FunnelInputError('Escolha uma condição de pagamento válida.');
     if (modality && modality !== 'presencial' && modality !== 'online') throw new FunnelInputError('Escolha uma modalidade válida.');
+    if (body.advance_payment !== undefined && typeof body.advance_payment !== 'boolean') throw new FunnelInputError('Informe se o pagamento é antecipado.');
+    const advancePayment = pricing === 'paid' && (body.advance_payment ?? before?.advance_payment) === true;
+    const methods = body.payment_methods ?? (advancePayment ? before?.payment_methods : undefined) ?? [];
+    if (!Array.isArray(methods) || methods.length > servicePaymentMethods.length
+      || methods.some(method => !servicePaymentMethods.some(option => option === method))) {
+      throw new FunnelInputError('Selecione formas de pagamento válidas para o serviço.');
+    }
     return { ...item, duration: minutes + ' min',
       pricing: pricing === 'paid' || pricing === 'free' ? pricing : undefined,
       modality: modality === 'presencial' || modality === 'online' ? modality : undefined,
+      ...(advancePayment ? {
+        advance_payment: true, payment_methods: [...new Set<string>(methods)],
+        payment_instructions: text(body.payment_instructions === undefined ? before?.payment_instructions : body.payment_instructions,
+          servicePaymentInstructionsLimit, 'os detalhes do pagamento antecipado', true),
+      } : {}),
       ...(pricing === 'free' ? { price: undefined } : validatedPrice(item.price, body.currency, before, pricing === 'paid')) };
   }
   if (body.no_checkout_url !== undefined && typeof body.no_checkout_url !== 'boolean') throw new FunnelInputError('Opção de link de pagamento inválida.');

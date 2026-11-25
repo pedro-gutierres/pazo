@@ -47,16 +47,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           </div>
         </div></details>
 
-        <!-- Formas de pagamento -->
-        <details class="pazo-training-section" open><summary>Formas de pagamento</summary><div class="pazo-training-body">
-
-          <div class="text-xs">
-            <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Condições de Pagamento & Parcelamento</label>
-            <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mb-1.5">Descontos no Pix/à vista, parcelas no cartão, boleto ou financiamento.</p>
-            <input type="hidden" id="cfgPaymentMethods"><div id="trainingPayments"></div>
-          </div>
-        </div></details>
-
         <!-- Horários, localização e estacionamento -->
         <details class="pazo-training-section" open><summary>Horários e localização</summary><div class="pazo-training-body">
 
