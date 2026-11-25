@@ -1,4 +1,4 @@
-import { funnelObjectives, funnelTextLimits as limits, playbookLimits, funnelBehaviorTextLimits, funnelTones, funnelVoicePercentages, funnelPriceStrategies, funnelFallbacks, type FunnelBehavior, type FunnelDefinition } from './funnel-contract';
+import { funnelObjectives, funnelTextLimits as limits, playbookLimits, funnelBehaviorTextLimits, funnelTones, funnelVoicePercentages, funnelPriceStrategies, funnelFallbacks, meetingSchedulingPolicies, type FunnelBehavior, type FunnelDefinition } from './funnel-contract';
 
 export class FunnelInputError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -173,8 +173,21 @@ export function validateFunnelDefinition(objective: unknown, value: unknown, all
       const meeting = { ...base, service_id,
         outside_hours_instruction: text(steps.outside_hours_instruction, limits.long, 'a orientação fora do expediente', true) };
       if (attendance_mode === 'local_agenda_with_room_link') {
-        expectFields(steps, [...meetingFields, 'room_link']);
-        return { objective_type, steps: { ...meeting, attendance_mode, professional_id, room_link: link(steps.room_link, 'a sala', limits.roomUrl) } };
+        expectFields(steps, [...meetingFields, 'room_link', 'professional_ids', 'scheduling_policy']);
+        const room_link = link(steps.room_link, 'a sala', limits.roomUrl);
+        if (steps.professional_ids !== undefined || steps.scheduling_policy !== undefined) {
+          const { professional_ids } = steps;
+          if (!Array.isArray(professional_ids) || !professional_ids.length
+            || professional_id !== null || professional_ids.some(id => !Number.isSafeInteger(id) || id < 1)
+            || new Set(professional_ids).size !== professional_ids.length) {
+            throw new FunnelInputError('Selecione um ou mais closers cadastrados na Agenda.');
+          }
+          const scheduling_policy = meetingSchedulingPolicies.find(policy => policy === steps.scheduling_policy);
+          if (!scheduling_policy) throw new FunnelInputError('Escolha como definir o dia e o horário da reunião.');
+          return { objective_type, steps: { ...base, service_id, attendance_mode, professional_id: null,
+            professional_ids, scheduling_policy, room_link } };
+        }
+        return { objective_type, steps: { ...meeting, attendance_mode, professional_id, room_link } };
       }
       if (professional_id === null) throw new FunnelInputError('Escolha um profissional cadastrado na Agenda.');
       expectFields(steps, meetingFields);

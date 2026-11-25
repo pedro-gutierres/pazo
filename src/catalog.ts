@@ -1,6 +1,6 @@
 import { durationMinutes } from './dates';
 import { formatServicePrice, readCatalogPrice } from './catalog-price';
-import { funnelMeeting, type FunnelDefinition } from './funnel-contract';
+import { funnelMeeting, meetingAllowsProfessional, type FunnelDefinition } from './funnel-contract';
 import { funnelWebUrl } from './funnel-validation';
 import type { BotConfig, ProcedureItem, ProfessionalRecord } from './types';
 
@@ -112,7 +112,7 @@ export function catalogReady(config: BotConfig, funnel: FunnelDefinition, profes
   if (!serviceIds(funnel) || !professionals) return true;
   const services = catalogServices(config);
   const meeting = funnelMeeting(funnel);
-  const scopes = professionals.filter(professional => professional.active === 1 && (meeting?.professional_id == null || professional.id === meeting.professional_id))
+  const scopes = professionals.filter(professional => professional.active === 1 && meetingAllowsProfessional(meeting, professional.id))
     .map(professional => professionalScope(professional, services));
   return selected.every(item => scopes.some(scope => professionalOffers(scope, item.id)));
 }
@@ -137,7 +137,7 @@ export function attendanceCatalog(config: BotConfig, funnel: FunnelDefinition | 
   const services = catalogServices(config);
   const meeting = funnelMeeting(funnel);
   const scopedProfessionals = professionals.flatMap(professional => {
-    if (meeting?.professional_id != null && professional.id !== meeting.professional_id) return [];
+    if (!meetingAllowsProfessional(meeting, professional.id)) return [];
     const scope = professionalScope(professional, services);
     const names = selected.filter(item => professionalOffers(scope, item.id)).map(item => item.name);
     return names.length ? [{ ...professional, procedures_json: JSON.stringify(names) }] : [];

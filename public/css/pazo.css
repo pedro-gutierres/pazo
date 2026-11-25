@@ -715,7 +715,11 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-funnel-config-objective{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem}
 .pazo-funnel-section{padding-block:.75rem 1rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}
 .pazo-funnel-section h3,.pazo-funnel-section legend{font-size:.9375rem;font-weight:650}
-.pazo-control[data-for=funnelAttendanceMode] .pazo-control-trigger>span:first-child{white-space:normal}
+.pazo-control:is([data-for=funnelAttendanceMode],[data-for=funnelMeetingPolicy]) .pazo-control-trigger>span:first-child{white-space:normal}
+.pazo-funnel-closers>summary{cursor:pointer;list-style:none}
+.pazo-funnel-closers>summary::-webkit-details-marker{display:none}
+.pazo-funnel-closers[open]>summary{border-color:var(--pazo-accent)}
+.pazo-funnel-closers [data-closer-options]{margin-top:.25rem;max-height:14rem;overflow:auto;border:1px solid var(--pazo-line);border-radius:.625rem;background:var(--pazo-panel);padding:.625rem .75rem}
 #funnelBehavior > .pazo-funnel-section{margin-top:1.25rem}
 .pazo-funnel-playbook-row{padding-block:.5rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 45%,transparent)}
 #funnelDetailsFields [data-playbook-group="faq_items"] .pazo-funnel-playbook-row{padding:.75rem;border:1px solid var(--pazo-line);border-radius:.75rem}

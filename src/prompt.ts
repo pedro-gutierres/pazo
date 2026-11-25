@@ -113,7 +113,8 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
       linhas.push('- Faça as perguntas de qualificação uma por vez e aproveite as respostas já dadas. Avalie se o perfil e a necessidade demonstrados nas respostas se encaixam no que o negócio oferece.',
         '- Só encaminhe ou ofereça uma reunião depois de concluir que o contato se qualifica. Se faltarem respostas para decidir, continue a qualificação. Receber um pedido de contato ou de horário, por si só, não qualifica o lead.');
       linhas.push(meeting
-        ? `- Após qualificar, agende o serviço ${meetingService?.name || 'cadastrado para a reunião'}, com duração de ${meetingService?.duration || 'acordo com o cadastro'}. ${meeting.professional_id === null
+        ? `- Após qualificar, agende o serviço ${meetingService?.name || 'cadastrado para a reunião'}, com duração de ${meetingService?.duration || 'acordo com o cadastro'}. ${meeting.professional_ids
+          ? 'Use somente as agendas individuais dos closers selecionados para este funil.' : meeting.professional_id === null
           ? 'Use a agenda de um profissional habilitado que esteja disponível.' + (simulation ? '' : ' Indique seu ID na ação de agendamento.')
           : `Use exclusivamente a agenda do profissional de ID ${meeting.professional_id}.`}`
         : whatsappHandoff
@@ -121,6 +122,17 @@ export function buildSystemPromptParts(cfg: BotConfig, context?: PromptContext, 
           : '- Após qualificar, encaminhe a conversa para a equipe assumir.');
       if (meeting?.attendance_mode === 'local_agenda_with_room_link') {
         linhas.push('- Informe na confirmação da reserva que a mensagem inclui o link da sala. O sistema anexa o link fixo após confirmar o horário. Não invente nem digite um link.');
+      }
+      if (meeting?.scheduling_policy) {
+        linhas.push('- Explique como funciona a reunião usando as informações do serviço cadastrado.',
+          meeting.scheduling_policy === 'customer_preference'
+            ? '- Pergunte o dia e o horário de preferência do lead. Se estiverem ocupados, ofereça o próximo horário livre.'
+            : '- Convide o lead a prosseguir para a reunião. Assim que ele concordar, ofereça ativamente o horário livre mais próximo, com no mínimo três horas de antecedência contadas a partir desse aceite. Pergunte a preferência apenas se ele pedir outro horário.');
+        if (!simulation) linhas.push(
+          meeting.scheduling_policy === 'customer_preference'
+            ? '- Ao receber a preferência do lead qualificado, solicite o próximo horário real com <<<OFERECER_REUNIAO: {"qualified":true,"preferred_at":"YYYY-MM-DD HH:MM"}>>>.'
+            : '- Quando o lead qualificado aceitar prosseguir, solicite o primeiro horário real com <<<OFERECER_REUNIAO: {"qualified":true,"agreed":true}>>>. Se o lead pedir outro dia ou horário após receber a oferta, inclua "preferred_at" com a nova preferência no formato YYYY-MM-DD HH:MM.',
+          '- O sistema envia o dia, o horário e o closer disponíveis. Use AGENDAR somente após o lead aceitar esse horário. Copie o dia e horário da mensagem com a oferta do sistema.');
       }
       break;
     case 'sell_link': {

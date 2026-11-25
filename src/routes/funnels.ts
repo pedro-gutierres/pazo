@@ -1,4 +1,4 @@
-import { catalogReady, catalogSelection, serviceIds } from '../catalog';
+import { catalogReady, catalogSelection, professionalOffersService, serviceIds } from '../catalog';
 import { listProfessionals } from '../repositories/agenda';
 import { parseWorkspaceModules } from '../workspace-modules';
 import { tenantConfig } from '../access';
@@ -8,7 +8,7 @@ import { attendanceChannels, attendanceSnapshot, liveFunnelImpact, funnelConfirm
 import { funnelMeeting, type FunnelChannel, type ResolvedFunnel } from '../funnel-contract';
 import { expectFields, FunnelInputError, inputObject, validateFunnelBehavior, validateFunnelDefinition, validFunnelName } from '../funnel-validation';
 import { jsonResponse, readBounded } from '../http';
-import { createFunnel, findFunnel, funnelVersion, hasFunnelProfessional, listFunnels } from '../repositories/funnels';
+import { allFunnelClosersActiveSql, createFunnel, findFunnel, funnelVersion, hasFunnelProfessional, listFunnels } from '../repositories/funnels';
 import { instagramAccountForWorkspace } from '../repositories/instagram-accounts';
 import type { Env } from '../types';
 
@@ -92,17 +92,21 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
       name: validFunnelName(input.name ?? previous?.name),
       updated_at: funnelVersion(previous?.updated_at), professional_active: false,
     };
+    const meeting = funnelMeeting(funnel);
     if (catalogSelection(funnel)) {
       const agenda = Boolean(serviceIds(funnel));
       const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
-      if (agenda && !parseWorkspaceModules(tenant).agenda || !catalogReady(config, funnel, professionals)) {
-        throw new FunnelInputError(funnelMeeting(funnel)
+      const meetingServiceId = meeting?.service_id;
+      const invalidCloser = input.steps !== undefined && meetingServiceId && meeting?.professional_ids?.some(id =>
+        !professionals?.some(professional => professional.id === id && professionalOffersService(professional, config, meetingServiceId)));
+      if (invalidCloser || agenda && !parseWorkspaceModules(tenant).agenda || !catalogReady(config, funnel, professionals)) {
+        throw new FunnelInputError(meeting?.professional_ids
+          ? 'Escolha um serviço disponível no catálogo e closers ativos vinculados a ele.' : meeting
           ? 'Escolha um serviço disponível em Serviços e um profissional habilitado para realizá-lo.'
           : 'Selecione somente itens disponíveis do catálogo deste negócio.');
       }
       funnel.catalog_ready = true;
     }
-    const meeting = funnelMeeting(funnel);
     const unchangedMeeting = Boolean(meeting && previous && funnelMeeting(previous)?.professional_id === meeting.professional_id
       && input.steps === undefined);
     funnel.professional_active = meeting?.professional_id === null ? funnel.catalog_ready === true
@@ -135,6 +139,7 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
     const statements = [db.prepare(`UPDATE funnels SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?10
       WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
       AND (?9 IS NULL OR EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=?9 AND p.active=1))
+      ${input.steps !== undefined ? `AND ${allFunnelClosersActiveSql('?6', '?1')}` : ''}
       AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(11)}
 )`).bind(tenant.id, previous.id, previous.updated_at,
         funnel.name, funnel.objective_type, JSON.stringify(funnel.steps), 1, funnel.updated_at,

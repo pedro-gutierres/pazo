@@ -1,5 +1,6 @@
 import { attendanceCatalog, bookableCatalogServices, catalogCheckoutReply, catalogName, professionalOffersService, selectedCatalogItems, serviceIds } from './catalog';
-import { resolveAttendance, funnelMeeting, funnelWhatsAppLink, type ResolvedFunnel } from './funnel-contract';
+import { resolveAttendance, funnelMeeting, funnelWhatsAppLink, meetingAllowsProfessional, type ResolvedFunnel } from './funnel-contract';
+import { validLocalDate } from './dates';
 import { funnelReference, loadChannelFunnel } from './repositories/funnels';
 import { attendanceAction, hasQualifiedLead } from './attendance-actions';
 import { classifyAttendanceIntent, clarifyAttendance, funnelForAttendanceIntent, type AttendanceIntent } from './attendance-intent';
@@ -19,14 +20,14 @@ import { connectedInstagramForConversation, instagramConnectionMatches, invalida
 import { askClaude, type ChatTurn, type ImageAttachment } from './claude';
 import { buildSystemPromptParts } from './prompt';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId, createAppointment,
-  getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
+  findNextMeetingSlot, getUpcomingAppointments, confirmUpcomingAppointmentForContact, listProfessionals } from './db';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from './auth';
 import { mimeToExtension } from './media';
 import { channelAccountExternalId, conversationForTenant, ensureConversation, ensureInstagramConversation,
   lastInstagramInboundMs, setInstagramContact, type StoredMedia } from './repositories/channel-conversations';
 import { beginReplyPart, claimMedia, claimReply, completeMedia, confirmReplyPart, releaseMedia, recordReplyOptOut,
   finishReply, pendingReplyMessages, recordInstagramInbound, recordWhatsAppInbound, releaseCanceledReplyUsage, replyKey, retryReply, saveReplyDelivery,
-  type InboundRow, type ReplyRun } from './repositories/whatsapp-replies';
+  lastMeetingOffer, type InboundRow, type MeetingOffer, type ReplyRun } from './repositories/whatsapp-replies';
 
 const { downloadMedia, sendText, sendAudio } = whatsappTransport;
 const unsupportedMessage = 'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
@@ -44,6 +45,7 @@ type Delivery = {
   supportHandoff?: true;
   catalogReply?: true;
   catalogBooking?: CatalogBooking;
+  meetingOffer?: MeetingOffer;
   tags?: string[];
 };
 
@@ -318,6 +320,30 @@ async function outsideHoursReply(env: Env, job: ChannelReplyJob, rows: InboundRo
   return reply && !reply.includes('<<<') ? reply : 'Esse horário está fora do expediente do especialista. A equipe pode orientar você.';
 }
 
+async function proposeMeeting(env: Env, tenant: Tenant, funnel: ResolvedFunnel, row: InboundRow, preferred: unknown, previous: MeetingOffer | null) {
+  const meeting = funnelMeeting(funnel);
+  const proactive = meeting?.scheduling_policy === 'earliest_available';
+  if (!proactive && !validLocalDate(preferred)) return { text: 'Qual dia e horário você prefere para a reunião?' };
+  const config = tenantConfig(tenant);
+  const offer = selectedCatalogItems(config, funnel)?.[0];
+  if (!offer?.duration) return { text: schedulingUnavailable };
+  const eligible = (await listProfessionals(env.DB, tenant.id, true)).filter(pro =>
+    meetingAllowsProfessional(meeting, pro.id) && professionalOffersService(pro, config, offer.id));
+  const now = Date.now();
+  const received = Date.parse(row.provider_received_at ?? (row.created_at.includes(' ') ? row.created_at.replace(' ', 'T') + 'Z' : row.created_at));
+  const agreedAt = proactive ? previous?.agreedAt ?? (Number.isFinite(received) ? Math.min(now, received) : now) : undefined;
+  const requestedAt = validLocalDate(preferred) && (!proactive || previous)
+    ? Date.parse(preferred.replace(' ', 'T') + ':00-03:00') : now;
+  const earliest = Math.max(now, requestedAt, agreedAt === undefined ? now : agreedAt + 3 * 60 * 60_000);
+  const next = await findNextMeetingSlot(env.DB, tenant.id, eligible, offer.duration, earliest);
+  if (!next) return { text: 'Não encontrei disponibilidade nas próximas duas semanas a partir desse horário. Qual outro dia funciona para você?' };
+  return {
+    text: `Posso marcar a reunião para ${catalogBookingTime(next.scheduledAt)} com ${next.professional.name}. Esse horário funciona para você?`,
+    meetingOffer: { funnelId: funnel.id, funnelVersion: funnel.updated_at, scheduledAt: next.scheduledAt,
+      professionalId: next.professional.id, agreedAt },
+  };
+}
+
 async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, tenant: Tenant, selectedFunnel: ResolvedFunnel | null, draft: Delivery, rows: InboundRow[]) {
   const alternate = draft.catalogBooking;
   const funnel = alternate ? selectedFunnel : funnelForAttendanceIntent(selectedFunnel, draft.intent ?? 'funnel');
@@ -331,16 +357,31 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   const hasHandoffTag = /<<<TRANSFERIR\b/i.test(draft.text);
   const book = alternate ? { patient_name: alternate.customerName, scheduled_at: alternate.scheduledAt,
     professional_name: alternate.professionalName } as Record<string, unknown> : attendanceAction(draft.text, 'AGENDAR');
+  const meeting = alternate ? null : funnelMeeting(funnel);
+  const proposal = attendanceAction(draft.text, 'OFERECER_REUNIAO');
+  const previousOffer = funnel && meeting?.scheduling_policy && (book || proposal)
+    ? await lastMeetingOffer(env.DB, job, run.reply_epoch, funnel.id, funnel.updated_at) : null;
+  const confirmedOffer = previousOffer && field(book?.scheduled_at).replace('T', ' ') === previousOffer.scheduledAt
+    && futureCatalogSlot(previousOffer.scheduledAt) ? previousOffer : null;
   const confirm = attendanceAction(draft.text, 'CONFIRMAR');
   const crm = access.modules.crm || access.modules.followup ? attendanceAction(draft.text, 'CRM') : null;
   if (job.channel !== 'instagram' && crm?.opt_out === true) await recordReplyOptOut(env.DB,job,run);
   const tags = access.modules.crm && Array.isArray(crm?.tags) ? crm.tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
   const whatsappLink = reason && !draft.supportHandoff ? funnelWhatsAppLink(funnel) : undefined;
   let followUpLink = whatsappLink ? 'Envie uma mensagem pelo WhatsApp para continuar o atendimento: ' + whatsappLink : undefined;
+  let meetingOffer: MeetingOffer | undefined;
   let text = draft.text.replace(/<<<[\s\S]*?(?:>>>|$)/g, '').trim();
   if (reason) text ||= whatsappLink ? 'Você pode seguir com nossa equipe.' : waitForTeam;
   else if (hasHandoffTag) text = hasQualifiedLead(funnel, transition) ? 'A equipe pode ajudar com essa solicitação.' : continueQualification;
-  else if (hasBookingTag) {
+  else if (funnel && meeting?.scheduling_policy && (proposal || book && !confirmedOffer)) {
+    if (!hasQualifiedLead(funnel, proposal ?? book)) text = continueQualification;
+    else if (!attendance.canSchedule || tenant.schedule_mode === 'request') text = schedulingUnavailable;
+    else if (meeting.scheduling_policy === 'earliest_available' && !previousOffer && proposal?.agreed !== true) {
+      text = 'Você quer prosseguir para a reunião?';
+    } else {
+      ({ text, meetingOffer } = await proposeMeeting(env, tenant, funnel, rows.at(-1)!, proposal?.preferred_at ?? book?.scheduled_at, previousOffer));
+    }
+  } else if (hasBookingTag) {
     const maySchedule = alternate
       ? channelConfig(config, job.channel ?? 'whatsapp').allow_catalog_actions === true && access.modules.agenda
         && Boolean(tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request')
@@ -357,7 +398,6 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
       const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
       const contactWaId = job.channel === 'instagram' ? null : job.from;
       if (book) {
-        const meeting = alternate ? null : funnelMeeting(funnel);
         const selected = serviceIds(funnel) ? selectedCatalogItems(config, funnel) : undefined;
         const offers = selected ?? bookableCatalogServices(config);
         const name = catalogName(field(book.procedure));
@@ -368,9 +408,11 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
           text = schedulingUnavailable;
         } else {
           const professionals = await listProfessionals(env.DB, tenant.id, true);
-          const eligible = professionals.filter(pro => professionalOffersService(pro, config, offer.id));
+          const eligible = professionals.filter(pro => meetingAllowsProfessional(meeting, pro.id) && professionalOffersService(pro, config, offer.id));
           const requested = book.professional_id || book.professional_name;
-          const professional = meeting?.professional_id != null ? eligible.find(item => item.id === meeting.professional_id)
+          const assignedId = confirmedOffer?.professionalId ?? meeting?.professional_id;
+          const scheduledAt = confirmedOffer?.scheduledAt ?? field(book.scheduled_at);
+          const professional = assignedId != null ? eligible.find(item => item.id === assignedId)
             : findProfessional(eligible, book, Boolean(requested));
           const context = await currentReply(env, job, run, draft.signature);
           if (!context) return null;
@@ -380,19 +422,25 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
           }
           const created = professional ? await createAppointment(env.DB, tenant.id, contactWaId,
             field(book.patient_name, context.conversation.contact_name || 'Contato'), offer.name,
-            field(book.scheduled_at), 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
+            scheduledAt, 'agendado', field(book.notes, job.channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp', 500),
             offer.duration, professional.id, professional.name, 'IA', phoneId, source, {
               id: offer.id, config: tenant.bot_config, scope: professional.catalog_scope_json ?? null, legacy: professional.procedures_json,
             }) : { success: false, outsideHours: false };
           if (!created.success && (!alternate || professional)) {
-            text = created.outsideHours && meeting?.outside_hours_instruction
-              ? await outsideHoursReply(env, job, rows, meeting.outside_hours_instruction)
-              : 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+            if (meeting?.scheduling_policy && confirmedOffer) {
+              ({ text, meetingOffer } = await proposeMeeting(env, tenant, funnel, rows.at(-1)!, scheduledAt, confirmedOffer));
+              text = 'Esse horário ficou indisponível. ' + text;
+            } else {
+              text = created.outsideHours && meeting?.outside_hours_instruction
+                ? await outsideHoursReply(env, job, rows, meeting.outside_hours_instruction)
+                : 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?';
+            }
           } else if (created.success && alternate) {
             text = 'Horário reservado para ' + offer.name + ' em ' + catalogBookingTime(alternate.scheduledAt) + '.';
           } else if (meeting?.attendance_mode === 'local_agenda_with_room_link') {
             followUpLink = 'Link da sala: ' + meeting.room_link;
-            text ||= 'Horário reservado.';
+            text = confirmedOffer && professional
+              ? `Reunião agendada para ${catalogBookingTime(scheduledAt)} com ${professional.name}.` : text || 'Horário reservado.';
           }
         }
       } else if (!await confirmUpcomingAppointmentForContact(env.DB, tenant.id, contactWaId ?? '', phoneId, source)) {
@@ -418,13 +466,13 @@ async function prepareDelivery(env: Env, job: ChannelReplyJob, run: ReplyRun, te
   if (job.channel === 'instagram') {
     const instagramParts = parts.flatMap(splitInstagramText);
     if (followUpLink) instagramParts.push(followUpLink);
-    return { ...draft, text, parts: instagramParts, handoff: reason || undefined, tags };
+    return { ...draft, text, parts: instagramParts, handoff: reason || undefined, tags, meetingOffer };
   }
   if (followUpLink) {
     const last = parts.length - 1;
     parts[last] = parts[last].slice(0, 4000 - followUpLink.length - 2).trim() + '\n\n' + followUpLink;
   }
-  return { ...draft, text, parts, voiceKey, handoff: reason || undefined, tags };
+  return { ...draft, text, parts, voiceKey, handoff: reason || undefined, tags, meetingOffer };
 }
 
 async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {

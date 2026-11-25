@@ -33,7 +33,13 @@ export type ConversionOffer = { name: string; guidance?: string } & (
 );
 export type CatalogProductSelection = { id: string; guidance?: string };
 type Qualifying = Playbook & { qualification_questions: string[] };
-type Meeting = { service_id: string | null; outside_hours_instruction?: string };
+export const meetingSchedulingPolicies = ['customer_preference', 'earliest_available'] as const;
+type Meeting = {
+  service_id: string | null;
+  outside_hours_instruction?: string;
+  professional_ids?: number[];
+  scheduling_policy?: typeof meetingSchedulingPolicies[number];
+};
 
 export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
 export const funnelVoicePercentages = [25, 50, 75, 100] as const;
@@ -79,6 +85,11 @@ export type FunnelConfirmation = { confirmation: string; impact: FunnelImpact[] 
 
 export function funnelMeeting(funnel?: FunnelDefinition | null) {
   return funnel?.objective_type === 'qualify_handoff' && funnel.steps.attendance_mode !== 'chat' ? funnel.steps : null;
+}
+
+export function meetingAllowsProfessional(meeting: ReturnType<typeof funnelMeeting>, id: number) {
+  return meeting?.professional_ids ? meeting.professional_ids.includes(id)
+    : meeting?.professional_id == null || meeting.professional_id === id;
 }
 
 export function funnelWhatsAppLink(funnel?: FunnelDefinition | null) {

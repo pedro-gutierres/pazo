@@ -119,22 +119,37 @@ function fieldsFor(key: AttendanceObjective, legacyMeeting = false) {
       <div data-meeting-fields class="space-y-3" hidden>
         <div class="pazo-field" data-room-link hidden>
           <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião',
-            'A IA consulta a Agenda Pazo e o expediente dos profissionais habilitados para identificar horários livres e definir com quem agendar.')}</div>
+            'A IA consulta as agendas individuais dos closers selecionados na Agenda Pazo para encontrar um horário livre.')}</div>
           <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google Meet que ainda estará válido na data do atendimento.</p>
           <input id="funnelRoomLink" type="url" name="room_link" maxlength="${limits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label class="pazo-field">Serviço<select name="service_id" required><option value="">Selecione</option></select></label>
-          <label class="pazo-field">Profissional<select name="professional_id"><option value="">Automático pela Agenda Pazo</option></select></label>
+          <div class="pazo-field">
+            <div class="flex items-center gap-1.5"><label for="funnelMeetingService">Serviço</label>${helpButton('Serviço',
+              'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.')}</div>
+            <select id="funnelMeetingService" name="service_id" required><option value="">Selecione o serviço</option></select>
+          </div>
+          <div class="pazo-field" data-meeting-closers-field hidden>
+            <span class="flex items-center gap-1.5">Closer${helpButton('Closer',
+              'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.')}</span>
+            <details class="pazo-funnel-closers" data-meeting-closers>
+              <summary class="pazo-control-trigger"><span data-closer-summary>Selecione os closers</span><span aria-hidden="true">⌄</span></summary>
+              <div data-closer-options class="space-y-2"><p class="pazo-field-hint">Carregando closers…</p></div>
+            </details>
+          </div>
+          <label class="pazo-field" data-legacy-meeting-professional hidden>Closer
+            <select name="professional_id" required><option value="">Selecione o closer</option></select>
+          </label>
         </div>
         <p data-professionals-status class="pazo-field-hint" role="status"></p>
-        <div class="flex flex-wrap items-center gap-3">
-          <a class="pazo-text-button" href="#agenda" target="_blank" rel="noopener">Abrir Agenda em nova aba</a>
-          <button type="button" class="pazo-text-button" data-create-meeting-service hidden>Cadastre este serviço em Serviços</button>
-          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar serviços e profissionais</button>
-        </div>`
-      + inputField('outside_hours_instruction', 'Orientação fora do expediente (opcional)', limits.long, { area: true })
-      + '</div>', { card: true, help: 'Depois que o lead for qualificado, como você ou sua equipe vão assumir o atendimento?' });
+        <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar serviços e closers</button>
+      </div>`, { card: true, help: 'Depois que o lead for qualificado, como você ou sua equipe vão assumir o atendimento?' })
+      + `<div data-meeting-schedule hidden>${block('Como definir o dia e o horário da reunião?',
+        `<div class="pazo-field"><select id="funnelMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o horário da reunião?" required>
+          <option value="">Selecione</option>
+          <option value="customer_preference">Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre se estiver ocupado</option>
+          <option value="earliest_available">Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em prosseguir</option>
+        </select></div>`, { card: true })}</div>`;
     case 'sell_link': return catalogMode ? '' : group('conversion_offers', 'Ofertas e links de pagamento', 'Adicionar oferta', true);
     case 'support_triage': return group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true, undefined, true)
       + block('Encaminhamento', `<div class="pazo-field">
@@ -187,38 +202,52 @@ function meetingOption(label: string, value: string) {
   return option;
 }
 
-async function refreshMeetingOptions(initialService?: string, initialProfessional?: number) {
+function selectedMeetingClosers() {
+  return Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map(input => Number(input.value));
+}
+
+function syncCloserSummary() {
+  const names = Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map(input => input.closest('label').textContent.trim());
+  fields.querySelector('[data-closer-summary]').textContent = names.join(', ') || 'Selecione os closers';
+}
+
+async function refreshMeetingOptions(initialService?: string, initialClosers?: number[] | null) {
   const service = fields.querySelector('[name="service_id"]') as unknown as HTMLSelectElement;
   const professional = fields.querySelector('[name="professional_id"]') as unknown as HTMLSelectElement;
+  const closerOptions = fields.querySelector('[data-closer-options]');
   const hint = fields.querySelector('[data-professionals-status]');
-  const create = fields.querySelector('[data-create-meeting-service]');
   const refresh = fields.querySelector('[data-refresh-professionals]');
   const activeWorkspace = workspace;
   const selectedService = initialService ?? service.value;
-  const selectedProfessional = initialProfessional ? String(initialProfessional) : professional.value;
+  const preferredClosers = initialClosers === undefined ? selectedMeetingClosers() : initialClosers;
+  const selectedProfessional = initialClosers?.[0] ? String(initialClosers[0]) : professional.value;
   refresh.disabled = true;
-  hint.textContent = 'Carregando serviços e profissionais…';
+  hint.textContent = 'Carregando serviços e closers…';
   try {
     const data = await catalogApi.list(activeWorkspace);
     if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
     const choices = data.items.filter(item => item.kind === 'service' && item.eligible);
-    service.replaceChildren(meetingOption('Selecione o serviço', ''), ...choices.map(item =>
+    service.replaceChildren(meetingOption(choices.length ? 'Selecione o serviço' : 'Nenhum serviço disponível', ''), ...choices.map(item =>
       meetingOption(item.name + ' · ' + item.duration, item.id)));
     service.value = choices.some(item => item.id === selectedService) ? selectedService : '';
-    create.hidden = false;
-    create.textContent = choices.length ? 'Cadastrar serviço' : 'Cadastre este serviço em Serviços';
-    service.onchange = () => renderProfessionals(professional.value);
-    function renderProfessionals(preferred: string) {
+    service.onchange = () => renderProfessionals(professional.value, selectedMeetingClosers());
+    function renderProfessionals(preferred: string, selected: number[] | null) {
       const item = choices.find(option => option.id === service.value);
-      const options = data.professionals.filter(pro => item?.professional_ids.includes(pro.id));
-      professional.replaceChildren(meetingOption(professional.required ? 'Selecione o profissional' : 'Automático pela Agenda Pazo', ''),
+      const options = data.professionals.filter(pro => !item || item.professional_ids.includes(pro.id));
+      professional.replaceChildren(meetingOption(options.length ? 'Selecione o closer' : 'Não há profissionais disponíveis', ''),
         ...options.map(pro => meetingOption(pro.name, String(pro.id))));
       professional.value = options.some(pro => String(pro.id) === preferred) ? preferred : '';
+      closerOptions.innerHTML = options.length ? options.map(pro =>
+        `<label class="pazo-checkbox-line"><input type="checkbox" name="professional_ids" value="${pro.id}"${selected === null || selected.includes(pro.id) ? ' checked' : ''}><span>${escapeHtml(pro.name)}</span></label>`).join('')
+        : '<p class="pazo-field-hint">Não há profissionais disponíveis.</p>';
+      const hidden = fields.querySelector('[data-meeting-closers-field]').hidden;
+      for (const checkbox of closerOptions.querySelectorAll('input')) checkbox.disabled = hidden;
+      syncCloserSummary();
       hint.textContent = !choices.length ? 'A reunião precisa de um serviço cadastrado.' : item && !options.length
-        ? 'Vincule um profissional ativo a este serviço para continuar.' : '';
+        ? 'Vincule pelo menos um closer ao serviço no catálogo.' : '';
       window.pazoUI?.refresh();
     }
-    renderProfessionals(selectedProfessional);
+    renderProfessionals(selectedProfessional, preferredClosers);
   } catch (error) {
     if (service.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
   } finally {
@@ -429,7 +458,11 @@ function renderDetails(saved: Parts) {
     const phone = phoneField.querySelector('input') as unknown as HTMLInputElement;
     const meeting = fields.querySelector('[data-meeting-fields]') as unknown as HTMLElement;
     const room = meeting.querySelector('[data-room-link]') as unknown as HTMLElement;
-    const professional = meeting.querySelector('[name="professional_id"]') as unknown as HTMLSelectElement;
+    const closers = meeting.querySelector('[data-meeting-closers-field]') as unknown as HTMLElement;
+    const legacyCloser = meeting.querySelector('[data-legacy-meeting-professional]') as unknown as HTMLElement;
+    const schedule = fields.querySelector('[data-meeting-schedule]') as unknown as HTMLElement;
+    const policy = schedule.querySelector('select') as unknown as HTMLSelectElement;
+    if (saved.attendance_mode === 'local_agenda_with_room_link' && saved.scheduling_policy === undefined) policy.value = 'customer_preference';
     const previousChatWithoutPhone = existing?.objective_type === 'qualify_handoff'
       && existing.steps.attendance_mode === 'chat' && !existing.steps.whatsapp_phone;
     if (previousChatWithoutPhone) {
@@ -444,21 +477,26 @@ function renderDetails(saved: Parts) {
       phone.disabled = phoneField.hidden;
       phone.required = !phone.disabled && !previousChatWithoutPhone;
       meeting.hidden = !mode.value || mode.value === 'chat';
-      room.hidden = mode.value !== 'local_agenda_with_room_link';
-      professional.required = mode.value === 'local_agenda';
-      professional.options[0].textContent = professional.required ? 'Selecione o profissional' : 'Automático pela Agenda Pazo';
+      const online = mode.value === 'local_agenda_with_room_link';
+      room.hidden = closers.hidden = schedule.hidden = !online;
+      legacyCloser.hidden = mode.value !== 'local_agenda';
+      policy.disabled = !online;
       for (const input of editableFields(meeting)) {
-        input.disabled = meeting.hidden || (input.name === 'room_link' && room.hidden);
+        input.disabled = meeting.hidden || (input.name === 'professional_id' ? legacyCloser.hidden : input.name !== 'service_id' && !online);
       }
-      if (!meeting.hidden && !loaded) { loaded = true; void refreshMeetingOptions(typeof saved.service_id === 'string' ? saved.service_id : '', Number(saved.professional_id)); }
+      if (!meeting.hidden && !loaded) {
+        loaded = true;
+        const initialClosers = Array.isArray(saved.professional_ids) ? saved.professional_ids
+          : typeof saved.professional_id === 'number' ? [saved.professional_id]
+          : saved.attendance_mode === 'local_agenda_with_room_link' ? null : [];
+        void refreshMeetingOptions(typeof saved.service_id === 'string' ? saved.service_id : '', initialClosers);
+      }
       window.pazoUI?.refresh();
     }
     phone.addEventListener('input', digitsOnly);
     mode.addEventListener('change', syncMode);
+    closers.addEventListener('change', syncCloserSummary);
     fields.querySelector('[data-refresh-professionals]').addEventListener('click', () => void refreshMeetingOptions());
-    fields.querySelector('[data-create-meeting-service]').addEventListener('click', () => {
-      selectNavigationTab('catalogo/servicos', { createCatalogItem: true, returnToFunnel: true });
-    });
     syncMode();
   }
 }
@@ -466,9 +504,10 @@ function renderDetails(saved: Parts) {
 function readDetails() {
   const steps: Parts = { ...readPlaybook(detailsForm), ...(catalogMode ? readCatalogChoice() : {}) };
   for (const field of editableFields(fields)) {
-    if (field.disabled) continue;
+    if (field.disabled || field.name === 'professional_ids') continue;
     steps[field.name] = field.name === 'professional_id' ? (field.value ? Number(field.value) : null) : field.value.trim();
   }
+  if (steps.attendance_mode === 'local_agenda_with_room_link') steps.professional_ids = selectedMeetingClosers();
   return steps;
 }
 

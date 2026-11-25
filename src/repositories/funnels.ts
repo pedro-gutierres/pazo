@@ -25,10 +25,18 @@ export async function listFunnels(db: D1Database, tenantId: string) {
   return results.map(summary);
 }
 
+const meetingModeSql = `f.objective_type='qualify_handoff'
+  AND json_extract(f.steps_json,'$.attendance_mode') IN ('local_agenda','local_agenda_with_room_link')`;
+const assignedMeetingProfessionalSql = `CASE WHEN json_type(f.steps_json,'$.professional_ids')='array'
+  THEN p.id IN (SELECT value FROM json_each(f.steps_json,'$.professional_ids'))
+  ELSE (json_extract(f.steps_json,'$.professional_id') IS NULL OR p.id=json_extract(f.steps_json,'$.professional_id')) END`;
+
 const rowWithProfessional = `SELECT f.*,EXISTS(SELECT 1 FROM professionals p WHERE p.tenant_id=f.tenant_id
-  AND p.active=1 AND (p.id=json_extract(f.steps_json,'$.professional_id')
-    OR (f.objective_type='qualify_handoff' AND json_extract(f.steps_json,'$.attendance_mode')='local_agenda_with_room_link'
-      AND json_extract(f.steps_json,'$.professional_id') IS NULL))) AS professional_active FROM funnels f`;
+  AND p.active=1 AND ${meetingModeSql} AND ${assignedMeetingProfessionalSql}) AS professional_active FROM funnels f`;
+
+export const allFunnelClosersActiveSql = (steps: string, tenantId: string) => `NOT EXISTS (
+  SELECT 1 FROM json_each(${steps},'$.professional_ids') closer WHERE NOT EXISTS (
+    SELECT 1 FROM professionals p WHERE p.tenant_id=${tenantId} AND p.id=closer.value AND p.active=1))`;
 
 export async function findFunnel(db: D1Database, tenantId: string, id: string) {
   const row = await db.prepare(`${rowWithProfessional} WHERE f.tenant_id=?1 AND f.id=?2`)
@@ -72,6 +80,7 @@ export async function createFunnel(db: D1Database, tenantId: string, funnel: Res
   const result = await db.prepare(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,active,created_at,updated_at,behavior_json)
     SELECT ?1,?2,?3,?4,?5,?6,?7,?7,?9
     WHERE (?8 IS NULL OR EXISTS (SELECT 1 FROM professionals WHERE tenant_id=?2 AND id=?8 AND active=1))
+    AND ${allFunnelClosersActiveSql('?5', '?2')}
     AND (?10 IS NULL OR EXISTS (SELECT 1 FROM tenants WHERE id=?2 AND bot_config IS ?10))`)
     .bind(funnel.id, tenantId, funnel.name, funnel.objective_type, JSON.stringify(funnel.steps),
       1, funnel.updated_at, funnelMeeting(funnel)?.professional_id ?? null, JSON.stringify(funnel.behavior ?? {}), expectedConfig ?? null).run();
@@ -102,10 +111,9 @@ export const funnelCanScheduleSql = (options: { channel: string; tenant: string;
     AND ((f.objective_type IN ('schedule_paid','schedule_free')
         ${service ? `AND ${service} IS NOT NULL AND (json_type(f.steps_json,'$.service_ids') IS NULL
           OR EXISTS(SELECT 1 FROM json_each(f.steps_json,'$.service_ids') WHERE value=${service}))` : ''})
-      OR (f.objective_type='qualify_handoff' AND json_extract(f.steps_json,'$.attendance_mode') IN ('local_agenda','local_agenda_with_room_link')
+      OR (${meetingModeSql}
         AND json_type(f.steps_json,'$.service_id')='text'
         AND EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=f.tenant_id AND p.active=1
-          AND (json_extract(f.steps_json,'$.professional_id') IS NULL OR p.id=json_extract(f.steps_json,'$.professional_id')))
-        ${service ? `AND ${service}=json_extract(f.steps_json,'$.service_id')
-          AND (json_extract(f.steps_json,'$.professional_id') IS NULL OR ${professional}=json_extract(f.steps_json,'$.professional_id'))` : ''})))`;
+          AND ${assignedMeetingProfessionalSql}${professional ? ` AND p.id=${professional}` : ''})
+        ${service ? `AND ${service}=json_extract(f.steps_json,'$.service_id')` : ''})))`;
 };

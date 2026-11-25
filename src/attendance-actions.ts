@@ -1,6 +1,6 @@
 import type { FunnelDefinition } from './funnel-contract';
 
-export function attendanceAction(text: string, name: 'TRANSFERIR' | 'AGENDAR' | 'CONFIRMAR' | 'CRM') {
+export function attendanceAction(text: string, name: 'TRANSFERIR' | 'OFERECER_REUNIAO' | 'AGENDAR' | 'CONFIRMAR' | 'CRM') {
   const match = new RegExp(`<<<${name}:\\s*([\\s\\S]*?)>>>`, 'i').exec(text);
   if (!match) return null;
   try {

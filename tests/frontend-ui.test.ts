@@ -3128,7 +3128,7 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
   } finally { await window.happyDOM.close(); }
 });
 
-test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os profissionais habilitados', async () => {
+test('Funil de reunião salva o serviço, os closers selecionados e a estratégia de horário', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/funnels.js',
   ]);
@@ -3139,7 +3139,7 @@ test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os pro
     const config = field('funnelConfig');
     let items: Record<string, unknown>[] = [];
     const writes: any[] = [];
-    const professionals = [{ id: 1, name: 'Ana', all_services: true }, { id: 2, name: 'Gil', all_services: false }];
+    let professionals: { id: number; name: string; all_services: boolean }[] = [];
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
@@ -3181,9 +3181,11 @@ test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os pro
     assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 1);
     const phone = config.querySelector<HTMLInputElement>('input[name="whatsapp_phone"]')!;
     const room = config.querySelector<HTMLInputElement>('input[name="room_link"]')!;
+    const schedule = config.querySelector<HTMLElement>('[data-meeting-schedule]')!;
     assert.equal(phone.disabled, true);
     assert.equal(room.disabled, true);
     setMode('chat');
+    assert.equal(schedule.hidden, true);
     assert.equal(phone.required, true);
     assert.equal(phone.disabled, false);
     assert.equal(room.disabled, true);
@@ -3191,31 +3193,40 @@ test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os pro
     phone.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.equal(phone.value, '11999990000');
     setMode('local_agenda_with_room_link');
+    assert.equal(schedule.hidden, false);
     assert.equal(phone.disabled, true);
     assert.equal(room.disabled, false);
     assert.ok(room.closest('[data-room-link]')?.querySelector('label + [data-pazo-help-hover]'));
     await settle();
-    const link = config.querySelector<HTMLButtonElement>('[data-create-meeting-service]')!;
-    assert.equal(link.hidden, false);
-    assert.equal(link.textContent, 'Cadastre este serviço em Serviços');
+    const closers = config.querySelector<HTMLDetailsElement>('[data-meeting-closers]')!;
+    closers.querySelector('summary')!.click();
+    assert.match(closers.querySelector('[data-closer-options]')!.textContent!, /Não há profissionais disponíveis/);
+    assert.equal(config.querySelector('[data-create-meeting-service]'), null);
+    assert.equal(config.querySelector('a[href="#agenda"]'), null);
+    assert.equal(config.querySelector('[name="outside_hours_instruction"]'), null);
     assert.equal(config.querySelector('[name="duration"]'), null);
     config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Meu funil';
-    link.click();
-    await settle();
-    assert.equal(window.location.hash, '#catalogo/servicos');
 
+    professionals = [{ id: 1, name: 'Ana', all_services: true }, { id: 2, name: 'Gil', all_services: true }, { id: 3, name: 'Lia', all_services: false }];
     items = [{ id: 'estrategia', kind: 'service', name: 'Estratégia', duration: '45 min',
-      pricing: 'free', eligible: true, pending: [], professional_ids: [1] }];
-    window.selectNavigationTab('funis', { resumeCatalog: true });
+      pricing: 'free', eligible: true, pending: [], professional_ids: [1, 2] }];
+    config.querySelector<HTMLButtonElement>('[data-refresh-professionals]')!.click();
     await settle();
     assert.equal(config.querySelector<HTMLInputElement>('[name="name"]')!.value, 'Meu funil');
     const service = config.querySelector<HTMLSelectElement>('[name="service_id"]')!;
     assert.equal(service.options[1].textContent, 'Estratégia · 45 min');
     service.value = 'estrategia';
     service.dispatchEvent(new window.Event('change', { bubbles: true }));
-    const professional = config.querySelector<HTMLSelectElement>('[name="professional_id"]')!;
-    assert.deepEqual([...professional.options].map(option => option.value), ['', '1']);
-    assert.equal(professional.options[0].textContent, 'Automático pela Agenda Pazo');
+    assert.ok(config.querySelector('label[for="funnelMeetingService"] + [aria-label="Ajuda sobre serviço"]'));
+    assert.ok(closers.closest('[data-meeting-closers-field]')?.querySelector('[aria-label="Ajuda sobre closer"]'));
+    const choices = [...closers.querySelectorAll<HTMLInputElement>('[name="professional_ids"]')];
+    assert.deepEqual(choices.map(choice => choice.value), ['1', '2']);
+    assert.match(closers.querySelector('summary')!.textContent!, /Selecione os closers/);
+    choices.forEach(choice => choice.click());
+    assert.match(closers.querySelector('summary')!.textContent!, /Ana, Gil/);
+    const policy = schedule.querySelector<HTMLSelectElement>('select')!;
+    assert.deepEqual([...policy.options].map(option => option.value), ['', 'customer_preference', 'earliest_available']);
+    policy.value = 'earliest_available';
     room.value = 'https://meet.google.com/abc-defg-hij';
     questions.querySelector<HTMLButtonElement>('[data-playbook-remove]')!.click();
     assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
@@ -3231,6 +3242,8 @@ test('Funil de reunião orienta o cadastro de serviço e apresenta apenas os pro
     assert.equal(writes[0].steps.whatsapp_phone, undefined);
     assert.equal(writes[0].steps.room_link, room.value);
     assert.equal(writes[0].steps.professional_id, null);
+    assert.deepEqual(writes[0].steps.professional_ids, [1, 2]);
+    assert.equal(writes[0].steps.scheduling_policy, 'earliest_available');
     assert.deepEqual(writes[0].behavior, {});
   } finally { await window.happyDOM.close(); }
 });

@@ -14,8 +14,28 @@ export type InboundRow = {
   media_mime: string | null;
   media_type: string | null;
   media_prepared: number;
+  created_at: string;
+  provider_received_at: string | null;
 };
-const inboundColumns = 'id,body,status,media_key,media_mime,media_type,media_prepared';
+const inboundColumns = 'id,body,status,media_key,media_mime,media_type,media_prepared,created_at,provider_received_at';
+
+export type MeetingOffer = {
+  funnelId: string; funnelVersion: string; scheduledAt: string; professionalId: number; agreedAt?: number;
+};
+
+export async function lastMeetingOffer(db: D1Database, job: ChannelReplyJob, replyEpoch: number, funnelId: string, funnelVersion: string) {
+  const stored = await db.prepare(`WITH latest AS (
+      SELECT json_extract(delivery_json,'$.meetingOffer') AS offer FROM whatsapp_reply_runs
+      WHERE conversation_id=?1 AND trigger_message_id<?2 AND reply_epoch=?3 AND terminal=1 AND confirmed_parts>0
+        AND json_extract(delivery_json,'$.meetingOffer.funnelId')=?4 AND json_extract(delivery_json,'$.meetingOffer.funnelVersion')=?5
+      ORDER BY trigger_message_id DESC LIMIT 1)
+    SELECT offer FROM latest WHERE NOT EXISTS (SELECT 1 FROM appointments a
+      WHERE a.tenant_id=?6 AND a.origin_conversation_id=?1 AND a.ai_funnel_revision=json_array(?4,?5)
+        AND a.scheduled_at=json_extract(latest.offer,'$.scheduledAt') AND a.professional_id=json_extract(latest.offer,'$.professionalId')
+        AND a.ai_reply_key<>?7)`)
+    .bind(job.conversationId, job.triggerMessageId, replyEpoch, funnelId, funnelVersion, job.tenantId, replyKey(job)).first<string>('offer');
+  return stored ? JSON.parse(stored) as MeetingOffer : null;
+}
 
 export async function recordWhatsAppInbound(db: D1Database, conversation: ChannelConversation, job: InboundJob,
   body: string | null, scheduledFor: number, eligible: boolean, activationVersion: number) {
@@ -267,7 +287,9 @@ export async function finishReply(db: D1Database, job: ChannelReplyJob, run: Rep
     db.prepare(`UPDATE plan_usage SET status='released' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved' AND ${ownsRun()}`)
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,job.tenantId,replyKey(job)),
     db.prepare(`UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,
-      delivery_json=NULL,sending_part=NULL,updated_at=?4 WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3`)
+      delivery_json=CASE WHEN confirmed_parts>0 AND json_type(delivery_json,'$.meetingOffer')='object'
+        THEN json_object('meetingOffer',json_extract(delivery_json,'$.meetingOffer')) END,
+      sending_part=NULL,updated_at=?4 WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3`)
       .bind(job.conversationId,job.triggerMessageId,run.lease_token,now),
   );
   await db.batch(statements);
