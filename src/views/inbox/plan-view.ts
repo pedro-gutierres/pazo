@@ -7,15 +7,19 @@ export function inboxPlanView(offers?:Record<string,PlanOffer>) { return `
   <section class="pazo-card pazo-plan-status" aria-label="Plano atual">
     <div><p class="pazo-field-label" id="billingCurrentPlan">Plano atual</p><p id="billingValidity" class="pazo-description">Consultando...</p></div>
     <div id="billingNext" class="hidden"><p class="pazo-field-label" id="billingNextLabel"></p><p id="billingNextDetails" class="pazo-description" role="status"></p></div>
-    <div id="billingPortalActions" class="hidden"><button id="billingPortal" type="button" class="pazo-text-button" disabled onclick="openBillingPortal()">Gerenciar cobrança na Paddle</button></div>
+    <div id="billingPortalActions" class="hidden flex flex-wrap items-center gap-3">
+      <button id="billingUpdatePaymentMethod" type="button" class="pazo-text-button" onclick="openPaymentMethodModal(this)">Alterar cartão</button>
+      <button id="billingRenewalAction" type="button" class="pazo-text-button hidden" onclick="toggleBillingRenewal(this)"></button>
+      <button id="billingPortal" type="button" class="pazo-text-button" disabled onclick="openBillingPortal()">Gerenciar cobrança na Stripe</button>
+    </div>
   </section>
   <section id="billingChangeActions" class="hidden"><button type="button" class="pazo-text-button" onclick="undoPlanChange(this)">Desfazer troca agendada</button></section>
-  <section id="billingReview" class="pazo-note hidden" role="status">Há uma alteração de cobrança em análise. Confira os detalhes na Paddle ou fale com o suporte.</section>
+  <section id="billingReview" class="pazo-note hidden" role="status">Há uma alteração de cobrança em análise. Confira os detalhes na Stripe ou fale com o suporte.</section>
   <section id="billingMigration" class="pazo-card hidden" aria-labelledby="billingMigrationTitle">
     <h3 id="billingMigrationTitle">Nova oferta na próxima renovação</h3><p id="billingMigrationDates" class="pazo-description"></p>
     <p id="billingMigrationOld" class="pazo-description"></p><p id="billingMigrationNew" class="pazo-description"></p>
     <button id="billingMigrationAccept" class="pazo-primary hidden" type="button" onclick="acceptPlanOffer(this)">Aceitar nova oferta</button>
-    <a id="billingMigrationPayment" class="pazo-text-button hidden" target="_blank" rel="noopener noreferrer">Atualizar meio de pagamento na Paddle</a>
+    <button id="billingMigrationPayment" class="pazo-text-button hidden" type="button" onclick="openPaymentMethodModal(this)">Atualizar meio de pagamento</button>
   </section>
   <section id="billingQuota" class="pazo-card hidden" aria-labelledby="billingQuotaTitle">
     <h3 id="billingQuotaTitle">Cotas de uso</h3><p id="billingQuotaReset" class="pazo-description"></p>

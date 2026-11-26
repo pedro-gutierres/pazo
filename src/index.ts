@@ -1,5 +1,5 @@
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
-import { paddleWebhook, processPaddleInbox } from './billing/billing';
+import { stripeWebhook, processStripeInbox } from './billing/billing';
 import { purgeExpiredSupportData } from './support/store';
 import { purgeExpiredSimulationData } from './attendance/simulation';
 import type { Env, QueueJob } from './shared/types';
@@ -33,7 +33,7 @@ export default {
     try {
       const url = new URL(request.url);
       const isSecure = url.protocol === "https:";
-      if (url.pathname === '/api/webhooks/paddle') return paddleWebhook(request, env, ctx);
+      if (url.pathname === '/api/webhooks/stripe') return stripeWebhook(request, env, ctx);
       const instagramWebhook = await handleInstagramWebhook(request,env,url);
       if (instagramWebhook) return instagramWebhook;
       const instagramMedia = await serveInstagramMedia(request,env,url);
@@ -159,7 +159,7 @@ export default {
     if (_controller.cron === '* * * * *') {
       const limiter = createRequestLimiter();
       const hourly = new Date(_controller.scheduledTime).getUTCMinutes() === 0;
-      const results = await Promise.allSettled([processPaddleInbox(env), purgeExpiredSupportData(env.DB),
+      const results = await Promise.allSettled([processStripeInbox(env), purgeExpiredSupportData(env.DB),
         processIntegrationDeliveries(env,{ request:limiter.request }),
         hourly ? purgeIntegrationDeliveries(env.DB) : undefined,
         processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined, flushWhatsAppAlerts(env),

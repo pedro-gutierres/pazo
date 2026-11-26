@@ -34,16 +34,16 @@ export interface Env {
   META_IG_REDIRECT_URI?: string;
   IG_VERIFY_TOKEN?: string;
   META_EMBEDDED_CONFIG_ID?: string; // Configuration ID do Facebook Login for Business (WhatsApp Embedded Signup)
-  PADDLE_ENABLED?: string;
-  PADDLE_ENVIRONMENT?: string;
-  PADDLE_API_KEY?: string;
-  PADDLE_WEBHOOK_SECRET?: string;
-  PADDLE_CLIENT_TOKEN?: string;
-  PADDLE_PRO_MONTHLY_PRICE_ID?: string;
-  PADDLE_PRO_YEARLY_PRICE_ID?: string;
-  PADDLE_ULTRA_MONTHLY_PRICE_ID?: string;
-  PADDLE_ULTRA_YEARLY_PRICE_ID?: string;
-  PADDLE_SANDBOX_ENTITLEMENTS?: string;
+  STRIPE_ENABLED?: string;
+  STRIPE_ENVIRONMENT?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_PUBLISHABLE_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRO_MONTHLY_PRICE_ID?: string;
+  STRIPE_PRO_YEARLY_PRICE_ID?: string;
+  STRIPE_ULTRA_MONTHLY_PRICE_ID?: string;
+  STRIPE_ULTRA_YEARLY_PRICE_ID?: string;
+  STRIPE_TEST_ENTITLEMENTS?: string;
   BILLING_EMAIL_API_KEY?: string;
   BILLING_EMAIL_FROM?: string;
   RESEND_API_KEY?: string;
@@ -146,8 +146,8 @@ export interface Tenant {
   whatsapp_ai_enabled?: number;
   whatsapp_ai_version?: number;
   subscription_ends_at?: string | null;
-  paddle_customer_id?: string | null;
-  paddle_subscription_id?: string | null;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
   billing_event_at?: string | null;
   billing_status?: string | null;
   renewal_canceled_at?: string | null;

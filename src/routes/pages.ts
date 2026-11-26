@@ -9,7 +9,6 @@ import { LOGIN_HTML } from '../views/login';
 import { REGISTER_HTML } from '../views/register';
 import { inboxHtml } from '../views/inbox';
 import { ADMIN_HTML } from '../views/admin';
-import { checkoutHtml } from '../views/checkout';
 import { authorizeWorkspace } from '../account/api-auth';
 import { generateUserSlug } from '../shared/slug';
 import { requireSuperAdmin } from '../account/api-auth';
@@ -20,10 +19,16 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
     }
 
     if (url.pathname === '/checkout' && request.method === 'GET') {
-      const response = htmlResponse(checkoutHtml(env));
-      response.headers.set('Cache-Control', 'no-store');
-      response.headers.set('Referrer-Policy', 'no-referrer');
-      return response;
+      const target = new URL('/inbox', url.origin);
+      const workspace = url.searchParams.get('workspace');
+      const plan = url.searchParams.get('plan');
+      const cycle = url.searchParams.get('cycle');
+      if (workspace) target.searchParams.set('w', workspace);
+      if (plan && /^[a-z][a-z0-9-]{0,38}$/.test(plan)) target.searchParams.set('checkout_plan', plan);
+      if (cycle === 'monthly' || cycle === 'yearly') target.searchParams.set('checkout_cycle', cycle);
+      target.searchParams.set('tab', 'plan');
+      target.hash = 'plan';
+      return Response.redirect(target.toString(), 302);
     }
 
     // 1) PÁGINA INICIAL / LANDING INSTITUCIONAL
@@ -132,9 +137,23 @@ export async function handlePageRoutes(request: Request, env: Env, url: URL, isS
       if (targetWs && targetWs.active === 1) {
         const target = new URL(`/${userSlug}/${targetWs.slug || targetWs.id}`,url.origin);
         const instagramResult = url.searchParams.get('instagram_connection');
+        const checkoutSessionId = url.searchParams.get('checkout_session_id');
+        const checkoutPlan = url.searchParams.get('checkout_plan');
+        const checkoutCycle = url.searchParams.get('checkout_cycle');
         if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
           target.searchParams.set('instagram_connection',instagramResult);
           target.hash = connectionTab('instagram');
+        } else if (checkoutSessionId && /^cs_[A-Za-z0-9_]+$/.test(checkoutSessionId)) {
+          target.searchParams.set('checkout_session_id', checkoutSessionId);
+          target.hash = 'plan';
+        } else if (checkoutPlan && /^[a-z][a-z0-9-]{0,38}$/.test(checkoutPlan)) {
+          target.searchParams.set('checkout_plan', checkoutPlan);
+          if (checkoutCycle === 'monthly' || checkoutCycle === 'yearly') {
+            target.searchParams.set('checkout_cycle', checkoutCycle);
+          }
+          target.hash = 'plan';
+        } else if (url.searchParams.get('tab') === 'plan') {
+          target.hash = 'plan';
         }
         return Response.redirect(target.toString(),302);
       }

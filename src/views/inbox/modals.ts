@@ -337,6 +337,57 @@ export const INBOX_MODALS_HTML = `
     </div>
   </div>
 
+  <!-- ======================================================================= -->
+  <!-- MODAL 6: CHECKOUT FLUTUANTE DO PLANO (STRIPE ELEMENTS)                  -->
+  <!-- ======================================================================= -->
+  <div id="billingCheckoutModal" onclick="if (event.target === this) closeBillingCheckoutModal()" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
+    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <h3 id="billingCheckoutTitle" class="text-sm font-bold truncate">Confirmar plano</h3>
+          <span id="billingCheckoutCycleBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 shrink-0"></span>
+        </div>
+        <button type="button" aria-label="Fechar pagamento" onclick="closeBillingCheckoutModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="overflow-y-auto custom-scroll p-6 space-y-4 text-sm">
+        <div id="billingCheckoutSummaryBox" class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-1 hidden">
+          <p id="billingCheckoutSummary" class="font-semibold text-neutral-900 dark:text-white"></p>
+          <p id="billingCheckoutEffective" class="text-xs text-neutral-500 dark:text-neutral-400"></p>
+        </div>
+        <p id="billingCheckoutStatus" class="text-xs text-neutral-600 dark:text-neutral-300" role="status"></p>
+        <div id="billingPaymentElementWrap" class="hidden">
+          <div id="billingPaymentElement" class="pazo-stripe-element"></div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+          <button type="button" onclick="closeBillingCheckoutModal()" class="pazo-secondary">Cancelar</button>
+          <button type="button" id="billingCheckoutSubmit" onclick="submitBillingCheckout()" class="pazo-primary" disabled>Concluir pagamento</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 7: ATUALIZAR MEIO DE PAGAMENTO (STRIPE SETUP INTENT)              -->
+  <!-- ======================================================================= -->
+  <div id="billingPaymentMethodModal" onclick="if (event.target === this) closePaymentMethodModal()" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
+    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
+        <h3 id="billingPaymentMethodTitle" class="text-sm font-bold">Atualizar meio de pagamento</h3>
+        <button type="button" aria-label="Fechar atualização de cartão" onclick="closePaymentMethodModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="overflow-y-auto custom-scroll p-6 space-y-4 text-sm">
+        <p id="billingPaymentMethodStatus" class="text-xs text-neutral-600 dark:text-neutral-300" role="status">Carregando formulário seguro da Stripe...</p>
+        <div id="billingSetupElementWrap" class="hidden">
+          <div id="billingSetupElement" class="pazo-stripe-element"></div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+          <button type="button" onclick="closePaymentMethodModal()" class="pazo-secondary">Cancelar</button>
+          <button type="button" id="billingPaymentMethodSubmit" onclick="submitPaymentMethodModal()" class="pazo-primary" disabled>Salvar cartão</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
   <div id="toastNotification" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold">
     <i id="toastIcon" class="fa-solid fa-circle-check text-neutral-400" aria-hidden="true"></i>

@@ -1,4 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
+import { stripeEnvironment } from './stripe-client';
 
 export type PlanTier = 'free' | 'pro' | 'ultra';
 export type BillingCycle = 'monthly' | 'yearly';
@@ -19,13 +20,13 @@ const freeOfferId = `(SELECT id FROM plan_offers WHERE plan_id='free' AND publis
 export const effectiveAccountOfferId = `CASE
   WHEN u.plan_tier IN ('pro','ultra') AND COALESCE(u.paid_access_revoked,0)=0
     AND (julianday(u.subscription_ends_at)>julianday('now') OR (
-      u.paddle_subscription_id IS NOT NULL AND u.auto_renew=1 AND u.renewal_canceled_at IS NULL
+      u.stripe_subscription_id IS NOT NULL AND u.auto_renew=1 AND u.renewal_canceled_at IS NULL
       AND u.billing_status IN ('active','past_due') AND julianday(u.subscription_ends_at,'+7 days')>julianday('now')
     )) THEN ${paidOfferId}
   ELSE ${freeOfferId} END`;
 export const tenantOfferFrom = 'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id';
 const accountBillingColumns = [
-  'subscription_starts_at', 'subscription_ends_at', 'paddle_customer_id', 'paddle_subscription_id',
+  'subscription_starts_at', 'subscription_ends_at', 'stripe_customer_id', 'stripe_subscription_id',
   'billing_cycle', 'auto_renew', 'quota_anchor_at', 'quota_bridge_at', 'plan_price_id', 'paid_transaction_id',
   'paid_access_revoked', 'billing_status', 'billing_event_at', 'billing_next_at', 'renewal_canceled_at', 'plan_status',
 ];
@@ -58,7 +59,7 @@ export async function getOffer(db:D1Database,id:string) {
 export function graceUntil(tenant: Tenant, now=Date.now()) {
   const end=Date.parse(tenant.subscription_ends_at || '');
   const until=end+7*86400000;
-  return tenant.paddle_subscription_id && tenant.auto_renew===1 && !tenant.paid_access_revoked
+  return tenant.stripe_subscription_id && tenant.auto_renew===1 && !tenant.paid_access_revoked
     && !tenant.renewal_canceled_at && ['active','past_due'].includes(tenant.billing_status || '')
     && now>=end && now<until ? until : null;
 }
@@ -77,8 +78,8 @@ export function effectivePlan(tenant: Tenant, now = Date.now()): string {
 }
 export function priceIdFor(env: Env, tier: 'pro' | 'ultra', cycle: BillingCycle) {
   return tier === 'pro'
-    ? cycle === 'monthly' ? env.PADDLE_PRO_MONTHLY_PRICE_ID : env.PADDLE_PRO_YEARLY_PRICE_ID
-    : cycle === 'monthly' ? env.PADDLE_ULTRA_MONTHLY_PRICE_ID : env.PADDLE_ULTRA_YEARLY_PRICE_ID;
+    ? cycle === 'monthly' ? env.STRIPE_PRO_MONTHLY_PRICE_ID : env.STRIPE_PRO_YEARLY_PRICE_ID
+    : cycle === 'monthly' ? env.STRIPE_ULTRA_MONTHLY_PRICE_ID : env.STRIPE_ULTRA_YEARLY_PRICE_ID;
 }
 export function identifyPrice(env: Env, id: string): {tier: 'pro' | 'ultra'; cycle: BillingCycle} | null {
   for (const tier of ['pro','ultra'] as const) for (const cycle of ['monthly','yearly'] as const)
@@ -88,7 +89,7 @@ export function identifyPrice(env: Env, id: string): {tier: 'pro' | 'ultra'; cyc
 export async function offerForPrice(env:Env,id:string):Promise<(PlanOffer & {cycle:BillingCycle})|null> {
   if (!id) return null;
   const configured=await env.DB.prepare(`SELECT o.*,p.cycle FROM plan_offer_prices p JOIN plan_offers o ON o.id=p.offer_id
-    WHERE p.environment=?1 AND p.price_id=?2`).bind(env.PADDLE_ENVIRONMENT || 'sandbox',id).first<PlanOffer & {cycle:BillingCycle}>();
+    WHERE p.environment=?1 AND p.price_id=?2`).bind(stripeEnvironment(env),id).first<PlanOffer & {cycle:BillingCycle}>();
   if (configured) return configured;
   const old=identifyPrice(env,id);
   if (!old) return null;
@@ -97,7 +98,7 @@ export async function offerForPrice(env:Env,id:string):Promise<(PlanOffer & {cyc
 }
 export async function offerPriceId(env:Env,offer:PlanOffer,cycle:BillingCycle) {
   const mapped=await env.DB.prepare('SELECT price_id FROM plan_offer_prices WHERE offer_id=?1 AND environment=?2 AND cycle=?3')
-    .bind(offer.id,env.PADDLE_ENVIRONMENT || 'sandbox',cycle).first<string>('price_id');
+    .bind(offer.id,stripeEnvironment(env),cycle).first<string>('price_id');
   return mapped || (offer.version===1 && isPaidPlan(offer.plan_id) ? priceIdFor(env,offer.plan_id,cycle) : null);
 }
 export function storedTier(planId:string):PlanTier {

@@ -12,8 +12,8 @@ export interface UserRecord {
   plan_offer_id?: string | null;
   subscription_starts_at?: string | null;
   subscription_ends_at?: string | null;
-  paddle_customer_id?: string | null;
-  paddle_subscription_id?: string | null;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
   billing_cycle?: "monthly" | "yearly" | string | null;
   auto_renew?: number;
   commercial_status?: string | null;

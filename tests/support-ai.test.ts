@@ -13,7 +13,7 @@ import type { Env, Tenant } from "../src/shared/types";
 const tenant: Tenant = {
   id: "tenant-private", name: "Clínica Fictícia", phone_number_id: "100000000000001",
   waba_id: "private-waba-id", access_token_enc: "private-encrypted-token", active: 1,
-  paddle_customer_id: "private-paddle-id", responsible_name: "Dado Pessoal",
+  stripe_customer_id: "private-stripe-id", responsible_name: "Dado Pessoal",
   bot_config: JSON.stringify({
     clinic_name: "Clínica Fictícia", hours: "Terça a sexta",
     channels: { whatsapp: {}, instagram: {} },

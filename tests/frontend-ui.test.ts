@@ -8,7 +8,6 @@ import { INBOX_BLOCKS_VIEW_HTML } from '../src/views/inbox/blocks-view';
 import { REGISTER_HTML } from '../src/views/register';
 import { LOGIN_HTML } from '../src/views/login';
 import { LANDING_HTML } from '../src/views/landing';
-import { checkoutHtml } from '../src/views/checkout';
 import type { Env } from '../src/shared/types';
 import { PLANS } from '../src/billing/plans';
 import { handoffFunnel, serviceFunnel, salesFunnel, triageFunnel } from './funnel-fixtures';
@@ -32,7 +31,7 @@ const source='public/js/ui.js';
 function trigger(window:Window,id:string){return window.document.querySelector(`[data-for="${id}"] .pazo-control-trigger`) as any;}
 
 test('Os fluxos do Pazo não usam pop-ups nativos de confirmação, alerta ou validação', () => {
-  const forbidden = new RegExp('\\b(?:confirm|alert|prompt|reportValidity)\\s*\\(');
+  const forbidden = /(?:^|[^\w.$])(?:window\.)?(?:confirm|alert|prompt)\s*\(|\breportValidity\s*\(/;
   for (const directory of ['src/client', 'src/views', 'src/routes']) {
     for (const file of fs.readdirSync(directory, { recursive:true }).filter(name => name.endsWith('.ts'))) {
       const path = directory + '/' + file;
@@ -133,36 +132,6 @@ test('A confirmação do Pazo cancela sem executar e protege a ação durante o 
   } finally { await window.happyDOM.close(); }
 });
 
-test('Payment link stays inactive without configuration or a valid transaction',async()=>{
-  for(const config of [null,{token:'test_example',environment:'sandbox'}]){
-    const window=await dom('<p id="checkoutStatus"></p><button id="retryCheckout" class="hidden"></button>',[]);
-    try{
-      const script=window.document.createElement('script');script.type='application/json';script.id='paddlePublicConfig';script.textContent=JSON.stringify(config);window.document.body.append(script);
-      window.eval(fs.readFileSync('public/js/checkout.js','utf8'));await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.querySelectorAll('script[src]').length,0);
-      assert.ok(window.document.getElementById('checkoutStatus')!.textContent.includes(config?'link completo':'temporariamente indisponível'));
-    }finally{await window.happyDOM.close();}
-  }
-});
-
-test('Payment email link initializes once, supports reopening and waits for server confirmation',async()=>{
-  const window=await dom('<p id="checkoutStatus"></p><button id="retryCheckout" class="hidden"></button>',[]);
-  try{
-    const transaction='txn_01234567890123456789012345';window.history.replaceState(null,'','/checkout?_ptxn='+transaction);
-    const script=window.document.createElement('script');script.type='application/json';script.id='paddlePublicConfig';script.textContent=JSON.stringify({token:'test_example',environment:'sandbox'});window.document.body.append(script);
-    let initialized=0,opened=0,options:any;const environments:string[]=[];
-    window.Paddle={Environment:{set:(value:string)=>environments.push(value)},Initialize:(value:any)=>{initialized++;options=value;},Checkout:{open:(value:any)=>{assert.equal(value.transactionId,transaction);opened++;}}};
-    window.eval(fs.readFileSync('public/js/checkout.js','utf8'));await window.happyDOM.whenAsyncComplete();
-    assert.equal(initialized,1);assert.equal(opened,0,'Paddle handles _ptxn automatically on initialization');assert.deepEqual(environments,['sandbox']);
-    options.eventCallback({name:'checkout.closed'});(window.document.getElementById('retryCheckout') as any).click();await window.happyDOM.whenAsyncComplete();assert.equal(initialized,1);assert.equal(opened,1);
-    options.eventCallback({name:'checkout.completed'});assert.ok(window.document.getElementById('checkoutStatus')!.textContent.includes('confirmação do seu plano'));assert.ok(window.document.getElementById('retryCheckout')!.classList.contains('hidden'));
-  }finally{await window.happyDOM.close();}
-});
-
-test('Checkout public configuration escapes HTML and excludes private credentials',()=>{
-  const html=checkoutHtml({PADDLE_ENABLED:'true',PADDLE_ENVIRONMENT:'sandbox',PADDLE_API_KEY:'pdl_sdbx_apikey_private',PADDLE_WEBHOOK_SECRET:'private-signature',PADDLE_CLIENT_TOKEN:'test_</script><img src=x>',PADDLE_MONTHLY_PRICE_ID:'pri_monthly',PADDLE_YEARLY_PRICE_ID:'pri_yearly',PADDLE_PRO_MONTHLY_PRICE_ID:'pri_pro_monthly',PADDLE_PRO_YEARLY_PRICE_ID:'pri_pro_yearly',PADDLE_ULTRA_MONTHLY_PRICE_ID:'pri_ultra_monthly',PADDLE_ULTRA_YEARLY_PRICE_ID:'pri_ultra_yearly'} as Env);
-  assert.ok(!html.includes('<img src=x>'));assert.ok(!html.includes('pdl_sdbx_apikey_private'));assert.ok(!html.includes('private-signature'));assert.ok(html.includes('\\u003c'));
-});
 test('Dropdown changes the native value and emits the existing change event once',async()=>{
   const window=await dom('<label for="choice">Profissional</label><select id="choice"><option value="a">Ana</option><option value="b">Bia</option><option value="c" disabled>Indisponível</option></select>');
   try{let changes=0;const select=window.document.getElementById('choice') as any;select.addEventListener('change',()=>changes++);trigger(window,'choice').click();
@@ -232,7 +201,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
     for (const id of ['viewChat','viewAgenda','viewSettings','supportPanel','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewOffers',
       'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
-      'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal',
+      'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','billingUpdatePaymentMethod','billingCheckoutModal','billingPaymentMethodModal',
       'wsEditName','wsEditHealth','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
@@ -1612,7 +1581,7 @@ test('Plans and payment controls belong to their own page',async()=>{
 test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra disponível',async()=>{
   const window=await dom(INBOX_HTML,['public/js/inbox/billing.js']);
   try {
-    const data={enabled:true,environment:'sandbox',plan:'pro',plans:PLANS,selected:true,has_subscription:true,status:'active',auto_renew:true,renewal_canceled:false,can_open_portal:true,can_select_free:false,ends_at:'2026-12-02T16:30:00Z',pending:null as any};
+    const data={enabled:true,environment:'sandbox',plan:'pro',plans:PLANS,selected:true,has_subscription:true,status:'active',auto_renew:true,renewal_canceled:false,can_open_portal:true,can_manage_payment_method:true,can_select_free:false,ends_at:'2026-12-02T16:30:00Z',pending:null as any};
     window.eval('var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};');
     window.fetch=(async()=>new Response(JSON.stringify(data))) as any;
     await window.loadBilling();
@@ -1644,7 +1613,9 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     assert.equal(ultraPrice.textContent,'414,17');
     assert.ok(node('billingValidity').textContent.includes('13:30'));
     assert.equal(node('billingNextLabel').textContent,'Próxima renovação do Gestor / Solo');
-    assert.equal(node('billingPortal').textContent,'Gerenciar cobrança na Paddle');
+    assert.equal(node('billingPortal').textContent,'Gerenciar cobrança na Stripe');
+    assert.equal(node('billingUpdatePaymentMethod').textContent,'Alterar cartão');
+    assert.equal(node('billingRenewalAction').textContent,'Desativar renovação');
     data.pending={plan:'ultra',effective_at:data.ends_at,status:'applied'};
     await window.loadBilling();
     assert.equal(node('billingNextLabel').textContent,'Troca agendada para o Agência');
@@ -1653,48 +1624,94 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     await window.loadBilling();
     assert.equal(node('billingNextLabel').textContent,'Renovação desativada');
     assert.match(node('billingNextDetails').textContent,/sem nova cobrança automática/);
-    assert.equal(window.document.getElementById('billingRenewalToggle'),null);
+    assert.equal(node('billingRenewalAction').textContent,'Reativar renovação');
     assert.ok(!node('viewPlan').textContent.toLowerCase().includes('assinatura'));
   }finally{await window.happyDOM.close();}
 });
 
-test('Cada checkout abre apenas o plano e o ciclo informados no link',async()=>{
-  for(const plan of ['pro','ultra'] as const) for(const cycle of ['monthly','yearly'] as const) {
-  const window=await dom(checkoutHtml({} as Env),[]);
+test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment Element e confirma localmente',async()=>{
+  const window=await dom(INBOX_HTML,['public/js/inbox/billing.js']);
   try {
-    window.history.replaceState(null,'','/checkout?plan='+plan+'&cycle='+cycle);
-    const opened:any[]=[],requests:any[]=[];
-    window.Paddle={Environment:{set(){}},Initialize(){},Checkout:{open: (settings:any)=>opened.push(settings)}};
+    const requests:any[]=[];
+    let billingState:any={enabled:true,environment:'sandbox',publishable_key:'pk_test_mock',plans:PLANS,plan:'free',selected:false,has_subscription:false,can_open_portal:false,can_manage_payment_method:false,can_select_free:true,ends_at:null,pending:null};
+    let mountedTarget='',confirmedCalls=0;
+    window.eval('var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};');
+    window.Stripe=(key:string)=>({
+      initCheckoutElementsSdk:async({clientSecret}:any)=>{
+        assert.equal(key,'pk_test_mock');
+        assert.equal(clientSecret,'cs_test_secret');
+        return {
+          createPaymentElement:()=>({mount:(selector:string)=>{mountedTarget=selector;},destroy(){}}),
+          loadActions:async()=>({actions:{confirm:async({redirect}:any)=>{assert.equal(redirect,'if_required');confirmedCalls++;return {};}}}),
+        };
+      },
+    });
     window.fetch=(async(url:string,init?:RequestInit)=>{
-      if(url==='/api/billing')return new Response(JSON.stringify({enabled:true,plans:PLANS,plan:'free'}));
-      const body=JSON.parse(String(init?.body));requests.push({url,...body});
-      if(url==='/api/billing/preview')return new Response(JSON.stringify({cycle,amount:PLANS[plan][cycle],scheduled:false}));
-      return new Response(JSON.stringify({transactionId:'txn_test',environment:'sandbox',token:'test_public'}));
+      if(url==='/api/billing')return new Response(JSON.stringify(billingState));
+      const body=JSON.parse(String(init?.body||'{}'));
+      requests.push({url,...body});
+      if(url==='/api/billing/preview')return new Response(JSON.stringify({plan:'pro',offer_id:'pro-v1',cycle:body.cycle,amount:PLANS.pro[body.cycle as 'monthly'|'yearly'],scheduled:false}));
+      if(url==='/api/billing/checkout')return new Response(JSON.stringify({sessionId:'cs_test_123',clientSecret:'cs_test_secret',publishableKey:'pk_test_mock',environment:'sandbox'}));
+      if(url==='/api/billing/confirm'){
+        billingState={...billingState,plan:'pro',billing_cycle:'yearly',selected:true,has_subscription:true,ends_at:'2027-12-01T00:00:00Z'};
+        return new Response(JSON.stringify({confirmed:true,plan:'pro',ends_at:'2027-12-01T00:00:00Z'}));
+      }
+      throw new Error('Unexpected fetch '+url);
     }) as any;
-    window.eval(fs.readFileSync('public/js/plan-checkout.js','utf8'));await window.happyDOM.whenAsyncComplete();
-    assert.equal(opened.length,1);assert.equal(opened[0].settings.displayMode,'inline');assert.equal(opened[0].transactionId,'txn_test');
-    assert.deepEqual(requests,[{url:'/api/billing/preview',plan,cycle},{url:'/api/billing/checkout',plan,cycle}]);
-    assert.equal(window.document.querySelector('#planCheckoutChoices select, #planCheckoutChoices input'),null);
-    assert.match(window.document.getElementById('checkoutEffective')!.textContent,/renova automaticamente até o cancelamento/);
+
+    await window.loadBilling();
+    await window.openPazoCheckout('pro');
+    const modal=window.document.getElementById('billingCheckoutModal')!;
+    assert.ok(!modal.classList.contains('hidden'));
+    assert.equal(mountedTarget,'#billingPaymentElement');
+    assert.ok(!window.document.getElementById('billingPaymentElementWrap')!.classList.contains('hidden'));
+    assert.deepEqual(requests,[{url:'/api/billing/preview',plan:'pro',cycle:'yearly'},{url:'/api/billing/checkout',plan:'pro',cycle:'yearly',offer_id:'pro-v1'}]);
+
+    await window.submitBillingCheckout();
+    assert.equal(confirmedCalls,1);
+    assert.deepEqual(requests.at(-1),{url:'/api/billing/confirm',session_id:'cs_test_123'});
+    assert.ok(modal.classList.contains('hidden'));
+    assert.equal(window.document.getElementById('billingCurrentPlan')!.textContent,'Plano Gestor / Solo');
   }finally{await window.happyDOM.close();}
-  }
 });
 
-test('Checkout bloqueado por Pix exibe a ação da Paddle e oculta as opções de contratação',async()=>{
-  const window=await dom(checkoutHtml({} as Env),[]);
+test('Troca agendada e atualização de cartão funcionam via cards flutuantes sem sair do painel',async()=>{
+  const window=await dom(INBOX_HTML,['public/js/inbox/billing.js']);
   try {
-    window.history.replaceState(null,'','/checkout?plan=ultra&cycle=monthly');
-    const managementUrl='https://sandbox-customer-portal.paddle.com/payment-method';
-    window.fetch=(async(url:string)=>{
-      if(url==='/api/billing')return new Response(JSON.stringify({enabled:true,plans:PLANS,plan:'pro',can_select_free:false}));
-      assert.equal(url,'/api/billing/preview');
-      return new Response(JSON.stringify({code:'PAYMENT_METHOD_CHANGE_REQUIRED',error:'Atualize o meio de pagamento.',update_payment_method_url:managementUrl}),{status:409});
+    const requests:any[]=[];
+    let setupConfirmed=0;
+    const billingState={enabled:true,environment:'sandbox',publishable_key:'pk_test_mock',plans:PLANS,plan:'pro',billing_cycle:'monthly',selected:true,has_subscription:true,status:'active',auto_renew:true,can_open_portal:true,can_manage_payment_method:true,can_select_free:false,ends_at:'2026-12-30T12:00:00Z',pending:null};
+    window.eval('var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};');
+    window.Stripe=()=>({
+      elements:()=>({create:()=>({mount(){},destroy(){}})}),
+      confirmSetup:async({redirect}:any)=>{assert.equal(redirect,'if_required');setupConfirmed++;return {setupIntent:{id:'seti_test_1'}};},
+    });
+    window.fetch=(async(url:string,init?:RequestInit)=>{
+      if(url==='/api/billing')return new Response(JSON.stringify(billingState));
+      const body=JSON.parse(String(init?.body||'{}'));
+      requests.push({url,...body});
+      if(url==='/api/billing/preview')return new Response(JSON.stringify({plan:'ultra',offer_id:'ultra-v1',cycle:'yearly',amount:497000,next_amount:497000,scheduled:true,effective_at:billingState.ends_at,fingerprint:'fp_test'}));
+      if(url==='/api/billing/checkout')return new Response(JSON.stringify({success:true,scheduled:true,effective_at:billingState.ends_at}));
+      if(url==='/api/billing/payment-method')return new Response(JSON.stringify({setupIntentId:'seti_test_1',clientSecret:'seti_secret',publishableKey:'pk_test_mock',environment:'sandbox'}));
+      if(url==='/api/billing/payment-method/confirm')return new Response(JSON.stringify({success:true}));
+      throw new Error('Unexpected fetch '+url);
     }) as any;
-    window.eval(fs.readFileSync('public/js/plan-checkout.js','utf8'));await window.happyDOM.whenAsyncComplete();
-    assert.ok(window.document.getElementById('planCheckoutChoices')!.classList.contains('hidden'));
-    const link=window.document.getElementById('checkoutUpdatePayment')!;
-    assert.ok(!link.classList.contains('hidden'));
-    assert.equal(link.getAttribute('href'),managementUrl);
+
+    await window.loadBilling();
+    await window.openPazoCheckout('ultra');
+    assert.ok(!window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'));
+    assert.ok(window.document.getElementById('billingPaymentElementWrap')!.classList.contains('hidden'));
+    await window.submitBillingCheckout();
+    assert.deepEqual(requests.slice(0,2),[{url:'/api/billing/preview',plan:'ultra',cycle:'yearly'},{url:'/api/billing/checkout',plan:'ultra',cycle:'yearly',offer_id:'ultra-v1',fingerprint:'fp_test'}]);
+    assert.ok(window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'));
+
+    await window.openPaymentMethodModal();
+    const pmModal=window.document.getElementById('billingPaymentMethodModal')!;
+    assert.ok(!pmModal.classList.contains('hidden'));
+    await window.submitPaymentMethodModal();
+    assert.equal(setupConfirmed,1);
+    assert.deepEqual(requests.at(-1),{url:'/api/billing/payment-method/confirm',setup_intent_id:'seti_test_1'});
+    assert.ok(pmModal.classList.contains('hidden'));
   }finally{await window.happyDOM.close();}
 });
 

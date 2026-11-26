@@ -19,8 +19,6 @@ await Promise.all([
   ['onboarding-page.ts', 'public/js/inbox/onboarding.js'],
   ['core-page.ts', 'public/js/inbox/core.js'],
   ['ui.ts', 'public/js/ui.js'],
-  ['checkout.ts', 'public/js/checkout.js'],
-  ['plan-checkout.ts', 'public/js/plan-checkout.js'],
 ].map(([entry, outfile]) => build({
   entryPoints: [`src/client/${entry}`],
   outfile,

@@ -65,7 +65,7 @@ declare global {
     };
     FB?: any;
     fbAsyncInit?: () => void;
-    Paddle?: any;
+    Stripe?: any;
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (str: string | null | undefined) => string;
     updateChatComposer?: () => void;

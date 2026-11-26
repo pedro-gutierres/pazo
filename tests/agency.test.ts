@@ -21,6 +21,9 @@ function setup(beforeMigration?: string) {
     if (migration === beforeMigration) break;
     db.sqlite.exec(fs.readFileSync('migrations/'+migration,'utf8'));
   }
+  if (beforeMigration && beforeMigration < '0051_stripe_billing.sql') {
+    db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
+  }
   const env: Env = {
     DB:db, INBOX:{} as Queue, AUTH_SECRET:'agency-test-secret', GRAPH_VERSION:'v26.0',
     META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'token', ANTHROPIC_API_KEY:'test', CLAUDE_MODEL:'test', CLAUDE_EFFORT:'low',

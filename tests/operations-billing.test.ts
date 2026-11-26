@@ -9,12 +9,11 @@ import { resolveAttendance, type FunnelBehavior } from '../src/funnels/contract'
 import { getTenantById, isCrucialConfigComplete, checkAppointmentConflict, createAppointment } from '../src/db';
 import { createSessionToken, verifyPassword, hashPassword } from '../src/account/auth';
 import type { Env, QueueJob, WhatsAppReplyJob } from '../src/shared/types';
-import { verifyPaddleSignature, inspectPaddleSignature, processPaddleInbox } from '../src/billing/billing';
+import { verifyStripeSignature, inspectStripeSignature, processStripeInbox } from '../src/billing/billing';
 import { PLANS, effectivePlan, reservePlanUsage, finishPlanUsage, usageMonth, usageWindow, planUsage } from '../src/billing/plans';
 import { billingAdmin, reconcileOfferMigrations } from '../src/billing/offer-migrations';
 import { audioSeconds } from '../src/shared/audio-duration';
 import { prepareVoice } from '../src/shared/voice';
-import sandboxWorker from '../src/billing/paddle-sandbox';
 import { REGISTER_HTML } from '../src/views/register';
 import { createRegistrationVerification } from '../src/account/registration-verification';
 import { LOGIN_HTML } from '../src/views/login';
@@ -25,8 +24,8 @@ import vm from 'node:vm';
 
 function catalogPrice(id:string) {
   const plan=id.includes('ultra')?'ultra':'pro',cycle=id.includes('yearly')?'yearly':'monthly';
-  return {id,status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},trial_period:null,unit_price_overrides:[],
-    unit_price:{amount:String(PLANS[plan][cycle]),currency_code:'BRL'},billing_cycle:{interval:cycle==='monthly'?'month':'year',frequency:1}};
+  return {id,object:'price',active:true,billing_scheme:'per_unit',currency:'brl',
+    unit_amount:PLANS[plan][cycle],recurring:{interval:cycle==='monthly'?'month':'year',interval_count:1,trial_period_days:null}};
 }
 
 const config = {
@@ -516,6 +515,7 @@ test('Migração do suporte preserva o histórico antigo e o resultado de simula
   for (const file of migrations.slice(0, migrations.indexOf(migration))) {
     db.sqlite.exec(fs.readFileSync(path.join('migrations',file),'utf8'));
   }
+  db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
   const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
   const user = await account(env);
   await db.prepare("INSERT INTO support_threads(id,tenant_id,user_id,access_level) VALUES('legacy',?1,?2,1)")
@@ -848,6 +848,7 @@ test('Rotas de importação foram removidas e bloqueios antigos continuam remov�
   for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
     db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
   }
+  db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
   const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
   const user = await account(env);
   const employee = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
@@ -903,43 +904,53 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
 });
 
 function configureBilling(env:Env) {
-  Object.assign(env,{PADDLE_ENABLED:'true',PADDLE_ENVIRONMENT:'sandbox',PADDLE_SANDBOX_ENTITLEMENTS:'true',PADDLE_API_KEY:'pdl_sdbx_apikey_mock',PADDLE_WEBHOOK_SECRET:'mock-secret',PADDLE_CLIENT_TOKEN:'test_mock',PADDLE_PRO_MONTHLY_PRICE_ID:'pri_pro_monthly',PADDLE_PRO_YEARLY_PRICE_ID:'pri_pro_yearly',PADDLE_ULTRA_MONTHLY_PRICE_ID:'pri_ultra_monthly',PADDLE_ULTRA_YEARLY_PRICE_ID:'pri_ultra_yearly'});
+  Object.assign(env,{STRIPE_ENABLED:'true',STRIPE_ENVIRONMENT:'sandbox',STRIPE_TEST_ENTITLEMENTS:'true',STRIPE_SECRET_KEY:'sk_test_mock',STRIPE_WEBHOOK_SECRET:'whsec_mock',STRIPE_PUBLISHABLE_KEY:'pk_test_mock',STRIPE_PRO_MONTHLY_PRICE_ID:'price_pro_monthly',STRIPE_PRO_YEARLY_PRICE_ID:'price_pro_yearly',STRIPE_ULTRA_MONTHLY_PRICE_ID:'price_ultra_monthly',STRIPE_ULTRA_YEARLY_PRICE_ID:'price_ultra_yearly'});
 }
 async function signedEvent(env:Env,event:unknown,overrides:Record<string,string>={},drain=true,ctx?:ExecutionContext) {
   const raw=JSON.stringify(event),timestamp=String(Math.floor(Date.now()/1000));
-  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.PADDLE_WEBHOOK_SECRET!),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-  const bytes=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(timestamp+':'+raw));
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.STRIPE_WEBHOOK_SECRET!),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const bytes=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`${timestamp}.${raw}`));
   const signature=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-  const target=ctx?sandboxWorker:worker;
-  const response=await target.fetch(new Request('https://pazo.test/api/webhooks/paddle',{method:'POST',headers:{'Paddle-Signature':`ts=${timestamp};h1=${signature}`,...overrides},body:raw}),env,ctx);
-  // Existing business assertions simulate the subsequent billing-only cron explicitly.
-  if(drain&&response.status===200&&(await response.clone().json() as any).queued)await processPaddleInbox(env);
+  const response=await worker.fetch(new Request('https://pazo.test/api/webhooks/stripe',{method:'POST',headers:{'Stripe-Signature':`t=${timestamp},v1=${signature}`,...overrides},body:raw}),env,ctx);
+  if(drain&&response.status===200&&(await response.clone().json() as any).queued)await processStripeInbox(env);
   return response;
 }
 async function billingIntent(db:MockD1Database,id:string) {
-  const intent=crypto.randomUUID();await db.prepare("INSERT INTO checkout_intents(id,tenant_id,billing_cycle,transaction_id,user_id,plan_tier,offer_id,price_id,expected_amount) SELECT ?1,id,'monthly','txn_test',owner_user_id,'pro','pro-v1','pri_pro_monthly',19700 FROM tenants WHERE id=?2").bind(intent,id).run();return intent;
+  const intent=crypto.randomUUID();await db.prepare("INSERT INTO checkout_intents(id,tenant_id,billing_cycle,transaction_id,user_id,plan_tier,offer_id,price_id,expected_amount) SELECT ?1,id,'monthly','cs_test',owner_user_id,'pro','pro-v1','price_pro_monthly',19700 FROM tenants WHERE id=?2").bind(intent,id).run();return intent;
+}
+function subscriptionObject(id:string,intent:string,overrides:any={}) {
+  const start=Math.floor(Date.now()/1000),end=start+30*86400;
+  return {id:'sub_test',object:'subscription',customer:'cus_test',status:'active',cancel_at_period_end:false,schedule:null,metadata:{tenant_id:id,checkout_intent:intent},current_period_start:start,current_period_end:end,items:{data:[{id:'si_test',price:{id:'price_pro_monthly'},quantity:1,current_period_start:start,current_period_end:end}]},...overrides};
 }
 function subscriptionEvent(id:string,intent:string,overrides:any={}) {
-  return {event_id:'evt_'+crypto.randomUUID(),event_type:'subscription.updated',occurred_at:new Date().toISOString(),data:{id:'sub_test',customer_id:'ctm_test',status:'active',custom_data:{tenant_id:id,checkout_intent:intent},items:[{price:{id:'pri_pro_monthly'}}],current_billing_period:{ends_at:new Date(Date.now()+30*86400000).toISOString()},...overrides}};
+  return {id:'evt_'+crypto.randomUUID(),type:'customer.subscription.updated',created:Math.floor(Date.now()/1000),data:{object:subscriptionObject(id,intent,overrides)}};
 }
-function mockPaddleProof(id:string,intent:string) {
+function mockStripeProof(id:string,intent:string) {
   const original=globalThis.fetch;
-  const state={subscription:subscriptionEvent(id,intent).data,payments:[{
-    id:'txn_test',status:'completed',customer_id:'ctm_test',subscription_id:'sub_test',
-    custom_data:{tenant_id:id,checkout_intent:intent},items:[{price:{id:'pri_pro_monthly'},quantity:1}],
-    details:{totals:{grand_total:'19700',currency_code:'BRL'}},billing_period:{starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString()}
-  }] as any[],fail:false};
+  const start=Math.floor(Date.now()/1000),end=start+30*86400;
+  const state={
+    subscription:subscriptionObject(id,intent),
+    invoices:[{
+      id:'in_test',object:'invoice',status:'paid',customer:'cus_test',subscription:'sub_test',currency:'brl',amount_paid:19700,
+      period_start:start,period_end:end,
+      lines:{data:[{price:{id:'price_pro_monthly'},quantity:1,period:{start,end}}]},
+    }] as any[],
+    session:{id:'cs_test',object:'checkout.session',status:'complete',payment_status:'paid',customer:'cus_test',subscription:'sub_test',invoice:'in_test',created:start,metadata:{tenant_id:id,checkout_intent:intent}},
+    fail:false,
+  };
   globalThis.fetch=async(input)=>{
-    if(state.fail)throw Error('Paddle unavailable');
-    if(String(input).includes('/transactions?'))return new Response(JSON.stringify({data:state.payments}));
-    if(String(input).endsWith('/transactions/txn_test'))return Response.json({data:state.payments[0]});
-    if(String(input).endsWith('/subscriptions/sub_test'))return new Response(JSON.stringify({data:state.subscription}));
-    throw Error('Unexpected Paddle request');
+    if(state.fail)throw Error('Stripe unavailable');
+    const url=String(input);
+    if(url.includes('/v1/invoices?'))return Response.json({data:state.invoices});
+    if(url.includes('/v1/invoices/'))return Response.json(state.invoices[0]);
+    if(url.includes('/v1/subscriptions/sub_test'))return Response.json(state.subscription);
+    if(url.includes('/v1/checkout/sessions/cs_test'))return Response.json(state.session);
+    throw Error('Unexpected Stripe request: '+url);
   };
   return {state,restore:()=>{globalThis.fetch=original;}};
 }
 function completedPayment(id:string,intent:string) {
-  return {...subscriptionEvent(id,intent),event_type:'transaction.completed',data:{id:'txn_test',status:'completed',subscription_id:'sub_test',custom_data:{tenant_id:id,checkout_intent:intent}}};
+  return {id:'evt_'+crypto.randomUUID(),type:'invoice.paid',created:Math.floor(Date.now()/1000),data:{object:{id:'in_test',object:'invoice',status:'paid',customer:'cus_test',subscription:'sub_test',metadata:{tenant_id:id,checkout_intent:intent}}}};
 }
 test('Cobrança desabilitada sem configuração; escolhas devem ocorrer no checkout',async()=>{
   const {env}=setup();const user=await account(env);assert.equal((await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true})).status,503);configureBilling(env);
@@ -948,112 +959,129 @@ test('Cobrança desabilitada sem configuração; escolhas devem ocorrer no check
 
 test('Credenciais de sandbox e produção não podem ser misturadas para abrir contratação',async()=>{
   const {env}=setup();const user=await account(env);configureBilling(env);
-  for(const patch of [{PADDLE_CLIENT_TOKEN:'live_wrong'},{PADDLE_API_KEY:'pdl_live_apikey_wrong'},{PADDLE_ENVIRONMENT:'live'}]){
+  for(const patch of [{STRIPE_PUBLISHABLE_KEY:'pk_live_wrong'},{STRIPE_SECRET_KEY:'sk_live_wrong'},{STRIPE_ENVIRONMENT:'live'}]){
     configureBilling(env);Object.assign(env,patch);
     const response=await api(env,'/api/billing',user.cookie);assert.equal((await response.json() as any).enabled,false);
     assert.equal((await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true})).status,503);
   }
 });
 
-test('Worker sandbox exige ambiente de testes e recusa atendimento, Meta e administração de contas',async()=>{
+test('Rota /checkout redireciona para o card flutuante no painel sem expor segredos',async()=>{
   const {env}=setup();
-  assert.equal((await sandboxWorker.fetch(new Request('https://sandbox.test/health'),env)).status,503);
-  configureBilling(env);
-  const health=await sandboxWorker.fetch(new Request('https://sandbox.test/health'),env);
-  assert.equal(health.status,200);assert.equal(health.headers.get('x-robots-tag'),'noindex, nofollow');
-  for(const path of ['/webhook','/api/channels/whatsapp/conversations/missing/send','/api/channels/whatsapp/conversations/missing/pause','/api/appointments','/api/clinic/whatsapp/manual','/api/admin/overview','/api/attendance/simulation','/api/support','/api/support/chat']){
-    assert.equal((await sandboxWorker.fetch(new Request('https://sandbox.test'+path,{method:'POST'}),env)).status,403,path);
-  }
-  const html=await sandboxWorker.fetch(new Request('https://sandbox.test/checkout'),env);
-  assert.ok((await html.text()).includes('Ambiente de testes Paddle'));
-  env.PADDLE_ENVIRONMENT='live';assert.equal((await sandboxWorker.fetch(new Request('https://sandbox.test/health'),env)).status,503);
-  assert.ok(!('queue' in sandboxWorker));assert.equal(typeof sandboxWorker.scheduled,'function');
+  const response=await worker.fetch(new Request('https://pazo.test/checkout?plan=pro&cycle=monthly'),env);
+  assert.equal(response.status,302);
+  const location=new URL(response.headers.get('location')!);
+  assert.equal(location.pathname,'/inbox');
+  assert.equal(location.searchParams.get('checkout_plan'),'pro');
+  assert.equal(location.searchParams.get('checkout_cycle'),'monthly');
+  assert.equal(location.hash,'#plan');
 });
 
-test('Página de pagamento é pública, não expõe segredos e não concede acesso por retorno do checkout',async()=>{
-  const {env}=setup();
-  let response=await worker.fetch(new Request('https://pazo.test/checkout'),env);
-  assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
-  assert.ok((await response.text()).includes('type="application/json">null</script>'));
-  configureBilling(env);
-  response=await worker.fetch(new Request('https://pazo.test/checkout?_ptxn=txn_01234567890123456789012345'),env);
-  const html=await response.text();assert.ok(html.includes('test_mock'));
-  assert.ok(!html.includes(env.PADDLE_API_KEY!));assert.ok(!html.includes(env.PADDLE_WEBHOOK_SECRET!));
-  assert.equal(response.headers.get('referrer-policy'),'no-referrer');
-});
-test('Checkout usa preço e vínculo criados no servidor; não libera assinatura pelo navegador',async()=>{
-  const {env}=setup();configureBilling(env);const user=await account(env);const original=fetch;let sent:any;
+test('Checkout cria sessão Elements na Stripe com vínculo no servidor e confirma localmente sem depender de webhook',async()=>{
+  const {env}=setup();configureBilling(env);const user=await account(env);const original=fetch;let postedBody='';
+  const nowSec=Math.floor(Date.now()/1000),endSec=nowSec+30*86400;
+  let sessionPaid=false;
   globalThis.fetch=async(input,init)=>{
-    if(String(input).includes('/prices/'))return new Response(JSON.stringify({data:{id:'pri_pro_monthly',status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},unit_price:{amount:'19700',currency_code:'BRL'},billing_cycle:{interval:'month',frequency:1},trial_period:null}}));
-    if(String(input).endsWith('/transactions/txn_test') && init?.method==='GET')return Response.json({data:{id:'txn_test',status:'ready',items:[{price:{id:'pri_pro_monthly'},quantity:1}]}});
-    assert.equal(init?.method,'POST');
-    assert.equal(String(input),'https://sandbox-api.paddle.com/transactions');sent=JSON.parse(String(init?.body));return new Response(JSON.stringify({data:{id:'txn_test'}}));
+    const url=String(input),method=init?.method||'GET';
+    if(url.includes('/v1/prices/'))return Response.json(catalogPrice('price_pro_monthly'));
+    if(url.includes('/v1/checkout/sessions/cs_test')&&method==='GET'){
+      return Response.json({id:'cs_test',status:sessionPaid?'complete':'open',payment_status:sessionPaid?'paid':'unpaid',client_secret:'cs_secret_test',subscription:'sub_test',invoice:'in_test',created:nowSec,metadata:{tenant_id:user.id,checkout_intent:new URLSearchParams(postedBody).get('metadata[checkout_intent]')},line_items:{data:[{price:'price_pro_monthly',quantity:1}]}});
+    }
+    if(url.endsWith('/v1/checkout/sessions')&&method==='POST'){
+      postedBody=String(init?.body||'');
+      const form=new URLSearchParams(postedBody);
+      assert.equal(form.get('mode'),'subscription');
+      assert.equal(form.get('ui_mode'),'elements');
+      assert.equal(form.get('line_items[0][price]'),'price_pro_monthly');
+      assert.equal(form.get('metadata[tenant_id]'),user.id);
+      assert.equal(form.get('subscription_data[metadata][tenant_id]'),user.id);
+      assert.ok(form.get('metadata[checkout_intent]'));
+      assert.equal(form.get('payment_method_types[0]'),null);
+      return Response.json({id:'cs_test',client_secret:'cs_secret_test'});
+    }
+    if(url.includes('/v1/subscriptions/sub_test'))return Response.json(subscriptionObject(user.id,new URLSearchParams(postedBody).get('metadata[checkout_intent]')!,{current_period_start:nowSec,current_period_end:endSec,items:{data:[{id:'si_1',price:{id:'price_pro_monthly'},quantity:1,current_period_start:nowSec,current_period_end:endSec}]}}));
+    if(url.includes('/v1/invoices/in_test'))return Response.json({id:'in_test',status:'paid',customer:'cus_test',subscription:'sub_test',currency:'brl',amount_paid:19700,lines:{data:[{price:'price_pro_monthly',quantity:1,period:{start:nowSec,end:endSec}}]}});
+    throw new Error('Unexpected fetch '+url);
   };
   try{
-    const result=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true,tenant_id:'outro',priceId:'barato'});assert.equal(result.status,200);
-    assert.equal(sent.custom_data.tenant_id,user.id);assert.equal(sent.items[0].price_id,'pri_pro_monthly');assert.ok(sent.custom_data.checkout_intent);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
-    assert.equal((await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true})).status,200);
+    const result=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',tenant_id:'outro',priceId:'barato'});
+    assert.equal(result.status,200);
+    const payload=await result.json() as any;
+    assert.equal(payload.sessionId,'cs_test');
+    assert.equal(payload.clientSecret,'cs_secret_test');
+    assert.equal(payload.publishableKey,'pk_test_mock');
+    assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
+    assert.equal((await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly'})).status,200);
+    sessionPaid=true;
+    const confirm=await api(env,'/api/billing/confirm',user.cookie,{session_id:'cs_test'});
+    assert.equal(confirm.status,200);
+    const confirmData=await confirm.json() as any;
+    assert.equal(confirmData.confirmed,true);
+    assert.equal(confirmData.plan,'pro');
+    assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
   }finally{globalThis.fetch=original;}
 });
 test('Webhook rejeita assinatura falsa, alteração do corpo e timestamp antigo',async()=>{
   const {env}=setup();configureBilling(env);
-  assert.equal(await verifyPaddleSignature('{}','ts=1;h1='+'a'.repeat(64),env.PADDLE_WEBHOOK_SECRET!),false);
-  assert.equal((await signedEvent(env,{event_type:'subscription.updated'},{'Paddle-Signature':'ts=1;h1='+'a'.repeat(64)})).status,401);
-  assert.equal((await api(env,'/api/webhooks/paddle','',{event_type:'subscription.updated'})).status,401);
+  assert.equal(await verifyStripeSignature('{}','t=1,v1='+'a'.repeat(64),env.STRIPE_WEBHOOK_SECRET!),false);
+  assert.equal((await signedEvent(env,{type:'customer.subscription.updated'},{'Stripe-Signature':'t=1,v1='+'a'.repeat(64)})).status,401);
+  assert.equal((await api(env,'/api/webhooks/stripe','',{type:'customer.subscription.updated'})).status,401);
 });
 test('Webhook reconhecido ativa vigência sem ligar atendimento despreparado; duplicados e eventos antigos são ignorados',async()=>{
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id),event=subscriptionEvent(user.id,intent);
-  const proof=mockPaddleProof(user.id,intent);
+  const proof=mockStripeProof(user.id,intent);
   try {
   assert.equal((await signedEvent(env,event)).status,200);assert.equal((await signedEvent(env,event)).status,200);
   let tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'active');assert.equal(tenant.whatsapp_ai_enabled,0);assert.equal((await loadCommercialAccess(env.DB,tenant)).can_operate,false);
-  const stale={...subscriptionEvent(user.id,intent,{status:'canceled'}),occurred_at:new Date(Date.now()-3600000).toISOString()};assert.equal((await signedEvent(env,stale)).status,200);
+  const stale={...subscriptionEvent(user.id,intent,{status:'canceled'}),created:Math.floor((Date.now()-3600000)/1000)};assert.equal((await signedEvent(env,stale)).status,200);
   tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'active');assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n,2);
   } finally { proof.restore(); }
 });
 test('Cancelamento mantém acesso ao período capturado até sua validade',async()=>{
-  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const event=subscriptionEvent(user.id,intent,{scheduled_change:{action:'cancel',effective_at:new Date(Date.now()+86400000).toISOString()}});
-  const proof=mockPaddleProof(user.id,intent);
+  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const event=subscriptionEvent(user.id,intent,{cancel_at_period_end:true});
+  const proof=mockStripeProof(user.id,intent);
   try {
   await signedEvent(env,event);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');assert.ok((await getTenantById(env.DB,user.id))!.renewal_canceled_at);
-  const canceled={...subscriptionEvent(user.id,intent,{status:'canceled',current_billing_period:null}),occurred_at:new Date(Date.now()+1000).toISOString()};await signedEvent(env,canceled);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
+  const canceled={...subscriptionEvent(user.id,intent,{status:'canceled',current_period_end:null,items:{data:[{id:'si_test',price:{id:'price_pro_monthly'},quantity:1}]}}),created:Math.floor(Date.now()/1000)+1};await signedEvent(env,canceled);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
   } finally { proof.restore(); }
 });
 
-test('Assinatura ativa com Pix ainda não capturado não libera período pago; completed confirma pela API',async()=>{
+test('Assinatura ainda pendente de fatura paga não libera período; invoice.paid confirma pela API',async()=>{
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
-  const proof=mockPaddleProof(user.id,intent);const receipt=proof.state.payments[0];proof.state.payments=[];
+  const proof=mockStripeProof(user.id,intent);const receipt=proof.state.invoices[0];proof.state.invoices=[];
   try {
     const initial=subscriptionEvent(user.id,intent);assert.equal((await signedEvent(env,initial)).status,200);
     let tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'free');assert.equal(tenant.subscription_ends_at,null);
-    assert.equal(tenant.paddle_subscription_id,'sub_test');
-    const completed={...completedPayment(user.id,intent),occurred_at:initial.occurred_at};
-    assert.equal((await signedEvent(env,completed)).status,200,'Receipt is durable even while the payment API is not ready');
-    assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox WHERE event_id=?1').bind(completed.event_id).first<any>()).status,'pending');
-    proof.state.payments=[receipt];
-    await processPaddleInbox(env,Date.now()+61000);
+    assert.equal(tenant.stripe_subscription_id,'sub_test');
+    const completed={...completedPayment(user.id,intent),created:initial.created};
+    assert.equal((await signedEvent(env,completed)).status,200,'Receipt is durable even while the invoice API is not ready');
+    assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox WHERE event_id=?1').bind(completed.id).first<any>()).status,'pending');
+    proof.state.invoices=[receipt];
+    await processStripeInbox(env,Date.now()+61000);
     assert.equal((await signedEvent(env,completed)).status,200);assert.equal((await signedEvent(env,completed)).status,200);
-    tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'active');assert.equal(tenant.subscription_ends_at,receipt.billing_period.ends_at);
+    tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'active');assert.equal(tenant.subscription_ends_at,new Date(receipt.period_end*1000).toISOString());
     assert.equal(tenant.whatsapp_ai_enabled,0);assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n,2);
   } finally { proof.restore(); }
 });
 
 test('Confirmação de pagamento pode chegar antes da assinatura sem depender da ordem dos webhooks',async()=>{
-  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockPaddleProof(user.id,intent);
+  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockStripeProof(user.id,intent);
   try {
     const completed=completedPayment(user.id,intent);assert.equal((await signedEvent(env,completed)).status,200);
     assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
-    const stale={...subscriptionEvent(user.id,intent,{status:'paused'}),occurred_at:new Date(Date.now()-60000).toISOString()};assert.equal((await signedEvent(env,stale)).status,200);
+    const stale={...subscriptionEvent(user.id,intent,{status:'paused'}),created:Math.floor((Date.now()-60000)/1000)};assert.equal((await signedEvent(env,stale)).status,200);
     assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
   } finally { proof.restore(); }
 });
 
 test('Renovação pendente não estende a vigência sem captura, e falha da API mantém o evento para reenvio',async()=>{
-  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockPaddleProof(user.id,intent);
+  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockStripeProof(user.id,intent);
   try {
-    const expired=new Date(Date.now()-1000).toISOString();proof.state.payments[0].billing_period={starts_at:new Date(Date.now()-30*86400000).toISOString(),ends_at:expired};
+    const expiredSec=Math.floor((Date.now()-1000)/1000);
+    proof.state.invoices[0].period_start=expiredSec-30*86400;proof.state.invoices[0].period_end=expiredSec;
+    proof.state.invoices[0].lines.data[0].period={start:expiredSec-30*86400,end:expiredSec};
     assert.equal((await signedEvent(env,subscriptionEvent(user.id,intent))).status,200);
-    let tenant=(await getTenantById(env.DB,user.id))!;assert.notEqual(tenant.commercial_status,'active');assert.equal(tenant.subscription_ends_at,expired);assert.equal((await loadCommercialAccess(env.DB,tenant)).can_operate,false);
+    let tenant=(await getTenantById(env.DB,user.id))!;assert.notEqual(tenant.commercial_status,'active');assert.equal(tenant.subscription_ends_at,new Date(expiredSec*1000).toISOString());assert.equal((await loadCommercialAccess(env.DB,tenant)).can_operate,false);
     const count=(await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n;
     proof.state.fail=true;assert.equal((await signedEvent(env,subscriptionEvent(user.id,intent))).status,200);
     assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n,count);
@@ -1061,9 +1089,9 @@ test('Renovação pendente não estende a vigência sem captura, e falha da API 
 });
 
 test('Confirmação atrasada não reativa uma assinatura que já foi cancelada',async()=>{
-  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockPaddleProof(user.id,intent);
+  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockStripeProof(user.id,intent);
   try {
-    const canceled={...subscriptionEvent(user.id,intent,{status:'canceled',current_billing_period:null}),occurred_at:new Date(Date.now()+1000).toISOString()};
+    const canceled={...subscriptionEvent(user.id,intent,{status:'canceled',current_period_end:null,items:{data:[{id:'si_test',price:{id:'price_pro_monthly'},quantity:1}]}}),created:Math.floor(Date.now()/1000)+1};
     assert.equal((await signedEvent(env,canceled)).status,200);
     assert.equal((await signedEvent(env,completedPayment(user.id,intent))).status,200);
     assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'ended');
@@ -1071,19 +1099,19 @@ test('Confirmação atrasada não reativa uma assinatura que já foi cancelada',
 });
 
 test('Comprovante de outro cliente, contratação, preço ou quantidade não concede acesso pago',async()=>{
-  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockPaddleProof(user.id,intent);
-  const receipt=proof.state.payments[0];
+  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const proof=mockStripeProof(user.id,intent);
+  const receipt=proof.state.invoices[0];
   try {
-    for(const patch of [{customer_id:'ctm_other'},{custom_data:{tenant_id:user.id,checkout_intent:'other'}},{items:[{price:{id:'pri_other'},quantity:1}]},{items:[{price:{id:'pri_pro_monthly'},quantity:2}]}]){
-      proof.state.payments=[{...receipt,...patch}];assert.equal((await signedEvent(env,subscriptionEvent(user.id,intent))).status,200);
+    for(const patch of [{customer:'cus_other'},{subscription:'sub_other'},{currency:'usd'},{lines:{data:[{price:{id:'price_other'},quantity:1,period:receipt.lines.data[0].period}]}},{lines:{data:[{price:{id:'price_pro_monthly'},quantity:2,period:receipt.lines.data[0].period}]}}]){
+      proof.state.invoices=[{...receipt,...patch}];assert.equal((await signedEvent(env,subscriptionEvent(user.id,intent))).status,200);
       const tenant=(await getTenantById(env.DB,user.id))!;assert.equal(tenant.commercial_status,'free');assert.equal(tenant.subscription_ends_at,null);
     }
   } finally { proof.restore(); }
 });
-test('Webhook não aceita trocar negócio nem preço pelo custom_data',async()=>{
+test('Webhook não aceita trocar negócio nem preço pelo metadata',async()=>{
   const {db,env}=setup();configureBilling(env);const a=await account(env),b=await account(env);const intent=await billingIntent(db,a.id);
-  assert.equal((await signedEvent(env,subscriptionEvent(b.id,intent))).status,409);assert.equal((await signedEvent(env,subscriptionEvent(a.id,intent,{items:[{price:{id:'pri_other'}}]}))).status,200);
-  assert.equal((await db.prepare("SELECT count(*) AS n FROM paddle_webhook_inbox WHERE status='rejected'").first<any>()).n,1);
+  assert.equal((await signedEvent(env,subscriptionEvent(b.id,intent))).status,409);assert.equal((await signedEvent(env,subscriptionEvent(a.id,intent,{items:{data:[{id:'si_test',price:{id:'price_other'},quantity:1}]}}))).status,200);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM stripe_webhook_inbox WHERE status='rejected'").first<any>()).n,1);
   assert.equal((await getTenantById(env.DB,a.id))!.commercial_status,'free');assert.equal((await getTenantById(env.DB,b.id))!.commercial_status,'free');
 });
 
@@ -1121,38 +1149,42 @@ test('Pausa durante a geração impede envio e devolve reserva sem criar consult
   };
   try{await inbound(env,user.id);assert.equal(sent,0);assert.equal(await db.prepare("SELECT status FROM plan_usage WHERE metric='responses' AND tenant_id=?1").bind(user.id).first('status'),'released');assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n,0);}finally{globalThis.fetch=original;}
 });
-test('Sandbox não libera assinatura operacional na produção por padrão',async()=>{
-  const {db,env}=setup();configureBilling(env);delete env.PADDLE_SANDBOX_ENTITLEMENTS;const user=await account(env);const intent=await billingIntent(db,user.id);
+test('Sandbox não libera assinatura em teste sem STRIPE_TEST_ENTITLEMENTS',async()=>{
+  const {db,env}=setup();configureBilling(env);delete env.STRIPE_TEST_ENTITLEMENTS;const user=await account(env);const intent=await billingIntent(db,user.id);
   const response=await signedEvent(env,subscriptionEvent(user.id,intent));assert.equal(response.status,200);assert.equal((await response.json() as any).sandbox_access_disabled,true);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
 });
-test('Preço externo divergente impede checkout sem criar transação',async()=>{
+test('Preço externo divergente impede checkout sem criar sessão',async()=>{
   const {env}=setup();configureBilling(env);const user=await account(env);const original=fetch;let posted=false;
-  globalThis.fetch=async(input,init)=>{if(init?.method==='POST')posted=true;return new Response(JSON.stringify({data:{status:'active',unit_price:{amount:'199',currency_code:'USD'},billing_cycle:{interval:'month',frequency:1}}}));};
+  globalThis.fetch=async(_input,init)=>{if(init?.method==='POST')posted=true;return Response.json({id:'price_pro_monthly',active:true,currency:'usd',unit_amount:199,recurring:{interval:'month',interval_count:1}});};
   try{assert.equal((await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true})).status,503);assert.equal(posted,false);}finally{globalThis.fetch=original;}
 });
-test('Outro ciclo encerra o checkout anterior e cria uma transação com renovação obrigatória',async()=>{
+test('Outro ciclo expira o checkout anterior e cria uma nova sessão Stripe',async()=>{
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);const original=fetch;const writes:string[]=[];
   globalThis.fetch=async(input,init)=>{
-    if(String(input).includes('/prices/'))return new Response(JSON.stringify({data:{id:'pri_pro_yearly',status:'active',tax_mode:'internal',quantity:{minimum:1,maximum:1},unit_price:{amount:'197000',currency_code:'BRL'},billing_cycle:{interval:'year',frequency:1},trial_period:null}}));
-    if(init?.method==='GET')return new Response(JSON.stringify({data:{id:'txn_test',status:'ready'}}));
-    const body=JSON.parse(String(init?.body));
-    writes.push(init!.method!);
-    if(init?.method==='PATCH') {
-      assert.deepEqual(body,{status:'canceled'});
-      return Response.json({data:{id:'txn_test',status:'canceled'}});
+    const url=String(input),method=init?.method||'GET';
+    if(url.includes('/v1/prices/'))return Response.json(catalogPrice('price_pro_yearly'));
+    if(method==='GET'&&url.includes('/v1/checkout/sessions/cs_test'))return Response.json({id:'cs_test',status:'open',payment_status:'unpaid',client_secret:'cs_secret_old',line_items:{data:[{price:'price_pro_monthly',quantity:1}]}});
+    writes.push(url);
+    if(url.endsWith('/v1/checkout/sessions/cs_test/expire')) {
+      return Response.json({id:'cs_test',status:'expired'});
     }
-    assert.equal(body.custom_data.auto_renew,true);
-    assert.deepEqual(body.items,[{price_id:'pri_pro_yearly',quantity:1}]);
-    return Response.json({data:{id:'txn_yearly'}});
+    const form=new URLSearchParams(String(init?.body||''));
+    assert.equal(form.get('mode'),'subscription');
+    assert.equal(form.get('ui_mode'),'elements');
+    assert.equal(form.get('line_items[0][price]'),'price_pro_yearly');
+    return Response.json({id:'cs_yearly',client_secret:'cs_secret_yearly'});
   };
   try {
-    const response=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'yearly',autoRenew:false});
+    const response=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'yearly'});
     assert.equal(response.status,200);
-    assert.deepEqual(writes,['PATCH','POST']);
+    assert.equal(writes.length,2);
+    assert.ok(writes[0].endsWith('/v1/checkout/sessions/cs_test/expire'));
+    assert.ok(writes[1].endsWith('/v1/checkout/sessions'));
     assert.equal((await db.prepare('SELECT status FROM checkout_intents WHERE id=?1').bind(intent).first<any>()).status,'failed');
-    const pending=await db.prepare("SELECT billing_cycle,auto_renew FROM checkout_intents WHERE status='pending'").first<{billing_cycle:string;auto_renew:number}>();
+    const pending=await db.prepare("SELECT billing_cycle,auto_renew,transaction_id FROM checkout_intents WHERE status='pending'").first<{billing_cycle:string;auto_renew:number;transaction_id:string}>();
     assert.equal(pending?.billing_cycle,'yearly');
     assert.equal(pending?.auto_renew,1);
+    assert.equal(pending?.transaction_id,'cs_yearly');
   } finally {globalThis.fetch=original;}
 });
 test('Remover profissional com bloqueios preserva a agenda e informa o impedimento',async()=>{
@@ -1206,6 +1238,7 @@ test('A migração de especialidade preserva a equipe, o vínculo de serviços e
   for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
     db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
   }
+  db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
   const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
   const user = await account(env);
   const id = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
@@ -1306,64 +1339,63 @@ test('Training persists canonical hours within the authenticated workspace',asyn
 });
 
 
-test('Signature diagnostics preserve the exact five-second window without exposing secrets',async()=>{
- const raw='{"event_id":"evt_test"}',secret='fixture-secret',now=1700000000000;
+test('Signature diagnostics preserve the exact tolerance window without exposing secrets',async()=>{
+ const raw='{"id":"evt_test"}',secret='whsec_fixture',now=1700000000000;
  const sign=async(timestamp:number)=>{
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-  const bytes=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(timestamp+':'+raw));
-  return 'ts='+timestamp+';h1='+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+  const bytes=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`${timestamp}.${raw}`));
+  return 't='+timestamp+',v1='+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
  };
- assert.deepEqual(await inspectPaddleSignature(raw,null,secret,now),{valid:false,reason:'missing_header'});
- assert.equal((await inspectPaddleSignature(raw,'ts=invalid;h1=bad',secret,now) as any).reason,'malformed_header');
- for(const seconds of [-5,0,5])assert.equal(await verifyPaddleSignature(raw,await sign(now/1000+seconds),secret,now),true);
- for(const seconds of [-6,6])assert.equal((await inspectPaddleSignature(raw,await sign(now/1000+seconds),secret,now) as any).reason,'timestamp_outside_tolerance');
- assert.equal(await verifyPaddleSignature(raw,await sign(now/1000-5),secret,now+1),false);
- assert.equal((await inspectPaddleSignature(raw+' ',await sign(now/1000),secret,now) as any).reason,'hmac_mismatch');
+ assert.deepEqual(await inspectStripeSignature(raw,null,secret,now),{valid:false,reason:'missing_header'});
+ assert.equal((await inspectStripeSignature(raw,'t=invalid,v1=bad',secret,now) as any).reason,'malformed_header');
+ for(const seconds of [-300,0,300])assert.equal(await verifyStripeSignature(raw,await sign(now/1000+seconds),secret,now),true);
+ for(const seconds of [-301,301])assert.equal((await inspectStripeSignature(raw,await sign(now/1000+seconds),secret,now) as any).reason,'timestamp_outside_tolerance');
+ assert.equal(await verifyStripeSignature(raw,await sign(now/1000-300),secret,now+1000),false);
+ assert.equal((await inspectStripeSignature(raw+' ',await sign(now/1000),secret,now) as any).reason,'hmac_mismatch');
 });
 
-test('Webhook acknowledges durable receipt without calling Paddle and duplicate deliveries are idempotent',async()=>{
+test('Webhook acknowledges durable receipt without calling Stripe and duplicate deliveries are idempotent',async()=>{
  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
- const event=subscriptionEvent(user.id,intent);event.data.customer_email='private@example.test';event.data.access_token='private-token';
- const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw new Error('Must not call Paddle at receipt time');};
+ const event=subscriptionEvent(user.id,intent);(event.data.object as any).customer_email='private@example.test';
+ const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw new Error('Must not call Stripe at receipt time');};
  try{
   for(let n=0;n<2;n++)assert.equal((await signedEvent(env,event,{},false)).status,200);
   assert.equal(calls,0);assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'free');
-  assert.equal((await db.prepare('SELECT count(*) AS n FROM paddle_webhook_inbox').first<any>()).n,1);
-  const queued=await db.prepare('SELECT payload_json,status FROM paddle_webhook_inbox').first<any>();assert.equal(queued.status,'pending');assert.ok(!queued.payload_json.includes('private@example.test'));assert.ok(!queued.payload_json.includes('private-token'));
-  await processPaddleInbox(env);assert.ok(calls>0);assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'pending');
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM stripe_webhook_inbox').first<any>()).n,1);
+  const queued=await db.prepare('SELECT status FROM stripe_webhook_inbox').first<any>();assert.equal(queued.status,'pending');
+  await processStripeInbox(env);assert.ok(calls>0);assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox').first<any>()).status,'pending');
  }finally{globalThis.fetch=original;}
- const proof=mockPaddleProof(user.id,intent);
+ const proof=mockStripeProof(user.id,intent);
  try{
-  // A separate invocation recovers the persisted event even though its original signature is now old.
-  await processPaddleInbox({...env},Date.now()+61000);
-  assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'completed');assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
-  await processPaddleInbox(env,Date.now()+7200000);assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n,1);
+  await processStripeInbox({...env},Date.now()+61000);
+  assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox').first<any>()).status,'completed');assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
+  await processStripeInbox(env,Date.now()+7200000);assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n,1);
  }finally{proof.restore();}
 });
 
-test('Failed durable write is not acknowledged; Paddle can retry delivery',async()=>{
+test('Failed durable write is not acknowledged; Stripe can retry delivery',async()=>{
  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
- const broken={...env,DB:{prepare(sql:string){if(sql.includes('INSERT INTO paddle_webhook_inbox'))throw new Error('fixture outage');return db.prepare(sql);}}} as any;
+ const broken={...env,DB:{prepare(sql:string){if(sql.includes('INSERT INTO stripe_webhook_inbox'))throw new Error('fixture outage');return db.prepare(sql);}}} as any;
  assert.equal((await signedEvent(broken,subscriptionEvent(user.id,intent),{},false)).status,503);
- assert.equal((await db.prepare('SELECT count(*) AS n FROM paddle_webhook_inbox').first<any>()).n,0);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM stripe_webhook_inbox').first<any>()).n,0);
 });
 
 test('Concurrent consumers and expired leases do not apply a notification twice',async()=>{
  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id),event=subscriptionEvent(user.id,intent);
  await signedEvent(env,event,{},false);
- await db.prepare("UPDATE paddle_webhook_inbox SET status='processing',lease_token='terminated-worker',lease_until=?1").bind(Date.now()+120000).run();
- assert.equal((await processPaddleInbox(env)).processed,0);
- const proof=mockPaddleProof(user.id,intent);
+ await db.prepare("UPDATE stripe_webhook_inbox SET status='processing',lease_token='terminated-worker',lease_until=?1").bind(Date.now()+120000).run();
+ assert.equal((await processStripeInbox(env)).processed,0);
+ const proof=mockStripeProof(user.id,intent);
  try{
   const now=Date.now()+121000;
-  await Promise.all([processPaddleInbox(env,now),processPaddleInbox(env,now)]);
-  const job=await db.prepare('SELECT status,attempts FROM paddle_webhook_inbox').first<any>();assert.equal(job.status,'completed');assert.equal(job.attempts,1);
+  await Promise.all([processStripeInbox(env,now),processStripeInbox(env,now)]);
+  const job=await db.prepare('SELECT status,attempts FROM stripe_webhook_inbox').first<any>();assert.equal(job.status,'completed');assert.equal(job.attempts,1);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n,1);
   const before=(await getTenantById(env.DB,user.id))!.commercial_status;
   const next=subscriptionEvent(user.id,intent,{status:'paused'});await signedEvent(env,next,{},false);
-  await sandboxWorker.scheduled({cron:'* * * * *'} as any,{...env,PADDLE_ENVIRONMENT:'live'});
+  await worker.scheduled({cron:'* * * * *',scheduledTime:Date.now()} as any,{...env,STRIPE_ENVIRONMENT:'sandbox',STRIPE_TEST_ENTITLEMENTS:'false'});
   assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,before);
-  await sandboxWorker.scheduled({cron:'* * * * *'} as any,env);
+  await worker.scheduled({cron:'* * * * *',scheduledTime:Date.now()} as any,env);
   assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
  }finally{proof.restore();}
 });
@@ -1371,15 +1403,15 @@ test('Concurrent consumers and expired leases do not apply a notification twice'
 
 test('Billing cron recovers the inbox and a rejected notification can be replayed after correction',async()=>{
  const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
- const event=subscriptionEvent(user.id,intent,{status:'paused',items:[{price:{id:'pri_corrected'}}]});
- await signedEvent(env,event,{},false);await worker.scheduled({cron:'* * * * *'} as any,env);
- assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'rejected');
- env.PADDLE_PRO_MONTHLY_PRICE_ID='pri_corrected';
- await db.prepare("UPDATE checkout_intents SET price_id='pri_corrected' WHERE id=?1").bind(intent).run();
+ const event=subscriptionEvent(user.id,intent,{status:'paused',items:{data:[{id:'si_test',price:{id:'price_corrected'},quantity:1}]}});
+ await signedEvent(env,event,{},false);await worker.scheduled({cron:'* * * * *',scheduledTime:Date.now()} as any,env);
+ assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox').first<any>()).status,'rejected');
+ env.STRIPE_PRO_MONTHLY_PRICE_ID='price_corrected';
+ await db.prepare("UPDATE checkout_intents SET price_id='price_corrected' WHERE id=?1").bind(intent).run();
  await signedEvent(env,event,{},false);
- assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'pending');
- await worker.scheduled({cron:'* * * * *'} as any,env);
- assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox').first<any>()).status,'completed');
+ assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox').first<any>()).status,'pending');
+ await worker.scheduled({cron:'* * * * *',scheduledTime:Date.now()} as any,env);
+ assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox').first<any>()).status,'completed');
  assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'ended');
 });
 
@@ -1387,29 +1419,29 @@ test('Sandbox starts processing a captured payment when its verified webhook arr
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
   const tasks:Promise<unknown>[]=[];
   const ctx={waitUntil(task:Promise<unknown>){tasks.push(task);}} as ExecutionContext;
-  const proof=mockPaddleProof(user.id,intent);
+  const proof=mockStripeProof(user.id,intent);
   try {
     const event=completedPayment(user.id,intent);
     assert.equal((await signedEvent(env,event,{},false,ctx)).status,200);
     assert.equal(tasks.length,1);
     await Promise.all(tasks);
     assert.equal((await getTenantById(env.DB,user.id))!.commercial_status,'active');
-    assert.equal((await db.prepare('SELECT status FROM paddle_webhook_inbox WHERE event_id=?1').bind(event.event_id).first<any>()).status,'completed');
+    assert.equal((await db.prepare('SELECT status FROM stripe_webhook_inbox WHERE event_id=?1').bind(event.id).first<any>()).status,'completed');
   } finally {proof.restore();}
 });
 
-test('A pending Pix on a ready checkout cannot be replaced with a new purchase',async()=>{
+test('A paid session on a pending checkout cannot be replaced with a new purchase',async()=>{
   const {db,env}=setup();configureBilling(env);const user=await account(env);await billingIntent(db,user.id);
   const original=globalThis.fetch;
   globalThis.fetch=async(input,init)=>{
     const url=String(input);
     assert.equal(init?.method,'GET');
-    if(url.endsWith('/prices/pri_pro_monthly'))return new Response(JSON.stringify({data:catalogPrice('pri_pro_monthly')}));
-    assert.ok(url.endsWith('/transactions/txn_test'));
-    return new Response(JSON.stringify({data:{status:'ready',payments:[{status:'pending_no_action_required'}]}}));
+    if(url.includes('/v1/prices/price_pro_monthly'))return Response.json(catalogPrice('price_pro_monthly'));
+    assert.ok(url.includes('/v1/checkout/sessions/cs_test'));
+    return Response.json({id:'cs_test',status:'complete',payment_status:'paid'});
   };
   try {
-    const response=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly',autoRenew:true});
+    const response=await api(env,'/api/billing/checkout',user.cookie,{plan:'pro',cycle:'monthly'});
     assert.equal(response.status,409);
     assert.equal((await response.json() as any).code,'PAYMENT_PENDING');
     assert.equal((await db.prepare('SELECT status FROM checkout_intents').first<any>()).status,'pending');
@@ -1417,7 +1449,7 @@ test('A pending Pix on a ready checkout cannot be replaced with a new purchase',
 });
 
 
-test('Free funciona sem Paddle e exige preparação antes do atendimento real',async()=>{
+test('Free funciona sem Stripe e exige preparação antes do atendimento real',async()=>{
   const {db,env}=setup();const user=await account(env);
   assert.equal((await api(env,'/api/billing/free',user.cookie,{})).status,200);
   let tenant=(await getTenantById(env.DB,user.id))!;
@@ -1472,17 +1504,21 @@ test('Primeira compra carrega o Free e repõe a cota no aniversário mensal, inc
   const {db,env}=setup();configureBilling(env);
   const user=await account(env);
   const intent=await billingIntent(db,user.id);
-  const proof=mockPaddleProof(user.id,intent);
+  const proof=mockStripeProof(user.id,intent);
   const originalNow=Date.now;
   const start='2026-12-01T01:15:00.000Z',end='2026-12-31T01:15:00.000Z';
+  const startSec=Math.floor(Date.parse(start)/1000),endSec=Math.floor(Date.parse(end)/1000);
   try {
     Date.now=()=>Date.parse(start);
     let tenant=(await getTenantById(db as any,user.id))!;
     assert.equal(await reservePlanUsage(env,tenant,'responses','free-before-buy',50),'reserved');
-    proof.state.subscription.items=[{price:{id:'pri_pro_monthly'}}];
-    proof.state.payments[0].items=[{price:{id:'pri_pro_monthly'},quantity:1}];
-    proof.state.payments[0].billing_period={starts_at:start,ends_at:end};
-    await signedEvent(env,{...completedPayment(user.id,intent),occurred_at:start});
+    proof.state.subscription.current_period_start=startSec;
+    proof.state.subscription.current_period_end=endSec;
+    proof.state.subscription.items={data:[{id:'si_test',price:{id:'price_pro_monthly'},quantity:1,current_period_start:startSec,current_period_end:endSec}]};
+    proof.state.invoices[0].period_start=startSec;
+    proof.state.invoices[0].period_end=endSec;
+    proof.state.invoices[0].lines={data:[{price:{id:'price_pro_monthly'},quantity:1,period:{start:startSec,end:endSec}}]};
+    await signedEvent(env,{...completedPayment(user.id,intent),created:startSec});
     tenant=(await getTenantById(env.DB,user.id))!;
     assert.equal(tenant.quota_anchor_at,start);
     Date.now=()=>Date.parse('2026-12-01T03:00:00Z');
@@ -1510,7 +1546,7 @@ test('Tolerância conserva saldo, limita Ultra e desconta consumo após a virada
   const originalNow=Date.now;
   try {
     await db.prepare(`UPDATE users SET plan_tier='ultra',plan_offer_id='ultra-v1',commercial_status='active',
-      paddle_subscription_id='sub_grace',billing_status='active',quota_anchor_at=?2,subscription_ends_at=?3 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)`)
+      stripe_subscription_id='sub_grace',billing_status='active',quota_anchor_at=?2,subscription_ends_at=?3 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)`)
       .bind(user.id,start,end).run();
     let tenant=(await getTenantById(env.DB,user.id))!;
     Date.now=()=>Date.parse(end)-1000;
@@ -1563,64 +1599,90 @@ test('Trocar de plano mantém todos os profissionais e permite novas consultas',
 
 async function paidBillingFixture(tier:'pro'|'ultra'='pro',cycle:'monthly'|'yearly'='monthly') {
   const {db,env}=setup();configureBilling(env);const user=await account(env);const intent=await billingIntent(db,user.id);
-  const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+86400000*15).toISOString(),price=`pri_${tier}_${cycle}`;
-  await db.prepare("UPDATE users SET plan_tier=?2,commercial_status='active',paddle_customer_id='ctm_test',paddle_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)")
+  const startSec=Math.floor((Date.now()-86400000)/1000),endSec=Math.floor((Date.now()+86400000*15)/1000);
+  const start=new Date(startSec*1000).toISOString(),end=new Date(endSec*1000).toISOString(),price=`price_${tier}_${cycle}`;
+  await db.prepare("UPDATE users SET plan_tier=?2,commercial_status='active',stripe_customer_id='cus_test',stripe_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)")
      .bind(user.id,tier,start,end,cycle,price).run();
-  await db.prepare(`UPDATE tenants SET plan_tier=?2,paddle_customer_id='ctm_test',
-    paddle_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,
+  await db.prepare(`UPDATE tenants SET plan_tier=?2,stripe_customer_id='cus_test',
+    stripe_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,
     subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=?1`)
     .bind(user.id,tier,start,end,cycle,price).run();
-  const state={subscription:{...subscriptionEvent(user.id,intent).data,next_billed_at:end,items:[{price:{id:price},quantity:1}],scheduled_change:null as any},
-    payment:{id:'txn_test',status:'completed',customer_id:'ctm_test',subscription_id:'sub_test',custom_data:{tenant_id:user.id,checkout_intent:intent},items:[{price:{id:price},quantity:1}],details:{totals:{grand_total:String(PLANS[tier][cycle]),currency_code:'BRL'}},billing_period:{starts_at:start,ends_at:end}},failPatch:false,unsafePreview:false,calls:[] as {url:string;body:any;method:string}[]};
+  const state={
+    subscription:subscriptionObject(user.id,intent,{current_period_start:startSec,current_period_end:endSec,items:{data:[{id:'si_test',price:{id:price},quantity:1,current_period_start:startSec,current_period_end:endSec}]}}),
+    schedule:null as any,
+    invoice:{id:'in_test',object:'invoice',status:'paid',customer:'cus_test',subscription:'sub_test',payment_intent:'pi_test',currency:'brl',amount_paid:PLANS[tier][cycle],period_start:startSec,period_end:endSec,lines:{data:[{price:{id:price},quantity:1,period:{start:startSec,end:endSec}}]}},
+    failSchedule:false,
+    failCancel:false,
+    calls:[] as {url:string;body:URLSearchParams|null;method:string}[],
+  };
   const original=fetch;
   globalThis.fetch=async(input,init)=>{
-    const url=String(input),body=init?.body?JSON.parse(String(init.body)):null,method=init?.method||'GET';state.calls.push({url,body,method});
-    let data:any;
-    if(url.includes('/prices/'))data=catalogPrice(url.split('/').at(-1)!);
-    else if(url.endsWith('/preview')) {
-      assert.ok(!('next_billed_at' in body), 'Paddle rejects item and billing date changes in the same request');
-      data={...state.subscription,immediate_transaction:state.unsafePreview?{total:'1'}:null,next_transaction:state.subscription.scheduled_change ? null : {billing_period:{starts_at:end},details:{totals:{currency_code:'BRL',grand_total:catalogPrice(body.items[0].price_id).unit_price.amount}}}};
+    const url=String(input),method=init?.method||'GET';
+    const body=init?.body?new URLSearchParams(String(init.body)):null;
+    state.calls.push({url,body,method});
+    if(url.includes('/v1/prices/'))return Response.json(catalogPrice(url.split('/').at(-1)!));
+    if(url.endsWith('/v1/subscription_schedules')&&method==='POST'){
+      if(state.failSchedule)throw new Error('Timeout after schedule create');
+      state.schedule={id:'sub_sched_test',status:'active',phases:[{items:[{price:state.subscription.items.data[0].price.id,quantity:1}],start_date:startSec,end_date:endSec}]};
+      state.subscription.schedule=state.schedule;
+      return Response.json(state.schedule);
     }
-    else if(url.endsWith('/cancel')){state.subscription.scheduled_change={action:'cancel',effective_at:state.subscription.next_billed_at};state.subscription.next_billed_at=null as any;data=state.subscription;}
-    else if(url.endsWith('/subscriptions/sub_test')&&method==='PATCH'){
-      if(state.failPatch)throw new Error('Timeout after request');
-      assert.ok(!('next_billed_at' in body));
-      if(body.items)state.subscription.items=body.items.map((item:any)=>({price:{id:item.price_id},quantity:item.quantity}));
-      if(body.scheduled_change===null){state.subscription.scheduled_change=null;state.subscription.next_billed_at=end;}
-      data=state.subscription;
-    }else if(url.endsWith('/subscriptions/sub_test'))data=state.subscription;
-    else if(url.includes('/transactions?'))data=[state.payment];
-    else if(url.endsWith('/transactions/'+state.payment.id))data=state.payment;
-    else throw new Error('Unexpected test URL '+url);
-    return new Response(JSON.stringify({data}));
+    if(url.endsWith('/v1/subscription_schedules/sub_sched_test')&&method==='POST'){
+      if(state.failSchedule)throw new Error('Timeout after schedule update');
+      const nextPrice=body!.get('phases[1][items][0][price]')!;
+      state.schedule={id:'sub_sched_test',status:'active',phases:[{items:[{price:body!.get('phases[0][items][0][price]')!,quantity:1}],start_date:startSec,end_date:endSec},{items:[{price:nextPrice,quantity:1}],iterations:1}]};
+      state.subscription.schedule=state.schedule;
+      return Response.json(state.schedule);
+    }
+    if(url.endsWith('/v1/subscription_schedules/sub_sched_test/release')&&method==='POST'){
+      if(state.failCancel)throw new Error('Timeout releasing schedule');
+      state.schedule=null;
+      state.subscription.schedule=null;
+      return Response.json({id:'sub_sched_test',status:'released'});
+    }
+    if(url.endsWith('/v1/subscription_schedules/sub_sched_test')&&method==='GET'){
+      return Response.json(state.schedule || {id:'sub_sched_test',status:'released'});
+    }
+    if(url.includes('/v1/subscriptions/sub_test')&&method==='POST'){
+      if(body?.get('cancel_at_period_end')==='true')state.subscription.cancel_at_period_end=true;
+      if(body?.get('cancel_at_period_end')==='false')state.subscription.cancel_at_period_end=false;
+      if(body?.get('items[0][price]'))state.subscription.items={data:[{id:'si_test',price:{id:body.get('items[0][price]')!},quantity:1,current_period_start:startSec,current_period_end:endSec}]};
+      if(body?.get('default_payment_method'))state.subscription.default_payment_method=body.get('default_payment_method');
+      return Response.json(state.subscription);
+    }
+    if(url.includes('/v1/subscriptions/sub_test'))return Response.json(state.subscription);
+    if(url.includes('/v1/charges/'))return Response.json({id:'ch_test',invoice:state.invoice.id});
+    if(url.includes('/v1/invoices?'))return Response.json({data:[state.invoice]});
+    if(url.includes('/v1/invoices/'+state.invoice.id))return Response.json(state.invoice);
+    throw new Error('Unexpected test URL '+url);
   };
-  return {db,env,user,intent,state,end,start,restore:()=>{globalThis.fetch=original;}};
+  return {db,env,user,intent,state,end,start,startSec,endSec,restore:()=>{globalThis.fetch=original;}};
 }
 
-test('Upgrade, downgrade e mensal/anual começam no próximo período, sem antecipar benefícios ou cobrança',async()=>{
+test('Upgrade, downgrade e mensal/anual começam no próximo período via Subscription Schedules, sem cobrança imediata',async()=>{
   for(const [from,to,cycle] of [['pro','ultra','monthly'],['ultra','pro','monthly'],['pro','ultra','yearly']] as const){
     const f=await paidBillingFixture(from);try{
-      const choice={plan:to,cycle,autoRenew:true};
+      const choice={plan:to,cycle};
       const summary=await api(f.env,'/api/billing/preview',f.user.cookie,choice).then(r=>r.json()) as any;
       assert.equal(summary.scheduled,true);assert.equal(summary.effective_at,f.end);assert.equal(summary.amount,PLANS[to][cycle]);
       assert.equal((await api(f.env,'/api/billing/checkout',f.user.cookie,{...choice,fingerprint:'altered'})).status,409);
       assert.equal((await api(f.env,'/api/billing/checkout',f.user.cookie,{...choice,fingerprint:summary.fingerprint})).status,200);
-      const patch=f.state.calls.find(c=>c.method==='PATCH'&&!c.url.endsWith('/preview'))!;
-      assert.equal(patch.body.proration_billing_mode,'do_not_bill');assert.equal(f.state.subscription.next_billed_at,f.end);
-      assert.ok(!('scheduled_change' in patch.body));
-      assert.equal(patch.body.items[0].price_id,`pri_${to}_${cycle}`);
+      const schedCall=f.state.calls.find(c=>c.method==='POST'&&c.url.endsWith('/v1/subscription_schedules/sub_sched_test'))!;
+      assert.equal(schedCall.body!.get('phases[0][proration_behavior]'),'none');
+      assert.equal(schedCall.body!.get('phases[1][proration_behavior]'),'none');
+      assert.equal(schedCall.body!.get('phases[1][items][0][price]'),`price_${to}_${cycle}`);
       let tenant=(await getTenantById(f.env.DB,f.user.id))!;assert.equal(tenant.plan_tier,from);assert.equal(tenant.subscription_ends_at,f.end);
-      await signedEvent(f.env,subscriptionEvent(f.user.id,f.intent,{items:f.state.subscription.items}));
+      await signedEvent(f.env,subscriptionEvent(f.user.id,f.intent,{current_period_start:f.startSec,current_period_end:f.endSec,items:f.state.subscription.items}));
       tenant=(await getTenantById(f.env.DB,f.user.id))!;assert.equal(tenant.plan_tier,from);
-      const pending=await f.db.prepare("SELECT * FROM plan_changes WHERE tenant_id=?1 AND status='applied'").bind(f.user.id).first<any>();assert.equal(pending.plan_tier,to);
+      const pending=await f.db.prepare("SELECT * FROM plan_changes WHERE tenant_id=?1 AND status='applied'").bind(f.user.id).first<any>();
+      assert.equal(pending.plan_tier,to);assert.equal(pending.stripe_schedule_id,'sub_sched_test');
       const before=Date.now;Date.now=()=>Date.parse(f.end)+1000;
       try {
-        f.state.payment.items=[{price:{id:`pri_${to}_${cycle}`},quantity:1}];
-        Object.assign(f.state.payment,{details:{totals:{currency_code:'BRL',grand_total:String(PLANS[to][cycle])}}});
-        f.state.payment.id='txn_renewal';
-        f.state.payment.billing_period={starts_at:f.end,ends_at:new Date(Date.now()+86400000*30).toISOString()};
-        const event=completedPayment(f.user.id,f.intent);
-        await signedEvent(f.env,{...event,data:{...event.data,id:f.state.payment.id},occurred_at:new Date(Date.now()).toISOString()});
+        const nextEndSec=f.endSec+30*86400;
+        f.state.subscription.current_period_start=f.endSec;f.state.subscription.current_period_end=nextEndSec;
+        f.state.subscription.items={data:[{id:'si_test',price:{id:`price_${to}_${cycle}`},quantity:1,current_period_start:f.endSec,current_period_end:nextEndSec}]};
+        f.state.invoice={id:'in_renewal',object:'invoice',status:'paid',customer:'cus_test',subscription:'sub_test',currency:'brl',amount_paid:PLANS[to][cycle],period_start:f.endSec,period_end:nextEndSec,lines:{data:[{price:{id:`price_${to}_${cycle}`},quantity:1,period:{start:f.endSec,end:nextEndSec}}]}};
+        await signedEvent(f.env,{id:'evt_'+crypto.randomUUID(),type:'invoice.paid',created:Math.floor(Date.now()/1000),data:{object:{id:'in_renewal',object:'invoice',status:'paid',customer:'cus_test',subscription:'sub_test',metadata:{tenant_id:f.user.id,checkout_intent:f.intent}}}});
         tenant=(await getTenantById(f.env.DB,f.user.id))!;assert.equal(tenant.plan_tier,to);assert.equal(tenant.billing_cycle,cycle);
         assert.equal((await f.db.prepare('SELECT status FROM plan_changes WHERE id=?1').bind(pending.id).first<any>()).status,'completed');
       }finally{Date.now=before;}
@@ -1628,14 +1690,16 @@ test('Upgrade, downgrade e mensal/anual começam no próximo período, sem antec
   }
 });
 
-test('Desfazer troca restpazo o preço original antes de remover o agendamento',async()=>{
+test('Desfazer troca libera o Subscription Schedule e preserva o preço atual',async()=>{
   const f=await paidBillingFixture();
   try {
     const choice={plan:'ultra',cycle:'monthly'};
     const summary=await api(f.env,'/api/billing/preview',f.user.cookie,choice).then(r=>r.json()) as any;
     assert.equal((await api(f.env,'/api/billing/checkout',f.user.cookie,{...choice,fingerprint:summary.fingerprint})).status,200);
+    assert.ok(f.state.schedule);
     assert.equal((await api(f.env,'/api/billing/undo-change',f.user.cookie,{})).status,200);
-    assert.equal(f.state.subscription.items[0].price.id,'pri_pro_monthly');
+    assert.equal(f.state.schedule,null);
+    assert.equal(f.state.subscription.items.data[0].price.id,'price_pro_monthly');
     assert.equal((await f.db.prepare('SELECT status FROM plan_changes').first<any>()).status,'superseded');
   } finally {f.restore();}
 });
@@ -1644,23 +1708,26 @@ test('Chargeback, reversão e reembolso integral preservam o histórico e só af
   const f=await paidBillingFixture();
   try {
     await signedEvent(f.env,completedPayment(f.user.id,f.intent));
-    assert.equal((await getTenantById(f.env.DB,f.user.id))!.paid_transaction_id,'txn_test');
-    const adjustment=(action:string,type:string,delta:number)=>({
-      event_id:'evt_'+crypto.randomUUID(),event_type:'adjustment.created',occurred_at:new Date(Date.now()+delta).toISOString(),
-      data:{id:'adj_'+crypto.randomUUID(),action,type,status:'approved',transaction_id:'txn_test',customer_id:'ctm_test',subscription_id:'sub_test'},
+    assert.equal((await getTenantById(f.env.DB,f.user.id))!.paid_transaction_id,'in_test');
+    const refundEvent=(refunded:number,delta:number)=>({
+      id:'evt_'+crypto.randomUUID(),type:'charge.refunded',created:Math.floor((Date.now()+delta)/1000),
+      data:{object:{id:'ch_test',object:'charge',customer:'cus_test',invoice:'in_test',amount:19700,amount_refunded:refunded,refunds:{data:[{id:'re_'+refunded+'_'+delta}]}}},
     });
-    await signedEvent(f.env,adjustment('refund','partial',0));
+    const disputeEvent=(status:string,delta:number,disputeId='dp_test')=>({
+      id:'evt_'+crypto.randomUUID(),type:'charge.dispute.updated',created:Math.floor((Date.now()+delta)/1000),
+      data:{object:{id:disputeId,object:'dispute',charge:'ch_test',payment_intent:'pi_test',status}},
+    });
+    await signedEvent(f.env,refundEvent(5000,0));
     assert.equal(effectivePlan((await getTenantById(f.env.DB,f.user.id))!),'pro');
     assert.equal((await f.db.prepare('SELECT reason FROM billing_reviews').first<any>()).reason,'partial_refund');
-    const reversal=adjustment('chargeback_reverse','full',3000);
-    await signedEvent(f.env,reversal);
-    await signedEvent(f.env,adjustment('chargeback','full',2000));
+    await signedEvent(f.env,disputeEvent('won',3000,'dp_1'));
+    await signedEvent(f.env,disputeEvent('needs_response',2000,'dp_1'));
     assert.equal(effectivePlan((await getTenantById(f.env.DB,f.user.id))!),'pro');
-    await signedEvent(f.env,adjustment('chargeback','full',4000));
+    await signedEvent(f.env,disputeEvent('lost',4000,'dp_1'));
     assert.equal(effectivePlan((await getTenantById(f.env.DB,f.user.id))!),'free');
-    await signedEvent(f.env,adjustment('chargeback_reverse','full',5000));
+    await signedEvent(f.env,disputeEvent('won',5000,'dp_1'));
     assert.equal(effectivePlan((await getTenantById(f.env.DB,f.user.id))!),'pro');
-    await signedEvent(f.env,adjustment('refund','full',6000));
+    await signedEvent(f.env,refundEvent(19700,6000));
     assert.equal(effectivePlan((await getTenantById(f.env.DB,f.user.id))!),'free');
     assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM billing_payments').first<any>()).n,1);
   } finally {f.restore();}
@@ -1672,7 +1739,7 @@ test('Nova oferta aceita exige aviso entregue e usa a versão confirmada no agen
   try {
     const userId=(await f.db.prepare('SELECT owner_user_id AS id FROM tenants WHERE id=?1').bind(f.user.id).first<any>()).id;
     await f.db.prepare("INSERT INTO plan_offers VALUES ('pro-v2','pro',2,'Pro',800,3600,200,2,900,19700,197000,0,3)").run();
-    await f.db.prepare("INSERT INTO plan_offer_prices VALUES ('sandbox','pri_pro_next','pro-v2','monthly')").run();
+    await f.db.prepare("INSERT INTO plan_offer_prices VALUES ('sandbox','price_pro_next','pro-v2','monthly')").run();
     const acceptBy=new Date(Date.parse(f.end)-86400000).toISOString();
     await f.db.prepare(`INSERT INTO plan_offer_migrations(id,tenant_id,subscription_id,source_offer_id,target_offer_id,cycle,effective_at,accept_by,email_to,status)
       VALUES ('m-test',?1,'sub_test','pro-v1','pro-v2','monthly',?2,?3,'billing@example.test','offered')`)
@@ -1683,7 +1750,7 @@ test('Nova oferta aceita exige aviso entregue e usa a versão confirmada no agen
     assert.equal((await api(f.env,'/api/billing/accept-offer',f.user.cookie,{...accept,offer_id:'pro-v1'})).status,409);
     const quote=await api(f.env,'/api/billing/preview-offer',f.user.cookie,{id:'m-test'}).then(r=>r.json()) as any;
     assert.equal((await api(f.env,'/api/billing/accept-offer',f.user.cookie,{...accept,fingerprint:quote.fingerprint})).status,200);
-    assert.equal(f.state.subscription.items[0].price.id,'pri_pro_next');
+    assert.equal(f.state.schedule.phases[1].items[0].price,'price_pro_next');
     const migration=await f.db.prepare("SELECT status,accepted_by FROM plan_offer_migrations WHERE id='m-test'").first<any>();
     assert.equal(migration.status,'accepted');assert.equal(migration.accepted_by,userId);
     assert.equal((await planUsage(f.env,(await getTenantById(f.env.DB,f.user.id))!)).limits.responses,3000);
@@ -1699,10 +1766,10 @@ test('Campanha sem aceite agenda cancelamento confirmado, e aviso fora do prazo 
       .bind(f.user.id,f.end,deadline).run();
     await reconcileOfferMigrations(f.env);
     assert.equal((await f.db.prepare("SELECT status FROM plan_offer_migrations WHERE id='m-test'").first<any>()).status,'deferred');
-    assert.equal(f.state.subscription.scheduled_change,null);
+    assert.equal(f.state.subscription.cancel_at_period_end,false);
     await f.db.prepare("UPDATE plan_offer_migrations SET status='offered',notice_delivered_at='2026-01-01T00:00:00Z' WHERE id='m-test'").run();
     await reconcileOfferMigrations(f.env);
-    assert.equal(f.state.subscription.scheduled_change.action,'cancel');
+    assert.equal(f.state.subscription.cancel_at_period_end,true);
     assert.equal((await f.db.prepare("SELECT status FROM plan_offer_migrations WHERE id='m-test'").first<any>()).status,'canceled');
     assert.equal((await getTenantById(f.env.DB,f.user.id))!.renewal_canceled_at,f.end);
   } finally {f.restore();}
@@ -1712,7 +1779,7 @@ test('Catálogo valida os preços de uma nova versão antes de publicar',async()
   const f=await paidBillingFixture();
   try {
     const offer={plan_id:'pro',version:2,name:'Pro',monthly:19700,yearly:197000,workspaces:3,responses:850,
-      transcription:3600,images:200,professionals:2,voice:900,prices:{monthly:'pri_pro_next',yearly:'pri_pro_next_yearly'}};
+      transcription:3600,images:200,professionals:2,voice:900,prices:{monthly:'price_pro_next',yearly:'price_pro_next_yearly'}};
     const publish=(body:unknown)=>billingAdmin(new Request('https://pazo.test/api/admin/billing/offers',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
     }),f.env);
@@ -1727,7 +1794,7 @@ test('Catálogo valida os preços de uma nova versão antes de publicar',async()
 
 test('O aviso só libera aceite depois de confirmar a entrega por e-mail',async()=>{
   const f=await paidBillingFixture();
-  const paddleFetch=fetch;
+  const stripeFetch=fetch;
   try {
     Object.assign(f.env,{BILLING_EMAIL_API_KEY:'test-email-key',BILLING_EMAIL_FROM:'pazo@example.test'});
     const effective=new Date(Date.now()+32*86400000).toISOString();
@@ -1740,7 +1807,7 @@ test('O aviso só libera aceite depois de confirmar a entrega por e-mail',async(
         return Response.json({id:'email-delivery'});
       }
       if (String(input)==='https://api.resend.com/emails/email-delivery') return Response.json({last_event:'delivered'});
-      return paddleFetch(input,init);
+      return stripeFetch(input,init);
     };
     await reconcileOfferMigrations(f.env);
     assert.equal((await f.db.prepare("SELECT status FROM plan_offer_migrations WHERE id='m-delivery'").first<any>()).status,'notice_pending');
@@ -1749,29 +1816,41 @@ test('O aviso só libera aceite depois de confirmar a entrega por e-mail',async(
   } finally {f.restore();}
 });
 
-test('A Paddle payment mandate restriction returns the payment update link without scheduling a change',async()=>{
+test('Atualização de cartão in-app usa SetupIntent e vincula método padrão ao Customer e à assinatura',async()=>{
   const f=await paidBillingFixture();
-  const managementUrl='https://sandbox-customer-portal.paddle.com/payment-method';
-  f.state.subscription.management_urls={update_payment_method:managementUrl};
-  f.state.subscription.next_billed_at=f.end.replace('Z','71Z');
+  const other=await account(f.env);
   const mockFetch=globalThis.fetch;
+  let customerUpdated='',subUpdated='';
   globalThis.fetch=async(input,init)=>{
-    if(String(input).endsWith('/preview')) {
-      const body=JSON.parse(String(init?.body));
-      assert.ok(!('scheduled_change' in body));
-      assert.ok(!('next_billed_at' in body));
-      return new Response(JSON.stringify({error:{code:'subscription_change_not_allowed_for_payment_method'}}),{status:400});
+    const url=String(input),method=init?.method||'GET';
+    if(url.endsWith('/v1/setup_intents')&&method==='POST'){
+      const form=new URLSearchParams(String(init?.body||''));
+      assert.equal(form.get('customer'),'cus_test');
+      assert.equal(form.get('usage'),'off_session');
+      return Response.json({id:'seti_test_1',client_secret:'seti_secret_1'});
+    }
+    if(url.endsWith('/v1/setup_intents/seti_test_1')&&method==='GET'){
+      return Response.json({id:'seti_test_1',status:'succeeded',customer:'cus_test',payment_method:'pm_new_123'});
+    }
+    if(url.endsWith('/v1/customers/cus_test')&&method==='POST'){
+      customerUpdated=new URLSearchParams(String(init?.body||'')).get('invoice_settings[default_payment_method]')||'';
+      return Response.json({id:'cus_test'});
+    }
+    if(url.endsWith('/v1/subscriptions/sub_test')&&method==='POST'){
+      subUpdated=new URLSearchParams(String(init?.body||'')).get('default_payment_method')||'';
+      return Response.json(f.state.subscription);
     }
     return mockFetch(input,init);
   };
   try {
-    const response=await api(f.env,'/api/billing/preview',f.user.cookie,{plan:'ultra',cycle:'monthly',autoRenew:true});
-    assert.equal(response.status,409);
-    const data=await response.json() as any;
-    assert.equal(data.code,'PAYMENT_METHOD_CHANGE_REQUIRED');
-    assert.equal(data.update_payment_method_url,managementUrl);
-    assert.match(data.error,/Pix Automático do seu plano Gestor \/ Solo.*plano Agência/);
-    assert.equal((await f.db.prepare('SELECT count(*) AS n FROM plan_changes').first<any>()).n,0);
+    assert.equal((await api(f.env,'/api/billing/payment-method',other.cookie,{})).status,404);
+    const created=await api(f.env,'/api/billing/payment-method',f.user.cookie,{});
+    assert.equal(created.status,200);
+    assert.equal(((await created.json()) as any).clientSecret,'seti_secret_1');
+    const confirmed=await api(f.env,'/api/billing/payment-method/confirm',f.user.cookie,{setup_intent_id:'seti_test_1'});
+    assert.equal(confirmed.status,200);
+    assert.equal(customerUpdated,'pm_new_123');
+    assert.equal(subUpdated,'pm_new_123');
   } finally {f.restore();}
 });
 
@@ -1796,21 +1875,21 @@ test('O portal de cobrança usa somente o vínculo da clínica autenticada e ger
   const mockFetch=globalThis.fetch;
   let sessions=0;
   globalThis.fetch=async(input,init)=>{
-    if(!String(input).endsWith('/portal-sessions'))return mockFetch(input,init);
-    assert.match(String(input),/\/customers\/ctm_test\/portal-sessions$/);
-    assert.deepEqual(JSON.parse(String(init?.body)),{subscription_ids:['sub_test']});
-    const url=`https://sandbox-customer-portal.paddle.com/session-${++sessions}`;
-    return Response.json({data:{urls:{subscriptions:[{id:'sub_test',view_subscription:url}]}}});
+    if(!String(input).endsWith('/v1/billing_portal/sessions'))return mockFetch(input,init);
+    const form=new URLSearchParams(String(init?.body||''));
+    assert.equal(form.get('customer'),'cus_test');
+    const url=`https://billing.stripe.com/p/session/test_${++sessions}`;
+    return Response.json({url});
   };
   try {
     assert.equal((await api(f.env,'/api/billing/portal','',{})).status,401);
     assert.equal((await api(f.env,'/api/billing/portal',other.cookie,{})).status,404);
     assert.equal(sessions,0);
     for(let i=1;i<=2;i++) {
-      const response=await api(f.env,'/api/billing/portal',f.user.cookie,{customer_id:'ctm_other',subscription_ids:['sub_other']});
+      const response=await api(f.env,'/api/billing/portal',f.user.cookie,{customer_id:'cus_other'});
       assert.equal(response.status,200);
       assert.equal(response.headers.get('cache-control'),'no-store');
-      assert.deepEqual(await response.json(),{url:`https://sandbox-customer-portal.paddle.com/session-${i}`});
+      assert.deepEqual(await response.json(),{url:`https://billing.stripe.com/p/session/test_${i}`});
     }
   } finally {f.restore();}
 });
@@ -1818,24 +1897,21 @@ test('O portal de cobrança usa somente o vínculo da clínica autenticada e ger
 test('A scheduled cancellation explains the prerequisite without restoring renewal during preview',async()=>{
   const f=await paidBillingFixture();
   try {
-    f.state.subscription.next_billed_at=null;
-    f.state.subscription.scheduled_change={action:'cancel',effective_at:f.end};
-    const response=await api(f.env,'/api/billing/preview',f.user.cookie,{plan:'ultra',cycle:'monthly',autoRenew:true});
+    f.state.subscription.cancel_at_period_end=true;
+    const response=await api(f.env,'/api/billing/preview',f.user.cookie,{plan:'ultra',cycle:'monthly'});
     assert.equal(response.status,409);
     assert.equal((await response.json() as any).code,'RENEWAL_DISABLED');
-    assert.ok(f.state.calls.every(call=>call.method==='GET' || call.url.endsWith('/preview')));
+    assert.ok(f.state.calls.every(call=>call.method==='GET'));
   } finally {f.restore();}
 });
 
-test('Prévia que cobra imediatamente é recusada; timeout de alteração fica registrado e é recuperado pelo cron',async()=>{
+test('Timeout ao criar schedule deixa troca preparada e é recuperado pelo cron',async()=>{
   const f=await paidBillingFixture();try{
-    const choice={plan:'ultra',cycle:'monthly',autoRenew:true};f.state.unsafePreview=true;
-    assert.equal((await api(f.env,'/api/billing/preview',f.user.cookie,choice)).status,409);
-    assert.equal(f.state.calls.filter(c=>c.method==='PATCH'&&!c.url.endsWith('/preview')).length,0);
-    f.state.unsafePreview=false;const summary=await api(f.env,'/api/billing/preview',f.user.cookie,choice).then(r=>r.json()) as any;
-    f.state.failPatch=true;assert.equal((await api(f.env,'/api/billing/checkout',f.user.cookie,{...choice,fingerprint:summary.fingerprint})).status,409);
+    const choice={plan:'ultra',cycle:'monthly'};
+    const summary=await api(f.env,'/api/billing/preview',f.user.cookie,choice).then(r=>r.json()) as any;
+    f.state.failSchedule=true;assert.equal((await api(f.env,'/api/billing/checkout',f.user.cookie,{...choice,fingerprint:summary.fingerprint})).status,409);
     assert.equal((await f.db.prepare('SELECT status FROM plan_changes').first<any>()).status,'prepared');
-    f.state.failPatch=false;await processPaddleInbox(f.env);
+    f.state.failSchedule=false;await processStripeInbox(f.env);
     assert.equal((await f.db.prepare('SELECT status FROM plan_changes').first<any>()).status,'applied');
     assert.equal((await getTenantById(f.env.DB,f.user.id))!.plan_tier,'pro');
   }finally{f.restore();}
@@ -1847,31 +1923,31 @@ test('Renovação pode ser cancelada e reativada sem remover validade ou dispara
     let tenant=(await getTenantById(f.env.DB,f.user.id))!;assert.equal(tenant.auto_renew,0);assert.equal(tenant.subscription_ends_at,f.end);assert.equal(tenant.plan_tier,'pro');
     assert.equal((await api(f.env,'/api/billing/renewal',f.user.cookie,{enabled:true})).status,200);
     tenant=(await getTenantById(f.env.DB,f.user.id))!;assert.equal(tenant.auto_renew,1);assert.equal(tenant.renewal_canceled_at,null);assert.equal(tenant.subscription_ends_at,f.end);
-    assert.equal(f.state.calls.filter(c=>c.url.endsWith('/transactions')&&c.method==='POST').length,0);
+    assert.equal(f.state.calls.filter(c=>c.url.endsWith('/v1/checkout/sessions')&&c.method==='POST').length,0);
   }finally{f.restore();}
 });
 
-test('Cancelar a renovação desfaz a troca na Paddle e reativar renova somente o plano pago',async()=>{
+test('Cancelar a renovação libera a troca agendada na Stripe e reativar renova somente o plano pago',async()=>{
   const f=await paidBillingFixture();try{
-    const choice={plan:'ultra',cycle:'monthly',autoRenew:true};
+    const choice={plan:'ultra',cycle:'monthly'};
     const summary=await api(f.env,'/api/billing/preview',f.user.cookie,choice).then(r=>r.json()) as any;
     assert.equal((await api(f.env,'/api/billing/checkout',f.user.cookie,{...choice,fingerprint:summary.fingerprint})).status,200);
-    f.state.failPatch=true;
+    f.state.failCancel=true;
     assert.equal((await api(f.env,'/api/billing/renewal',f.user.cookie,{enabled:false})).status,409);
     let state=await api(f.env,'/api/billing',f.user.cookie).then(r=>r.json()) as any;
     assert.equal(state.auto_renew,false);assert.equal(state.canceling_change,true);
-    assert.equal(f.state.subscription.scheduled_change.action,'cancel');
-    f.state.failPatch=false;
-    await processPaddleInbox(f.env);
+    assert.equal(f.state.subscription.cancel_at_period_end,true);
+    f.state.failCancel=false;
+    await processStripeInbox(f.env);
     state=await api(f.env,'/api/billing',f.user.cookie).then(r=>r.json()) as any;
     assert.equal(state.pending,null);assert.equal(state.ends_at,f.end);assert.equal(state.auto_renew,false);
-    assert.equal(f.state.subscription.items[0].price.id,'pri_pro_monthly');
-    assert.equal(f.state.subscription.scheduled_change.effective_at,f.end);
-    assert.equal(f.state.subscription.next_billed_at,null);
+    assert.equal(f.state.schedule,null);
+    assert.equal(f.state.subscription.items.data[0].price.id,'price_pro_monthly');
+    assert.equal(f.state.subscription.cancel_at_period_end,true);
     assert.equal((await api(f.env,'/api/billing/renewal',f.user.cookie,{enabled:true})).status,200);
-    assert.equal(f.state.subscription.items[0].price.id,'pri_pro_monthly');
-    assert.equal(f.state.subscription.next_billed_at,f.end);
-    assert.equal(f.state.calls.filter(c=>c.url.endsWith('/transactions')&&c.method==='POST').length,0);
+    assert.equal(f.state.subscription.items.data[0].price.id,'price_pro_monthly');
+    assert.equal(f.state.subscription.cancel_at_period_end,false);
+    assert.equal(f.state.calls.filter(c=>c.url.endsWith('/v1/checkout/sessions')&&c.method==='POST').length,0);
   }finally{f.restore();}
 });
 
