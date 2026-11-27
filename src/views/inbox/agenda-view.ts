@@ -4,7 +4,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
   <div class="pazo-view-content max-w-7xl mx-auto space-y-6">
   <div class="flex items-center justify-between gap-2">
     <button id="btnNewAppointmentAgenda" type="button" onclick="openAppointmentModal()" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button>
-    <a id="agendaProfessionalsLink" data-manage-workspace href="#agenda/profissionais" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></a>
+    <a id="agendaProfessionalsLink" data-manage-workspace data-team-only href="#agenda/profissionais" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></a>
   </div>
   <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b class="text-xs">Complete as informações do negócio</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button type="button" onclick="goToTrainingAndHighlightMissing()" class="pazo-text-button">Preencher informações</button></div>
       <!-- SEÇÃO CALENDÁRIO INTERATIVO & GRADE DIÁRIA (ORGANIZADO POR DIA, MÊS E ANO) -->
@@ -57,7 +57,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
         <div class="lg:col-span-5 pazo-card p-5 space-y-4 flex flex-col">
           <div class="flex items-center justify-between gap-2 pb-3 border-b border-pazo-line">
             <h3 class="text-sm font-semibold text-pazo-text m-0" id="dailyScheduleTitle">Selecione uma data</h3>
-            <div class="w-1/2 max-w-xs shrink-0">
+            <div id="dailyProfessionalFilterWrap" data-team-only class="w-1/2 max-w-xs shrink-0">
               <select id="dailyProfessionalFilter" aria-label="Filtrar os atendimentos do dia por profissional" onchange="renderDailySchedule()">
                 <option value="">Todos os atendimentos</option>
                 <option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>

@@ -1,7 +1,7 @@
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels/instagram-accounts-repo';
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from './access';
-import { createSessionToken, hashPassword, makeSessionCookie } from './auth';
+import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
 import { getTenantById, getUserByEmail } from '../db';
 import { jsonResponse } from '../shared/http';
 import { generateUserSlug } from '../shared/slug';
@@ -22,9 +22,10 @@ export async function registerAccount(request: Request, env: Env) {
     if (!validRegistrationEmail(email) || password.length < 8 || password.length > 256 || (body.confirmPassword !== undefined && body.confirmPassword !== password)) {
       return jsonResponse({ error: 'Revise o e-mail e a senha.' }, 400);
     }
-    if (!env.AUTH_SECRET) return jsonResponse({ error: 'Cadastro temporariamente indisponível.' }, 503);
+    if (!hasAuthSecret(env.AUTH_SECRET)) return jsonResponse({ error: 'Cadastro temporariamente indisponível.' }, 503);
+    const authSecret = env.AUTH_SECRET!.trim();
     if (await getUserByEmail(env.DB, email)) return jsonResponse({ error: 'Este e-mail já está cadastrado. Acesse sua conta.' }, 409);
-    if (!await registrationTokenValid(env.DB, email, token, env.AUTH_SECRET)) {
+    if (!await registrationTokenValid(env.DB, email, token, authSecret)) {
       return jsonResponse({ error: 'Confirme seu e-mail com o código antes de criar a conta.' }, 403);
     }
 
@@ -101,6 +102,7 @@ export function publicWorkspaceAccess(tenant: Tenant, instagramAccount: Instagra
     can_operate: whatsapp.can_operate || instagram.can_operate,
     readiness: whatsapp.readiness,
     modules: whatsapp.modules,
+    team_structure: whatsapp.team_structure,
     schedule_mode: whatsapp.schedule_mode,
     setup: whatsapp.setup,
     channels: {

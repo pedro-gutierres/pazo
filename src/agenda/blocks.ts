@@ -1,8 +1,9 @@
 import { validLocalDate } from "../shared/dates";
 import type { Env, Tenant } from '../shared/types';
-import { commercialAccess } from '../account/access';
+import { commercialAccess, tenantConfig } from '../account/access';
 import { getProfessionalById } from '../db';
 import { jsonResponse } from '../shared/http';
+import { ensureSoloProfessionalId } from './solo';
 
 export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, canManage: boolean) {
   const access = commercialAccess(tenant);
@@ -20,11 +21,15 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
     return jsonResponse({ success: true });
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-  if (!Number.isSafeInteger(body.professionalId) || !validLocalDate(body.startsAt) || !validLocalDate(body.endsAt)
+  let professionalId = Number(body.professionalId);
+  if ((!Number.isSafeInteger(professionalId) || professionalId <= 0) && tenantConfig(tenant).team_structure === 'solo') {
+    professionalId = (await ensureSoloProfessionalId(env.DB, tenant.id)) ?? 0;
+  }
+  if (!Number.isSafeInteger(professionalId) || professionalId <= 0 || !validLocalDate(body.startsAt) || !validLocalDate(body.endsAt)
     || body.startsAt >= body.endsAt) return jsonResponse({ error: 'Informe profissional, início e término válidos (horário de Brasília).' }, 400);
-  const professional = await getProfessionalById(env.DB, tenant.id, body.professionalId);
+  const professional = await getProfessionalById(env.DB, tenant.id, professionalId);
   if (!professional || !professional.active) return jsonResponse({ error: 'Profissional não encontrado ou inativo.' }, 400);
   const result = await env.DB.prepare('INSERT INTO appointment_blocks (tenant_id,professional_id,starts_at,ends_at) VALUES (?1,?2,?3,?4)')
-    .bind(tenant.id, body.professionalId, body.startsAt.replace('T',' '), body.endsAt.replace('T',' ')).run();
+    .bind(tenant.id, professionalId, body.startsAt.replace('T',' '), body.endsAt.replace('T',' ')).run();
   return jsonResponse({ success: true, id: result.meta.last_row_id }, 201);
 }

@@ -2,6 +2,7 @@ import type { ProfessionalScope } from '../catalog/catalog';
 import { funnelCanScheduleSql } from '../funnels/repository';
 import { getTenantById } from '../account/business-repo';
 import { refreshAgendaAfterProfessionalChange } from './readiness';
+import { dayShiftForProfessional } from './solo';
 import { whatsappConversation } from '../channels/conversations-repo';
 import { validLocalDate, durationMinutes, appointmentEnd } from '../shared/dates';
 import type { ProfessionalRecord } from '../shared/types';
@@ -60,6 +61,7 @@ export async function createProfessional(
     endHour?: string;
     breakStart?: string | null;
     breakEnd?: string | null;
+    dailyHoursJson?: string | null;
     procedures?: string[];
     catalogScope?: ProfessionalScope;
     color?: string;
@@ -73,8 +75,8 @@ export async function createProfessional(
   const insert = db
     .prepare(
       `INSERT INTO professionals
-         (tenant_id, name, cro_crm, working_days, start_hour, end_hour, break_start, break_end, procedures_json, color, active, catalog_scope_json)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
+         (tenant_id, name, cro_crm, working_days, start_hour, end_hour, break_start, break_end, daily_hours_json, procedures_json, color, active, catalog_scope_json)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`
     )
     .bind(
       tenantId,
@@ -85,6 +87,7 @@ export async function createProfessional(
       input.endHour || "18:00",
       input.breakStart?.trim() || null,
       input.breakEnd?.trim() || null,
+      input.dailyHoursJson ?? null,
       proceduresJson,
       input.color || "#10b981",
       input.active === false ? 0 : 1,
@@ -106,6 +109,7 @@ export async function updateProfessional(
     endHour?: string;
     breakStart?: string | null;
     breakEnd?: string | null;
+    dailyHoursJson?: string | null;
     procedures?: string[];
     catalogScope?: ProfessionalScope;
     expectedCatalogScope?: { scope: string | null; procedures: string };
@@ -146,6 +150,10 @@ export async function updateProfessional(
   if (typeof updates.breakEnd !== "undefined") {
     sets.push(`break_end = ?${idx++}`);
     bindings.push(updates.breakEnd?.trim() || null);
+  }
+  if (typeof updates.dailyHoursJson !== "undefined") {
+    sets.push(`daily_hours_json = ?${idx++}`);
+    bindings.push(updates.dailyHoursJson ?? null);
   }
   if (Array.isArray(updates.procedures)) {
     sets.push(`procedures_json = ?${idx++}`);
@@ -323,8 +331,9 @@ export async function checkAppointmentConflict(
         };
       }
 
-      const shiftStart = parseHmMinutes(prof.start_hour);
-      const shiftEnd = parseHmMinutes(prof.end_hour);
+      const dayShift = dayShiftForProfessional(prof, dayOfWeek);
+      const shiftStart = parseHmMinutes(dayShift.start);
+      const shiftEnd = parseHmMinutes(dayShift.end);
       if (shiftStart===null || shiftEnd===null || shiftStart>=shiftEnd)
         return {conflict:true,reason:'O expediente do profissional precisa ser corrigido.'};
       if (shiftStart !== null && shiftEnd !== null) {
@@ -332,7 +341,7 @@ export async function checkAppointmentConflict(
           return {
             conflict: true,
             outsideHours: true,
-            reason: `Horário fora do expediente de ${prof.name} (${prof.start_hour} às ${prof.end_hour}).`,
+            reason: `Horário fora do expediente de ${prof.name} (${dayShift.start} às ${dayShift.end}).`,
           };
         }
       }
@@ -707,10 +716,15 @@ export async function findNextMeetingSlot(db: D1Database, tenantId: string, prof
   const length = minutes * minuteMs;
   for (let day = Math.floor(startAt / dayMs) * dayMs; day < endAt; day += dayMs) {
     let best: { at: number; professional: ProfessionalRecord } | undefined;
+    const dayOfWeek = new Date(day).getUTCDay();
     for (const shift of schedules) {
-      if (!shift.days.includes(new Date(day).getUTCDay()) || shift.start === null || shift.end === null) continue;
-      let at = Math.max(startAt, day + shift.start * minuteMs);
-      const end = Math.min(endAt, day + shift.end * minuteMs);
+      if (!shift.days.includes(dayOfWeek)) continue;
+      const dayShift = dayShiftForProfessional(shift.professional, dayOfWeek);
+      const shiftStart = parseHmMinutes(dayShift.start);
+      const shiftEnd = parseHmMinutes(dayShift.end);
+      if (shiftStart === null || shiftEnd === null || shiftStart >= shiftEnd) continue;
+      let at = Math.max(startAt, day + shiftStart * minuteMs);
+      const end = Math.min(endAt, day + shiftEnd * minuteMs);
       const intervals = [...(busy.get(shift.professional.id) ?? [])];
       if (shift.breakStart !== null && shift.breakEnd !== null && shift.breakEnd > shift.breakStart) {
         intervals.push({ start: day + shift.breakStart * minuteMs, end: day + shift.breakEnd * minuteMs });

@@ -3,12 +3,18 @@ import { durationMinutes } from '../shared/dates';
 import { formatCatalogPrice, readCatalogPrice } from './price';
 import { funnelMeeting, meetingAllowsProfessional, type FunnelDefinition } from '../funnels/contract';
 import { funnelWebUrl } from '../funnels/validation';
-import type { BotConfig, ProcedureItem, ProfessionalRecord } from '../shared/types';
+import type { BotConfig, BusinessServiceMode, BusinessTeamStructure, ProcedureItem, ProfessionalRecord } from '../shared/types';
 
 export type ProfessionalScope = { mode: 'all' | 'only'; ids: string[] };
 export type CatalogItem = ProcedureItem & { id: string };
 export type CatalogEntry = CatalogItem & { eligible: boolean; pending: string[]; professional_ids: number[] };
-export type CatalogDirectory = { items: CatalogEntry[]; professionals: { id: number; name: string; all_services: boolean }[]; agenda: boolean };
+export type CatalogDirectory = {
+  items: CatalogEntry[];
+  professionals: { id: number; name: string; all_services: boolean }[];
+  agenda: boolean;
+  team_structure?: BusinessTeamStructure;
+  service_mode?: BusinessServiceMode;
+};
 
 export const catalogMigrationMessage = 'O cadastro está temporariamente indisponível enquanto o banco do catálogo é atualizado.';
 
@@ -83,6 +89,7 @@ export function catalogPending(item: ProcedureItem): string[] {
   if (item.kind && item.kind !== 'service') return catalogProductPending(item);
   const missing: string[] = [];
   if (durationMinutes(item.duration) === null) missing.push('Duração');
+  if (item.modality !== 'presencial' && item.modality !== 'online' && item.modality !== 'ambos') missing.push('Modalidade');
   if (!item.pricing) missing.push('Condição de pagamento');
   if (item.pricing === 'paid' && (typeof item.price !== 'string' || !item.price.trim())) missing.push('Preço');
   return missing;

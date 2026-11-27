@@ -14,6 +14,7 @@
     }
 
     function getProfessionalBadgeHtml(profId, profName) {
+      if (window.isSoloWorkspace?.()) return '';
       const prof = profId ? professionals.find(p => Number(p.id) === Number(profId)) : null;
       const name = prof ? prof.name : (profName || '');
       if (!name) return '';
@@ -88,7 +89,7 @@
     function renderProfessionalsFilter() {
       const select = document.getElementById('dailyProfessionalFilter');
       if (!select) return;
-      const selected = select.value;
+      const selected = window.isSoloWorkspace?.() ? '' : select.value;
       const options = professionals.map((professional, index) =>
         '<option value="' + Number(professional.id) + '"' + (index === 0 ? ' data-divider-before' : '') + '>'
           + escapeHtml(professional.name) + '</option>').join('');
@@ -116,7 +117,14 @@
       const options = appointmentProfessionalOptions(serviceId);
       select.innerHTML = '<option value="">' + (serviceId && !options
         ? 'Nenhum profissional habilitado' : 'Selecione o profissional') + '</option>' + options;
-      select.value = Array.from(select.options).some((option: any) => option.value === selected) ? selected : '';
+      if (Array.from(select.options).some((option: any) => option.value === selected && selected)) {
+        select.value = selected;
+      } else if (window.isSoloWorkspace?.()) {
+        const firstReal = Array.from(select.options).find((option: any) => option.value);
+        select.value = firstReal ? (firstReal as any).value : '';
+      } else {
+        select.value = '';
+      }
       window.pazoUI?.refresh();
     }
 

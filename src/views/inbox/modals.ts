@@ -50,7 +50,7 @@ export const INBOX_MODALS_HTML = `
           </p>
         </div>
 
-        <div class="pazo-field">
+        <div id="appProfessionalField" data-team-only class="pazo-field">
           <label for="appProfessional">Profissional</label>
           <select id="appProfessional" required onchange="onAppointmentTimeOrProcChange()" class="w-full">
             <option value="">Selecione o profissional</option>
@@ -146,7 +146,7 @@ export const INBOX_MODALS_HTML = `
         <!-- CAMPOS EDITÁVEIS: PROFISSIONAL, STATUS & OBSERVAÇÕES -->
         <div class="space-y-3 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="pazo-field">
+            <div id="detProfessionalField" data-team-only class="pazo-field">
               <label for="detProfessional">Profissional responsável</label>
               <select id="detProfessional" class="w-full">
                 <option value="">Selecione o profissional</option>
@@ -281,21 +281,21 @@ export const INBOX_MODALS_HTML = `
   </div>
 
   <!-- ======================================================================= -->
-  <!-- MODAL 5: CRIAR NOVO NEGÓCIO                                             -->
+  <!-- MODAL 5: CRIAR NOVO WORKSPACE                                           -->
   <!-- ======================================================================= -->
   <div id="modalCreateWorkspace" role="dialog" aria-modal="true" aria-labelledby="createWorkspaceTitle" onclick="if (event.target === this) closeCreateWorkspaceModal()" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
     <div class="pazo-modal-card w-full max-w-md overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="createWorkspaceTitle" class="text-sm font-semibold flex items-center gap-2">
           <i class="fa-solid fa-cube text-pazo-accent" aria-hidden="true"></i>
-          <span>Criar Novo Negócio</span>
+          <span>Criar novo workspace</span>
         </h3>
         <button type="button" onclick="closeCreateWorkspaceModal()" class="pazo-icon-button" aria-label="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
       <div class="pazo-modal-body space-y-4">
         <p class="text-xs text-pazo-muted leading-relaxed">
-          Cada negócio possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.
+          Cada workspace possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.
         </p>
 
         <div id="createWsErrorMessage" class="hidden pazo-note pazo-error flex items-center gap-2 text-xs">
@@ -306,18 +306,14 @@ export const INBOX_MODALS_HTML = `
 
         <form id="formCreateWorkspace" onsubmit="handleCreateWorkspaceSubmit(event)" class="space-y-4 text-xs">
           <div class="pazo-field">
-            <label for="newWorkspaceName">Nome do negócio *</label>
-            <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Studio Norte" class="w-full">
+            <label for="newWorkspaceName">Nome do workspace *</label>
+            <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="w-full">
+            <p class="pazo-field-hint mt-1">Esse nome serve apenas para identificar este espaço de trabalho no menu. Você definirá seu nome ou o nome do negócio em Configurações.</p>
           </div>
-
-          <label class="pazo-checkbox-line">
-            <input type="checkbox" id="newWorkspaceHealth">
-            <span>O negócio faz parte do nicho de saúde?</span>
-          </label>
 
           <div class="pazo-modal-foot">
             <button type="button" onclick="closeCreateWorkspaceModal()" class="pazo-secondary">Cancelar</button>
-            <button type="submit" id="btnSubmitCreateWorkspace" class="pazo-primary">Criar negócio</button>
+            <button type="submit" id="btnSubmitCreateWorkspace" class="pazo-primary">Criar workspace</button>
           </div>
         </form>
       </div>

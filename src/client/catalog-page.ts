@@ -4,7 +4,6 @@ import { catalogProductPending, productFulfillmentLabel, productPaymentInstructi
   servicePaymentInstructionsLimit, servicePaymentMethods, type CatalogEntry } from '../catalog/catalog';
 import { catalogCurrencies, formatCatalogPrice, formatServicePrice, readCatalogPrice } from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
-import { escapeHtml } from '../shared/http';
 import { confirmFunnelAction, funnelWorkspace } from './funnels-api';
 import type { ProcedureItem } from '../shared/types';
 
@@ -168,7 +167,7 @@ function dataFields(item?: CatalogEntry) {
   }
   return `<div class="pazo-catalog-fields pazo-service-fields">
     <label class="pazo-field">Duração em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
-    <label class="pazo-field">Modalidade<select name="modality"><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+    <label class="pazo-field">Modalidade<select name="modality" required data-required-message="Selecione a modalidade do serviço."><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option><option value="ambos">Presencial e Online</option></select></label>
     ${fieldWithHelp('pricing', 'Condição de pagamento', serviceHelp.pricing, id =>
       `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, 'i')}
     ${priceFields()}
@@ -190,11 +189,11 @@ function dataFields(item?: CatalogEntry) {
       </label>
     </div>
   </section>
-  <fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
+  ${data.team_structure === 'solo' ? '' : `<fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : undefined)}</div>
     ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
       : '<p class="pazo-field-hint">Habilite a Agenda nas configurações do negócio para cadastrar profissionais.</p>'}
-  </fieldset>`;
+  </fieldset>`}`;
 }
 
 function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
@@ -245,6 +244,11 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   const pricing = form.elements.namedItem('pricing') as unknown as HTMLSelectElement | null;
   if (pricing) {
     if (!item && servicePricing) pricing.value = servicePricing;
+    const modalitySelect = form.elements.namedItem('modality') as unknown as HTMLSelectElement | null;
+    if (!item && modalitySelect && !modalitySelect.value) {
+      if (data.service_mode === 'in_person') modalitySelect.value = 'presencial';
+      else if (data.service_mode === 'online') modalitySelect.value = 'online';
+    }
     const duration = form.elements.namedItem('duration') as unknown as HTMLInputElement;
     numericInput(duration, /^[0-9]+$/, /^[0-9]{0,3}$/);
     const priceGroup = price.closest('.pazo-catalog-price-fields')!;
@@ -406,9 +410,12 @@ if (directory) {
         if (!confirmed || version !== revision || workspace !== funnelWorkspace() || editor.hidden
           || document.body.dataset.view !== 'catalogo/produtos') return;
       }
+      const selectedProfessionals = data.team_structure === 'solo'
+        ? data.professionals.map(pro => pro.id)
+        : values.getAll('professional').map(Number);
       const result = await catalogApi.save(workspace, itemId, {
         ...body, revision: data.revision,
-        ...(service ? { kind: 'service', professional_ids: values.getAll('professional').map(Number), advance_payment: advancePayment,
+        ...(service ? { kind: 'service', professional_ids: selectedProfessionals, advance_payment: advancePayment,
           ...(advancePayment ? { payment_methods: values.getAll('payment_methods') } : {}) } : {}),
         ...(pending.length ? { confirm_incomplete: true } : {}),
       });

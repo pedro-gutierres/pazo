@@ -30,7 +30,7 @@ function catalogPrice(id:string) {
 
 const config = {
   clinic_name:'Negócio real', hours:'Segunda a sexta, 08h às 18h',
-  procedure_items:[{ id:'avaliacao', kind:'service', name:'Avaliação', duration:'30 min', pricing:'paid', price:'100', currency:'BRL', checked:true, note:'Avaliação inicial do atendimento.' }],
+  procedure_items:[{ id:'avaliacao', kind:'service', modality:'presencial', name:'Avaliação', duration:'30 min', pricing:'paid', price:'100', currency:'BRL', checked:true, note:'Avaliação inicial do atendimento.' }],
 };
 const immediate = { response_delay_seconds: 0 };
 const attendanceConfig = (funnelId: string) => ({ ...config, channels: { whatsapp: { funnel_id: funnelId } } });
@@ -176,8 +176,8 @@ test('Catálogo fora do funil consulta itens, respeita a opção e confirma rese
   const data = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2 WHERE id=?1').bind(owner.id, JSON.stringify({
     ...data, procedure_items: [
-      { ...data.procedure_items[0], kind: 'service', pricing: 'free' },
-      { id: 'limpeza', kind: 'service', name: 'Limpeza', checked: true, pricing: 'paid', price: '120', currency: 'BRL', duration: '40 min' },
+      { ...data.procedure_items[0], kind: 'service', modality: 'presencial', pricing: 'free' },
+      { id: 'limpeza', kind: 'service', modality: 'presencial', name: 'Limpeza', checked: true, pricing: 'paid', price: '120', currency: 'BRL', duration: '40 min' },
       { id: 'kit', kind: 'physical', name: 'Kit de cuidados', checked: true, price: '50', currency: 'BRL',
         note: 'Inclui dois itens.', fulfillment: 'Retirada na loja', checkout_url: 'https://example.test/kit' },
       { id: 'desativado', kind: 'service', name: 'Desativado', checked: false, duration: '30 min' },
@@ -363,7 +363,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
     hours: config.hours, procedure_items: [
       { id: 'kit', name: 'Kit', kind: 'physical', checked: true, price: '50', currency: 'BRL',
         note: 'Kit completo.', fulfillment: 'Retirada', checkout_url: 'https://example.test/comprar' },
-      { id: 'consultoria', name: 'Consultoria', kind: 'service', duration: '30 min', pricing: 'free', checked: true },
+      { id: 'consultoria', name: 'Consultoria', kind: 'service', modality: 'online', duration: '30 min', pricing: 'free', checked: true },
     ],
   }, 'PATCH')).status, 200);
   assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda']);
@@ -2385,7 +2385,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
   await ready(db, user.id);
   const professionalId = await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id');
   await db.prepare("UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1")
-    .bind(user.id, JSON.stringify({ id: 'estrategia', kind: 'service', name: 'Sessão de estratégia', duration: '45 min', pricing: 'free' })).run();
+    .bind(user.id, JSON.stringify({ id: 'estrategia', kind: 'service', modality: 'online', name: 'Sessão de estratégia', duration: '45 min', pricing: 'free' })).run();
   const roomLink = 'https://example.test/closer';
   const create = (serviceId: string | null = 'estrategia', professionalIds: number[] = [professionalId!]) => api(env, '/api/funnels', user.cookie, {
     name: 'Reunião com sala',
@@ -2484,7 +2484,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   const first = await add('Closer A');
   const second = await add('Closer B');
   await db.prepare("UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1")
-    .bind(user.id, JSON.stringify({ id: 'reuniao', kind: 'service', name: 'Reunião de estratégia', duration: '30 min', pricing: 'free' })).run();
+    .bind(user.id, JSON.stringify({ id: 'reuniao', kind: 'service', modality: 'online', name: 'Reunião de estratégia', duration: '30 min', pricing: 'free' })).run();
   const create = (scheduling_policy: 'earliest_available' | 'customer_preference', professional_ids = [first, second]) => api(env, '/api/funnels', user.cookie, {
     name: 'Reunião', objective_type: 'qualify_handoff', behavior: immediate,
     steps: { qualification_questions: ['Qual é o objetivo?'], attendance_mode: 'local_agenda_with_room_link', service_id: 'reuniao',
@@ -2709,13 +2709,16 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
     return result;
   };
 
-  const service = { kind:'service', name:'Limpeza', pricing:'paid', duration:'30', price:'120,50', currency:'USD', professional_ids:[first] };
+  const service = { kind:'service', modality:'presencial', name:'Limpeza', pricing:'paid', duration:'30', price:'120,50', currency:'USD', professional_ids:[first] };
   const advance = { advance_payment:true, payment_methods:['Pix', 'Boleto'], payment_instructions:'Sinal de 30% antes do atendimento.' };
   const item = (await write({ ...service, ...advance, category:'Categoria legada' })).item;
   assert.equal(item.price, '120.50');
   assert.equal(item.currency, 'USD');
+  assert.equal(item.modality, 'presencial');
   assert.deepEqual(item.payment_methods, advance.payment_methods);
   assert.equal(item.payment_instructions, advance.payment_instructions);
+  await write({ ...service, modality:undefined }, undefined, 400);
+  await write({ ...service, modality:'invalida' }, undefined, 400);
   await write({ ...service, ...advance, payment_methods:['inválido'] }, undefined, 400);
   await write({ ...service, ...advance, payment_instructions:'a'.repeat(1001) }, undefined, 400);
   await write({ ...service, duration:undefined }, undefined, 400);
@@ -2897,7 +2900,7 @@ test('Catálogo informa migração pendente e aceita cadastros incompletos após
   const create = async (kind: string, name: string, checked: boolean) => {
     const directory = await (await api(env, '/api/catalog', owner.cookie)).json() as { revision: string };
     return api(env, '/api/catalog', owner.cookie, {
-      revision: directory.revision, name, kind, checked, ...(kind === 'physical' ? { confirm_incomplete:true } : { duration:'30' }),
+      revision: directory.revision, name, kind, checked, ...(kind === 'physical' ? { confirm_incomplete:true } : { duration:'30', modality:'presencial' }),
     });
   };
   for (const kind of ['service', 'physical']) {

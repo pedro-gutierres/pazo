@@ -212,7 +212,7 @@ test("Staff access is restricted and appointments retain their creator", async (
   }
   const professionalId = await db.prepare("SELECT id FROM professionals WHERE tenant_id='clinica-a'").first('id');
   await db.prepare("UPDATE tenants SET bot_config=json_set(bot_config,'$.procedure_items',json(?1)) WHERE id='clinica-a'")
-    .bind(JSON.stringify([{ id: 'consulta', kind: 'service', name: 'Consulta', duration: '30 min' }])).run();
+    .bind(JSON.stringify([{ id: 'consulta', kind: 'service', modality: 'presencial', name: 'Consulta', duration: '30 min' }])).run();
   const choices = await worker.fetch(new Request('https://pazo.test/api/professionals', { headers: { cookie: staff } }), env);
   assert.deepEqual((await choices.json() as any).services, [
     { id: 'consulta', name: 'Consulta', duration: '30 min', professionalIds: [professionalId] },

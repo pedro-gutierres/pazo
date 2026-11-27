@@ -5,6 +5,8 @@ import { ConfigChangedError, getTenantConfig, patchTenantConfig, type ChannelCon
 import { channelConfig, validateConfigPatch } from '../channels/config';
 import { jsonResponse } from '../shared/http';
 import { tenantConfig } from '../account/access';
+import { parseWorkspaceModules } from '../account/workspace-modules';
+import { SoloTransitionError, syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
 import { attendanceSnapshot, liveFunnelImpact, funnelConfirmation } from '../funnels/changes';
 import { findFunnel, funnelReference } from '../funnels/repository';
 import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
@@ -33,7 +35,15 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
         const patch = await request.json() as Record<string, unknown>;
         if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return jsonResponse({ error: 'Configuração inválida.' }, 400);
         if (area === 'business') {
-          if (patch.schedule_days !== undefined) {
+          const currentCfg = tenantConfig(auth.tenant);
+          const nextTeamStructure = patch.team_structure ?? currentCfg.team_structure;
+          if (nextTeamStructure === 'solo') {
+            await validateSoloTransition(env.DB, tenantId);
+          }
+          if (patch.hours_mode === 'always') {
+            patch.hours = 'Todos os dias, 24 horas';
+            delete patch.schedule_days;
+          } else if (patch.schedule_days !== undefined) {
             const days = patch.schedule_days;
             if (!Array.isArray(days) || days.length !== 7 || new Set(days.map(d => d?.day)).size !== 7
               || days.some(d => !d || !Number.isInteger(d.day) || d.day < 0 || d.day > 6 || typeof d.enabled !== 'boolean'
@@ -81,9 +91,19 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
           }
         }
         const config = await patchTenantConfig(env.DB, tenantId, area, patch, channel, guard);
-        return jsonResponse({ success: true, config: area === 'business' ? config : channelConfig(config, channel) });
+        let soloProfessionalId: number | undefined;
+        if (area === 'business' && config.team_structure === 'solo') {
+          const isHealth = parseWorkspaceModules(auth.tenant).health === true;
+          soloProfessionalId = await syncSoloProfessional(env.DB, tenantId, config, isHealth);
+        }
+        return jsonResponse({
+          success: true,
+          config: area === 'business' ? config : channelConfig(config, channel),
+          ...(soloProfessionalId !== undefined ? { solo_professional_id: soloProfessionalId } : {}),
+        });
       } catch (err) {
-        return jsonResponse({ error: err instanceof Error ? err.message : 'Configuração inválida.' }, err instanceof ConfigChangedError ? 409 : 400);
+        const status = err instanceof ConfigChangedError || err instanceof SoloTransitionError ? 409 : 400;
+        return jsonResponse({ error: err instanceof Error ? err.message : 'Configuração inválida.' }, status);
       }
     }
 

@@ -18,7 +18,7 @@ const tenant: Tenant = {
     clinic_name: "Clínica Fictícia", hours: "Terça a sexta",
     channels: { whatsapp: {}, instagram: {} },
     procedure_items: [
-      { id: "avaliacao", name: "Avaliação", kind: "service", checked: true, duration: "45 min", pricing: "paid", price: "100", currency: "BRL" },
+      { id: "avaliacao", name: "Avaliação", kind: "service", modality: "presencial", checked: true, duration: "45 min", pricing: "paid", price: "100", currency: "BRL" },
       { id: "kit", name: "Kit", kind: "physical", checked: true, price: "50", currency: "BRL", note: "Kit completo.", fulfillment: "Retirada", checkout_url: "https://example.test/comprar" },
     ],
     internal_token: "out-of-scope",
@@ -96,7 +96,7 @@ test('Consulta de catálogo prioriza itens do funil, mostra pagamento antecipado
   const config = {
     clinic_name: 'Loja',
     procedure_items: [
-      { id: 'revisao', name: 'Revisão', kind: 'service' as const, checked: true, pricing: 'paid' as const, price: '100', currency: 'BRL' as const, duration: '30 min',
+      { id: 'revisao', name: 'Revisão', kind: 'service' as const, modality: 'presencial' as const, checked: true, pricing: 'paid' as const, price: '100', currency: 'BRL' as const, duration: '30 min',
         advance_payment: true, payment_methods: ['Pix'], payment_instructions: 'Sinal de 30% antes da revisão.' },
       { id: 'guia', name: 'Guia', kind: 'digital' as const, checked: true, price: '20', currency: 'BRL' as const,
         note: 'Guia para iniciantes.', fulfillment: 'Acesso por e-mail.', checkout_url: 'https://example.test/guia' },
@@ -186,7 +186,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
     clinic_name: 'Negócio real',
     channels: { instagram: { allow_catalog_actions: true }, whatsapp: { allow_catalog_actions: false } },
     procedure_items: [
-      { id: 'avaliacao', kind: 'service', name: 'Avaliação', checked: true, duration: '30 min', pricing: 'free' },
+      { id: 'avaliacao', kind: 'service', modality: 'presencial', name: 'Avaliação', checked: true, duration: '30 min', pricing: 'free' },
       { id: 'kit-1', kind: 'physical', name: 'Kit Completo', checked: true, price: '25', currency: 'BRL',
         note: 'Kit para cuidados.', fulfillment: 'Retirada na loja', checkout_url: 'https://example.test/kit-1' },
     ],
@@ -270,8 +270,8 @@ test("Prompt modular aplica as regras do funil, prioridade do catálogo e compor
   const config = {
     clinic_name: "Loja {{horarios}}", address: "Rua do Comércio", hours: "Dias úteis",
     procedure_items: [
-      { id: "avaliacao", name: "Avaliação", kind: "service" as const, checked: true, duration: "30 min", pricing: "paid" as const, price: "100", currency: "BRL" as const },
-      { id: "cortesia", name: "Cortesia", kind: "service" as const, checked: true, duration: "20 min", pricing: "free" as const },
+      { id: "avaliacao", name: "Avaliação", kind: "service" as const, modality: "presencial" as const, checked: true, duration: "30 min", pricing: "paid" as const, price: "100", currency: "BRL" as const },
+      { id: "cortesia", name: "Cortesia", kind: "service" as const, modality: "online" as const, checked: true, duration: "20 min", pricing: "free" as const },
       { id: "kit", name: "Kit", kind: "physical" as const, checked: true, price: "50", currency: "BRL" as const, note: "Kit completo.", fulfillment: "Entrega", checkout_url: "https://example.test/comprar" },
       { id: "consulta", name: "Consulta", kind: "digital" as const, checked: true, price: "80", currency: "BRL" as const, note: "Guia.", fulfillment: "E-mail", checkout_url: "https://example.test/consulta" },
     ],

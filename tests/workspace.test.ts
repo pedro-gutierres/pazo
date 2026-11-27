@@ -139,7 +139,7 @@ test("User registration lands on /:userSlug/dashboard and /home redirects to use
   assert.ok(homeHtml.includes("Negócios") || homeHtml.includes("Workspaces"));
   assert.ok(!homeHtml.includes("Dona Alpha"));
   assert.equal((await db.prepare("SELECT name FROM users WHERE email = ?1").bind("dona@alpha.com").first<{ name: string }>())?.name, "");
-  assert.ok(homeHtml.includes("Criar Novo Negócio") || homeHtml.includes("Criar meu primeiro workspace") || homeHtml.includes("Novo Workspace"));
+  assert.ok(homeHtml.includes("Criar novo workspace") || homeHtml.includes("Criar meu primeiro workspace") || homeHtml.includes("Novo Workspace"));
 
   // Visiting /login while authenticated redirects to /:userSlug/dashboard
   const loginVisit = await worker.fetch(

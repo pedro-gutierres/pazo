@@ -388,12 +388,24 @@
             reason: prof.name + " n\xE3o atende neste dia (" + (PROF_WEEKDAY_SHORT[dayOfWeek] || "") + "). Dias: " + (daysLabel || "n\xE3o configurados") + "."
           };
         }
-        const shiftStart = parseLocalHmMinutes(prof.start_hour);
-        const shiftEnd = parseLocalHmMinutes(prof.end_hour);
+        let dayStartStr = prof.start_hour;
+        let dayEndStr = prof.end_hour;
+        if (prof.daily_hours_json) {
+          try {
+            const daily = JSON.parse(prof.daily_hours_json);
+            if (daily && daily[dayOfWeek]?.start && daily[dayOfWeek]?.end) {
+              dayStartStr = daily[dayOfWeek].start;
+              dayEndStr = daily[dayOfWeek].end;
+            }
+          } catch {
+          }
+        }
+        const shiftStart = parseLocalHmMinutes(dayStartStr);
+        const shiftEnd = parseLocalHmMinutes(dayEndStr);
         if (shiftStart !== null && shiftEnd !== null && (startMinutes < shiftStart || endMinutes > shiftEnd)) {
           return {
             conflict: true,
-            reason: "Hor\xE1rio fora do expediente de " + prof.name + " (" + prof.start_hour + " \xE0s " + prof.end_hour + ")."
+            reason: "Hor\xE1rio fora do expediente de " + prof.name + " (" + dayStartStr + " \xE0s " + dayEndStr + ")."
           };
         }
         const breakStart = parseLocalHmMinutes(prof.break_start);
@@ -557,7 +569,8 @@
     const contactWaId = document.getElementById("appPatientPhone").value.trim();
     const serviceId = document.getElementById("appProcedure").value;
     const profRaw = document.getElementById("appProfessional")?.value || "";
-    const professionalId = profRaw ? Number(profRaw) : null;
+    const soloActiveProf = window.isSoloWorkspace?.() ? professionals.find((p) => Number(p.active) === 1 || p.active === true) : null;
+    const professionalId = profRaw ? Number(profRaw) : soloActiveProf ? Number(soloActiveProf.id) : null;
     const dateVal = document.getElementById("appDate").value;
     const hourVal = document.getElementById("appHourSelect")?.value || "09";
     const minVal = document.getElementById("appMinuteSelect")?.value || "00";

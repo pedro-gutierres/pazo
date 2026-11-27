@@ -97,6 +97,283 @@ import { dashboardState } from './state';
       if (typeof applyCommercialLocks === "function") applyCommercialLocks();
     }
 
+    const businessWorkspaceMeta: {
+      health?: boolean;
+      hasOtherMembersOrInvites: boolean;
+      activeProfessionalsCount: number;
+      modules?: Record<string, boolean>;
+      workspaceLoaded: boolean;
+    } = {
+      hasOtherMembersOrInvites: false,
+      activeProfessionalsCount: 0,
+      workspaceLoaded: false,
+    };
+
+    function radioValue(name: string): string {
+      const checked = document.querySelector(`input[name="${name}"]:checked`);
+      return String(checked?.value || '');
+    }
+
+    function setRadioValue(name: string, value: string | null) {
+      for (const input of document.querySelectorAll(`input[name="${name}"]`)) {
+        input.checked = value !== null && input.value === value;
+      }
+    }
+
+    function soloTransitionBlockerMessage(): string {
+      if (businessWorkspaceMeta.activeProfessionalsCount > 1) {
+        return 'Este negócio possui mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda → Profissionais antes de mudar para "Trabalho sozinho".';
+      }
+      if (businessWorkspaceMeta.hasOtherMembersOrInvites) {
+        return 'Este negócio ainda possui outros usuários ou convites pendentes abaixo. Remova os acessos extras antes de mudar para "Trabalho sozinho".';
+      }
+      return '';
+    }
+
+    function hasExistingBusinessProfile(cfg: BotConfig | null | undefined): boolean {
+      if (!cfg) return businessWorkspaceMeta.health === true || businessWorkspaceMeta.hasOtherMembersOrInvites;
+      return Boolean(
+        cfg.team_structure
+        || cfg.solo_identity_mode
+        || cfg.service_mode
+        || typeof cfg.has_physical_address === 'boolean'
+        || cfg.hours_mode
+        || cfg.solo_profile_name?.trim()
+        || cfg.hours?.trim()
+        || (Array.isArray(cfg.schedule_days) && cfg.schedule_days.some(d => d?.enabled))
+        || cfg.address?.trim()
+        || cfg.parking?.trim()
+        || cfg.online_service_details?.trim()
+        || cfg.doctor_name?.trim()
+        || cfg.doctor_cro?.trim()
+        || cfg.insurance?.trim()
+        || cfg.clinical_rules?.trim()
+        || businessWorkspaceMeta.health === true
+        || businessWorkspaceMeta.hasOtherMembersOrInvites,
+      );
+    }
+
+    function hydrateBusinessProfileChoices(cfg: BotConfig | null | undefined) {
+      if (!document.getElementById('businessConfigForm')) return;
+      if (!hasExistingBusinessProfile(cfg)) {
+        setRadioValue('wsTeamStructure', null);
+        setRadioValue('wsHealthMode', null);
+        setRadioValue('wsServiceMode', null);
+        setRadioValue('wsHasPhysicalAddress', null);
+        setRadioValue('wsHoursMode', null);
+        setRadioValue('wsSoloIdentityMode', 'personal');
+        syncBusinessSettingsFlow();
+        return;
+      }
+
+      const healthVal = businessWorkspaceMeta.workspaceLoaded
+        ? (businessWorkspaceMeta.health ? 'yes' : 'no')
+        : (currentAccess?.modules?.health ? 'yes' : (cfg?.doctor_name || cfg?.doctor_cro || cfg?.clinical_rules ? 'yes' : 'no'));
+      const teamVal = cfg?.team_structure || 'team';
+      const serviceVal = cfg?.service_mode || 'in_person';
+      const physicalVal = typeof cfg?.has_physical_address === 'boolean'
+        ? (cfg.has_physical_address ? 'yes' : 'no')
+        : (cfg?.address?.trim() || cfg?.parking?.trim() || serviceVal !== 'online' ? 'yes' : 'no');
+      const hoursVal = cfg?.hours_mode === 'always' ? 'always' : 'scheduled';
+      const identityVal = cfg?.solo_identity_mode
+        || (cfg?.clinic_name?.trim() && cfg?.solo_profile_name?.trim() && cfg.clinic_name.trim() !== cfg.solo_profile_name.trim()
+          ? 'brand'
+          : 'personal');
+
+      setRadioValue('wsTeamStructure', teamVal);
+      setRadioValue('wsHealthMode', healthVal);
+      setRadioValue('wsServiceMode', serviceVal);
+      setRadioValue('wsHasPhysicalAddress', physicalVal);
+      setRadioValue('wsHoursMode', hoursVal);
+      setRadioValue('wsSoloIdentityMode', identityVal);
+      syncBusinessSettingsFlow();
+    }
+
+    function setBusinessWorkspaceMeta(meta: {
+      health?: boolean;
+      hasOtherMembersOrInvites?: boolean;
+      activeProfessionalsCount?: number;
+      modules?: Record<string, boolean>;
+    }) {
+      businessWorkspaceMeta.health = meta.health === true;
+      businessWorkspaceMeta.hasOtherMembersOrInvites = meta.hasOtherMembersOrInvites === true;
+      if (typeof meta.activeProfessionalsCount === 'number') {
+        businessWorkspaceMeta.activeProfessionalsCount = meta.activeProfessionalsCount;
+      }
+      businessWorkspaceMeta.modules = meta.modules;
+      businessWorkspaceMeta.workspaceLoaded = true;
+      if (dashboardState.currentConfig) {
+        hydrateBusinessProfileChoices(dashboardState.currentConfig);
+      } else {
+        syncBusinessSettingsFlow();
+      }
+    }
+
+    function setVisible(el: HTMLElement | null, visible: boolean) {
+      if (!el) return;
+      el.hidden = !visible;
+      el.classList.toggle('hidden', !visible);
+    }
+
+    function syncBusinessSettingsFlow() {
+      const team = radioValue('wsTeamStructure');
+      const health = radioValue('wsHealthMode');
+      const service = radioValue('wsServiceMode');
+      const physical = radioValue('wsHasPhysicalAddress');
+      const hours = radioValue('wsHoursMode');
+      const soloIdentity = radioValue('wsSoloIdentityMode') || 'personal';
+
+      const isSolo = team === 'solo';
+      const isTeam = team === 'team';
+      const profileReadyForOp = Boolean(team && health && service && physical);
+
+      // Ordem da cascata: 1) Solo/Equipe → 2) Saúde → 3) Como atende → 4) Endereço físico → 5) Horários (somente Solo)
+      setVisible(document.getElementById('wsStepHealth'), Boolean(team));
+      setVisible(document.getElementById('wsStepService'), Boolean(team && health));
+      setVisible(document.getElementById('wsStepPhysicalAddress'), Boolean(team && health && service));
+      setVisible(document.getElementById('wsStepHours'), Boolean(isSolo && profileReadyForOp));
+
+      // Personaliza a linguagem das perguntas para falar diretamente com "você" no modo Trabalho sozinho
+      const healthQ = document.getElementById('wsHealthQuestionLabel');
+      const healthYes = document.getElementById('wsHealthYesLabel');
+      const serviceQ = document.getElementById('wsServiceQuestionLabel');
+      const physicalQ = document.getElementById('wsPhysicalQuestionLabel');
+      const physicalYes = document.getElementById('wsPhysicalYesLabel');
+      const physicalNo = document.getElementById('wsPhysicalNoLabel');
+      if (healthQ) healthQ.textContent = isSolo ? 'Você faz parte do nicho de saúde?' : 'O negócio faz parte do nicho de saúde?';
+      if (healthYes) healthYes.textContent = isSolo ? 'Sim, faço parte da área de saúde' : 'Sim, faz parte da área de saúde';
+      if (serviceQ) serviceQ.textContent = isSolo ? 'Como você atende seus clientes?' : 'Como o negócio atende os clientes?';
+      if (physicalQ) physicalQ.textContent = isSolo ? 'Você possui endereço físico?' : 'O negócio possui endereço físico?';
+      if (physicalYes) physicalYes.textContent = isSolo ? 'Sim, possuo endereço físico' : 'Sim, possui endereço físico';
+      if (physicalNo) physicalNo.textContent = isSolo ? 'Não possuo endereço físico' : 'Não possui endereço físico';
+
+      const soloBlocker = isSolo ? soloTransitionBlockerMessage() : '';
+      const soloBlockedNotice = document.getElementById('wsSoloBlockedNotice');
+      if (soloBlockedNotice) {
+        soloBlockedNotice.textContent = soloBlocker;
+        setVisible(soloBlockedNotice, Boolean(soloBlocker));
+      }
+
+      const hoursQuestionLabel = document.getElementById('wsHoursQuestionLabel');
+      if (hoursQuestionLabel) {
+        hoursQuestionLabel.textContent = 'Como funcionam os seus horários?';
+      }
+      setVisible(document.getElementById('wsHoursAlwaysWarning'), Boolean(isSolo && profileReadyForOp && hours === 'always'));
+
+      const showSchedule = Boolean(isSolo && profileReadyForOp && hours === 'scheduled');
+      const showAddress = Boolean(profileReadyForOp && physical === 'yes');
+      const showParking = Boolean(showAddress && (service === 'in_person' || service === 'hybrid'));
+      const showLocation = showAddress || showParking;
+      const showOnline = Boolean(profileReadyForOp && (service === 'online' || service === 'hybrid'));
+      const showDelay = profileReadyForOp;
+
+      // Move campo de nome comercial (#businessNameFieldWrap) entre "Sobre você" (marca comercial) e "Sobre o negócio" (equipe)
+      const businessNameWrap = document.getElementById('businessNameFieldWrap');
+      const soloBrandNameSlot = document.getElementById('soloBrandNameSlot');
+      const teamBusinessNameSlot = document.getElementById('teamBusinessNameSlot');
+      const lblBusinessNameField = document.getElementById('lblBusinessNameField');
+      if (businessNameWrap && soloBrandNameSlot && teamBusinessNameSlot) {
+        if (isSolo && soloIdentity === 'brand') {
+          if (businessNameWrap.parentElement !== soloBrandNameSlot) soloBrandNameSlot.appendChild(businessNameWrap);
+          if (lblBusinessNameField) lblBusinessNameField.textContent = 'Nome da marca / negócio *';
+          setVisible(soloBrandNameSlot, true);
+        } else {
+          if (businessNameWrap.parentElement !== teamBusinessNameSlot) teamBusinessNameSlot.appendChild(businessNameWrap);
+          if (lblBusinessNameField) lblBusinessNameField.textContent = 'Nome do negócio *';
+          setVisible(soloBrandNameSlot, false);
+        }
+      }
+
+      // Move registro profissional entre modo Solo (Sobre você) e Equipe (Saúde) sem duplicar IDs
+      const councilWrap = document.getElementById('councilFieldWrap');
+      const soloCouncilSlot = document.getElementById('soloCouncilSlot');
+      const teamCouncilSlot = document.getElementById('teamCouncilSlot');
+      const lblCouncilField = document.getElementById('lblCouncilField');
+      if (lblCouncilField) {
+        lblCouncilField.textContent = isSolo ? 'Seu registro profissional (CRO / CRM)' : 'Registro profissional (CRO / CRM)';
+      }
+      if (councilWrap && soloCouncilSlot && teamCouncilSlot) {
+        if (isSolo && health === 'yes') {
+          if (councilWrap.parentElement !== soloCouncilSlot) soloCouncilSlot.appendChild(councilWrap);
+          setVisible(soloCouncilSlot, true);
+          setVisible(teamCouncilSlot, false);
+        } else {
+          if (councilWrap.parentElement !== teamCouncilSlot) teamCouncilSlot.appendChild(councilWrap);
+          setVisible(soloCouncilSlot, false);
+          setVisible(teamCouncilSlot, !isSolo);
+        }
+      }
+
+      // Move checkbox de feriados entre grade Solo e card de Localização/Atendimento (Equipe)
+      const holidayWrap = document.getElementById('holidayControlWrap');
+      const soloHolidaySlot = document.getElementById('soloHolidaySlot');
+      const teamHolidaySlot = document.getElementById('teamHolidaySlot');
+      const lblHolidayService = document.getElementById('lblHolidayService');
+      if (holidayWrap && soloHolidaySlot && teamHolidaySlot) {
+        if (isTeam) {
+          if (holidayWrap.parentElement !== teamHolidaySlot) teamHolidaySlot.appendChild(holidayWrap);
+          if (lblHolidayService) lblHolidayService.textContent = 'O negócio atende em feriados';
+          setVisible(teamHolidaySlot, profileReadyForOp);
+        } else {
+          if (holidayWrap.parentElement !== soloHolidaySlot) soloHolidaySlot.appendChild(holidayWrap);
+          if (lblHolidayService) lblHolidayService.textContent = 'Atende em feriados';
+          setVisible(teamHolidaySlot, false);
+        }
+      }
+
+      // Card dedicado "Sobre você" (somente em modo solo) e "Sobre o negócio" (somente em modo equipe)
+      setVisible(document.getElementById('businessSoloSection'), isSolo);
+      setVisible(document.getElementById('businessTeamIdentitySection'), isTeam);
+      setVisible(document.getElementById('soloScheduleSlot'), showSchedule);
+      setVisible(document.getElementById('businessScheduleBlock'), showSchedule);
+
+      const breakEnabled = (document.getElementById('cfgSoloBreakEnabled') as HTMLInputElement | null)?.checked === true;
+      const showBreakBlock = Boolean(isSolo && showSchedule);
+      const showBreakFields = Boolean(showBreakBlock && breakEnabled);
+      setVisible(document.getElementById('soloBreakBlock'), showBreakBlock);
+      setVisible(document.getElementById('soloBreakFields'), showBreakFields);
+      const breakStartEl = document.getElementById('cfgSoloBreakStart') as HTMLInputElement | null;
+      const breakEndEl = document.getElementById('cfgSoloBreakEnd') as HTMLInputElement | null;
+      if (breakStartEl) breakStartEl.disabled = !showBreakFields;
+      if (breakEndEl) breakEndEl.disabled = !showBreakFields;
+
+      // Card Saúde
+      setVisible(document.getElementById('businessHealthSection'), Boolean(team && health === 'yes'));
+      const healthSummary = document.getElementById('businessHealthSummary');
+      if (healthSummary) {
+        healthSummary.textContent = isSolo ? 'Atendimento clínico e convênios' : 'Profissional responsável e saúde';
+      }
+      setVisible(document.getElementById('healthDoctorNameWrap'), !isSolo);
+
+      // Card Localização e atendimento
+      const showOperation = showLocation || showOnline || showDelay || Boolean(isTeam && profileReadyForOp);
+      setVisible(document.getElementById('businessOperationSection'), showOperation);
+      const opSummary = document.getElementById('businessOperationSummary');
+      if (opSummary) {
+        if (showAddress && showOnline) opSummary.textContent = 'Endereço e atendimento online';
+        else if (showOnline) opSummary.textContent = 'Atendimento online';
+        else if (showAddress) opSummary.textContent = 'Localização e atendimento';
+        else opSummary.textContent = 'Atendimento e comparecimento';
+      }
+
+      setVisible(document.getElementById('businessLocationBlock'), showLocation);
+      setVisible(document.getElementById('businessAddressBlock'), showAddress);
+      setVisible(document.getElementById('businessParkingBlock'), showParking);
+      setVisible(document.getElementById('businessOnlineBlock'), showOnline);
+      setVisible(document.getElementById('businessDelayBlock'), showDelay);
+
+      const readyToSave = isSolo ? Boolean(profileReadyForOp && hours) : profileReadyForOp;
+      setVisible(document.getElementById('businessSaveBar'), readyToSave);
+      const saveBtn = document.getElementById('btnSaveBusinessConfig') as HTMLButtonElement | null;
+      if (saveBtn) saveBtn.disabled = Boolean(soloBlocker);
+
+      const showMembers = isTeam || businessWorkspaceMeta.hasOtherMembersOrInvites;
+      setVisible(document.getElementById('wsMembersCard'), showMembers);
+      setVisible(document.getElementById('wsMembersSoloNotice'), Boolean(isSolo && businessWorkspaceMeta.hasOtherMembersOrInvites));
+
+      window.pazoUI?.refresh();
+    }
+
     // 6. QUESTIONÁRIO DE CONFIGURAÇÃO & TREINAMENTO DA IA (CATÁLOGO DE SERVIÇOS UNIFICADO)
     async function loadClinicConfig() {
       try {
@@ -105,6 +382,13 @@ import { dashboardState } from './state';
         const data = await response.json();
         dashboardState.currentConfig = data.config || {};
         for (const [id, value] of Object.entries({
+          cfgBusinessName: dashboardState.currentConfig.clinic_name || '',
+          cfgSoloName: dashboardState.currentConfig.solo_profile_name
+            || (dashboardState.currentConfig.solo_identity_mode === 'personal' ? dashboardState.currentConfig.clinic_name : '')
+            || dashboardState.currentConfig.doctor_name
+            || (hasExistingBusinessProfile(dashboardState.currentConfig) ? '' : dashboardState.currentConfig.clinic_name || ''),
+          cfgSoloBreakStart: dashboardState.currentConfig.solo_break_start || '12:00',
+          cfgSoloBreakEnd: dashboardState.currentConfig.solo_break_end || '13:00',
           cfgDoctorName: dashboardState.currentConfig.doctor_name,
           cfgDoctorCro: dashboardState.currentConfig.doctor_cro,
           cfgInsurance: dashboardState.currentConfig.insurance,
@@ -112,10 +396,14 @@ import { dashboardState } from './state';
           cfgAddress: dashboardState.currentConfig.address,
           cfgParking: dashboardState.currentConfig.parking,
           cfgClinicalRules: dashboardState.currentConfig.clinical_rules,
+          cfgOnlineServiceDetails: dashboardState.currentConfig.online_service_details,
         })) {
           const field = document.getElementById(id);
           if (field) field.value = value || '';
         }
+
+        const soloBreakCheck = document.getElementById('cfgSoloBreakEnabled') as HTMLInputElement | null;
+        if (soloBreakCheck) soloBreakCheck.checked = dashboardState.currentConfig.solo_break_enabled === true;
 
         // Preenche campos
         if (dashboardState.currentConfig.clinic_name) {
@@ -130,6 +418,7 @@ import { dashboardState } from './state';
 
         // Renderiza listas verticais detalhadas de procedimentos e atualiza destaques
         loadStructuredTraining(dashboardState.currentConfig);
+        hydrateBusinessProfileChoices(dashboardState.currentConfig);
         updateCrucialTrainingLockUI();
         updateTrainingValidationHighlights();
 
@@ -141,81 +430,194 @@ import { dashboardState } from './state';
     async function saveBusinessConfig() {
       const form = document.getElementById('businessConfigForm');
       window.pazoUI.formError(form);
-      if(!unstructuredHours && trainingScheduleDays().some(d=>d.enabled&&(d.startHour+':'+d.startMinute)>=(d.endHour+':'+d.endMinute)))return showToast('Revise os horários: o término deve ser depois do início.','amber');
+      const wsNameEl = document.getElementById('wsEditName') as HTMLInputElement | null;
+      const workspaceName = wsNameEl?.value.trim() || '';
+      if (wsNameEl && (workspaceName.length < 2 || workspaceName.length > 120)) {
+        window.pazoUI.formError(form, 'O nome do workspace deve ter entre 2 e 120 caracteres.');
+        return;
+      }
+
+      const healthMode = radioValue('wsHealthMode');
+      const teamStructure = radioValue('wsTeamStructure');
+      const serviceMode = radioValue('wsServiceMode');
+      const hasPhysicalMode = radioValue('wsHasPhysicalAddress');
+      const hoursMode = radioValue('wsHoursMode');
+      const soloIdentityMode = (radioValue('wsSoloIdentityMode') || 'personal') as 'personal' | 'brand';
+      const isSolo = teamStructure === 'solo';
+      if (!healthMode || !teamStructure || !serviceMode || !hasPhysicalMode || (isSolo && !hoursMode)) {
+        window.pazoUI.formError(form, 'Responda todas as perguntas de perfil antes de salvar.');
+        return;
+      }
+
+      const isHealth = healthMode === 'yes';
+      const hasPhysicalAddress = hasPhysicalMode === 'yes';
+      const isScheduled = isSolo && hoursMode === 'scheduled';
+      const soloName = ((document.getElementById('cfgSoloName') as any)?.value || '').trim();
+      const commercialName = ((document.getElementById('cfgBusinessName') as any)?.value || '').trim();
+
+      if (isSolo) {
+        const blocker = soloTransitionBlockerMessage();
+        if (blocker) {
+          window.pazoUI.formError(form, blocker);
+          return;
+        }
+        if (soloIdentityMode === 'brand' && (commercialName.length < 2 || commercialName.length > 120)) {
+          window.pazoUI.formError(form, 'Informe o nome da marca / negócio (entre 2 e 120 caracteres) no card Sobre você.');
+          return;
+        }
+        if (soloName.length < 2 || soloName.length > 120) {
+          window.pazoUI.formError(form, 'Informe o seu nome (entre 2 e 120 caracteres) no card Sobre você.');
+          return;
+        }
+      } else if (commercialName.length < 2 || commercialName.length > 120) {
+        window.pazoUI.formError(form, 'Informe o nome do negócio (entre 2 e 120 caracteres) no card Sobre o negócio.');
+        return;
+      }
+
+      const scheduleDays = trainingScheduleDays();
+      if (isScheduled && !unstructuredHours) {
+        const enabledDays = scheduleDays.filter(d => d.enabled);
+        if (isSolo && enabledDays.length === 0) {
+          window.pazoUI.formError(form, 'Marque pelo menos um dia de atendimento nos seus horários.');
+          return;
+        }
+        if (enabledDays.some(d => (d.startHour + ':' + d.startMinute) >= (d.endHour + ':' + d.endMinute))) {
+          return showToast('Revise os horários: o término deve ser depois do início.', 'amber');
+        }
+      }
+
+      const soloBreakEnabled = isSolo && isScheduled && ((document.getElementById('cfgSoloBreakEnabled') as any)?.checked === true);
+      const soloBreakStart = ((document.getElementById('cfgSoloBreakStart') as any)?.value || '').trim();
+      const soloBreakEnd = ((document.getElementById('cfgSoloBreakEnd') as any)?.value || '').trim();
+      if (soloBreakEnabled) {
+        if (!soloBreakStart || !soloBreakEnd || soloBreakStart >= soloBreakEnd) {
+          window.pazoUI.formError(form, 'Informe um intervalo de almoço válido, com início anterior ao término.');
+          return;
+        }
+      }
+
       const btn = document.getElementById('btnSaveBusinessConfig');
       const btnText = document.getElementById('btnSaveBusinessConfigText');
 
-      if (btnText) btnText.innerText = "Salvando negócio...";
+      if (btnText) btnText.innerText = "Salvando configurações...";
       if (btn) btn.disabled = true;
 
       const holidayService = (document.getElementById('cfgHolidayService') as any)?.checked || false;
+      const attendanceName = isSolo
+        ? (soloIdentityMode === 'brand' ? commercialName : soloName)
+        : commercialName;
 
-      const configPayload = {
-        ...(unstructuredHours ? {} : { schedule_days: trainingScheduleDays() }),
-        doctor_name: (document.getElementById('cfgDoctorName') as any)?.value.trim() || undefined,
-        doctor_cro: (document.getElementById('cfgDoctorCro') as any)?.value.trim() || undefined,
-        insurance: (document.getElementById('cfgInsurance') as any)?.value.trim() || undefined,
-        clinical_rules: (document.getElementById('cfgClinicalRules') as any)?.value.trim() || undefined,
-        hours: (document.getElementById('cfgHours') as any)?.value.trim() || undefined,
-        holiday_service: holidayService,
-        delay_tolerance: (document.getElementById('cfgDelayTolerance') as any)?.value.trim() || undefined,
-        address: (document.getElementById('cfgAddress') as any)?.value.trim() || undefined,
-        parking: (document.getElementById('cfgParking') as any)?.value.trim() || undefined,
+      // Envia apenas os campos dos blocos ativos, preservando no banco dados de blocos atualmente ocultos.
+      const businessPayload: Record<string, unknown> = {
+        clinic_name: attendanceName,
+        team_structure: teamStructure,
+        service_mode: serviceMode,
+        has_physical_address: hasPhysicalAddress,
+        delay_tolerance: (document.getElementById('cfgDelayTolerance') as any)?.value.trim() || null,
       };
 
+      if (isSolo) {
+        businessPayload.solo_identity_mode = soloIdentityMode;
+        businessPayload.hours_mode = hoursMode;
+        businessPayload.solo_profile_name = soloName;
+        businessPayload.solo_break_enabled = soloBreakEnabled;
+        businessPayload.solo_break_start = soloBreakEnabled ? soloBreakStart : null;
+        businessPayload.solo_break_end = soloBreakEnabled ? soloBreakEnd : null;
+      } else {
+        businessPayload.holiday_service = holidayService;
+      }
+
+      if (isHealth) {
+        businessPayload.doctor_name = isSolo
+          ? soloName
+          : ((document.getElementById('cfgDoctorName') as any)?.value.trim() || null);
+        businessPayload.doctor_cro = (document.getElementById('cfgDoctorCro') as any)?.value.trim() || null;
+        businessPayload.insurance = (document.getElementById('cfgInsurance') as any)?.value.trim() || null;
+        businessPayload.clinical_rules = (document.getElementById('cfgClinicalRules') as any)?.value.trim() || null;
+      }
+
+      if (hasPhysicalAddress) {
+        businessPayload.address = (document.getElementById('cfgAddress') as any)?.value.trim() || null;
+        if (serviceMode === 'in_person' || serviceMode === 'hybrid') {
+          businessPayload.parking = (document.getElementById('cfgParking') as any)?.value.trim() || null;
+        }
+      }
+
+      if (serviceMode === 'online' || serviceMode === 'hybrid') {
+        businessPayload.online_service_details = (document.getElementById('cfgOnlineServiceDetails') as any)?.value.trim() || null;
+      }
+
+      if (isScheduled) {
+        if (!unstructuredHours) businessPayload.schedule_days = scheduleDays;
+        businessPayload.hours = (document.getElementById('cfgHours') as any)?.value.trim() || null;
+        businessPayload.holiday_service = holidayService;
+      }
+
       try {
-        const businessPayload = Object.fromEntries(
-          Object.entries(configPayload).map(([key,value])=>[key,value===undefined?null:value])
-        );
         const res = await configApi.saveBusiness(businessPayload);
         const data = await res.json();
 
         if (data.success) {
-          const wsNameEl = document.getElementById('wsEditName') as HTMLInputElement | null;
-          if (wsNameEl && wsNameEl.value.trim()) {
-            try {
-              const wsRes = await fetch('/api/workspace/settings', {
-                method: 'PATCH',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                  name: wsNameEl.value.trim(),
-                  modules: {
-                    agenda: true,
-                    tracking: true,
-                    crm: true,
-                    followup: true,
-                    health: (document.getElementById('wsEditHealth') as HTMLInputElement)?.checked ?? false,
-                  },
-                })
-              });
-              if (wsRes.ok) {
+          const baseModules = businessWorkspaceMeta.modules || currentAccess?.modules || {
+            agenda: true,
+            tracking: true,
+            crm: true,
+            followup: false,
+          };
+          try {
+            const wsRes = await fetch('/api/workspace/settings', {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                ...(workspaceName ? { name: workspaceName } : {}),
+                modules: {
+                  ...baseModules,
+                  health: isHealth,
+                },
+              }),
+            });
+            if (wsRes.ok) {
+              businessWorkspaceMeta.health = isHealth;
+              businessWorkspaceMeta.modules = { ...baseModules, health: isHealth };
+              businessWorkspaceMeta.workspaceLoaded = true;
+              if (isSolo) businessWorkspaceMeta.activeProfessionalsCount = 1;
+              if (workspaceName) {
                 const topBadge = document.getElementById('topClinicNameBadge');
-                if (topBadge) topBadge.innerText = wsNameEl.value.trim();
+                if (topBadge) topBadge.innerText = workspaceName;
               }
-            } catch (_) {}
-          }
-          await loadOnboarding();
+              if (typeof window.loadSidebarWorkspaces === 'function') {
+                await window.loadSidebarWorkspaces();
+              }
+            }
+          } catch (_) {}
+
           dashboardState.currentConfig = data.config;
-          if (data.config.clinic_name) {
-            document.getElementById('topClinicNameBadge').innerText = data.config.clinic_name;
+          await loadOnboarding();
+          if (typeof window.loadProfessionals === 'function') {
+            await window.loadProfessionals();
           }
+          if (data.config.clinic_name) {
+            const topBadge = document.getElementById('topClinicNameBadge');
+            if (topBadge) topBadge.innerText = data.config.clinic_name;
+          }
+          syncBusinessSettingsFlow();
           updateCrucialTrainingLockUI();
           updateTrainingValidationHighlights();
 
           if (isCrucialTrainingComplete()) {
-            showToast("Dados do negócio salvos.", "emerald");
+            showToast("Configurações salvas.", "emerald");
           } else {
             showToast("Salvo! Confira os dados básicos antes de ativar a IA.", "amber");
             const mainConfig = document.getElementById('viewWorkspaceSettings');
             if (mainConfig) mainConfig.scrollTo({ top: 0, behavior: 'smooth' });
           }
         } else {
-          window.pazoUI.formError(form, data.error || "Não foi possível salvar os dados do negócio.");
+          window.pazoUI.formError(form, data.error || "Não foi possível salvar as configurações.");
         }
       } catch (err) {
-        window.pazoUI.formError(form, err.message || "Não foi possível salvar os dados do negócio.");
+        window.pazoUI.formError(form, err.message || "Não foi possível salvar as configurações.");
       } finally {
-        if (btnText) btnText.innerText = "Salvar dados do negócio";
+        if (btnText) btnText.innerText = "Salvar configurações";
         if (btn) btn.disabled = false;
       }
     }
@@ -312,4 +714,10 @@ function loadStructuredTraining(config){
 }
 
 
-Object.assign(window, { getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing, updateTrainingValidationHighlights, updateCrucialTrainingLockUI, loadClinicConfig, saveBusinessConfig, trainingScheduleDays, syncTrainingSchedule, renderTrainingSchedule, loadStructuredTraining });
+Object.assign(window, {
+  getMissingListFromConfig, isCrucialTrainingComplete, goToTrainingAndHighlightMissing,
+  updateTrainingValidationHighlights, updateCrucialTrainingLockUI,
+  setBusinessWorkspaceMeta, syncBusinessSettingsFlow,
+  loadClinicConfig, saveBusinessConfig, trainingScheduleDays, syncTrainingSchedule,
+  renderTrainingSchedule, loadStructuredTraining,
+});

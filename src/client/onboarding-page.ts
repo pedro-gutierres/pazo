@@ -66,12 +66,15 @@ type ReadinessAction = { label: string; tab: string; focus: string };
 const attendanceChannels = ['whatsapp', 'instagram'] as const;
 function readinessAction(blocker: Exclude<ReadinessBlocker, 'funnel'>, channel: SupportedChannel): ReadinessAction {
   const focusFunnel = 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '');
+  const solo = currentAccess?.team_structure === 'solo';
   const actions: Record<typeof blocker, ReadinessAction> = {
     business_info: { label: 'Abrir configurações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule' },
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'catalogo/servicos', focus: 'createService' },
     catalog_items: { label: 'Revisar os itens do funil', tab: 'atendimento-ia', focus: focusFunnel },
     agenda_setup: { label: 'Escolher funil sem Agenda', tab: 'atendimento-ia', focus: focusFunnel },
-    agenda: { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
+    agenda: solo
+      ? { label: 'Configurar seus horários em Configurações', tab: 'workspace-settings', focus: 'cfgSoloName' }
+      : { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
     closer_professional: { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: focusFunnel },
     whatsapp_connection: { label: 'Conectar WhatsApp', tab: 'whatsapp-conexao', focus: 'btnLaunchEmbeddedSignup' },
     instagram_connection: { label: 'Conectar Instagram', tab: 'instagram-conexao', focus: 'settingsInstagramConnect' },
@@ -216,10 +219,17 @@ function renderOnboarding() {
   if (sub) sub.textContent = profileLabel;
   renderChannelStatus(access, canManage);
   for (const element of document.querySelectorAll('[data-module="health"]')) {
+    if (element.closest?.('#viewWorkspaceSettings')) continue;
     element.classList.toggle('hidden', access.modules?.health !== true);
   }
   for (const element of document.querySelectorAll('[data-agenda-only]')) {
     element.classList.toggle('hidden', !agenda);
+  }
+  const solo = access.team_structure === 'solo';
+  for (const element of document.querySelectorAll('[data-team-only]')) {
+    element.hidden = solo;
+    if (solo) element.classList.add('hidden');
+    else if (!element.hasAttribute('data-manage-workspace')) element.classList.remove('hidden');
   }
   applyCommercialLocks();
   if (typeof window.syncWorkspaceGatingUI === 'function') window.syncWorkspaceGatingUI();
@@ -327,19 +337,25 @@ async function loadAgendaBlocks() {
     const option = document.createElement('option'); option.value = professional.id; option.textContent = professional.name; select.append(option);
   }
   if ([...select.options].some(option => option.value === selected)) select.value = selected;
+  else if (select.options.length > 0) select.value = select.options[0].value;
   const response = await fetch('/api/agenda/blocks');
   if (!response.ok) return;
   const data = await response.json();
   if (request !== agendaBlocksRequest) return;
+  const solo = window.isSoloWorkspace?.() === true;
   const list = document.getElementById('agendaBlocksList');
   list.replaceChildren();
   for (const block of data.blocks) {
     const row = document.createElement('div'); row.className = 'pazo-block-item';
     const text = document.createElement('div');
-    const name = document.createElement('p'); name.className='pazo-block-name'; name.textContent=block.professional_name;
     const period = document.createElement('p'); period.className='pazo-block-time'; period.textContent=formatBlockPeriod(block.starts_at,block.ends_at);
-    text.append(name,period);
-    const button = document.createElement('button'); button.type='button'; button.className='pazo-text-button'; button.textContent = 'Remover'; button.setAttribute('aria-label','Remover bloqueio de '+block.professional_name); button.disabled = !currentAccess?.can_prepare || !getCurrentUser()?.canManageWorkspace;
+    if (!solo) {
+      const name = document.createElement('p'); name.className='pazo-block-name'; name.textContent=block.professional_name;
+      text.append(name, period);
+    } else {
+      text.append(period);
+    }
+    const button = document.createElement('button'); button.type='button'; button.className='pazo-text-button'; button.textContent = 'Remover'; button.setAttribute('aria-label', solo ? 'Remover bloqueio' : 'Remover bloqueio de '+block.professional_name); button.disabled = !currentAccess?.can_prepare || !getCurrentUser()?.canManageWorkspace;
     button.onclick = async () => {
       try { const res = await fetch('/api/agenda/blocks',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({id:block.id})}); const result = await res.json(); if(!res.ok)throw new Error(result.error); await loadAgendaBlocks(); }
       catch(error){showToast(error.message,'amber');}

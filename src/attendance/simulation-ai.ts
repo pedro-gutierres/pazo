@@ -18,6 +18,16 @@ function simulationConfig(config: BotConfig): BotConfig {
   const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
   return {
     clinic_name: shorten(config.clinic_name, 160) || 'nosso negócio',
+    team_structure: config.team_structure === 'solo' || config.team_structure === 'team' ? config.team_structure : undefined,
+    solo_identity_mode: config.solo_identity_mode === 'personal' || config.solo_identity_mode === 'brand' ? config.solo_identity_mode : undefined,
+    service_mode: config.service_mode === 'in_person' || config.service_mode === 'online' || config.service_mode === 'hybrid' ? config.service_mode : undefined,
+    has_physical_address: typeof config.has_physical_address === 'boolean' ? config.has_physical_address : undefined,
+    hours_mode: config.hours_mode === 'scheduled' || config.hours_mode === 'always' ? config.hours_mode : undefined,
+    online_service_details: shorten(config.online_service_details, 500),
+    solo_profile_name: shorten(config.solo_profile_name, 120),
+    solo_break_enabled: typeof config.solo_break_enabled === 'boolean' ? config.solo_break_enabled : undefined,
+    solo_break_start: shorten(config.solo_break_start, 10),
+    solo_break_end: shorten(config.solo_break_end, 10),
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
     specialties: Array.isArray(config.specialties) ? config.specialties.slice(0, 30).flatMap(value => shorten(value, 120) || []) : [],
@@ -26,6 +36,7 @@ function simulationConfig(config: BotConfig): BotConfig {
       if (!name) return [];
       return {
         id: item.id, name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40),
+        modality: item.modality,
         price: shorten(item.price, 120), currency: item.currency, note: shorten(item.note), pricing: item.pricing,
         checkout_url: item.checkout_url, no_checkout_url: item.no_checkout_url, fulfillment: shorten(item.fulfillment, 1000),
         advance_payment: item.advance_payment, payment_methods: item.payment_methods,

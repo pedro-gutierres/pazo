@@ -6,13 +6,19 @@ function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function hasBusinessHours(cfg: BotConfig | null | undefined): boolean {
+  if (!cfg) return false;
+  return cfg.team_structure === 'team' || cfg.hours_mode === 'always' || hasText(cfg.hours);
+}
+
 export type BusinessDataBlocker = 'business_data' | 'business_hours' | 'bookable_offer';
 
 export function businessSetup(config: BotConfig) {
+  const hasProfile = Boolean(config.team_structure && config.service_mode);
   return {
     has_offer: Array.isArray(config.procedure_items) && config.procedure_items.some(offer =>
       offer && offer.checked !== false && hasText(offer.name) && hasText(offer.note)),
-    has_business_info: [config.hours, config.address, config.payment_methods, config.extra].some(hasText),
+    has_business_info: hasProfile || hasBusinessHours(config) || [config.address, config.online_service_details, config.payment_methods, config.extra].some(hasText),
   };
 }
 
@@ -20,13 +26,13 @@ export function businessDataBlockers(cfg: BotConfig | null | undefined, agenda: 
   if (!cfg || !hasText(cfg.clinic_name)) return ['business_data'];
 
   if (!agenda) {
-    const ready = hasText(cfg.hours) || hasText(cfg.extra)
+    const ready = hasBusinessHours(cfg) || hasText(cfg.online_service_details) || hasText(cfg.extra)
       || (Array.isArray(cfg.procedure_items) && cfg.procedure_items.some(item =>
         item && item.checked !== false && hasText(item.name)));
     return ready ? [] : ['business_data'];
   }
   const blockers: BusinessDataBlocker[] = [];
-  if (!hasText(cfg.hours)) blockers.push('business_hours');
+  if (!hasBusinessHours(cfg)) blockers.push('business_hours');
   if (!bookableOffers(cfg).length) blockers.push('bookable_offer');
   return blockers;
 }

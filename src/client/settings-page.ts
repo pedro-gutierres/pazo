@@ -23,13 +23,21 @@ async function loadWorkspaceSettingsView() {
     const ws = data.workspace;
     const editName = document.getElementById('wsEditName') as HTMLInputElement | null;
     if (editName) editName.value = ws.name || '';
-    const editHealth = document.getElementById('wsEditHealth') as HTMLInputElement | null;
-    if (editHealth) editHealth.checked = ws.modules?.health === true;
+    const members = Array.isArray(data.members) ? data.members : [];
+    const invites = Array.isArray(data.invites) ? data.invites : [];
+    const hasOtherMembersOrInvites = members.some((m: any) => m.role !== 'owner') || invites.length > 0;
+    window.setBusinessWorkspaceMeta?.({
+      health: ws.modules?.health === true,
+      hasOtherMembersOrInvites,
+      activeProfessionalsCount: Number(ws.active_professionals_count ?? 0),
+      modules: ws.modules,
+    });
     for (const element of document.querySelectorAll('[data-module="health"]')) {
+      if (element.closest?.('#viewWorkspaceSettings')) continue;
       element.classList.toggle('hidden', ws.modules?.health !== true);
     }
 
-    renderWorkspaceMembers(data.members || [], data.invites || []);
+    renderWorkspaceMembers(members, invites);
   } catch (err) {
     console.error('Erro ao carregar configurações do workspace:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
@@ -108,7 +116,7 @@ async function handleUpdateWorkspaceName(event) {
           tracking: true,
           crm: true,
           followup: true,
-          health: (document.getElementById('wsEditHealth') as HTMLInputElement)?.checked ?? false,
+          health: document.querySelector('input[name="wsHealthMode"]:checked')?.value === 'yes',
         },
       })
     });

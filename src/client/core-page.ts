@@ -94,7 +94,7 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
       tracking: { title:'Tráfego & Integrações', view:'viewTracking' },
       settings: { title:'Conexão do WhatsApp', view:'viewSettings' },
       account: { title:'Conta', view:'viewAccount' },
-      'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
+      'workspace-settings': { title:'Configurações', view:'viewWorkspaceSettings' },
       funis: { title:'Funis de atendimento', view:'viewFunnels' },
       'atendimento-ia': { title:'Atendimento por IA', view:'viewAttendanceAI' },
       'catalogo/produtos': { title:'Produtos', view:'viewOffers' },
@@ -243,7 +243,7 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
           const modules = window.currentAccess?.modules;
           if (tabId === 'agenda/profissionais') {
             if (modules?.agenda !== true) fallback();
-            else if (!currentUser?.canManageWorkspace) tabId = 'agenda';
+            else if (!currentUser?.canManageWorkspace || isSoloWorkspace()) tabId = 'agenda';
           }
           if (!currentUser?.canManageWorkspace && !['chat','agenda','account','crm','unavailable'].includes(tabId)) fallback();
           if (['agenda','tracking','crm'].includes(tabId) && modules?.[tabId] !== true) fallback();
@@ -902,6 +902,11 @@ function renderSidebarWorkspaces() {
   }).join('') : '<p class="pazo-field-hint p-2">Nenhum negócio encontrado.</p>';
 }
 
+function isSoloWorkspace(): boolean {
+  const structure = window.currentAccess?.team_structure ?? window.pazoState?.currentConfig?.team_structure;
+  return structure === 'solo';
+}
+
 function syncWorkspaceGatingUI() {
   const hasWs = isWorkspaceSelected();
   const canManage = hasWs && currentUser?.canManageWorkspace === true;
@@ -909,6 +914,7 @@ function syncWorkspaceGatingUI() {
   const trackingEnabled = canManage && modules?.tracking === true;
   const crmEnabled = modules?.crm === true;
   const followupEnabled = hasWs && followupAvailable();
+  const solo = hasWs && isSoloWorkspace();
   const workspaceMenu = document.getElementById('verticalMenuDropdown');
   if (workspaceMenu) workspaceMenu.hidden = !hasWs;
   syncConnectionStatus(hasWs, canManage);
@@ -925,12 +931,18 @@ function syncWorkspaceGatingUI() {
   const activeTab = document.body.dataset.view;
   if (hasWs && ((activeTab === 'tracking' && !trackingEnabled) || (activeTab === 'crm' && !crmEnabled)
     || (activeTab === 'followup' && !followupEnabled) || (!canManage && activeTab === 'workspace-settings'))) selectNavigationTab('chat');
-  if (hasWs && activeTab === 'agenda/profissionais' && (!canManage || modules?.agenda !== true)) {
+  if (hasWs && activeTab === 'agenda/profissionais' && (!canManage || modules?.agenda !== true || solo)) {
     selectNavigationTab('agenda');
   }
   window.syncChatTrackingView?.();
   for (const item of document.querySelectorAll('[data-manage-workspace],[data-whatsapp-only]')) {
-    item.classList.toggle('hidden', !canManage || (item.hasAttribute('data-whatsapp-only') && document.body.dataset.channel === 'instagram'));
+    const hideForSolo = solo && item.hasAttribute('data-team-only');
+    item.classList.toggle('hidden', hideForSolo || !canManage || (item.hasAttribute('data-whatsapp-only') && document.body.dataset.channel === 'instagram'));
+  }
+  for (const item of document.querySelectorAll('[data-team-only]')) {
+    item.hidden = solo;
+    if (solo) item.classList.add('hidden');
+    else if (!item.hasAttribute('data-manage-workspace')) item.classList.remove('hidden');
   }
   const emptyChatIcon = document.getElementById('chatEmptyChannelIcon');
   if (emptyChatIcon) emptyChatIcon.className = 'fa-brands fa-' + (document.body.dataset.channel === 'instagram' ? 'instagram' : 'whatsapp');
@@ -991,8 +1003,6 @@ function openCreateWorkspaceModal() {
   const errorBox = document.getElementById('createWsErrorMessage');
   if (errorBox) errorBox.classList.add('hidden');
   document.getElementById('createWsPlanLink')?.classList.add('hidden');
-  const health = document.getElementById('newWorkspaceHealth') as HTMLInputElement | null;
-  if (health) health.checked = false;
   const nameInput = document.getElementById('newWorkspaceName');
   if (nameInput) {
     nameInput.value = '';
@@ -1008,18 +1018,17 @@ async function handleCreateWorkspaceSubmit(event) {
   if (event) event.preventDefault();
   const btn = document.getElementById('btnSubmitCreateWorkspace');
   const nameInput = document.getElementById('newWorkspaceName');
-  const healthInput = document.getElementById('newWorkspaceHealth') as HTMLInputElement | null;
   const planLink = document.getElementById('createWsPlanLink');
   const errorBox = document.getElementById('createWsErrorMessage');
   const errorText = document.getElementById('createWsErrorText');
 
   const name = (nameInput?.value || '').trim();
-  const modules = { agenda: true, tracking: true, crm: true, followup: true, health: healthInput?.checked ?? false };
+  const modules = { agenda: true, tracking: true, crm: true, followup: true, health: false };
   planLink?.classList.add('hidden');
 
   if (name.length < 2 || name.length > 120) {
     if (errorBox && errorText) {
-      errorText.textContent = 'O nome do negócio deve ter entre 2 e 120 caracteres.';
+      errorText.textContent = 'O nome do workspace deve ter entre 2 e 120 caracteres.';
       errorBox.classList.remove('hidden');
     }
     return;
@@ -1048,21 +1057,21 @@ async function handleCreateWorkspaceSubmit(event) {
           planLink.classList.remove('hidden');
         }
       }
-      throw new Error(data.error || 'Não foi possível criar o negócio.');
+      throw new Error(data.error || 'Não foi possível criar o workspace.');
     }
     closeCreateWorkspaceModal();
-    showToast('Negócio criado com sucesso!', 'emerald');
+    showToast('Workspace criado com sucesso!', 'emerald');
     await loadSidebarWorkspaces();
-    if (data.workspace?.slug) navigateToWorkspace(data.workspace.slug);
+    if (data.workspace?.slug) navigateToWorkspace(data.workspace.slug, '#workspace-settings');
   } catch (err) {
     if (errorBox && errorText) {
-      errorText.textContent = err.message || 'Erro ao criar negócio.';
+      errorText.textContent = err.message || 'Erro ao criar workspace.';
       errorBox.classList.remove('hidden');
     }
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<span>Criar negócio</span><i class="fa-solid fa-arrow-right text-[10px]"></i>';
+      btn.innerHTML = '<span>Criar workspace</span>';
     }
   }
 }
@@ -1130,6 +1139,7 @@ Object.assign(window, {
   accountMenuNavigate,
   updateAccountThemeLabel,
   isWorkspaceSelected,
+  isSoloWorkspace,
   loadSidebarWorkspaces,
   syncWorkspaceGatingUI,
   toggleWorkspaceDropdown,

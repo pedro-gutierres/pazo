@@ -27,7 +27,13 @@ function formatCatalogLine(
   if (options.includeDetails) {
     const notes = [
       item.note,
-      item.modality === 'presencial' ? 'Atendimento presencial.' : item.modality === 'online' ? 'Atendimento online.' : undefined,
+      item.modality === 'presencial'
+        ? 'Atendimento presencial.'
+        : item.modality === 'online'
+          ? 'Atendimento online.'
+          : item.modality === 'ambos'
+            ? 'Atendimento presencial ou online (pergunte a preferência do cliente).'
+            : undefined,
       item.fulfillment,
     ].filter(Boolean).join(' ');
     if (notes) line += ` [Observações: ${notes}]`;

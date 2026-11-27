@@ -51,31 +51,44 @@ export function buildBehaviorSection(
     '- Faça no máximo uma pergunta por vez e aproveite as respostas já informadas pelo contato.',
   );
 
+  const isSolo = cfg.team_structure === 'solo';
+  const isOnlineOnly = cfg.service_mode === 'online';
+  const humanTarget = isSolo ? 'o responsável pelo atendimento' : 'a equipe';
+  const humanOwner = isSolo ? 'do responsável' : 'da equipe';
+  const evaluationLabel = isOnlineOnly ? 'avaliação' : 'avaliação presencial';
+
   if (agenda && attendance.send_secondary_contact_on_finish) {
-    lines.push(`- Ao concluir o agendamento, compartilhe o contato secundário da equipe: ${cfg.emergency_contact || (channel === 'whatsapp' ? 'WhatsApp da equipe de atendimento' : 'contato da equipe de atendimento')}.`);
+    lines.push(`- Ao concluir o agendamento, compartilhe o contato secundário ${humanOwner}: ${cfg.emergency_contact || (channel === 'whatsapp' ? `WhatsApp ${humanOwner}` : `contato ${humanOwner}`)}.`);
   }
 
   lines.push('', 'CONDUTA PARA DÚVIDAS NÃO CADASTRADAS (CAMPOS EM BRANCO)');
   if (attendance.unfilled_fallback === 'aguardar_especialista') {
+    const hoursRef = cfg.team_structure === 'team'
+      ? 'horários de atendimento cadastrados na agenda da equipe'
+      : (cfg.hours || 'horário de atendimento cadastrado');
     lines.push(
-      `- Caso não possa, não deva ou não consiga responder uma pergunta, verifique o horário comercial da equipe (${cfg.hours || 'horário de atendimento cadastrado'}):`,
-      '- Se estiver dentro do horário comercial, peça para o cliente aguardar no mesmo chat porque um especialista vai esclarecer a dúvida e chame transferir_para_equipe.',
-      '- Se estiver fora do horário comercial, explique ao cliente que o suporte especializado funciona durante o horário comercial informado, que uma pessoa da equipe entrará em contato em breve, e chame transferir_para_equipe.',
+      `- Caso não possa, não deva ou não consiga responder uma pergunta, verifique o horário de atendimento ${humanOwner} (${hoursRef}):`,
+      isSolo
+        ? '- Se estiver dentro do horário de atendimento, peça para o cliente aguardar no mesmo chat porque o responsável vai esclarecer a dúvida e chame transferir_para_equipe.'
+        : '- Se estiver dentro do horário comercial, peça para o cliente aguardar no mesmo chat porque um especialista vai esclarecer a dúvida e chame transferir_para_equipe.',
+      isSolo
+        ? '- Se estiver fora do horário de atendimento, explique ao cliente o horário informado, diga que o responsável retornará em breve, e chame transferir_para_equipe.'
+        : '- Se estiver fora do horário comercial, explique ao cliente que o suporte especializado funciona durante o horário comercial informado, que uma pessoa da equipe entrará em contato em breve, e chame transferir_para_equipe.',
     );
   } else if (attendance.unfilled_fallback === 'contato_suporte') {
     const rawPhone = attendance.handoff_phone?.replace(/\D+/g, '') || cfg.emergency_contact?.replace(/\D+/g, '') || '';
     const waPhone = rawPhone.startsWith('55') && rawPhone.length >= 12 ? rawPhone : rawPhone ? `55${rawPhone}` : '';
     lines.push(
       waPhone
-        ? `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com o suporte especializado enviando o link clicável https://wa.me/${waPhone}?text= seguido de um resumo curto da dúvida do cliente codificado para URL (URL-encoded), para que ele apenas envie a mensagem pronta.`
-        : `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com o suporte especializado (${cfg.emergency_contact || 'canal da equipe'}).`,
+        ? `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com ${isSolo ? 'o responsável' : 'o suporte especializado'} enviando o link clicável https://wa.me/${waPhone}?text= seguido de um resumo curto da dúvida do cliente codificado para URL (URL-encoded), para que ele apenas envie a mensagem pronta.`
+        : `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com ${isSolo ? 'o responsável' : 'o suporte especializado'} (${cfg.emergency_contact || `canal ${humanOwner}`}).`,
     );
   } else if (attendance.unfilled_fallback === 'contato_secundario') {
-    lines.push(`- Encaminhe dúvidas sem resposta cadastrada ao contato secundário da equipe (${cfg.emergency_contact || 'da recepção'}).`);
+    lines.push(`- Encaminhe dúvidas sem resposta cadastrada ao contato secundário ${humanOwner} (${cfg.emergency_contact || (isSolo ? 'do responsável' : 'da recepção')}).`);
   } else if (agenda && health && attendance.unfilled_fallback === 'avaliacao_presencial') {
-    lines.push('- Oriente que a equipe esclareça dúvidas específicas na avaliação presencial.');
+    lines.push(`- Oriente que ${humanTarget} esclareça dúvidas específicas na ${evaluationLabel}.`);
   } else {
-    lines.push('- Oriente a pessoa a falar com a equipe humana quando uma informação não estiver cadastrada.');
+    lines.push(`- Oriente a pessoa a falar com ${isSolo ? 'o responsável pelo atendimento' : 'a equipe humana'} quando uma informação não estiver cadastrada.`);
   }
 
   if (allFree) {
@@ -87,19 +100,19 @@ export function buildBehaviorSection(
         ? '- Sempre que informar o preço cadastrado, explique o valor do produto destacando benefícios ou características descritas no catálogo e relevantes para o contato. Não invente benefícios, descontos ou promessas.'
         : '- Informe os preços cadastrados dos produtos de forma direta e objetiva.');
     } else if (attendance.price_strategy === 'nunca') {
-      lines.push('- NUNCA fale sobre preços ou valores no chat, mesmo que existam valores cadastrados. Direcione o cliente para a avaliação ou atendimento com a equipe.');
+      lines.push(`- NUNCA fale sobre preços ou valores no chat, mesmo que existam valores cadastrados. Direcione o cliente para a avaliação ou atendimento com ${humanTarget}.`);
     } else if (attendance.price_strategy === 'direto' || attendance.price_strategy === 'tabela_fixa') {
       lines.push('- Fale abertamente sobre os preços e valores cadastrados de forma direta.');
     } else if (attendance.price_strategy === 'a_partir_de') {
-      lines.push('- Informe apenas os valores de referência cadastrados e encaminhe orçamentos específicos à equipe.');
+      lines.push(`- Informe apenas os valores de referência cadastrados e encaminhe orçamentos específicos ${isSolo ? 'ao responsável' : 'à equipe'}.`);
     } else if (attendance.price_strategy === 'avaliacao') {
-      lines.push('- Explique que o preço depende de uma avaliação presencial.');
+      lines.push(`- Explique que o preço depende de uma ${evaluationLabel}.`);
     } else if (scheduling) {
       lines.push('- Informe os preços cadastrados para serviços pagos e apresente os serviços gratuitos como cortesia.');
     } else if (agenda && health) {
-      lines.push('- Encaminhe a definição de orçamento exato para uma avaliação presencial.');
+      lines.push(`- Encaminhe a definição de orçamento exato para uma ${evaluationLabel}.`);
     } else {
-      lines.push('- Use os preços informados e encaminhe à equipe quando os valores dependerem de cotação.');
+      lines.push(`- Use os preços informados e encaminhe ${isSolo ? 'ao responsável' : 'à equipe'} quando os valores dependerem de cotação.`);
     }
     if (attendance.prices_note && attendance.price_strategy !== 'nunca') {
       lines.push(`- Orientação para comunicar preços neste funil: ${attendance.prices_note}`);

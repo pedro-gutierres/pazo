@@ -5,7 +5,7 @@ export const INBOX_BLOCKS_VIEW_HTML = `
     <form id="agendaBlockForm" onsubmit="saveAgendaBlock(event)">
       <input type="hidden" id="blockStart"><input type="hidden" id="blockEnd">
       <div class="pazo-block-layout">
-        <label class="pazo-field" for="blockProfessional">Profissional<select id="blockProfessional" required></select></label>
+        <label id="blockProfessionalField" data-team-only class="pazo-field" for="blockProfessional">Profissional<select id="blockProfessional" required></select></label>
         <label class="pazo-field" for="blockDate">Dia<input id="blockDate" type="date" required onchange="syncBlockPeriod()"></label>
         <label class="pazo-field" for="blockStartTime">Das<input id="blockStartTime" type="time" required onchange="syncBlockPeriod()"></label>
         <label id="blockEndTimeLabel" class="pazo-field" for="blockEndTime">Até<input id="blockEndTime" type="time" required onchange="syncBlockPeriod()"></label>

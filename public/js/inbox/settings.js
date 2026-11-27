@@ -420,12 +420,20 @@
       const ws = data.workspace;
       const editName = document.getElementById("wsEditName");
       if (editName) editName.value = ws.name || "";
-      const editHealth = document.getElementById("wsEditHealth");
-      if (editHealth) editHealth.checked = ws.modules?.health === true;
+      const members = Array.isArray(data.members) ? data.members : [];
+      const invites = Array.isArray(data.invites) ? data.invites : [];
+      const hasOtherMembersOrInvites = members.some((m) => m.role !== "owner") || invites.length > 0;
+      window.setBusinessWorkspaceMeta?.({
+        health: ws.modules?.health === true,
+        hasOtherMembersOrInvites,
+        activeProfessionalsCount: Number(ws.active_professionals_count ?? 0),
+        modules: ws.modules
+      });
       for (const element of document.querySelectorAll('[data-module="health"]')) {
+        if (element.closest?.("#viewWorkspaceSettings")) continue;
         element.classList.toggle("hidden", ws.modules?.health !== true);
       }
-      renderWorkspaceMembers(data.members || [], data.invites || []);
+      renderWorkspaceMembers(members, invites);
     } catch (err) {
       console.error("Erro ao carregar configura\xE7\xF5es do workspace:", err);
       showToast("Erro de conex\xE3o ao carregar neg\xF3cio", "rose");
@@ -490,7 +498,7 @@
             tracking: true,
             crm: true,
             followup: true,
-            health: document.getElementById("wsEditHealth")?.checked ?? false
+            health: document.querySelector('input[name="wsHealthMode"]:checked')?.value === "yes"
           }
         })
       });

@@ -186,6 +186,7 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
     {
       id: 'avaliacao',
       kind: 'service',
+      modality: 'presencial',
       name: 'Avaliação Inicial',
       duration: '30 min',
       pricing: 'paid',
@@ -197,6 +198,7 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
     {
       id: 'limpeza',
       kind: 'service',
+      modality: 'presencial',
       name: 'Limpeza Profunda',
       duration: '45 min',
       pricing: 'paid',
@@ -211,6 +213,7 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
     {
       id: 'cortesia',
       kind: 'service',
+      modality: 'ambos',
       name: 'Consulta de Cortesia',
       duration: '20 min',
       pricing: 'free',
@@ -1029,4 +1032,174 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.match(simC.reply, /Link da sala \(exemplo\): https:\/\/example\.com\/sala/);
   assert.equal(countBeforeSim, 1, 'Produção deve persistir o agendamento no banco');
   assert.equal(countAfterSim, countBeforeSim, 'Simulador nunca grava agendamentos reais no banco');
+});
+
+test('Business profile modes (online, solo, always, per-day schedule, solo guards) shape prompts, agenda and preserve hidden fields', async () => {
+  const { businessDataBlockers } = await import('../src/shared/business-rules');
+  const { checkAppointmentConflict } = await import('../src/agenda/repository');
+
+  // 1. Prontidão: hours_mode = always satisfaz business_hours mesmo sem texto prévio em hours
+  const onlineSoloCfg: BotConfig = {
+    clinic_name: 'Mentoria Solo',
+    team_structure: 'solo',
+    solo_profile_name: 'Ana Mentora',
+    service_mode: 'online',
+    hours_mode: 'always',
+    online_service_details: 'Atendimento 100% online para todo o Brasil via Google Meet.',
+    address: 'Rua Presencial Antiga, 999',
+    parking: 'Estacionamento próprio gratuito',
+    doctor_name: 'Dr. Oculto',
+    clinical_rules: 'Regra clínica antiga',
+    procedure_items: [{ id: 'srv-1', name: 'Mentoria', kind: 'service', modality: 'ambos', duration: '1h', pricing: 'paid', price: 'R$ 300' }],
+  };
+  assert.deepEqual(businessDataBlockers(onlineSoloCfg, true), []);
+  // Negócio em equipe não exige cfg.hours nas Configurações (horários vêm dos profissionais na Agenda)
+  assert.deepEqual(businessDataBlockers({
+    clinic_name: 'Clínica Equipe',
+    team_structure: 'team',
+    service_mode: 'in_person',
+    procedure_items: [{ id: 'srv-1', name: 'Consulta', kind: 'service', modality: 'presencial', duration: '30 min', pricing: 'paid', price: '100' }],
+  }, true), []);
+
+  // 2. Prompt da IA: modo online + solo + health=false omite endereço, estacionamento e dados clínicos, e usa bloco de responsável único
+  const promptParts = buildSystemPromptParts(onlineSoloCfg, {
+    channel: 'whatsapp',
+    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+    professionals: [{
+      id: 1, tenant_id: 't1', name: 'Ana Mentora', cro_crm: null,
+      working_days: '[0,1,2,3,4,5,6]', start_hour: '00:00', end_hour: '23:59',
+      break_start: null, break_end: null, procedures_json: '[]', catalog_scope_json: '{"mode":"all","ids":[]}',
+      color: '#10b981', active: 1, created_at: '2026-01-01',
+    }],
+    funnel: {
+      objective_type: 'schedule_service',
+      steps: { service_ids: ['srv-1'] },
+      behavior: { unfilled_fallback: 'aguardar_especialista', price_strategy: 'a_partir_de' },
+    },
+  });
+  const prompt = `${promptParts.staticPrompt}\n${promptParts.dynamicContext}`;
+
+  assert.match(prompt, /Atendimento individual/);
+  assert.match(prompt, /ATENDIMENTO E AGENDA DO RESPONSÁVEL:/);
+  assert.match(prompt, /Atendimento presencial ou online/);
+  assert.doesNotMatch(prompt, /EQUIPE DE PROFISSIONAIS & AGENDAS INDEPENDENTES:/);
+  assert.match(prompt, /100% online/);
+  assert.match(prompt, /Atendimento 100% online para todo o Brasil via Google Meet/);
+  assert.match(prompt, /Todos os dias, 24 horas/);
+  assert.doesNotMatch(prompt, /Rua Presencial Antiga/);
+  assert.doesNotMatch(prompt, /Estacionamento próprio gratuito/);
+  assert.doesNotMatch(prompt, /Dr\. Oculto/);
+  assert.doesNotMatch(prompt, /Regra clínica antiga/);
+  assert.doesNotMatch(prompt, /uma pessoa da equipe entrará em contato/);
+
+  // 2b. Online COM endereço físico: inclui endereço (só se perguntado), mas omite estacionamento
+  const onlineWithAddressPrompt = buildSystemPromptParts({ ...onlineSoloCfg, has_physical_address: true }, {
+    channel: 'whatsapp',
+    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+  }).staticPrompt;
+  assert.match(onlineWithAddressPrompt, /Rua Presencial Antiga, 999/);
+  assert.match(onlineWithAddressPrompt, /sede/);
+  assert.doesNotMatch(onlineWithAddressPrompt, /Estacionamento próprio gratuito/);
+
+  // 2c. Presencial SEM endereço físico (ex: atendimento a domicílio): omite endereço e estacionamento
+  const inPersonMobilePrompt = buildSystemPromptParts({
+    ...onlineSoloCfg,
+    service_mode: 'in_person',
+    has_physical_address: false,
+  }, {
+    channel: 'whatsapp',
+    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+  }).staticPrompt;
+  assert.match(inPersonMobilePrompt, /sem endereço físico fixo/);
+  assert.doesNotMatch(inPersonMobilePrompt, /Rua Presencial Antiga, 999/);
+  assert.doesNotMatch(inPersonMobilePrompt, /Estacionamento próprio gratuito/);
+
+  // 2d. Solo com marca comercial (solo_identity_mode = 'brand'): exibe nome da marca e responsável pelo atendimento
+  const soloBrandPrompt = buildSystemPromptParts({
+    ...onlineSoloCfg,
+    clinic_name: 'Estúdio Zen',
+    solo_identity_mode: 'brand',
+    solo_profile_name: 'Carla Souza',
+  }, {
+    channel: 'whatsapp',
+    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+  }).staticPrompt;
+  assert.match(soloBrandPrompt, /Nome da marca \/ negócio: Estúdio Zen/);
+  assert.match(soloBrandPrompt, /responsável pelo atendimento: Carla Souza/);
+
+  // 3. API PATCH /api/business/config em modo solo sincroniza registro único com horários por dia + almoço e bloqueia criação de profissionais extras
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    professionals: [],
+    botConfig: {
+      clinic_name: 'Estúdio Híbrido',
+      address: 'Av. Paulista, 1000',
+      parking: 'Valet',
+    },
+  });
+
+  const soloSchedulePatch = await api(env, '/api/business/config', ws.cookie, {
+    team_structure: 'solo',
+    solo_profile_name: 'Carla Solo',
+    service_mode: 'in_person',
+    has_physical_address: true,
+    hours_mode: 'scheduled',
+    solo_break_enabled: true,
+    solo_break_start: '12:00',
+    solo_break_end: '13:00',
+    schedule_days: [
+      { day: 0, enabled: false, startHour: '08', startMinute: '00', endHour: '18', endMinute: '00' },
+      { day: 1, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
+      { day: 2, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
+      { day: 3, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
+      { day: 4, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
+      { day: 5, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
+      { day: 6, enabled: true, startHour: '08', startMinute: '00', endHour: '12', endMinute: '00' },
+    ],
+  }, 'PATCH');
+  assert.equal(soloSchedulePatch.status, 200);
+  const soloScheduleData = await soloSchedulePatch.json() as { success: boolean; solo_professional_id: number; config: BotConfig };
+  assert.equal(soloScheduleData.success, true);
+  assert.ok(soloScheduleData.solo_professional_id > 0);
+
+  // Conflito respeita horário específico de sábado (2030-09-07 é sábado): 10:00 ok, 13:00 fora do expediente!
+  const satOk = await checkAppointmentConflict(env.DB, ws.id, '2030-09-07 10:00', '1h', undefined, soloScheduleData.solo_professional_id);
+  assert.equal(satOk.conflict, false);
+  const satLate = await checkAppointmentConflict(env.DB, ws.id, '2030-09-07 13:00', '1h', undefined, soloScheduleData.solo_professional_id);
+  assert.equal(satLate.conflict, true);
+  assert.match(satLate.reason || '', /08:00 às 12:00/);
+  // Segunda-feira 2030-09-09 às 12:15 coincide com almoço (12:00-13:00)
+  const monLunch = await checkAppointmentConflict(env.DB, ws.id, '2030-09-09 12:15', '30 min', undefined, soloScheduleData.solo_professional_id);
+  assert.equal(monLunch.conflict, true);
+  assert.match(monLunch.reason || '', /12:00 às 13:00/);
+
+  // Bloqueia POST /api/professionals em modo solo
+  const blockedAddPro = await api(env, '/api/professionals', ws.cookie, { name: 'Extra', workingDays: [1, 2], startHour: '08:00', endHour: '18:00' }, 'POST');
+  assert.equal(blockedAddPro.status, 409);
+
+  // Alterna para online + always preservando endereço e schedule_days anteriores
+  const patchRes = await api(env, '/api/business/config', ws.cookie, {
+    team_structure: 'solo',
+    solo_profile_name: 'Carla Solo',
+    service_mode: 'online',
+    has_physical_address: false,
+    hours_mode: 'always',
+    online_service_details: 'Via Zoom',
+  }, 'PATCH');
+  assert.equal(patchRes.status, 200);
+  const patchData = await patchRes.json() as { success: boolean; config: BotConfig };
+  assert.equal(patchData.success, true);
+  assert.equal(patchData.config.service_mode, 'online');
+  assert.equal(patchData.config.hours_mode, 'always');
+  assert.equal(patchData.config.hours, 'Todos os dias, 24 horas');
+  assert.equal(patchData.config.address, 'Av. Paulista, 1000', 'Endereço anterior preservado no banco');
+  assert.equal(patchData.config.schedule_days?.length, 7, 'Grade anterior preservada no banco');
+
+  // Muda para equipe, adiciona 2º profissional e confirma bloqueio 409 ao tentar voltar para solo
+  const toTeam = await api(env, '/api/business/config', ws.cookie, { team_structure: 'team' }, 'PATCH');
+  assert.equal(toTeam.status, 200);
+  const addSecond = await api(env, '/api/professionals', ws.cookie, { name: 'Segundo Profissional', workingDays: [1, 2, 3], startHour: '08:00', endHour: '18:00' }, 'POST');
+  assert.equal(addSecond.status, 200);
+  const blockedBackToSolo = await api(env, '/api/business/config', ws.cookie, { team_structure: 'solo', solo_profile_name: 'Carla Solo' }, 'PATCH');
+  assert.equal(blockedBackToSolo.status, 409);
 });

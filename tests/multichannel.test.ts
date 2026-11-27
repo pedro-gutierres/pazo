@@ -30,7 +30,8 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   assert.deepEqual(channelConfig(afterBusiness,'whatsapp'),{ funnel_id: funnelId });
   assert.equal(afterBusiness.address,'Rua Nova');
   assert.deepEqual((afterBusiness as any).future,{keep:true});
-  assert.equal((await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,'Novo nome');
+  assert.equal(afterBusiness.clinic_name,'Novo nome');
+  assert.equal((await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,'Uma clínica');
   assert.equal(isCrucialConfigComplete(afterBusiness),true);
   const funnel = await loadChannelFunnel(db as any, 'a', afterBusiness, 'whatsapp');
   const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora', funnel}).staticPrompt;
@@ -102,7 +103,8 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   assert.deepEqual(whatsapp,{funnel_id:funnelId});
   assert.deepEqual(config.channels.whatsapp,whatsapp);
   assert.deepEqual(config.unknown,{value:7});
-  assert.equal((await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,'Teste Novo');
+  assert.equal(config.clinic_name,'Teste Novo');
+  assert.equal((await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,'Teste');
   assert.equal((await request('/api/channels/whatsapp/config','PATCH',{clinical_rules:'Canal contraditório'})).status,400);
   assert.equal((await request('/api/business/config','PATCH',{tone:'clinico'})).status,400);
 
@@ -300,8 +302,8 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const config = {
     clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
     initial_consultation:{ duration:'30 min' },procedure_items:[
-      { id:'consulta', kind:'service', checked:true, name:'Consulta', duration:'30 min', pricing:'paid', price:'R$ 125', note:'Consulta inicial.' },
-      { id:'outro', kind:'service', checked:true, name:'Serviço fora do funil', duration:'45 min', pricing:'paid', price:'R$ 190' },
+      { id:'consulta', kind:'service', modality:'presencial', checked:true, name:'Consulta', duration:'30 min', pricing:'paid', price:'R$ 125', note:'Consulta inicial.' },
+      { id:'outro', kind:'service', modality:'online', checked:true, name:'Serviço fora do funil', duration:'45 min', pricing:'paid', price:'R$ 190' },
     ],
     channels:{ whatsapp:{ funnel_id:'a-whatsapp' }, instagram:{ funnel_id:'a-schedule_service' } },
   };

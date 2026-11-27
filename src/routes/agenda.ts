@@ -7,6 +7,7 @@ import { getUserById, listAppointments, getAppointmentById, checkAppointmentConf
   listProfessionals, getProfessionalById, createProfessional, updateProfessional, deleteProfessional } from '../db';
 import { requireSession } from '../account/api-auth';
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
+import { ensureSoloProfessionalId } from '../agenda/solo';
 import { jsonResponse } from '../shared/http';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 
@@ -67,6 +68,9 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
       }
 
       if (request.method === "POST") {
+        if (tenantConfig(auth.tenant).team_structure === 'solo') {
+          return jsonResponse({ error: 'Este negócio está configurado como atendimento individual. Altere seus dados em Configurações do Negócio ou mude para equipe.' }, 409);
+        }
         try {
           const body = (await request.json()) as {
             name?: string;
@@ -126,6 +130,9 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
       }
 
       if (request.method === "PATCH") {
+        if (tenantConfig(auth.tenant).team_structure === 'solo') {
+          return jsonResponse({ error: 'Este negócio está configurado como atendimento individual. Altere seus dados e horários em Configurações do Negócio.' }, 409);
+        }
         try {
           const body = (await request.json()) as {
             id?: number;
@@ -192,6 +199,9 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
       }
 
       if (request.method === "DELETE") {
+        if (tenantConfig(auth.tenant).team_structure === 'solo') {
+          return jsonResponse({ error: 'Este negócio está configurado como atendimento individual. Mude para equipe em Configurações do Negócio para gerenciar profissionais.' }, 409);
+        }
         try {
           const body = (await request.json().catch(() => ({}))) as { id?: number };
           const id = body.id || parseInt(url.searchParams.get("id") || "0", 10);
@@ -252,7 +262,10 @@ export async function handleAgendaRoutes(request: Request, env: Env, url: URL, c
           const config = tenantConfig(auth.tenant);
           const service = bookableCatalogServices(config).find(item => item.id === body.serviceId);
           if (!service) return jsonResponse({ error: 'Selecione um serviço cadastrado com duração.' }, 400);
-          const profId = Number(body.professionalId ?? body.professional_id);
+          let profId = Number(body.professionalId ?? body.professional_id);
+          if ((!Number.isSafeInteger(profId) || profId <= 0) && config.team_structure === 'solo') {
+            profId = (await ensureSoloProfessionalId(env.DB, tenantId)) ?? 0;
+          }
           if (!Number.isSafeInteger(profId) || profId <= 0) return jsonResponse({ error: 'Selecione um profissional.' }, 400);
           const professional = await getProfessionalById(env.DB, tenantId, profId);
           if (!professional?.active || !professionalOffersService(professional, config, service.id)) {

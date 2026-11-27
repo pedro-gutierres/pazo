@@ -226,6 +226,8 @@ export interface ClinicWhatsAppStatus {
 
 export type OfferKind = 'physical' | 'digital' | 'service';
 
+export type ServiceModality = 'presencial' | 'online' | 'ambos';
+
 export interface ProcedureItem {
   id?: string;
   name: string;
@@ -237,7 +239,7 @@ export interface ProcedureItem {
   category?: string;
   kind?: OfferKind;
   pricing?: 'paid' | 'free';
-  modality?: 'presencial' | 'online';
+  modality?: ServiceModality;
   checkout_url?: string;
   no_checkout_url?: boolean;
   advance_payment?: boolean;
@@ -251,9 +253,24 @@ export interface ChannelAttendanceConfig {
   allow_catalog_actions?: boolean;
 }
 
+export type BusinessTeamStructure = 'solo' | 'team';
+export type BusinessServiceMode = 'in_person' | 'online' | 'hybrid';
+export type BusinessHoursMode = 'scheduled' | 'always';
+export type SoloIdentityMode = 'personal' | 'brand';
+
 export interface BotConfig {
   schedule_days?: Array<{day:number;enabled:boolean;startHour:string;startMinute:string;endHour:string;endMinute:string}>;
   clinic_name: string;
+  team_structure?: BusinessTeamStructure;
+  solo_identity_mode?: SoloIdentityMode;
+  service_mode?: BusinessServiceMode;
+  has_physical_address?: boolean;
+  hours_mode?: BusinessHoursMode;
+  online_service_details?: string;
+  solo_profile_name?: string;
+  solo_break_enabled?: boolean;
+  solo_break_start?: string;
+  solo_break_end?: string;
   doctor_name?: string;
   doctor_cro?: string;
   specialties?: string[];
@@ -282,6 +299,7 @@ export interface ProfessionalRecord {
   end_hour: string;     // HH:MM
   break_start: string | null;
   break_end: string | null;
+  daily_hours_json?: string | null;
   procedures_json: string; // JSON array de nomes de procedimentos
   catalog_scope_json?: string | null;
   color: string;

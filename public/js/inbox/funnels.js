@@ -303,11 +303,6 @@
     }
   }
 
-  // src/shared/http.ts
-  function escapeHtml(value) {
-    return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-  }
-
   // src/client/funnels-api.ts
   function funnelWorkspace() {
     return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || "";
@@ -518,6 +513,8 @@
   var inferServiceCondition = false;
   var selectedCatalogOrder = [];
   var hasOnlyFreeServices = false;
+  var isSoloMeeting = false;
+  var soloMeetingProfessionalIds = [];
   var cardClasses = "rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4";
   function helpButton(title, text2) {
     return `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase("pt-BR"))}" data-pazo-help="${escapeHtml(text2)}" data-pazo-help-hover>?</button>`;
@@ -648,6 +645,7 @@
     return option;
   }
   function selectedMeetingClosers() {
+    if (isSoloMeeting) return [...soloMeetingProfessionalIds];
     return Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map((input) => Number(input.value));
   }
   function syncCloserSummary() {
@@ -668,16 +666,21 @@
       let renderProfessionals2 = function(selected) {
         const item = choices.find((option) => option.id === service.value);
         const options = data.professionals.filter((pro) => !item || item.professional_ids.includes(pro.id));
-        closerOptions.innerHTML = options.length ? options.map((pro) => `<label class="pazo-checkbox-line"><input type="checkbox" name="professional_ids" value="${pro.id}"${selected === null || selected.includes(pro.id) ? " checked" : ""}><span>${escapeHtml(pro.name)}</span></label>`).join("") : '<p class="pazo-field-hint">N\xE3o h\xE1 profissionais dispon\xEDveis.</p>';
+        soloMeetingProfessionalIds = isSoloMeeting ? options.map((pro) => pro.id) : [];
+        closerOptions.innerHTML = options.length ? options.map((pro) => `<label class="pazo-checkbox-line"><input type="checkbox" name="professional_ids" value="${pro.id}"${isSoloMeeting || selected === null || selected.includes(pro.id) ? " checked" : ""}><span>${escapeHtml(pro.name)}</span></label>`).join("") : '<p class="pazo-field-hint">N\xE3o h\xE1 profissionais dispon\xEDveis.</p>';
         const hidden = fields.querySelector("[data-meeting-closers-field]").hidden;
         for (const checkbox of closerOptions.querySelectorAll("input")) checkbox.disabled = hidden;
         syncCloserSummary();
-        hint.textContent = !choices.length ? "A reuni\xE3o precisa de um servi\xE7o cadastrado." : item && !options.length ? "Vincule pelo menos um closer ao servi\xE7o no cat\xE1logo." : "";
+        hint.textContent = !choices.length ? "A reuni\xE3o precisa de um servi\xE7o cadastrado." : item && !options.length ? isSoloMeeting ? "Configure seus hor\xE1rios em Configura\xE7\xF5es do Neg\xF3cio para agendar reuni\xF5es." : "Vincule pelo menos um closer ao servi\xE7o no cat\xE1logo." : "";
         window.pazoUI?.refresh();
       };
       var renderProfessionals = renderProfessionals2;
       const data = await catalogApi.list(activeWorkspace);
       if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
+      isSoloMeeting = data.team_structure === "solo";
+      const closersField = fields.querySelector("[data-meeting-closers-field]");
+      if (closersField) closersField.hidden = isSoloMeeting;
+      if (refresh) refresh.textContent = isSoloMeeting ? "Atualizar servi\xE7os" : "Atualizar servi\xE7os e closers";
       const choices = data.items.filter((item) => item.kind === "service" && item.eligible);
       service.replaceChildren(meetingOption(choices.length ? "Selecione o servi\xE7o" : "Nenhum servi\xE7o dispon\xEDvel", ""), ...choices.map((item) => meetingOption(item.name + " \xB7 " + item.duration, item.id)));
       service.value = choices.some((item) => item.id === selectedService) ? selectedService : "";
@@ -856,7 +859,8 @@
         phone.disabled = phoneField.hidden;
         phone.required = !phone.disabled && !previousChatWithoutPhone;
         const online = mode.value === "local_agenda_with_room_link";
-        meeting.hidden = room.hidden = closers.hidden = schedule.hidden = !online;
+        meeting.hidden = room.hidden = schedule.hidden = !online;
+        closers.hidden = !online || isSoloMeeting || window.isSoloWorkspace?.() === true;
         policy.disabled = !online;
         for (const input of editableFields(meeting)) input.disabled = !online;
         if (online && !loaded) {

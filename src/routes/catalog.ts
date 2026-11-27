@@ -10,7 +10,7 @@ import { durationMinutes } from '../shared/dates';
 import { catalogId, expectFields, FunnelInputError, funnelWebUrl, inputObject, text } from '../funnels/validation';
 import { jsonResponse, readBounded } from '../shared/http';
 import { listProfessionals } from '../agenda/repository';
-import type { Env, ProcedureItem, ProfessionalRecord, Tenant } from '../shared/types';
+import type { BotConfig, Env, ProcedureItem, ProfessionalRecord, Tenant } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 
 function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
@@ -30,7 +30,9 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
     const minutes = durationMinutes(raw);
     if (!raw || !/^[0-9]+$/.test(raw) || minutes === null) throw new FunnelInputError('Informe uma duração de 1 a 720 minutos.');
     if (pricing && pricing !== 'paid' && pricing !== 'free') throw new FunnelInputError('Escolha uma condição de pagamento válida.');
-    if (modality && modality !== 'presencial' && modality !== 'online') throw new FunnelInputError('Escolha uma modalidade válida.');
+    if (modality !== 'presencial' && modality !== 'online' && modality !== 'ambos') {
+      throw new FunnelInputError('Escolha a modalidade do serviço (Presencial, Online ou Presencial e Online).');
+    }
     if (body.advance_payment !== undefined && typeof body.advance_payment !== 'boolean') throw new FunnelInputError('Informe se o pagamento é antecipado.');
     const advancePayment = pricing === 'paid' && (body.advance_payment ?? before?.advance_payment) === true;
     const methods = body.payment_methods ?? (advancePayment ? before?.payment_methods : undefined) ?? [];
@@ -40,7 +42,7 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
     }
     return { ...item, duration: minutes + ' min',
       pricing: pricing === 'paid' || pricing === 'free' ? pricing : undefined,
-      modality: modality === 'presencial' || modality === 'online' ? modality : undefined,
+      modality,
       ...(advancePayment ? {
         advance_payment: true, payment_methods: [...new Set<string>(methods)],
         payment_instructions: text(body.payment_instructions === undefined ? before?.payment_instructions : body.payment_instructions,
@@ -72,19 +74,28 @@ const referenced = `SELECT f.name FROM funnels f WHERE f.tenant_id=?1 AND (
   OR json_extract(f.steps_json,'$.service_id')=?2
   OR EXISTS (SELECT 1 FROM json_each(f.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))`;
 
-function directory(items: ProcedureItem[], all: ProfessionalRecord[], agenda: boolean): CatalogDirectory {
+function directory(
+  items: ProcedureItem[],
+  all: ProfessionalRecord[],
+  agenda: boolean,
+  teamStructure: 'solo' | 'team' = 'team',
+  serviceMode?: BotConfig['service_mode'],
+): CatalogDirectory {
   const professionals = all.filter(item => item.active === 1);
   const services = catalogServices({ clinic_name: '', procedure_items: items });
   const scopes = professionals.map(item => ({ id: item.id, scope: professionalScope(item, services) }));
   return {
-    agenda, professionals: professionals.map(({ id, name }, index) => ({ id, name, all_services: scopes[index].scope.mode === 'all' })),
+    agenda,
+    team_structure: teamStructure,
+    ...(serviceMode ? { service_mode: serviceMode } : {}),
+    professionals: professionals.map(({ id, name }, index) => ({ id, name, all_services: scopes[index].scope.mode === 'all' })),
     items: items.flatMap(item => {
       if (!item?.id) return [];
       const service = !item.kind || item.kind === 'service';
       const professional_ids = service ? scopes.filter(pro => professionalOffers(pro.scope, item.id!)).map(pro => pro.id) : [];
       const pending = catalogPending(item);
       if (service && !agenda) pending.push('Agenda');
-      if (service && !professional_ids.length) pending.push('Profissionais');
+      if (service && !professional_ids.length) pending.push(teamStructure === 'solo' ? 'Configurações do Negócio' : 'Profissionais');
       return [{ ...item, id: item.id, eligible: item.checked !== false && !pending.length, pending, professional_ids }];
     }),
   };
@@ -146,6 +157,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
   if (!auth.canManageWorkspace) return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
   const { tenant } = auth;
   const config = tenantConfig(tenant);
+  const teamStructure = config.team_structure === 'solo' ? 'solo' : 'team';
   const db = env.DB;
   const original = catalogItems(config);
   const items = original.map(item => item.id ? item : { ...item, id: crypto.randomUUID() });
@@ -158,7 +170,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
         .bind(JSON.stringify({ ...config, procedure_items: items, catalog_revision: crypto.randomUUID() }), tenant.id, tenant.bot_config).run();
       if (!updated.meta.changes) return jsonResponse({ error: 'O catálogo mudou. Atualize a página.' }, 409);
     }
-    return jsonResponse({ ...directory(items, professionals, agenda), revision: await catalogRevision(items, professionals) });
+    return jsonResponse({ ...directory(items, professionals, agenda, teamStructure, config.service_mode), revision: await catalogRevision(items, professionals) });
   }
   if (request.method !== (match[1] ? 'PATCH' : 'POST') && !(match[1] && request.method === 'DELETE')) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
@@ -182,7 +194,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
       if (!await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true)) {
         throw new FunnelInputError('O catálogo, os funis ou a equipe mudaram. Atualize a página antes de excluir.', 409);
       }
-      return jsonResponse({ ...directory(remaining, nextProfessionals, agenda), revision: await catalogRevision(remaining, nextProfessionals) });
+      return jsonResponse({ ...directory(remaining, nextProfessionals, agenda, teamStructure, config.service_mode), revision: await catalogRevision(remaining, nextProfessionals) });
     }
     const item = parseItem(body, id, before);
     const service = item.kind === 'service';
@@ -194,8 +206,10 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
       throw new FunnelInputError('Já existe um item com este nome.');
     }
 
-    const selected = body.professional_ids;
     const activeIds = new Set(professionals.filter(pro => pro.active === 1).map(pro => pro.id));
+    const selected = teamStructure === 'solo' && service
+      ? [...activeIds]
+      : body.professional_ids;
     if (selected !== undefined && (!Array.isArray(selected) || selected.some(value => !activeIds.has(value)))) {
       throw new FunnelInputError('Selecione apenas profissionais ativos deste negócio.');
     }
@@ -214,7 +228,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
       const change = scopeUpdates.find(update => update.pro.id === pro.id);
       return change ? { ...pro, catalog_scope_json: change.scope } : pro;
     });
-    const nextDirectory = directory(nextItems, nextProfessionals, agenda);
+    const nextDirectory = directory(nextItems, nextProfessionals, agenda, teamStructure, config.service_mode);
     const currentItem = nextDirectory.items.find(entry => entry.id === id)!;
     if (!service && currentItem.pending.length && body.confirm_incomplete !== true) {
       throw new FunnelInputError('Confirme o salvamento do produto com informações incompletas.', 409);

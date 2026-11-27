@@ -143,11 +143,6 @@
     return missing;
   }
 
-  // src/shared/http.ts
-  function escapeHtml(value) {
-    return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-  }
-
   // src/client/funnels-api.ts
   function funnelWorkspace() {
     return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || "";
@@ -303,7 +298,7 @@
     }
     return `<div class="pazo-catalog-fields pazo-service-fields">
     <label class="pazo-field">Dura\xE7\xE3o em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
-    <label class="pazo-field">Modalidade<select name="modality"><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+    <label class="pazo-field">Modalidade<select name="modality" required data-required-message="Selecione a modalidade do servi\xE7o."><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option><option value="ambos">Presencial e Online</option></select></label>
     ${fieldWithHelp("pricing", "Condi\xE7\xE3o de pagamento", serviceHelp.pricing, (id) => `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, "i")}
     ${priceFields()}
   </div>
@@ -324,10 +319,10 @@
       </label>
     </div>
   </section>
-  <fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
+  ${data.team_structure === "solo" ? "" : `<fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : void 0)}</div>
     ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>' : '<p class="pazo-field-hint">Habilite a Agenda nas configura\xE7\xF5es do neg\xF3cio para cadastrar profissionais.</p>'}
-  </fieldset>`;
+  </fieldset>`}`;
   }
   function openEditor(item, servicePricing) {
     current = item;
@@ -376,6 +371,11 @@
     const pricing = form.elements.namedItem("pricing");
     if (pricing) {
       if (!item && servicePricing) pricing.value = servicePricing;
+      const modalitySelect = form.elements.namedItem("modality");
+      if (!item && modalitySelect && !modalitySelect.value) {
+        if (data.service_mode === "in_person") modalitySelect.value = "presencial";
+        else if (data.service_mode === "online") modalitySelect.value = "online";
+      }
       const duration = form.elements.namedItem("duration");
       numericInput(duration, /^[0-9]+$/, /^[0-9]{0,3}$/);
       const priceGroup = price.closest(".pazo-catalog-price-fields");
@@ -537,12 +537,13 @@
           );
           if (!confirmed || version !== revision || workspace !== funnelWorkspace() || editor.hidden || document.body.dataset.view !== "catalogo/produtos") return;
         }
+        const selectedProfessionals = data.team_structure === "solo" ? data.professionals.map((pro) => pro.id) : values.getAll("professional").map(Number);
         const result = await catalogApi.save(workspace, itemId, {
           ...body,
           revision: data.revision,
           ...service ? {
             kind: "service",
-            professional_ids: values.getAll("professional").map(Number),
+            professional_ids: selectedProfessionals,
             advance_payment: advancePayment,
             ...advancePayment ? { payment_methods: values.getAll("payment_methods") } : {}
           } : {},

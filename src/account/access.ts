@@ -75,6 +75,7 @@ export function commercialAccess(tenant: Tenant, now = Date.now(), channel: Supp
     requires_agenda: requiresAgenda,
     blockers,
     modules,
+    team_structure: config.team_structure ?? 'team',
     schedule_mode: tenant.schedule_mode ?? null,
   };
 }

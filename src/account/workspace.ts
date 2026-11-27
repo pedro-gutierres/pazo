@@ -7,6 +7,8 @@ import { isSuperAdminAuthorized } from "./auth";
 import { jsonResponse } from "../shared/http";
 import { accountOffer, effectiveAccountOfferId } from "../billing/plans";
 import { defaultWorkspaceModules, parseWorkspaceModules, validModulePatch } from "./workspace-modules";
+import { tenantConfig } from "./access";
+import { syncSoloProfessional } from "../agenda/solo";
 
 import { handleTrackingRoutes } from '../routes/tracking';
 import { workspaceCrmRoutes } from '../routes/crm';
@@ -130,17 +132,20 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
 }
 
 async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
-  const [owner, members, { results: invites }] = await Promise.all([
+  const [owner, members, { results: invites }, proRow] = await Promise.all([
     tenant.owner_user_id ? getUserById(db, tenant.owner_user_id) : null,
     listWorkspaceMembers(db, tenant.id),
     db.prepare(`SELECT id,email,role,created_at FROM workspace_invites
       WHERE workspace_id=?1 ORDER BY created_at DESC`).bind(tenant.id).all(),
+    db.prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
+      .bind(tenant.id).first<{ total: number }>(),
   ]);
   return {
     workspace: {
       id: tenant.id, slug: tenant.slug, name: tenant.name, created_at: tenant.created_at,
       modules: parseWorkspaceModules(tenant),
       is_owner: isOwner, owner_name: owner?.name, owner_email: owner?.email,
+      active_professionals_count: Number(proRow?.total ?? 0),
     },
     members, invites,
   };
@@ -150,14 +155,23 @@ async function updateWorkspace(db: D1Database, tenant: Tenant, body: unknown) {
   const { name, modules } = workspaceInput(body);
   const result = await db.prepare(`
     UPDATE tenants SET name=COALESCE(?1,name),
-      bot_config=CASE WHEN ?1 IS NULL THEN bot_config ELSE
-        json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?1) END,
       modules_json=CASE WHEN ?2 IS NULL THEN modules_json ELSE json_patch(
         json_patch(?3,CASE WHEN json_valid(modules_json) THEN modules_json ELSE '{}' END),?2) END
     WHERE id=?4 AND active=1
   `).bind(name ?? null, modules ? JSON.stringify(modules) : null,
     JSON.stringify(defaultWorkspaceModules), tenant.id).run();
   if (!result.meta.changes) throw new Error('Negócio inativo ou não encontrado.');
+  if (modules && Object.hasOwn(modules, 'health')) {
+    const freshRow = await db.prepare('SELECT bot_config, modules_json FROM tenants WHERE id = ?1').bind(tenant.id)
+      .first<{ bot_config: string; modules_json: string }>();
+    if (freshRow) {
+      const cfg = tenantConfig({ ...tenant, bot_config: freshRow.bot_config });
+      if (cfg.team_structure === 'solo') {
+        const nextHealth = parseWorkspaceModules({ modules_json: freshRow.modules_json }).health === true;
+        try { await syncSoloProfessional(db, tenant.id, cfg, nextHealth); } catch {}
+      }
+    }
+  }
   return { success: true };
 }
 

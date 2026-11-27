@@ -104,9 +104,9 @@ export async function patchTenantConfig(
       if (!result.meta.changes) throw new ConfigChangedError();
       return next;
     }
-    const result = await db.prepare(`UPDATE tenants SET bot_config=?1,name=?2
-      WHERE id=?3 AND bot_config=?4 AND modules_json=?5`)
-      .bind(JSON.stringify(next), clinicName, tenantId, row.bot_config, row.modules_json).run();
+    const result = await db.prepare(`UPDATE tenants SET bot_config=?1
+      WHERE id=?2 AND bot_config=?3 AND modules_json=?4`)
+      .bind(JSON.stringify(next), tenantId, row.bot_config, row.modules_json).run();
     if ((result.meta?.changes ?? 0) === 1) return next;
   }
   throw new Error('Configuração alterada por outra sessão. Tente novamente.');
