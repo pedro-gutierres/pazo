@@ -45,7 +45,7 @@ export const INBOX_FUNNELS_VIEW_HTML = `
                 <input type="radio" name="objective" value="${key}" required>
                 <strong class="block">${escapeHtml(title)}</strong>
               </label>
-              <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${help}" data-pazo-help-hover>?</button>
+              <button type="button" class="pazo-inline-help shrink-0" data-funnel-objective-help="${key}" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${help}" data-pazo-help-hover>?</button>
             </div>`;
           }).join('')}
         </fieldset>

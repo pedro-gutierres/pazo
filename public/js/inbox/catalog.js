@@ -98,6 +98,46 @@
   }
 
   // src/funnels/contract.ts
+  var funnelAdaptiveSummaries = {
+    schedule_service: {
+      solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
+      team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
+      neutral: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
+    },
+    qualify_handoff: {
+      solo: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA.",
+      team: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com sua equipe.",
+      neutral: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
+    },
+    sell_link: {
+      solo: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA confirma o pagamento antes de liberar o produto.",
+      team: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.",
+      neutral: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
+    },
+    support_triage: {
+      solo: "A IA tira d\xFAvidas e presta suporte aos seus clientes. Ela consulta suas Configura\xE7\xF5es e todo o seu cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      team: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
+    }
+  };
+  var funnelDescriptions = {
+    schedule_service: {
+      label: "Agendar servi\xE7o",
+      summary: funnelAdaptiveSummaries.schedule_service.neutral
+    },
+    qualify_handoff: {
+      label: "Qualificar e agendar",
+      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
+    },
+    sell_link: {
+      label: "Vender produto",
+      summary: funnelAdaptiveSummaries.sell_link.neutral
+    },
+    support_triage: {
+      label: "Prestar suporte geral",
+      summary: funnelAdaptiveSummaries.support_triage.neutral
+    }
+  };
   var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
 
   // src/funnels/validation.ts
@@ -205,15 +245,23 @@
     setStatus(items.length ? "" : service ? "Nenhum servi\xE7o cadastrado." : "Nenhum produto cadastrado.");
   }
   var productHelp = {
-    name: "Use o nome oficial do produto, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o para identificar o produto e pode citar uma vers\xE3o mais curta na conversa.",
-    description: "Explique o que \xE9 o produto, o que est\xE1 inclu\xEDdo e quais detalhes ajudam o cliente a decidir. Use frases curtas e fatos concretos. A IA usa essas informa\xE7\xF5es como contexto e pode resumir a resposta conforme a pergunta do cliente.",
+    name: "Use o nome pelo qual os clientes reconhecem o produto, de forma curta e clara.",
+    description: "Descreva o que est\xE1 inclu\xEDdo e os detalhes que ajudam o cliente a decidir. Prefira frases curtas e diretas.",
     physical: "Informe se o produto est\xE1 dispon\xEDvel para entrega, retirada ou ambas. Para entrega, indique a regi\xE3o atendida, o prazo e como o frete \xE9 calculado. Para retirada, informe o local e os hor\xE1rios dispon\xEDveis.",
     digital: "Informe por onde e em quanto tempo o cliente recebe o acesso ap\xF3s a compra. Por exemplo, por e-mail ap\xF3s a confirma\xE7\xE3o do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto."
   };
   var serviceHelp = {
-    name: "Use o nome oficial do servi\xE7o, de forma curta e f\xE1cil de reconhecer. A IA usa o nome e a descri\xE7\xE3o como contexto e pode citar uma vers\xE3o mais curta na conversa.",
-    description: "Explique o que acontece no atendimento, para quem ele \xE9 indicado e o que est\xE1 inclu\xEDdo. Use frases curtas e fatos concretos. A IA usa essas informa\xE7\xF5es para responder \xE0s d\xFAvidas do cliente e pode resumir a descri\xE7\xE3o.",
-    pricing: "Um servi\xE7o gratuito pode ser o primeiro contato do cliente com o seu neg\xF3cio, em um atendimento presencial ou online. Durante esse atendimento, voc\xEA ou sua equipe podem apresentar um servi\xE7o pago adequado \xE0s necessidades do cliente."
+    name: "Use o nome pelo qual os clientes procuram o servi\xE7o, de forma curta e clara.",
+    description: "Explique o que acontece no atendimento, para quem \xE9 indicado e o que est\xE1 inclu\xEDdo. Prefira frases curtas e diretas.",
+    pricing(teamStructure) {
+      if (teamStructure === "solo") {
+        return "Um servi\xE7o gratuito pode ser o primeiro contato do cliente com o seu trabalho, em um atendimento presencial ou online. Durante esse atendimento, voc\xEA pode apresentar um servi\xE7o pago adequado \xE0s necessidades do cliente.";
+      }
+      if (teamStructure === "team") {
+        return "Um servi\xE7o gratuito pode ser o primeiro contato do cliente com o seu neg\xF3cio, em um atendimento presencial ou online. Durante esse atendimento, sua equipe pode apresentar um servi\xE7o pago adequado \xE0s necessidades do cliente.";
+      }
+      return "Um servi\xE7o gratuito pode ser o primeiro contato do cliente com o seu neg\xF3cio, em um atendimento presencial ou online. Durante esse atendimento, voc\xEA ou sua equipe podem apresentar um servi\xE7o pago adequado \xE0s necessidades do cliente.";
+    }
   };
   function fieldWithHelp(name, label, help, control, icon = "?") {
     const id = `catalog-${kind}-${name}`;
@@ -299,7 +347,7 @@
     return `<div class="pazo-catalog-fields pazo-service-fields">
     <label class="pazo-field">Dura\xE7\xE3o em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
     <label class="pazo-field">Modalidade<select name="modality" required data-required-message="Selecione a modalidade do servi\xE7o."><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option><option value="ambos">Presencial e Online</option></select></label>
-    ${fieldWithHelp("pricing", "Condi\xE7\xE3o de pagamento", serviceHelp.pricing, (id) => `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, "i")}
+    ${fieldWithHelp("pricing", "Condi\xE7\xE3o de pagamento", serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()), (id) => `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, "i")}
     ${priceFields()}
   </div>
   <section class="pazo-funnel-section space-y-3" data-service-payment hidden>
@@ -321,7 +369,7 @@
   </section>
   ${data.team_structure === "solo" ? "" : `<fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : void 0)}</div>
-    ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>' : '<p class="pazo-field-hint">Habilite a Agenda nas configura\xE7\xF5es do neg\xF3cio para cadastrar profissionais.</p>'}
+    ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>' : '<p class="pazo-field-hint">Habilite a Agenda em Configura\xE7\xF5es para cadastrar profissionais.</p>'}
   </fieldset>`}`;
   }
   function openEditor(item, servicePricing) {

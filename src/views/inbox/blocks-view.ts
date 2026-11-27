@@ -1,6 +1,6 @@
 export const INBOX_BLOCKS_VIEW_HTML = `
 <section id="agendaBlocksSection" data-manage-workspace class="pazo-card">
-  <div class="pazo-section-head"><div><h3>Horários bloqueados <button type="button" class="pazo-inline-help" aria-label="Para que serve um bloqueio" data-pazo-help="Um bloqueio deixa o período indisponível para novas consultas. Use para almoço, compromissos pessoais ou períodos indisponíveis. O bloqueio reserva o período no calendário.">?</button></h3><p class="pazo-field-hint mt-2">Períodos que a IA não pode oferecer. Horário de Brasília.</p></div><button type="button" onclick="openBlockEditor()" class="pazo-secondary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Bloquear horário</button></div>
+  <div class="pazo-section-head"><div><h3>Horários bloqueados</h3><p class="pazo-field-hint mt-2">Períodos em que a IA não oferece horários (ex.: almoço, compromissos pessoais ou folgas). Horário de Brasília.</p></div><button type="button" onclick="openBlockEditor()" class="pazo-secondary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Bloquear horário</button></div>
   <details id="blockEditor" class="pazo-disclosure" open><summary>Adicionar um bloqueio</summary><div class="pazo-disclosure-content">
     <form id="agendaBlockForm" onsubmit="saveAgendaBlock(event)">
       <input type="hidden" id="blockStart"><input type="hidden" id="blockEnd">

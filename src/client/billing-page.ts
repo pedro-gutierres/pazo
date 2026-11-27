@@ -124,7 +124,7 @@ async function changeBilling(button: HTMLButtonElement | null, path: string, bod
     if (!response.ok) throw new Error(result.error);
     showToast?.(message);
   } catch (error: any) {
-    showToast?.(error.message || 'Não foi possível concluir a operação.', 'amber');
+    showToast?.(error.message || 'Não foi possível concluir a operação.', 'rose');
   } finally {
     if (button) button.disabled = false;
     await loadBilling();
@@ -156,7 +156,7 @@ async function acceptPlanOffer(button: HTMLButtonElement) {
       await changeBilling(button, 'accept-offer', { id: migration.id, offer_id: migration.target.id, fingerprint: quote.fingerprint }, 'Nova oferta confirmada.');
     }
   } catch (error: any) {
-    showToast?.(error.message || 'Não foi possível consultar a cobrança.', 'amber');
+    showToast?.(error.message || 'Não foi possível consultar a cobrança.', 'rose');
   } finally {
     button.disabled = false;
   }
@@ -681,7 +681,7 @@ async function openBillingPortal() {
     if (!response.ok || !data.url) throw new Error(data.error || 'Não foi possível abrir o gerenciamento na Stripe.');
     window.location.assign(data.url);
   } catch (error: any) {
-    showToast?.(error.message, 'amber');
+    showToast?.(error.message, 'rose');
   } finally {
     openingBillingPortal = false;
     button.disabled = false;

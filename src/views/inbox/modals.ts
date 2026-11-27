@@ -267,7 +267,7 @@ export const INBOX_MODALS_HTML = `
         <div>
           <div class="flex items-center mb-1.5">
             <p id="profServicesLabel" class="text-xs font-semibold text-pazo-text">Serviços</p>
-            <button type="button" class="pazo-inline-help" aria-label="Ajuda sobre serviços do profissional" data-pazo-help="A IA usa essas informações para saber quais serviços cada profissional realiza. Se a equipe oferece serviços diferentes, marque os que este profissional atende." data-pazo-help-hover>?</button>
+            <button type="button" class="pazo-inline-help" aria-label="Ajuda sobre serviços do profissional" data-pazo-help="Marque apenas os serviços que este profissional realiza. Deixe todos marcados se ele atende qualquer serviço do catálogo." data-pazo-help-hover>?</button>
           </div>
           <div id="profProceduresCheckboxes" role="group" aria-labelledby="profServicesLabel" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-pazo-soft border border-pazo-line rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
         </div>

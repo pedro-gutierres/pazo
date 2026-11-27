@@ -10,6 +10,8 @@ import { LOGIN_HTML } from '../src/views/login';
 import { LANDING_HTML } from '../src/views/landing';
 import { ADMIN_HTML } from '../src/views/admin';
 import { escapeHtml } from '../src/shared/http';
+import { workspaceSettingsMissing } from '../src/shared/business-rules';
+import { funnelObjectiveSummary } from '../src/funnels/contract';
 import type { Env } from '../src/shared/types';
 import { PLANS } from '../src/billing/plans';
 import { handoffFunnel, serviceFunnel, salesFunnel, triageFunnel } from './funnel-fixtures';
@@ -223,7 +225,12 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     for(const id of ['cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
       assert.ok(business.querySelector('#'+id),id);
     assert.equal(business.querySelector('button[onclick="loadWorkspaceSettingsView()"]'), null);
-    assert.equal(business.querySelectorAll('#businessConfigForm [data-pazo-help]').length, 6);
+    assert.equal(business.querySelectorAll('#businessConfigForm [data-pazo-help]').length, 3);
+    assert.equal(business.querySelector('#wsStepTeam [data-pazo-help]'), null);
+    assert.equal(business.querySelector('#wsStepService [data-pazo-help]'), null);
+    assert.equal(business.querySelector('#wsStepHours [data-pazo-help]'), null);
+    assert.ok(business.querySelector('#wsHoursAlwaysWarning'));
+    assert.match(business.querySelector('#soloIdentityModeGroup [data-pazo-help]')?.getAttribute('data-pazo-help') ?? '', /"Dra\. Ana".*"Estúdio Bela Forma"/);
     for(const id of ['wsStatOwner','wsStatCreatedAt','wsEditAgenda','spCnpj','spLegalName','btnSaveWsName'])
       assert.equal(business.querySelector('#'+id),null);
     assert.equal(business.querySelector('#businessRegistrationDetails'),null);
@@ -718,7 +725,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         doc.getElementById(`${channel}ChatHeading`)!.closest('.pazo-card'));
       const funnelLabel = panel.querySelector(`label[for="channelFunnel${suffix}"]`)!;
       assert.equal(funnelLabel.textContent, 'Funil do canal');
-      assert.match(funnelLabel.nextElementSibling?.getAttribute('data-pazo-help') ?? '', /qual funil este canal vai usar/);
+      assert.equal(panel.querySelector(`label[for="channelFunnel${suffix}"] + [data-pazo-help]`), null);
       const catalogLabel = doc.getElementById(`allowCatalogActions${suffix}`)!.closest('label')!;
       assert.equal(catalogLabel.textContent?.trim(), 'Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro do funil');
       assert.match(catalogLabel.nextElementSibling?.getAttribute('data-pazo-help') ?? '', /Marcado:.*Desmarcado:/s);
@@ -740,7 +747,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     for (const channel of ['whatsapp', 'instagram']) {
       const actions = doc.getElementById(channel + 'ReadinessActions')!;
       assert.doesNotMatch(actions.textContent, /Selecionar o funil do canal/);
-      assert.match(actions.textContent, /Configurações do negócio.*Abrir configurações do negócio/s);
+      assert.match(actions.textContent, /Configurações.*Abrir Configurações/s);
       const funnelRow = Array.from(actions.querySelectorAll('tr')).find(row => row.querySelector('th')?.textContent === 'Funil do canal')!;
       assert.match(funnelRow.textContent!, /Pendente/);
       assert.equal(funnelRow.querySelector('button'), null);
@@ -836,14 +843,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(doc.getElementById('whatsappFunnelCard')!.hidden, false);
     assert.equal(doc.getElementById('instagramFunnelCard')!.hidden, true);
     assert.equal(doc.getElementById('whatsappOperationalButton')!.textContent, 'Ativar IA');
-    const funnelHelp = whatsappCard.querySelector<HTMLButtonElement>('label[for="channelFunnel"] + [data-pazo-help-hover]')!;
-    assert.equal(funnelHelp.type, 'button');
-    funnelHelp.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-    assert.match(doc.querySelector('[role="tooltip"]')?.textContent ?? '', /qual funil este canal vai usar no atendimento/);
-    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.equal(doc.querySelector('[role="tooltip"]'), null);
     const catalogHelp = doc.getElementById('allowCatalogActions')!.closest('label')!.nextElementSibling as HTMLButtonElement;
     assert.equal(catalogHelp.type, 'button');
+    catalogHelp.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+    assert.match(doc.querySelector('[role="tooltip"]')?.textContent ?? '', /Marcado:.*Desmarcado:/s);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(doc.querySelector('[role="tooltip"]'), null);
     catalogHelp.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
     assert.equal(doc.querySelector('[role="tooltip"]'), null);
     catalogHelp.click();
@@ -1674,7 +1679,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(tooltip(), null);
     helps[0].focus();
     helps[0].click();
-    assert.match(tooltip()!.textContent!, /nome oficial/);
+    assert.match(tooltip()!.textContent!, /clientes reconhecem o produto/);
     document.dispatchEvent(new window.KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
     assert.equal(tooltip(), null);
     assert.equal(document.activeElement, helps[0]);
@@ -2459,7 +2464,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         const optionRow = option.closest('.pazo-funnel-objective')!;
         assert.equal(optionRow.querySelector('strong')!.textContent, 'Prestar suporte geral');
         assert.equal(optionRow.querySelector('.pazo-description'), null);
-        assert.match(optionRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /Configurações do negócio e todo o catálogo de produtos e serviços/);
+        assert.match(optionRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /Configurações e todo o catálogo de produtos e serviços/);
         const config = field('funnelConfig');
         const faq = config.querySelector('[data-playbook-group="faq_items"]')!;
         assert.ok(faq.classList.contains('border'));
@@ -2473,7 +2478,8 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         const escalation = config.querySelector<HTMLTextAreaElement>('[name="escalation_rule"]')!;
         const handoff = escalation.closest('section')!;
         assert.ok(handoff.classList.contains('border'));
-        assert.match(handoff.querySelector('h3 [data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /em quais situações a IA deve encaminhar/);
+        assert.equal(handoff.querySelector('h3 [data-pazo-help-hover]'), null);
+        assert.match(escalation.placeholder, /reembolso/);
         assert.doesNotMatch(handoff.textContent!, /Quando encaminhar para a equipe/);
         escalation.value = 'Quando o cliente pedir para falar com a equipe.';
         config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Suporte da loja';
@@ -3382,7 +3388,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     assert.doesNotMatch(form.textContent!, /Incluir automaticamente novos serviços/);
     const help = form.querySelector('[data-pazo-help-hover]')!;
     help.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-    assert.match(document.querySelector('[role="tooltip"]')?.textContent ?? '', /A IA usa essas informações/);
+    assert.match(document.querySelector('[role="tooltip"]')?.textContent ?? '', /Marque apenas os serviços que este profissional realiza/);
     help.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(document.querySelector('[role="tooltip"]'), null);
     assert.equal(modal.classList.contains('hidden'), false);
@@ -3557,7 +3563,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     };
     assert.deepEqual([...mode.options].map(option => option.value), ['', 'chat', 'local_agenda_with_room_link']);
     assert.equal(config.querySelector('[name="handoff_rules"]'), null);
-    assert.ok(mode.closest('section')?.querySelector('h3 [data-pazo-help-hover]'));
+    assert.equal(mode.closest('section')?.querySelector('h3 [data-pazo-help-hover]'), null);
     const questions = config.querySelector('[data-playbook-group="qualification_questions"]')!;
     assert.equal(questions.className, field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!.className);
     assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
@@ -3796,4 +3802,265 @@ test('Adaptação de canal mantém o shell do dashboard neutro e preserva contor
   assert.match(css, /body\[data-channel\] \.pazo-dashboard-page-header \{ border-bottom-color:var\(--pazo-channel-line\); \}/);
   assert.match(css, /body\[data-channel\] \.pazo-support-chat \{ border-top-color:var\(--pazo-channel-line\); \}/);
   assert.match(css, /body\[data-channel\] \.pazo-support-chat \{ border-left-color:var\(--pazo-channel-line\); \}/);
+});
+
+test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, endereço físico e saúde sem travar por campos opcionais', () => {
+  // Workspace novo sem respostas no card Dados
+  const emptyMissing = workspaceSettingsMissing({ clinic_name: '' }, { health: false });
+  assert.ok(emptyMissing.includes('Estrutura (trabalho sozinho ou equipe)'));
+  assert.ok(emptyMissing.includes('Formato de atendimento'));
+  assert.ok(emptyMissing.includes('Endereço físico'));
+
+  // Solo pessoal + online sem endereço + 24h completo (mesmo sem campos opcionais)
+  assert.deepEqual(workspaceSettingsMissing({
+    clinic_name: 'Ana Silva',
+    team_structure: 'solo',
+    solo_identity_mode: 'personal',
+    solo_profile_name: 'Ana Silva',
+    service_mode: 'online',
+    has_physical_address: false,
+    hours_mode: 'always',
+  }, { health: false }), []);
+
+  // Solo marca + agendado + endereço físico + saúde exige marca, horários, endereço e CRO/CRM (sem exigir doctor_name oculto)
+  const soloHealthIncomplete = workspaceSettingsMissing({
+    clinic_name: '',
+    team_structure: 'solo',
+    solo_identity_mode: 'brand',
+    solo_profile_name: 'Dra. Ana',
+    service_mode: 'in_person',
+    has_physical_address: true,
+    hours_mode: 'scheduled',
+  }, { health: true });
+  assert.ok(soloHealthIncomplete.includes('Nome do negócio / marca'));
+  assert.ok(soloHealthIncomplete.includes('Seus horários de atendimento'));
+  assert.ok(soloHealthIncomplete.includes('Endereço completo'));
+  assert.ok(soloHealthIncomplete.includes('Registro profissional (CRO/CRM)'));
+  assert.ok(!soloHealthIncomplete.includes('Responsável técnico'));
+
+  assert.deepEqual(workspaceSettingsMissing({
+    clinic_name: 'Estúdio Ana',
+    team_structure: 'solo',
+    solo_identity_mode: 'brand',
+    solo_profile_name: 'Dra. Ana',
+    service_mode: 'in_person',
+    has_physical_address: true,
+    hours_mode: 'scheduled',
+    hours: 'Segunda a Sexta das 09h às 18h',
+    address: 'Rua das Flores, 100',
+    doctor_cro: 'CRO-SP 12345',
+  }, { health: true }), []);
+
+  // Equipe + saúde exige Responsável técnico e CRO/CRM (sem exigir horários globais nem campos opcionais)
+  const teamHealthIncomplete = workspaceSettingsMissing({
+    clinic_name: 'Clínica Vida',
+    team_structure: 'team',
+    service_mode: 'hybrid',
+    has_physical_address: true,
+    address: 'Av. Brasil, 200',
+  }, { health: true });
+  assert.deepEqual(teamHealthIncomplete, ['Responsável técnico', 'Registro profissional (CRO/CRM)']);
+
+  assert.deepEqual(workspaceSettingsMissing({
+    clinic_name: 'Clínica Vida',
+    team_structure: 'team',
+    service_mode: 'hybrid',
+    has_physical_address: true,
+    address: 'Av. Brasil, 200',
+    doctor_name: 'Dr. Roberto',
+    doctor_cro: 'CRM-SP 98765',
+  }, { health: true }), []);
+});
+
+test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis, catálogo, atendimento e aviso amarelo em Configurações', async () => {
+  assert.match(funnelObjectiveSummary('schedule_service', 'solo'), /atendimento agendado com você.*sua Agenda Pazo.*diretamente com você/s);
+  assert.doesNotMatch(funnelObjectiveSummary('schedule_service', 'solo'), /sua equipe|profissional que realiza/);
+  assert.match(funnelObjectiveSummary('schedule_service', 'team'), /com sua equipe.*profissional que realiza/s);
+  assert.match(funnelObjectiveSummary('schedule_service', null), /você ou sua equipe/);
+  assert.match(funnelObjectiveSummary('qualify_handoff', 'solo'), /reunião com você\./);
+  assert.match(funnelObjectiveSummary('sell_link', 'solo'), /você confirma o pagamento/);
+  assert.match(funnelObjectiveSummary('support_triage', 'solo'), /suas Configurações e todo o seu catálogo/);
+
+  const okJson = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  const window = await dom(INBOX_HTML, [
+    'public/js/ui.js',
+    'public/js/inbox/core.js',
+    'public/js/inbox/onboarding.js',
+    'public/js/inbox/catalog.js',
+    'public/js/inbox/funnels.js',
+  ]);
+  window.__PAZO_CONTEXT__ = { workspaceSlug: 'ws-adapt', userSlug: 'ana' };
+  window.currentUser = { canManageWorkspace: true, canManageBilling: true };
+  window.currentAccess = {
+    can_prepare: true, can_read_history: true, can_operate: false,
+    team_structure: 'solo',
+    settings_missing: ['Endereço completo', 'Registro profissional (CRO/CRM)'],
+    modules: { agenda: true, crm: true, tracking: true, followup: false, health: true },
+    readiness: { training: false, agenda: true, whatsapp: false },
+    channels: {
+      whatsapp: { ready: false, enabled: false, requires_catalog: false, requires_agenda: true, funnel: { id: 'f1', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '' }, readiness: { training: false, agenda: true, whatsapp: false }, blockers: [] },
+      instagram: { ready: false, enabled: false, requires_catalog: false, requires_agenda: false, readiness: { training: false, agenda: true, whatsapp: false }, blockers: [] },
+    },
+  };
+  window.fetch = (async (url: string) => {
+    if (url === '/api/catalog') {
+      return okJson({
+        agenda: true, team_structure: 'solo', service_mode: 'online', revision: 'r1',
+        professionals: [{ id: 1, name: 'Ana', all_services: true }],
+        items: [{ id: 's1', kind: 'service', modality: 'online', name: 'Sessão', duration: '50 min', pricing: 'paid', price: 'R$ 150', note: 'Online', eligible: true, pending: [], professional_ids: [1] }],
+      });
+    }
+    if (url === '/api/funnels') return okJson({ funnels: [] });
+    if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
+    return okJson({});
+  }) as any;
+  try {
+    const doc = window.document;
+    window.syncWorkspaceGatingUI();
+
+    // Aviso amarelo no menu lateral listando o que falta
+    const warnIcon = doc.getElementById('workspaceSettingsWarningIcon')!;
+    const settingsBtn = doc.getElementById('workspaceSettingsIconBtn')!;
+    assert.equal(warnIcon.hidden, false);
+    assert.match(settingsBtn.title, /Endereço completo.*Registro profissional \(CRO\/CRM\)/);
+
+    // Sem pendências, aviso some (sem checkmark)
+    window.currentAccess.settings_missing = [];
+    window.syncSettingsWarningBadge!();
+    assert.equal(warnIcon.hidden, true);
+    assert.equal(settingsBtn.title, 'Configurações');
+
+    // Ajudas ? de objetivos de funil e Atendimento por IA adaptam para Solo
+    const scheduleHelp = doc.querySelector('[data-funnel-objective-help="schedule_service"]')!.getAttribute('data-pazo-help')!;
+    assert.match(scheduleHelp, /atendimento agendado com você/);
+    assert.doesNotMatch(scheduleHelp, /sua equipe/);
+    const allowCatalogHelp = doc.querySelector('[data-allow-catalog-help]')!.getAttribute('data-pazo-help')!;
+    assert.match(allowCatalogHelp, /encaminha para você\./);
+    assert.doesNotMatch(allowCatalogHelp, /sua equipe/);
+    assert.match(doc.querySelector('[data-fallback-option="wait"]')!.textContent!, /aguardar o seu retorno/);
+    assert.equal(doc.getElementById('chatCrucialLockTitle')!.textContent, 'A IA precisa conhecer o seu trabalho');
+
+    // Ajuda de condição de pagamento no Catálogo de Serviços adapta para Solo
+    window.selectNavigationTab('catalogo/servicos');
+    await window.happyDOM.whenAsyncComplete();
+    (doc.getElementById('createService') as HTMLButtonElement).click();
+    const pricingHelpBtn = doc.querySelector('[aria-label="Ajuda sobre condição de pagamento"]');
+    assert.match(pricingHelpBtn?.getAttribute('data-pazo-help') || '', /você pode apresentar um serviço pago/);
+    assert.doesNotMatch(pricingHelpBtn?.getAttribute('data-pazo-help') || '', /sua equipe/);
+
+    // Editor do funil adapta ajudas internas para Solo
+    window.selectNavigationTab('funis');
+    await window.happyDOM.whenAsyncComplete();
+    (doc.getElementById('createFunnel') as HTMLButtonElement).click();
+    (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
+    (doc.getElementById('continueFunnelObjective') as HTMLButtonElement).click();
+    await window.happyDOM.whenAsyncComplete();
+    const roomHelp = doc.querySelector('[data-room-link] [data-pazo-help]')!.getAttribute('data-pazo-help')!;
+    assert.match(roomHelp, /só envia este link.*confirmada na agenda/);
+    assert.doesNotMatch(roomHelp, /closers/);
+
+    // Trocar para Equipe adapta todos os textos imediatamente
+    window.currentAccess.team_structure = 'team';
+    window.syncWorkspaceGatingUI();
+    assert.match(doc.querySelector('[data-funnel-objective-help="schedule_service"]')!.getAttribute('data-pazo-help')!, /com sua equipe/);
+    assert.match(doc.querySelector('[data-allow-catalog-help]')!.getAttribute('data-pazo-help')!, /encaminha para a sua equipe\./);
+    assert.match(doc.querySelector('[data-fallback-option="wait"]')!.textContent!, /aguardar um especialista/);
+
+    // CSS mantém indicador amarelo visível mesmo no menu recolhido
+    const css = fs.readFileSync('public/css/pazo.css', 'utf8');
+    assert.match(css, /\.pazo-nav-warning-icon\{[^}]*color:#d97706/);
+    assert.match(css, /\.pazo-sidebar-collapsed[\s\S]*?\.pazo-nav-warning-icon\{position:absolute;/);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e salvar Configurações sempre usa toast verde', async () => {
+  const okJson = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  const window = await dom(INBOX_HTML, [
+    'public/js/ui.js',
+    'public/js/inbox/core.js',
+    'public/js/inbox/onboarding.js',
+    'public/js/inbox/training.js',
+  ]);
+  window.__PAZO_CONTEXT__ = { workspaceSlug: 'ws-toast', userSlug: 'ana' };
+  window.currentUser = { canManageWorkspace: true, canManageBilling: true };
+  window.currentAccess = {
+    can_prepare: true, can_read_history: true, can_operate: false,
+    team_structure: 'solo',
+    settings_missing: ['Endereço completo'],
+    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+    readiness: { training: false, agenda: false, whatsapp: false },
+    channels: {
+      whatsapp: { ready: false, enabled: false, requires_catalog: true, readiness: { training: false, agenda: false, whatsapp: false }, blockers: ['bookable_offer'] },
+      instagram: { ready: false, enabled: false, requires_catalog: false, readiness: { training: false, agenda: false, whatsapp: false }, blockers: [] },
+    },
+  };
+  window.renderConversationList = () => {};
+  window.fetch = (async (url: string, init?: RequestInit) => {
+    if (url === '/api/business/config' && init?.method === 'PATCH') {
+      const patch = JSON.parse(String(init.body || '{}'));
+      return okJson({ success: true, config: { clinic_name: 'Ana', ...patch } });
+    }
+    if (url === '/api/workspace' && init?.method === 'PATCH') return okJson({ success: true });
+    if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
+    if (url === '/api/workspaces') return okJson({ workspaces: [] });
+    return okJson({});
+  }) as any;
+  try {
+    const doc = window.document;
+    const toast = doc.getElementById('toastNotification')!;
+    const icon = doc.getElementById('toastIcon')!;
+
+    // Verde = concluído
+    window.showToast!('Operação concluída', 'emerald');
+    assert.equal(toast.dataset.toastTone, 'success');
+    assert.match(icon.className, /fa-circle-check/);
+    assert.match(icon.className, /is-success/);
+
+    // Amarelo = aviso
+    window.showToast!('Revise os horários', 'amber');
+    assert.equal(toast.dataset.toastTone, 'warning');
+    assert.match(icon.className, /fa-triangle-exclamation/);
+    assert.match(icon.className, /is-warning/);
+
+    // Vermelho = erro
+    window.showToast!('Falha na operação', 'rose');
+    assert.equal(toast.dataset.toastTone, 'error');
+    assert.match(icon.className, /fa-circle-exclamation/);
+    assert.match(icon.className, /is-error/);
+
+    // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
+    (doc.getElementById('wsEditName') as HTMLInputElement).value = 'Workspace Ana';
+    (doc.querySelector('input[name="wsTeamStructure"][value="solo"]') as any).checked = true;
+    (doc.querySelector('input[name="wsHealthMode"][value="no"]') as any).checked = true;
+    (doc.querySelector('input[name="wsServiceMode"][value="online"]') as any).checked = true;
+    (doc.querySelector('input[name="wsHasPhysicalAddress"][value="no"]') as any).checked = true;
+    (doc.querySelector('input[name="wsHoursMode"][value="always"]') as any).checked = true;
+    (doc.getElementById('cfgSoloName') as HTMLInputElement).value = 'Ana Silva';
+    window.syncBusinessSettingsFlow();
+    await window.saveBusinessConfig();
+    assert.equal(toast.dataset.toastTone, 'success');
+    assert.match(icon.className, /fa-circle-check/);
+    assert.match(icon.className, /is-success/);
+    assert.equal(doc.getElementById('toastMsg')!.textContent, 'Configurações salvas.');
+
+    const css = fs.readFileSync('public/css/pazo.css', 'utf8');
+    assert.match(css, /\.pazo-toast-icon\.is-success\{color:#34d399\}/);
+    assert.match(css, /\.pazo-toast-icon\.is-warning\{color:#fbbf24\}/);
+    assert.match(css, /\.pazo-toast-icon\.is-error\{color:#f87171\}/);
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Todos os data-pazo-help em INBOX_HTML têm texto completo sem truncamento por aspas e removem ajudas redundantes', async () => {
+  const window = await dom(INBOX_HTML, []);
+  try {
+    const doc = window.document;
+    const helps = Array.from(doc.querySelectorAll('[data-pazo-help]'));
+    assert.ok(helps.length > 0);
+    for (const el of helps) {
+      const text = (el.getAttribute('data-pazo-help') || '').trim();
+      assert.ok(text.length >= 30, `Tooltip muito curto/truncado em ${el.getAttribute('aria-label')}: ${JSON.stringify(text)}`);
+    }
+    assert.equal(doc.querySelector('#agendaBlocksSection [data-pazo-help]'), null);
+    assert.match(doc.querySelector('#agendaBlocksSection .pazo-field-hint')?.textContent ?? '', /almoço.*Horário de Brasília/);
+  } finally { await window.happyDOM.close(); }
 });

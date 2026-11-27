@@ -399,7 +399,7 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
         currentUser = null;
         syncConnectionStatus(isWorkspaceSelected(), false, true);
         console.error("Erro ao carregar usuário logado:", err);
-        showToast('Não foi possível carregar sua conta. Recarregue a página para tentar novamente.', 'amber');
+        showToast('Não foi possível carregar sua conta. Recarregue a página para tentar novamente.', 'rose');
         return false;
       }
     }
@@ -523,14 +523,15 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
       if (!toast || !toastMsg) return;
 
       toastMsg.textContent = msg;
-      if (color === "purple") {
-        toastIcon.className = "fa-solid fa-wand-magic-sparkles text-neutral-400";
-      } else if (color === "amber") {
-        toastIcon.className = "fa-solid fa-triangle-exclamation text-amber-400";
+      if (color === "amber") {
+        toast.dataset.toastTone = "warning";
+        toastIcon.className = "fa-solid fa-triangle-exclamation pazo-toast-icon is-warning";
       } else if (color === "rose") {
-        toastIcon.className = "fa-solid fa-circle-exclamation text-rose-400";
+        toast.dataset.toastTone = "error";
+        toastIcon.className = "fa-solid fa-circle-exclamation pazo-toast-icon is-error";
       } else {
-        toastIcon.className = "fa-solid fa-circle-check text-neutral-400";
+        toast.dataset.toastTone = "success";
+        toastIcon.className = "fa-solid fa-circle-check pazo-toast-icon is-success";
       }
 
       toast.classList.remove('translate-y-20', 'opacity-0');
@@ -902,9 +903,89 @@ function renderSidebarWorkspaces() {
   }).join('') : '<p class="pazo-field-hint p-2">Nenhum negócio encontrado.</p>';
 }
 
-function isSoloWorkspace(): boolean {
+function workspaceTeamStructure(): 'solo' | 'team' | null {
   const structure = window.currentAccess?.team_structure ?? window.pazoState?.currentConfig?.team_structure;
-  return structure === 'solo';
+  return structure === 'solo' || structure === 'team' ? structure : null;
+}
+
+function isSoloWorkspace(): boolean {
+  return workspaceTeamStructure() === 'solo';
+}
+
+function syncSettingsWarningBadge() {
+  const icon = document.getElementById('workspaceSettingsWarningIcon');
+  const btn = document.getElementById('workspaceSettingsIconBtn');
+  if (!icon || !btn) return;
+  const hasWs = isWorkspaceSelected();
+  const canManage = hasWs && currentUser?.canManageWorkspace === true;
+  let missing: string[] = [];
+  if (hasWs && canManage) {
+    if (Array.isArray(window.currentAccess?.settings_missing)) {
+      missing = window.currentAccess.settings_missing;
+    } else if (window.pazoState?.currentConfig && typeof window.pazoData?.workspaceSettingsMissing === 'function') {
+      missing = window.pazoData.workspaceSettingsMissing(window.pazoState.currentConfig, window.currentAccess?.modules);
+    }
+  }
+  const incomplete = hasWs && canManage && missing.length > 0;
+  icon.hidden = !incomplete;
+  if (incomplete) {
+    const detail = 'Faltam informações em Configurações: ' + missing.join(', ');
+    btn.title = detail;
+    icon.title = detail;
+    btn.setAttribute('aria-label', 'Configurações — ' + detail);
+  } else {
+    btn.title = 'Configurações';
+    icon.title = '';
+    btn.setAttribute('aria-label', 'Configurações');
+  }
+}
+
+function syncAdaptiveTeamCopy() {
+  const mode = workspaceTeamStructure();
+  const solo = mode === 'solo';
+  const team = mode === 'team';
+
+  if (typeof window.pazoData?.funnelObjectiveSummary === 'function') {
+    for (const btn of document.querySelectorAll('[data-funnel-objective-help]')) {
+      const key = btn.dataset.funnelObjectiveHelp;
+      if (key) btn.dataset.pazoHelp = window.pazoData.funnelObjectiveSummary(key, mode);
+    }
+  }
+
+  const catalogHelpText = solo
+    ? 'Marcado: a IA continua priorizando as ofertas do funil selecionado, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora do funil — se o cliente insistir, ela orienta ou encaminha para você.'
+    : team
+      ? 'Marcado: a IA continua priorizando as ofertas do funil selecionado, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora do funil — se o cliente insistir, ela orienta ou encaminha para a sua equipe.'
+      : 'Marcado: a IA continua priorizando as ofertas do funil selecionado, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora do funil — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe.';
+  for (const btn of document.querySelectorAll('[data-allow-catalog-help]')) {
+    btn.dataset.pazoHelp = catalogHelpText;
+  }
+
+  let fallbackChanged = false;
+  for (const opt of document.querySelectorAll('[data-fallback-option="wait"]')) {
+    const next = solo
+      ? 'Pedir para aguardar o seu retorno no mesmo chat (ou avisar sobre o seu horário de atendimento)'
+      : 'Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)';
+    if (opt.textContent !== next) { opt.textContent = next; fallbackChanged = true; }
+  }
+  for (const opt of document.querySelectorAll('[data-fallback-option="support"]')) {
+    const next = solo
+      ? 'Pedir para entrar em contato no seu WhatsApp (enviando o link com a dúvida)'
+      : 'Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)';
+    if (opt.textContent !== next) { opt.textContent = next; fallbackChanged = true; }
+  }
+  if (fallbackChanged) window.pazoUI?.refresh?.();
+
+  const chatLockTitle = document.getElementById('chatCrucialLockTitle');
+  if (chatLockTitle) chatLockTitle.textContent = solo ? 'A IA precisa conhecer o seu trabalho' : 'A IA precisa conhecer seu negócio';
+  const chatScheduleHint = document.getElementById('chatDirectScheduleHint');
+  if (chatScheduleHint) chatScheduleHint.textContent = solo
+    ? 'Crie um agendamento para este contato diretamente na sua agenda.'
+    : 'Crie um agendamento para este contato diretamente na agenda do negócio.';
+  const agendaLockTitle = document.getElementById('agendaCrucialLockTitle');
+  if (agendaLockTitle) agendaLockTitle.textContent = solo
+    ? 'Complete suas informações em Configurações'
+    : 'Complete as informações em Configurações';
 }
 
 function syncWorkspaceGatingUI() {
@@ -944,6 +1025,8 @@ function syncWorkspaceGatingUI() {
     if (solo) item.classList.add('hidden');
     else if (!item.hasAttribute('data-manage-workspace')) item.classList.remove('hidden');
   }
+  syncSettingsWarningBadge();
+  syncAdaptiveTeamCopy();
   const emptyChatIcon = document.getElementById('chatEmptyChannelIcon');
   if (emptyChatIcon) emptyChatIcon.className = 'fa-brands fa-' + (document.body.dataset.channel === 'instagram' ? 'instagram' : 'whatsapp');
 }
@@ -1139,7 +1222,10 @@ Object.assign(window, {
   accountMenuNavigate,
   updateAccountThemeLabel,
   isWorkspaceSelected,
+  workspaceTeamStructure,
   isSoloWorkspace,
+  syncSettingsWarningBadge,
+  syncAdaptiveTeamCopy,
   loadSidebarWorkspaces,
   syncWorkspaceGatingUI,
   toggleWorkspaceDropdown,

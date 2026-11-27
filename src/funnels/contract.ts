@@ -1,24 +1,53 @@
 import type { SupportedChannel } from '../channels/channels';
+import type { BusinessTeamStructure } from '../shared/types';
 
 export const funnelObjectives = ['schedule_service', 'qualify_handoff', 'sell_link', 'support_triage'] as const;
 export type AttendanceObjective = typeof funnelObjectives[number];
 
+export const funnelAdaptiveSummaries: Record<AttendanceObjective, { solo: string; team: string; neutral: string }> = {
+  schedule_service: {
+    solo: 'Conduz o lead até um atendimento agendado com você, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os horários e agenda o serviço diretamente com você.',
+    team: 'Conduz o lead até um atendimento agendado com sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
+    neutral: 'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
+  },
+  qualify_handoff: {
+    solo: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você.',
+    team: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com sua equipe.',
+    neutral: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
+  },
+  sell_link: {
+    solo: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você confirma o pagamento antes de liberar o produto.',
+    team: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.',
+    neutral: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
+  },
+  support_triage: {
+    solo: 'A IA tira dúvidas e presta suporte aos seus clientes. Ela consulta suas Configurações e todo o seu catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
+    team: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
+    neutral: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
+  },
+};
+
+export function funnelObjectiveSummary(key: AttendanceObjective, teamStructure?: BusinessTeamStructure | null): string {
+  const variant = teamStructure === 'solo' ? 'solo' : teamStructure === 'team' ? 'team' : 'neutral';
+  return funnelAdaptiveSummaries[key][variant];
+}
+
 export const funnelDescriptions = {
   schedule_service: {
     label: 'Agendar serviço',
-    summary: 'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
+    summary: funnelAdaptiveSummaries.schedule_service.neutral,
   },
   qualify_handoff: {
     label: 'Qualificar e agendar',
-    summary: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
+    summary: funnelAdaptiveSummaries.qualify_handoff.neutral,
   },
   sell_link: {
     label: 'Vender produto',
-    summary: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
+    summary: funnelAdaptiveSummaries.sell_link.neutral,
   },
   support_triage: {
     label: 'Prestar suporte geral',
-    summary: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações do negócio e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
+    summary: funnelAdaptiveSummaries.support_triage.neutral,
   },
 } satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 

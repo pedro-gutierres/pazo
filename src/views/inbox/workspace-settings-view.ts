@@ -1,10 +1,9 @@
+import { escapeHtml } from '../../shared/http';
+
 // Visual da Página de Configurações
-const TEAM_HELP = 'Personaliza os textos do painel, exibe ou oculta a gestão de acessos e profissionais da equipe e orienta a IA a se referir ao atendimento de forma individual quando você trabalha sozinho.';
-const HEALTH_HELP = 'Ative se você ou o negócio atuam na área da saúde (clínica, consultório, odontologia, estética clínica, psicologia etc.). Isso libera campos de responsável técnico, registro profissional (CRO/CRM), convênios, registro na agenda e ativa travas de segurança clínica na IA.';
-const SERVICE_HELP = 'Define se o atendimento é presencial, 100% online ou nos dois formatos, exibindo apenas os campos relevantes e orientando a IA corretamente.';
-const PHYSICAL_ADDRESS_HELP = 'Informe se existe um endereço físico (como consultório, loja, sede ou escritório). Se o atendimento presencial for a domicílio ou apenas online sem sede física, selecione Não.';
-const HOURS_HELP = 'Define quando os atendimentos podem ser agendados na sua agenda e quando você pode assumir conversas.';
-const SOLO_IDENTITY_HELP = 'Escolha "Com o meu próprio nome" se os clientes conhecem você pelo seu nome pessoal. Escolha "Com uma marca / nome comercial" se você atende sob o nome de um estúdio, clínica ou marca própria.';
+const HEALTH_HELP = escapeHtml('Atendimentos na área da saúde (consultórios, clínicas, psicologia, odontologia, estética clínica etc.) exigem cuidados extras: a IA evita dar diagnósticos ou prescrições e solicita seu registro profissional e convênios.');
+const PHYSICAL_ADDRESS_HELP = escapeHtml('Informe se existe um local físico (consultório, loja, escritório ou sede). Se o atendimento presencial for a domicílio ou apenas online sem sede física, selecione Não.');
+const SOLO_IDENTITY_HELP = escapeHtml('Define como a IA se refere a você nas conversas — por exemplo, "Dra. Ana" (marca pessoal) ou "Estúdio Bela Forma" (marca comercial).');
 
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
@@ -42,7 +41,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             <fieldset id="wsStepTeam" class="space-y-2 border-0 p-0 m-0" data-business-step="team">
               <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
                 <span>Você trabalha sozinho ou possui equipe?</span>
-                <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre estrutura da equipe" data-pazo-help="${TEAM_HELP}" data-pazo-help-hover>?</button>
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
@@ -79,7 +77,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             <fieldset id="wsStepService" class="hidden space-y-2 border-0 p-0 m-0 pt-2 border-t border-pazo-line/60" data-business-step="service" hidden>
               <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
                 <span id="wsServiceQuestionLabel">Como o negócio atende os clientes?</span>
-                <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre formato de atendimento" data-pazo-help="${SERVICE_HELP}" data-pazo-help-hover>?</button>
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
@@ -119,7 +116,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             <fieldset id="wsStepHours" class="hidden space-y-2 border-0 p-0 m-0 pt-2 border-t border-pazo-line/60" data-business-step="hours" hidden>
               <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
                 <span id="wsHoursQuestionLabel">Como funcionam os seus horários?</span>
-                <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre horários de atendimento" data-pazo-help="${HOURS_HELP}" data-pazo-help-hover>?</button>
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">

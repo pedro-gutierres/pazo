@@ -7,10 +7,7 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
     <form id="funnelBindingForm" class="space-y-4" hidden>
         <div class="space-y-3">
           <div class="pazo-field">
-            <div class="flex items-center">
-              <label for="channelFunnel">Funil do canal</label>
-              <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre o funil do canal" data-pazo-help="Selecione qual funil este canal vai usar no atendimento aos clientes." data-pazo-help-hover>?</button>
-            </div>
+            <label for="channelFunnel">Funil do canal</label>
             <select id="channelFunnel" aria-describedby="funnelBindingHint"><option value="">Sem funil selecionado</option></select>
           </div>
           <p id="funnelBindingHint" class="pazo-field-hint" aria-live="polite"></p>
@@ -20,7 +17,7 @@ function funnelChannelFormHtml(channel: SupportedChannel) {
         </div>
         <div class="flex items-start">
           <label class="pazo-checkbox-line"><input id="allowCatalogActions" type="checkbox"> Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro do funil</label>
-          <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre vendas e agendamentos fora do funil" data-pazo-help="Marcado: a IA continua priorizando as ofertas do funil selecionado, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.&#10;&#10;Desmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora do funil — se o cliente insistir, ela orienta ou encaminha para a sua equipe." data-pazo-help-hover>?</button>
+          <button type="button" class="pazo-inline-help shrink-0" data-allow-catalog-help aria-label="Ajuda sobre vendas e agendamentos fora do funil" data-pazo-help="Marcado: a IA continua priorizando as ofertas do funil selecionado, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.&#10;&#10;Desmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora do funil — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe." data-pazo-help-hover>?</button>
         </div>
         <div class="flex justify-end">
             <button type="submit" id="saveFunnelBinding" disabled class="pazo-primary">Salvar configurações do canal</button>

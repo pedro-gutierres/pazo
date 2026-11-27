@@ -81,12 +81,24 @@ function group(key: keyof typeof playbookLimits, title: string, action: string, 
   </section>`;
 }
 
+function teamCopyMode(): 'solo' | 'team' | 'neutral' {
+  const raw = window.workspaceTeamStructure?.() ?? (isSoloMeeting ? 'solo' : null);
+  return raw === 'solo' ? 'solo' : raw === 'team' ? 'team' : 'neutral';
+}
+
 function fieldsFor(key: AttendanceObjective) {
+  const mode = teamCopyMode();
   switch (key) {
     case 'schedule_service':
     case 'sell_link':
       return '';
-    case 'qualify_handoff':
+    case 'qualify_handoff': {
+      const phoneBlankHint = mode === 'solo'
+        ? 'Com o número em branco, você assume neste mesmo chat.'
+        : mode === 'team'
+          ? 'Com o número em branco, a equipe assume neste mesmo chat.'
+          : 'Com o número em branco, você ou sua equipe assumem neste mesmo chat.';
+      const roomLinkHelp = 'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
       return group('qualification_questions', 'Perguntas de qualificação', 'Adicionar pergunta', false,
         'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.', true) + block('Encaminhamento',
         `<div class="pazo-field"><select id="funnelAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
@@ -98,12 +110,11 @@ function fieldsFor(key: AttendanceObjective) {
           <label class="pazo-field">WhatsApp para encaminhamento
             <input type="tel" name="whatsapp_phone" inputmode="numeric" pattern="[0-9]{10,13}" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]" disabled>
           </label>
-          <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>Com o número em branco, a equipe assume neste mesmo chat.</p>
+          <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>${phoneBlankHint}</p>
         </div>
         <div data-meeting-fields class="space-y-3" hidden>
           <div class="pazo-field" data-room-link hidden>
-            <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião',
-              'A IA consulta as agendas individuais dos closers selecionados na Agenda Pazo para encontrar um horário livre.')}</div>
+            <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião', roomLinkHelp)}</div>
             <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google Meet que ainda estará válido na data do atendimento.</p>
             <input id="funnelRoomLink" type="url" name="room_link" maxlength="${limits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
           </div>
@@ -123,19 +134,21 @@ function fieldsFor(key: AttendanceObjective) {
             </div>
           </div>
           <p data-professionals-status class="pazo-field-hint" role="status"></p>
-          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar serviços e closers</button>
-        </div>`, { card: true, help: 'Depois que o lead for qualificado, como você ou sua equipe vão assumir o atendimento?' })
+          <button type="button" class="pazo-text-button" data-refresh-professionals>${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e closers'}</button>
+        </div>`, { card: true })
         + `<div data-meeting-schedule hidden>${block('Como definir o dia e o horário da reunião?',
           `<div class="pazo-field"><select id="funnelMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o horário da reunião?" required>
             <option value="">Selecione</option>
             <option value="customer_preference">Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre se estiver ocupado</option>
             <option value="earliest_available">Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em prosseguir</option>
           </select></div>`, { card: true })}</div>`;
-    case 'support_triage':
+    }
+    case 'support_triage': {
       return group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true, undefined, true)
         + block('Encaminhamento', `<div class="pazo-field">
-          <textarea name="escalation_rule" rows="3" maxlength="${limits.long}" aria-label="Situações de encaminhamento (opcional)"></textarea>
-        </div>`, { card: true, help: 'Defina em quais situações a IA deve encaminhar o atendimento para você ou sua equipe.' });
+          <textarea name="escalation_rule" rows="3" maxlength="${limits.long}" aria-label="Situações de encaminhamento (opcional)" placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar orçamento personalizado."></textarea>
+        </div>`, { card: true });
+    }
   }
 }
 
@@ -164,6 +177,7 @@ function setStep(step: 1 | 2) {
   document.getElementById('funnelBack').hidden = Boolean(existing);
   document.getElementById('changeFunnelObjective').hidden = !existing;
   save.textContent = existing ? 'Salvar alterações' : 'Criar funil';
+  window.syncAdaptiveTeamCopy?.();
   if (step === 2) showSection('funnelConfig');
   showError('');
   heading.scrollIntoView({ block: 'start' });
@@ -202,7 +216,7 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
   const selectedService = initialService ?? service.value;
   const preferredClosers = initialClosers === undefined ? selectedMeetingClosers() : initialClosers;
   refresh.disabled = true;
-  hint.textContent = 'Carregando serviços e closers…';
+  hint.textContent = (isSoloMeeting || window.isSoloWorkspace?.() === true) ? 'Carregando serviços…' : 'Carregando serviços e closers…';
   try {
     const data = await catalogApi.list(activeWorkspace);
     if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
@@ -226,7 +240,7 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
       for (const checkbox of closerOptions.querySelectorAll('input')) checkbox.disabled = hidden;
       syncCloserSummary();
       hint.textContent = !choices.length ? 'A reunião precisa de um serviço cadastrado.' : item && !options.length
-        ? (isSoloMeeting ? 'Configure seus horários em Configurações do Negócio para agendar reuniões.' : 'Vincule pelo menos um closer ao serviço no catálogo.') : '';
+        ? (isSoloMeeting ? 'Configure seus horários em Configurações para agendar reuniões.' : 'Vincule pelo menos um closer ao serviço no catálogo.') : '';
       window.pazoUI?.refresh();
     }
     renderProfessionals(preferredClosers);

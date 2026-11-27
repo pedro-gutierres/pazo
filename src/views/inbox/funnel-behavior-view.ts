@@ -26,7 +26,7 @@ export const funnelBehaviorHtml = `
       ${instructions('emoji_style', 'Uso de emojis', 'Ex. Use emojis apenas na saudação')}
     </fieldset>
     <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
-      <legend class="font-semibold mb-2 flex items-center gap-1.5">Respostas em áudio<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre respostas em áudio" data-pazo-help="Defina se você quer que a IA responda os clientes usando voz humana real durante o atendimento neste funil.&#10;&#10;Disponível no WhatsApp, conforme a cota do seu plano." data-pazo-help-hover>?</button></legend>
+      <legend class="font-semibold mb-2 flex items-center gap-1.5">Respostas em áudio<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre respostas em áudio" data-pazo-help="A IA pode responder usando voz humana real neste funil. Disponível no WhatsApp, conforme a cota do seu plano." data-pazo-help-hover>?</button></legend>
       <div class="grid gap-3 sm:grid-cols-2 items-start">
         <label class="pazo-field">Você quer que a IA responda com voz?
           <select name="voice_replies">
@@ -67,8 +67,8 @@ export const funnelBehaviorHtml = `
       </div>
       <label class="pazo-field">Caso a IA não possa, não deva ou não consiga responder uma pergunta, o que ela deve fazer?
         <select name="unfilled_fallback">
-          <option value="aguardar_especialista" selected>Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)</option>
-          <option value="contato_suporte">Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)</option>
+          <option value="aguardar_especialista" data-fallback-option="wait" selected>Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)</option>
+          <option value="contato_suporte" data-fallback-option="support">Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)</option>
         </select>
       </label>
       <label class="pazo-field" data-handoff-phone-field hidden>Telefone Celular

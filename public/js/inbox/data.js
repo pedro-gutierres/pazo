@@ -1,5 +1,51 @@
 "use strict";
 (() => {
+  // src/funnels/contract.ts
+  var funnelAdaptiveSummaries = {
+    schedule_service: {
+      solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
+      team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
+      neutral: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
+    },
+    qualify_handoff: {
+      solo: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA.",
+      team: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com sua equipe.",
+      neutral: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
+    },
+    sell_link: {
+      solo: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA confirma o pagamento antes de liberar o produto.",
+      team: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.",
+      neutral: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
+    },
+    support_triage: {
+      solo: "A IA tira d\xFAvidas e presta suporte aos seus clientes. Ela consulta suas Configura\xE7\xF5es e todo o seu cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      team: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
+    }
+  };
+  function funnelObjectiveSummary(key, teamStructure) {
+    const variant = teamStructure === "solo" ? "solo" : teamStructure === "team" ? "team" : "neutral";
+    return funnelAdaptiveSummaries[key][variant];
+  }
+  var funnelDescriptions = {
+    schedule_service: {
+      label: "Agendar servi\xE7o",
+      summary: funnelAdaptiveSummaries.schedule_service.neutral
+    },
+    qualify_handoff: {
+      label: "Qualificar e agendar",
+      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
+    },
+    sell_link: {
+      label: "Vender produto",
+      summary: funnelAdaptiveSummaries.sell_link.neutral
+    },
+    support_triage: {
+      label: "Prestar suporte geral",
+      summary: funnelAdaptiveSummaries.support_triage.neutral
+    }
+  };
+
   // src/catalog/catalog.ts
   var catalogName = (name) => name.trim().toLocaleLowerCase("pt-BR");
   function catalogItems(config) {
@@ -22,6 +68,58 @@
   }
   function professionalOffers(scope, serviceId) {
     return scope.mode === "all" ? !scope.ids.includes(serviceId) : scope.ids.includes(serviceId);
+  }
+
+  // src/account/workspace-modules.ts
+  var defaultWorkspaceModules = {
+    agenda: true,
+    crm: true,
+    followup: false,
+    tracking: true,
+    health: false
+  };
+
+  // src/shared/business-rules.ts
+  function hasText(value) {
+    return typeof value === "string" && value.trim().length > 0;
+  }
+  function workspaceSettingsMissing(cfg, modules = defaultWorkspaceModules) {
+    const missing = [];
+    const teamStructure = cfg?.team_structure;
+    const serviceMode = cfg?.service_mode;
+    const hasPhysical = cfg?.has_physical_address;
+    const hoursMode = cfg?.hours_mode;
+    if (!teamStructure) missing.push("Estrutura (trabalho sozinho ou equipe)");
+    if (!serviceMode) missing.push("Formato de atendimento");
+    if (typeof hasPhysical !== "boolean") missing.push("Endere\xE7o f\xEDsico");
+    if (teamStructure === "solo") {
+      if (!hoursMode) missing.push("Como funcionam seus hor\xE1rios");
+      const identityMode = cfg?.solo_identity_mode === "brand" ? "brand" : "personal";
+      if (identityMode === "brand" && !hasText(cfg?.clinic_name)) {
+        missing.push("Nome do neg\xF3cio / marca");
+      }
+      if (!hasText(cfg?.solo_profile_name)) {
+        missing.push("Seu nome");
+      }
+      if (hoursMode === "scheduled") {
+        const hasDays = Array.isArray(cfg?.schedule_days) && cfg.schedule_days.some((d) => d?.enabled) || hasText(cfg?.hours);
+        if (!hasDays) missing.push("Seus hor\xE1rios de atendimento");
+      }
+    } else if (teamStructure === "team") {
+      if (!hasText(cfg?.clinic_name)) missing.push("Nome do neg\xF3cio");
+    }
+    if (hasPhysical === true && !hasText(cfg?.address)) {
+      missing.push("Endere\xE7o completo");
+    }
+    if (modules.health === true) {
+      if (teamStructure !== "solo" && !hasText(cfg?.doctor_name)) {
+        missing.push("Respons\xE1vel t\xE9cnico");
+      }
+      if (!hasText(cfg?.doctor_cro)) {
+        missing.push("Registro profissional (CRO/CRM)");
+      }
+    }
+    return missing;
   }
 
   // src/shared/dashboard-navigation.ts
@@ -122,6 +220,8 @@
     catalogServices,
     professionalOffers,
     professionalScope,
+    funnelObjectiveSummary,
+    workspaceSettingsMissing,
     escapeHtml,
     navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab }
   });

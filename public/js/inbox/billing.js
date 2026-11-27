@@ -99,7 +99,7 @@
       if (!response.ok) throw new Error(result.error);
       showToast?.(message);
     } catch (error) {
-      showToast?.(error.message || "N\xE3o foi poss\xEDvel concluir a opera\xE7\xE3o.", "amber");
+      showToast?.(error.message || "N\xE3o foi poss\xEDvel concluir a opera\xE7\xE3o.", "rose");
     } finally {
       if (button) button.disabled = false;
       await loadBilling();
@@ -129,7 +129,7 @@
         await changeBilling(button, "accept-offer", { id: migration.id, offer_id: migration.target.id, fingerprint: quote.fingerprint }, "Nova oferta confirmada.");
       }
     } catch (error) {
-      showToast?.(error.message || "N\xE3o foi poss\xEDvel consultar a cobran\xE7a.", "amber");
+      showToast?.(error.message || "N\xE3o foi poss\xEDvel consultar a cobran\xE7a.", "rose");
     } finally {
       button.disabled = false;
     }
@@ -616,7 +616,7 @@
       if (!response.ok || !data.url) throw new Error(data.error || "N\xE3o foi poss\xEDvel abrir o gerenciamento na Stripe.");
       window.location.assign(data.url);
     } catch (error) {
-      showToast?.(error.message, "amber");
+      showToast?.(error.message, "rose");
     } finally {
       openingBillingPortal = false;
       button.disabled = false;

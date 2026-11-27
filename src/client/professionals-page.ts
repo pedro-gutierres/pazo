@@ -402,7 +402,7 @@
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Falha ao excluir profissional.');
 
           await loadProfessionals();
-          showToast('Profissional excluído!', 'amber');
+          showToast('Profissional excluído!', 'emerald');
         } catch (err) {
           showToast(err?.message || 'Erro ao excluir profissional.', 'rose');
         }

@@ -103,6 +103,7 @@ export function publicWorkspaceAccess(tenant: Tenant, instagramAccount: Instagra
     readiness: whatsapp.readiness,
     modules: whatsapp.modules,
     team_structure: whatsapp.team_structure,
+    settings_missing: whatsapp.settings_missing,
     schedule_mode: whatsapp.schedule_mode,
     setup: whatsapp.setup,
     channels: {

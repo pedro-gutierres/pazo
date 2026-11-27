@@ -324,7 +324,7 @@
         const response = await fetch("/api/appointments?id=" + id, { method: "DELETE" });
         if (!response.ok) throw new Error();
         await loadAppointments();
-        showToast("Agendamento exclu\xEDdo!", "amber");
+        showToast("Agendamento exclu\xEDdo!", "emerald");
       } catch (err) {
         showToast("N\xE3o foi poss\xEDvel excluir o agendamento.", "rose");
       }
@@ -725,7 +725,7 @@
         if (!response.ok) throw new Error();
         await loadAppointments();
         if (activeDetailAppointmentId === id) closeAppointmentDetailsModal();
-        showToast("Consulta exclu\xEDda com sucesso!", "amber");
+        showToast("Consulta exclu\xEDda com sucesso!", "emerald");
       } catch (err) {
         window.pazoUI.formError(document.getElementById("appointmentDetailsModalContent"), "N\xE3o foi poss\xEDvel excluir a consulta.");
       }

@@ -82,22 +82,44 @@
   }
 
   // src/funnels/contract.ts
+  var funnelAdaptiveSummaries = {
+    schedule_service: {
+      solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
+      team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
+      neutral: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
+    },
+    qualify_handoff: {
+      solo: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA.",
+      team: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com sua equipe.",
+      neutral: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
+    },
+    sell_link: {
+      solo: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA confirma o pagamento antes de liberar o produto.",
+      team: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.",
+      neutral: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
+    },
+    support_triage: {
+      solo: "A IA tira d\xFAvidas e presta suporte aos seus clientes. Ela consulta suas Configura\xE7\xF5es e todo o seu cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      team: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
+    }
+  };
   var funnelDescriptions = {
     schedule_service: {
       label: "Agendar servi\xE7o",
-      summary: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
+      summary: funnelAdaptiveSummaries.schedule_service.neutral
     },
     qualify_handoff: {
       label: "Qualificar e agendar",
-      summary: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
+      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
     },
     sell_link: {
       label: "Vender produto",
-      summary: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
+      summary: funnelAdaptiveSummaries.sell_link.neutral
     },
     support_triage: {
       label: "Prestar suporte geral",
-      summary: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es do neg\xF3cio e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
+      summary: funnelAdaptiveSummaries.support_triage.neutral
     }
   };
 
@@ -294,10 +316,11 @@
     return channel ? channels[channel].requires_catalog : Object.values(channels).some((item) => item.requires_catalog);
   }
   function getMissingListFromConfig(cfg, agenda = requiresSchedulingData()) {
-    if (!cfg?.clinic_name?.trim()) return ["Nome do neg\xF3cio"];
+    const solo = (cfg?.team_structure ?? currentAccess?.team_structure) === "solo";
+    if (!cfg?.clinic_name?.trim()) return [solo ? "Seu nome" : "Nome do neg\xF3cio"];
     const labels = {
       business_data: "Hor\xE1rio, servi\xE7o ou oferta",
-      business_hours: "Dias e hor\xE1rios da equipe",
+      business_hours: solo ? "Seus dias e hor\xE1rios" : "Dias e hor\xE1rios da equipe",
       bookable_offer: "Ao menos um servi\xE7o com dura\xE7\xE3o"
     };
     return businessDataBlockers(cfg, agenda).map((blocker) => labels[blocker]);
@@ -322,7 +345,7 @@
   function updateCrucialTrainingLockUI() {
     const missingSaved = getMissingListFromConfig(dashboardState.currentConfig, requiresSchedulingData(dashboardState.activeChannel));
     const complete = missingSaved.length === 0;
-    const missingText = missingSaved.length > 0 ? "Complete em Configura\xE7\xF5es do Neg\xF3cio: " + missingSaved.join(" \u2022 ") + "." : "As informa\xE7\xF5es essenciais est\xE3o salvas.";
+    const missingText = missingSaved.length > 0 ? "Complete em Configura\xE7\xF5es: " + missingSaved.join(" \u2022 ") + "." : "As informa\xE7\xF5es essenciais est\xE3o salvas.";
     const sidebarBadge = document.getElementById("sidebarAiGlobalBadge");
     if (sidebarBadge) {
       sidebarBadge.className = "hidden";
@@ -359,6 +382,8 @@
     }
     renderConversationList();
     if (typeof applyCommercialLocks === "function") applyCommercialLocks();
+    if (typeof window.syncSettingsWarningBadge === "function") window.syncSettingsWarningBadge();
+    if (typeof window.syncAdaptiveTeamCopy === "function") window.syncAdaptiveTeamCopy();
   }
   var businessWorkspaceMeta = {
     hasOtherMembersOrInvites: false,
@@ -764,13 +789,7 @@
         syncBusinessSettingsFlow();
         updateCrucialTrainingLockUI();
         updateTrainingValidationHighlights();
-        if (isCrucialTrainingComplete()) {
-          showToast("Configura\xE7\xF5es salvas.", "emerald");
-        } else {
-          showToast("Salvo! Confira os dados b\xE1sicos antes de ativar a IA.", "amber");
-          const mainConfig = document.getElementById("viewWorkspaceSettings");
-          if (mainConfig) mainConfig.scrollTo({ top: 0, behavior: "smooth" });
-        }
+        showToast("Configura\xE7\xF5es salvas.", "emerald");
       } else {
         window.pazoUI.formError(form, data.error || "N\xE3o foi poss\xEDvel salvar as configura\xE7\xF5es.");
       }

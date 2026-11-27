@@ -57,7 +57,7 @@
         setOnboardingRefreshNotice("Atualiza\xE7\xE3o autom\xE1tica temporariamente indispon\xEDvel. Seus dados em edi\xE7\xE3o foram mantidos. Tentaremos novamente.");
       } else {
         const message = status === 401 || status === 403 ? error.message : temporary ? "N\xE3o foi poss\xEDvel atualizar o status da conta. Verifique sua conex\xE3o e tente novamente." : "N\xE3o foi poss\xEDvel verificar o status da conta. Recarregue a p\xE1gina para tentar novamente.";
-        showToast(message, "amber");
+        showToast(message, "rose");
       }
       if (!temporary && status !== 401 && status !== 403) console.error("[ONBOARDING_REFRESH]", error);
       else console.warn("[ONBOARDING_REFRESH]", { status, networkFailure });
@@ -79,12 +79,12 @@
     const focusFunnel = "channelFunnel" + (channel === "instagram" ? "-instagram" : "");
     const solo = currentAccess?.team_structure === "solo";
     const actions = {
-      business_info: { label: "Abrir configura\xE7\xF5es do neg\xF3cio", tab: "workspace-settings", focus: "trainingSchedule" },
+      business_info: { label: "Abrir Configura\xE7\xF5es", tab: "workspace-settings", focus: "wsStepTeam" },
       bookable_offer: { label: "Cadastrar um servi\xE7o com dura\xE7\xE3o", tab: "catalogo/servicos", focus: "createService" },
       catalog_items: { label: "Revisar os itens do funil", tab: "atendimento-ia", focus: focusFunnel },
       agenda_setup: { label: "Escolher funil sem Agenda", tab: "atendimento-ia", focus: focusFunnel },
       agenda: solo ? { label: "Configurar seus hor\xE1rios em Configura\xE7\xF5es", tab: "workspace-settings", focus: "cfgSoloName" } : { label: "Configurar disponibilidade na Agenda", tab: "agenda", focus: "agendaProfessionalsLink" },
-      closer_professional: { label: "Revisar o profissional do funil", tab: "atendimento-ia", focus: focusFunnel },
+      closer_professional: solo ? { label: "Configurar seus hor\xE1rios em Configura\xE7\xF5es", tab: "workspace-settings", focus: "cfgSoloName" } : { label: "Revisar o profissional do funil", tab: "atendimento-ia", focus: focusFunnel },
       whatsapp_connection: { label: "Conectar WhatsApp", tab: "whatsapp-conexao", focus: "btnLaunchEmbeddedSignup" },
       instagram_connection: { label: "Conectar Instagram", tab: "instagram-conexao", focus: "settingsInstagramConnect" }
     };
@@ -117,9 +117,10 @@
   }
   function renderReadiness(channel, state, agendaEnabled) {
     const connection = channel === "whatsapp" ? "whatsapp_connection" : "instagram_connection";
+    const solo = currentAccess?.team_structure === "solo";
     const items = [
       { key: connection, title: channel === "whatsapp" ? "N\xFAmero do WhatsApp" : "Conta do Instagram", detail: state.account_label },
-      { key: "business_info", title: "Configura\xE7\xF5es do neg\xF3cio" },
+      { key: "business_info", title: "Configura\xE7\xF5es" },
       { key: "funnel", title: "Funil do canal", detail: state.funnel?.name }
     ];
     if (state.requires_catalog) items.push({ key: "bookable_offer", title: "Servi\xE7os para agendamento" });
@@ -132,8 +133,8 @@
         title: "Agenda",
         detail: agendaEnabled ? void 0 : "Desativada neste neg\xF3cio"
       });
-      if (state.funnel?.objective_type === "qualify_handoff") {
-        items.push({ key: "closer_professional", title: "Profissional do funil" });
+      if (state.funnel?.objective_type === "qualify_handoff" && (!solo || state.blockers.includes("closer_professional"))) {
+        items.push({ key: "closer_professional", title: solo ? "Sua agenda para a reuni\xE3o" : "Profissional do funil" });
       }
     }
     const rows = items.map((item) => ({ ...item, pending: state.blockers.includes(item.key) || item.key === connection && !state.connected }));
@@ -379,7 +380,7 @@
           if (!res.ok) throw new Error(result.error);
           await loadAgendaBlocks();
         } catch (error) {
-          showToast(error.message, "amber");
+          showToast(error.message, "rose");
         }
       };
       row.append(text, button);
@@ -403,9 +404,9 @@
       if (!response.ok) throw new Error(data.error);
       await loadAgendaBlocks();
       document.getElementById("blockEditor").open = false;
-      showToast("Hor\xE1rio bloqueado.");
+      showToast("Hor\xE1rio bloqueado.", "emerald");
     } catch (error) {
-      showToast(error.message, "amber");
+      showToast(error.message, "rose");
     }
   }
   function openBlockEditor() {

@@ -387,7 +387,7 @@
             applyCommercialLocks();
           }
           esNotice = "WhatsApp desconectado.";
-          showToast(esNotice, "amber");
+          showToast(esNotice, "emerald");
           await window.loadOnboarding?.();
         } catch {
           showToast("Erro de conex\xE3o ao desconectar.", "rose");

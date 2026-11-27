@@ -18,7 +18,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
 import { inboxOverviewViewHtml } from "./inbox/overview-view";
 
-const ASSET_VERSION = "115";
+const ASSET_VERSION = "116";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);

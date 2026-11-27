@@ -68,16 +68,24 @@ function renderDirectory() {
 }
 
 const productHelp = {
-  name: 'Use o nome oficial do produto, de forma curta e fácil de reconhecer. A IA usa o nome e a descrição para identificar o produto e pode citar uma versão mais curta na conversa.',
-  description: 'Explique o que é o produto, o que está incluído e quais detalhes ajudam o cliente a decidir. Use frases curtas e fatos concretos. A IA usa essas informações como contexto e pode resumir a resposta conforme a pergunta do cliente.',
+  name: 'Use o nome pelo qual os clientes reconhecem o produto, de forma curta e clara.',
+  description: 'Descreva o que está incluído e os detalhes que ajudam o cliente a decidir. Prefira frases curtas e diretas.',
   physical: 'Informe se o produto está disponível para entrega, retirada ou ambas. Para entrega, indique a região atendida, o prazo e como o frete é calculado. Para retirada, informe o local e os horários disponíveis.',
   digital: 'Informe por onde e em quanto tempo o cliente recebe o acesso após a compra. Por exemplo, por e-mail após a confirmação do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto.',
 };
 
 const serviceHelp = {
-  name: 'Use o nome oficial do serviço, de forma curta e fácil de reconhecer. A IA usa o nome e a descrição como contexto e pode citar uma versão mais curta na conversa.',
-  description: 'Explique o que acontece no atendimento, para quem ele é indicado e o que está incluído. Use frases curtas e fatos concretos. A IA usa essas informações para responder às dúvidas do cliente e pode resumir a descrição.',
-  pricing: 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, você ou sua equipe podem apresentar um serviço pago adequado às necessidades do cliente.',
+  name: 'Use o nome pelo qual os clientes procuram o serviço, de forma curta e clara.',
+  description: 'Explique o que acontece no atendimento, para quem é indicado e o que está incluído. Prefira frases curtas e diretas.',
+  pricing(teamStructure?: string | null) {
+    if (teamStructure === 'solo') {
+      return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu trabalho, em um atendimento presencial ou online. Durante esse atendimento, você pode apresentar um serviço pago adequado às necessidades do cliente.';
+    }
+    if (teamStructure === 'team') {
+      return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, sua equipe pode apresentar um serviço pago adequado às necessidades do cliente.';
+    }
+    return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, você ou sua equipe podem apresentar um serviço pago adequado às necessidades do cliente.';
+  },
 };
 
 function fieldWithHelp(name: string, label: string, help: string, control: (id: string) => string, icon = '?') {
@@ -168,7 +176,7 @@ function dataFields(item?: CatalogEntry) {
   return `<div class="pazo-catalog-fields pazo-service-fields">
     <label class="pazo-field">Duração em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
     <label class="pazo-field">Modalidade<select name="modality" required data-required-message="Selecione a modalidade do serviço."><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option><option value="ambos">Presencial e Online</option></select></label>
-    ${fieldWithHelp('pricing', 'Condição de pagamento', serviceHelp.pricing, id =>
+    ${fieldWithHelp('pricing', 'Condição de pagamento', serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()), id =>
       `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, 'i')}
     ${priceFields()}
   </div>
@@ -192,7 +200,7 @@ function dataFields(item?: CatalogEntry) {
   ${data.team_structure === 'solo' ? '' : `<fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : undefined)}</div>
     ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
-      : '<p class="pazo-field-hint">Habilite a Agenda nas configurações do negócio para cadastrar profissionais.</p>'}
+      : '<p class="pazo-field-hint">Habilite a Agenda em Configurações para cadastrar profissionais.</p>'}
   </fieldset>`}`;
 }
 

@@ -361,7 +361,7 @@
         const res = await fetch("/api/professionals?id=" + id, { method: "DELETE" });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Falha ao excluir profissional.");
         await loadProfessionals();
-        showToast("Profissional exclu\xEDdo!", "amber");
+        showToast("Profissional exclu\xEDdo!", "emerald");
       } catch (err) {
         showToast(err?.message || "Erro ao excluir profissional.", "rose");
       }

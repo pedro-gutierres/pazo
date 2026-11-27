@@ -157,7 +157,7 @@ export async function handleCatalogRoutes(request: Request, env: Env, url: URL) 
   if (!auth.canManageWorkspace) return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
   const { tenant } = auth;
   const config = tenantConfig(tenant);
-  const teamStructure = config.team_structure === 'solo' ? 'solo' : 'team';
+  const teamStructure = config.team_structure === 'solo' || config.team_structure === 'team' ? config.team_structure : undefined;
   const db = env.DB;
   const original = catalogItems(config);
   const items = original.map(item => item.id ? item : { ...item, id: crypto.randomUUID() });

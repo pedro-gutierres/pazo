@@ -41,6 +41,53 @@ export function isCrucialConfigComplete(cfg: BotConfig | null | undefined, modul
   return businessDataBlockers(cfg, modules.agenda).length === 0;
 }
 
+export function workspaceSettingsMissing(
+  cfg: BotConfig | null | undefined,
+  modules: Pick<WorkspaceModules, 'health'> = defaultWorkspaceModules,
+): string[] {
+  const missing: string[] = [];
+  const teamStructure = cfg?.team_structure;
+  const serviceMode = cfg?.service_mode;
+  const hasPhysical = cfg?.has_physical_address;
+  const hoursMode = cfg?.hours_mode;
+
+  if (!teamStructure) missing.push('Estrutura (trabalho sozinho ou equipe)');
+  if (!serviceMode) missing.push('Formato de atendimento');
+  if (typeof hasPhysical !== 'boolean') missing.push('Endereço físico');
+
+  if (teamStructure === 'solo') {
+    if (!hoursMode) missing.push('Como funcionam seus horários');
+    const identityMode = cfg?.solo_identity_mode === 'brand' ? 'brand' : 'personal';
+    if (identityMode === 'brand' && !hasText(cfg?.clinic_name)) {
+      missing.push('Nome do negócio / marca');
+    }
+    if (!hasText(cfg?.solo_profile_name)) {
+      missing.push('Seu nome');
+    }
+    if (hoursMode === 'scheduled') {
+      const hasDays = (Array.isArray(cfg?.schedule_days) && cfg!.schedule_days!.some(d => d?.enabled)) || hasText(cfg?.hours);
+      if (!hasDays) missing.push('Seus horários de atendimento');
+    }
+  } else if (teamStructure === 'team') {
+    if (!hasText(cfg?.clinic_name)) missing.push('Nome do negócio');
+  }
+
+  if (hasPhysical === true && !hasText(cfg?.address)) {
+    missing.push('Endereço completo');
+  }
+
+  if (modules.health === true) {
+    if (teamStructure !== 'solo' && !hasText(cfg?.doctor_name)) {
+      missing.push('Responsável técnico');
+    }
+    if (!hasText(cfg?.doctor_cro)) {
+      missing.push('Registro profissional (CRO/CRM)');
+    }
+  }
+
+  return missing;
+}
+
 export function bookableOffers(cfg: BotConfig | null | undefined) {
   const offers = Array.isArray(cfg?.procedure_items) ? cfg.procedure_items : [];
   return offers.filter(offer => offer && offer.checked !== false && (!offer.kind || offer.kind === 'service')

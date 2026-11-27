@@ -65,22 +65,44 @@
 
   // src/funnels/contract.ts
   var funnelObjectives = ["schedule_service", "qualify_handoff", "sell_link", "support_triage"];
+  var funnelAdaptiveSummaries = {
+    schedule_service: {
+      solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
+      team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
+      neutral: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
+    },
+    qualify_handoff: {
+      solo: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA.",
+      team: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com sua equipe.",
+      neutral: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
+    },
+    sell_link: {
+      solo: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA confirma o pagamento antes de liberar o produto.",
+      team: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.",
+      neutral: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
+    },
+    support_triage: {
+      solo: "A IA tira d\xFAvidas e presta suporte aos seus clientes. Ela consulta suas Configura\xE7\xF5es e todo o seu cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      team: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente.",
+      neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
+    }
+  };
   var funnelDescriptions = {
     schedule_service: {
       label: "Agendar servi\xE7o",
-      summary: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA ou sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o."
+      summary: funnelAdaptiveSummaries.schedule_service.neutral
     },
     qualify_handoff: {
       label: "Qualificar e agendar",
-      summary: "A IA faz as perguntas que voc\xEA definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reuni\xE3o com voc\xEA ou sua equipe."
+      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
     },
     sell_link: {
       label: "Vender produto",
-      summary: "A IA conduz o cliente at\xE9 a compra de um ou mais produtos f\xEDsicos ou digitais.\n\nQuando o link de pagamento oferece verifica\xE7\xE3o autom\xE1tica, o sistema externo confirma o pagamento. Nos demais casos, voc\xEA ou sua equipe confirma o pagamento antes de liberar o produto."
+      summary: funnelAdaptiveSummaries.sell_link.neutral
     },
     support_triage: {
       label: "Prestar suporte geral",
-      summary: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es do neg\xF3cio e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
+      summary: funnelAdaptiveSummaries.support_triage.neutral
     }
   };
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, catalog_items: 10 };
@@ -533,12 +555,19 @@
     <button type="button" class="pazo-secondary" data-playbook-add>${action}</button>
   </section>`;
   }
+  function teamCopyMode() {
+    const raw = window.workspaceTeamStructure?.() ?? (isSoloMeeting ? "solo" : null);
+    return raw === "solo" ? "solo" : raw === "team" ? "team" : "neutral";
+  }
   function fieldsFor(key) {
+    const mode = teamCopyMode();
     switch (key) {
       case "schedule_service":
       case "sell_link":
         return "";
-      case "qualify_handoff":
+      case "qualify_handoff": {
+        const phoneBlankHint = mode === "solo" ? "Com o n\xFAmero em branco, voc\xEA assume neste mesmo chat." : mode === "team" ? "Com o n\xFAmero em branco, a equipe assume neste mesmo chat." : "Com o n\xFAmero em branco, voc\xEA ou sua equipe assumem neste mesmo chat.";
+        const roomLinkHelp = "A IA s\xF3 envia este link para o cliente depois que a reuni\xE3o for confirmada na agenda.";
         return group(
           "qualification_questions",
           "Perguntas de qualifica\xE7\xE3o",
@@ -557,14 +586,11 @@
           <label class="pazo-field">WhatsApp para encaminhamento
             <input type="tel" name="whatsapp_phone" inputmode="numeric" pattern="[0-9]{10,13}" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]" disabled>
           </label>
-          <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>Com o n\xFAmero em branco, a equipe assume neste mesmo chat.</p>
+          <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>${phoneBlankHint}</p>
         </div>
         <div data-meeting-fields class="space-y-3" hidden>
           <div class="pazo-field" data-room-link hidden>
-            <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reuni\xE3o</label>${helpButton(
-            "Link da sala de reuni\xE3o",
-            "A IA consulta as agendas individuais dos closers selecionados na Agenda Pazo para encontrar um hor\xE1rio livre."
-          )}</div>
+            <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reuni\xE3o</label>${helpButton("Link da sala de reuni\xE3o", roomLinkHelp)}</div>
             <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reuni\xE3o futura do Google Meet que ainda estar\xE1 v\xE1lido na data do atendimento.</p>
             <input id="funnelRoomLink" type="url" name="room_link" maxlength="${funnelTextLimits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
           </div>
@@ -588,9 +614,9 @@
             </div>
           </div>
           <p data-professionals-status class="pazo-field-hint" role="status"></p>
-          <button type="button" class="pazo-text-button" data-refresh-professionals>Atualizar servi\xE7os e closers</button>
+          <button type="button" class="pazo-text-button" data-refresh-professionals>${mode === "solo" ? "Atualizar servi\xE7os" : "Atualizar servi\xE7os e closers"}</button>
         </div>`,
-          { card: true, help: "Depois que o lead for qualificado, como voc\xEA ou sua equipe v\xE3o assumir o atendimento?" }
+          { card: true }
         ) + `<div data-meeting-schedule hidden>${block(
           "Como definir o dia e o hor\xE1rio da reuni\xE3o?",
           `<div class="pazo-field"><select id="funnelMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o hor\xE1rio da reuni\xE3o?" required>
@@ -600,10 +626,12 @@
           </select></div>`,
           { card: true }
         )}</div>`;
-      case "support_triage":
+      }
+      case "support_triage": {
         return group("faq_items", "Perguntas frequentes", "Adicionar pergunta", true, void 0, true) + block("Encaminhamento", `<div class="pazo-field">
-          <textarea name="escalation_rule" rows="3" maxlength="${funnelTextLimits.long}" aria-label="Situa\xE7\xF5es de encaminhamento (opcional)"></textarea>
-        </div>`, { card: true, help: "Defina em quais situa\xE7\xF5es a IA deve encaminhar o atendimento para voc\xEA ou sua equipe." });
+          <textarea name="escalation_rule" rows="3" maxlength="${funnelTextLimits.long}" aria-label="Situa\xE7\xF5es de encaminhamento (opcional)" placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar or\xE7amento personalizado."></textarea>
+        </div>`, { card: true });
+      }
     }
   }
   function showSection(id) {
@@ -628,6 +656,7 @@
     document.getElementById("funnelBack").hidden = Boolean(existing);
     document.getElementById("changeFunnelObjective").hidden = !existing;
     save.textContent = existing ? "Salvar altera\xE7\xF5es" : "Criar funil";
+    window.syncAdaptiveTeamCopy?.();
     if (step === 2) showSection("funnelConfig");
     showError("");
     heading.scrollIntoView({ block: "start" });
@@ -661,7 +690,7 @@
     const selectedService = initialService ?? service.value;
     const preferredClosers = initialClosers === void 0 ? selectedMeetingClosers() : initialClosers;
     refresh.disabled = true;
-    hint.textContent = "Carregando servi\xE7os e closers\u2026";
+    hint.textContent = isSoloMeeting || window.isSoloWorkspace?.() === true ? "Carregando servi\xE7os\u2026" : "Carregando servi\xE7os e closers\u2026";
     try {
       let renderProfessionals2 = function(selected) {
         const item = choices.find((option) => option.id === service.value);
@@ -671,7 +700,7 @@
         const hidden = fields.querySelector("[data-meeting-closers-field]").hidden;
         for (const checkbox of closerOptions.querySelectorAll("input")) checkbox.disabled = hidden;
         syncCloserSummary();
-        hint.textContent = !choices.length ? "A reuni\xE3o precisa de um servi\xE7o cadastrado." : item && !options.length ? isSoloMeeting ? "Configure seus hor\xE1rios em Configura\xE7\xF5es do Neg\xF3cio para agendar reuni\xF5es." : "Vincule pelo menos um closer ao servi\xE7o no cat\xE1logo." : "";
+        hint.textContent = !choices.length ? "A reuni\xE3o precisa de um servi\xE7o cadastrado." : item && !options.length ? isSoloMeeting ? "Configure seus hor\xE1rios em Configura\xE7\xF5es para agendar reuni\xF5es." : "Vincule pelo menos um closer ao servi\xE7o no cat\xE1logo." : "";
         window.pazoUI?.refresh();
       };
       var renderProfessionals = renderProfessionals2;

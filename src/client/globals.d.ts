@@ -59,6 +59,8 @@ declare global {
     pazoState?: Record<string, any>;
     pazoData?: Record<string, any> & {
       escapeHtml: (value: unknown) => string;
+      funnelObjectiveSummary?: (key: import('../funnels/contract').AttendanceObjective, teamStructure?: import('../shared/types').BusinessTeamStructure | null) => string;
+      workspaceSettingsMissing?: (cfg: import('../shared/types').BotConfig | null | undefined, modules?: { health?: boolean }) => string[];
     };
     pazoUI?: any;
     __PAZO_CONTEXT__?: {
@@ -113,6 +115,10 @@ declare global {
     closeProfessionalsModal?: (restoreFocus?: boolean) => void;
     loadOnboarding?: (opts?: any) => Promise<boolean>;
     loadBilling?: (opts?: any) => Promise<void>;
+    isSoloWorkspace?: () => boolean;
+    workspaceTeamStructure?: () => import('../shared/types').BusinessTeamStructure | null;
+    syncSettingsWarningBadge?: () => void;
+    syncAdaptiveTeamCopy?: () => void;
     [key: string]: any;
   }
 

@@ -12,10 +12,11 @@ import { dashboardState } from './state';
     }
 
     function getMissingListFromConfig(cfg: BotConfig | null, agenda = requiresSchedulingData()) {
-      if (!cfg?.clinic_name?.trim()) return ['Nome do negócio'];
+      const solo = (cfg?.team_structure ?? currentAccess?.team_structure) === 'solo';
+      if (!cfg?.clinic_name?.trim()) return [solo ? 'Seu nome' : 'Nome do negócio'];
       const labels = {
         business_data: 'Horário, serviço ou oferta',
-        business_hours: 'Dias e horários da equipe',
+        business_hours: solo ? 'Seus dias e horários' : 'Dias e horários da equipe',
         bookable_offer: 'Ao menos um serviço com duração',
       };
       return businessDataBlockers(cfg, agenda).map(blocker => labels[blocker]);
@@ -46,7 +47,7 @@ import { dashboardState } from './state';
       const missingSaved = getMissingListFromConfig(dashboardState.currentConfig, requiresSchedulingData(dashboardState.activeChannel));
       const complete = missingSaved.length === 0;
       const missingText = missingSaved.length > 0
-        ? 'Complete em Configurações do Negócio: ' + missingSaved.join(' • ') + '.'
+        ? 'Complete em Configurações: ' + missingSaved.join(' • ') + '.'
         : 'As informações essenciais estão salvas.';
 
       // Badge global na sidebar do chat (desativado/oculto)
@@ -95,6 +96,8 @@ import { dashboardState } from './state';
       }
       renderConversationList();
       if (typeof applyCommercialLocks === "function") applyCommercialLocks();
+      if (typeof window.syncSettingsWarningBadge === "function") window.syncSettingsWarningBadge();
+      if (typeof window.syncAdaptiveTeamCopy === "function") window.syncAdaptiveTeamCopy();
     }
 
     const businessWorkspaceMeta: {
@@ -604,13 +607,7 @@ import { dashboardState } from './state';
           updateCrucialTrainingLockUI();
           updateTrainingValidationHighlights();
 
-          if (isCrucialTrainingComplete()) {
-            showToast("Configurações salvas.", "emerald");
-          } else {
-            showToast("Salvo! Confira os dados básicos antes de ativar a IA.", "amber");
-            const mainConfig = document.getElementById('viewWorkspaceSettings');
-            if (mainConfig) mainConfig.scrollTo({ top: 0, behavior: 'smooth' });
-          }
+          showToast("Configurações salvas.", "emerald");
         } else {
           window.pazoUI.formError(form, data.error || "Não foi possível salvar as configurações.");
         }

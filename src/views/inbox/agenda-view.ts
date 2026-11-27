@@ -6,7 +6,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
     <button id="btnNewAppointmentAgenda" type="button" onclick="openAppointmentModal()" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button>
     <a id="agendaProfessionalsLink" data-manage-workspace data-team-only href="#agenda/profissionais" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></a>
   </div>
-  <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b class="text-xs">Complete as informações do negócio</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button type="button" onclick="goToTrainingAndHighlightMissing()" class="pazo-text-button">Preencher informações</button></div>
+  <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b id="agendaCrucialLockTitle" class="text-xs">Complete as informações em Configurações</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button type="button" onclick="goToTrainingAndHighlightMissing()" class="pazo-text-button">Preencher informações</button></div>
       <!-- SEÇÃO CALENDÁRIO INTERATIVO & GRADE DIÁRIA (ORGANIZADO POR DIA, MÊS E ANO) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 

@@ -51,7 +51,7 @@ async function loadOnboarding({ background = false } = {}) {
       const message = status === 401 || status === 403 ? error.message : temporary
         ? 'Não foi possível atualizar o status da conta. Verifique sua conexão e tente novamente.'
         : 'Não foi possível verificar o status da conta. Recarregue a página para tentar novamente.';
-      showToast(message, 'amber');
+      showToast(message, 'rose');
     }
     if (!temporary && status !== 401 && status !== 403) console.error('[ONBOARDING_REFRESH]', error);
     else console.warn('[ONBOARDING_REFRESH]', { status, networkFailure });
@@ -68,14 +68,16 @@ function readinessAction(blocker: Exclude<ReadinessBlocker, 'funnel'>, channel: 
   const focusFunnel = 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '');
   const solo = currentAccess?.team_structure === 'solo';
   const actions: Record<typeof blocker, ReadinessAction> = {
-    business_info: { label: 'Abrir configurações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule' },
+    business_info: { label: 'Abrir Configurações', tab: 'workspace-settings', focus: 'wsStepTeam' },
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'catalogo/servicos', focus: 'createService' },
     catalog_items: { label: 'Revisar os itens do funil', tab: 'atendimento-ia', focus: focusFunnel },
     agenda_setup: { label: 'Escolher funil sem Agenda', tab: 'atendimento-ia', focus: focusFunnel },
     agenda: solo
       ? { label: 'Configurar seus horários em Configurações', tab: 'workspace-settings', focus: 'cfgSoloName' }
       : { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
-    closer_professional: { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: focusFunnel },
+    closer_professional: solo
+      ? { label: 'Configurar seus horários em Configurações', tab: 'workspace-settings', focus: 'cfgSoloName' }
+      : { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: focusFunnel },
     whatsapp_connection: { label: 'Conectar WhatsApp', tab: 'whatsapp-conexao', focus: 'btnLaunchEmbeddedSignup' },
     instagram_connection: { label: 'Conectar Instagram', tab: 'instagram-conexao', focus: 'settingsInstagramConnect' },
   };
@@ -111,9 +113,10 @@ for (const channel of attendanceChannels) {
 
 function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agendaEnabled: boolean) {
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
+  const solo = currentAccess?.team_structure === 'solo';
   const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
     { key: connection, title: channel === 'whatsapp' ? 'Número do WhatsApp' : 'Conta do Instagram', detail: state.account_label },
-    { key: 'business_info', title: 'Configurações do negócio' },
+    { key: 'business_info', title: 'Configurações' },
     { key: 'funnel', title: 'Funil do canal', detail: state.funnel?.name },
   ];
   if (state.requires_catalog) items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
@@ -123,8 +126,8 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
   if (state.requires_agenda) {
     items.push({ key: agendaEnabled ? 'agenda' : 'agenda_setup', title: 'Agenda',
       detail: agendaEnabled ? undefined : 'Desativada neste negócio' });
-    if (state.funnel?.objective_type === 'qualify_handoff') {
-      items.push({ key: 'closer_professional', title: 'Profissional do funil' });
+    if (state.funnel?.objective_type === 'qualify_handoff' && (!solo || state.blockers.includes('closer_professional'))) {
+      items.push({ key: 'closer_professional', title: solo ? 'Sua agenda para a reunião' : 'Profissional do funil' });
     }
   }
   const rows = items.map(item => ({ ...item, pending: state.blockers.includes(item.key) || (item.key === connection && !state.connected) }));
@@ -358,7 +361,7 @@ async function loadAgendaBlocks() {
     const button = document.createElement('button'); button.type='button'; button.className='pazo-text-button'; button.textContent = 'Remover'; button.setAttribute('aria-label', solo ? 'Remover bloqueio' : 'Remover bloqueio de '+block.professional_name); button.disabled = !currentAccess?.can_prepare || !getCurrentUser()?.canManageWorkspace;
     button.onclick = async () => {
       try { const res = await fetch('/api/agenda/blocks',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({id:block.id})}); const result = await res.json(); if(!res.ok)throw new Error(result.error); await loadAgendaBlocks(); }
-      catch(error){showToast(error.message,'amber');}
+      catch(error){showToast(error.message,'rose');}
     };
     row.append(text,button); list.append(row);
   }
@@ -371,8 +374,8 @@ async function saveAgendaBlock(event) {
   try {
     const response = await fetch('/api/agenda/blocks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({professionalId:Number(document.getElementById('blockProfessional').value),startsAt:document.getElementById('blockStart').value,endsAt:document.getElementById('blockEnd').value})});
     const data = await response.json(); if(!response.ok)throw new Error(data.error);
-    await loadAgendaBlocks(); document.getElementById('blockEditor').open=false; showToast('Horário bloqueado.');
-  }catch(error){showToast(error.message,'amber');}
+    await loadAgendaBlocks(); document.getElementById('blockEditor').open=false; showToast('Horário bloqueado.', 'emerald');
+  }catch(error){showToast(error.message,'rose');}
 }
 function openBlockEditor() {
   const editor=document.getElementById('blockEditor');editor.open=true;

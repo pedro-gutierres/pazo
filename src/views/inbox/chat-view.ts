@@ -85,7 +85,7 @@ export const INBOX_CHAT_VIEW_HTML = `
         <div class="flex items-start gap-2.5">
           <i class="fa-solid fa-lock text-pazo-danger mt-0.5 text-sm" aria-hidden="true"></i>
           <div class="text-xs space-y-0.5">
-            <span class="font-semibold block text-pazo-text">A IA precisa conhecer seu negócio</span>
+            <span id="chatCrucialLockTitle" class="font-semibold block text-pazo-text">A IA precisa conhecer seu negócio</span>
             <p class="text-[11px] text-pazo-muted" id="chatCrucialLockDetails">
               Preencha as informações essenciais antes de ativar o atendimento.
             </p>
@@ -184,7 +184,7 @@ export const INBOX_CHAT_VIEW_HTML = `
         <!-- AÇÃO DIRETA: AGENDAR CONSULTA -->
         <div class="bg-pazo-accent-soft p-3.5 rounded-xl border border-pazo-accent-line">
           <span class="text-[11px] font-semibold text-pazo-accent block mb-1">Agendamento direto</span>
-          <p class="text-[11px] text-pazo-muted mb-2.5 leading-relaxed">Crie um agendamento para este contato diretamente na agenda do negócio.</p>
+          <p id="chatDirectScheduleHint" class="text-[11px] text-pazo-muted mb-2.5 leading-relaxed">Crie um agendamento para este contato diretamente na agenda do negócio.</p>
           <button id="btnScheduleThisPatient" type="button" data-agenda-only disabled
             class="w-full py-2 px-3 rounded-lg pazo-filled disabled:opacity-50 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
             <i class="fa-regular fa-calendar-plus" aria-hidden="true"></i>

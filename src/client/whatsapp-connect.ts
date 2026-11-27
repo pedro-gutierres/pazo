@@ -307,7 +307,7 @@ async function handleDisconnectWhatsApp() {
           applyCommercialLocks();
         }
         esNotice = 'WhatsApp desconectado.';
-        showToast(esNotice, 'amber');
+        showToast(esNotice, 'emerald');
         await window.loadOnboarding?.();
       } catch {
         showToast('Erro de conexão ao desconectar.', 'rose');
