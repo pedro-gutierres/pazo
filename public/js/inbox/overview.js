@@ -62,7 +62,7 @@
     const state = row[channel] ?? "unconfigured";
     const updatedAt = channel === "whatsapp" ? row.health_updated_at : row.instagram_updated_at;
     const failure = state === "disconnected" || state === "error";
-    return `<span class="${failure ? "pazo-overview-critical" : ""}">${channelNames[channel]} \xB7 ${states[state]}</span>` + (updatedAt ? "<small>" + dateTime.format(/* @__PURE__ */ new Date(updatedAt.replace(" ", "T") + (updatedAt.includes("T") ? "" : "Z"))) + "</small>" : "");
+    return `<span class="${failure ? "pazo-overview-critical" : ""}"><span class="pazo-channel-pill" data-channel-theme="${channel}"><i class="fa-brands fa-${channel}" aria-hidden="true"></i>${channelNames[channel]}</span> \xB7 ${states[state]}</span>` + (updatedAt ? "<small>" + dateTime.format(/* @__PURE__ */ new Date(updatedAt.replace(" ", "T") + (updatedAt.includes("T") ? "" : "Z"))) + "</small>" : "");
   }
   function channelActions(row, channel) {
     const state = row[channel] ?? "unconfigured";

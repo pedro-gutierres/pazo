@@ -273,6 +273,11 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
         if (previousView === 'atendimento-ia' && tabId !== 'atendimento-ia') window.leaveAttendancePage?.();
         document.body.dataset.view=tabId;
         if (route) document.body.dataset.channel=route.channel;
+        else if (tabId==='atendimento-ia') {
+          const activeAttendanceChannel: ChatChannel = options?.returnChannel
+            || (document.getElementById('instagramAttendanceTab')?.getAttribute('aria-selected') === 'true' ? 'instagram' : 'whatsapp');
+          document.body.dataset.channel = activeAttendanceChannel;
+        }
         else delete document.body.dataset.channel;
         for (const id of [...Object.values(pazoPages).map(item => item.view),'viewInstagramSettings']) {
           document.getElementById(id)?.classList.toggle('hidden',id !== visibleView);

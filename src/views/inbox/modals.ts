@@ -5,13 +5,13 @@ export const INBOX_MODALS_HTML = `
   <div id="imageLightboxModal" onclick="if (event.target === this) closeImageLightbox()" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
     <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
       <div class="w-full flex items-center justify-between text-white text-xs px-1">
-        <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-[var(--pazo-accent)]"></i> Imagem da conversa</span>
+        <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-pazo-accent" aria-hidden="true"></i> Imagem da conversa</span>
         <div class="flex items-center gap-2">
           <a id="lightboxDownloadBtn" href="#" download class="px-3 py-1.5 rounded-lg pazo-filled font-semibold flex items-center gap-1.5 transition">
-            <i class="fa-solid fa-download text-[11px]"></i> Baixar foto
+            <i class="fa-solid fa-download text-[11px]" aria-hidden="true"></i> Baixar foto
           </a>
-          <button onclick="closeImageLightbox()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
-            <i class="fa-solid fa-xmark"></i>
+          <button type="button" onclick="closeImageLightbox()" aria-label="Fechar imagem" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -22,42 +22,37 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL: NOVO AGENDAMENTO DE CONSULTA                                     -->
   <!-- ======================================================================= -->
-  <div id="appointmentModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl text-neutral-900 dark:text-white">
-      <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-        <h3 class="text-sm font-bold flex items-center gap-2">
-          <i class="fa-solid fa-calendar-plus text-neutral-500"></i>
-          <span>Registrar Agendamento de Consulta</span>
+  <div id="appointmentModal" role="dialog" aria-modal="true" aria-labelledby="appointmentModalTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="pazo-modal-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="pazo-modal-head">
+        <h3 id="appointmentModalTitle" class="text-sm font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-calendar-plus text-pazo-muted" aria-hidden="true"></i>
+          <span>Registrar agendamento</span>
         </h3>
-        <button onclick="closeAppointmentModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" onclick="closeAppointmentModal()" aria-label="Fechar modal de agendamento" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
-      <form id="appointmentForm" onsubmit="handleSaveAppointment(event)" class="space-y-3 pt-4 text-xs">
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome do Contato</label>
-          <input type="text" id="appPatientName" required placeholder="Ex: Mariana Silveira"
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+      <form id="appointmentForm" onsubmit="handleSaveAppointment(event)" class="pazo-modal-body overflow-y-auto custom-scroll space-y-3.5 text-xs">
+        <div class="pazo-field">
+          <label for="appPatientName">Nome do contato</label>
+          <input type="text" id="appPatientName" required placeholder="Ex: Mariana Silveira" class="w-full">
         </div>
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">WhatsApp</label>
-          <input type="text" id="appPatientPhone" required placeholder="Ex: 5511988881234"
-            class="w-full max-w-[16rem] px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+        <div class="pazo-field">
+          <label for="appPatientPhone">WhatsApp</label>
+          <input type="text" id="appPatientPhone" required placeholder="Ex: 5511988881234" class="w-full max-w-[16rem]">
         </div>
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Serviço</label>
-          <select id="appProcedure" required onchange="onAppointmentServiceChange()"
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-          </select>
+        <div class="pazo-field">
+          <label for="appProcedure">Serviço</label>
+          <select id="appProcedure" required onchange="onAppointmentServiceChange()" class="w-full"></select>
           <p id="appointmentServicesEmpty" class="pazo-field-hint mt-1" hidden>
             <span id="appointmentServicesManager">Cadastre um serviço com duração em <a href="#catalogo/servicos" onclick="closeAppointmentModal()" class="underline">Serviços</a>.</span>
             <span id="appointmentServicesMember" hidden>Peça à administração do negócio para cadastrar um serviço com duração.</span>
           </p>
         </div>
 
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Profissional</label>
-          <select id="appProfessional" required onchange="onAppointmentTimeOrProcChange()"
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
+        <div class="pazo-field">
+          <label for="appProfessional">Profissional</label>
+          <select id="appProfessional" required onchange="onAppointmentTimeOrProcChange()" class="w-full">
             <option value="">Selecione o profissional</option>
           </select>
         </div>
@@ -69,29 +64,28 @@ export const INBOX_MODALS_HTML = `
             <label class="pazo-field" for="appMinuteSelect">Minutos<select id="appMinuteSelect" onchange="onAppointmentTimeOrProcChange()"><option value="00">00</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="50">50</option></select></label>
           </div>
           <!-- FEEDBACK DE CONSUMO DE TEMPO & VERIFICAÇÃO DE CONFLITO EM TEMPO REAL -->
-          <div id="appTimeSlotFeedback" class="mt-2 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/70 dark:bg-neutral-900/40 text-[11px] transition-all">
+          <div id="appTimeSlotFeedback" class="mt-2 p-2.5 rounded-xl border border-pazo-line bg-pazo-soft text-[11px] transition-all">
             <!-- Preenchido dinamicamente por onAppointmentTimeOrProcChange() -->
           </div>
         </div>
 
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Status</label>
-          <select id="appStatus" class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none">
+        <div class="pazo-field">
+          <label for="appStatus">Status</label>
+          <select id="appStatus" class="w-full">
             <option value="agendado">Agendado</option>
             <option value="confirmado">Confirmado</option>
             <option value="concluido">Concluído</option>
             <option value="cancelado">Cancelado</option>
           </select>
         </div>
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Observações Clínicas / Preferências</label>
-          <textarea id="appNotes" rows="4" placeholder="Ex: Paciente tem preferência por horário matutino, histórico de sensibilidade, regras específicas..."
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)] leading-relaxed resize-none"></textarea>
+        <div class="pazo-field">
+          <label for="appNotes">Observações e preferências</label>
+          <textarea id="appNotes" rows="4" placeholder="Ex: preferência por horário matutino, observações ou regras específicas..." class="w-full leading-relaxed resize-none"></textarea>
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
-          <button type="button" onclick="closeAppointmentModal()" class="px-3.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-medium">Cancelar</button>
-          <button type="submit" id="btnSaveAppointmentModal" class="px-4 py-1.5 rounded-lg pazo-filled font-semibold shadow-sm transition">Salvar consulta</button>
+        <div class="pazo-modal-foot">
+          <button type="button" onclick="closeAppointmentModal()" class="pazo-secondary">Cancelar</button>
+          <button type="submit" id="btnSaveAppointmentModal" class="pazo-primary">Salvar consulta</button>
         </div>
       </form>
     </div>
@@ -100,96 +94,93 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 3: DETALHES COMPLETOS & EDIÇÃO DO AGENDAMENTO (VER MAIS / EDITAR) -->
   <!-- ======================================================================= -->
-  <div id="appointmentDetailsModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div id="appointmentDetailsModalContent" class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl text-neutral-900 dark:text-white space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-        <h3 class="text-sm font-bold flex items-center gap-2">
-          <i class="fa-solid fa-notes-medical text-neutral-500"></i>
-          <span>Informações do Atendimento</span>
+  <div id="appointmentDetailsModal" role="dialog" aria-modal="true" aria-labelledby="appointmentDetailsTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div id="appointmentDetailsModalContent" class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="pazo-modal-head">
+        <h3 id="appointmentDetailsTitle" class="text-sm font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-notes-medical text-pazo-muted" aria-hidden="true"></i>
+          <span>Informações do atendimento</span>
         </h3>
-        <button onclick="closeAppointmentDetailsModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closeAppointmentDetailsModal()" aria-label="Fechar detalhes do atendimento" class="pazo-icon-button">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
 
-      <input type="hidden" id="detAppId">
+      <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4">
+        <input type="hidden" id="detAppId">
 
-      <!-- CARDS DE INFORMAÇÕES RESUMIDAS -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div class="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-1">
-          <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400 block">Paciente</span>
-          <div class="font-bold text-sm text-neutral-900 dark:text-white truncate" id="detPatientName">-</div>
-          <div class="flex items-center justify-between pt-1">
-            <span class="text-[11px] font-mono text-neutral-500 dark:text-neutral-400" id="detPatientPhone">-</span>
-            <button id="detBtnOpenChat" type="button" onclick="handleDetailOpenChat()" class="text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 hover:underline flex items-center gap-1">
-              <i class="fa-brands fa-whatsapp"></i> Conversar
+        <!-- CARDS DE INFORMAÇÕES RESUMIDAS -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-pazo-soft border border-pazo-line space-y-1">
+            <span class="text-[11px] font-medium text-pazo-muted block">Contato</span>
+            <div class="font-semibold text-sm text-pazo-text truncate" id="detPatientName">-</div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[11px] font-mono text-pazo-muted" id="detPatientPhone">-</span>
+              <button id="detBtnOpenChat" type="button" onclick="handleDetailOpenChat()" class="pazo-text-button !min-h-0 !py-0 text-[11px] font-semibold flex items-center gap-1">
+                <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Conversar
+              </button>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-pazo-soft border border-pazo-line space-y-1">
+            <span class="text-[11px] font-medium text-pazo-muted block">Serviço e duração</span>
+            <div class="font-semibold text-sm text-pazo-text truncate" id="detProcedure">-</div>
+            <div class="text-[11px] text-pazo-muted flex items-center gap-1.5 pt-1">
+              <i class="fa-regular fa-clock text-pazo-muted" aria-hidden="true"></i>
+              <span id="detDuration">-</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-pazo-soft border border-pazo-line space-y-1 sm:col-span-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-pazo-muted block">Data e horário agendado</span>
+              <span id="detConfirmationBadge" class="text-[11px] font-semibold"></span>
+            </div>
+            <div class="font-semibold text-sm text-pazo-text flex items-center gap-2">
+              <i class="fa-regular fa-calendar-check text-pazo-accent" aria-hidden="true"></i>
+              <span id="detScheduledAt">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CAMPOS EDITÁVEIS: PROFISSIONAL, STATUS & OBSERVAÇÕES -->
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="pazo-field">
+              <label for="detProfessional">Profissional responsável</label>
+              <select id="detProfessional" class="w-full">
+                <option value="">Selecione o profissional</option>
+              </select>
+            </div>
+            <div class="pazo-field">
+              <label for="detStatus">Status da consulta</label>
+              <select id="detStatus" class="w-full">
+                <option value="agendado">Agendado</option>
+                <option value="confirmado">Confirmado</option>
+                <option value="concluido">Concluído</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pazo-field">
+            <label for="detNotes">Observações, histórico e anotações</label>
+            <textarea id="detNotes" rows="5" placeholder="Registre aqui observações do atendimento, preferências de horário ou materiais necessários..." class="w-full leading-relaxed resize-y"></textarea>
+          </div>
+        </div>
+
+        <!-- RODAPÉ DE AÇÕES -->
+        <div class="pazo-modal-foot justify-between">
+          <button type="button" onclick="handleDeleteDetailAppointment()" class="px-3 py-2 text-pazo-danger hover:bg-pazo-soft rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+            <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+            <span>Excluir</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeAppointmentDetailsModal()" class="pazo-secondary">Fechar</button>
+            <button type="button" onclick="handleSaveAppointmentDetails()" id="btnSaveAppointmentDetails" class="pazo-primary">
+              <span>Salvar alterações</span>
             </button>
           </div>
-        </div>
-
-        <div class="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-1">
-          <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400 block">Procedimento & Duração</span>
-          <div class="font-bold text-sm text-neutral-900 dark:text-white truncate" id="detProcedure">-</div>
-          <div class="text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-1 pt-1">
-            <i class="fa-regular fa-clock text-neutral-500"></i>
-            <span id="detDuration">-</span>
-          </div>
-        </div>
-
-        <div class="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-1 sm:col-span-2">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400 block">Data & Horário Agendado</span>
-            <span id="detConfirmationBadge" class="text-[10px] font-bold"></span>
-          </div>
-          <div class="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
-            <i class="fa-regular fa-calendar-check text-[var(--pazo-accent)]"></i>
-            <span id="detScheduledAt">-</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- CAMPOS EDITÁVEIS: PROFISSIONAL, STATUS & OBSERVAÇÕES -->
-      <div class="space-y-3 pt-1 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Profissional Responsável</label>
-            <select id="detProfessional" class="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white font-medium focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)]">
-              <option value="">Selecione o profissional</option>
-            </select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Alterar Status da Consulta</label>
-            <select id="detStatus" class="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white font-medium focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)]">
-              <option value="agendado">Agendado</option>
-              <option value="confirmado">Confirmado</option>
-              <option value="concluido">Concluído</option>
-              <option value="cancelado">Cancelado</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">
-            Observações Clínicas, Histórico & Anotações
-            <span class="text-[10px] text-neutral-400 font-normal ml-1">(Espaço amplo para anotações detalhadas)</span>
-          </label>
-          <textarea id="detNotes" rows="6" placeholder="Registre aqui todas as observações do atendimento, sintomas relatados, preferências de horário, materiais necessários..."
-            class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white leading-relaxed resize-y focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)]"></textarea>
-        </div>
-      </div>
-
-      <!-- RODAPÉ DE AÇÕES -->
-      <div class="flex items-center justify-between pt-3 border-t border-neutral-100 dark:border-neutral-800">
-        <button type="button" onclick="handleDeleteDetailAppointment()" class="px-3 py-2 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
-          <i class="fa-regular fa-trash-can"></i>
-          <span>Excluir</span>
-        </button>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="closeAppointmentDetailsModal()" class="px-3.5 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-medium text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 transition">Fechar</button>
-          <button type="button" onclick="handleSaveAppointmentDetails()" id="btnSaveAppointmentDetails" class="px-4 py-2 rounded-xl pazo-filled font-semibold text-xs transition shadow-sm flex items-center gap-1.5">
-            <i class="fa-solid fa-floppy-disk"></i>
-            <span>Salvar Alterações</span>
-          </button>
         </div>
       </div>
     </div>
@@ -198,16 +189,16 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 4: CADASTRAR / EDITAR PROFISSIONAL                                -->
   <!-- ======================================================================= -->
-  <div id="professionalsModal" role="dialog" aria-modal="true" aria-labelledby="professionalsModalHeading" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-        <h3 id="professionalsModalHeading" class="text-sm font-bold">Cadastrar profissional</h3>
+  <div id="professionalsModal" role="dialog" aria-modal="true" aria-labelledby="professionalsModalHeading" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="pazo-modal-card w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="pazo-modal-head">
+        <h3 id="professionalsModalHeading" class="text-sm font-semibold">Cadastrar profissional</h3>
         <button type="button" aria-label="Fechar cadastro de profissional" data-dismiss-professional onclick="closeProfessionalsModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
-      <form id="professionalForm" onsubmit="handleSaveProfessional(event)" class="overflow-y-auto custom-scroll p-6 space-y-4 text-sm">
-        <div class="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-neutral-800">
-          <span id="profColorLabel" class="font-semibold">Cor na agenda</span>
+      <form id="professionalForm" onsubmit="handleSaveProfessional(event)" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
+        <div class="flex items-center justify-between pb-3 border-b border-pazo-line">
+          <span id="profColorLabel" class="text-xs font-semibold text-pazo-text">Cor na agenda</span>
           <div class="flex items-center gap-1.5" id="profColorSwatches" role="group" aria-labelledby="profColorLabel">
             <button type="button" onclick="selectProfColor('#10b981')" data-color="#10b981" aria-label="Tom de cinza 1 de 6" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-900 border border-neutral-500"></button>
             <button type="button" onclick="selectProfColor('#0ea5e9')" data-color="#0ea5e9" aria-label="Tom de cinza 2 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-700 border border-neutral-500"></button>
@@ -220,33 +211,31 @@ export const INBOX_MODALS_HTML = `
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="sm:col-span-2">
-            <label for="profName" class="block font-semibold mb-1">Nome *</label>
-            <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana"
-              class="w-full max-w-md px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
+          <div class="pazo-field sm:col-span-2">
+            <label for="profName">Nome *</label>
+            <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana" class="w-full max-w-md">
           </div>
-          <div data-module="health" class="hidden">
-            <label for="profCro" class="block font-semibold mb-1">CRO / CRM</label>
-            <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456"
-              class="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:outline-none focus:border-[var(--pazo-accent)]">
+          <div data-module="health" class="pazo-field hidden">
+            <label for="profCro">CRO / CRM</label>
+            <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456" class="w-full">
           </div>
         </div>
 
         <div>
-          <label id="profWorkingDaysLabel" class="block font-semibold mb-1.5">Dias de Atendimento *</label>
-          <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0"><span>Dom</span></label>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="1" checked><span>Seg</span></label>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="2" checked><span>Ter</span></label>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="3" checked><span>Qua</span></label>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="4" checked><span>Qui</span></label>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="5" checked><span>Sex</span></label>
-            <label class="px-2.5 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer flex items-center gap-1"><input type="checkbox" name="profWorkDay" value="6"><span>Sáb</span></label>
+          <label id="profWorkingDaysLabel" class="block text-xs font-semibold mb-1.5 text-pazo-text">Dias de atendimento *</label>
+          <div class="flex flex-wrap gap-1.5 text-xs" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0"><span>Dom</span></label>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="1" checked><span>Seg</span></label>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="2" checked><span>Ter</span></label>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="3" checked><span>Qua</span></label>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="4" checked><span>Qui</span></label>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="5" checked><span>Sex</span></label>
+            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="6"><span>Sáb</span></label>
           </div>
         </div>
 
         <fieldset class="space-y-2.5">
-          <legend class="font-semibold">Horário de atendimento</legend>
+          <legend class="text-xs font-semibold text-pazo-text">Horário de atendimento</legend>
           <div class="grid grid-cols-2 gap-2.5 max-w-xs">
             <div class="pazo-field">
               <label for="profStartHour">Início *</label>
@@ -276,14 +265,14 @@ export const INBOX_MODALS_HTML = `
         </fieldset>
 
         <div>
-          <div class="flex items-center mb-1">
-            <p id="profServicesLabel" class="font-semibold">Serviços</p>
+          <div class="flex items-center mb-1.5">
+            <p id="profServicesLabel" class="text-xs font-semibold text-pazo-text">Serviços</p>
             <button type="button" class="pazo-inline-help" aria-label="Ajuda sobre serviços do profissional" data-pazo-help="A IA usa essas informações para saber quais serviços cada profissional realiza. Se a equipe oferece serviços diferentes, marque os que este profissional atende." data-pazo-help-hover>?</button>
           </div>
-          <div id="profProceduresCheckboxes" role="group" aria-labelledby="profServicesLabel" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+          <div id="profProceduresCheckboxes" role="group" aria-labelledby="profServicesLabel" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-pazo-soft border border-pazo-line rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+        <div class="pazo-modal-foot">
           <button type="button" data-dismiss-professional onclick="closeProfessionalsModal()" class="pazo-secondary">Cancelar</button>
           <button type="submit" id="btnSaveProfessional" class="pazo-primary">Salvar profissional</button>
         </div>
@@ -292,73 +281,71 @@ export const INBOX_MODALS_HTML = `
   </div>
 
   <!-- ======================================================================= -->
-  <!-- MODAL 5: CRIAR / EDITAR USUÁRIO DA CLÍNICA (EQUIPE INTERNA)             -->
+  <!-- MODAL 5: CRIAR NOVO NEGÓCIO                                             -->
   <!-- ======================================================================= -->
-  <div id="modalCreateWorkspace" onclick="if (event.target === this) closeCreateWorkspaceModal()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl text-neutral-900 dark:text-white transition-all">
-      <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-        <h3 class="text-sm font-bold flex items-center gap-2">
-          <i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>
+  <div id="modalCreateWorkspace" role="dialog" aria-modal="true" aria-labelledby="createWorkspaceTitle" onclick="if (event.target === this) closeCreateWorkspaceModal()" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+    <div class="pazo-modal-card w-full max-w-md overflow-hidden">
+      <div class="pazo-modal-head">
+        <h3 id="createWorkspaceTitle" class="text-sm font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-cube text-pazo-accent" aria-hidden="true"></i>
           <span>Criar Novo Negócio</span>
         </h3>
-        <button type="button" onclick="closeCreateWorkspaceModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" onclick="closeCreateWorkspaceModal()" class="pazo-icon-button" aria-label="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
-      <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-3 mb-4 leading-relaxed">
-        Cada negócio possui sua própria IA, conversas, agenda e conexão de WhatsApp independentes.
-      </p>
+      <div class="pazo-modal-body space-y-4">
+        <p class="text-xs text-pazo-muted leading-relaxed">
+          Cada negócio possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.
+        </p>
 
-      <div id="createWsErrorMessage" class="hidden mb-4 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
-        <i class="fa-solid fa-circle-exclamation shrink-0"></i>
-        <span id="createWsErrorText" role="alert"></span>
-        <a id="createWsPlanLink" class="hidden font-bold underline" href="#plan">Ver meu plano</a>
+        <div id="createWsErrorMessage" class="hidden pazo-note pazo-error flex items-center gap-2 text-xs">
+          <i class="fa-solid fa-circle-exclamation shrink-0" aria-hidden="true"></i>
+          <span id="createWsErrorText" role="alert"></span>
+          <a id="createWsPlanLink" class="hidden font-semibold underline" href="#plan">Ver meu plano</a>
+        </div>
+
+        <form id="formCreateWorkspace" onsubmit="handleCreateWorkspaceSubmit(event)" class="space-y-4 text-xs">
+          <div class="pazo-field">
+            <label for="newWorkspaceName">Nome do negócio *</label>
+            <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Studio Norte" class="w-full">
+          </div>
+
+          <label class="pazo-checkbox-line">
+            <input type="checkbox" id="newWorkspaceHealth">
+            <span>O negócio faz parte do nicho de saúde?</span>
+          </label>
+
+          <div class="pazo-modal-foot">
+            <button type="button" onclick="closeCreateWorkspaceModal()" class="pazo-secondary">Cancelar</button>
+            <button type="submit" id="btnSubmitCreateWorkspace" class="pazo-primary">Criar negócio</button>
+          </div>
+        </form>
       </div>
-
-      <form id="formCreateWorkspace" onsubmit="handleCreateWorkspaceSubmit(event)" class="space-y-4 text-xs">
-        <div>
-          <label for="newWorkspaceName" class="block font-semibold mb-1 text-neutral-700 dark:text-neutral-300">Nome do Negócio *</label>
-          <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Studio Norte"
-            class="w-full px-3 py-2 bg-neutral-50 dark:bg-[#262626] border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[var(--pazo-accent)]">
-        </div>
-
-        <label class="flex items-center gap-2 cursor-pointer font-medium text-neutral-800 dark:text-neutral-200">
-          <input type="checkbox" id="newWorkspaceHealth" class="rounded text-[var(--pazo-accent)] focus:ring-0">
-          <span>O negócio faz parte do nicho de saúde?</span>
-        </label>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
-          <button type="button" onclick="closeCreateWorkspaceModal()" class="px-3.5 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 transition">Cancelar</button>
-          <button type="submit" id="btnSubmitCreateWorkspace" class="pazo-primary px-4 py-2 rounded-lg font-bold shadow-sm transition flex items-center gap-2">
-            <span>Criar negócio</span>
-            <i class="fa-solid fa-arrow-right text-[10px]"></i>
-          </button>
-        </div>
-      </form>
     </div>
   </div>
 
   <!-- ======================================================================= -->
   <!-- MODAL 6: CHECKOUT FLUTUANTE DO PLANO (STRIPE ELEMENTS)                  -->
   <!-- ======================================================================= -->
-  <div id="billingCheckoutModal" onclick="if (event.target === this) closeBillingCheckoutModal()" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
+  <div id="billingCheckoutModal" onclick="if (event.target === this) closeBillingCheckoutModal()" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+    <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="pazo-modal-head">
         <div class="flex items-center gap-2.5 min-w-0">
-          <h3 id="billingCheckoutTitle" class="text-sm font-bold truncate">Confirmar plano</h3>
-          <span id="billingCheckoutCycleBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 shrink-0"></span>
+          <h3 id="billingCheckoutTitle" class="text-sm font-semibold truncate">Confirmar plano</h3>
+          <span id="billingCheckoutCycleBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-pazo-soft text-pazo-muted border border-pazo-line shrink-0"></span>
         </div>
-        <button type="button" aria-label="Fechar pagamento" onclick="closeBillingCheckoutModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" aria-label="Fechar pagamento" onclick="closeBillingCheckoutModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
-      <div class="overflow-y-auto custom-scroll p-6 space-y-4 text-sm">
-        <div id="billingCheckoutSummaryBox" class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-1 hidden">
-          <p id="billingCheckoutSummary" class="font-semibold text-neutral-900 dark:text-white"></p>
-          <p id="billingCheckoutEffective" class="text-xs text-neutral-500 dark:text-neutral-400"></p>
+      <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
+        <div id="billingCheckoutSummaryBox" class="p-3.5 rounded-xl bg-pazo-soft border border-pazo-line space-y-1 hidden">
+          <p id="billingCheckoutSummary" class="font-semibold text-pazo-text"></p>
+          <p id="billingCheckoutEffective" class="text-xs text-pazo-muted"></p>
         </div>
-        <p id="billingCheckoutStatus" class="text-xs text-neutral-600 dark:text-neutral-300" role="status"></p>
+        <p id="billingCheckoutStatus" class="text-xs text-pazo-muted" role="status"></p>
         <div id="billingPaymentElementWrap" class="hidden">
           <div id="billingPaymentElement" class="pazo-stripe-element"></div>
         </div>
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+        <div class="pazo-modal-foot">
           <button type="button" onclick="closeBillingCheckoutModal()" class="pazo-secondary">Cancelar</button>
           <button type="button" id="billingCheckoutSubmit" onclick="submitBillingCheckout()" class="pazo-primary" disabled>Concluir pagamento</button>
         </div>
@@ -369,18 +356,18 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 7: ATUALIZAR MEIO DE PAGAMENTO (STRIPE SETUP INTENT)              -->
   <!-- ======================================================================= -->
-  <div id="billingPaymentMethodModal" onclick="if (event.target === this) closePaymentMethodModal()" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
-    <div class="bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl text-neutral-900 dark:text-white overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-        <h3 id="billingPaymentMethodTitle" class="text-sm font-bold">Atualizar meio de pagamento</h3>
-        <button type="button" aria-label="Fechar atualização de cartão" onclick="closePaymentMethodModal()" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+  <div id="billingPaymentMethodModal" onclick="if (event.target === this) closePaymentMethodModal()" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+    <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="pazo-modal-head">
+        <h3 id="billingPaymentMethodTitle" class="text-sm font-semibold">Atualizar meio de pagamento</h3>
+        <button type="button" aria-label="Fechar atualização de cartão" onclick="closePaymentMethodModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
-      <div class="overflow-y-auto custom-scroll p-6 space-y-4 text-sm">
-        <p id="billingPaymentMethodStatus" class="text-xs text-neutral-600 dark:text-neutral-300" role="status">Carregando formulário seguro da Stripe...</p>
+      <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
+        <p id="billingPaymentMethodStatus" class="text-xs text-pazo-muted" role="status">Carregando formulário seguro da Stripe…</p>
         <div id="billingSetupElementWrap" class="hidden">
           <div id="billingSetupElement" class="pazo-stripe-element"></div>
         </div>
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+        <div class="pazo-modal-foot">
           <button type="button" onclick="closePaymentMethodModal()" class="pazo-secondary">Cancelar</button>
           <button type="button" id="billingPaymentMethodSubmit" onclick="submitPaymentMethodModal()" class="pazo-primary" disabled>Salvar cartão</button>
         </div>
@@ -389,8 +376,8 @@ export const INBOX_MODALS_HTML = `
   </div>
 
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
-  <div id="toastNotification" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold">
-    <i id="toastIcon" class="fa-solid fa-circle-check text-neutral-400" aria-hidden="true"></i>
+  <div id="toastNotification" class="pazo-toast fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-200 px-4 py-3 flex items-center gap-3 text-xs font-semibold">
+    <i id="toastIcon" class="fa-solid fa-circle-check" aria-hidden="true"></i>
     <span id="toastMsg" role="status"></span>
   </div>
 `;

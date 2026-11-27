@@ -151,6 +151,15 @@
       event.dataTransfer?.setData("text/plain", card.id);
     });
     item.append(el("strong", card.contact_name || card.external_contact_id || "Contato"));
+    const channel = card.channel;
+    if (channel === "whatsapp" || channel === "instagram") {
+      const badge = el("span", void 0, "pazo-channel-pill");
+      badge.dataset.channelTheme = channel;
+      const icon = el("i", void 0, "fa-brands fa-" + channel);
+      icon.setAttribute("aria-hidden", "true");
+      badge.append(icon, document.createTextNode(channel === "instagram" ? "Instagram" : "WhatsApp"));
+      item.append(badge);
+    }
     const stage = current?.stages.find((entry) => entry.id === card.stage_id);
     if (mode === "list") item.append(el("p", stage?.name ?? "\u2014", "pazo-field-hint"));
     const source = card.attribution_campaign || (card.attribution_source === "meta_ctwa" ? "An\xFAncio Meta" : card.attribution_source === "organic" ? "Org\xE2nica" : "");
@@ -164,7 +173,6 @@
     }
     const actions = el("div", void 0, "flex flex-wrap gap-2");
     actions.append(button("Editar", () => edit(card)));
-    const channel = card.channel;
     if (channel === "whatsapp" || channel === "instagram") actions.append(button("Abrir chat", () => void window.openCrmChat?.(card.id, channel)));
     item.append(actions);
     return item;

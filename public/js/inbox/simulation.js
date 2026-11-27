@@ -197,23 +197,23 @@
     if (isPatient) {
       return `
       <div class="flex flex-col items-start max-w-[85%] md:max-w-[70%]">
-        <div class="bg-white dark:bg-[#202020] text-neutral-800 dark:text-neutral-100 p-3 rounded-2xl rounded-tl-sm shadow-sm border border-neutral-200/50 dark:border-neutral-700/30 text-xs leading-relaxed">
+        <div class="bg-pazo-panel text-pazo-text p-3 rounded-2xl rounded-tl-sm border border-pazo-line text-xs leading-relaxed">
           ${bodyHtml}
-          <div class="text-[9px] text-neutral-400 dark:text-neutral-400 text-right mt-1 font-mono">${timeStr}</div>
+          <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums">${timeStr}</div>
         </div>
       </div>
     `;
     } else {
       return `
       <div class="flex flex-col items-end max-w-[85%] md:max-w-[70%] ml-auto">
-        <div class="${isHumanAgent ? "bg-neutral-50 dark:bg-neutral-950/70 border-neutral-200 dark:border-neutral-800/60 text-neutral-950 dark:text-neutral-100" : "bg-[var(--pazo-accent-soft)] border-[var(--pazo-accent-line)] text-neutral-900 dark:text-white"} p-3 rounded-2xl rounded-tr-sm shadow-sm border text-xs leading-relaxed">
-          <div class="text-[9px] font-bold uppercase tracking-wider mb-1 ${isHumanAgent ? "text-neutral-600 dark:text-neutral-300" : "text-[var(--pazo-accent)] "}">
+        <div class="${isHumanAgent ? "bg-pazo-soft border-pazo-line text-pazo-text" : "bg-pazo-accent-soft border-pazo-accent-line text-pazo-text"} p-3 rounded-2xl rounded-tr-sm border text-xs leading-relaxed">
+          <div class="text-[10px] font-semibold mb-1 ${isHumanAgent ? "text-pazo-muted" : "text-pazo-accent"}">
             ${isHumanAgent ? "Voc\xEA" : "Atendente IA"}
           </div>
           ${bodyHtml}
-          <div class="text-[9px] opacity-75 text-right mt-1 font-mono flex items-center justify-end gap-1">
+          <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums flex items-center justify-end gap-1">
             <span>${timeStr}</span>
-            ${delivery ? `<i class="fa-solid fa-check-double text-[9px] text-[var(--pazo-accent)]" title="${delivery}"></i>` : ""}
+            ${delivery ? `<i class="fa-solid fa-check-double text-[9px] text-pazo-accent" title="${delivery}" aria-hidden="true"></i>` : ""}
           </div>
         </div>
       </div>
@@ -356,6 +356,7 @@
         form.setAttribute("aria-label", "Selecione um funil para come\xE7ar.");
       }
       field("simulationChannelIcon").className = "fa-brands fa-" + channel;
+      root.dataset.channelTheme = channel;
       input.disabled = !editable;
       attach.disabled = !editable || Boolean(recording);
       microphone.disabled = !editable || Boolean(recording && (!recording.stop || recording.converting));

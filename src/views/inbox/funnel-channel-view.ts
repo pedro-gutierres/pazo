@@ -36,9 +36,9 @@ export const FUNNEL_CHANNELS_HTML = `
     <div class="pazo-attendance-tabs" role="tablist" aria-label="Canais de atendimento">
       ${Object.entries(channelNames).map(([channel, name]) => `
         <button id="${channel}AttendanceTab" class="pazo-attendance-tab" type="button" role="tab"
-          data-attendance-tab="${channel}" aria-controls="${channel}FunnelCard"
+          data-attendance-tab="${channel}" data-channel-theme="${channel}" aria-controls="${channel}FunnelCard"
           aria-selected="${channel === 'whatsapp'}" tabindex="${channel === 'whatsapp' ? 0 : -1}">
-          <i class="fa-brands fa-${channel}" aria-hidden="true"></i>
+          <i class="fa-brands fa-${channel} pazo-attendance-tab-icon" aria-hidden="true"></i>
           <span>${name}</span>
           <span id="${channel}AttendanceStatus" class="pazo-readiness-badge"></span>
         </button>`).join('')}

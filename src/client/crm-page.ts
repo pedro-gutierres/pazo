@@ -34,6 +34,15 @@ function cardElement(card:Card) {
   item.draggable=mode==='kanban';
   item.addEventListener('dragstart',event=>{event.dataTransfer?.setData('text/plain',card.id!);});
   item.append(el('strong',card.contact_name || card.external_contact_id || 'Contato'));
+  const channel = card.channel;
+  if (channel==='whatsapp' || channel==='instagram') {
+    const badge=el('span',undefined,'pazo-channel-pill');
+    badge.dataset.channelTheme=channel;
+    const icon=el('i',undefined,'fa-brands fa-'+channel);
+    icon.setAttribute('aria-hidden','true');
+    badge.append(icon,document.createTextNode(channel==='instagram'?'Instagram':'WhatsApp'));
+    item.append(badge);
+  }
   const stage=current?.stages.find(entry=>entry.id===card.stage_id);
   if (mode==='list') item.append(el('p',stage?.name ?? '—','pazo-field-hint'));
   const source=card.attribution_campaign || (card.attribution_source==='meta_ctwa'?'Anúncio Meta':card.attribution_source==='organic'?'Orgânica':'');
@@ -47,7 +56,6 @@ function cardElement(card:Card) {
   }
   const actions=el('div',undefined,'flex flex-wrap gap-2');
   actions.append(button('Editar',()=>edit(card)));
-  const channel = card.channel;
   if (channel==='whatsapp' || channel==='instagram') actions.append(button('Abrir chat',()=>void window.openCrmChat?.(card.id!,channel)));
   item.append(actions);
   return item;

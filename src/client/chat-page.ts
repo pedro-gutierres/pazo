@@ -151,28 +151,28 @@ function resetChatChannel(channel: SupportedChannel) {
           <div data-chat-id="${c.id}"
             class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${
               isSelected 
-                ? 'bg-neutral-100 dark:bg-neutral-800/90 border-l-4 border-[var(--pazo-accent)]'
-                : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40'
+                ? 'bg-pazo-accent-soft border-l-2 border-pazo-accent'
+                : 'hover:bg-pazo-soft'
             }">
-            <div class="relative">
-              <div class="w-10 h-10 rounded-full bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200 flex items-center justify-center font-bold text-sm uppercase">
+            <div class="relative shrink-0">
+              <div class="w-10 h-10 rounded-full bg-pazo-soft border border-pazo-line text-pazo-text flex items-center justify-center font-semibold text-sm uppercase">
                 ${escapeHtml(initial)}
               </div>
-              <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#171717] ${statusDotClass}"></span>
+              <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-pazo-panel ${statusDotClass}"></span>
             </div>
             <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between mb-0.5">
-                <h4 class="text-xs font-bold text-neutral-900 dark:text-white truncate">${escapeHtml(c.contact_name || c.contact_wa_id)}</h4>
-                <span class="text-[10px] text-neutral-400 font-medium">${timeStr}</span>
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <h4 class="text-xs font-semibold text-pazo-text truncate">${escapeHtml(c.contact_name || c.contact_wa_id)}</h4>
+                <span class="text-[10px] text-pazo-muted font-medium tabular-nums shrink-0">${timeStr}</span>
               </div>
-              <p class="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                ${c.last_direction === 'out' ? '<span class="text-neutral-400">Você: </span>' : ''}${escapeHtml((c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, '🎙️ '))}
+              <p class="text-[11px] text-pazo-muted truncate">
+                ${c.last_direction === 'out' ? '<span class="text-pazo-text/70">Você: </span>' : ''}${escapeHtml((c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: '))}
               </p>
-              <div class="flex items-center gap-1.5 mt-1">
-                <span class="text-[9px] font-bold px-1.5 py-0.2 rounded ${statusBadgeClass}">
+              <div class="flex items-center gap-1.5 mt-1.5">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${statusBadgeClass}">
                   ${statusBadgeText}
                 </span>
-                ${campaign ? `<span class="truncate rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-neutral-700">${escapeHtml(campaign)}</span>` : ''}
+                ${campaign ? `<span class="truncate rounded-md bg-pazo-soft border border-pazo-line px-1.5 py-0.5 text-[10px] font-medium text-pazo-muted">${escapeHtml(campaign)}</span>` : ''}
               </div>
             </div>
           </div>

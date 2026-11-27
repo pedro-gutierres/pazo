@@ -99,6 +99,7 @@ if (root) {
     if (ready) { form.removeAttribute('tabindex'); form.removeAttribute('aria-label'); }
     else { form.tabIndex = 0; form.setAttribute('aria-label', 'Selecione um funil para começar.'); }
     field('simulationChannelIcon').className = 'fa-brands fa-' + channel;
+    root.dataset.channelTheme = channel;
     input.disabled = !editable;
     attach.disabled = !editable || Boolean(recording);
     microphone.disabled = !editable || Boolean(recording && (!recording.stop || recording.converting));

@@ -3,7 +3,7 @@ import { SIMULATION_ATTACHMENT_ACCEPT } from '../../attendance/simulation-media'
 import { CHAT_AVATAR_CLASS, CHAT_HEADER_CLASS, CHAT_LOG_CLASS, chatComposerHtml } from './chat-surface';
 
 export const INBOX_SIMULATION_VIEW_HTML = `
-  <section id="attendanceSimulation" class="pazo-simulation-chat" aria-labelledby="simulationHeading" hidden>
+  <section id="attendanceSimulation" class="pazo-simulation-chat" data-channel-theme="whatsapp" aria-labelledby="simulationHeading" hidden>
     <header class="${CHAT_HEADER_CLASS}">
       <div class="flex items-center gap-3 min-w-0">
         <div class="${CHAT_AVATAR_CLASS} shrink-0"><i id="simulationChannelIcon" class="fa-brands fa-whatsapp" aria-hidden="true"></i></div>

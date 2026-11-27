@@ -9,35 +9,35 @@ export const INBOX_AGENDA_VIEW_HTML = `
   <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b class="text-xs">Complete as informações do negócio</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button type="button" onclick="goToTrainingAndHighlightMissing()" class="pazo-text-button">Preencher informações</button></div>
       <!-- SEÇÃO CALENDÁRIO INTERATIVO & GRADE DIÁRIA (ORGANIZADO POR DIA, MÊS E ANO) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
+
         <!-- CALENDÁRIO VISUAL MENSAL (LADO ESQUERDO / 7 COLUNAS) -->
-        <div class="lg:col-span-7 bg-white dark:bg-[#171717] rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-4">
+        <div class="lg:col-span-7 pazo-card p-5 space-y-4">
           <!-- CABEÇALHO DO MÊS / ANO & NAVEGAÇÃO -->
-          <div class="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-            <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-xl bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 flex items-center justify-center text-sm font-bold">
-                <i class="fa-regular fa-calendar-days"></i>
+          <div class="flex items-center justify-between pb-3 border-b border-pazo-line">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-pazo-soft border border-pazo-line text-pazo-text flex items-center justify-center text-sm">
+                <i class="fa-regular fa-calendar-days" aria-hidden="true"></i>
               </div>
               <div>
-                <h3 class="text-sm font-bold text-neutral-900 dark:text-white" id="calendarMonthTitle">Carregando mês...</h3>
-                <p class="text-[10px] text-neutral-400">Selecione um dia para ver as consultas</p>
+                <h3 class="text-sm font-semibold text-pazo-text m-0" id="calendarMonthTitle">Carregando mês…</h3>
+                <p class="text-[11px] text-pazo-muted">Selecione um dia para ver os agendamentos</p>
               </div>
             </div>
-            <div class="flex items-center gap-1">
-              <button onclick="calNavigateMonth(-1)" class="w-8 h-8 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs transition" title="Mês anterior">
-                <i class="fa-solid fa-chevron-left"></i>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="calNavigateMonth(-1)" class="pazo-icon-button !w-8 !h-8 !border-pazo-line text-xs" title="Mês anterior" aria-label="Mês anterior">
+                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
               </button>
-              <button onclick="calGoToToday()" class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300 transition">
+              <button type="button" onclick="calGoToToday()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-pazo-line bg-pazo-panel hover:bg-pazo-soft text-pazo-text transition">
                 Hoje
               </button>
-              <button onclick="calNavigateMonth(1)" class="w-8 h-8 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs transition" title="Próximo mês">
-                <i class="fa-solid fa-chevron-right"></i>
+              <button type="button" onclick="calNavigateMonth(1)" class="pazo-icon-button !w-8 !h-8 !border-pazo-line text-xs" title="Próximo mês" aria-label="Próximo mês">
+                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
               </button>
             </div>
           </div>
 
           <!-- DIAS DA SEMANA -->
-          <div class="grid grid-cols-7 gap-1 text-center font-bold text-[11px] text-neutral-400 dark:text-neutral-500 py-1 uppercase tracking-wider">
+          <div class="grid grid-cols-7 gap-1 text-center font-semibold text-[11px] text-pazo-muted py-1">
             <div>Dom</div>
             <div>Seg</div>
             <div>Ter</div>
@@ -48,15 +48,15 @@ export const INBOX_AGENDA_VIEW_HTML = `
           </div>
 
           <!-- GRADE DE DIAS DO MÊS -->
-          <div id="calendarGrid" class="grid grid-cols-7 gap-1.5 text-xs">
+          <div id="calendarGrid" class="grid grid-cols-7 gap-1.5 text-xs tabular-nums">
             <!-- Células geradas via JS -->
           </div>
         </div>
 
         <!-- GRADE DO DIA SELECIONADO (LADO DIREITO / 5 COLUNAS) -->
-        <div class="lg:col-span-5 bg-white dark:bg-[#171717] rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-4 flex flex-col">
-          <div class="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
-            <h3 class="text-sm font-bold text-neutral-900 dark:text-white" id="dailyScheduleTitle">Selecione uma data</h3>
+        <div class="lg:col-span-5 pazo-card p-5 space-y-4 flex flex-col">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-pazo-line">
+            <h3 class="text-sm font-semibold text-pazo-text m-0" id="dailyScheduleTitle">Selecione uma data</h3>
             <div class="w-1/2 max-w-xs shrink-0">
               <select id="dailyProfessionalFilter" aria-label="Filtrar os atendimentos do dia por profissional" onchange="renderDailySchedule()">
                 <option value="">Todos os atendimentos</option>
@@ -67,7 +67,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
 
           <!-- LISTA DE HORÁRIOS & ATENDIMENTOS DO DIA -->
           <div id="dailyScheduleList" class="flex-1 overflow-y-auto custom-scroll space-y-2.5 max-h-[460px] pr-1">
-            <div class="p-8 text-center text-neutral-400 text-xs">Carregando horários...</div>
+            <div class="p-8 text-center text-pazo-muted text-xs">Carregando horários…</div>
           </div>
         </div>
 
@@ -76,22 +76,22 @@ export const INBOX_AGENDA_VIEW_HTML = `
 
 ${INBOX_BLOCKS_VIEW_HTML}
       <!-- TABELA DETALHADA DE AGENDAMENTOS COM FILTROS -->
-      <div class="bg-white dark:bg-[#171717] rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm overflow-hidden space-y-0">
-        
+      <div class="bg-pazo-panel rounded-2xl border border-pazo-line overflow-hidden">
+
         <!-- CABEÇALHO DA TABELA & FILTROS -->
-        <div class="p-4 border-b border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 bg-neutral-50/50 dark:bg-neutral-800/20">
+        <div class="p-4 border-b border-pazo-line flex flex-col sm:flex-row items-center justify-between gap-3 bg-pazo-soft/70">
           <div>
-            <h3 class="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Todas as consultas</h3>
-            <p class="text-[10px] text-neutral-400">Busque por contato ou serviço.</p>
+            <h3 class="text-sm font-semibold text-pazo-text m-0">Todas as consultas</h3>
+            <p class="text-[11px] text-pazo-muted">Busque por contato ou serviço.</p>
           </div>
           <div class="flex items-center gap-2 w-full sm:w-auto">
             <div class="relative w-full sm:w-64">
-              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-400 text-xs"></i>
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-pazo-muted text-xs" aria-hidden="true"></i>
               <input type="text" id="appointmentSearchInput" oninput="filterAppointments()" placeholder="Buscar por contato ou serviço..."
-                class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-[var(--pazo-accent)]">
+                class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-pazo-panel border border-pazo-control-line text-pazo-text placeholder:text-pazo-muted focus:outline-none">
             </div>
             <select id="appointmentStatusFilter" onchange="filterAppointments()"
-              class="px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white font-medium focus:outline-none">
+              class="px-3 py-1.5 text-xs rounded-xl bg-pazo-panel border border-pazo-control-line text-pazo-text font-medium focus:outline-none">
               <option value="todos">Todas as situações</option>
               <option value="agendado">Agendadas</option>
               <option value="confirmado">Confirmados</option>
@@ -103,8 +103,8 @@ ${INBOX_BLOCKS_VIEW_HTML}
 
         <!-- TABELA -->
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-neutral-50/75 dark:bg-neutral-800/40 text-neutral-500 dark:text-neutral-400 uppercase font-bold text-[10px] border-b border-neutral-100 dark:border-neutral-800">
+          <table class="w-full text-left text-xs tabular-nums">
+            <thead class="bg-pazo-soft text-pazo-muted font-semibold text-[11px] border-b border-pazo-line">
               <tr>
                 <th class="py-3 px-4">Contato</th>
                 <th class="py-3 px-4">Serviço</th>
@@ -114,9 +114,9 @@ ${INBOX_BLOCKS_VIEW_HTML}
                 <th class="py-3 px-4 text-center">Informações</th>
               </tr>
             </thead>
-            <tbody id="appointmentTableBody" class="divide-y divide-neutral-100 dark:divide-neutral-800/60 text-neutral-700 dark:text-neutral-300">
+            <tbody id="appointmentTableBody" class="divide-y divide-pazo-line/60 text-pazo-text">
               <tr>
-                <td colspan="6" class="p-8 text-center text-neutral-400">Carregando agendamentos...</td>
+                <td colspan="6" class="p-8 text-center text-pazo-muted">Carregando agendamentos…</td>
               </tr>
             </tbody>
           </table>

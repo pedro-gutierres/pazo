@@ -155,23 +155,23 @@
     if (isPatient) {
       return `
       <div class="flex flex-col items-start max-w-[85%] md:max-w-[70%]">
-        <div class="bg-white dark:bg-[#202020] text-neutral-800 dark:text-neutral-100 p-3 rounded-2xl rounded-tl-sm shadow-sm border border-neutral-200/50 dark:border-neutral-700/30 text-xs leading-relaxed">
+        <div class="bg-pazo-panel text-pazo-text p-3 rounded-2xl rounded-tl-sm border border-pazo-line text-xs leading-relaxed">
           ${bodyHtml}
-          <div class="text-[9px] text-neutral-400 dark:text-neutral-400 text-right mt-1 font-mono">${timeStr}</div>
+          <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums">${timeStr}</div>
         </div>
       </div>
     `;
     } else {
       return `
       <div class="flex flex-col items-end max-w-[85%] md:max-w-[70%] ml-auto">
-        <div class="${isHumanAgent ? "bg-neutral-50 dark:bg-neutral-950/70 border-neutral-200 dark:border-neutral-800/60 text-neutral-950 dark:text-neutral-100" : "bg-[var(--pazo-accent-soft)] border-[var(--pazo-accent-line)] text-neutral-900 dark:text-white"} p-3 rounded-2xl rounded-tr-sm shadow-sm border text-xs leading-relaxed">
-          <div class="text-[9px] font-bold uppercase tracking-wider mb-1 ${isHumanAgent ? "text-neutral-600 dark:text-neutral-300" : "text-[var(--pazo-accent)] "}">
+        <div class="${isHumanAgent ? "bg-pazo-soft border-pazo-line text-pazo-text" : "bg-pazo-accent-soft border-pazo-accent-line text-pazo-text"} p-3 rounded-2xl rounded-tr-sm border text-xs leading-relaxed">
+          <div class="text-[10px] font-semibold mb-1 ${isHumanAgent ? "text-pazo-muted" : "text-pazo-accent"}">
             ${isHumanAgent ? "Voc\xEA" : "Atendente IA"}
           </div>
           ${bodyHtml}
-          <div class="text-[9px] opacity-75 text-right mt-1 font-mono flex items-center justify-end gap-1">
+          <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums flex items-center justify-end gap-1">
             <span>${timeStr}</span>
-            ${delivery ? `<i class="fa-solid fa-check-double text-[9px] text-[var(--pazo-accent)]" title="${delivery}"></i>` : ""}
+            ${delivery ? `<i class="fa-solid fa-check-double text-[9px] text-pazo-accent" title="${delivery}" aria-hidden="true"></i>` : ""}
           </div>
         </div>
       </div>
@@ -581,26 +581,26 @@
       const campaign = currentAccess?.modules?.tracking && (c.attribution_campaign || (c.attribution_source === "meta_ctwa" ? "An\xFAncio Meta" : ""));
       return `
           <div data-chat-id="${c.id}"
-            class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${isSelected ? "bg-neutral-100 dark:bg-neutral-800/90 border-l-4 border-[var(--pazo-accent)]" : "hover:bg-neutral-50 dark:hover:bg-neutral-800/40"}">
-            <div class="relative">
-              <div class="w-10 h-10 rounded-full bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200 flex items-center justify-center font-bold text-sm uppercase">
+            class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${isSelected ? "bg-pazo-accent-soft border-l-2 border-pazo-accent" : "hover:bg-pazo-soft"}">
+            <div class="relative shrink-0">
+              <div class="w-10 h-10 rounded-full bg-pazo-soft border border-pazo-line text-pazo-text flex items-center justify-center font-semibold text-sm uppercase">
                 ${escapeHtml(initial)}
               </div>
-              <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#171717] ${statusDotClass}"></span>
+              <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-pazo-panel ${statusDotClass}"></span>
             </div>
             <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between mb-0.5">
-                <h4 class="text-xs font-bold text-neutral-900 dark:text-white truncate">${escapeHtml(c.contact_name || c.contact_wa_id)}</h4>
-                <span class="text-[10px] text-neutral-400 font-medium">${timeStr}</span>
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <h4 class="text-xs font-semibold text-pazo-text truncate">${escapeHtml(c.contact_name || c.contact_wa_id)}</h4>
+                <span class="text-[10px] text-pazo-muted font-medium tabular-nums shrink-0">${timeStr}</span>
               </div>
-              <p class="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                ${c.last_direction === "out" ? '<span class="text-neutral-400">Voc\xEA: </span>' : ""}${escapeHtml((c.last_body || "Sem mensagens").replace(/^\[Áudio transcrito\]:\s*/i, "\u{1F399}\uFE0F "))}
+              <p class="text-[11px] text-pazo-muted truncate">
+                ${c.last_direction === "out" ? '<span class="text-pazo-text/70">Voc\xEA: </span>' : ""}${escapeHtml((c.last_body || "Sem mensagens").replace(/^\[Áudio transcrito\]:\s*/i, "\xC1udio: "))}
               </p>
-              <div class="flex items-center gap-1.5 mt-1">
-                <span class="text-[9px] font-bold px-1.5 py-0.2 rounded ${statusBadgeClass}">
+              <div class="flex items-center gap-1.5 mt-1.5">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${statusBadgeClass}">
                   ${statusBadgeText}
                 </span>
-                ${campaign ? `<span class="truncate rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-neutral-700">${escapeHtml(campaign)}</span>` : ""}
+                ${campaign ? `<span class="truncate rounded-md bg-pazo-soft border border-pazo-line px-1.5 py-0.5 text-[10px] font-medium text-pazo-muted">${escapeHtml(campaign)}</span>` : ""}
               </div>
             </div>
           </div>

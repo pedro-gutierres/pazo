@@ -98,6 +98,9 @@
       document.getElementById(channel + "FunnelCard").hidden = !active;
       if (active && focus) tab.focus();
     }
+    if (document.body.dataset.view === "atendimento-ia") {
+      document.body.dataset.channel = selected;
+    }
   }
   window.selectAttendanceChannel = selectAttendanceChannel;
   for (const channel of attendanceChannels) {

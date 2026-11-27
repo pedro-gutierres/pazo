@@ -18,7 +18,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
 import { inboxOverviewViewHtml } from "./inbox/overview-view";
 
-const ASSET_VERSION = "112";
+const ASSET_VERSION = "114";
 
 export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string, workspaceSlug?: string, userName?: string) {
   const hasWorkspace = Boolean(workspaceSlug);
@@ -41,10 +41,10 @@ export function inboxHtml(offers?: Record<string, PlanOffer>, userSlug?: string,
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&display=swap" rel="stylesheet">
   ${PAZO_STYLE_LINKS}
 </head>
-<body class="pazo-dashboard h-screen flex flex-col overflow-hidden">
+<body class="pazo-dashboard h-dvh flex flex-col overflow-hidden">
   <script>
     try {
       document.body.classList.toggle('pazo-sidebar-collapsed', localStorage.getItem('pazo_sidebar_mode') === 'dynamic');

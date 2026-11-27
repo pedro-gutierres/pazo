@@ -10,7 +10,7 @@ const capiEvents = [
 export const INBOX_TRACKING_VIEW_HTML = `
 <main id="viewTracking" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="mx-auto max-w-5xl space-y-5 text-sm">
-    <p id="trackingStatus" role="status" class="text-xs text-neutral-500 dark:text-neutral-400"></p>
+    <p id="trackingStatus" role="status" class="pazo-field-hint"></p>
     <section class="pazo-card space-y-4" aria-labelledby="trackingMetaHeading">
       <h2 id="trackingMetaHeading" class="text-base font-bold">Meta Conversions API</h2>
       <form id="trackingMetaForm" class="space-y-4">
@@ -27,7 +27,7 @@ export const INBOX_TRACKING_VIEW_HTML = `
             <label class="flex items-center gap-2"><input type="checkbox" name="${value}"> ${label}</label>`).join('')}
           </div>
         </fieldset>
-        <p id="trackingDoubleCount" hidden class="rounded-lg bg-amber-500/10 p-3 text-xs">Com estes dois gatilhos ligados, a Meta pode contar a mensagem e o agendamento como dois eventos LeadSubmitted.</p>
+        <p id="trackingDoubleCount" hidden class="rounded-lg border border-pazo-warning-line bg-pazo-warning-soft text-pazo-warning p-3 text-xs">Com estes dois gatilhos ligados, a Meta pode contar a mensagem e o agendamento como dois eventos LeadSubmitted.</p>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="pazo-primary">Salvar configuração</button>
           <button type="button" id="trackingMetaTestOpen" class="pazo-secondary">Testar envio na Meta</button>

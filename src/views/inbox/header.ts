@@ -14,8 +14,8 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
   const adminHidden = hasWorkspace ? ' hidden' : '';
   return `
-  <button type="button" class="pazo-nav-item" data-nav-tab="${connectionTab(channel)}" data-channel-admin${adminHidden} aria-label="${name}" onclick="selectNavigationTab('${connectionTab(channel)}')">
-    <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${name}</span>
+  <button type="button" class="pazo-nav-item" data-nav-tab="${connectionTab(channel)}" data-channel-admin data-channel-theme="${channel}"${adminHidden} aria-label="${name}" onclick="selectNavigationTab('${connectionTab(channel)}')">
+    <i class="fa-brands fa-${channel} pazo-nav-channel-icon" aria-hidden="true"></i><span>${name}</span>
   </button>`;
 }
 
@@ -32,25 +32,25 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
 
   <!-- Seletor interativo de Negócio no Menu Lateral -->
   <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper relative mb-3">
-    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700/60 transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Negócio">
-      <span id="sidebarWsIcon" class="w-7 h-7 flex items-center justify-center text-xs shrink-0 text-neutral-700 dark:text-neutral-200 font-bold" aria-hidden="true">
+    <button id="sidebarWorkspaceBtn" type="button" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line transition group cursor-pointer" onclick="toggleWorkspaceDropdown(event)" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Negócio">
+      <span id="sidebarWsIcon" class="w-7 h-7 flex items-center justify-center rounded-lg bg-pazo-panel border border-pazo-line text-xs shrink-0 text-pazo-text font-bold" aria-hidden="true">
         <i class="fa-solid fa-layer-group"></i>
       </span>
-      <span id="sidebarWsLabel" class="min-w-0 flex-1 text-xs font-bold text-neutral-900 dark:text-white truncate">Selecione um negócio</span>
-      <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-200 transition-transform shrink-0" aria-hidden="true"></i>
+      <span id="sidebarWsLabel" class="min-w-0 flex-1 text-xs font-semibold text-pazo-text truncate">Selecione um negócio</span>
+      <i id="sidebarWsChevron" class="fa-solid fa-chevron-down text-[10px] text-pazo-muted group-hover:text-pazo-text transition-transform shrink-0" aria-hidden="true"></i>
     </button>
 
     <!-- Lista suspensa de Negócios acessíveis -->
-    <div id="sidebarWorkspaceDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-white dark:bg-[#1c1c1c] rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-700/80 overflow-hidden py-1.5 transition-all text-xs" style="max-height: 320px; overflow-y: auto;">
-      <div class="px-3 py-1.5 text-[10px] font-bold text-neutral-400 uppercase tracking-wider border-b border-neutral-100 dark:border-neutral-800/60 mb-1">
+    <div id="sidebarWorkspaceDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-pazo-panel rounded-xl border border-pazo-line overflow-hidden py-1.5 transition-all text-xs pazo-floating-panel" style="max-height: 320px; overflow-y: auto;">
+      <div class="px-3 py-1.5 text-[11px] font-semibold text-pazo-muted border-b border-pazo-line mb-1">
         <span>Negócios</span>
       </div>
-      <div id="sidebarWorkspacesList" class="space-y-0.5 px-1 py-0.5">
+      <div id="sidebarWorkspacesList" class="space-y-0.5 px-1.5 py-0.5">
         <!-- Renderizado dinamicamente via JS -->
       </div>
-      <div class="border-t border-neutral-100 dark:border-neutral-800/80 mt-1.5 pt-1.5 px-1">
-        <button id="sidebarBtnCreateWorkspace" type="button" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold transition" onclick="triggerCreateWorkspaceFromSidebar(event)">
-          <i class="fa-solid fa-plus text-[var(--pazo-accent)] text-xs"></i>
+      <div class="border-t border-pazo-line mt-1.5 pt-1.5 px-1.5">
+        <button id="sidebarBtnCreateWorkspace" type="button" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-pazo-text hover:bg-pazo-soft font-semibold transition" onclick="triggerCreateWorkspaceFromSidebar(event)">
+          <i class="fa-solid fa-plus text-pazo-accent text-xs" aria-hidden="true"></i>
           <span>Criar novo negócio</span>
         </button>
       </div>
@@ -99,7 +99,7 @@ export function inboxAccountActionsHtml(userName: string | undefined, hasWorkspa
       <p id="connectionStatusMessage" role="status">${hasWorkspace ? 'Verificando conexões…' : 'Selecione um negócio para ver as conexões.'}</p>
       <div id="connectionStatusChannels" hidden>
         ${(['whatsapp','instagram'] as const).map(channel => `
-        <button type="button" class="pazo-connection-row" data-connection-channel="${channel}" disabled>
+        <button type="button" class="pazo-connection-row" data-connection-channel="${channel}" data-channel-theme="${channel}" disabled>
           <i class="fa-brands fa-${channel}" aria-hidden="true"></i><span>${channelNames[channel]}</span>
           <i class="pazo-connection-state" aria-hidden="true"></i><span class="pazo-sr-only" data-connection-label></span>
         </button>`).join('')}

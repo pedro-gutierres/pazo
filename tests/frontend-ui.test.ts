@@ -3397,3 +3397,60 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
     assert.deepEqual(checked, ['limpeza', 'avaliacao']);
   } finally { await window.happyDOM.close(); }
 });
+
+test('paleta adaptável acompanha o canal em Atendimento por IA e no Simulador mantendo outras páginas neutras', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'ws_a'), [
+    'public/js/inbox/core.js',
+    'public/js/inbox/onboarding.js',
+    'public/js/inbox/simulation.js',
+  ]);
+  try {
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_a' };
+    window.pazoState.currentUser = { tenantId: 'ws_a', canManageWorkspace: true };
+    window.loadFunnelChannels = async () => {};
+    window.loadOnboarding = async () => true;
+    window.loadFunnelsView = async () => {};
+    const doc = window.document;
+
+    window.selectNavigationTab('atendimento-ia');
+    assert.equal(doc.body.dataset.channel, 'whatsapp');
+
+    doc.getElementById('instagramAttendanceTab')!.click();
+    assert.equal(doc.body.dataset.channel, 'instagram');
+
+    window.selectNavigationTab('funis');
+    assert.equal(doc.body.dataset.channel, undefined);
+
+    const simChannel = doc.getElementById('simulationChannel') as HTMLSelectElement;
+    simChannel.value = 'instagram';
+    simChannel.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(doc.getElementById('attendanceSimulation')!.dataset.channelTheme, 'instagram');
+    assert.equal(doc.body.dataset.channel, undefined);
+
+    simChannel.value = 'whatsapp';
+    simChannel.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(doc.getElementById('attendanceSimulation')!.dataset.channelTheme, 'whatsapp');
+  } finally { await window.happyDOM.close(); }
+});
+
+test('Landing alterna prévia entre WhatsApp e Instagram e sincroniza tema claro e escuro', async () => {
+  const window = await dom(LANDING_HTML);
+  try {
+    for (const script of LANDING_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) window.eval(script[1]);
+    const doc = window.document;
+    const stage = doc.getElementById('heroStage')!;
+    assert.equal(stage.getAttribute('data-channel-theme'), 'whatsapp');
+    assert.equal(doc.getElementById('previewPanelWhatsapp')!.hidden, false);
+    assert.equal(doc.getElementById('previewPanelInstagram')!.hidden, true);
+
+    doc.getElementById('previewTabInstagram')!.click();
+    assert.equal(stage.getAttribute('data-channel-theme'), 'instagram');
+    assert.equal(doc.getElementById('previewPanelWhatsapp')!.hidden, true);
+    assert.equal(doc.getElementById('previewPanelInstagram')!.hidden, false);
+
+    assert.equal(doc.documentElement.classList.contains('dark'), false);
+    doc.getElementById('publicThemeToggle')!.click();
+    assert.equal(doc.documentElement.classList.contains('dark'), true);
+    assert.equal(window.localStorage.getItem('pazo_theme'), 'dark');
+  } finally { await window.happyDOM.close(); }
+});
