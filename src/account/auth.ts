@@ -11,20 +11,31 @@ export interface SessionUser {
   role?: string;
 }
 
-const DEFAULT_SECRET = "odonto_ai_secret_jwt_hmac_2026_super_key";
 const PBKDF2_ITERATIONS = 100_000;
 const ENCRYPTED_TOKEN_PREFIX = "enc:v1:";
 
-let warnedMissingAuthSecret = false;
+let loggedMissingAuthSecret = false;
 
-function getEffectiveAuthSecret(secret?: string): string {
+function logMissingAuthSecret(context: string): void {
+  if (!loggedMissingAuthSecret) {
+    loggedMissingAuthSecret = true;
+    console.error(`[SECURITY] AUTH_SECRET não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put AUTH_SECRET`);
+  }
+}
+
+export function hasAuthSecret(secret?: string): boolean {
+  return Boolean(secret?.trim());
+}
+
+export function requireAuthSecret(secret?: string): string {
   const trimmed = secret?.trim();
   if (trimmed) return trimmed;
-  if (!warnedMissingAuthSecret) {
-    warnedMissingAuthSecret = true;
-    console.warn("[SECURITY] AUTH_SECRET não configurado nos secrets do Worker. Execute: npx wrangler secret put AUTH_SECRET");
-  }
-  return DEFAULT_SECRET;
+  logMissingAuthSecret("session");
+  throw new Error("AUTH_SECRET_MISSING");
+}
+
+function resolveTokenEncryptionSecret(env: Env): string | null {
+  return env.TOKEN_ENCRYPTION_KEY?.trim() || env.AUTH_SECRET?.trim() || null;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -107,10 +118,10 @@ export async function verifyPassword(password: string, expectedHash: string): Pr
   return timingSafeEqualString(bytesToHex(new Uint8Array(derived)), expectedHex);
 }
 
-async function getHmacKey(secret?: string): Promise<CryptoKey> {
+async function getHmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(getEffectiveAuthSecret(secret)),
+    new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]
@@ -118,11 +129,12 @@ async function getHmacKey(secret?: string): Promise<CryptoKey> {
 }
 
 export async function createSessionToken(user: SessionUser, secret?: string): Promise<string> {
+  const effectiveSecret = requireAuthSecret(secret);
   const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 dias
   const payload = JSON.stringify({ ...user, exp: expiresAt });
   const payloadB64 = bytesToBase64Url(new TextEncoder().encode(payload));
 
-  const key = await getHmacKey(secret);
+  const key = await getHmacKey(effectiveSecret);
   const sigBuffer = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
   const sigHex = bytesToHex(new Uint8Array(sigBuffer));
 
@@ -131,13 +143,19 @@ export async function createSessionToken(user: SessionUser, secret?: string): Pr
 
 export async function verifySessionToken(token: string, secret?: string): Promise<SessionUser | null> {
   try {
+    const effectiveSecret = secret?.trim();
+    if (!effectiveSecret) {
+      logMissingAuthSecret("verify");
+      return null;
+    }
+
     const parts = token.split(".");
     if (parts.length !== 2) return null;
     const [payloadB64, sigHex] = parts;
     const sigBytes = hexToBytes(sigHex);
     if (!sigBytes) return null;
 
-    const key = await getHmacKey(secret);
+    const key = await getHmacKey(effectiveSecret);
     const validSig = await crypto.subtle.verify("HMAC", key, sigBytes as BufferSource, new TextEncoder().encode(payloadB64));
     if (!validSig) return null;
 
@@ -244,13 +262,21 @@ export async function decryptTenantToken(stored: string, masterSecret: string): 
 }
 
 export async function encryptTenantTokenForEnv(plaintext: string, env: Env): Promise<string> {
-  const masterSecret = env.TOKEN_ENCRYPTION_KEY?.trim() || getEffectiveAuthSecret(env.AUTH_SECRET);
+  const masterSecret = resolveTokenEncryptionSecret(env);
+  if (!masterSecret) {
+    logMissingAuthSecret("encrypt_token");
+    throw new Error("AUTH_SECRET_MISSING");
+  }
   return encryptTenantToken(plaintext, masterSecret);
 }
 
 export function decryptEncryptedTenantTokenForEnv(stored: string | null, env: Env): Promise<string | null> {
   if (!stored || !isEncryptedTenantToken(stored)) return Promise.resolve(null);
-  const masterSecret = env.TOKEN_ENCRYPTION_KEY?.trim() || getEffectiveAuthSecret(env.AUTH_SECRET);
+  const masterSecret = resolveTokenEncryptionSecret(env);
+  if (!masterSecret) {
+    logMissingAuthSecret("decrypt_token");
+    return Promise.resolve(null);
+  }
   return decryptTenantToken(stored, masterSecret);
 }
 
@@ -287,7 +313,11 @@ export async function resolveTenantAccessToken(
   const raw = tenant?.access_token_enc?.trim();
   if (raw) {
     if (raw.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
-      const masterSecret = env.TOKEN_ENCRYPTION_KEY?.trim() || getEffectiveAuthSecret(env.AUTH_SECRET);
+      const masterSecret = resolveTokenEncryptionSecret(env);
+      if (!masterSecret) {
+        logMissingAuthSecret("resolve_token");
+        return null;
+      }
       const decrypted = await decryptTenantToken(raw, masterSecret);
       if (decrypted) return decrypted;
     } else {

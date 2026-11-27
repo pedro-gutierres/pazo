@@ -12,7 +12,7 @@ import type { Env } from "../shared/types";
 
 import { getUserByEmail, getUserById, listAdminOverview, createPasswordReset, findValidPasswordReset, consumePasswordReset } from "../db";
 import { sendPasswordResetEmail } from "../account/email";
-import { getSessionFromRequest, createSessionToken, hashPassword, verifyPassword, makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized } from "../account/auth";
+import { getSessionFromRequest, createSessionToken, hasAuthSecret, hashPassword, verifyPassword, makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized } from "../account/auth";
 import { jsonResponse } from "../shared/http";
 
 import { billingAdmin } from "../billing/offer-migrations";
@@ -36,6 +36,11 @@ export async function handleAccountRoutes(request: Request, env: Env, url: URL, 
 
     if (url.pathname === "/api/auth/login" && request.method === "POST") {
       try {
+        if (!hasAuthSecret(env.AUTH_SECRET)) {
+          console.error("[SECURITY] Login recusado: AUTH_SECRET não configurado.");
+          return jsonResponse({ error: "Autenticação temporariamente indisponível." }, 503);
+        }
+
         const body = (await request.json()) as { email?: string; password?: string };
         const email = body.email?.trim().toLowerCase();
         const password = body.password ?? "";

@@ -748,7 +748,13 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
   assert.match((await downgraded.json() as any).error, /Free.*1 negócio ativo/);
 });
 
-import { createSessionToken, makeSessionCookie } from "../src/account/auth";
+import {
+  createSessionToken,
+  decryptEncryptedTenantTokenForEnv,
+  encryptTenantTokenForEnv,
+  makeSessionCookie,
+  verifySessionToken,
+} from "../src/account/auth";
 
 test("Global error boundary catches unhandled worker exceptions and returns friendly 500", async () => {
   const db = new MockD1Database();
@@ -787,5 +793,49 @@ test("Global error boundary catches unhandled worker exceptions and returns frie
   assert.equal(apiRes.headers.get("content-type"), "application/json; charset=utf-8");
   const apiJson = (await apiRes.json()) as any;
   assert.equal(apiJson.code, "INTERNAL_ERROR");
+});
+
+test("Auth fails closed when AUTH_SECRET is missing or blank (no hardcoded fallback)", async () => {
+  const sampleUser = {
+    userId: 1,
+    userSlug: "u_test",
+    tenantId: "t1",
+    activeWorkspaceSlug: "ws1",
+    email: "a@b.com",
+    name: "User",
+    role: "user",
+  };
+
+  await assert.rejects(() => createSessionToken(sampleUser, undefined), /AUTH_SECRET_MISSING/);
+  await assert.rejects(() => createSessionToken(sampleUser, "   "), /AUTH_SECRET_MISSING/);
+
+  // Forged token signed with the former public fallback secret must never validate
+  const legacyForged = await createSessionToken(sampleUser, "odonto_ai_secret_jwt_hmac_2026_super_key");
+  assert.equal(await verifySessionToken(legacyForged, undefined), null);
+  assert.equal(await verifySessionToken(legacyForged, "   "), null);
+
+  const db = new MockD1Database();
+  const envWithoutSecret = { ...createTestEnv(db), AUTH_SECRET: undefined, TOKEN_ENCRYPTION_KEY: undefined };
+  const loginRes = await worker.fetch(
+    new Request("https://pazo.test/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "a@b.com", password: "password123" }),
+    }),
+    envWithoutSecret
+  );
+  assert.equal(loginRes.status, 503);
+
+  const meRes = await worker.fetch(
+    new Request("https://pazo.test/api/auth/me", {
+      headers: { cookie: makeSessionCookie(legacyForged, false) },
+    }),
+    envWithoutSecret
+  );
+  assert.equal(meRes.status, 401);
+
+  await assert.rejects(() => encryptTenantTokenForEnv("meta_token", envWithoutSecret), /AUTH_SECRET_MISSING/);
+  const encrypted = await encryptTenantTokenForEnv("meta_token", createTestEnv(db));
+  assert.equal(await decryptEncryptedTenantTokenForEnv(encrypted, envWithoutSecret), null);
 });
 
