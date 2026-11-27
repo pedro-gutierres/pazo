@@ -1,10 +1,5 @@
 "use strict";
 (() => {
-  // src/shared/http.ts
-  function escapeHtml2(value) {
-    return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-  }
-
   // src/client/chat-message-view.ts
   function formatAudioSeconds(sec) {
     if (!isFinite(sec) || sec < 0) return "0:00";
@@ -121,16 +116,16 @@
       const hasMedia = !!m.media_key;
       let html = '<div class="w-60 sm:w-72 max-w-full space-y-2">';
       if (hasMedia) {
-        html += '<div id="audioControls_' + m.id + '" class="flex items-center gap-2.5 py-1"><button type="button" data-chat-action="play" data-msg-id="' + m.id + '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir \xE1udio"><i id="audioIcon_' + m.id + '" class="fa-solid fa-play text-[11px] ml-0.5"></i></button><div class="flex-1 min-w-0"><input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-neutral-200 dark:bg-neutral-600 rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]"><div class="flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-300 mt-1"><span id="audioTime_' + m.id + '" class="font-mono">0:00</span><span class="flex items-center gap-1.5"><i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i><a href="' + mediaUrl2(m.id, void 0, true) + '" download title="Baixar \xE1udio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a></span></div></div><audio id="audioEl_' + m.id + '" data-msg-id="' + m.id + '" preload="metadata" src="' + mediaUrl2(m.id) + '"></audio></div><div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-neutral-400 italic py-1"><i class="fa-regular fa-clock mr-1"></i>\xC1udio ' + unavailable + "</div>";
+        html += '<div id="audioControls_' + m.id + '" class="flex items-center gap-2.5 py-1"><button type="button" data-chat-action="play" data-msg-id="' + m.id + '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir \xE1udio"><i id="audioIcon_' + m.id + '" class="fa-solid fa-play text-[11px] ml-0.5"></i></button><div class="flex-1 min-w-0"><input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-pazo-soft rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]"><div class="flex items-center justify-between text-[10px] text-pazo-muted mt-1"><span id="audioTime_' + m.id + '" class="font-mono">0:00</span><span class="flex items-center gap-1.5"><i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i><a href="' + mediaUrl2(m.id, void 0, true) + '" download title="Baixar \xE1udio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a></span></div></div><audio id="audioEl_' + m.id + '" data-msg-id="' + m.id + '" preload="metadata" src="' + mediaUrl2(m.id) + '"></audio></div><div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-pazo-muted italic py-1"><i class="fa-regular fa-clock mr-1"></i>\xC1udio ' + unavailable + "</div>";
       } else {
-        html += '<div class="text-[11px] text-neutral-400 italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>\xC1udio indispon\xEDvel</div>';
+        html += '<div class="text-[11px] text-pazo-muted italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>\xC1udio indispon\xEDvel</div>';
       }
       if (hasTranscript) {
-        html += '<button type="button" data-chat-action="transcript" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 transition"><i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i><span id="btnTranscriptText_' + m.id + '">Exibir transcri\xE7\xE3o</span></button><div id="transcriptBox_' + m.id + '" class="hidden p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200/70 dark:border-neutral-700/60 text-[11px] text-neutral-700 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap break-words">' + escapeHtml2(transcript) + "</div>";
+        html += '<button type="button" data-chat-action="transcript" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-[11px] font-semibold text-pazo-text transition"><i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i><span id="btnTranscriptText_' + m.id + '">Exibir transcri\xE7\xE3o</span></button><div id="transcriptBox_' + m.id + '" class="hidden p-2.5 rounded-xl bg-pazo-soft border border-pazo-line text-[11px] text-pazo-text leading-relaxed whitespace-pre-wrap break-words">' + escapeHtml(transcript) + "</div>";
       } else if (m.channel === "instagram" && rawBody && !rawBody.startsWith("[Mensagem de \xE1udio recebida]")) {
-        html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml2(rawBody) + "</div>";
+        html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(rawBody) + "</div>";
       }
-      if (m.caption) html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml2(m.caption) + "</div>";
+      if (m.caption) html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.caption) + "</div>";
       html += "</div>";
       return html;
     }
@@ -139,17 +134,17 @@
       const showCaption = caption && caption !== "[Imagem enviada pelo paciente]";
       let html = '<div class="space-y-2 max-w-[260px] sm:max-w-[300px]">';
       if (m.media_key) {
-        html += '<div class="relative group"><img src="' + mediaUrl2(m.id) + '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' + m.id + '" class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-neutral-200/60 dark:border-neutral-700/50 bg-neutral-100 dark:bg-neutral-900"><div class="hidden px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/70 text-[11px] text-neutral-400 italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' + (unavailable.startsWith("expirado") ? "expirada (reten\xE7\xE3o de 30 dias)" : "indispon\xEDvel") + '</div></div><div class="flex items-center justify-between gap-2 text-[11px]"><button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-300 hover:text-[var(--pazo-accent)] dark:hover:text-[var(--pazo-accent)] font-semibold transition"><i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span></button><a href="' + mediaUrl2(m.id, void 0, true) + '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-semibold transition"><i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span></a></div>';
+        html += '<div class="relative group"><img src="' + mediaUrl2(m.id) + '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' + m.id + '" class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft"><div class="hidden px-3 py-2 rounded-lg bg-pazo-soft border border-pazo-line text-[11px] text-pazo-muted italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' + (unavailable.startsWith("expirado") ? "expirada (reten\xE7\xE3o de 30 dias)" : "indispon\xEDvel") + '</div></div><div class="flex items-center justify-between gap-2 text-[11px]"><button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-pazo-muted hover:text-[var(--pazo-accent)] font-semibold transition"><i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span></button><a href="' + mediaUrl2(m.id, void 0, true) + '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-pazo-text font-semibold transition"><i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span></a></div>';
       } else {
-        html += '<div class="text-[11px] text-neutral-400 italic">[Imagem indispon\xEDvel]</div>';
+        html += '<div class="text-[11px] text-pazo-muted italic">[Imagem indispon\xEDvel]</div>';
       }
       if (showCaption) {
-        html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml2(caption) + "</div>";
+        html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(caption) + "</div>";
       }
       html += "</div>";
       return html;
     }
-    return '<div class="whitespace-pre-wrap break-words">' + escapeHtml2(m.body ?? "") + "</div>";
+    return '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? "") + "</div>";
   }
   function renderChatBubble({ isPatient, isHumanAgent = false, bodyHtml, timeStr, delivery }) {
     if (isPatient) {
@@ -519,7 +514,7 @@
     document.getElementById("sideProcedureDetected").replaceChildren();
     document.getElementById("messagesArea").replaceChildren();
     updateChatComposer();
-    document.getElementById("conversationList").innerHTML = '<p class="p-8 text-center text-neutral-400 text-xs" role="status">Sincronizando conversas\u2026</p>';
+    document.getElementById("conversationList").innerHTML = '<p class="p-8 text-center text-pazo-muted text-xs" role="status">Sincronizando conversas\u2026</p>';
   }
   async function loadConversations(isAutoRefresh = false) {
     const request = ++listRequest;
@@ -552,7 +547,7 @@
       const list = dashboardState.conversations || [];
       const container = document.getElementById("conversationList");
       if (container && list.length === 0) {
-        container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Erro ao sincronizar conversas. Tentando reconectar...</div>';
+        container.innerHTML = '<div class="p-8 text-center text-pazo-danger text-xs" role="alert">Erro ao sincronizar conversas. Tentando reconectar\u2026</div>';
       }
     }
   }
@@ -564,7 +559,7 @@
       (c) => (c.contact_name || "").toLowerCase().includes(search) || ("@" + (c.contact_username || "")).toLowerCase().includes(search) || (c.contact_wa_id || "").includes(search) || (c.last_body || "").toLowerCase().includes(search)
     );
     if (filtered.length === 0) {
-      container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Nenhuma conversa encontrada.</div>';
+      container.innerHTML = '<div class="p-8 text-center text-pazo-muted text-xs">Nenhuma conversa encontrada.</div>';
       return;
     }
     const channelAvailable = chatAiAvailable();
@@ -634,8 +629,8 @@
     updateAiStatusUI();
     renderConversationList();
     document.getElementById("messagesArea").innerHTML = `
-        <div class="h-full flex items-center justify-center text-neutral-400 text-xs">
-          <i class="fa-solid fa-circle-notch fa-spin text-sm mr-2"></i> Abrindo conversa...
+        <div class="h-full flex items-center justify-center text-pazo-muted text-xs">
+          <i class="fa-solid fa-circle-notch fa-spin text-sm mr-2 text-pazo-accent" aria-hidden="true"></i> Abrindo conversa\u2026
         </div>
       `;
     await loadActiveMessages();
@@ -739,7 +734,7 @@
     history.replaceChildren();
     for (const sale of conversions.recent) {
       const row = document.createElement("li");
-      row.className = "rounded-lg border border-neutral-200 p-2 dark:border-neutral-800 break-words";
+      row.className = "rounded-lg border border-pazo-line bg-pazo-panel p-2 break-words";
       const date = /* @__PURE__ */ new Date(sale.created_at.replace(" ", "T") + "Z");
       const description = document.createElement("strong");
       description.textContent = amountFormat.format(sale.value_cents / 100) + " \xB7 " + sale.actor_name;
@@ -839,7 +834,7 @@
   function renderMessages(msgs) {
     const area = document.getElementById("messagesArea");
     if (msgs.length === 0) {
-      area.innerHTML = '<div class="h-full flex items-center justify-center text-neutral-400 text-xs">Nenhuma mensagem nesta conversa ainda.</div>';
+      area.innerHTML = '<div class="h-full flex items-center justify-center text-pazo-muted text-xs">Nenhuma mensagem nesta conversa ainda.</div>';
       return;
     }
     let lastDateKey = null;
@@ -852,7 +847,7 @@
         const dividerLabel = getWhatsAppDateDividerLabel(d);
         htmlParts.push(`
             <div class="flex justify-center my-3.5 sticky top-1 z-10 select-none">
-              <span class="px-3.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-white/95 dark:bg-[#171717]/95 text-neutral-600 dark:text-neutral-300 shadow-sm border border-neutral-200/70 dark:border-neutral-700/60 backdrop-blur-md">
+              <span class="px-3.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-pazo-panel text-pazo-muted border border-pazo-line">
                 ${escapeHtml(dividerLabel)}
               </span>
             </div>
@@ -897,7 +892,7 @@
     badge.classList.remove("hidden");
     toggleBtn.classList.remove("hidden");
     if (currentAccess && !chatAiAvailable() || activeChatChannel() === "instagram" && !target?.can_send) {
-      badge.className = "text-xs text-neutral-500";
+      badge.className = "text-xs text-pazo-muted";
       badge.textContent = "IA indispon\xEDvel neste canal";
       toggleBtn.classList.add("hidden");
       sideText.textContent = "IA indispon\xEDvel neste canal";

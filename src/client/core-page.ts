@@ -710,16 +710,6 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
 
     const formatTime = formatMessageTime;
 
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
 function revealAccountEntry() {
   const root=document.documentElement;
   const finish=()=>{root.classList.remove('pazo-entry-pending','pazo-entry-revealing');try{sessionStorage.removeItem('pazo_entry_reveal');}catch{}};
@@ -1134,7 +1124,6 @@ Object.assign(window, {
   updateLiveBrasiliaClock,
   startLiveBrasiliaSync,
   fetchServerTime,
-  escapeHtml,
   revealAccountEntry,
   closeAccountMenu,
   toggleAccountMenu,

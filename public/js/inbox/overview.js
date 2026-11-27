@@ -6,11 +6,6 @@
     return channel + "-conexao";
   }
 
-  // src/shared/http.ts
-  function escapeHtml(value) {
-    return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-  }
-
   // src/client/overview-page.ts
   var node = (id) => document.getElementById(id);
   var field = (form, name) => form.querySelector(`[name="${name}"]`);

@@ -1,6 +1,5 @@
 import type { SimulationAction } from '../attendance/actions';
 import type { SupportedChannel } from '../channels/channels';
-import { escapeHtml } from '../shared/http';
 import { SIMULATION_MEDIA_HINT, SIMULATION_MEDIA_LIMIT, simulationFileType } from '../attendance/simulation-media';
 import { createChatAudioPlayers, renderChatBubble, renderChatMessageBody } from './chat-message-view';
 import { startSimulationRecording } from './simulation-recording';

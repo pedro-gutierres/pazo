@@ -1,15 +1,29 @@
 :root {
-  --pazo-bg:#f7f7f8;
-  --pazo-panel:#ffffff;
-  --pazo-soft:#f0f0f2;
-  --pazo-text:#141415;
-  --pazo-muted:#595960;
-  --pazo-line:#d4d4d8;
-  --pazo-control-line:#8c8c94;
-  --pazo-accent:#141415;
-  --pazo-accent-soft:#ebebee;
-  --pazo-accent-line:#8c8c94;
-  --pazo-on-accent:#ffffff;
+  --pazo-neutral-bg:#f7f7f8;
+  --pazo-neutral-panel:#ffffff;
+  --pazo-neutral-soft:#f0f0f2;
+  --pazo-neutral-text:#141415;
+  --pazo-neutral-muted:#595960;
+  --pazo-neutral-line:#d4d4d8;
+  --pazo-neutral-control-line:#8c8c94;
+  --pazo-neutral-accent:#141415;
+  --pazo-neutral-accent-soft:#ebebee;
+  --pazo-neutral-accent-line:#8c8c94;
+  --pazo-neutral-on-accent:#ffffff;
+  --pazo-bg:var(--pazo-neutral-bg);
+  --pazo-panel:var(--pazo-neutral-panel);
+  --pazo-soft:var(--pazo-neutral-soft);
+  --pazo-text:var(--pazo-neutral-text);
+  --pazo-muted:var(--pazo-neutral-muted);
+  --pazo-line:var(--pazo-neutral-line);
+  --pazo-control-line:var(--pazo-neutral-control-line);
+  --pazo-accent:var(--pazo-neutral-accent);
+  --pazo-accent-soft:var(--pazo-neutral-accent-soft);
+  --pazo-accent-line:var(--pazo-neutral-accent-line);
+  --pazo-on-accent:var(--pazo-neutral-on-accent);
+  --pazo-channel-line:var(--pazo-neutral-line);
+  --pazo-channel-accent:var(--pazo-neutral-accent);
+  --pazo-channel-accent-soft:var(--pazo-neutral-accent-soft);
   --pazo-danger:#b42334;
   --pazo-danger-line:#c9606d;
   --pazo-success-line:#3c7a5c;
@@ -20,17 +34,17 @@
   color-scheme:light;
 }
 :root.dark {
-  --pazo-bg:#0e0e10;
-  --pazo-panel:#161618;
-  --pazo-soft:#212124;
-  --pazo-text:#f4f4f5;
-  --pazo-muted:#a1a1aa;
-  --pazo-line:#2b2b30;
-  --pazo-control-line:#656570;
-  --pazo-accent:#f4f4f5;
-  --pazo-accent-soft:#26262b;
-  --pazo-accent-line:#45454d;
-  --pazo-on-accent:#141415;
+  --pazo-neutral-bg:#0e0e10;
+  --pazo-neutral-panel:#161618;
+  --pazo-neutral-soft:#212124;
+  --pazo-neutral-text:#f4f4f5;
+  --pazo-neutral-muted:#a1a1aa;
+  --pazo-neutral-line:#2b2b30;
+  --pazo-neutral-control-line:#656570;
+  --pazo-neutral-accent:#f4f4f5;
+  --pazo-neutral-accent-soft:#26262b;
+  --pazo-neutral-accent-line:#45454d;
+  --pazo-neutral-on-accent:#141415;
   --pazo-danger:#f5949c;
   --pazo-danger-line:#b8535f;
   --pazo-warning:#f5cf84;
@@ -52,6 +66,9 @@
   --pazo-accent-soft:#dff0e7;
   --pazo-accent-line:#64967d;
   --pazo-on-accent:#ffffff;
+  --pazo-channel-line:#c8dad0;
+  --pazo-channel-accent:#1f6b4b;
+  --pazo-channel-accent-soft:#dff0e7;
 }
 :root.dark :is([data-channel="whatsapp"], [data-channel-theme="whatsapp"]) {
   --pazo-bg:#0c120f;
@@ -65,6 +82,9 @@
   --pazo-accent-soft:#1b3328;
   --pazo-accent-line:#3d6b56;
   --pazo-on-accent:#0c1a14;
+  --pazo-channel-line:#25362d;
+  --pazo-channel-accent:#78cfa6;
+  --pazo-channel-accent-soft:#1b3328;
 }
 [data-channel="instagram"],
 [data-channel-theme="instagram"] {
@@ -79,6 +99,9 @@
   --pazo-accent-soft:#f6e1ea;
   --pazo-accent-line:#c47697;
   --pazo-on-accent:#ffffff;
+  --pazo-channel-line:#decad4;
+  --pazo-channel-accent:#a6245b;
+  --pazo-channel-accent-soft:#f6e1ea;
 }
 :root.dark :is([data-channel="instagram"], [data-channel-theme="instagram"]) {
   --pazo-bg:#130d10;
@@ -92,6 +115,42 @@
   --pazo-accent-soft:#361a27;
   --pazo-accent-line:#7a405b;
   --pazo-on-accent:#1f0b14;
+  --pazo-channel-line:#38252f;
+  --pazo-channel-accent:#ef87b4;
+  --pazo-channel-accent-soft:#361a27;
+}
+/* Keep dashboard shell chrome neutral while preserving channel-adapted framing borders and nav accents. */
+:where(body[data-channel]) :where(
+  .pazo-sidebar,
+  .pazo-dashboard-page-header,
+  .pazo-account-menu,
+  .pazo-support-panel,
+  .pazo-support-launcher,
+  #modalCreateWorkspace,
+  #billingCheckoutModal,
+  #billingPaymentMethodModal
+) {
+  --pazo-bg:var(--pazo-neutral-bg);
+  --pazo-panel:var(--pazo-neutral-panel);
+  --pazo-soft:var(--pazo-neutral-soft);
+  --pazo-text:var(--pazo-neutral-text);
+  --pazo-muted:var(--pazo-neutral-muted);
+  --pazo-line:var(--pazo-neutral-line);
+  --pazo-control-line:var(--pazo-neutral-control-line);
+  --pazo-accent:var(--pazo-neutral-accent);
+  --pazo-accent-soft:var(--pazo-neutral-accent-soft);
+  --pazo-accent-line:var(--pazo-neutral-accent-line);
+  --pazo-on-accent:var(--pazo-neutral-on-accent);
+}
+body[data-channel] .pazo-sidebar { border-right-color:var(--pazo-channel-line); }
+body[data-channel] .pazo-sidebar .pazo-nav-item[aria-current=page] {
+  color:var(--pazo-channel-accent);
+  background:var(--pazo-channel-accent-soft);
+}
+body[data-channel] .pazo-dashboard-page-header { border-bottom-color:var(--pazo-channel-line); }
+body[data-channel] .pazo-support-chat { border-top-color:var(--pazo-channel-line); }
+@media (min-width: 1100px) {
+  body[data-channel] .pazo-support-chat { border-left-color:var(--pazo-channel-line); }
 }
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 ::selection{background:var(--pazo-accent);color:var(--pazo-on-accent)}
@@ -288,11 +347,14 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-support-form input { padding: 9px 12px; }
 .pazo-support-form .pazo-primary { flex: none; width: 40px; min-height: 40px; padding: 0; font-size: .875rem; }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (hover: none) and (pointer: coarse) {
   .pazo-dashboard input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=color]):not([type=file]):not(.pazo-native-control),
   .pazo-dashboard textarea,
+  .pazo-dashboard select:not(.pazo-native-control),
   .pazo-public input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=color]):not([type=file]),
   .pazo-public textarea,
+  .pazo-public select:not(.pazo-native-control),
+  .pazo-popover-search,
   #supportMessageInput { font-size: 16px; }
 }
 
@@ -552,9 +614,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar .pazo-nav-item span{flex-shrink:0}
   .pazo-sidebar .pazo-nav-label{max-height:48px;overflow:hidden;white-space:nowrap;transition:max-height .55s cubic-bezier(.22,1,.36,1),padding .55s cubic-bezier(.22,1,.36,1),opacity .3s ease,visibility 0s linear .3s}
   .pazo-sidebar .pazo-brand-name,.pazo-sidebar .pazo-nav-item span{transition:opacity .3s ease,visibility 0s linear;white-space:nowrap}
-  #sidebarWorkspaceBtn{justify-content:center;transition:padding-inline var(--pazo-sidebar-transition),gap var(--pazo-sidebar-transition),background-color .15s,border-color .15s}
-  #sidebarWsLabel{transition:flex-grow var(--pazo-sidebar-transition),opacity .3s ease}
-  #sidebarWsChevron{width:10px;text-align:center;overflow:hidden;transition:width var(--pazo-sidebar-transition),opacity .3s ease,transform .15s}
+  #sidebarWorkspaceBtn{justify-content:flex-start;padding-inline:13px;overflow:hidden;transition:width var(--pazo-sidebar-transition),gap var(--pazo-sidebar-transition),background-color .15s}
+  #sidebarWsLabel{transition:flex-grow var(--pazo-sidebar-transition),opacity .2s ease,visibility 0s linear}
+  #sidebarWsChevron{width:10px;text-align:center;overflow:hidden;transition:width var(--pazo-sidebar-transition),opacity .2s ease,transform .15s}
   /* Hover expands the fixed sidebar over the space already allocated to the page. */
   .pazo-dashboard.pazo-sidebar-collapsed{padding-left:var(--pazo-sidebar-collapsed-width)}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])){width:var(--pazo-sidebar-collapsed-width)}
@@ -564,8 +626,8 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) .pazo-nav-label{max-height:18px;padding:0;transition-delay:0s,0s,0s,.3s}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) .pazo-nav-item{width:44px;gap:0;padding:11px 13px;overflow:hidden}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) .pazo-nav-submenu{display:none}
-  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWorkspaceBtn{padding-inline:2px;gap:0}
-  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsLabel{flex-grow:0;opacity:0}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWorkspaceBtn{width:44px;gap:0}
+  .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsLabel{flex-grow:0;opacity:0;visibility:hidden}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])) #sidebarWsChevron{width:0;opacity:0}
 }
 

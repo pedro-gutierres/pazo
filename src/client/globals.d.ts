@@ -57,7 +57,9 @@ declare global {
 
   interface Window {
     pazoState?: Record<string, any>;
-    pazoData?: Record<string, any>;
+    pazoData?: Record<string, any> & {
+      escapeHtml: (value: unknown) => string;
+    };
     pazoUI?: any;
     __PAZO_CONTEXT__?: {
       workspaceSlug?: string;
@@ -67,7 +69,7 @@ declare global {
     fbAsyncInit?: () => void;
     Stripe?: any;
     showToast?: (message: string, type?: string) => void;
-    escapeHtml?: (str: string | null | undefined) => string;
+    escapeHtml?: (value: unknown) => string;
     updateChatComposer?: () => void;
     openChannelChat?: (channel: import('../channels/channels').SupportedChannel, conversationId?: string) => Promise<void>;
     loadFunnelChannels?: () => Promise<void>;
@@ -115,6 +117,7 @@ declare global {
   }
 
   const workspaceDisplayName: (name?: string | null) => string;
+  const escapeHtml: (value: unknown) => string;
   const formatWorkspaceDate: (dateStr?: string | null) => string;
   const loadAccountWorkspaces: () => Promise<void>;
   const loadAccountInvites: () => Promise<void>;

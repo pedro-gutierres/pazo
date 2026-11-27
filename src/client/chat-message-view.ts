@@ -1,5 +1,3 @@
-import { escapeHtml } from '../shared/http';
-
 interface ChatMessageBody {
   id: number | string;
   body?: string;
@@ -141,8 +139,8 @@ export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number 
           '<i id="audioIcon_' + m.id + '" class="fa-solid fa-play text-[11px] ml-0.5"></i>' +
         '</button>' +
         '<div class="flex-1 min-w-0">' +
-          '<input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-neutral-200 dark:bg-neutral-600 rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]">' +
-          '<div class="flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-300 mt-1">' +
+          '<input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-pazo-soft rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]">' +
+          '<div class="flex items-center justify-between text-[10px] text-pazo-muted mt-1">' +
             '<span id="audioTime_' + m.id + '" class="font-mono">0:00</span>' +
             '<span class="flex items-center gap-1.5">' +
               '<i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i>' +
@@ -152,17 +150,17 @@ export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number 
         '</div>' +
         '<audio id="audioEl_' + m.id + '" data-msg-id="' + m.id + '" preload="metadata" src="' + mediaUrl(m.id) + '"></audio>' +
       '</div>' +
-      '<div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-neutral-400 italic py-1"><i class="fa-regular fa-clock mr-1"></i>Áudio ' + unavailable + '</div>';
+      '<div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-pazo-muted italic py-1"><i class="fa-regular fa-clock mr-1"></i>Áudio ' + unavailable + '</div>';
     } else {
-      html += '<div class="text-[11px] text-neutral-400 italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>Áudio indisponível</div>';
+      html += '<div class="text-[11px] text-pazo-muted italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>Áudio indisponível</div>';
     }
 
     if (hasTranscript) {
-      html += '<button type="button" data-chat-action="transcript" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 transition">' +
+      html += '<button type="button" data-chat-action="transcript" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-[11px] font-semibold text-pazo-text transition">' +
         '<i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i>' +
         '<span id="btnTranscriptText_' + m.id + '">Exibir transcrição</span>' +
       '</button>' +
-      '<div id="transcriptBox_' + m.id + '" class="hidden p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200/70 dark:border-neutral-700/60 text-[11px] text-neutral-700 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap break-words">' +
+      '<div id="transcriptBox_' + m.id + '" class="hidden p-2.5 rounded-xl bg-pazo-soft border border-pazo-line text-[11px] text-pazo-text leading-relaxed whitespace-pre-wrap break-words">' +
         escapeHtml(transcript) +
       '</div>';
     } else if (m.channel === 'instagram' && rawBody && !rawBody.startsWith('[Mensagem de áudio recebida]')) {
@@ -180,19 +178,19 @@ export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number 
     if (m.media_key) {
       html += '<div class="relative group">' +
         '<img src="' + mediaUrl(m.id) + '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' + m.id + '" ' +
-          'class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-neutral-200/60 dark:border-neutral-700/50 bg-neutral-100 dark:bg-neutral-900">' +
-        '<div class="hidden px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/70 text-[11px] text-neutral-400 italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' + (unavailable.startsWith('expirado') ? 'expirada (retenção de 30 dias)' : 'indisponível') + '</div>' +
+          'class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft">' +
+        '<div class="hidden px-3 py-2 rounded-lg bg-pazo-soft border border-pazo-line text-[11px] text-pazo-muted italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' + (unavailable.startsWith('expirado') ? 'expirada (retenção de 30 dias)' : 'indisponível') + '</div>' +
       '</div>' +
       '<div class="flex items-center justify-between gap-2 text-[11px]">' +
-        '<button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-300 hover:text-[var(--pazo-accent)] dark:hover:text-[var(--pazo-accent)] font-semibold transition">' +
+        '<button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-pazo-muted hover:text-[var(--pazo-accent)] font-semibold transition">' +
           '<i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span>' +
         '</button>' +
-        '<a href="' + mediaUrl(m.id,undefined,true) + '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-700/60 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-semibold transition">' +
+        '<a href="' + mediaUrl(m.id,undefined,true) + '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-pazo-text font-semibold transition">' +
           '<i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span>' +
         '</a>' +
       '</div>';
     } else {
-      html += '<div class="text-[11px] text-neutral-400 italic">[Imagem indisponível]</div>';
+      html += '<div class="text-[11px] text-pazo-muted italic">[Imagem indisponível]</div>';
     }
     if (showCaption) {
       html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(caption) + '</div>';

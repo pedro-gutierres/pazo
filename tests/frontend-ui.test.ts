@@ -8,6 +8,8 @@ import { INBOX_BLOCKS_VIEW_HTML } from '../src/views/inbox/blocks-view';
 import { REGISTER_HTML } from '../src/views/register';
 import { LOGIN_HTML } from '../src/views/login';
 import { LANDING_HTML } from '../src/views/landing';
+import { ADMIN_HTML } from '../src/views/admin';
+import { escapeHtml } from '../src/shared/http';
 import type { Env } from '../src/shared/types';
 import { PLANS } from '../src/billing/plans';
 import { handoffFunnel, serviceFunnel, salesFunnel, triageFunnel } from './funnel-fixtures';
@@ -3453,4 +3455,53 @@ test('Landing alterna prévia entre WhatsApp e Instagram e sincroniza tema claro
     assert.equal(doc.documentElement.classList.contains('dark'), true);
     assert.equal(window.localStorage.getItem('pazo_theme'), 'dark');
   } finally { await window.happyDOM.close(); }
+});
+
+test('escapeHtml é única, segura contra null/undefined/números e não duplica regex nos bundles do painel', async () => {
+  assert.equal(escapeHtml(null), '');
+  assert.equal(escapeHtml(undefined), '');
+  assert.equal(escapeHtml(0), '0');
+  assert.equal(escapeHtml(42), '42');
+  assert.equal(escapeHtml(`<a href="x" title='y'>&</a>`), '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;');
+
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
+  try {
+    assert.equal(typeof window.escapeHtml, 'function');
+    assert.equal(window.escapeHtml, window.pazoData.escapeHtml);
+    assert.equal(window.escapeHtml!(null), '');
+    assert.equal(window.escapeHtml!(undefined), '');
+    assert.equal(window.escapeHtml!(0), '0');
+    assert.equal(window.escapeHtml!(`<script>'&"</script>`), '&lt;script&gt;&#39;&amp;&quot;&lt;/script&gt;');
+  } finally { await window.happyDOM.close(); }
+
+  const bundles = fs.readdirSync('public/js/inbox').filter(name => name.endsWith('.js'));
+  const bundlesWithEscapeRegex = bundles.filter(name =>
+    fs.readFileSync(`public/js/inbox/${name}`, 'utf8').includes('[&<>"\']')
+  );
+  assert.deepEqual(bundlesWithEscapeRegex, ['data.js']);
+  for (const name of bundles) {
+    assert.doesNotMatch(fs.readFileSync(`public/js/inbox/${name}`, 'utf8'), /\bescapeHtml2\b/, name);
+  }
+});
+
+test('Proteção contra zoom iOS Safari cobre inputs, textareas, selects, popover search e dispositivos touch, e /admin carrega fonte variável', () => {
+  const css = fs.readFileSync('public/css/pazo.css', 'utf8');
+  assert.match(
+    css,
+    /@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.pazo-dashboard select:not\(\.pazo-native-control\)[\s\S]*?\.pazo-public select:not\(\.pazo-native-control\)[\s\S]*?\.pazo-popover-search[\s\S]*?font-size: 16px;/
+  );
+  assert.ok(ADMIN_HTML.includes('Plus+Jakarta+Sans:wght@400..800'));
+});
+
+test('Adaptação de canal mantém o shell do dashboard neutro e preserva contornos e item ativo do menu', () => {
+  const css = fs.readFileSync('public/css/pazo.css', 'utf8');
+  assert.match(
+    css,
+    /:where\(body\[data-channel\]\) :where\([\s\S]*?\.pazo-sidebar,[\s\S]*?\.pazo-dashboard-page-header,[\s\S]*?\.pazo-account-menu,[\s\S]*?\.pazo-support-panel,[\s\S]*?\.pazo-support-launcher,[\s\S]*?#modalCreateWorkspace,[\s\S]*?--pazo-panel:var\(--pazo-neutral-panel\)/
+  );
+  assert.match(css, /body\[data-channel\] \.pazo-sidebar \{ border-right-color:var\(--pazo-channel-line\); \}/);
+  assert.match(css, /body\[data-channel\] \.pazo-sidebar \.pazo-nav-item\[aria-current=page\] \{[\s\S]*?color:var\(--pazo-channel-accent\);[\s\S]*?background:var\(--pazo-channel-accent-soft\);/);
+  assert.match(css, /body\[data-channel\] \.pazo-dashboard-page-header \{ border-bottom-color:var\(--pazo-channel-line\); \}/);
+  assert.match(css, /body\[data-channel\] \.pazo-support-chat \{ border-top-color:var\(--pazo-channel-line\); \}/);
+  assert.match(css, /body\[data-channel\] \.pazo-support-chat \{ border-left-color:var\(--pazo-channel-line\); \}/);
 });

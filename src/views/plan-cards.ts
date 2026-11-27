@@ -1,9 +1,9 @@
 import { PLANS, type PlanOffer } from '../billing/plans';
+import { escapeHtml } from '../shared/http';
 
-const safe=(value:string)=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 export function planCards(inbox = false, offers:Record<string,PlanOffer> | typeof PLANS=PLANS) {
   return `<div class="pazo-pricing-grid pazo-plan-grid${inbox?' pazo-hub-pricing':''}"${inbox?' id="planOffers" data-cycle="yearly"':''}>${Object.entries(offers).map(([tier,plan])=>{
-    const name=safe(plan.name), id=safe(tier);
+    const name=escapeHtml(plan.name), id=escapeHtml(tier);
     const annual=Number((plan.yearly/1200).toFixed(2));
     const features=[
       plan.workspaces===null?'Negócios ilimitados':`Até ${plan.workspaces} ${plan.workspaces===1?'negócio ativo':'negócios ativos'}`,

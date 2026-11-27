@@ -51,6 +51,12 @@
     }
   }
 
+  // src/shared/http.ts
+  function escapeHtml(value) {
+    if (value == null) return "";
+    return String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+  }
+
   // src/client/chat-api.ts
   var base = (channel) => `/api/channels/${channel}/conversations`;
   var conversationPath = (channel, id) => `${base(channel)}/${encodeURIComponent(id)}`;
@@ -116,6 +122,8 @@
     catalogServices,
     professionalOffers,
     professionalScope,
+    escapeHtml,
     navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab }
   });
+  window.escapeHtml = escapeHtml;
 })();

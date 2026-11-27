@@ -18,23 +18,20 @@ O frontend do Pazo **não usa React/Next.js/shadcn**. Toda evolução visual pre
 
 ---
 
-## 2. Diagnóstico atual: o que tira a cara de empresa profissional hoje
+## 2. Histórico de diagnóstico e dívidas remanescentes
 
-Ao inspecionar `public/css/pazo.css`, `src/views/landing.ts`, `src/views/login.ts` e `src/views/inbox/header.ts`, aparecem padrões típicos de interface montada por template/IA e dívidas técnicas que devemos corrigir ao longo do redesign:
+Durante o redesign por fatias (Seção 4), os principais problemas visuais e técnicos originais foram corrigidos:
 
-### A. Sinais visuais de "site gerado por IA" (prioridade na Landing e páginas públicas)
-1. **Eyebrow em caixa alta acima de toda seção:** `CONFIGURAÇÃO DO ATENDIMENTO`, `MENOS ESPERA. MAIS CONVERSAS QUE AVANÇAM.`, `EXPERIMENTE ANTES DE ESCOLHER`, `PODE PERGUNTAR`, `SIMULAÇÃO DE ATENDIMENTO`. Rótulos decorativos repetidos diluem a hierarquia real.
-2. **Numeração decorativa em listas não sequenciais:** `01 / ESCUTA`, `02 / ORGANIZAÇÃO`, `03 / CONTROLE` na seção de recursos (que não é um passo a passo). Numeração só deve existir quando houver ordem real de execução.
-3. **Setas repetidas em CTAs e strings com ponto médio (`·`):** `Testar IA agora ↗`, `Criar conta e simular minha IA →`, `Pazo · Atendimento`, `01 · EXPERIMENTE`. Em excesso, viram marca registrada de template automático.
-4. **Grade uniforme de cards idênticos:** seções diferentes repetindo o mesmo bloco retangular com borda `1px` e raio igual, em vez de variar composição conforme o conteúdo (ex.: produto real em destaque, comparação clara, prova visual concreta).
-5. **Identidade de cor dividida sem hierarquia explícita:** o painel e a landing usam preto/branco puro (`#171717` / `#f5f5f5`), enquanto `#viewChat` e `#viewSettings` já possuem um verde-floresta próprio (`#32634e` no claro / `#a5cdb8` no escuro) que tem muito mais personalidade de marca quando usado com critério.
+- **Resolvidos nas Fatias 1–4:**
+  - Remoção de eyebrows em caixa alta, numeração decorativa (`01 / 02 / 03`) e setas repetidas (`↗` / `→`) nos CTAs da landing e páginas de autenticação (`src/views/landing.ts`, `login.ts`, `register.ts`).
+  - Carregamento do eixo variável `Plus Jakarta Sans:wght@400..800` em `src/views/brand.ts`, `src/views/inbox.ts` e `src/views/admin.ts`.
+  - Proteção contra zoom involuntário no iOS Safari com `font-size: 16px` em `input`, `textarea`, `select` e `.pazo-popover-search` via `@media (max-width: 860px), (hover: none) and (pointer: coarse)` em `public/css/pazo.css`, sem alterar o desktop.
+  - Remoção de estilos inline residuais em `src/views/login.ts` e migração dos estados de chat (carregamento, vazio, erro, divisor de data e mídias indisponíveis) para tokens semânticos `pazo-*`.
+  - Paleta adaptável por canal (`data-channel` / `data-channel-theme`) para WhatsApp e Instagram em modo claro e escuro.
 
-### B. Dívidas técnicas de CSS, tipografia e acessibilidade
-1. **Pesos de fonte inexistentes na fonte carregada:** `pazo.css` usa `font-weight: 550`, `650` e `750`, mas o Google Fonts em `landing.ts`, `login.ts` e `inbox.ts` carrega pesos estáticos (`400;500;600;700` ou `300..800`), não o eixo variável `wght@400..800`. O navegador arredonda ou sintetiza pesos de forma inconsistente.
-2. **Tamanhos de texto pequenos e em `px`:** muitos rótulos, hints e textos de apoio estão em `10px–12px` fixos (em vez de `rem` com piso mínimo legível de `12px–13px` para UI e `14px–16px` para leitura).
-3. **Inputs abaixo de `16px` no mobile:** inputs gerais usam `font-size: 13px` (apenas `#supportMessageInput` sobe para `16px` abaixo de `860px`), o que causa zoom involuntário no iOS Safari.
-4. **Conflito de especificidade com `!important`:** `pazo.css` precisa sobrescrever classes antigas como `bg-white`, `dark:bg-[#171717]` e `border-neutral-*` com `!important`. Migrar gradualmente as views para os tokens `pazo-*` elimina essa gambiarra.
-5. **Estilos inline residuais:** exemplos em `src/views/login.ts` (alerta de sucesso, botão "Esqueci minha senha", input de código).
+- **Dívidas técnicas remanescentes para evoluções futuras:**
+  1. **Tamanhos de texto pequenos em `px`:** alguns rótulos secundários e hints ainda usam `10px–12px` fixos (ideal migrar gradualmente para escala em `rem`).
+  2. **Conflito de especificidade com `!important`:** `public/css/pazo.css` ainda mantém sobrescritas com `!important` para classes Tailwind legadas (`bg-white`, `dark:bg-[#171717]`, `border-neutral-*`) em telas menos acessadas; conforme essas views forem migradas 100% para `pazo-*`, esses overrides podem ser removidos.
 
 ---
 
@@ -62,7 +59,7 @@ A identidade aprovada para o Pazo combina **estética técnico-corporativa limpa
 - **Adaptação por canal (`data-channel` e `data-channel-theme`):**
   - **WhatsApp:** acento verde-esmeralda/floresta sóbrio (`#1f6b4b` claro / `#78cfa6` escuro) + leve tingimento mineral verde nas superfícies.
   - **Instagram:** acento framboesa/magenta profundo e fechado (`#a6245b` claro / `#ef87b4` escuro) + leve tingimento rosado/ameixa nas superfícies, sem gradientes de fundo nem neon.
-  - **Escopo:** página inteira em *Conversas*, *Conexões* e *Atendimento por IA* (acompanhando a aba ativa); escopo local (`data-channel-theme`) no *Simulador*, em `.pazo-channel-pill` da *Visão geral*, *CRM* e popover de conexões.
+  - **Escopo:** área principal da página (`<main>` e popovers/diálogos abertos a partir dela) em *Conversas*, *Conexões* e *Atendimento por IA*, com o shell global (fundo da sidebar, header, popovers do header, painel/botão de suporte e modais globais de conta/workspace) sempre **neutro P&B**, preservando apenas o contorno que emoldura a página (borda direita da sidebar, inferior do header e externa do suporte) e os destaques dos botões/item ativo de canal na sidebar; escopo local (`data-channel-theme`) no *Simulador*, em `.pazo-channel-pill` da *Visão geral*, *CRM* e popover de conexões.
 
 Roteiro por fatias (todas concluídas):
 

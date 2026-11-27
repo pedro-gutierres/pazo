@@ -68,7 +68,7 @@ function resetChatChannel(channel: SupportedChannel) {
   document.getElementById('sideProcedureDetected').replaceChildren();
   document.getElementById('messagesArea').replaceChildren();
   updateChatComposer();
-  document.getElementById('conversationList').innerHTML = '<p class="p-8 text-center text-neutral-400 text-xs" role="status">Sincronizando conversas…</p>';
+  document.getElementById('conversationList').innerHTML = '<p class="p-8 text-center text-pazo-muted text-xs" role="status">Sincronizando conversas…</p>';
 }
 
     // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
@@ -107,7 +107,7 @@ function resetChatChannel(channel: SupportedChannel) {
         const list = dashboardState.conversations || [];
         const container = document.getElementById('conversationList');
         if (container && list.length === 0) {
-          container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Erro ao sincronizar conversas. Tentando reconectar...</div>';
+          container.innerHTML = '<div class="p-8 text-center text-pazo-danger text-xs" role="alert">Erro ao sincronizar conversas. Tentando reconectar…</div>';
         }
       }
     }
@@ -125,7 +125,7 @@ function resetChatChannel(channel: SupportedChannel) {
       );
 
       if (filtered.length === 0) {
-        container.innerHTML = '<div class="p-8 text-center text-neutral-400 text-xs">Nenhuma conversa encontrada.</div>';
+        container.innerHTML = '<div class="p-8 text-center text-pazo-muted text-xs">Nenhuma conversa encontrada.</div>';
         return;
       }
 
@@ -217,8 +217,8 @@ function resetChatChannel(channel: SupportedChannel) {
       renderConversationList();
 
       document.getElementById('messagesArea').innerHTML = `
-        <div class="h-full flex items-center justify-center text-neutral-400 text-xs">
-          <i class="fa-solid fa-circle-notch fa-spin text-sm mr-2"></i> Abrindo conversa...
+        <div class="h-full flex items-center justify-center text-pazo-muted text-xs">
+          <i class="fa-solid fa-circle-notch fa-spin text-sm mr-2 text-pazo-accent" aria-hidden="true"></i> Abrindo conversa…
         </div>
       `;
 
@@ -329,7 +329,7 @@ function resetChatChannel(channel: SupportedChannel) {
       history.replaceChildren();
       for (const sale of conversions.recent) {
         const row = document.createElement('li');
-        row.className = 'rounded-lg border border-neutral-200 p-2 dark:border-neutral-800 break-words';
+        row.className = 'rounded-lg border border-pazo-line bg-pazo-panel p-2 break-words';
         const date = new Date(sale.created_at.replace(' ', 'T') + 'Z');
         const description = document.createElement('strong');
         description.textContent = amountFormat.format(sale.value_cents / 100) + ' · ' + sale.actor_name;
@@ -437,7 +437,7 @@ function resetChatChannel(channel: SupportedChannel) {
     function renderMessages(msgs) {
       const area = document.getElementById('messagesArea');
       if (msgs.length === 0) {
-        area.innerHTML = '<div class="h-full flex items-center justify-center text-neutral-400 text-xs">Nenhuma mensagem nesta conversa ainda.</div>';
+        area.innerHTML = '<div class="h-full flex items-center justify-center text-pazo-muted text-xs">Nenhuma mensagem nesta conversa ainda.</div>';
         return;
       }
 
@@ -453,7 +453,7 @@ function resetChatChannel(channel: SupportedChannel) {
           const dividerLabel = getWhatsAppDateDividerLabel(d);
           htmlParts.push(`
             <div class="flex justify-center my-3.5 sticky top-1 z-10 select-none">
-              <span class="px-3.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-white/95 dark:bg-[#171717]/95 text-neutral-600 dark:text-neutral-300 shadow-sm border border-neutral-200/70 dark:border-neutral-700/60 backdrop-blur-md">
+              <span class="px-3.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-pazo-panel text-pazo-muted border border-pazo-line">
                 ${escapeHtml(dividerLabel)}
               </span>
             </div>
@@ -504,7 +504,7 @@ function resetChatChannel(channel: SupportedChannel) {
       toggleBtn.classList.remove('hidden');
 
       if ((currentAccess && !chatAiAvailable()) || (activeChatChannel() === 'instagram' && !target?.can_send)) {
-        badge.className = 'text-xs text-neutral-500';
+        badge.className = 'text-xs text-pazo-muted';
         badge.textContent = 'IA indisponível neste canal';
         toggleBtn.classList.add('hidden');
         sideText.textContent = 'IA indisponível neste canal';

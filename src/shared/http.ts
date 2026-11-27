@@ -34,8 +34,9 @@ export function jsonResponse(
   });
 }
 
-export function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, character =>
+export function escapeHtml(value: unknown): string {
+  if (value == null) return "";
+  return String(value).replace(/[&<>"']/g, character =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 }
 

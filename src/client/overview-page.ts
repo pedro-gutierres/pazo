@@ -1,6 +1,5 @@
 import { channelNames, connectionTab } from '../shared/dashboard-navigation';
 import type { SupportedChannel } from '../channels/channels';
-import { escapeHtml } from '../shared/http';
 import type { accountOverview } from '../account/overview-repo';
 
 type Overview = Awaited<ReturnType<typeof accountOverview>>;
