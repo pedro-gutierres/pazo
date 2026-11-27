@@ -1,31 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import fs from 'node:fs';
+import path from 'node:path';
 import worker from '../src/index';
 import { createSessionToken } from '../src/account/auth';
 import { getTenantById } from '../src/db';
 import { finishPlanUsage, reservePlanUsage } from '../src/billing/plans';
-import { aggregateMetrics, periodRange } from '../src/account/agency-repo';
+import { aggregateMetrics, periodRange } from '../src/account/overview-repo';
 import { disconnectTenantWhatsApp } from '../src/account/business-repo';
 import { flushWhatsAppAlerts, observeWhatsAppSend, recordWhatsAppHealth } from '../src/channels/whatsapp-health';
 import { sendText } from '../src/channels/whatsapp';
 import type { Env } from '../src/shared/types';
 import { MockD1Database } from './d1-mock';
 
-const agencyMigration = '0033_agency_control_tower_and_reports.sql';
-const reportsRemovalMigration = '0044_remove_workspace_reports.sql';
-
-function setup(beforeMigration?: string) {
+function setup() {
   const db = new MockD1Database();
-  for (const migration of fs.readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
-    if (migration === beforeMigration) break;
-    db.sqlite.exec(fs.readFileSync('migrations/'+migration,'utf8'));
-  }
-  if (beforeMigration && beforeMigration < '0051_stripe_billing.sql') {
-    db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
-  }
+  db.applyMigrations(path.resolve('migrations'));
   const env: Env = {
-    DB:db, INBOX:{} as Queue, AUTH_SECRET:'agency-test-secret', GRAPH_VERSION:'v26.0',
+    DB:db, INBOX:{} as Queue, AUTH_SECRET:'overview-test-secret', GRAPH_VERSION:'v26.0',
     META_APP_SECRETS:'secret', WA_VERIFY_TOKEN:'token', ANTHROPIC_API_KEY:'test', CLAUDE_MODEL:'test', CLAUDE_EFFORT:'low',
   } as Env;
   const addUser = (id: number) => db.sqlite.prepare('INSERT INTO users(id,tenant_id,email,password_hash,name,slug) VALUES(?,?,?,?,?,?)')
@@ -47,17 +38,7 @@ async function api(env: Env, path: string, headers?: HeadersInit, method = 'GET'
   return worker.fetch(new Request('https://pazo.test'+path,{headers,method,body}),env);
 }
 const json = (body: unknown) => JSON.stringify(body);
-const quotaUrl = (workspace: string) => '/api/agency/workspaces/'+workspace+'/quota';
-
-test('0033 backfills configured connections without opening incidents or setting a quota', () => {
-  const {db} = setup(agencyMigration);
-  db.sqlite.exec("UPDATE tenants SET wa_connected_at='2026-01-01 00:00:00',access_token_enc='test' WHERE id='clienta'");
-  db.sqlite.exec(fs.readFileSync('migrations/'+agencyMigration,'utf8'));
-  const read = db.sqlite.prepare('SELECT wa_health_status,monthly_responses_limit FROM tenants WHERE id=?');
-  assert.deepEqual({...read.get('clienta')},{wa_health_status:'connected',monthly_responses_limit:null});
-  assert.equal(read.get('clientb')?.wa_health_status,'disconnected');
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS size FROM whatsapp_health_alerts').get()?.size,0);
-});
+const quotaUrl = (workspace: string) => '/api/overview/workspaces/'+workspace+'/quota';
 
 test('quota guards reserve atomically with scoped limits, releases, and account precedence', async () => {
   const {db,env} = setup();
@@ -89,7 +70,7 @@ test('overview is account-scoped, uses a constant number of queries, and separat
   assert.equal(await reservePlanUsage(env,tenant,'responses','dashboard',2),'reserved');
   const denied = await api(env,quotaUrl('clienta'),admin,'PATCH',json({monthly_responses_limit:0}));
   assert.equal(denied.status,403);
-  const guest = await (await api(env,'/api/agency/overview',admin)).json() as any;
+  const guest = await (await api(env,'/api/overview',admin)).json() as any;
   assert.deepEqual(guest.workspaces.map((row:any) => row.slug),['clienta']);
   assert.equal(guest.pool,null);
   assert.deepEqual(guest.alerts,[{slug:'clienta',kind:'exhausted'}]);
@@ -100,49 +81,13 @@ test('overview is account-scoped, uses a constant number of queries, and separat
     const current = db.sqlite.prepare('SELECT count(*) AS total FROM tenants WHERE owner_user_id=1').get()?.total as number;
     for (let i=current;i<size;i++) addWorkspace('extra'+i,1);
     queries = 0;
-    const payload = await (await api(env,'/api/agency/overview',owner)).json() as any;
+    const payload = await (await api(env,'/api/overview',owner)).json() as any;
     assert.equal(queries,5);
     assert.equal(payload.workspaces.length,size);
     assert.equal(payload.pool.allocated,2);
     assert.equal(payload.pool.used,2);
   }
-});
-
-test('retired report and branding routes return 404 before and after the data migration', async () => {
-  const {db,env} = setup(reportsRemovalMigration);
-  const owner = {cookie:await cookie(env,1),'X-Workspace-Slug':'clienta'};
-  db.sqlite.exec(`
-    INSERT INTO workspace_reports(id,tenant_id,created_by_user_id,public_token,title,period_type,period_start,period_end)
-    VALUES('old-report','clienta',1,'existing-report-token','Relatório anterior','rolling_30d','2026-03-01','2026-03-31');
-    INSERT INTO agency_branding(user_id,agency_name,logo_r2_key)
-    VALUES(1,'Agência anterior','agency-branding/old-logo');
-    UPDATE tenants SET monthly_responses_limit=2 WHERE id='clienta';
-  `);
-  const retired = [
-    ['/r/existing-report-token','GET'], ['/r/existing-report-token','HEAD'],
-    ['/api/public/report-logo/existing-report-token','GET'],
-    ['/api/workspace/reports','GET'], ['/api/workspace/reports','POST'],
-    ['/api/workspace/reports/preview','POST'], ['/api/workspace/reports/preview-logo','GET'],
-    ['/api/workspace/reports/old-report','DELETE'], ['/api/agency/branding','PATCH'],
-    ['/api/agency/branding/logo','GET'], ['/api/agency/branding/logo','DELETE'],
-  ];
-  async function assertRetiredRoutes() {
-    for (const [path,method] of retired) {
-      for (const headers of [undefined,owner]) {
-        const response = await api(env,path,headers,method);
-        assert.equal(response.status,404,method+' '+path);
-        assert.equal(response.headers.get('cache-control'),'private, no-store');
-      }
-    }
-  }
-  await assertRetiredRoutes();
-  assert.equal(db.sqlite.prepare("SELECT view_count FROM workspace_reports WHERE id='old-report'").get()?.view_count,0);
-  db.sqlite.exec(fs.readFileSync('migrations/'+reportsRemovalMigration,'utf8'));
-  assert.deepEqual(db.sqlite.prepare("SELECT name FROM sqlite_master WHERE name IN ('workspace_reports','agency_branding')").all(),[]);
-  await assertRetiredRoutes();
-  const overview = await (await api(env,'/api/agency/overview',owner)).json() as any;
-  assert.equal(overview.pool.allocated,2);
-  assert.equal(overview.workspaces.find((row:any) => row.slug==='clienta').quota.limit,2);
+  assert.equal((await api(env,'/api/agency/overview',admin)).status,404);
 });
 
 test('overview aggregates leads and sales in the selected São Paulo period', async () => {
@@ -223,7 +168,7 @@ test('overview aggregates workspace metrics and channel health independently of 
     UPDATE tenants SET monthly_responses_limit=7 WHERE id='clienta';`);
   const owner = {cookie:await cookie(env,1),'X-Workspace-Slug':'clientb'};
   const admin = {cookie:await cookie(env,2),'X-Workspace-Slug':'clientb'};
-  const overviewPath = '/api/agency/overview';
+  const overviewPath = '/api/overview';
   const global = await (await api(env,overviewPath+'?period=30d',owner)).json() as any;
   assert.equal(global.totals.leads,2);
   assert.deepEqual(global.workspaces.map((row:any)=>row.slug),['clienta','clientb']);
@@ -241,7 +186,7 @@ test('overview aggregates workspace metrics and channel health independently of 
   assert.equal(global.workspaces.find((row:any)=>row.slug==='clientb').instagram,'connected');
   for (const slug of ['clienta','clientb','other','missing']) {
     for (const headers of [owner,admin]) {
-      assert.equal((await api(env,'/api/agency/workspaces/'+slug+'/overview',headers)).status,404);
+      assert.equal((await api(env,'/api/overview/workspaces/'+slug+'/overview',headers)).status,404);
     }
   }
   assert.equal((await api(env,overviewPath+'?period=bad',owner)).status,400);

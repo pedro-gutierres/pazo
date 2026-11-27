@@ -4,7 +4,7 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
       const _pazoOrigFetch = window.fetch;
       window.fetch = function(input, init) {
         const activeSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
-        if (activeSlug && typeof input === 'string' && input.startsWith('/api/') && !input.startsWith('/api/agency/')
+        if (activeSlug && typeof input === 'string' && input.startsWith('/api/') && !input.startsWith('/api/overview')
           && input !== '/api/support' && !/^\/api\/support[/?]/.test(input)) {
           init = init || {};
           const headers = new Headers(init.headers || {});
@@ -92,7 +92,7 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
       crm: { title:'Funil', view:'viewCrm' },
       followup: { title:'Follow-up', view:'viewFollowup' },
       tracking: { title:'Tráfego & Integrações', view:'viewTracking' },
-      settings: { title:'Seu WhatsApp de atendimento', view:'viewSettings' },
+      settings: { title:'Conexão do WhatsApp', view:'viewSettings' },
       account: { title:'Conta', view:'viewAccount' },
       'workspace-settings': { title:'Configurações do negócio', view:'viewWorkspaceSettings' },
       funis: { title:'Funis de atendimento', view:'viewFunnels' },
@@ -322,7 +322,6 @@ type ChatChannel = import('../channels/channels').SupportedChannel;
         else if (tabId==='workspace-settings' && hasWorkspace) {
           const settings = loadWorkspaceSettingsView();
           const config = loadClinicConfig();
-          loadClinicProfile();
           void Promise.all([settings, config]).then(() => focusField());
         }
         else if (tabId==='funis' && hasWorkspace) {

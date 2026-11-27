@@ -50,6 +50,7 @@ export function buildClinicWhatsAppStatus(
 
   return {
     configured,
+    health_status: tenant.wa_health_status ?? 'unknown',
     phone_number_id: configured ? tenant.phone_number_id : null,
     raw_phone_number_id: tenant.phone_number_id,
     waba_id: tenant.waba_id || null,

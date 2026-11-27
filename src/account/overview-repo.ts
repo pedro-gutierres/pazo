@@ -99,7 +99,7 @@ const windowFilter = (alias: string) => `((${alias}.graceOnly=0 AND
 type InstagramHealth = { status: 'connected' | 'disconnected' | 'error'; updated_at: string | null };
 type OverviewTenant = Tenant & { instagram_status: InstagramHealth['status'] | null; instagram_updated_at: string | null; instagram_ai_enabled: number | null };
 
-export async function agencyOverview(db: D1Database, userId: number, period: Period, now: number) {
+export async function accountOverview(db: D1Database, userId: number, period: Period, now: number) {
   const [workspaces,metrics] = await Promise.all([
     db.prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled
       ${tenantOfferFrom}

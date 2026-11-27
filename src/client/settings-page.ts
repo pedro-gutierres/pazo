@@ -306,9 +306,85 @@ async function acceptAccountWorkspaceInvite(button) {
   }
 }
 
+function togglePasswordFields() {
+  const fields = document.getElementById('passwordFields');
+  if (!fields) return;
+  fields.hidden = !fields.hidden;
+  document.getElementById('togglePasswordFields')?.setAttribute('aria-expanded', String(!fields.hidden));
+  if (!fields.hidden) document.getElementById('spCurrentPassword')?.focus();
+}
+
+async function editAccountEmail() {
+  const input = document.getElementById('accountEmail') as HTMLInputElement | null;
+  const button = document.getElementById('accountEmailEdit') as HTMLButtonElement | null;
+  if (!input || !button) return;
+  if (input.disabled) { input.disabled = false; button.textContent = 'Salvar'; input.focus(); return; }
+  if (!window.pazoUI.validateField(input)) return;
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/clinic/email', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: input.value }) });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.error || 'Erro ao atualizar e-mail.', 'rose'); return; }
+    input.value = data.email; input.disabled = true; button.textContent = 'Editar';
+    if (window.currentUser) window.currentUser.email = data.email;
+    const label = document.getElementById('topUserEmail'); if (label) label.textContent = data.email;
+    showToast('E-mail atualizado.', 'emerald');
+  } catch { showToast('Erro de conexão ao atualizar e-mail.', 'rose'); }
+  finally { button.disabled = false; }
+}
+
+async function handleChangeOwnPassword(e) {
+  e.preventDefault();
+  const currentPassword = (document.getElementById('spCurrentPassword') as HTMLInputElement | null)?.value || '';
+  const password = document.getElementById('spNewPassword') as HTMLInputElement;
+  const confirmation = document.getElementById('spConfirmPassword') as HTMLInputElement;
+  const newPassword = password.value;
+  const form = document.getElementById('ownPasswordForm');
+  window.pazoUI.formError(form);
+  if (newPassword.length < 6) {
+    window.pazoUI.showFieldErrors([{ field: password, message: 'A nova senha deve ter pelo menos 6 caracteres.',
+      resolved: () => password.value.length >= 6 }]);
+    return;
+  }
+  if (newPassword !== confirmation.value) {
+    window.pazoUI.showFieldErrors([{ field: confirmation, message: 'A confirmação de senha não confere.',
+      resolved: () => password.value === confirmation.value }]);
+    return;
+  }
+
+  const btn = document.getElementById('btnChangeOwnPassword') as HTMLButtonElement | null;
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/clinic/password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      window.pazoUI.formError(form, data.error || 'Não foi possível alterar a senha.');
+      return;
+    }
+
+    (document.getElementById('spCurrentPassword') as HTMLInputElement).value = '';
+    password.value = '';
+    confirmation.value = '';
+    const fields = document.getElementById('passwordFields');
+    if (fields) fields.hidden = true;
+    document.getElementById('togglePasswordFields')?.setAttribute('aria-expanded', 'false');
+    showToast('Senha atualizada.', 'emerald');
+  } catch {
+    window.pazoUI.formError(form, 'Erro de conexão ao alterar a senha.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 
 // Expose on window for inbox HTML and frontend tests
 Object.assign(window, waConnect, {
   loadInstagramStatus,
-  loadWorkspaceSettingsView, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite
+  loadWorkspaceSettingsView, workspaceDisplayName, formatWorkspaceDate, renderWorkspaceMembers, handleUpdateWorkspaceName, handleInviteWorkspaceMember, handleRevokeWorkspaceMember, loadAccountWorkspaces, renderAccountWorkspaces, loadAccountInvites, renderAccountInvites, acceptAccountWorkspaceInvite,
+  togglePasswordFields, editAccountEmail, handleChangeOwnPassword,
 });

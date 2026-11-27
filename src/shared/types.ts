@@ -203,6 +203,7 @@ export interface WorkspaceMemberItem {
 
 export interface ClinicWhatsAppStatus {
   configured: boolean;
+  health_status: 'unknown' | 'connected' | 'disconnected' | 'error';
   phone_number_id: string | null;
   raw_phone_number_id: string;
   waba_id: string | null;

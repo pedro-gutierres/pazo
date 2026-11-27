@@ -16,7 +16,7 @@ import { INBOX_MODALS_HTML } from "./inbox/modals";
 import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
 
-import { inboxOverviewViewHtml } from "./inbox/agency-view";
+import { inboxOverviewViewHtml } from "./inbox/overview-view";
 
 const ASSET_VERSION = "112";
 
@@ -105,7 +105,7 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/tracking.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/crm.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/followup.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/agency.js?v=${ASSET_VERSION}"></script>
+  <script src="/js/inbox/overview.js?v=${ASSET_VERSION}"></script>
 </body>
 </html>
 `;

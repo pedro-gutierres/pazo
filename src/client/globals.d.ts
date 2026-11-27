@@ -118,7 +118,6 @@ declare global {
   const formatWorkspaceDate: (dateStr?: string | null) => string;
   const loadAccountWorkspaces: () => Promise<void>;
   const loadAccountInvites: () => Promise<void>;
-  const loadClinicProfile: () => Promise<void>;
   const openModal: (id: string) => void;
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;

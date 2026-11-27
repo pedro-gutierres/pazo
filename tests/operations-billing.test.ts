@@ -310,31 +310,6 @@ test('Catálogo fora do funil consulta itens, respeita a opção e confirma rese
   } finally { globalThis.fetch = old; }
 });
 
-test('Migração 0050 unifica schedule_paid e schedule_free em schedule_service e limpa chaves legadas', () => {
-  const db = new MockD1Database();
-  for (const file of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0050').sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
-  }
-  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES('t50','Negócio','50000',?)")
-    .run(JSON.stringify({ clinic_name: 'Negócio', procedures: ['A'], custom_procedures: [{ name: 'A' }], procedure_items: [{ id: 's1', name: 'A', kind: 'service' }] }));
-  db.sqlite.exec(`
-    INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,behavior_json) VALUES
-      ('f-paid','t50','Pago','schedule_paid','{"service_ids":["s1"],"price":"R$ 100","charge_timing":"antes"}','{}'),
-      ('f-free','t50','Gratuito','schedule_free','{"service_ids":["s1"],"invite_text":"Venha"}','{}');
-  `);
-  db.sqlite.exec(fs.readFileSync('migrations/0050_unify_funnel_objectives.sql', 'utf8'));
-  const rows = db.sqlite.prepare('SELECT id,objective_type,steps_json FROM funnels ORDER BY id').all() as any[];
-  assert.deepEqual(rows.map(row => ({ id: row.id, objective_type: row.objective_type, steps: JSON.parse(row.steps_json) })), [
-    { id: 'f-free', objective_type: 'schedule_service', steps: { service_ids: ['s1'] } },
-    { id: 'f-paid', objective_type: 'schedule_service', steps: { service_ids: ['s1'] } },
-  ]);
-  const cfg = JSON.parse(String(db.sqlite.prepare("SELECT bot_config FROM tenants WHERE id='t50'").get()!.bot_config));
-  assert.equal(cfg.procedures, undefined);
-  assert.equal(cfg.custom_procedures, undefined);
-  assert.equal(cfg.procedure_items.length, 1);
-  assert.throws(() => db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json) VALUES('bad','t50','Legado','schedule_free','{}')`));
-});
-
 test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
   const { env } = setup();
   for (const health of [false, true]) {
@@ -506,62 +481,6 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
     assert.equal((await api(env, '/api/support/reset', user.cookie, { threadId: state.threadId })).status, 404);
     assert.deepEqual(await (await api(env, '/api/support?threadId=' + state.threadId, user.cookie)).json(), state);
   } finally { network.restore(); }
-});
-
-test('Migração do suporte preserva o histórico antigo e o resultado de simulações', async () => {
-  const db = new MockD1Database();
-  const migration = '0042_account_support.sql';
-  const migrations = fs.readdirSync('migrations').filter(file => file.endsWith('.sql')).sort();
-  for (const file of migrations.slice(0, migrations.indexOf(migration))) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations',file),'utf8'));
-  }
-  db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
-  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
-  const user = await account(env);
-  await db.prepare("INSERT INTO support_threads(id,tenant_id,user_id,access_level) VALUES('legacy',?1,?2,1)")
-    .bind(user.id,user.userId).run();
-  await db.prepare("INSERT INTO support_messages(thread_id,role,content) VALUES('legacy','user','Mensagem antiga')").run();
-  const otherWorkspace = await account(env);
-  await db.prepare("INSERT INTO support_threads(id,tenant_id,user_id,access_level,updated_at) VALUES('older',?1,?2,1,'2026-01-01T00:00:00.000Z')")
-    .bind(otherWorkspace.id,user.userId).run();
-  await db.prepare("INSERT INTO support_messages(thread_id,role,content,request_id,created_at) VALUES('older','assistant','Resposta antiga','kept-id','2026-01-01T00:00:00.000Z')").run();
-  await db.prepare(`INSERT INTO support_chat_requests(tenant_id,user_id,access_level,request_id,kind,payload_hash,status,lease,lease_until,updated_at,reply)
-    VALUES(?1,?2,1,'simulation-request','simulation','hash','completed','lease',0,0,'resultado')`)
-    .bind(user.id,user.userId).run();
-
-  db.sqlite.exec(fs.readFileSync(path.join('migrations',migration),'utf8'));
-  const { results: threads } = await db.prepare('SELECT id,active,user_id FROM support_threads ORDER BY id').all();
-  assert.deepEqual(threads.map(row => ({...row})),[
-    { id:'legacy',active:1,user_id:user.userId }, { id:'older',active:0,user_id:user.userId },
-  ]);
-  const { results: messages } = await db.prepare('SELECT thread_id,content,request_id FROM support_messages ORDER BY id').all();
-  assert.deepEqual(messages.map(row => ({...row})),[
-    { thread_id:'legacy',content:'Mensagem antiga',request_id:'legacy-1' },
-    { thread_id:'older',content:'Resposta antiga',request_id:'kept-id' },
-  ]);
-  assert.equal(await db.prepare('SELECT reply FROM attendance_simulation_requests').first('reply'),'resultado');
-  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
-});
-
-test('Migração 0043 preserva conversas ativas e arquivadas, mensagens e chaves estrangeiras', async () => {
-  const db = new MockD1Database();
-  const migration = '0043_support_conversations.sql';
-  for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations',file),'utf8'));
-  }
-  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
-  const user = await registerAccount(env);
-  for (const [id, active] of [['active-chat',1],['archived-chat',0]] as const) {
-    await db.prepare('INSERT INTO support_threads(id,user_id,active) VALUES(?1,?2,?3)').bind(id,user.userId,active).run();
-    await db.prepare("INSERT INTO support_messages(thread_id,role,content,request_id) VALUES(?1,'user',?2,'old-turn')")
-      .bind(id,'Pergunta de ' + id).run();
-  }
-  db.sqlite.exec(fs.readFileSync(path.join('migrations',migration),'utf8'));
-  const { conversations } = await (await api(env, '/api/support/conversations', user.cookie)).json() as any;
-  assert.deepEqual(conversations.map(row => row.title).sort(), ['Pergunta de active-chat','Pergunta de archived-chat']);
-  const archived = await (await api(env, '/api/support?threadId=archived-chat', user.cookie)).json() as any;
-  assert.equal(archived.messages[0].content,'Pergunta de archived-chat');
-  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
 test('Histórico de suporte pagina por atividade e esconde conversas vencidas antes da limpeza', async () => {
@@ -843,18 +762,11 @@ test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia op
 });
 
 test('Rotas de importação foram removidas e bloqueios antigos continuam removíveis', async () => {
-  const db = new MockD1Database();
-  const migration = '0048_retire_legacy_agenda.sql';
-  for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
-  }
-  db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
-  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
+  const { db, env } = setup();
   const user = await account(env);
   const employee = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
-  await db.prepare(`INSERT INTO appointment_blocks(tenant_id,professional_id,starts_at,ends_at,source,batch_id)
-    VALUES(?1,?2,'2030-01-01 10:00','2030-01-01 11:00','pazo_csv','old')`).bind(user.id, employee).run();
-  db.sqlite.exec(fs.readFileSync(path.join('migrations', migration), 'utf8'));
+  await db.prepare(`INSERT INTO appointment_blocks(tenant_id,professional_id,starts_at,ends_at)
+    VALUES(?1,?2,'2030-01-01 10:00','2030-01-01 11:00')`).bind(user.id, employee).run();
 
   for (const operation of ['preview', 'commit', 'undo']) {
     const response = await api(env, '/api/agenda/import/' + operation, user.cookie, { batchId: 'old', confirmed: true });
@@ -1121,17 +1033,31 @@ test('Scripts públicos e scripts das páginas são JavaScript válido',()=>{
   for(const html of [REGISTER_HTML,LOGIN_HTML,INBOX_HTML])for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(match[1].trim())new vm.Script(match[1]);
 });
 
-test('Migração sobre dados antigos preserva contas, credenciais, cota e consultas',async()=>{
-  const db=new MockD1Database();const files=fs.readdirSync('migrations').filter(file=>file.endsWith('.sql')).sort();
-  for(const file of files.filter(file=>file<'0010'))db.sqlite.exec(fs.readFileSync('migrations/'+file,'utf8'));
-  db.sqlite.exec("INSERT INTO tenants(id,name,phone_number_id,bot_config,access_token_enc,plan_status,trial_ends_at,trial_messages_used) VALUES('antiga','Nome anterior','123','{}','mock-token','active','2020-01-01',87)");
-  db.sqlite.exec("INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,scheduled_at) VALUES('antiga','123','Paciente anterior','2030-01-01 10:00')");
-  for(const file of files.filter(file=>file>='0010'))db.sqlite.exec(fs.readFileSync('migrations/'+file,'utf8'));
-  const tenant=await db.prepare("SELECT * FROM tenants WHERE id='antiga'").first<any>();
-  assert.equal(tenant.access_token_enc,'mock-token');
-  assert.equal(await db.prepare("SELECT count(*) AS n FROM pragma_table_info('tenants') WHERE name IN ('business_kind','business_sector','business_sectors','trial_ends_at','commercial_status','business_niche')").first('n'), 0);
+test('Schema e sequência de migrações garantem integridade, chaves estrangeiras e seeds obrigatórios', () => {
+  const files = fs.readdirSync('migrations').filter(file => file.endsWith('.sql')).sort();
+  assert.ok(files.length >= 1);
+  files.forEach((file, idx) => {
+    const match = /^(\d{4})_[a-z0-9_]+\.sql$/.exec(file);
+    assert.ok(match, `Nome de migração fora do padrão: ${file}`);
+    assert.equal(Number(match[1]), idx + 1, `Sequência de migração quebrada em ${file}`);
+  });
+  const db = new MockD1Database();
+  db.sqlite.exec('PRAGMA foreign_keys = ON;');
+  db.applyMigrations(path.resolve('migrations'));
   assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
-  assert.equal((await db.prepare('SELECT patient_name FROM appointments').first<any>()).patient_name,'Paciente anterior');
+  assert.equal(db.sqlite.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+  const offers = db.sqlite.prepare('SELECT id, plan_id, name FROM plan_offers ORDER BY id').all().map(r => ({ ...r }));
+  assert.deepEqual(offers, [
+    { id: 'free-v1', plan_id: 'free', name: 'Free' },
+    { id: 'pro-v1', plan_id: 'pro', name: 'Pro' },
+    { id: 'ultra-v1', plan_id: 'ultra', name: 'Ultra' },
+  ]);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM pragma_table_info('tenants') WHERE name IN ('business_kind','business_sector','business_sectors','trial_ends_at','commercial_status','business_niche')").get()?.n, 0);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM pragma_table_info('professionals') WHERE name='specialty'").get()?.n, 0);
+  db.sqlite.exec("INSERT INTO tenants(id,name,phone_number_id) VALUES('t-check','Negócio','50000')");
+  for (const legacyObjective of ['schedule_free', 'schedule_paid']) {
+    assert.throws(() => db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json) VALUES('bad','t-check','Legado','${legacyObjective}','{}')`));
+  }
 });
 test('Banco impede duas consultas simultâneas no mesmo profissional e horário',async()=>{
   const {db,env}=setup();const user=await account(env);await ready(db,user.id);const prof=await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<any>();
@@ -1230,34 +1156,6 @@ test('O almoço é opcional e mudanças inválidas de expediente preservam a dis
   assert.equal((await patch({ breakStart: null, breakEnd: null })).status, 200);
   assert.deepEqual({ ...await professional() }, { break_start: null, break_end: null });
   assert.equal((await noon()).conflict, false);
-});
-
-test('A migração de especialidade preserva a equipe, o vínculo de serviços e os agendamentos', async () => {
-  const db = new MockD1Database();
-  const migration = '0046_remove_professional_specialty.sql';
-  for (const file of fs.readdirSync('migrations').filter(file => file.endsWith('.sql') && file < migration).sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
-  }
-  db.sqlite.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT; ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT;');
-  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret' } as Env;
-  const user = await account(env);
-  const id = (await db.prepare('SELECT id FROM professionals WHERE tenant_id=?1').bind(user.id).first<number>('id'))!;
-  const scope = JSON.stringify({ mode: 'only', ids: ['avaliacao'] });
-  await db.prepare("UPDATE professionals SET specialty='Estética', catalog_scope_json=?1 WHERE id=?2").bind(scope, id).run();
-  const { meta: { last_row_id: appointmentId } } = await db.prepare(`INSERT INTO appointments
-    (tenant_id,patient_name,procedure,scheduled_at,ends_at,status,professional_id)
-    VALUES(?1,'Paciente','Avaliação','2030-01-01 10:00','2030-01-01 10:30','agendado',?2)`).bind(user.id, id).run();
-
-  db.sqlite.exec(fs.readFileSync(path.join('migrations', migration), 'utf8'));
-  const team = await api(env, '/api/professionals', user.cookie);
-  assert.equal(team.status, 200);
-  const { professionals: [professional] } = await team.json() as { professionals: Record<string, unknown>[] };
-  assert.equal(professional.id, id);
-  assert.equal(professional.catalog_scope_json, scope);
-  assert.equal(professional.break_start, '12:00');
-  assert.equal('specialty' in professional, false);
-  assert.equal(await db.prepare('SELECT professional_id FROM appointments WHERE id=?1').bind(appointmentId).first('professional_id'), id);
-  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
 test('Agenda externa aguarda revisão inicial e edições normais preservam prontidão',async()=>{
@@ -1482,7 +1380,7 @@ test('Cotas Free são atômicas, isoladas, idempotentes e devolvidas somente uma
   assert.equal(usageMonth(Date.parse('2026-12-01T03:00:00Z')),'2026-12');
 });
 
-test('Pro e Agência aplicam as respectivas cotas de respostas, mídia e voz',async()=>{
+test('Pro e Ultra aplicam as respectivas cotas de respostas, mídia e voz',async()=>{
   const {db,env}=setup();const user=await account(env);
   await db.prepare("UPDATE users SET plan_tier='pro',commercial_status='active',subscription_ends_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)").bind(user.id,new Date(Date.now()+86400000).toISOString()).run();
   let tenant=(await getTenantById(env.DB,user.id))!;
@@ -2644,49 +2542,6 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments').get()?.total, 1);
 });
 
-test('Migração dos funis mantém dados do negócio e estilo e limpa objetivos de teste', () => {
-  const db = new MockD1Database();
-  for (const name of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0040').sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations', name), 'utf8'));
-  }
-  const config = { clinic_name: 'Negócio', hours: 'Dias úteis', faq_items: [{ question: 'Legado', answer: 'Teste' }],
-    qualification_questions: ['Legado'], objections: [], channels: { whatsapp: { objective: 'sell_link',
-      conversion_url: 'https://example.test', tone: 'clinico', response_delay_seconds: 15 }, instagram: { objective: 'schedule', tone: 'acolhedor' } } };
-  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config,whatsapp_ai_enabled) VALUES('legacy','Negócio','12001200',?,1)")
-    .run(JSON.stringify(config));
-  db.sqlite.exec(fs.readFileSync('migrations/0040_attendance_funnels.sql', 'utf8'));
-  const updated = db.sqlite.prepare("SELECT bot_config,whatsapp_ai_enabled FROM tenants WHERE id='legacy'").get()!;
-  assert.equal(updated.whatsapp_ai_enabled, 0);
-  assert.deepEqual(JSON.parse(String(updated.bot_config)), { clinic_name: 'Negócio', hours: 'Dias úteis',
-    channels: { whatsapp: { tone: 'clinico', response_delay_seconds: 15 }, instagram: { tone: 'acolhedor' } } });
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM funnels').get()?.total, 0);
-});
-
-test('Migração de comportamento descarta parâmetros antigos e preserva vínculos e funis', () => {
-  const db = new MockD1Database();
-  for (const name of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0041').sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations', name), 'utf8'));
-  }
-  const config = { clinic_name: 'Negócio', hours: 'Dias úteis', channels: {
-    whatsapp: { funnel_id: 'funil', tone: 'clinico', voice_replies: true },
-    instagram: { funnel_id: 'funil', response_delay_seconds: 20, advanced_prompt: 'Legado' },
-  } };
-  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config,whatsapp_ai_enabled) VALUES('a','Negócio','12345',?,1)")
-    .run(JSON.stringify(config));
-  db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,updated_at)
-    VALUES('funil','a','Atendimento','schedule_free','{"invite_text":"Avaliação de cortesia"}','2026-11-21T12:00:00.000Z')`);
-  db.sqlite.exec(fs.readFileSync('migrations/0041_funnel_behavior.sql', 'utf8'));
-
-  const tenant = db.sqlite.prepare("SELECT bot_config,whatsapp_ai_enabled FROM tenants WHERE id='a'").get()!;
-  assert.equal(tenant.whatsapp_ai_enabled, 1);
-  assert.deepEqual(JSON.parse(String(tenant.bot_config)), { ...config, channels: {
-    whatsapp: { funnel_id: 'funil' }, instagram: { funnel_id: 'funil' },
-  } });
-  const row = db.sqlite.prepare("SELECT name,steps_json,behavior_json,updated_at FROM funnels WHERE id='funil'").get()!;
-  assert.deepEqual({ ...row }, { name: 'Atendimento', steps_json: '{"invite_text":"Avaliação de cortesia"}',
-    behavior_json: '{}', updated_at: '2026-11-21T12:00:00.000Z' });
-});
-
 test('Áudio recebido com IA pausada fica transcrito e disponível para o atendente', async () => {
   const { db, env } = setup();
   const user = await account(env);
@@ -3035,37 +2890,7 @@ test('Catálogo vincula serviços e produtos aos funis e preserva dados operacio
   assert.ok((await getTenantById(db, owner.id))?.agenda_ready_at);
 });
 
-test('Migração do catálogo atribui IDs e conserva o vínculo e as condições dos funis legados', () => {
-  const db = new MockD1Database();
-  for (const file of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0045').sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join('migrations', file), 'utf8'));
-  }
-  const configured = { clinic_name:'Negócio', channels:{ whatsapp:{ funnel_id:'antigo' } }, procedure_items:[
-    { name:'Avaliação', checked:true, duration:'30 min', price:'R$ 100' }, { name:'Material', checked:true, kind:'physical' },
-  ] };
-  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES('catalog-legacy','Negócio','98765',?)").run(JSON.stringify(configured));
-  db.sqlite.exec(`INSERT INTO funnels(id,tenant_id,name,objective_type,steps_json,updated_at)
-    VALUES('antigo','catalog-legacy','Venda','sell_link','{"conversion_offers":[{"name":"Material","url":"https://example.test/legado"}]}','2026-11-21T12:00:00.000Z');
-    INSERT INTO professionals(tenant_id,name,procedures_json) VALUES('catalog-legacy','Todos','[]'),('catalog-legacy','Avaliação','["Avaliação"]');`);
-  db.sqlite.prepare("INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES('catalog-flat','Negócio','98766',?)")
-    .run(JSON.stringify({ clinic_name:'Negócio', procedures:['Avaliação', 'Retorno'], custom_procedures:[{ name:'Avaliação', duration:'30 min' }] }));
-  db.sqlite.exec(fs.readFileSync('migrations/0045_business_catalog.sql', 'utf8'));
-  const migrated = JSON.parse(String(db.sqlite.prepare("SELECT bot_config FROM tenants WHERE id='catalog-legacy'").get()!.bot_config));
-  assert.deepEqual(migrated.channels, configured.channels);
-  assert.equal(migrated.procedure_items[0].price, 'R$ 100');
-  assert.equal(migrated.procedure_items[0].kind, 'service');
-  assert.ok(migrated.procedure_items[0].id);
-  assert.ok(migrated.procedure_items[1].id);
-  const flat = JSON.parse(String(db.sqlite.prepare("SELECT bot_config FROM tenants WHERE id='catalog-flat'").get()!.bot_config));
-  assert.deepEqual(flat.procedure_items.map(item => [item.name, item.duration]), [['Avaliação','30 min'], ['Retorno',undefined]]);
-  const pro = db.sqlite.prepare('SELECT name,catalog_scope_json FROM professionals ORDER BY id').all();
-  assert.deepEqual(pro.map(row => JSON.parse(String(row.catalog_scope_json))), [
-    { mode:'all', ids:[] }, { mode:'only', ids:[migrated.procedure_items[0].id] },
-  ]);
-  assert.match(String(db.sqlite.prepare("SELECT steps_json FROM funnels WHERE id='antigo'").get()!.steps_json), /example\.test\/legado/);
-});
-
-test('Catálogo informa migração pendente e aceita cadastros incompletos após a 0045', async () => {
+test('Catálogo informa migração pendente e aceita cadastros incompletos após a criação da coluna', async () => {
   const { db, env } = setup();
   const owner = await account(env);
   db.sqlite.exec('ALTER TABLE professionals DROP COLUMN catalog_scope_json');
@@ -3083,7 +2908,7 @@ test('Catálogo informa migração pendente e aceita cadastros incompletos após
   const pendingProfessional = await api(env, '/api/professionals', owner.cookie, { name: 'Ana' });
   assert.equal(pendingProfessional.status, 503);
   assert.equal((await pendingProfessional.json() as any).code, 'CATALOG_MIGRATION_PENDING');
-  db.sqlite.exec(fs.readFileSync('migrations/0045_business_catalog.sql', 'utf8'));
+  db.sqlite.exec('ALTER TABLE professionals ADD COLUMN catalog_scope_json TEXT');
   for (const [kind, name] of [['service', 'Novo serviço'], ['physical', 'Novo produto']]) {
     for (const checked of [true, false]) {
       const response = await create(kind, name + (checked ? '' : ' arquivado'), checked);

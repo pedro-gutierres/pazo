@@ -74,7 +74,7 @@ Consulte também o mapa completo e as regras de evolução em `AGENTS.md`.
   - `src/account/`: autenticação, sessão, permissões, workspaces, onboarding e e-mails.
   - `src/support/`: suporte da própria plataforma Pazo.
   - `src/shared/`: utilitários transversais (`types.ts`, `claude.ts`, `http.ts`, `dates.ts`, `media.ts`, `voice.ts`, `dashboard-navigation.ts`).
-- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `clinic.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `funnels.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `agency.ts`, `media.ts`).
+- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `clinic.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `funnels.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `overview.ts`, `media.ts`).
 - `src/client/` contém os módulos TypeScript do painel compilados para `public/js/` e `public/js/inbox/` via `npm run build:client` (esbuild).
 
 ## Ajuda de preenchimento
@@ -89,15 +89,15 @@ campo deve conter.
 
 ## Banco de Dados e Migrações
 
-Aplique as migrações D1 pendentes em ordem antes de publicar um Worker que dependa delas.
-A migração `0040_attendance_funnels.sql` substitui os campos antigos de atendimento e
-pausa os canais. Os negócios de teste precisam selecionar um funil e rever a ativação.
-
-A migração `0042_account_support.sql` transfere o histórico de suporte dos negócios
-para as contas. A migração `0043_support_conversations.sql` preserva as conversas de suporte existentes e
-habilita várias conversas por conta. Aplique-a no mesmo rollout da nova versão do Worker,
-imediatamente antes da publicação. A versão anterior consulta a coluna `active` e a
-restrição de conversa única que a migração remove.
+- O arquivo `migrations/0001_schema.sql` contém o baseline consolidado do schema organizado por domínio (incluindo o seed inicial de `plan_offers`) e é **imutável** após aplicado.
+- Nunca altere migrações já aplicadas em produção. Para novas funcionalidades ou ajustes estruturais, crie sempre o próximo arquivo sequencial de 4 dígitos no padrão:
+  `migrations/NNNN_<dominio>_<descricao>.sql` (ex.: `0002_funnels_add_tag_filter.sql`).
+- Mantenha `FOREIGN KEY`s, `CHECK` constraints e índices coerentes com o domínio; ao reconstruir tabelas no SQLite, valide `PRAGMA foreign_key_check` na suíte de testes.
+- **Ordem obrigatória de rollout:**
+  1. Criar a nova migração `migrations/NNNN_<dominio>_<descricao>.sql`.
+  2. Validar com `npm run typecheck && npm run build && npm test`.
+  3. Aplicar localmente (`npm run db:migrate:local`) e testar.
+  4. Aplicar remotamente (`npm run db:migrate:remote`) **antes** de publicar o Worker (`npm run deploy`).
 
 ## Formulários, confirmações e avisos
 

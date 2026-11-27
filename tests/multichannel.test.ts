@@ -1,7 +1,6 @@
 import { serviceFunnel, handoffFunnel, seedFunnel, claudeText, claudeToolUse, lastToolResult } from './funnel-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { MockD1Database } from './d1-mock';
 import { patchTenantConfig, getTenantConfig, isCrucialConfigComplete, createAppointmentFromConversation } from '../src/db';
@@ -18,37 +17,6 @@ import { extractInstagramJobs, hexBytes, instagramWindowMs, splitInstagramText }
 
 const migrations = path.resolve('migrations');
 function setup() { const db=new MockD1Database(); db.applyMigrations(migrations); return db; }
-
-test('migrates legacy WhatsApp data without changing IDs, media, appointments or unknown config',async()=>{
-  const db=new MockD1Database();
-  for(const file of fs.readdirSync(migrations).filter(f=>f.endsWith('.sql') && f<'0026_').sort())
-    db.sqlite.exec(fs.readFileSync(path.join(migrations,file),'utf8'));
-  const oldConfig={clinic_name:'Clínica antiga',tone:'clinico',voice_replies:true,
-    hours:'Segunda 09h',initial_consultation:{duration:'30 min'},
-    procedure_items:[{name:'Consulta',duration:'30 min'}],unknown_field:{keep:1}};
-  db.sqlite.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?,?,?,?)')
-    .run('old','Clínica antiga','phone-old',JSON.stringify(oldConfig));
-  db.sqlite.prepare(`INSERT INTO messages(id,tenant_id,contact_wa_id,direction,wa_message_id,body,media_key)
-    VALUES(?,?,?,?,?,?,?)`).run(42,'old','5511999','in','wamid-old','Olá','media-old');
-  db.sqlite.prepare('INSERT INTO conversation_states(tenant_id,contact_wa_id,ai_paused) VALUES(?,?,?)').run('old','5511999',1);
-  db.sqlite.prepare(`INSERT INTO appointments(id,tenant_id,contact_wa_id,patient_name,scheduled_at) VALUES(?,?,?,?,?)`)
-    .run(73,'old','5511999','Pessoa','2027-01-01 09:00');
-  for(const file of fs.readdirSync(migrations).filter(f=>f.endsWith('.sql') && f>='0026_' && f<'0041_').sort())
-    db.sqlite.exec(fs.readFileSync(path.join(migrations,file),'utf8'));
-  const msg=await db.prepare('SELECT * FROM messages WHERE id=42').first<any>();
-  const appointment=await db.prepare('SELECT * FROM appointments WHERE id=73').first<any>();
-  assert.equal(msg.media_key,'media-old');
-  assert.equal(msg.channel,'whatsapp');
-  assert.ok(msg.conversation_id);
-  assert.equal(appointment.origin_conversation_id,msg.conversation_id);
-  assert.equal((await db.prepare('SELECT ai_paused FROM conversations WHERE id=?1').bind(msg.conversation_id).first<any>()).ai_paused,1);
-  const cfg=JSON.parse((await db.prepare('SELECT bot_config FROM tenants WHERE id=?1').bind('old').first<any>()).bot_config);
-  assert.deepEqual(cfg.unknown_field,{keep:1});
-  assert.equal(cfg.channels.whatsapp.tone,'clinico');
-  assert.equal(cfg.channels.whatsapp.voice_replies,true);
-  assert.equal(cfg.tone,undefined);
-  assert.equal(cfg.voice_replies,undefined);
-});
 
 test('business and channel saves preserve each other and the prompt uses funnel behavior',async()=>{
   const db=setup();
@@ -235,15 +203,11 @@ test('Instagram normalizes DMs, rejects non-inbound events and splits text by UT
   assert.ok(parts.every(part=>new TextEncoder().encode(part).byteLength<=1000));
 });
 
-test('migration 0034 preserves WhatsApp account aliases and enforces ownership of connected Instagram accounts',()=>{
-  const db = new MockD1Database();
-  for (const file of fs.readdirSync(migrations).filter(file=>file.endsWith('.sql') && file<'0034_').sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join(migrations,file),'utf8'));
-  }
+test('preserves WhatsApp account aliases and enforces ownership of connected Instagram accounts',()=>{
+  const db = setup();
   db.sqlite.exec(`INSERT INTO tenants(id,name,phone_number_id,access_token_enc) VALUES ('a','A','wa-a','old-token'),('b','B','wa-b',NULL);
     INSERT INTO channel_accounts(tenant_id,channel,external_account_id)
     VALUES ('a','whatsapp','historical'),('b','whatsapp','historical');`);
-  db.sqlite.exec(fs.readFileSync(path.join(migrations,'0034_instagram_multichannel_base.sql'),'utf8'));
   assert.equal(db.sqlite.prepare("SELECT access_token_enc FROM tenants WHERE id='a'").get()!.access_token_enc,'old-token');
   assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM channel_accounts WHERE external_account_id='historical'").get()!.n,2);
   const connect = db.sqlite.prepare("INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status) VALUES (?,'instagram',?,?)");
@@ -569,31 +533,17 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   } finally { globalThis.fetch=original; }
 });
 
-test('migration 0035 unifies procedure categories and 3-screen independent configuration generates accurate prompt', async () => {
-  const db = new MockD1Database();
-  for (const file of fs.readdirSync(migrations).filter(f => f.endsWith('.sql') && f < '0035_').sort()) {
-    db.sqlite.exec(fs.readFileSync(path.join(migrations, file), 'utf8'));
-  }
-  const legacyConfig = {
+test('3-screen independent configuration generates accurate prompt', async () => {
+  const db = setup();
+  const initialConfig = {
     clinic_name: 'Negócio 3 Telas',
     hours: 'Segunda a Sexta, das 09h às 18h',
-    initial_consultation: { duration: '30 min', price: 'R$ 150', details: 'Atendimento inicial completo' },
     procedure_items: [
-      { name: 'Limpeza Dental', checked: true, duration: '40 min', category: 'odonto' },
-      { name: 'Harmonização', checked: true, duration: '60 min', category: 'estetica' },
-      { name: 'Consultoria', checked: true, duration: '50 min', category: 'general' },
+      { name: 'Limpeza Dental', checked: true, duration: '40 min', category: 'Odontologia' },
     ],
   };
   await db.prepare('INSERT INTO tenants(id, name, phone_number_id, bot_config) VALUES(?1, ?2, ?3, ?4)')
-    .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(legacyConfig)).run();
-
-  db.sqlite.exec(fs.readFileSync(path.join(migrations, '0035_unify_procedure_items.sql'), 'utf8'));
-
-  const migrated = await getTenantConfig(db as any, 't-3telas');
-  assert.ok(migrated);
-  assert.equal(migrated.procedure_items?.[0].category, 'Odontologia');
-  assert.equal(migrated.procedure_items?.[1].category, 'Estética');
-  assert.equal(migrated.procedure_items?.[2].category, '');
+    .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(initialConfig)).run();
 
   // 1. Tela 1 (Dados do Negócio): Atualiza dados factuais sem alterar playbook nem canal
   const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {

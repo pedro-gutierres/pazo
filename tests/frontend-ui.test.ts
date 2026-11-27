@@ -350,7 +350,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   window.__PAZO_CONTEXT__={userSlug:'u_test',workspaceSlug:'test'};
   window.history.replaceState(null,'','/u_test/test');
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
-  const whatsapp={configured:false,raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
+  const whatsapp={configured:false,health_status:'unknown',raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
   const state = (connected: boolean) => ({
     connected, ready:false, enabled:false, can_operate:false, can_simulate:false, funnel:null,
     requires_catalog:false, account_label:'', blockers:['funnel','business_info'],
@@ -449,8 +449,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     for (const channel of ['whatsapp', 'instagram']) {
       const actions = doc.getElementById(channel + 'ReadinessActions')!;
       assert.doesNotMatch(actions.textContent, /Selecionar o funil do canal/);
-      assert.match(actions.textContent, channel === 'whatsapp'
-        ? /Configurações do negócio.*Abrir configurações do negócio/s : /Adicionar informações do negócio/);
+      assert.match(actions.textContent, /Configurações do negócio.*Abrir configurações do negócio/s);
       const funnelRow = Array.from(actions.querySelectorAll('tr')).find(row => row.querySelector('th')?.textContent === 'Funil do canal')!;
       assert.match(funnelRow.textContent!, /Pendente/);
       assert.equal(funnelRow.querySelector('button'), null);
@@ -538,7 +537,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.happyDOM.whenAsyncComplete();
     assert.match(doc.getElementById('simulationMessages')!.textContent,/Encaminhamento simulado/);
     assert.deepEqual(simulatedChannels, ['whatsapp']);
-    assert.match(doc.getElementById('whatsappReadinessActions')!.textContent, /Conectar ou verificar WhatsApp/);
+    assert.match(doc.getElementById('whatsappReadinessActions')!.textContent, /Conectar WhatsApp/);
     Object.assign(whatsappState,{connected:true,ready:true,blockers:[],account_label:'5511000000000'});
     await window.loadOnboarding();
     window.selectNavigationTab('atendimento-ia');
@@ -1612,13 +1611,13 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     frame!(400);frame!(720);
     assert.equal(ultraPrice.textContent,'414,17');
     assert.ok(node('billingValidity').textContent.includes('13:30'));
-    assert.equal(node('billingNextLabel').textContent,'Próxima renovação do Gestor / Solo');
+    assert.equal(node('billingNextLabel').textContent,'Próxima renovação do Pro');
     assert.equal(node('billingPortal').textContent,'Gerenciar cobrança na Stripe');
     assert.equal(node('billingUpdatePaymentMethod').textContent,'Alterar cartão');
     assert.equal(node('billingRenewalAction').textContent,'Desativar renovação');
     data.pending={plan:'ultra',effective_at:data.ends_at,status:'applied'};
     await window.loadBilling();
-    assert.equal(node('billingNextLabel').textContent,'Troca agendada para o Agência');
+    assert.equal(node('billingNextLabel').textContent,'Troca agendada para o Ultra');
     assert.ok(node('checkout-ultra').classList.contains('hidden'));assert.equal(node('plan-ultra-badge').textContent,'Troca agendada');
     data.auto_renew=false;data.renewal_canceled=true;data.pending=null;
     await window.loadBilling();
@@ -1671,7 +1670,7 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
     assert.equal(confirmedCalls,1);
     assert.deepEqual(requests.at(-1),{url:'/api/billing/confirm',session_id:'cs_test_123'});
     assert.ok(modal.classList.contains('hidden'));
-    assert.equal(window.document.getElementById('billingCurrentPlan')!.textContent,'Plano Gestor / Solo');
+    assert.equal(window.document.getElementById('billingCurrentPlan')!.textContent,'Plano Pro');
   }finally{await window.happyDOM.close();}
 });
 
@@ -2511,7 +2510,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
     window.setInterval = (() => 1) as typeof window.setInterval;
     window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
     window.history.replaceState(null,'','/u_test/dashboard');
-    window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
+    window.eval(fs.readFileSync('public/js/inbox/overview.js','utf8'));
     const requests: string[] = [];
     window.fetch = (async (url:string, options?:RequestInit) => {
       requests.push(url);
@@ -2521,7 +2520,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
       }
       if (url === '/api/time') return window.Response.json({});
       if (url === '/api/workspaces') return window.Response.json({workspaces:[{slug:'ws_client',name:'Cliente A',role:'admin'}]});
-      assert.equal(url,'/api/agency/overview?period=30d');
+      assert.equal(url,'/api/overview?period=30d');
       return window.Response.json({
         totals:{leads:4,paid:2,organic:1,appointments:3,confirmed:2,sales:1,revenue_cents:24000},pool:null,
         workspaces:[{slug:'ws_client',name:'Cliente A',owns:false,whatsapp:'disconnected',ai_paused:false,
@@ -2543,12 +2542,13 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
     assert.equal(doc.querySelector('h1')?.textContent,'Visão geral');
     assert.equal(doc.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'overview');
     assert.equal(window.location.hash,'');
-    assert.match(doc.getElementById('agencyAlerts')!.textContent,/Cliente A.*Desconectado/s);
-    assert.equal(doc.querySelector('[data-agency-quota]'),null);
-    assert.equal(doc.querySelector('#agencyRows th a')?.getAttribute('href'),'/u_test/ws_client#funis');
-    assert.equal(doc.querySelector('#agencyRows a[href$="#reports"]'),null);
+    assert.match(doc.getElementById('overviewAlerts')!.textContent,/Cliente A.*Desconectado/s);
+    assert.equal(doc.querySelector('[data-overview-quota]'),null);
+    assert.equal(doc.querySelector('#overviewRows th a')?.getAttribute('href'),'/u_test/ws_client#funis');
+    assert.equal(doc.querySelector('#overviewRows a[href$="#reports"]'),null);
+    assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!,/Verificar WhatsApp/);
     assert.equal(doc.getElementById('viewReports'),null);
-    assert.equal(requests.filter(url=>url.startsWith('/api/agency/')).length,1);
+    assert.equal(requests.filter(url=>url.startsWith('/api/overview')).length,1);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -2724,7 +2724,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     window.setInterval = (() => 1) as typeof window.setInterval;
     window.__PAZO_CONTEXT__ = {userSlug:'u_test',workspaceSlug:''};
     window.history.replaceState(null,'','/u_test/dashboard');
-    window.eval(fs.readFileSync('public/js/inbox/agency.js','utf8'));
+    window.eval(fs.readFileSync('public/js/inbox/overview.js','utf8'));
     const requests:string[] = [];
     const totals = {leads:5,paid:1,organic:0,appointments:0,confirmed:0,sales:0,revenue_cents:0};
     let onlyMember = false;
@@ -2732,14 +2732,14 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
       requests.push(url);
       if (onlyMember) {
         if (url==='/api/workspaces') return window.Response.json({workspaces:[{slug:'ws_c',name:'Negócio C',role:'member'}]});
-        assert.equal(url,'/api/agency/overview?period=7d');
+        assert.equal(url,'/api/overview?period=7d');
         return window.Response.json({totals:{...totals,leads:0,paid:0},pool:null,alerts:[],workspaces:[]});
       }
       if (url==='/api/workspaces') return window.Response.json({workspaces:[
         {slug:'ws_a',name:'Negócio A',role:'admin'}, {slug:'ws_b',name:'Negócio B',role:'owner'},
         {slug:'ws_c',name:'Negócio C',role:'member'},
       ]});
-      assert.match(url,/^\/api\/agency\/overview\?period=(30d|7d)$/);
+      assert.match(url,/^\/api\/overview\?period=(30d|7d)$/);
       return window.Response.json({totals,pool:{used:2,limit:10,allocated:10},alerts:[{slug:'ws_a',kind:'error',channel:'instagram'}],
         workspaces:[
           {slug:'ws_a',name:'Negócio A',owns:false,whatsapp:'connected',instagram:'error',metrics:totals,quota:{limit:null,used:2,state:'ok'}},
@@ -2750,30 +2750,31 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     window.selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
-    const rowLinks = () => [...doc.querySelectorAll('#agencyRows th a')].map(link => link.getAttribute('href'));
+    const rowLinks = () => [...doc.querySelectorAll('#overviewRows th a')].map(link => link.getAttribute('href'));
     assert.deepEqual(rowLinks(),['/u_test/ws_a#funis','/u_test/ws_b#funis']);
-    assert.match(doc.getElementById('agencyRows')!.textContent,/Instagram · Falha na conexão/);
-    assert.equal(doc.querySelector('#agencyAlerts a')?.getAttribute('href'),'/u_test/ws_a#instagram-conexao');
-    assert.equal(doc.querySelector('#agencyRows [data-agency-quota]')?.getAttribute('data-agency-quota'),'ws_b');
-    assert.equal(doc.getElementById('agencyPoolPanel')!.hidden,false);
+    assert.match(doc.getElementById('overviewRows')!.textContent,/Instagram · Falha na conexão/);
+    assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!,/Verificar WhatsApp/);
+    assert.equal(doc.querySelector('#overviewAlerts a')?.getAttribute('href'),'/u_test/ws_a#instagram-conexao');
+    assert.equal(doc.querySelector('#overviewRows [data-overview-quota]')?.getAttribute('data-overview-quota'),'ws_b');
+    assert.equal(doc.getElementById('overviewPoolPanel')!.hidden,false);
     assert.equal(doc.getElementById('agencyBrandPanel'),null);
     assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent,/Negócio C/);
 
-    const search=doc.getElementById('agencySearch') as any;
+    const search=doc.getElementById('overviewSearch') as any;
     search.value='negócio b';
     search.dispatchEvent(new window.Event('input'));
     assert.deepEqual(rowLinks(),['/u_test/ws_b#funis']);
     search.value='';
-    const status=doc.getElementById('agencyFilter') as any;
+    const status=doc.getElementById('overviewFilter') as any;
     status.value='alerts';
     status.dispatchEvent(new window.Event('change'));
     assert.deepEqual(rowLinks(),['/u_test/ws_a#funis']);
-    const period=doc.getElementById('agencyPeriod') as any;
+    const period=doc.getElementById('overviewPeriod') as any;
     period.value='7d';
     period.dispatchEvent(new window.Event('change'));
     await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(requests.filter(url=>url.startsWith('/api/agency/')),[
-      '/api/agency/overview?period=30d','/api/agency/overview?period=7d',
+    assert.deepEqual(requests.filter(url=>url.startsWith('/api/overview')),[
+      '/api/overview?period=30d','/api/overview?period=7d',
     ]);
     assert.equal(window.location.href,'https://unit.invalid/u_test/dashboard');
 
@@ -2781,7 +2782,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     await window.loadSidebarWorkspaces();
     await window.loadOverviewView();
     assert.equal(doc.getElementById('overviewEmptyState')!.hidden,true);
-    assert.match(doc.getElementById('agencyStatus')!.textContent,/Você ainda não gerencia nenhum negócio/);
+    assert.match(doc.getElementById('overviewStatus')!.textContent,/Você ainda não gerencia nenhum negócio/);
     assert.deepEqual(rowLinks(),[]);
     assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent,/Negócio C/);
   } finally { await window.happyDOM.close(); }
@@ -2821,6 +2822,43 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     assert.ok(window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'));
     assert.ok(!window.document.getElementById('viewSettings')!.classList.contains('hidden'));
     assert.deepEqual(requests,['/api/channels/instagram/status','/api/clinic/whatsapp/status']);
+
+    const view = doc.getElementById('viewSettings')!;
+    assert.equal(view.querySelectorAll('.pazo-card').length, 1);
+    for (const removedId of ['manualWaDetails','waNumberScenario','esPinInput','btnRunWaDiagnose','btnSubscribeWebhook','waDiagnosticsResults','settingsWaTopPill']) {
+      assert.equal(doc.getElementById(removedId), null, removedId);
+    }
+    assert.doesNotMatch(view.textContent!, /Conexão manual|Dados técnicos|Cobrança da Meta|Está tudo funcionando|Verificar conexão|Qual número você vai usar/i);
+
+    const statusEl = doc.getElementById('settingsWhatsappStatus')!;
+    const noticeEl = doc.getElementById('settingsWhatsappNotice')!;
+    const connectBtn = doc.getElementById('btnLaunchEmbeddedSignup') as HTMLButtonElement;
+    const disconnectBtn = doc.getElementById('btnDisconnectWhatsapp') as HTMLButtonElement;
+    assert.equal(statusEl.textContent, 'Desconectado');
+    assert.equal(connectBtn.hidden, false);
+    assert.equal(disconnectBtn.hidden, true);
+
+    const baseWa = {
+      configured: true,
+      health_status: 'connected',
+      display_phone_number: '+55 11 98765-4321',
+      verified_name: 'Negócio A',
+      embedded_signup: { enabled: true, app_id: 'app1', config_id: 'cfg1', graph_version: 'v26.0', missing_env: [] },
+    };
+    window.fetch = (async () => window.Response.json({ whatsapp: baseWa, canManageWorkspace: true })) as any;
+    await window.loadClinicSettingsView();
+    assert.equal(statusEl.textContent, 'Conectado · +55 11 98765-4321 · Negócio A');
+    assert.equal(connectBtn.hidden, true);
+    assert.equal(disconnectBtn.hidden, false);
+
+    window.fetch = (async () => window.Response.json({ whatsapp: { ...baseWa, health_status: 'error' }, canManageWorkspace: true })) as any;
+    await window.loadClinicSettingsView();
+    assert.equal(statusEl.textContent, 'Reconexão necessária');
+    assert.equal(connectBtn.hidden, false);
+    assert.equal(connectBtn.textContent, 'Reconectar com a Meta');
+    assert.equal(connectBtn.disabled, false);
+    assert.equal(disconnectBtn.hidden, false);
+    assert.match(noticeEl.textContent!, /Reconecte o número/);
   } finally { await window.happyDOM.close(); }
 });
 

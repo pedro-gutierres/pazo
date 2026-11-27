@@ -347,7 +347,7 @@
     destroyCheckoutElement();
     const cycle = document.getElementById("planOffers")?.dataset.cycle || "yearly";
     const planMeta = latestBillingData?.plans?.[plan];
-    const planName = planMeta?.name || (plan === "pro" ? "Gestor / Solo" : plan === "ultra" ? "Ag\xEAncia" : "Free");
+    const planName = planMeta?.name || (plan === "pro" ? "Pro" : plan === "ultra" ? "Ultra" : "Free");
     titleEl.textContent = "Plano " + planName;
     if (cycleBadge) {
       cycleBadge.textContent = plan === "free" ? "Gratuito" : cycle === "yearly" ? "Anual" : "Mensal";

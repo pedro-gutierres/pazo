@@ -104,39 +104,14 @@
   // src/client/whatsapp-connect.ts
   var whatsapp_connect_exports = {};
   __export(whatsapp_connect_exports, {
-    canManageWorkspaceState: () => canManageWorkspaceState,
-    clinicProfileState: () => clinicProfileState,
-    clinicWhatsappState: () => clinicWhatsappState,
     completeEmbeddedSignupExchange: () => completeEmbeddedSignupExchange,
-    copyWebhookUrl: () => copyWebhookUrl,
-    editAccountEmail: () => editAccountEmail,
     ensureMetaSdkLoaded: () => ensureMetaSdkLoaded,
-    esExchangeStarted: () => esExchangeStarted,
-    esGraceTimer: () => esGraceTimer,
-    esInitializedAppId: () => esInitializedAppId,
-    esListenerAttached: () => esListenerAttached,
-    esMetaSdkPromise: () => esMetaSdkPromise,
-    esPendingAuthCode: () => esPendingAuthCode,
-    esSessionPayload: () => esSessionPayload,
-    handleChangeOwnPassword: () => handleChangeOwnPassword,
     handleDisconnectWhatsApp: () => handleDisconnectWhatsApp,
     handleMetaEmbeddedMessage: () => handleMetaEmbeddedMessage,
-    handleSaveClinicProfile: () => handleSaveClinicProfile,
-    handleSaveManualWhatsApp: () => handleSaveManualWhatsApp,
-    handleSubscribeWebhook: () => handleSubscribeWebhook,
     launchMetaEmbeddedSignup: () => launchMetaEmbeddedSignup,
-    loadClinicProfile: () => loadClinicProfile,
     loadClinicSettingsView: () => loadClinicSettingsView,
-    renderClinicProfileCard: () => renderClinicProfileCard,
-    renderWhatsappSettingsCard: () => renderWhatsappSettingsCard,
-    resetEmbeddedSignupBtn: () => resetEmbeddedSignupBtn,
-    runWhatsAppDiagnostics: () => runWhatsAppDiagnostics,
-    setEmbeddedSignupProgress: () => setEmbeddedSignupProgress,
-    togglePasswordFields: () => togglePasswordFields,
-    updateNumberScenarioHint: () => updateNumberScenarioHint,
-    verifyNumberScenario: () => verifyNumberScenario
+    renderWhatsappSettingsCard: () => renderWhatsappSettingsCard
   });
-  var clinicProfileState = null;
   var clinicWhatsappState = null;
   var canManageWorkspaceState = false;
   var esMetaSdkPromise = null;
@@ -146,6 +121,8 @@
   var esPendingAuthCode = null;
   var esExchangeStarted = false;
   var esGraceTimer = null;
+  var esBusy = false;
+  var esNotice = "";
   async function loadClinicSettingsView() {
     try {
       const res = await fetch("/api/clinic/whatsapp/status");
@@ -157,300 +134,60 @@
       if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel consultar o WhatsApp.");
       clinicWhatsappState = data.whatsapp;
       canManageWorkspaceState = Boolean(data.canManageWorkspace);
+      esNotice = "";
       renderWhatsappSettingsCard();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel consultar o WhatsApp.", "rose");
+      const message = error instanceof Error ? error.message : "N\xE3o foi poss\xEDvel consultar o WhatsApp.";
+      const noticeEl = document.getElementById("settingsWhatsappNotice");
+      if (noticeEl) noticeEl.textContent = message;
+      const connectBtn = document.getElementById("btnLaunchEmbeddedSignup");
+      if (connectBtn) connectBtn.disabled = true;
+      showToast(message, "rose");
     }
-  }
-  async function loadClinicProfile() {
-    try {
-      const res = await fetch("/api/clinic/profile");
-      if (res.status === 401) {
-        window.location.href = "/login";
-        return;
-      }
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || "Erro ao carregar configura\xE7\xF5es da cl\xEDnica", "rose");
-        return;
-      }
-      clinicProfileState = data.clinic;
-      canManageWorkspaceState = !!data.canManageWorkspace;
-      renderClinicProfileCard();
-      applyCommercialLocks();
-    } catch (err) {
-      console.error("Erro ao carregar perfil da cl\xEDnica:", err);
-      showToast("Erro de conex\xE3o ao carregar configura\xE7\xF5es", "rose");
-    }
-  }
-  function renderClinicProfileCard() {
-    const c = clinicProfileState;
-    if (!c) return;
-    const heading = document.getElementById("settingsClinicHeading");
-    const tenantBadge = document.getElementById("settingsTenantBadge");
-    const roleBadge = document.getElementById("settingsRoleBadge");
-    const topClinicBadge = document.getElementById("topClinicNameBadge");
-    if (heading) heading.innerText = "Seu WhatsApp de atendimento";
-    if (tenantBadge) tenantBadge.innerText = "Dados do Consult\xF3rio / Cl\xEDnica";
-    if (topClinicBadge && c.name) topClinicBadge.innerText = c.name;
-    if (roleBadge) {
-      if (canManageWorkspaceState) {
-        roleBadge.className = "text-[10px] px-2 py-0.5 rounded-full bg-neutral-500/10 text-neutral-700 dark:text-neutral-300 font-bold border border-neutral-500/20";
-        roleBadge.innerText = "Respons\xE1vel pela opera\xE7\xE3o";
-      } else {
-        roleBadge.className = "text-[10px] px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 font-bold border border-neutral-300 dark:border-neutral-700";
-        roleBadge.innerText = "Atendente / Recep\xE7\xE3o";
-      }
-    }
-    const setVal = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.value = val || "";
-        el.disabled = !canManageWorkspaceState;
-      }
-    };
-    setVal("spLegalName", c.legal_name);
-    setVal("spCnpj", c.cnpj);
-    setVal("spResponsibleName", c.responsible_name);
-    setVal("spAdminPhone", c.admin_phone);
-    setVal("spContactEmail", c.contact_email);
-    const saveBtn = document.getElementById("btnSaveClinicProfile");
-    if (saveBtn) saveBtn.disabled = !canManageWorkspaceState;
-    const roNotice = document.getElementById("profileStaffReadOnlyNotice");
-    if (roNotice) roNotice.classList.toggle("hidden", canManageWorkspaceState);
   }
   function renderWhatsappSettingsCard() {
     const wa = clinicWhatsappState;
     if (!wa) return;
-    const topPill = document.getElementById("settingsWaTopPill");
-    if (topPill) {
-      if (wa.configured) {
-        topPill.className = "px-3.5 py-2 rounded-xl border border-[var(--pazo-accent-line)] bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] text-xs font-bold flex items-center gap-2 shrink-0";
-        topPill.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-[var(--pazo-accent)] animate-pulse"></span><span>WhatsApp Conectado</span>';
+    const statusEl = document.getElementById("settingsWhatsappStatus");
+    const noticeEl = document.getElementById("settingsWhatsappNotice");
+    const connectBtn = document.getElementById("btnLaunchEmbeddedSignup");
+    const disconnectBtn = document.getElementById("btnDisconnectWhatsapp");
+    const es = wa.embedded_signup;
+    const esEnabled = Boolean(es?.enabled);
+    const needsReconnect = Boolean(wa.configured && (wa.health_status === "disconnected" || wa.health_status === "error"));
+    const connected = Boolean(wa.configured && !needsReconnect);
+    if (statusEl) {
+      if (connected) {
+        const details = [wa.display_phone_number, wa.verified_name].filter(Boolean).join(" \xB7 ");
+        statusEl.textContent = details ? "Conectado \xB7 " + details : "Conectado";
+      } else if (needsReconnect) {
+        statusEl.textContent = "Reconex\xE3o necess\xE1ria";
       } else {
-        topPill.className = "px-3.5 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-2 shrink-0";
-        topPill.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span><span>WhatsApp Pendente</span>';
+        statusEl.textContent = "Desconectado";
       }
     }
-    const statConf = document.getElementById("waStatConfigured");
-    const statConnAt = document.getElementById("waStatConnectedAt");
-    const statPhoneId = document.getElementById("waStatPhoneId");
-    const statDisplay = document.getElementById("waStatDisplayPhone");
-    const statWaba = document.getElementById("waStatWabaId");
-    const statToken = document.getElementById("waStatTokenSource");
-    const verifiedRow = document.getElementById("waVerifiedNameRow");
-    const verifiedNameEl = document.getElementById("waStatVerifiedName");
-    const webhookUrlEl = document.getElementById("waWebhookUrlText");
-    if (statConf) {
-      statConf.innerHTML = wa.configured ? '<span class="text-[var(--pazo-accent)] flex items-center gap-1.5"><i class="fa-solid fa-circle-check"></i> Conectado e operando</span>' : '<span class="text-amber-600 dark:text-amber-400 flex items-center gap-1.5"><i class="fa-solid fa-circle-exclamation"></i> N\xE3o conectado</span>';
+    if (connectBtn) {
+      connectBtn.textContent = esBusy ? "Aguardando janela da Meta\u2026" : needsReconnect ? "Reconectar com a Meta" : "Conectar com a Meta";
+      connectBtn.hidden = connected;
+      connectBtn.disabled = esBusy || !canManageWorkspaceState || !esEnabled;
     }
-    if (statConnAt) {
-      statConnAt.innerText = wa.connected_at ? "Conectado em: " + wa.connected_at : "Sem conex\xE3o ativa no n\xFAmero pr\xF3prio.";
+    if (disconnectBtn) {
+      disconnectBtn.hidden = !(wa.configured && canManageWorkspaceState);
+      disconnectBtn.disabled = esBusy;
     }
-    if (statPhoneId) {
-      statPhoneId.innerText = wa.configured ? wa.phone_number_id : wa.raw_phone_number_id || "unconfigured";
-    }
-    if (statDisplay) {
-      statDisplay.textContent = wa.display_phone_number || "Ainda n\xE3o conectado";
-    }
-    if (statWaba) {
-      statWaba.innerText = wa.waba_id ? "WABA: " + wa.waba_id : "WABA: N\xE3o informado";
-    }
-    if (statToken) {
-      if (wa.token_source === "custom_encrypted") {
-        statToken.innerText = "Credencial protegida";
-      } else if (wa.token_source === "custom_plain") {
-        statToken.innerText = "Token pr\xF3prio configurado";
-      } else if (wa.token_source === "lab_fallback") {
-        statToken.innerText = "Credencial de teste";
+    if (noticeEl) {
+      if (esNotice) {
+        noticeEl.textContent = esNotice;
+      } else if (!canManageWorkspaceState) {
+        noticeEl.textContent = "Somente o respons\xE1vel pela conta pode conectar ou desconectar o n\xFAmero.";
+      } else if (!esEnabled && !connected) {
+        noticeEl.textContent = "A conex\xE3o com o WhatsApp est\xE1 indispon\xEDvel neste ambiente.";
+      } else if (needsReconnect) {
+        noticeEl.textContent = "Reconecte o n\xFAmero para voltar a receber e enviar mensagens.";
       } else {
-        statToken.innerText = "Nenhum token configurado";
+        noticeEl.textContent = "";
       }
     }
-    if (verifiedRow) {
-      if (wa.configured || wa.verified_name) {
-        verifiedRow.classList.remove("hidden");
-        if (verifiedNameEl) verifiedNameEl.innerText = wa.verified_name || "N\xFAmero ativo na Meta Cloud API";
-      } else {
-        verifiedRow.classList.add("hidden");
-      }
-    }
-    const btnDiscTop = document.getElementById("btnDisconnectWaTop");
-    const btnDiscManual = document.getElementById("btnDisconnectWaManual");
-    if (btnDiscTop) btnDiscTop.classList.toggle("hidden", !(wa.configured && canManageWorkspaceState));
-    if (btnDiscManual) btnDiscManual.classList.toggle("hidden", !(wa.configured && canManageWorkspaceState));
-    if (webhookUrlEl) webhookUrlEl.innerText = wa.webhook_url || window.location.origin + "/webhook";
-    const manualPhoneEl = document.getElementById("manualPhoneNumberId");
-    const manualWabaEl = document.getElementById("manualWabaId");
-    const manualTokenEl = document.getElementById("manualAccessToken");
-    const manualSaveBtn = document.getElementById("btnSaveManualWa");
-    if (manualPhoneEl) {
-      manualPhoneEl.value = wa.configured ? wa.phone_number_id || "" : "";
-      manualPhoneEl.disabled = !canManageWorkspaceState;
-    }
-    if (manualWabaEl) {
-      manualWabaEl.value = wa.waba_id || "";
-      manualWabaEl.disabled = !canManageWorkspaceState;
-    }
-    if (manualTokenEl) {
-      manualTokenEl.value = "";
-      manualTokenEl.disabled = !canManageWorkspaceState;
-    }
-    if (manualSaveBtn) manualSaveBtn.disabled = !canManageWorkspaceState;
-    const es = wa.embedded_signup || {};
-    const esBadge = document.getElementById("esModeBadge");
-    const esMissingAlert = document.getElementById("esMissingEnvAlert");
-    const esMissingText = document.getElementById("esMissingEnvText");
-    const esStaffAlert = document.getElementById("esStaffReadOnlyAlert");
-    const esPinEl = document.getElementById("esPinInput");
-    const esBtn = document.getElementById("btnLaunchEmbeddedSignup");
-    if (esBadge) {
-      if (es.enabled) {
-        esBadge.className = "px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] ";
-        esBadge.innerText = "Pronto para Conectar";
-      } else {
-        esBadge.className = "px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300";
-        esBadge.innerText = "Configura\xE7\xE3o Meta Pendente";
-      }
-    }
-    if (esMissingAlert && esMissingText) {
-      if (!es.enabled) {
-        esMissingAlert.classList.remove("hidden");
-        esMissingText.textContent = "A conex\xE3o guiada est\xE1 sendo preparada. Se voc\xEA j\xE1 tem as credenciais da Meta, utilize a conex\xE3o manual abaixo.";
-      } else {
-        esMissingAlert.classList.add("hidden");
-      }
-    }
-    if (esStaffAlert) esStaffAlert.classList.toggle("hidden", canManageWorkspaceState);
-    if (esPinEl) esPinEl.disabled = !canManageWorkspaceState || !es.enabled;
-    if (esBtn) esBtn.disabled = !canManageWorkspaceState || !es.enabled;
-  }
-  async function handleSaveClinicProfile(e) {
-    e.preventDefault();
-    if (!canManageWorkspaceState) return;
-    const btn = document.getElementById("btnSaveClinicProfile");
-    if (btn) btn.disabled = true;
-    const payload = {
-      legal_name: document.getElementById("spLegalName")?.value.trim() || "",
-      cnpj: document.getElementById("spCnpj")?.value.trim() || "",
-      responsible_name: document.getElementById("spResponsibleName")?.value.trim() || "",
-      admin_phone: document.getElementById("spAdminPhone")?.value.trim() || "",
-      contact_email: document.getElementById("spContactEmail")?.value.trim() || ""
-    };
-    try {
-      const res = await fetch("/api/clinic/profile", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao salvar dados da cl\xEDnica", "rose");
-        return;
-      }
-      clinicProfileState = data.clinic;
-      if (data.clinic?.name && currentConfig) currentConfig.clinic_name = data.clinic.name;
-      renderClinicProfileCard();
-      showToast("Dados cadastrais salvos com sucesso!", "emerald");
-    } catch {
-      showToast("Erro de conex\xE3o ao salvar dados cadastrais", "rose");
-    } finally {
-      if (btn) btn.disabled = !canManageWorkspaceState;
-    }
-  }
-  function togglePasswordFields() {
-    const fields = document.getElementById("passwordFields");
-    fields.hidden = !fields.hidden;
-    document.getElementById("togglePasswordFields").setAttribute("aria-expanded", String(!fields.hidden));
-    if (!fields.hidden) document.getElementById("spCurrentPassword").focus();
-  }
-  async function editAccountEmail() {
-    const input = document.getElementById("accountEmail"), button = document.getElementById("accountEmailEdit");
-    if (input.disabled) {
-      input.disabled = false;
-      button.textContent = "Salvar";
-      input.focus();
-      return;
-    }
-    if (!window.pazoUI.validateField(input)) return;
-    button.disabled = true;
-    try {
-      const res = await fetch("/api/clinic/email", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: input.value }) });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || "Erro ao atualizar e-mail.", "rose");
-        return;
-      }
-      input.value = data.email;
-      input.disabled = true;
-      button.textContent = "Editar";
-      if (currentUser) currentUser.email = data.email;
-      const label = document.getElementById("topUserEmail");
-      if (label) label.textContent = data.email;
-      showToast("E-mail atualizado.", "emerald");
-    } catch {
-      showToast("Erro de conex\xE3o ao atualizar e-mail.", "rose");
-    } finally {
-      button.disabled = false;
-    }
-  }
-  async function handleChangeOwnPassword(e) {
-    e.preventDefault();
-    const currentPassword = document.getElementById("spCurrentPassword")?.value || "";
-    const password = document.getElementById("spNewPassword");
-    const confirmation = document.getElementById("spConfirmPassword");
-    const newPassword = password.value;
-    const form = document.getElementById("ownPasswordForm");
-    window.pazoUI.formError(form);
-    if (newPassword.length < 6) {
-      window.pazoUI.showFieldErrors([{
-        field: password,
-        message: "A nova senha deve ter pelo menos 6 caracteres.",
-        resolved: () => password.value.length >= 6
-      }]);
-      return;
-    }
-    if (newPassword !== confirmation.value) {
-      window.pazoUI.showFieldErrors([{
-        field: confirmation,
-        message: "A confirma\xE7\xE3o de senha n\xE3o confere.",
-        resolved: () => password.value === confirmation.value
-      }]);
-      return;
-    }
-    const btn = document.getElementById("btnChangeOwnPassword");
-    if (btn?.disabled) return;
-    if (btn) btn.disabled = true;
-    try {
-      const res = await fetch("/api/clinic/password", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        window.pazoUI.formError(form, data.error || "N\xE3o foi poss\xEDvel alterar a senha.");
-        return;
-      }
-      document.getElementById("spCurrentPassword").value = "";
-      document.getElementById("spNewPassword").value = "";
-      document.getElementById("spConfirmPassword").value = "";
-      document.getElementById("passwordFields").hidden = true;
-      document.getElementById("togglePasswordFields").setAttribute("aria-expanded", "false");
-      showToast("Senha atualizada.", "emerald");
-    } catch {
-      window.pazoUI.formError(form, "Erro de conex\xE3o ao alterar a senha.");
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-  function setEmbeddedSignupProgress(lines, tone = "slate") {
-    const box = document.getElementById("esProgressBox");
-    if (!box) return;
-    box.classList.remove("hidden");
-    const colorCls = tone === "emerald" ? "border-[var(--pazo-accent-line)] bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] " : tone === "rose" ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300" : "border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/70 text-neutral-700 dark:text-neutral-300";
-    box.className = "p-3.5 rounded-xl border text-xs space-y-1 " + colorCls;
-    box.innerHTML = lines.map((line) => "<div>" + escapeHtml(line) + "</div>").join("");
   }
   function ensureMetaSdkLoaded(appId, graphVersion) {
     if (window.FB && esInitializedAppId === appId) {
@@ -518,88 +255,61 @@
       if (payload.phone_number_id) esSessionPayload.phone_number_id = String(payload.phone_number_id);
       if (esPendingAuthCode && !esExchangeStarted) {
         if (esGraceTimer) clearTimeout(esGraceTimer);
-        completeEmbeddedSignupExchange(esPendingAuthCode);
+        void completeEmbeddedSignupExchange(esPendingAuthCode);
       }
     } else if (data.event === "CANCEL") {
-      const step = data.data?.current_step || "autoriza\xE7\xE3o";
-      setEmbeddedSignupProgress(["Fluxo cancelado pelo usu\xE1rio na etapa: " + step], "rose");
-      resetEmbeddedSignupBtn();
+      esBusy = false;
+      esNotice = "Conex\xE3o cancelada.";
+      renderWhatsappSettingsCard();
     } else if (data.event === "ERROR") {
-      const errMsg = data.data?.error_message || "Erro retornado pelo popup da Meta.";
-      setEmbeddedSignupProgress(["Erro no Embedded Signup Meta: " + errMsg], "rose");
-      resetEmbeddedSignupBtn();
+      esBusy = false;
+      esNotice = data.data?.error_message || "N\xE3o foi poss\xEDvel concluir a conex\xE3o com a Meta.";
+      renderWhatsappSettingsCard();
     }
-  }
-  function resetEmbeddedSignupBtn() {
-    const btn = document.getElementById("btnLaunchEmbeddedSignup");
-    const txt = document.getElementById("btnLaunchEmbeddedSignupText");
-    if (btn) btn.disabled = !canManageWorkspaceState || !clinicWhatsappState?.embedded_signup?.enabled;
-    if (txt) txt.innerText = "Conectar com a Meta";
   }
   async function completeEmbeddedSignupExchange(code) {
     if (esExchangeStarted) return;
     esExchangeStarted = true;
-    const pin = document.getElementById("esPinInput")?.value.trim() || "";
-    setEmbeddedSignupProgress([
-      "1. Autoriza\xE7\xE3o Meta recebida com sucesso.",
-      "2. Autorizando o n\xFAmero e preparando o recebimento de mensagens..."
-    ]);
+    esNotice = "Concluindo conex\xE3o com a Meta\u2026";
+    renderWhatsappSettingsCard();
     try {
       const res = await fetch("/api/clinic/whatsapp/embedded-signup", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           code,
-          numberScenario: document.getElementById("waNumberScenario").value,
           waba_id: esSessionPayload.waba_id,
-          phone_number_id: esSessionPayload.phone_number_id,
-          pin: pin || void 0
+          phone_number_id: esSessionPayload.phone_number_id
         })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setEmbeddedSignupProgress(["Falha ao concluir conex\xE3o: " + (data.error || "Erro desconhecido")], "rose");
-        showToast(data.error || "Falha no Embedded Signup", "rose");
+        esNotice = data.error || "N\xE3o foi poss\xEDvel concluir a conex\xE3o.";
+        showToast(esNotice, "rose");
         return;
       }
       if (data.whatsapp) {
         clinicWhatsappState = data.whatsapp;
-        renderWhatsappSettingsCard();
         applyCommercialLocks();
       }
-      const steps = data.steps || {};
-      const lines = [
-        "\u2713 Autoriza\xE7\xE3o salva com seguran\xE7a.",
-        steps.webhookSubscribed ? "\u2713 Webhook assinado automaticamente na conta WABA." : '\u26A0 Webhook n\xE3o foi assinado automaticamente \u2014 clique em "Testar Conex\xE3o & Diagn\xF3stico" abaixo.'
-      ];
-      if (pin) {
-        lines.push(steps.phoneRegistered ? "\u2713 N\xFAmero registrado na Cloud API com o PIN informado." : "\u26A0 Registro via PIN n\xE3o conclu\xEDdo (pode j\xE1 estar registrado).");
-      }
-      if (Array.isArray(steps.warnings) && steps.warnings.length > 0) {
-        steps.warnings.forEach((w) => lines.push("Aviso: " + w));
-      }
-      setEmbeddedSignupProgress(lines, "emerald");
-      showToast("WhatsApp oficial conectado com sucesso!", "emerald");
-      await runWhatsAppDiagnostics();
-    } catch (err) {
-      setEmbeddedSignupProgress(["Erro de rede ao finalizar Embedded Signup."], "rose");
-      showToast("Erro de conex\xE3o ao concluir Embedded Signup", "rose");
+      const webhookFailed = data.steps?.webhookSubscribed === false;
+      esNotice = webhookFailed ? "A Meta n\xE3o confirmou o recebimento de mensagens. Tente conectar novamente." : "WhatsApp conectado.";
+      showToast(esNotice, webhookFailed ? "amber" : "emerald");
+      await window.loadOnboarding?.();
+    } catch {
+      esNotice = "Erro de conex\xE3o ao concluir a autoriza\xE7\xE3o com a Meta.";
+      showToast(esNotice, "rose");
     } finally {
-      resetEmbeddedSignupBtn();
+      esBusy = false;
+      renderWhatsappSettingsCard();
     }
   }
   async function launchMetaEmbeddedSignup() {
-    if (!verifyNumberScenario()) return;
-    if (!canManageWorkspaceState) return;
+    if (!canManageWorkspaceState || esBusy) return;
     const es = clinicWhatsappState?.embedded_signup;
     if (!es || !es.enabled || !es.app_id || !es.config_id) {
-      showToast("Meta Embedded Signup ainda n\xE3o configurado no servidor.", "amber");
+      showToast("A conex\xE3o com o WhatsApp est\xE1 indispon\xEDvel neste ambiente.", "amber");
       return;
-    }
-    const pinInput = document.getElementById("esPinInput");
-    if (pinInput) {
-      pinInput.value = pinInput.value.trim();
-      if (!window.pazoUI.validateField(pinInput, "Informe um PIN de 6 d\xEDgitos ou deixe este campo vazio.")) return;
     }
     if (!esListenerAttached) {
       window.addEventListener("message", handleMetaEmbeddedMessage);
@@ -609,35 +319,35 @@
     esPendingAuthCode = null;
     esExchangeStarted = false;
     if (esGraceTimer) clearTimeout(esGraceTimer);
-    const btn = document.getElementById("btnLaunchEmbeddedSignup");
-    const txt = document.getElementById("btnLaunchEmbeddedSignupText");
-    if (btn) btn.disabled = true;
-    if (txt) txt.innerText = "Aguardando janela da Meta...";
-    setEmbeddedSignupProgress(["Carregando SDK oficial da Meta e abrindo janela de conex\xE3o..."]);
+    esBusy = true;
+    esNotice = "Abrindo janela da Meta\u2026";
+    renderWhatsappSettingsCard();
     try {
       await ensureMetaSdkLoaded(es.app_id, es.graph_version);
     } catch (err) {
-      setEmbeddedSignupProgress([err?.message || "Falha ao carregar SDK da Meta."], "rose");
-      showToast(err?.message || "Erro ao carregar SDK da Meta", "rose");
-      resetEmbeddedSignupBtn();
+      esBusy = false;
+      esNotice = err instanceof Error ? err.message : "N\xE3o foi poss\xEDvel carregar o SDK da Meta.";
+      showToast(esNotice, "rose");
+      renderWhatsappSettingsCard();
       return;
     }
     window.FB.login(
-      function(response) {
-        if (response && response.authResponse && response.authResponse.code) {
+      (response) => {
+        if (response?.authResponse?.code) {
           esPendingAuthCode = response.authResponse.code;
           if (esSessionPayload.waba_id && esSessionPayload.phone_number_id) {
-            completeEmbeddedSignupExchange(esPendingAuthCode);
+            void completeEmbeddedSignupExchange(esPendingAuthCode);
           } else {
             esGraceTimer = setTimeout(() => {
               if (esPendingAuthCode && !esExchangeStarted) {
-                completeEmbeddedSignupExchange(esPendingAuthCode);
+                void completeEmbeddedSignupExchange(esPendingAuthCode);
               }
             }, 1400);
           }
         } else {
-          setEmbeddedSignupProgress(["Autoriza\xE7\xE3o n\xE3o conclu\xEDda ou cancelada na janela da Meta."], "rose");
-          resetEmbeddedSignupBtn();
+          esBusy = false;
+          esNotice = "Conex\xE3o cancelada.";
+          renderWhatsappSettingsCard();
         }
       },
       {
@@ -651,157 +361,42 @@
       }
     );
   }
-  async function handleSaveManualWhatsApp(e) {
-    e.preventDefault();
-    if (!verifyNumberScenario()) return;
-    if (!canManageWorkspaceState) return;
-    const phoneNumberId = document.getElementById("manualPhoneNumberId")?.value.trim() || "";
-    const wabaId = document.getElementById("manualWabaId")?.value.trim() || "";
-    const accessToken = document.getElementById("manualAccessToken")?.value.trim() || "";
-    const btn = document.getElementById("btnSaveManualWa");
-    if (btn) btn.disabled = true;
-    try {
-      const res = await fetch("/api/clinic/whatsapp/manual", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          numberScenario: document.getElementById("waNumberScenario").value,
-          phoneNumberId,
-          wabaId: wabaId || null,
-          accessToken: accessToken || null
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Falha ao validar credenciais na Meta", "rose");
-        return;
-      }
-      if (data.whatsapp) {
-        clinicWhatsappState = data.whatsapp;
-        renderWhatsappSettingsCard();
-        applyCommercialLocks();
-      }
-      document.getElementById("manualAccessToken").value = "";
-      showToast("N\xFAmero WhatsApp validado e conectado com sucesso!", "emerald");
-      await runWhatsAppDiagnostics();
-    } catch {
-      showToast("Erro de conex\xE3o ao salvar credenciais", "rose");
-    } finally {
-      if (btn) btn.disabled = !canManageWorkspaceState;
-    }
-  }
   async function handleDisconnectWhatsApp() {
-    if (!canManageWorkspaceState) return;
-    await window.pazoUI.runConfirmedAction({ title: "Desconectar o WhatsApp?", message: "O atendimento autom\xE1tico ser\xE1 interrompido at\xE9 reconectar.", action: "Desconectar WhatsApp", danger: true }, async () => {
-      try {
-        const res = await fetch("/api/clinic/whatsapp/disconnect", { method: "POST" });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || "Erro ao desconectar WhatsApp", "rose");
-          return;
-        }
-        if (data.whatsapp) {
-          clinicWhatsappState = data.whatsapp;
-          renderWhatsappSettingsCard();
-          applyCommercialLocks();
-        }
-        const diagEl = document.getElementById("waDiagnosticsResults");
-        if (diagEl) {
-          diagEl.innerHTML = '<p class="text-[11px] text-amber-600 dark:text-amber-400">WhatsApp desconectado desta cl\xEDnica.</p>';
-        }
-        showToast("WhatsApp desconectado.", "amber");
-        void window.loadOnboarding?.();
-      } catch {
-        showToast("Erro de conex\xE3o ao desconectar", "rose");
-      }
-    });
-  }
-  async function runWhatsAppDiagnostics() {
-    const btn = document.getElementById("btnRunWaDiagnose");
-    const container = document.getElementById("waDiagnosticsResults");
-    const subBtn = document.getElementById("btnSubscribeWebhook");
-    if (btn) btn.disabled = true;
-    if (container) {
-      container.innerHTML = '<div class="p-3 text-neutral-400 flex items-center gap-2"><i class="fa-solid fa-circle-notch fa-spin"></i><span>Verificando a conex\xE3o...</span></div>';
-    }
-    try {
-      const res = await fetch("/api/clinic/whatsapp/diagnose", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        if (container) {
-          container.innerHTML = '<div class="p-3 rounded-xl bg-rose-500/10 text-rose-500">' + escapeHtml(data.error || "Erro no diagn\xF3stico") + "</div>";
-        }
-        return;
-      }
-      if (data.whatsapp) {
-        clinicWhatsappState = data.whatsapp;
+    if (!canManageWorkspaceState || esBusy) return;
+    const opener = document.getElementById("btnDisconnectWhatsapp") || void 0;
+    await window.pazoUI.runConfirmedAction(
+      {
+        title: "Desconectar o WhatsApp?",
+        message: "O atendimento autom\xE1tico ser\xE1 interrompido at\xE9 reconectar.",
+        action: "Desconectar WhatsApp",
+        danger: true,
+        opener
+      },
+      async () => {
+        esBusy = true;
         renderWhatsappSettingsCard();
-        applyCommercialLocks();
-      }
-      void window.loadOnboarding?.();
-      if (subBtn) {
-        subBtn.classList.toggle("hidden", !(data.canSubscribeWebhook && canManageWorkspaceState));
-      }
-      const checks = Array.isArray(data.checks) ? data.checks : [];
-      if (container) {
-        container.innerHTML = checks.map((c) => {
-          let cls = "border-[var(--pazo-accent-line)] bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] ";
-          let icon = "fa-solid fa-circle-check text-[var(--pazo-accent)]";
-          if (c.status === "warn") {
-            cls = "border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-300";
-            icon = "fa-solid fa-triangle-exclamation text-amber-500";
-          } else if (c.status === "fail") {
-            cls = "border-rose-500/30 bg-rose-500/5 text-rose-700 dark:text-rose-300";
-            icon = "fa-solid fa-circle-xmark text-rose-500";
+        try {
+          const res = await fetch("/api/clinic/whatsapp/disconnect", { method: "POST" });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            showToast(data.error || "Erro ao desconectar WhatsApp.", "rose");
+            return;
           }
-          return '<div class="p-3 rounded-xl border ' + cls + ' flex items-start gap-2.5"><i class="' + icon + ' mt-0.5 text-sm shrink-0"></i><div class="min-w-0"><div class="font-bold text-neutral-900 dark:text-white">' + escapeHtml(c.label) + '</div><div class="text-[11px] opacity-90 break-words">' + escapeHtml(c.detail) + "</div></div></div>";
-        }).join("");
+          if (data.whatsapp) {
+            clinicWhatsappState = data.whatsapp;
+            applyCommercialLocks();
+          }
+          esNotice = "WhatsApp desconectado.";
+          showToast(esNotice, "amber");
+          await window.loadOnboarding?.();
+        } catch {
+          showToast("Erro de conex\xE3o ao desconectar.", "rose");
+        } finally {
+          esBusy = false;
+          renderWhatsappSettingsCard();
+        }
       }
-    } catch {
-      if (container) {
-        container.innerHTML = '<div class="p-3 rounded-xl bg-rose-500/10 text-rose-500">Erro de rede ao executar diagn\xF3stico.</div>';
-      }
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-  async function handleSubscribeWebhook() {
-    if (!canManageWorkspaceState) return;
-    const btn = document.getElementById("btnSubscribeWebhook");
-    if (btn) btn.disabled = true;
-    try {
-      const res = await fetch("/api/clinic/whatsapp/subscribe", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || "Erro ao assinar webhook no WABA", "rose");
-        return;
-      }
-      showToast("Webhook assinado com sucesso no WABA!", "emerald");
-      await runWhatsAppDiagnostics();
-    } catch {
-      showToast("Erro de rede ao assinar webhook", "rose");
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-  function copyWebhookUrl() {
-    const txt = document.getElementById("waWebhookUrlText")?.innerText || "";
-    if (!txt) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(
-        () => showToast("URL do Webhook copiada!", "emerald"),
-        () => showToast("N\xE3o foi poss\xEDvel copiar automaticamente.", "amber")
-      );
-    }
-  }
-  function verifyNumberScenario() {
-    if (document.getElementById("waNumberScenario").value === "new_dedicated") return true;
-    showToast("Escolha um n\xFAmero novo e dedicado. N\xFAmeros existentes aguardam valida\xE7\xE3o do procedimento.", "amber");
-    return false;
-  }
-  function updateNumberScenarioHint() {
-    const existing = document.getElementById("waNumberScenario").value === "existing";
-    document.getElementById("numberScenarioHint").textContent = existing ? "A conex\xE3o de n\xFAmeros existentes ainda precisa ser validada. N\xE3o prossiga sem confirmar as consequ\xEAncias para seu aplicativo e hist\xF3rico." : "Recomendamos um n\xFAmero dedicado a novos interessados.";
+    );
   }
 
   // src/client/settings-page.ts
@@ -1063,6 +658,96 @@
       showToast(err.message || "N\xE3o foi poss\xEDvel aceitar o convite.", "rose");
     }
   }
+  function togglePasswordFields() {
+    const fields = document.getElementById("passwordFields");
+    if (!fields) return;
+    fields.hidden = !fields.hidden;
+    document.getElementById("togglePasswordFields")?.setAttribute("aria-expanded", String(!fields.hidden));
+    if (!fields.hidden) document.getElementById("spCurrentPassword")?.focus();
+  }
+  async function editAccountEmail() {
+    const input = document.getElementById("accountEmail");
+    const button = document.getElementById("accountEmailEdit");
+    if (!input || !button) return;
+    if (input.disabled) {
+      input.disabled = false;
+      button.textContent = "Salvar";
+      input.focus();
+      return;
+    }
+    if (!window.pazoUI.validateField(input)) return;
+    button.disabled = true;
+    try {
+      const res = await fetch("/api/clinic/email", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: input.value }) });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Erro ao atualizar e-mail.", "rose");
+        return;
+      }
+      input.value = data.email;
+      input.disabled = true;
+      button.textContent = "Editar";
+      if (window.currentUser) window.currentUser.email = data.email;
+      const label = document.getElementById("topUserEmail");
+      if (label) label.textContent = data.email;
+      showToast("E-mail atualizado.", "emerald");
+    } catch {
+      showToast("Erro de conex\xE3o ao atualizar e-mail.", "rose");
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function handleChangeOwnPassword(e) {
+    e.preventDefault();
+    const currentPassword = document.getElementById("spCurrentPassword")?.value || "";
+    const password = document.getElementById("spNewPassword");
+    const confirmation = document.getElementById("spConfirmPassword");
+    const newPassword = password.value;
+    const form = document.getElementById("ownPasswordForm");
+    window.pazoUI.formError(form);
+    if (newPassword.length < 6) {
+      window.pazoUI.showFieldErrors([{
+        field: password,
+        message: "A nova senha deve ter pelo menos 6 caracteres.",
+        resolved: () => password.value.length >= 6
+      }]);
+      return;
+    }
+    if (newPassword !== confirmation.value) {
+      window.pazoUI.showFieldErrors([{
+        field: confirmation,
+        message: "A confirma\xE7\xE3o de senha n\xE3o confere.",
+        resolved: () => password.value === confirmation.value
+      }]);
+      return;
+    }
+    const btn = document.getElementById("btnChangeOwnPassword");
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/clinic/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        window.pazoUI.formError(form, data.error || "N\xE3o foi poss\xEDvel alterar a senha.");
+        return;
+      }
+      document.getElementById("spCurrentPassword").value = "";
+      password.value = "";
+      confirmation.value = "";
+      const fields = document.getElementById("passwordFields");
+      if (fields) fields.hidden = true;
+      document.getElementById("togglePasswordFields")?.setAttribute("aria-expanded", "false");
+      showToast("Senha atualizada.", "emerald");
+    } catch {
+      window.pazoUI.formError(form, "Erro de conex\xE3o ao alterar a senha.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
   Object.assign(window, whatsapp_connect_exports, {
     loadInstagramStatus,
     loadWorkspaceSettingsView,
@@ -1076,6 +761,9 @@
     renderAccountWorkspaces,
     loadAccountInvites,
     renderAccountInvites,
-    acceptAccountWorkspaceInvite
+    acceptAccountWorkspaceInvite,
+    togglePasswordFields,
+    editAccountEmail,
+    handleChangeOwnPassword
   });
 })();

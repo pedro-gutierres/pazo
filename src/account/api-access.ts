@@ -44,13 +44,6 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   if (path === '/api/appointments/run-confirmations' && !(await loadCommercialAccess(env.DB, tenant)).can_operate) {
     return jsonResponse({ error: 'Ative o atendimento automático para enviar confirmações.' }, 403);
   }
-  if (['/api/clinic/whatsapp/manual','/api/clinic/whatsapp/embedded-signup'].includes(path) && request.method === 'POST') {
-    let payload: { numberScenario?: unknown } | null;
-    try { payload = await request.clone().json(); } catch { return jsonResponse({ error: 'JSON inválido.' }, 400); }
-    if (payload?.numberScenario !== 'new_dedicated') {
-      return jsonResponse({ error: 'Conecte um número novo e dedicado.', code: 'EXISTING_NUMBER_REVIEW_REQUIRED' }, 409);
-    }
-  }
   if (conversations) {
     return handleChannelConversationApi(request, env, tenant.id, conversations[1],
       conversations[2]?.split('/').filter(Boolean) || [], { actor: business.user, ...access.modules, ctx });

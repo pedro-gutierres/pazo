@@ -67,13 +67,13 @@ const attendanceChannels = ['whatsapp', 'instagram'] as const;
 function readinessAction(blocker: Exclude<ReadinessBlocker, 'funnel'>, channel: SupportedChannel): ReadinessAction {
   const focusFunnel = 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '');
   const actions: Record<typeof blocker, ReadinessAction> = {
-    business_info: { label: channel === 'whatsapp' ? 'Abrir configurações do negócio' : 'Adicionar informações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule' },
+    business_info: { label: 'Abrir configurações do negócio', tab: 'workspace-settings', focus: 'trainingSchedule' },
     bookable_offer: { label: 'Cadastrar um serviço com duração', tab: 'catalogo/servicos', focus: 'createService' },
     catalog_items: { label: 'Revisar os itens do funil', tab: 'atendimento-ia', focus: focusFunnel },
     agenda_setup: { label: 'Escolher funil sem Agenda', tab: 'atendimento-ia', focus: focusFunnel },
     agenda: { label: 'Configurar disponibilidade na Agenda', tab: 'agenda', focus: 'agendaProfessionalsLink' },
     closer_professional: { label: 'Revisar o profissional do funil', tab: 'atendimento-ia', focus: focusFunnel },
-    whatsapp_connection: { label: 'Conectar ou verificar WhatsApp', tab: 'whatsapp-conexao', focus: 'waNumberScenario' },
+    whatsapp_connection: { label: 'Conectar WhatsApp', tab: 'whatsapp-conexao', focus: 'btnLaunchEmbeddedSignup' },
     instagram_connection: { label: 'Conectar Instagram', tab: 'instagram-conexao', focus: 'settingsInstagramConnect' },
   };
   return actions[blocker];
@@ -107,7 +107,7 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
   const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
     { key: connection, title: channel === 'whatsapp' ? 'Número do WhatsApp' : 'Conta do Instagram', detail: state.account_label },
-    { key: 'business_info', title: channel === 'whatsapp' ? 'Configurações do negócio' : 'Informações do negócio' },
+    { key: 'business_info', title: 'Configurações do negócio' },
     { key: 'funnel', title: 'Funil do canal', detail: state.funnel?.name },
   ];
   if (state.requires_catalog) items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });

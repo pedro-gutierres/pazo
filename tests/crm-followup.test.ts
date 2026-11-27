@@ -1,6 +1,6 @@
 import { handoffFunnel, seedFunnel } from './funnel-fixtures';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import worker from '../src/index';
 import { createSessionToken, encryptTenantTokenForEnv } from '../src/account/auth';
@@ -12,7 +12,6 @@ import { confirmReplyPart, finishReply, recordWhatsAppInbound, type ReplyRun } f
 import { MockD1Database } from './d1-mock';
 import type { Env, InboundJob } from '../src/shared/types';
 
-const migration='0032_crm_pipeline_and_followup.sql';
 const crm='/api/workspace/crm';
 const follow='/api/workspace/followup';
 const conversations='/api/channels/whatsapp/conversations';
@@ -21,11 +20,9 @@ const patient='5511910000000';
 const waba='30303';
 const fakeTime=Date.parse('2026-11-23T15:00:00Z');
 
-function setup(includeMigration=true) {
+function setup() {
   const db=new MockD1Database();
-  for (const file of readdirSync('migrations').sort()) {
-    if (file.endsWith('.sql') && (includeMigration || file.localeCompare(migration)<0)) db.sqlite.exec(readFileSync('migrations/'+file,'utf8'));
-  }
+  db.applyMigrations(path.resolve('migrations'));
   const env={DB:db as unknown as D1Database,AUTH_SECRET:'auth-for-crm-tests-32-characters',GRAPH_VERSION:'v26.0'} as Env;
   return {db,env};
 }
@@ -84,20 +81,20 @@ async function consentAndDraft(db:MockD1Database,env:Env,messageId='inbound',ste
   return {...incoming, owner,target,reply,run};
 }
 
-test('0032 seeds existing and new workspaces and preserves historical contacts without a follow-up anchor',async()=>{
-  const {db,env}=setup(false);
-  await tenant(db,env,'a',true,'operational_enabled');
+test('seeds default CRM stages on new workspaces and keeps conversations without follow-up anchor jobless',async()=>{
+  const {db,env}=setup();
+  await tenant(db,env,'a',true,'whatsapp_ai_enabled');
   db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','10101');
-    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id) VALUES('old','a','whatsapp',1,'5511910000000');
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_at) VALUES('old','a','whatsapp',1,'5511910000000','2026-11-01 14:00:00');
     INSERT INTO messages(tenant_id,channel,conversation_id,contact_wa_id,direction,created_at)
       VALUES('a','whatsapp','old','5511910000000','in','2026-11-01 14:00:00')`);
-  db.sqlite.exec(readFileSync('migrations/'+migration,'utf8'));
-  await tenant(db,env,'b',true,'operational_enabled');
+  await tenant(db,env,'b',true,'whatsapp_ai_enabled');
   assert.deepEqual(db.sqlite.prepare("SELECT name FROM crm_stages WHERE tenant_id='a' ORDER BY position").all().map(row=>row.name),
     ['Novo','Qualificando','Agendado','Fechado','Perdido']);
   assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM crm_stages WHERE tenant_id='b'").get()?.n,5);
+  const initialStageId=db.sqlite.prepare("SELECT id FROM crm_stages WHERE tenant_id='a' AND is_default_initial=1").get()?.id;
   const row=db.sqlite.prepare("SELECT last_inbound_at,followup_anchor_msg_id,crm_stage_id FROM conversations WHERE id='old'").get();
-  assert.deepEqual({...row},{last_inbound_at:'2026-11-01 14:00:00',followup_anchor_msg_id:null,crm_stage_id:null});
+  assert.deepEqual({...row},{last_inbound_at:'2026-11-01 14:00:00',followup_anchor_msg_id:null,crm_stage_id:initialStageId});
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM followup_jobs').get()?.n,0);
 });
 

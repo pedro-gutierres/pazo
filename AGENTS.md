@@ -29,7 +29,8 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 3. **Produção e Simulador compartilham o mesmo motor:** regras de atendimento, catálogo, prioridade do funil e `allow_catalog_actions` passam pelo mesmo motor (`attendance/engine.ts` + `attendance/tools.ts` + `attendance/prompt/`), sem divergir entre produção (`attendance/reply-engine.ts` → `channels/delivery.ts`) e simulador (`attendance/simulation-ai.ts`).
 4. **Acesso ao catálogo e prioridade do funil:** a IA conhece o catálogo do negócio para responder dúvidas com fidelidade e naturalidade, sempre priorizando as ofertas do funil selecionado. A permissão `allow_catalog_actions` controla estritamente se ela pode vender (link/instruções) ou agendar itens fora do funil — validado sempre no backend.
 5. **Rotas finas:** evite lógica complexa de IA, SQL ou regras de negócio dentro de `src/routes/`; concentre a regra no domínio correspondente.
-6. **Validação obrigatória antes de concluir qualquer alteração:**
+6. **Migrações D1 limpas e sequenciais:** `migrations/0001_schema.sql` é o baseline imutável do banco. Novas alterações de schema devem ser criadas como `migrations/NNNN_<dominio>_<descricao>.sql` (ex.: `0002_crm_add_deal_source.sql`), testadas na suíte local e aplicadas (`npm run db:migrate:local` / `npm run db:migrate:remote`) antes de publicar o Worker.
+7. **Validação obrigatória antes de concluir qualquer alteração:**
    ```bash
    npm run typecheck && npm run build && npm test
    ```

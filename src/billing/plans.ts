@@ -6,8 +6,8 @@ export type BillingCycle = 'monthly' | 'yearly';
 // Monetary values are cents. null means unlimited; audio is measured in seconds.
 export const PLANS = {
   free: { name: 'Free', workspaces: 1, responses: 50, transcription: 300, images: 15, professionals: null, voice: 0, monthly: 0, yearly: 0 },
-  pro: { name: 'Gestor / Solo', workspaces: 3, responses: 3000, transcription: 3600, images: 300, professionals: null, voice: 900, monthly: 19700, yearly: 197000 },
-  ultra: { name: 'Agência', workspaces: 10, responses: 10000, transcription: 14400, images: 1000, professionals: null, voice: 3600, monthly: 49700, yearly: 497000 },
+  pro: { name: 'Pro', workspaces: 3, responses: 3000, transcription: 3600, images: 300, professionals: null, voice: 900, monthly: 19700, yearly: 197000 },
+  ultra: { name: 'Ultra', workspaces: 10, responses: 10000, transcription: 14400, images: 1000, professionals: null, voice: 3600, monthly: 49700, yearly: 497000 },
 } as const;
 export type PlanLimits = Record<PlanMetric | 'professionals' | 'workspaces', number | null>;
 export type PlanOffer = PlanLimits & {

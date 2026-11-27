@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken } from '../src/account/auth';
 import worker from '../src/index';
@@ -13,7 +13,6 @@ import { verifyWebhookDestination } from '../src/crm/webhook-destination';
 import { extractJobs } from '../src/channels/whatsapp';
 import { MockD1Database } from './d1-mock';
 
-const migration = '0031_tracking_capi_webhooks.sql';
 const phoneId = '123456789';
 const phone = '5511999887766';
 const events = '/api/workspace/tracking';
@@ -28,11 +27,9 @@ function seedWorkspace(db: MockD1Database, id = 'a') {
     .run(id,id,id === 'a' ? phoneId : '987654321','55555');
 }
 
-function setup(migrate = true) {
+function setup() {
   const db = new MockD1Database();
-  for (const file of readdirSync('migrations').filter(file => file.endsWith('.sql') && (migrate || file < migration)).sort()) {
-    db.sqlite.exec(readFileSync('migrations/' + file, 'utf8'));
-  }
+  db.applyMigrations(path.resolve('migrations'));
   seedWorkspace(db);
   const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'test-auth-secret-sufficient-length',
     TOKEN_ENCRYPTION_KEY: 'test-key-for-tracking', GRAPH_VERSION: 'v26.0' } as Env;
@@ -77,12 +74,9 @@ test('extracts referral fields and timestamp while preserving the click exactly'
 });
 
 test('captures only the first text, suppresses leads from existing and cleared chats, and deduplicates referrals', async () => {
-  const { db, env } = setup(false);
+  const { db, env } = setup();
   db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','${phoneId}');
     INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id) VALUES('old','a','whatsapp',1,'${phone}')`);
-  for (const file of readdirSync('migrations').filter(file => file.endsWith('.sql') && file >= migration).sort()) {
-    db.sqlite.exec(readFileSync('migrations/' + file, 'utf8'));
-  }
   addHook(db);
   db.sqlite.prepare("INSERT INTO workspace_tracking_configs(tenant_id,text_rules_json) VALUES('a',?)").run(JSON.stringify(rules));
   await inbound(env, 'old-new', { text: 'Código 42' });

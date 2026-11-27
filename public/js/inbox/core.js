@@ -5,7 +5,7 @@
     const _pazoOrigFetch = window.fetch;
     window.fetch = function(input, init2) {
       const activeSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
-      if (activeSlug && typeof input === "string" && input.startsWith("/api/") && !input.startsWith("/api/agency/") && input !== "/api/support" && !/^\/api\/support[/?]/.test(input)) {
+      if (activeSlug && typeof input === "string" && input.startsWith("/api/") && !input.startsWith("/api/overview") && input !== "/api/support" && !/^\/api\/support[/?]/.test(input)) {
         init2 = init2 || {};
         const headers = new Headers(init2.headers || {});
         if (!headers.has("X-Workspace-Slug")) {
@@ -128,7 +128,7 @@
     crm: { title: "Funil", view: "viewCrm" },
     followup: { title: "Follow-up", view: "viewFollowup" },
     tracking: { title: "Tr\xE1fego & Integra\xE7\xF5es", view: "viewTracking" },
-    settings: { title: "Seu WhatsApp de atendimento", view: "viewSettings" },
+    settings: { title: "Conex\xE3o do WhatsApp", view: "viewSettings" },
     account: { title: "Conta", view: "viewAccount" },
     "workspace-settings": { title: "Configura\xE7\xF5es do neg\xF3cio", view: "viewWorkspaceSettings" },
     funis: { title: "Funis de atendimento", view: "viewFunnels" },
@@ -358,7 +358,6 @@
       } else if (tabId === "workspace-settings" && hasWorkspace) {
         const settings = loadWorkspaceSettingsView();
         const config = loadClinicConfig();
-        loadClinicProfile();
         void Promise.all([settings, config]).then(() => focusField2());
       } else if (tabId === "funis" && hasWorkspace) {
         void Promise.all([window.loadFunnelsView?.(options), previousView !== "funis" ? window.loadFunnelChannels?.() : void 0]).then(() => focusField2());

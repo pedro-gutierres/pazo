@@ -223,7 +223,7 @@ test("Staff access is restricted and appointments retain their creator", async (
   assert.equal(data.appointments[0].created_by_name, "Recepção Alpha");
 });
 
-test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, diagnostics & disconnect", async () => {
+test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, disconnect & legacy routes removed", async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve("migrations"));
   await seedClinicAndUsers(db);
@@ -231,19 +231,17 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
 
   const alphaCookie = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
 
-  // 1. Diagnosis before connecting must show unconfigured and NEVER fallback to 'lab'
-  const diagBeforeRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/whatsapp/diagnose", {
-      method: "POST",
+  // 1. Status before connecting must show unconfigured and NEVER fallback to 'lab'
+  const statusBeforeRes = await worker.fetch(
+    new Request("https://pazo.test/api/clinic/whatsapp/status", {
       headers: { cookie: alphaCookie },
     }),
     env
   );
-  assert.equal(diagBeforeRes.status, 200);
-  const diagBefore = (await diagBeforeRes.json()) as any;
-  assert.equal(diagBefore.summary, "error");
-  assert.equal(diagBefore.whatsapp.configured, false);
-  assert.equal(diagBefore.whatsapp.raw_phone_number_id, "unconfigured:clinica-a");
+  assert.equal(statusBeforeRes.status, 200);
+  const statusBefore = (await statusBeforeRes.json()) as any;
+  assert.equal(statusBefore.whatsapp.configured, false);
+  assert.equal(statusBefore.whatsapp.raw_phone_number_id, "unconfigured:clinica-a");
 
   // 2. Mock Meta Graph API responses for Embedded Signup flow
   const originalFetch = globalThis.fetch;
@@ -290,15 +288,6 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
     if (url.includes("/111222333444/subscribed_apps") && init?.method === "POST") {
       return new Response(JSON.stringify({ success: true }), { status: 200 });
     }
-    if (url.includes("/111222333444/subscribed_apps")) {
-      return new Response(
-        JSON.stringify({ data: [{ whatsapp_business_api_data: { id: "123456789012345", name: "Pazo AI" } }] }),
-        { status: 200 }
-      );
-    }
-    if (url.includes("/555666777888/register") && init?.method === "POST") {
-      return new Response(JSON.stringify({ success: true }), { status: 200 });
-    }
     return new Response(JSON.stringify({ error: { message: "Unexpected Graph URL: " + url } }), { status: 404 });
   }) as typeof fetch;
 
@@ -308,7 +297,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
       new Request("https://pazo.test/api/clinic/whatsapp/embedded-signup", {
         method: "POST",
         headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({ numberScenario: "new_dedicated", code: "meta_oauth_code_123", pin: "123456" }),
+        body: JSON.stringify({ code: "meta_oauth_code_123" }),
       }),
       env
     );
@@ -317,8 +306,8 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
     assert.equal(esData.success, true);
     assert.equal(esData.steps.tokenExchanged, true);
     assert.equal(esData.steps.webhookSubscribed, true);
-    assert.equal(esData.steps.phoneRegistered, true);
     assert.equal(esData.whatsapp.configured, true);
+    assert.equal(esData.whatsapp.health_status, "connected");
     assert.equal(esData.whatsapp.phone_number_id, "555666777888");
     assert.equal(esData.whatsapp.waba_id, "111222333444");
     assert.equal(esData.whatsapp.token_source, "custom_encrypted");
@@ -341,7 +330,6 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
         method: "POST",
         headers: { cookie: alphaCookie, "content-type": "application/json" },
         body: JSON.stringify({
-          numberScenario: "new_dedicated",
           code: "meta_oauth_code_456",
           waba_id: "111222333444",
           phone_number_id: "999888777666",
@@ -351,18 +339,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
     );
     assert.equal(dupRes.status, 409);
 
-    // 5. Diagnose after connection returns 'ok'
-    const diagAfterRes = await worker.fetch(
-      new Request("https://pazo.test/api/clinic/whatsapp/diagnose", {
-        method: "POST",
-        headers: { cookie: alphaCookie },
-      }),
-      env
-    );
-    assert.equal(diagAfterRes.status, 200);
-    const diagAfter = (await diagAfterRes.json()) as any;
-    assert.equal(diagAfter.summary, "ok");
-    // 6. Disconnect resets phone_number_id to unconfigured:clinica-a and clears token
+    // 5. Disconnect resets phone_number_id to unconfigured:clinica-a and clears token
     const discRes = await worker.fetch(
       new Request("https://pazo.test/api/clinic/whatsapp/disconnect", {
         method: "POST",
@@ -373,39 +350,27 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
     assert.equal(discRes.status, 200);
     const discData = (await discRes.json()) as any;
     assert.equal(discData.whatsapp.configured, false);
+    assert.equal(discData.whatsapp.health_status, "disconnected");
     assert.equal(discData.whatsapp.raw_phone_number_id, "unconfigured:clinica-a");
     assert.equal(discData.whatsapp.has_custom_token, false);
-    assert.equal((await db.prepare("SELECT whatsapp_diagnosed_at FROM tenants WHERE id='clinica-a'").first<any>()).whatsapp_diagnosed_at,null);
+    assert.equal((await db.prepare("SELECT whatsapp_diagnosed_at FROM tenants WHERE id='clinica-a'").first<any>()).whatsapp_diagnosed_at, null);
 
-    // 7. Manual WhatsApp connection requires own token for regular clinics & encrypts it
-    const manualMissingTokenRes = await worker.fetch(
-      new Request("https://pazo.test/api/clinic/whatsapp/manual", {
-        method: "POST",
-        headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({ numberScenario: "new_dedicated", phoneNumberId: "555666777888", wabaId: "111222333444" }),
-      }),
-      env
-    );
-    assert.equal(manualMissingTokenRes.status, 400);
-
-    const manualOkRes = await worker.fetch(
-      new Request("https://pazo.test/api/clinic/whatsapp/manual", {
-        method: "POST",
-        headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({
-          numberScenario: "new_dedicated",
-          phoneNumberId: "555666777888",
-          wabaId: "111222333444",
-          accessToken: "EAAG_MANUAL_TOKEN_999",
+    // 6. Removed manual, diagnose and subscribe routes must return 404
+    for (const legacyPath of [
+      "/api/clinic/whatsapp/manual",
+      "/api/clinic/whatsapp/diagnose",
+      "/api/clinic/whatsapp/subscribe",
+    ]) {
+      const res = await worker.fetch(
+        new Request("https://pazo.test" + legacyPath, {
+          method: "POST",
+          headers: { cookie: alphaCookie, "content-type": "application/json" },
+          body: JSON.stringify({}),
         }),
-      }),
-      env
-    );
-    assert.equal(manualOkRes.status, 200);
-    const manualOkData = (await manualOkRes.json()) as any;
-    assert.equal(manualOkData.success, true);
-    assert.equal(manualOkData.whatsapp.configured, true);
-    assert.equal(manualOkData.whatsapp.token_source, "custom_encrypted");
+        env
+      );
+      assert.equal(res.status, 404, legacyPath);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -430,7 +395,7 @@ test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, di
 
   assert.ok(calledUrls.some((u) => u.includes("/oauth/access_token")));
   assert.ok(calledUrls.some((u) => u.includes("/subscribed_apps")));
-  assert.ok(calledUrls.some((u) => u.includes("/register")));
+  assert.ok(calledUrls.every((u) => !u.includes("/register")));
 });
 
 test("Password reset flow: request code via email and reset password securely", async () => {

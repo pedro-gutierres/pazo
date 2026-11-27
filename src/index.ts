@@ -6,7 +6,7 @@ import type { Env, QueueJob } from './shared/types';
 import { handleWorkspaceRoutes } from './account/workspace';
 import { preflightApi } from './account/api-access';
 import { handlePageRoutes } from './routes/pages';
-import { handleAgencyRoutes } from './routes/agency';
+import { handleOverviewRoutes } from './routes/overview';
 import { handleAccountRoutes } from './routes/account';
 import { handleClinicRoutes } from './routes/clinic';
 import { handleWhatsAppConnectRoutes } from './routes/whatsapp-connect';
@@ -40,8 +40,8 @@ export default {
       if (instagramMedia) return instagramMedia;
       const instagramConnect = await handleInstagramConnect(request,env,url);
       if (instagramConnect) return instagramConnect;
-      const agency = await handleAgencyRoutes(request,env,url);
-      if (agency) return agency;
+      const overview = await handleOverviewRoutes(request,env,url);
+      if (overview) return overview;
       // APIs de Workspace (/api/workspaces, /api/workspace/*)
       const wsRes = await handleWorkspaceRoutes(request, env, url);
       if (wsRes) return wsRes;
