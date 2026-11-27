@@ -94,14 +94,30 @@ export async function claimChannelInbound(db: D1Database, conversation: ChannelC
   return row?.status === 'answered' ? 'done' : 'retry';
 }
 
-export async function channelMessages(db: D1Database, tenantId: string, channel: string, conversationId: string) {
+export async function channelMessages(db: D1Database, tenantId: string, channel: string, conversationId: string, beforeId?: number) {
   const conversation = await conversationForTenant(db,tenantId,channel,conversationId);
   if (!conversation) return null;
+  if (channel === 'whatsapp') {
+    const [page, latest] = await Promise.all([
+      db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,
+        media_key,media_mime,media_type,created_at,wa_origin FROM messages m
+        WHERE m.tenant_id=?1 AND m.channel='whatsapp' AND m.conversation_id=?2 AND (?3 IS NULL OR
+          (julianday(m.created_at),m.id)<(SELECT julianday(created_at),id FROM messages
+            WHERE id=?3 AND tenant_id=?1 AND conversation_id=?2))
+        ORDER BY julianday(m.created_at) DESC,m.id DESC LIMIT 101`)
+        .bind(tenantId,conversationId,beforeId ?? null).all<{ id: number }>(),
+      db.prepare('SELECT MAX(id) AS latest_id FROM messages WHERE tenant_id=?1 AND conversation_id=?2')
+        .bind(tenantId,conversationId).first<number>('latest_id'),
+    ]);
+    const messages = page.results.slice(0, 100).reverse();
+    const { tracking_text_seen: _, ...publicConversation } = conversation;
+    return { conversation: publicConversation, messages, latest_id: latest ?? 0,
+      before: page.results.length > 100 ? messages[0].id : null };
+  }
   const { results } = await db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
     .bind(tenantId,channel,conversationId).all<{ id: number }>();
   const { tracking_text_seen: _, ...publicConversation } = conversation;
-  if (channel !== 'instagram') return { conversation: publicConversation, messages: results.reverse() };
   const { results: files } = await db.prepare(`SELECT a.message_id,a.position,a.media_mime,a.media_type
     FROM message_attachments a JOIN messages m ON m.id=a.message_id
     WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.conversation_id=?2
@@ -121,13 +137,18 @@ export async function channelMessages(db: D1Database, tenantId: string, channel:
 
 export async function listChannelConversations(db: D1Database, tenantId: string, channel: string, tracking = false) {
   const trackingFields = tracking ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid' : '';
-  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,c.contact_name,c.contact_username,c.ai_paused,c.returning_customer,c.handoff_reason,c.handoff_at,
-    CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL ELSE 1 END AS can_send,
+  const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.returning_customer,c.handoff_reason,c.handoff_at,
+    CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
+      ELSE t.phone_number_id=a.external_account_id AND t.wa_health_status<>'disconnected'
+        AND (t.wa_connection_mode IS NULL OR c.external_contact_id NOT GLOB '*[^0-9]*') END AS can_send,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
     (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count${trackingFields}
-    FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id
-    LEFT JOIN messages m ON m.id=(SELECT MAX(id) FROM messages x WHERE x.conversation_id=c.id)
-    WHERE c.tenant_id=?1 AND c.channel=?2 ORDER BY m.id DESC`)
+    FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id JOIN tenants t ON t.id=c.tenant_id
+    LEFT JOIN whatsapp_contacts wc ON c.channel='whatsapp' AND wc.tenant_id=c.tenant_id
+      AND wc.phone_number_id=a.external_account_id AND wc.contact_id=c.external_contact_id AND wc.removed=0
+    LEFT JOIN messages m ON m.id=(SELECT id FROM messages x WHERE x.conversation_id=c.id
+      ORDER BY julianday(x.created_at) DESC,x.id DESC LIMIT 1)
+    WHERE c.tenant_id=?1 AND c.channel=?2 ORDER BY julianday(m.created_at) DESC,m.id DESC`)
     .bind(tenantId,channel).all();
   return results;
 }
@@ -136,7 +157,7 @@ export async function channelSyncState(db: D1Database, tenantId: string, channel
   if (conversationId && !await conversationForTenant(db,tenantId,channel,conversationId)) return null;
   const row = await db.prepare(`SELECT COALESCE(MAX(id),0) AS latest_id,
     COALESCE(MAX(CASE WHEN conversation_id=?3 THEN id ELSE 0 END),0) AS active_latest_id,
-    COUNT(CASE WHEN conversation_id=?3 AND direction='in' AND media_type IS NOT NULL AND media_prepared=1 THEN 1 END) AS active_media_ready
+    COUNT(CASE WHEN conversation_id=?3 AND (direction='in' OR wa_origin='business_app' OR wa_origin='history') AND media_type IS NOT NULL AND media_prepared=1 THEN 1 END) AS active_media_ready
     FROM messages WHERE tenant_id=?1 AND channel=?2`).bind(tenantId,channel,conversationId ?? '').first<{latest_id:number;active_latest_id:number;active_media_ready:number}>();
   return row ?? { latest_id: 0, active_latest_id: 0, active_media_ready: 0 };
 }

@@ -4,7 +4,7 @@ import { catalogProductPending, productFulfillmentLabel, productPaymentInstructi
   servicePaymentInstructionsLimit, servicePaymentMethods, type CatalogEntry } from '../catalog/catalog';
 import { catalogCurrencies, formatCatalogPrice, formatServicePrice, readCatalogPrice } from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
-import { confirmFunnelAction, funnelWorkspace } from './funnels-api';
+import { confirmRuleAction, ruleWorkspace } from './rules-api';
 import type { ProcedureItem } from '../shared/types';
 
 const node = (id: string) => document.getElementById(id);
@@ -23,7 +23,7 @@ let scope = '';
 let revision = 0;
 let dirty = false;
 let writing = false;
-let returnToFunnel = false;
+let returnToRule = false;
 
 function setStatus(message = '') {
   const element = node('catalogStatus');
@@ -45,8 +45,8 @@ function storeCatalog(result: CatalogData) {
 
 function usageStatus(item: CatalogEntry) {
   if (item.pending.length) return '<span class="pazo-catalog-item-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informações incompletas</span></span>';
-  if (item.eligible) return '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para funis" title="Pronto para funis"></span>';
-  return '<span class="fa-solid fa-ban" role="img" aria-label="Fora dos funis" title="Fora dos funis"></span>';
+  if (item.eligible) return '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para regras" title="Pronto para regras"></span>';
+  return '<span class="fa-solid fa-ban" role="img" aria-label="Fora das regras" title="Fora das regras"></span>';
 }
 
 function renderDirectory() {
@@ -55,7 +55,7 @@ function renderDirectory() {
   const items = data.items.filter(item => (!item.kind || item.kind === 'service') === service)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   rows.innerHTML = items.map(item => {
-    const name = `<th scope="row" role="rowheader"><button class="pazo-funnel-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
+    const name = `<th scope="row" role="rowheader"><button class="pazo-rule-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
     const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? '—';
     const type = item.kind === 'digital' ? 'Digital' : 'Físico';
     const details = service ? [item.duration ?? '—', price] : [price, type];
@@ -132,7 +132,7 @@ function openProfessionalFromService(opener: HTMLElement) {
     onCreated: async professionalId => {
       try {
         const result = await catalogApi.list(activeScope);
-        if (activeScope !== funnelWorkspace() || document.body.dataset.view !== 'catalogo/servicos' || !picker.isConnected) return;
+        if (activeScope !== ruleWorkspace() || document.body.dataset.view !== 'catalogo/servicos' || !picker.isConnected) return;
         const updated = item && result.items.find(entry => entry.id === item.id);
         if (item && (!updated || base !== JSON.stringify({
           ...updated, eligible: item.eligible, pending: item.pending,
@@ -147,7 +147,7 @@ function openProfessionalFromService(opener: HTMLElement) {
         dirty = true;
         window.pazoUI?.refresh();
       } catch {
-        if (activeScope === funnelWorkspace() && picker.isConnected) {
+        if (activeScope === ruleWorkspace() && picker.isConnected) {
           showError('O profissional foi cadastrado. Reabra o serviço para atualizar a lista de profissionais.');
         }
       }
@@ -180,7 +180,7 @@ function dataFields(item?: CatalogEntry) {
       `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, 'i')}
     ${priceFields()}
   </div>
-  <section class="pazo-funnel-section space-y-3" data-service-payment hidden>
+  <section class="pazo-rule-section space-y-3" data-service-payment hidden>
     <label class="pazo-field">O pagamento deste serviço é feito de forma antecipada?
       <select name="advance_payment" class="w-full max-w-md" disabled><option value="no">Não</option><option value="yes">Sim</option></select>
     </label>
@@ -197,7 +197,7 @@ function dataFields(item?: CatalogEntry) {
       </label>
     </div>
   </section>
-  ${data.team_structure === 'solo' ? '' : `<fieldset class="pazo-funnel-section space-y-2"><legend>Profissionais que atendem</legend>
+  ${data.team_structure === 'solo' ? '' : `<fieldset class="pazo-rule-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : undefined)}</div>
     ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
       : '<p class="pazo-field-hint">Habilite a Agenda em Configurações para cadastrar profissionais.</p>'}
@@ -288,8 +288,8 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
 }
 
 function leaveEditor() {
-  if (returnToFunnel && scope === funnelWorkspace()) {
-    selectNavigationTab('funis', { resumeCatalog: true });
+  if (returnToRule && scope === ruleWorkspace()) {
+    selectNavigationTab('regras', { resumeCatalog: true });
     return;
   }
   const id = current?.id;
@@ -304,11 +304,11 @@ function leaveEditor() {
 
 window.loadCatalogView = async (section, options = {}) => {
   if (!directory) return;
-  const nextScope = funnelWorkspace();
+  const nextScope = ruleWorkspace();
   const version = ++revision;
   kind = section;
   scope = nextScope;
-  returnToFunnel = Boolean(options.returnToFunnel);
+  returnToRule = Boolean(options.returnToRule);
   current = undefined;
   node('catalogTabs').hidden = false;
   node('catalogReturn').hidden = true;
@@ -329,20 +329,20 @@ window.loadCatalogView = async (section, options = {}) => {
   setStatus('Carregando catálogo…');
   try {
     const result = await catalogApi.list(nextScope);
-    if (version !== revision || nextScope !== funnelWorkspace() || !document.body.dataset.view?.startsWith('catalogo/')) return;
+    if (version !== revision || nextScope !== ruleWorkspace() || !document.body.dataset.view?.startsWith('catalogo/')) return;
     storeCatalog(result);
     if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
     else renderDirectory();
   } catch (err) {
     if (version === revision) {
       setStatus((err as Error).message);
-      if (returnToFunnel) node('catalogReturn').hidden = false;
+      if (returnToRule) node('catalogReturn').hidden = false;
     }
   }
 };
 
 if (directory) {
-  node('catalogReturn').addEventListener('click', () => selectNavigationTab('funis', { resumeCatalog: true }));
+  node('catalogReturn').addEventListener('click', () => selectNavigationTab('regras', { resumeCatalog: true }));
   for (const id of ['createService', 'createProduct']) node(id).addEventListener('click', () => {
     if (data && !writing && node('catalogStatus').textContent !== 'Carregando catálogo…') openEditor();
   });
@@ -359,13 +359,13 @@ if (directory) {
       const workspace = scope;
       const catalogVersion = data.revision;
       void (async () => {
-        if (!await confirmFunnelAction(`Excluir ${label}?`, `O ${label} “${item.name}” será excluído do catálogo.`, `Excluir ${label}`, removeButton)) return;
-        if (writing || version !== revision || workspace !== funnelWorkspace() || document.body.dataset.view !== view) return;
+        if (!await confirmRuleAction(`Excluir ${label}?`, `O ${label} “${item.name}” será excluído do catálogo.`, `Excluir ${label}`, removeButton)) return;
+        if (writing || version !== revision || workspace !== ruleWorkspace() || document.body.dataset.view !== view) return;
         writing = true;
         removeButton.disabled = true;
         try {
           const result = await catalogApi.remove(workspace, item.id, catalogVersion);
-          if (version !== revision || workspace !== funnelWorkspace()) return;
+          if (version !== revision || workspace !== ruleWorkspace()) return;
           storeCatalog(result);
           renderDirectory();
           if (document.body.dataset.view === view) {
@@ -374,7 +374,7 @@ if (directory) {
           showToast(service ? 'Serviço excluído.' : 'Produto excluído.');
           void window.loadOnboarding?.();
         } catch (err) {
-          if (version === revision && workspace === funnelWorkspace()) setStatus((err as Error).message);
+          if (version === revision && workspace === ruleWorkspace()) setStatus((err as Error).message);
         } finally {
           writing = false;
           removeButton.disabled = false;
@@ -389,12 +389,12 @@ if (directory) {
   for (const type of ['input', 'change']) form.addEventListener(type, () => { dirty = true; });
   node('cancelCatalogEdit').addEventListener('click', async () => {
     if (writing) return;
-    if (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados serão descartados.', 'Descartar')) return;
+    if (dirty && !await confirmRuleAction('Descartar alterações?', 'Os dados editados serão descartados.', 'Descartar')) return;
     leaveEditor();
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (writing || scope !== funnelWorkspace()) return;
+    if (writing || scope !== ruleWorkspace()) return;
     const values = new FormData(form);
     const body = Object.fromEntries<FormDataEntryValue | boolean>(values);
     if (values.has('no_checkout_url')) body.no_checkout_url = true;
@@ -412,10 +412,10 @@ if (directory) {
     try {
       const pending = service ? [] : catalogProductPending(body as Partial<ProcedureItem>);
       if (pending.length) {
-        const confirmed = await confirmFunnelAction('Informações incompletas',
-          'O produto ficará indisponível para uso em funis de atendimento até que você complete o cadastro.\n\n' +
+        const confirmed = await confirmRuleAction('Informações incompletas',
+          'O produto ficará indisponível para uso em regras até que você complete o cadastro.\n\n' +
           'Falta preencher ' + pending.map(field => field.toLocaleLowerCase('pt-BR')).join(', ') + '.', 'Salvar mesmo assim', save);
-        if (!confirmed || version !== revision || workspace !== funnelWorkspace() || editor.hidden
+        if (!confirmed || version !== revision || workspace !== ruleWorkspace() || editor.hidden
           || document.body.dataset.view !== 'catalogo/produtos') return;
       }
       const selectedProfessionals = data.team_structure === 'solo'
@@ -427,19 +427,19 @@ if (directory) {
           ...(advancePayment ? { payment_methods: values.getAll('payment_methods') } : {}) } : {}),
         ...(pending.length ? { confirm_incomplete: true } : {}),
       });
-      if (version !== revision || scope !== funnelWorkspace()) return;
+      if (version !== revision || scope !== ruleWorkspace()) return;
       storeCatalog(result);
       current = result.item;
       const savedMessage = service ? 'Serviço salvo.' : 'Produto salvo.';
       if (service && current?.pending.length) {
-        showToast(savedMessage + ' Complete o cadastro para adicioná-lo a um funil.', 'amber');
+        showToast(savedMessage + ' Complete o cadastro para adicioná-lo a uma regra.', 'amber');
       } else {
         showToast(savedMessage);
       }
       void window.loadOnboarding?.();
       if (document.body.dataset.view?.startsWith('catalogo/')) leaveEditor();
     } catch (err) {
-      if (version === revision && scope === funnelWorkspace()) showError((err as Error).message);
+      if (version === revision && scope === ruleWorkspace()) showError((err as Error).message);
     } finally {
       writing = false;
       save.disabled = false;

@@ -59,13 +59,15 @@ declare global {
     pazoState?: Record<string, any>;
     pazoData?: Record<string, any> & {
       escapeHtml: (value: unknown) => string;
-      funnelObjectiveSummary?: (key: import('../funnels/contract').AttendanceObjective, teamStructure?: import('../shared/types').BusinessTeamStructure | null) => string;
+      ruleObjectiveSummary?: (key: import('../rules/contract').AttendanceObjective, teamStructure?: import('../shared/types').BusinessTeamStructure | null) => string;
       workspaceSettingsMissing?: (cfg: import('../shared/types').BotConfig | null | undefined, modules?: { health?: boolean }) => string[];
     };
     pazoUI?: any;
     __PAZO_CONTEXT__?: {
       workspaceSlug?: string;
       userSlug?: string;
+      userName?: string;
+      portal?: import('../shared/types').PortalContextSummary;
     };
     FB?: any;
     fbAsyncInit?: () => void;
@@ -74,12 +76,12 @@ declare global {
     escapeHtml?: (value: unknown) => string;
     updateChatComposer?: () => void;
     openChannelChat?: (channel: import('../channels/channels').SupportedChannel, conversationId?: string) => Promise<void>;
-    loadFunnelChannels?: () => Promise<void>;
-    hasPendingFunnel?: (channel: import('../channels/channels').SupportedChannel) => boolean;
-    refreshSimulationFunnels?: (funnels: import('../funnels/contract').ListedFunnel[]) => void;
-    refreshFunnelOptions?: (funnels: import('../funnels/contract').ListedFunnel[]) => void;
-    loadCatalogView?: (kind: 'service' | 'product', options?: { createCatalogItem?: boolean; returnToFunnel?: boolean; servicePricing?: 'paid' | 'free' }) => Promise<void>;
-    loadFunnelsView?: (options?: { funnelId?: string; createFunnel?: boolean; resumeCatalog?: boolean; returnChannel?: import('../channels/channels').SupportedChannel }) => void | Promise<void>;
+    loadRuleChannels?: () => Promise<void>;
+    hasPendingRule?: (channel: import('../channels/channels').SupportedChannel) => boolean;
+    refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
+    refreshRuleOptions?: (rules: import('../rules/contract').ListedRule[]) => void;
+    loadCatalogView?: (kind: 'service' | 'product', options?: { createCatalogItem?: boolean; returnToRule?: boolean; servicePricing?: 'paid' | 'free' }) => Promise<void>;
+    loadRulesView?: (options?: { ruleId?: string; createRule?: boolean; resumeCatalog?: boolean; returnChannel?: import('../channels/channels').SupportedChannel }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
     currentUser?: any;
@@ -100,6 +102,8 @@ declare global {
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
     loadOverviewView?: () => Promise<void>;
+    loadTeamView?: () => Promise<void>;
+    closeTeamEditMemberModal?: () => void;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (id:string, channel?: import('../channels/channels').SupportedChannel) => Promise<void>;
@@ -125,8 +129,6 @@ declare global {
   const workspaceDisplayName: (name?: string | null) => string;
   const escapeHtml: (value: unknown) => string;
   const formatWorkspaceDate: (dateStr?: string | null) => string;
-  const loadAccountWorkspaces: () => Promise<void>;
-  const loadAccountInvites: () => Promise<void>;
   const openModal: (id: string) => void;
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;

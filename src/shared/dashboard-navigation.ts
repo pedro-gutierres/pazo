@@ -13,7 +13,7 @@ export function accountOverviewPath(userSlug: string | undefined) {
   return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : '/home';
 }
 
-const retiredParameterTabs = new Set(['config', 'whatsapp-parametros', 'instagram-parametros', 'funis/whatsapp', 'funis/instagram']);
+const retiredParameterTabs = new Set(['config', 'whatsapp-parametros', 'instagram-parametros', 'funis/whatsapp', 'funis/instagram', 'regras/whatsapp', 'regras/instagram']);
 
 export function isRetiredParameterTab(tab: string) {
   return retiredParameterTabs.has(tab);
@@ -23,7 +23,9 @@ export function canonicalDashboardTab(tab: string) {
   switch (tab) {
     case 'offers': return 'catalogo/produtos';
     case 'painel':
-    case 'attendance-base': return 'funis';
+    case 'attendance-base':
+    case 'funis': return 'regras';
+    case 'atendimento-ia': return 'ativacao';
     default: return tab;
   }
 }

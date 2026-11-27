@@ -1,5 +1,5 @@
 import { catalogItems, selectedCatalogItems } from '../../catalog/catalog';
-import { funnelMeeting, funnelWhatsAppLink, type resolveAttendance } from '../../funnels/contract';
+import { ruleMeeting, ruleWhatsAppLink, type resolveAttendance } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './types';
 
@@ -10,42 +10,42 @@ export function buildObjectiveSection(
   context: PromptContext | undefined,
   attendance: ResolvedAttendance,
 ): string[] {
-  const funnel = context?.funnel;
+  const rule = context?.rule;
   const simulation = context?.simulation === true;
-  const qualifying = funnel?.objective_type === 'qualify_handoff';
-  const meeting = funnelMeeting(funnel);
-  const whatsappHandoff = Boolean(funnelWhatsAppLink(funnel));
+  const qualifying = rule?.objective_type === 'qualify_handoff';
+  const meeting = ruleMeeting(rule);
+  const whatsappHandoff = Boolean(ruleWhatsAppLink(rule));
   const agenda = attendance.canSchedule;
 
   const lines: string[] = [
     '',
     'MISSÃO PRINCIPAL: ATENDER E ORIENTAR',
     '- Responda às dúvidas com os dados do negócio. Oriente sobre serviços ou ofertas e indique o próximo passo.',
-    '- Saudações simples (como "Oi", "Olá", "Bom dia"): responda de forma natural no tom de voz configurado e conduza a conversa conforme o objetivo deste funil.',
+    '- Saudações simples (como "Oi", "Olá", "Bom dia"): responda de forma natural no tom de voz configurado e conduza a conversa conforme o objetivo desta regra.',
     '- Suporte a cliente existente: se o contato pedir ajuda com um pedido, pagamento, serviço ou agendamento que JÁ EXISTE (sem solicitar nova compra ou novo agendamento), adote postura de suporte: use apenas o histórico e os dados do negócio, NÃO inicie venda ou nova reserva, NÃO invente status de pedido, pagamento ou agendamento e, quando exigir acesso da equipe, use a ferramenta transferir_para_equipe com support=true ou oriente como falar com a equipe.',
   ];
 
   if (context?.support) {
     lines.push('- O contato está em assunto de suporte existente: resolva usando apenas o histórico e as informações do negócio. Não inicie venda ou nova reserva.');
   } else if (qualifying) {
-    lines.push('- Objetivo do funil: Qualificar o contato usando as perguntas do funil.');
+    lines.push('- Objetivo da regra: Qualificar o contato usando as perguntas da regra.');
   } else if (agenda) {
-    lines.push('- Objetivo do funil: Agendar horário. Confirme o nome, o serviço e o melhor dia e período.');
-  } else if (funnel?.objective_type === 'sell_link') {
-    lines.push('- Objetivo do funil: Orientar a compra dos produtos selecionados e enviar somente links ou instruções oficiais.');
-  } else if (funnel?.objective_type === 'support_triage') {
-    lines.push('- Objetivo do funil: Prestar suporte geral usando os dados do negócio, o catálogo completo e as perguntas frequentes.');
+    lines.push('- Objetivo da regra: Agendar horário. Confirme o nome, o serviço e o melhor dia e período.');
+  } else if (rule?.objective_type === 'sell_link') {
+    lines.push('- Objetivo da regra: Orientar a compra dos produtos selecionados e enviar somente links ou instruções oficiais.');
+  } else if (rule?.objective_type === 'support_triage') {
+    lines.push('- Objetivo da regra: Prestar suporte geral usando os dados do negócio, o catálogo completo e as perguntas frequentes.');
   } else {
     lines.push('- Encaminhe dúvidas de disponibilidade à equipe. Evite oferecer, registrar ou confirmar horários.');
   }
 
-  switch (funnel?.objective_type) {
+  switch (rule?.objective_type) {
     case 'schedule_service':
-      if (funnel.steps.delay_tolerance) {
-        lines.push(`- Política de atraso e ausência: ${funnel.steps.delay_tolerance}`);
+      if (rule.steps.delay_tolerance) {
+        lines.push(`- Política de atraso e ausência: ${rule.steps.delay_tolerance}`);
       }
-      if (funnel.steps.service_ids.length > 1) {
-        lines.push('- Priorize oferecer os serviços na ordem de preferência configurada no funil.');
+      if (rule.steps.service_ids.length > 1) {
+        lines.push('- Priorize oferecer os serviços na ordem de preferência configurada na regra.');
       }
       break;
 
@@ -57,7 +57,7 @@ export function buildObjectiveSection(
       );
       if (meeting) {
         lines.push(
-          `- Após qualificar, agende o serviço ${meetingService?.name || 'cadastrado para a reunião'}, com duração de ${meetingService?.duration || 'acordo com o cadastro'}. Use somente as agendas individuais dos closers selecionados para este funil.`,
+          `- Após qualificar, agende o serviço ${meetingService?.name || 'cadastrado para a reunião'}, com duração de ${meetingService?.duration || 'acordo com o cadastro'}. Use somente as agendas individuais dos closers selecionados para esta regra.`,
           '- Informe na confirmação da reserva que a mensagem inclui o link da sala. O sistema anexa o link fixo automaticamente após confirmar o horário. Não invente nem digite um link.',
           '- Explique como funciona a reunião usando as informações do serviço cadastrado.',
           meeting.scheduling_policy === 'customer_preference'
@@ -77,14 +77,14 @@ export function buildObjectiveSection(
     }
 
     case 'sell_link': {
-      const selected = selectedCatalogItems(cfg, funnel) ?? [];
+      const selected = selectedCatalogItems(cfg, rule) ?? [];
       const hasManualPayment = selected.some(item => item.no_checkout_url === true);
       lines.push(hasManualPayment
         ? '- Envie apenas o link de pagamento oficial cadastrado para a oferta escolhida. Se o produto não tiver link, explique como funciona o pagamento com base nas instruções cadastradas e não invente link.'
         : '- Compartilhe somente o link de pagamento oficial cadastrado da oferta escolhida.');
       if (selected.length > 1) {
         lines.push(
-          '- Ao recomendar produtos, siga a ordem de preferência das ofertas prioritárias do funil entre as opções que atendem à necessidade do contato. Respeite a escolha expressa do contato e as orientações de cada produto.',
+          '- Ao recomendar produtos, siga a ordem de preferência das ofertas prioritárias da regra entre as opções que atendem à necessidade do contato. Respeite a escolha expressa do contato e as orientações de cada produto.',
           `- Antes de ${hasManualPayment ? 'orientar o pagamento ou enviar um link' : 'enviar qualquer link'}, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.`,
         );
       }
@@ -93,9 +93,9 @@ export function buildObjectiveSection(
     }
 
     case 'support_triage':
-      lines.push('- Preste suporte geral usando os dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes deste funil. Adapte o próximo passo ao que o cliente precisa.');
-      if (funnel.steps.escalation_rule) {
-        lines.push(`- Quando a FAQ não resolver a dúvida, encaminhe à equipe usando transferir_para_equipe conforme este critério: ${funnel.steps.escalation_rule}`);
+      lines.push('- Preste suporte geral usando os dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes desta regra. Adapte o próximo passo ao que o cliente precisa.');
+      if (rule.steps.escalation_rule) {
+        lines.push(`- Quando a FAQ não resolver a dúvida, encaminhe à equipe usando transferir_para_equipe conforme este critério: ${rule.steps.escalation_rule}`);
       }
       break;
   }

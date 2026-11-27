@@ -1,8 +1,8 @@
 import { redactSecrets, withoutActionTags } from '../attendance/text';
 import { durationMinutes } from '../shared/dates';
 import { formatCatalogPrice, readCatalogPrice } from './price';
-import { funnelMeeting, meetingAllowsProfessional, type FunnelDefinition } from '../funnels/contract';
-import { funnelWebUrl } from '../funnels/validation';
+import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../rules/contract';
+import { ruleWebUrl } from '../rules/validation';
 import type { BotConfig, BusinessServiceMode, BusinessTeamStructure, ProcedureItem, ProfessionalRecord } from '../shared/types';
 
 export type ProfessionalScope = { mode: 'all' | 'only'; ids: string[] };
@@ -123,49 +123,49 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   if (!readCatalogPrice(item)) missing.push('Preço');
   if (item.no_checkout_url === true) {
     if (!hasText(item.payment_instructions)) missing.push(productPaymentInstructionsLabel);
-  } else if (!funnelWebUrl(item.checkout_url)) missing.push('Link de pagamento');
+  } else if (!ruleWebUrl(item.checkout_url)) missing.push('Link de pagamento');
   if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
   return missing;
 }
 
-export function serviceIds(funnel?: FunnelDefinition | null) {
-  const meeting = funnelMeeting(funnel);
+export function serviceIds(rule?: RuleDefinition | null) {
+  const meeting = ruleMeeting(rule);
   if (meeting) return [meeting.service_id];
-  return funnel?.objective_type === 'schedule_service' ? funnel.steps.service_ids : undefined;
+  return rule?.objective_type === 'schedule_service' ? rule.steps.service_ids : undefined;
 }
 
-export function catalogSelection(funnel?: FunnelDefinition | null) {
-  return serviceIds(funnel) ?? (funnel?.objective_type === 'sell_link' ? funnel.steps.products.map(item => item.id) : undefined);
+export function catalogSelection(rule?: RuleDefinition | null) {
+  return serviceIds(rule) ?? (rule?.objective_type === 'sell_link' ? rule.steps.products.map(item => item.id) : undefined);
 }
 
-export function itemBelongsToFunnel(funnel: FunnelDefinition | null | undefined, id: string) {
-  const selection = catalogSelection(funnel);
+export function itemBelongsToRule(rule: RuleDefinition | null | undefined, id: string) {
+  const selection = catalogSelection(rule);
   return Boolean(selection?.includes(id));
 }
 
-export function selectedCatalogItems(config: BotConfig, funnel?: FunnelDefinition | null): CatalogItem[] | undefined {
-  const ids = catalogSelection(funnel);
+export function selectedCatalogItems(config: BotConfig, rule?: RuleDefinition | null): CatalogItem[] | undefined {
+  const ids = catalogSelection(rule);
   if (!ids) return;
   const items = catalogItems(config);
   const selected = ids.map(id => items.find((item): item is CatalogItem => item?.id === id));
-  const isProduct = funnel?.objective_type === 'sell_link';
+  const isProduct = rule?.objective_type === 'sell_link';
   return selected.filter((item): item is CatalogItem => Boolean(item && item.checked !== false && !catalogPending(item).length
     && (isProduct ? item.kind === 'physical' || item.kind === 'digital' : !item.kind || item.kind === 'service')));
 }
 
-export function allFunnelServicesFree(config: BotConfig, funnel?: FunnelDefinition | null) {
-  if (funnel?.objective_type !== 'schedule_service') return false;
-  const selected = selectedCatalogItems(config, funnel);
+export function allRuleServicesFree(config: BotConfig, rule?: RuleDefinition | null) {
+  if (rule?.objective_type !== 'schedule_service') return false;
+  const selected = selectedCatalogItems(config, rule);
   return Boolean(selected?.length && selected.every(item => item.pricing === 'free'));
 }
 
-export function catalogReady(config: BotConfig, funnel: FunnelDefinition, professionals?: ProfessionalRecord[]) {
-  const selected = selectedCatalogItems(config, funnel);
+export function catalogReady(config: BotConfig, rule: RuleDefinition, professionals?: ProfessionalRecord[]) {
+  const selected = selectedCatalogItems(config, rule);
   if (!selected) return true;
-  if (!selected.length || selected.length !== catalogSelection(funnel)?.length || new Set(selected.map(item => catalogName(item.name))).size !== selected.length) return false;
-  if (!serviceIds(funnel) || !professionals) return true;
+  if (!selected.length || selected.length !== catalogSelection(rule)?.length || new Set(selected.map(item => catalogName(item.name))).size !== selected.length) return false;
+  if (!serviceIds(rule) || !professionals) return true;
   const services = catalogServices(config);
-  const meeting = funnelMeeting(funnel);
+  const meeting = ruleMeeting(rule);
   if (meeting) {
     return meeting.professional_ids.every(id => {
       const professional = professionals.find(pro => pro.id === id && pro.active === 1);
@@ -180,44 +180,44 @@ export function catalogReady(config: BotConfig, funnel: FunnelDefinition, profes
 export function catalogCheckoutReply(
   text: string,
   config: BotConfig,
-  funnel?: FunnelDefinition | null,
+  rule?: RuleDefinition | null,
   options?: { allowCatalogActions?: boolean; extraAllowedUrls?: Iterable<string> },
 ) {
   const links = text.match(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`]+/gi) ?? [];
   if (!links.length) return text;
-  const sales = funnel?.objective_type === 'sell_link' ? funnel : undefined;
+  const sales = rule?.objective_type === 'sell_link' ? rule : undefined;
   const allowed = new Set<string>();
   if (sales) {
     for (const item of selectedCatalogItems(config, sales) ?? []) {
-      const url = item.no_checkout_url !== true ? funnelWebUrl(item.checkout_url) : undefined;
+      const url = item.no_checkout_url !== true ? ruleWebUrl(item.checkout_url) : undefined;
       if (url) allowed.add(url);
     }
   }
   if (options?.allowCatalogActions) {
     for (const item of catalogProducts(config)) {
       if (item.checked !== false && item.no_checkout_url !== true && catalogPending(item).length === 0) {
-        const url = funnelWebUrl(item.checkout_url);
+        const url = ruleWebUrl(item.checkout_url);
         if (url) allowed.add(url);
       }
     }
   }
   if (options?.extraAllowedUrls) {
     for (const raw of options.extraAllowedUrls) {
-      const url = funnelWebUrl(raw);
+      const url = ruleWebUrl(raw);
       if (url) allowed.add(url);
     }
   }
-  const supportPhoneRaw = funnel?.behavior?.unfilled_fallback === 'contato_suporte'
-    ? (funnel.behavior.handoff_phone?.replace(/\D+/g, '') || config.emergency_contact?.replace(/\D+/g, '') || '')
+  const supportPhoneRaw = rule?.behavior?.unfilled_fallback === 'contato_suporte'
+    ? (rule.behavior.handoff_phone?.replace(/\D+/g, '') || config.emergency_contact?.replace(/\D+/g, '') || '')
     : '';
   const supportWaPrefix = supportPhoneRaw
     ? `https://wa.me/${supportPhoneRaw.startsWith('55') && supportPhoneRaw.length >= 12 ? supportPhoneRaw : '55' + supportPhoneRaw}`
     : '';
 
-  const registered = new Set(catalogItems(config).map(item => funnelWebUrl(item.checkout_url)).filter(Boolean));
+  const registered = new Set(catalogItems(config).map(item => ruleWebUrl(item.checkout_url)).filter(Boolean));
   const unknown = links.some(url => {
-    const bare = funnelWebUrl(url);
-    const trimmed = funnelWebUrl(url.replace(/[.,!?;:)\]}]+$/, ''));
+    const bare = ruleWebUrl(url);
+    const trimmed = ruleWebUrl(url.replace(/[.,!?;:)\]}]+$/, ''));
     if (supportWaPrefix && [bare, trimmed].some(value => value?.startsWith(supportWaPrefix))) return false;
     return ![bare, trimmed].some(value => value && allowed.has(value))
       && (Boolean(sales) || registered.has(bare) || registered.has(trimmed));

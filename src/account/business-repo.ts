@@ -1,5 +1,5 @@
-import { sameAttendanceSnapshot, type attendanceSnapshot } from '../funnels/changes';
-import { allFunnelClosersActiveSql } from '../funnels/repository';
+import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules/changes';
+import { allRuleClosersActiveSql } from '../rules/repository';
 import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import { channelConfig, validateConfigPatch } from '../channels/config';
@@ -40,15 +40,15 @@ export async function getTenantConfig(db: D1Database, tenantId: string): Promise
 
 export interface ChannelConfigGuard {
   snapshot: ReturnType<typeof attendanceSnapshot>;
-  funnelId: string | null;
-  funnelVersion: string | null;
+  ruleId: string | null;
+  ruleVersion: string | null;
   closersActive: boolean;
   pauseWhatsApp: boolean;
   pauseInstagramId: number | null;
 }
 
 export class ConfigChangedError extends Error {
-  constructor() { super('A configuração ou o funil mudou. Revise a seleção antes de salvar.'); }
+  constructor() { super('A configuração ou a regra mudou. Revise a seleção antes de salvar.'); }
 }
 
 export async function patchTenantConfig(
@@ -76,10 +76,10 @@ export async function patchTenantConfig(
       }
     } else {
       const settings = channelConfig(old, channel);
-      const funnelId = patch.funnel_id === undefined ? settings.funnel_id : patch.funnel_id as string | null;
+      const ruleId = patch.rule_id === undefined ? settings.rule_id : patch.rule_id as string | null;
       const allow = patch.allow_catalog_actions ?? settings.allow_catalog_actions;
       next.channels = { ...next.channels, [channel]: {
-        ...(funnelId ? { funnel_id: funnelId } : {}),
+        ...(ruleId ? { rule_id: ruleId } : {}),
         ...(allow ? { allow_catalog_actions: true } : {}),
       } };
     }
@@ -93,10 +93,10 @@ export async function patchTenantConfig(
       const pause = guard.pauseWhatsApp ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1' : '';
       const statements = [db.prepare(`UPDATE tenants AS t SET bot_config=?1${pause}
         WHERE t.id=?2 AND (?3 IS NULL OR EXISTS (
-          SELECT 1 FROM funnels f WHERE f.tenant_id=?2 AND f.id=?3 AND f.updated_at=?4
-          AND (?5=0 OR ${allFunnelClosersActiveSql('f.steps_json', '?2')})))
+          SELECT 1 FROM rules r WHERE r.tenant_id=?2 AND r.id=?3 AND r.updated_at=?4
+          AND (?5=0 OR ${allRuleClosersActiveSql('r.steps_json', '?2')})))
         AND ${sameAttendanceSnapshot(6)}`).bind(JSON.stringify(next), tenantId,
-          guard.funnelId, guard.funnelVersion, +guard.closersActive, ...guard.snapshot)];
+          guard.ruleId, guard.ruleVersion, +guard.closersActive, ...guard.snapshot)];
       if (guard.pauseInstagramId !== null) statements.push(db.prepare(`UPDATE channel_accounts
         SET ai_enabled=0,ai_version=ai_version+1 WHERE id=?1 AND tenant_id=?2 AND changes()=1`)
         .bind(guard.pauseInstagramId, tenantId));
@@ -269,8 +269,7 @@ export async function updateTenantWhatsAppConnection(
 
 export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string): Promise<boolean> {
   const placeholder = `unconfigured:${tenantId}`;
-  const res = await db
-    .prepare(
+  const disconnect = db.prepare(
       `UPDATE tenants
        SET phone_number_id = ?1,
            waba_id = NULL,
@@ -279,11 +278,19 @@ export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string)
            wa_verified_name = NULL,
            whatsapp_diagnosed_at = NULL,
            wa_connected_at = NULL,
+           wa_connection_generation = wa_connection_generation + 1,
+           wa_connection_mode = NULL,
+           wa_registration_pin_enc = NULL,
            wa_health_status='disconnected', wa_health_error='manual_disconnect', wa_health_failures=0,
            wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
        WHERE id = ?2 AND phone_number_id<>?1`
     )
-    .bind(placeholder, tenantId)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
+    .bind(placeholder, tenantId);
+  const [result] = await db.batch([
+    disconnect,
+    db.prepare('DELETE FROM whatsapp_signup_attempts WHERE tenant_id=?1').bind(tenantId),
+    db.prepare(`UPDATE whatsapp_sync SET status='canceled',updated_at=?2 WHERE tenant_id=?1
+      AND status IN ('pending','requesting','syncing')`).bind(tenantId, Date.now()),
+  ]);
+  return (result.meta?.changes ?? 0) > 0;
 }

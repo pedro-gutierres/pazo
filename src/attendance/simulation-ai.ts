@@ -3,7 +3,7 @@ import { parseWorkspaceModules } from '../account/workspace-modules';
 import { formatBookingTime } from '../catalog/catalog';
 import type { SupportedChannel } from '../channels/channels';
 import { channelConfig } from '../channels/config';
-import type { FunnelDefinition } from '../funnels/contract';
+import type { RuleDefinition } from '../rules/contract';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import type { SimulationAction } from './actions';
@@ -55,8 +55,8 @@ function simulationConfig(config: BotConfig): BotConfig {
   };
 }
 
-function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | null {
-  if (!funnel) return null;
+function simulationRule(rule: RuleDefinition | null): RuleDefinition | null {
+  if (!rule) return null;
   const sanitize = (value: unknown): unknown => {
     if (typeof value === 'string') return withoutActionTags(redactAssistantText(value));
     if (Array.isArray(value)) return value.map(sanitize);
@@ -65,7 +65,7 @@ function simulationFunnel(funnel: FunnelDefinition | null): FunnelDefinition | n
     }
     return value;
   };
-  return { objective_type: funnel.objective_type, steps: sanitize(funnel.steps), behavior: sanitize(funnel.behavior) } as FunnelDefinition;
+  return { objective_type: rule.objective_type, steps: sanitize(rule.steps), behavior: sanitize(rule.behavior) } as RuleDefinition;
 }
 
 export async function askPatientSimulation(
@@ -74,7 +74,7 @@ export async function askPatientSimulation(
   history: ChatTurn[],
   channel: SupportedChannel = 'whatsapp',
   attachment?: SimulationAttachment,
-  selectedFunnel: FunnelDefinition | null = null,
+  selectedRule: RuleDefinition | null = null,
 ): Promise<{ reply: string; action?: SimulationAction }> {
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
@@ -123,8 +123,8 @@ export async function askPatientSimulation(
     channel,
     config: original,
     promptConfig: simulationConfig(original),
-    funnel: selectedFunnel,
-    promptFunnel: simulationFunnel(selectedFunnel),
+    rule: selectedRule,
+    promptRule: simulationRule(selectedRule),
     modules,
     allowCatalogActions,
     canBookCatalog,

@@ -2,7 +2,7 @@ import {
   bookableCatalogServices, catalogItems, selectedCatalogItems, serviceAdvancePayment,
 } from '../../catalog/catalog';
 import { formatCatalogPrice, formatServicePrice } from '../../catalog/price';
-import type { FunnelDefinition } from '../../funnels/contract';
+import type { RuleDefinition } from '../../rules/contract';
 import type { BotConfig, ProcedureItem } from '../../shared/types';
 import type { PromptContext } from './types';
 
@@ -60,17 +60,17 @@ export function buildCatalogSection(
   const activeItems = catalogItems(cfg).filter(item => item.checked !== false && Boolean(item.name?.trim()));
   if (!activeItems.length) return [];
 
-  const funnel = context?.funnel;
+  const rule = context?.rule;
   const allowCatalogActions = context?.allowCatalogActions === true;
-  const priceNever = funnel?.behavior?.price_strategy === 'nunca';
+  const priceNever = rule?.behavior?.price_strategy === 'nunca';
   const hidePrice = allFree || priceNever;
   const bookable = new Set<ProcedureItem>(canBookAny ? bookableCatalogServices(cfg) : []);
-  const selected = selectedCatalogItems(cfg, funnel);
+  const selected = selectedCatalogItems(cfg, rule);
   const selectedIds = new Set(selected?.map(item => item.id) ?? []);
   const otherItems = selected ? activeItems.filter(item => !item.id || !selectedIds.has(item.id)) : [];
   const productGuidance = new Map(
-    funnel?.objective_type === 'sell_link'
-      ? funnel.steps.products.map(entry => [entry.id, entry.guidance])
+    rule?.objective_type === 'sell_link'
+      ? rule.steps.products.map(entry => [entry.id, entry.guidance])
       : [],
   );
 
@@ -78,7 +78,7 @@ export function buildCatalogSection(
   const hasAdvancePayment = activeItems.some(serviceAdvancePayment);
 
   if (selected && selected.length > 0) {
-    lines.push('', 'OFERTAS PRIORITÁRIAS DESTE FUNIL:');
+    lines.push('', 'OFERTAS PRIORITÁRIAS DESTA REGRA:');
     if (selected.some(serviceAdvancePayment)) {
       lines.push('- Use apenas as condições de pagamento antecipado cadastradas para o serviço escolhido. Quando houver condições, confirme que o contato as aceita antes de agendar. Se a reserva depender de comprovação, encaminhe a verificação para a equipe. Nunca afirme que recebeu ou verificou um pagamento.');
     }
@@ -87,7 +87,7 @@ export function buildCatalogSection(
         hidePrice,
         includeDetails: true,
         guidance: productGuidance.get(item.id),
-        includeCheckout: funnel?.objective_type === 'sell_link',
+        includeCheckout: rule?.objective_type === 'sell_link',
       }));
     }
   } else {
@@ -105,13 +105,13 @@ export function buildCatalogSection(
   }
 
   if (otherItems.length > 0) {
-    lines.push('', 'DEMAIS ITENS DO CATÁLOGO DO NEGÓCIO (FORA DESTE FUNIL):');
-    lines.push('- Dê sempre preferência às ofertas prioritárias do funil acima.');
+    lines.push('', 'DEMAIS ITENS DO CATÁLOGO DO NEGÓCIO (FORA DESTA REGRA):');
+    lines.push('- Dê sempre preferência às ofertas prioritárias da regra acima.');
     lines.push('- Se o contato perguntar sobre algum item abaixo, responda naturalmente mantendo o tom de voz configurado e use a ferramenta consultar_catalogo se precisar de detalhes completos (descrição, modalidade, entrega ou condições).');
     if (allowCatalogActions) {
-      lines.push('- Ações fora do funil ATIVADAS neste canal: se o cliente recusar ou mostrar resistência à oferta do funil e pedir uma alternativa abaixo, você pode usar obter_link_compra (para produtos) ou agendar_horario (para serviços agendáveis, confirmando antes condições de pagamento antecipado se houver). Nunca invente links.');
+      lines.push('- Ações fora da regra ATIVADAS neste canal: se o cliente recusar ou mostrar resistência à oferta da regra e pedir uma alternativa abaixo, você pode usar obter_link_compra (para produtos) ou agendar_horario (para serviços agendáveis, confirmando antes condições de pagamento antecipado se houver). Nunca invente links.');
     } else {
-      lines.push('- Ações fora do funil DESATIVADAS neste canal: você pode tirar dúvidas sobre os itens abaixo, mas NÃO venda, NÃO envie link de pagamento e NÃO agende nenhum item fora do funil. Se o cliente insistir em contratar ou agendar outro item, informe que a equipe humana pode ajudá-lo por aqui.');
+      lines.push('- Ações fora da regra DESATIVADAS neste canal: você pode tirar dúvidas sobre os itens abaixo, mas NÃO venda, NÃO envie link de pagamento e NÃO agende nenhum item fora da regra. Se o cliente insistir em contratar ou agendar outro item, informe que a equipe humana pode ajudá-lo por aqui.');
     }
     for (const item of otherItems) {
       lines.push(formatCatalogLine(item, bookable, {
@@ -125,9 +125,9 @@ export function buildCatalogSection(
   return lines;
 }
 
-export function resolveSingleSalesLink(cfg: BotConfig, funnel?: FunnelDefinition | null): string {
-  if (funnel?.objective_type !== 'sell_link' || funnel.steps.products.length !== 1) return '';
-  const item = catalogItems(cfg).find(entry => entry.id === funnel.steps.products[0].id);
+export function resolveSingleSalesLink(cfg: BotConfig, rule?: RuleDefinition | null): string {
+  if (rule?.objective_type !== 'sell_link' || rule.steps.products.length !== 1) return '';
+  const item = catalogItems(cfg).find(entry => entry.id === rule.steps.products[0].id);
   if (!item || item.no_checkout_url === true) return '';
   return item.checkout_url ?? '';
 }

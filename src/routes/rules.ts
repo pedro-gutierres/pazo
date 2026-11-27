@@ -4,16 +4,16 @@ import { parseWorkspaceModules } from '../account/workspace-modules';
 import { tenantConfig } from '../account/access';
 import { requireSession } from '../account/api-auth';
 import { channelConfig } from '../channels/config';
-import { attendanceChannels, attendanceSnapshot, liveFunnelImpact, funnelConfirmation, sameAttendanceSnapshot } from '../funnels/changes';
-import { funnelMeeting, type FunnelChannel, type ResolvedFunnel } from '../funnels/contract';
-import { expectFields, FunnelInputError, inputObject, validateFunnelBehavior, validateFunnelDefinition, validFunnelName } from '../funnels/validation';
+import { attendanceChannels, attendanceSnapshot, liveRuleImpact, ruleConfirmation, sameAttendanceSnapshot } from '../rules/changes';
+import { ruleMeeting, type RuleChannel, type ResolvedRule } from '../rules/contract';
+import { expectFields, RuleInputError, inputObject, validateRuleBehavior, validateRuleDefinition, validRuleName } from '../rules/validation';
 import { jsonResponse, readBounded } from '../shared/http';
-import { allFunnelClosersActiveSql, createFunnel, findFunnel, funnelVersion, listFunnels } from '../funnels/repository';
+import { allRuleClosersActiveSql, createRule, findRule, ruleVersion, listRules } from '../rules/repository';
 import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
 import type { Env } from '../shared/types';
 
-export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
-  const match = url.pathname.match(/^\/api\/funnels(?:\/([a-zA-Z0-9_-]{1,80}))?$/);
+export async function handleRuleRoutes(request: Request, env: Env, url: URL) {
+  const match = url.pathname.match(/^\/api\/rules(?:\/([a-zA-Z0-9_-]{1,80}))?$/);
   if (!match) return null;
   const auth = await requireSession(request, env);
   if ('response' in auth) return auth.response;
@@ -26,48 +26,48 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
   if (!(id ? ['GET', 'PATCH', 'DELETE'] : ['GET', 'POST']).includes(method)) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
-  const previous = id ? await findFunnel(db, tenant.id, id) : null;
-  if (id && !previous) return jsonResponse({ error: 'Funil não encontrado.' }, 404);
+  const previous = id ? await findRule(db, tenant.id, id) : null;
+  if (id && !previous) return jsonResponse({ error: 'Regra não encontrada.' }, 404);
 
   const config = tenantConfig(tenant);
   const instagram = await instagramAccountForWorkspace(db, tenant.id);
-  function uses(funnelId: string): FunnelChannel[] {
-    return attendanceChannels.filter(channel => channelConfig(config, channel).funnel_id === funnelId).map(channel => ({
+  function uses(ruleId: string): RuleChannel[] {
+    return attendanceChannels.filter(channel => channelConfig(config, channel).rule_id === ruleId).map(channel => ({
       channel, enabled: channel === 'whatsapp' ? tenant.whatsapp_ai_enabled === 1
         : instagram?.status === 'connected' && instagram.ai_enabled === 1,
     }));
   }
-  const detail = ({ professional_active: _, ...funnel }: ResolvedFunnel) => ({ ...funnel, channels: uses(funnel.id) });
+  const detail = ({ professional_active: _, ...rule }: ResolvedRule) => ({ ...rule, channels: uses(rule.id) });
   if (method === 'GET') {
-    if (previous) return jsonResponse({ funnel: detail(previous) });
-    const funnels = await listFunnels(db, tenant.id);
-    return jsonResponse({ funnels: funnels.map(funnel => ({ ...funnel, channels: uses(funnel.id) })) });
+    if (previous) return jsonResponse({ rule: detail(previous) });
+    const rules = await listRules(db, tenant.id);
+    return jsonResponse({ rules: rules.map(rule => ({ ...rule, channels: uses(rule.id) })) });
   }
 
-  const conflict = () => jsonResponse({ error: 'O funil ou os canais mudaram. Atualize os dados antes de salvar.' }, 409);
+  const conflict = () => jsonResponse({ error: 'A regra ou os canais mudaram. Atualize os dados antes de salvar.' }, 409);
 
   try {
     let payload: unknown;
     try { payload = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 600_000))); }
-    catch { throw new FunnelInputError('Configuração inválida ou maior que o limite permitido.'); }
+    catch { throw new RuleInputError('Configuração inválida ou maior que o limite permitido.'); }
     const input = inputObject(payload, 'Configuração');
     if (method === 'DELETE' && previous) {
       expectFields(input, ['updated_at', 'confirmation']);
       if (input.updated_at !== previous.updated_at) return conflict();
       const channels = uses(previous.id);
       const snapshot = attendanceSnapshot(tenant, instagram);
-      const confirmation = channels.length ? await funnelConfirmation(['delete', previous.id, previous.updated_at, snapshot, channels]) : null;
+      const confirmation = channels.length ? await ruleConfirmation(['delete', previous.id, previous.updated_at, snapshot, channels]) : null;
       if (confirmation && input.confirmation !== confirmation) return jsonResponse({
-        error: 'A exclusão vai desvincular o funil e pausar o atendimento automático.',
-        code: 'FUNNEL_DELETE_CONFIRMATION', confirmation, channels,
+        error: 'A exclusão vai desvincular a regra e pausar o atendimento automático.',
+        code: 'RULE_DELETE_CONFIRMATION', confirmation, channels,
       }, 409);
       if (!confirmation && input.confirmation) return conflict();
       const whatsapp = channels.some(item => item.channel === 'whatsapp');
       const ig = channels.some(item => item.channel === 'instagram');
-      const deleted = db.prepare(`DELETE FROM funnels WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
+      const deleted = db.prepare(`DELETE FROM rules WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
         AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(4)})`)
         .bind(tenant.id, previous.id, previous.updated_at, ...snapshot);
-      const paths = [whatsapp && "'$.channels.whatsapp.funnel_id'", ig && "'$.channels.instagram.funnel_id'"].filter(Boolean);
+      const paths = [whatsapp && "'$.channels.whatsapp.rule_id'", ig && "'$.channels.instagram.rule_id'"].filter(Boolean);
       const configUpdate = paths.length ? `json_remove(bot_config,${paths.join(',')})` : 'bot_config';
       const update = db.prepare(`UPDATE tenants SET bot_config=${configUpdate},
         whatsapp_ai_enabled=CASE WHEN ?2 THEN 0 ELSE whatsapp_ai_enabled END,
@@ -82,67 +82,67 @@ export async function handleFunnelRoutes(request: Request, env: Env, url: URL) {
 
     expectFields(input, ['name', 'objective_type', 'steps', 'behavior', 'updated_at', 'confirmation']);
     if (previous && input.updated_at !== previous.updated_at) return conflict();
-    const definition = validateFunnelDefinition(input.objective_type ?? previous?.objective_type, input.steps ?? previous?.steps);
-    const funnel: ResolvedFunnel = {
-      ...definition, behavior: input.behavior === undefined ? previous?.behavior : validateFunnelBehavior(input.behavior),
+    const definition = validateRuleDefinition(input.objective_type ?? previous?.objective_type, input.steps ?? previous?.steps);
+    const rule: ResolvedRule = {
+      ...definition, behavior: input.behavior === undefined ? previous?.behavior : validateRuleBehavior(input.behavior),
       id: previous?.id ?? crypto.randomUUID(),
-      name: validFunnelName(input.name ?? previous?.name),
-      updated_at: funnelVersion(previous?.updated_at), professional_active: false,
+      name: validRuleName(input.name ?? previous?.name),
+      updated_at: ruleVersion(previous?.updated_at), professional_active: false,
     };
-    const meeting = funnelMeeting(funnel);
-    if (catalogSelection(funnel)) {
-      const agenda = Boolean(serviceIds(funnel));
+    const meeting = ruleMeeting(rule);
+    if (catalogSelection(rule)) {
+      const agenda = Boolean(serviceIds(rule));
       const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
       const invalidCloser = input.steps !== undefined && meeting?.professional_ids.some(closerId =>
         !professionals?.some(professional => professional.id === closerId && professionalOffersService(professional, config, meeting.service_id)));
-      if (invalidCloser || (agenda && !parseWorkspaceModules(tenant).agenda) || !catalogReady(config, funnel, professionals)) {
-        throw new FunnelInputError(meeting
+      if (invalidCloser || (agenda && !parseWorkspaceModules(tenant).agenda) || !catalogReady(config, rule, professionals)) {
+        throw new RuleInputError(meeting
           ? 'Escolha um serviço disponível no catálogo e closers ativos vinculados a ele.'
           : 'Selecione somente itens disponíveis do catálogo deste negócio.');
       }
-      funnel.catalog_ready = true;
+      rule.catalog_ready = true;
     }
-    funnel.professional_active = Boolean(meeting && funnel.catalog_ready === true);
+    rule.professional_active = Boolean(meeting && rule.catalog_ready === true);
     if (!previous) {
-      await createFunnel(db, tenant.id, funnel, catalogSelection(funnel) ? tenant.bot_config : undefined);
-      return jsonResponse({ funnel: detail(funnel) }, 201);
+      await createRule(db, tenant.id, rule, catalogSelection(rule) ? tenant.bot_config : undefined);
+      return jsonResponse({ rule: detail(rule) }, 201);
     }
 
     const channels = uses(previous.id);
-    if (funnel.name === previous.name
-      && funnel.objective_type === previous.objective_type && JSON.stringify(funnel.steps) === JSON.stringify(previous.steps)
-      && JSON.stringify(funnel.behavior ?? {}) === JSON.stringify(previous.behavior ?? {})) {
-      return jsonResponse({ funnel: detail(previous) });
+    if (rule.name === previous.name
+      && rule.objective_type === previous.objective_type && JSON.stringify(rule.steps) === JSON.stringify(previous.steps)
+      && JSON.stringify(rule.behavior ?? {}) === JSON.stringify(previous.behavior ?? {})) {
+      return jsonResponse({ rule: detail(previous) });
     }
-    const impact = channels.flatMap(({ channel }) => liveFunnelImpact(tenant, instagram, channel, funnel));
+    const impact = channels.flatMap(({ channel }) => liveRuleImpact(tenant, instagram, channel, rule));
     const snapshot = attendanceSnapshot(tenant, instagram);
-    const confirmation = impact.length ? await funnelConfirmation([previous.id, previous.updated_at, snapshot,
-      funnel.name, funnel.objective_type, funnel.steps, funnel.behavior, impact]) : null;
+    const confirmation = impact.length ? await ruleConfirmation([previous.id, previous.updated_at, snapshot,
+      rule.name, rule.objective_type, rule.steps, rule.behavior, impact]) : null;
     if (input.confirmation && !confirmation) return conflict();
     if (confirmation && input.confirmation !== confirmation) return jsonResponse({
-      error: 'Revise os canais afetados antes de salvar.', code: 'FUNNEL_CONFIRMATION', confirmation, impact,
+      error: 'Revise os canais afetados antes de salvar.', code: 'RULE_CONFIRMATION', confirmation, impact,
     }, 409);
 
     const pauseWhatsApp = impact.some(item => item.channel === 'whatsapp' && item.pauses);
     const pauseInstagram = impact.some(item => item.channel === 'instagram' && item.pauses);
-    const statements = [db.prepare(`UPDATE funnels SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?9
+    const statements = [db.prepare(`UPDATE rules SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?9
       WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-      ${input.steps !== undefined ? `AND ${allFunnelClosersActiveSql('?6', '?1')}` : ''}
+      ${input.steps !== undefined ? `AND ${allRuleClosersActiveSql('?6', '?1')}` : ''}
       AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(10)}
 )`).bind(tenant.id, previous.id, previous.updated_at,
-        funnel.name, funnel.objective_type, JSON.stringify(funnel.steps), 1, funnel.updated_at,
-        JSON.stringify(funnel.behavior ?? {}), ...snapshot)];
+        rule.name, rule.objective_type, JSON.stringify(rule.steps), 1, rule.updated_at,
+        JSON.stringify(rule.behavior ?? {}), ...snapshot)];
     if (pauseWhatsApp) statements.push(db.prepare(`UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
       WHERE id=?1 AND changes()=1`).bind(tenant.id));
     if (pauseInstagram) statements.push(db.prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
       WHERE tenant_id=?1 AND id=?2 AND changes()=1`).bind(tenant.id, instagram?.id ?? null));
     const [result] = await db.batch(statements);
     if (!result.meta.changes) return conflict();
-    return jsonResponse({ funnel: { ...detail(funnel), channels: channels.map(item => ({
+    return jsonResponse({ rule: { ...detail(rule), channels: channels.map(item => ({
       ...item, enabled: item.enabled && !impact.some(change => change.channel === item.channel && change.pauses),
     })) } });
   } catch (error) {
-    if (error instanceof FunnelInputError) return jsonResponse({ error: error.message }, error.status);
+    if (error instanceof RuleInputError) return jsonResponse({ error: error.message }, error.status);
     throw error;
   }
 }

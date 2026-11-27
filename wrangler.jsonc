@@ -18,7 +18,8 @@
     "GRAPH_VERSION": "v26.0",
     "CLAUDE_MODEL": "claude-haiku-5-5",
     "CLAUDE_EFFORT": "low",
-    "SUPERADMIN_EMAILS": "pedrogutierres@protonmail.com"
+    "SUPERADMIN_EMAILS": "pedrogutierres@protonmail.com",
+    "APP_BASE_DOMAIN": "pazo.dev"
   },
 
   // Banco de dados principal do Pazo
@@ -45,7 +46,10 @@
 
   // Fila: o webhook coloca mensagens aqui; o mesmo Worker as processa depois.
   "queues": {
-    "producers": [{ "binding": "INBOX", "queue": "pazo-inbox" }],
+    "producers": [
+      { "binding": "INBOX", "queue": "pazo-inbox" },
+      { "binding": "WA_IMPORT", "queue": "pazo-whatsapp-import" }
+    ],
     "consumers": [
       {
         "queue": "pazo-inbox",
@@ -53,6 +57,14 @@
         "max_batch_timeout": 2,
         "max_retries": 4,
         "dead_letter_queue": "pazo-inbox-dlq"
+      },
+      {
+        "queue": "pazo-whatsapp-import",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_concurrency": 4,
+        "max_retries": 12,
+        "dead_letter_queue": "pazo-whatsapp-import-dlq"
       }
     ]
   },

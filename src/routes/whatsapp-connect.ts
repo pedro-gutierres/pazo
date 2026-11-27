@@ -1,207 +1,96 @@
-import type { Env } from "../shared/types";
-import { flushWhatsAppAlerts } from "../channels/whatsapp-health";
-import { jsonResponse } from "../shared/http";
-import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret } from "../account/auth";
+import type { Env, Tenant } from '../shared/types';
+import { flushWhatsAppAlerts } from '../channels/whatsapp-health';
+import { jsonResponse, readBounded } from '../shared/http';
+import { disconnectTenantWhatsApp, getTenantById } from '../db';
 import {
-  disconnectTenantWhatsApp,
-  getTenantById,
-  isPhoneNumberIdTakenByOtherTenant,
-  updateTenantWhatsAppConnection,
-} from "../db";
-import {
-  exchangeMetaOAuthCode,
-  fetchMetaPhoneNumberInfo,
-  inspectMetaDebugTokenWabaId,
-  listWabaPhoneNumbers,
-  subscribeAppToWaba,
-} from "../channels/whatsapp";
-import { requireActiveClinicUser, buildClinicWhatsAppStatus } from "./clinic-common";
+  finishWhatsAppSignup, pendingWhatsAppSignup, revealWhatsAppPin, startWhatsAppSignup, WhatsAppSignupError,
+} from '../channels/whatsapp-signup';
+import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels/whatsapp-coexistence';
+import { requireActiveClinicUser, buildClinicWhatsAppStatus } from './clinic-common';
+import type { RequestPortalContext } from '../account/portal-host';
+
+const base = '/api/clinic/whatsapp/';
+const noStore = { 'cache-control': 'no-store' };
 
 export async function handleWhatsAppConnectRoutes(
-  request: Request,
-  env: Env,
-  url: URL,
-  isSecure: boolean
+  request: Request, env: Env, url: URL, isSecure: boolean, portal?: RequestPortalContext, ctx?: ExecutionContext,
 ): Promise<Response | null> {
-  if (!url.pathname.startsWith("/api/clinic/whatsapp/")) {
-    return null;
+  if (!url.pathname.startsWith(base)) return null;
+  const action = url.pathname.slice(base.length);
+  if (action !== 'status' && !['embedded-signup/start','embedded-signup','registration-pin','disconnect'].includes(action)) {
+    return jsonResponse({ error: 'Rota não encontrada' }, 404);
+  }
+  if (request.method !== (action === 'status' ? 'GET' : 'POST')) {
+    return jsonResponse({ error: 'Método não permitido.' }, 405);
+  }
+  const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
+  if ('response' in check) return check.response;
+  const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
+  if (activePortal.kind !== 'main' && action !== 'status' && action !== 'disconnect') {
+    return jsonResponse({
+      error: 'A conexão com a Meta e a consulta do PIN ficam no painel principal (pazo.dev).',
+      code: 'MAIN_DOMAIN_REQUIRED',
+    }, 403, noStore);
+  }
+  const tenant = await getTenantById(env.DB, dbUser.tenant_id);
+  if (!tenant) return jsonResponse({ error: 'Negócio não encontrado.' }, 404);
+
+  async function status(current: Tenant) {
+    const value = buildClinicWhatsAppStatus(current, env, url.origin);
+    return {
+      ...value,
+      can_reveal_pin: Boolean(value.has_registration_pin && activePortal.kind === 'main' && current.owner_user_id === dbUser.id),
+      pending_signup_id: activePortal.kind === 'main' && value.embedded_signup.enabled
+        ? await pendingWhatsAppSignup(env, current.id, dbUser.id) : null,
+      sync: current.wa_connection_mode === 'coexistence' ? await whatsappSyncStatus(env.DB, current) : [],
+    };
   }
 
-  // 1) STATUS DA CONEXÃO WHATSAPP DO NEGÓCIO
-  if (url.pathname === "/api/clinic/whatsapp/status" && request.method === "GET") {
-    const check = await requireActiveClinicUser(request, env, true, isSecure);
-    if ("response" in check) return check.response;
-    const { dbUser, canManageWorkspace } = check.auth;
-
-    const tenant = await getTenantById(env.DB, dbUser.tenant_id);
-    if (!tenant) {
-      return jsonResponse({ error: "Negócio não encontrado." }, 404);
+  try {
+    if (action === 'status') {
+      return jsonResponse({ whatsapp: await status(tenant), canManageWorkspace, canConnectOAuth: activePortal.kind === 'main' }, 200, noStore);
+    }
+    if (action === 'embedded-signup/start') {
+      if (!buildClinicWhatsAppStatus(tenant, env, url.origin).embedded_signup.enabled) {
+        return jsonResponse({ error: 'A conexão com a Meta está indisponível neste ambiente.' }, 503, noStore);
+      }
+      return jsonResponse({ attempt_id: await startWhatsAppSignup(env, tenant, dbUser.id) }, 201, noStore);
+    }
+    if (action === 'embedded-signup' || action === 'registration-pin') {
+      if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) {
+        return jsonResponse({ error: 'Envie os dados em JSON.' }, 415, noStore);
+      }
+      const body = await readBounded(request.body, 16 * 1024)
+        .then(raw => JSON.parse(new TextDecoder().decode(raw)) as Record<string, unknown>).catch(() => null);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return jsonResponse({ error: 'Dados inválidos.' }, 400, noStore);
+      }
+      if (action === 'registration-pin') {
+        return jsonResponse({ pin: await revealWhatsAppPin(env, tenant, dbUser, body.currentPassword) }, 200, noStore);
+      }
+      await finishWhatsAppSignup(env, tenant, dbUser.id, body);
+      const updated = await getTenantById(env.DB, tenant.id);
+      if (updated?.wa_connection_mode === 'coexistence' && ctx) {
+        ctx.waitUntil(processWhatsAppSyncRequests(env, tenant.id).catch(() => console.error('[WA_SYNC_START_FAILED]')));
+      }
+      return jsonResponse({ success: true, whatsapp: updated ? await status(updated) : null }, 200, noStore);
     }
 
-    return jsonResponse({
-      whatsapp: buildClinicWhatsAppStatus(tenant, env, url.origin),
-      canManageWorkspace,
-    });
-  }
-
-  // 2) META EMBEDDED SIGNUP (TROCA OAUTH CODE + WABA + PHONE + AES-256-GCM + WEBHOOK)
-  if (url.pathname === "/api/clinic/whatsapp/embedded-signup" && request.method === "POST") {
-    const check = await requireActiveClinicUser(request, env, true, isSecure);
-    if ("response" in check) return check.response;
-    const { dbUser } = check.auth;
-    const tenantId = dbUser.tenant_id;
-
-    try {
-      const body = (await request.json()) as {
-        code?: string;
-        waba_id?: string | null;
-        phone_number_id?: string | null;
-      };
-
-      const code = body.code?.trim();
-      if (!code) {
-        return jsonResponse({ error: "Código OAuth (code) da Meta é obrigatório." }, 400);
-      }
-
-      const appId = env.META_APP_ID?.trim();
-      const appSecret = getPrimaryMetaAppSecret(env);
-      if (!appId || !appSecret) {
-        return jsonResponse(
-          {
-            error:
-              "Meta Embedded Signup não configurado no servidor (defina META_APP_ID, META_EMBEDDED_CONFIG_ID e META_APP_SECRETS).",
-          },
-          503
-        );
-      }
-
-      // 1. Troca authorization code por access_token
-      const accessToken = await exchangeMetaOAuthCode(env, appId, appSecret, code);
-
-      // 2. Resolve WABA ID (recebido via postMessage WA_EMBEDDED_SIGNUP ou via /debug_token)
-      let wabaId = body.waba_id?.trim() || "";
-      if (!wabaId) {
-        wabaId = (await inspectMetaDebugTokenWabaId(env, appId, appSecret, accessToken)) || "";
-      }
-      if (!wabaId) {
-        return jsonResponse(
-          {
-            error:
-              "Não foi possível identificar o WABA ID (WhatsApp Business Account) nesta autorização. Refaça o fluxo selecionando a conta do WhatsApp Business.",
-          },
-          400
-        );
-      }
-
-      // 3. Resolve Phone Number ID e metadados do número
-      let phoneNumberId = body.phone_number_id?.trim() || "";
-      let displayPhone: string | null = null;
-      let verifiedName: string | null = null;
-      let phoneValidated = false;
-
-      if (!phoneNumberId) {
-        const numbers = await listWabaPhoneNumbers(env, accessToken, wabaId);
-        if (numbers.length > 0) {
-          phoneNumberId = numbers[0].id;
-          phoneValidated = true;
-          displayPhone = numbers[0].display_phone_number || null;
-          verifiedName = numbers[0].verified_name || null;
-        }
-      }
-
-      if (!phoneNumberId) {
-        return jsonResponse(
-          {
-            error:
-              "Nenhum Phone Number ID foi selecionado ou encontrado na conta WhatsApp Business autorizada.",
-          },
-          400
-        );
-      }
-
-      // 4. Garante isolamento multi-tenant antes de consultar/alterar recursos extras
-      if (await isPhoneNumberIdTakenByOtherTenant(env.DB, phoneNumberId, tenantId)) {
-        return jsonResponse(
-          { error: "Este número WhatsApp (Phone Number ID) já está conectado a outro negócio na plataforma." },
-          409
-        );
-      }
-
-      if (!displayPhone || !verifiedName) {
-        try {
-          const phoneInfo = await fetchMetaPhoneNumberInfo(env, accessToken, phoneNumberId);
-          phoneValidated = true;
-          displayPhone = phoneInfo.display_phone_number || displayPhone;
-          verifiedName = phoneInfo.verified_name || verifiedName;
-        } catch (infoErr) {
-          console.warn("[EMBEDDED_SIGNUP] Aviso ao buscar metadados do número:", String(infoErr));
-        }
-      }
-
-      // 5. Assina o app no webhook do WABA
-      const warnings: string[] = [];
-      const subRes = await subscribeAppToWaba(env, accessToken, wabaId);
-      if (!subRes.success && subRes.error) {
-        warnings.push(subRes.error);
-      }
-
-      // 6. Criptografa token com AES-256-GCM e persiste no D1
-      const encryptedToken = await encryptTenantTokenForEnv(accessToken, env);
-      await updateTenantWhatsAppConnection(env.DB, tenantId, {
-        phoneNumberId,
-        wabaId,
-        accessTokenEnc: encryptedToken,
-        waDisplayPhone: displayPhone,
-        waVerifiedName: verifiedName,
-        markConnected: true,
-        healthError: !phoneValidated ? 'number_unverified' : !subRes.success ? 'webhook_not_subscribed' : undefined,
-      });
-
-      if (phoneValidated && subRes.success) {
-        await env.DB.prepare('UPDATE tenants SET whatsapp_diagnosed_at=?2 WHERE id=?1')
-          .bind(tenantId, new Date().toISOString()).run();
-      }
-
-      const updatedTenant = await getTenantById(env.DB, tenantId);
+    if (await disconnectTenantWhatsApp(env.DB, tenant.id)) {
+      await flushWhatsAppAlerts(env, tenant.id).catch(() => console.error('[WHATSAPP_HEALTH] Falha ao iniciar envio do alerta.'));
+    }
+    const updated = await getTenantById(env.DB, tenant.id);
+    return jsonResponse({ success: true, whatsapp: updated ? await status(updated) : null }, 200, noStore);
+  } catch (error) {
+    if (error instanceof WhatsAppSignupError) {
       return jsonResponse({
-        success: true,
-        whatsapp: updatedTenant ? buildClinicWhatsAppStatus(updatedTenant, env, url.origin) : null,
-        steps: {
-          tokenExchanged: true,
-          webhookSubscribed: subRes.success,
-          warnings,
-        },
-      });
-    } catch (err) {
-      const msg = String(err);
-      if (msg.includes("UNIQUE")) {
-        return jsonResponse(
-          { error: "Este Phone Number ID já está vinculado a outro negócio." },
-          409
-        );
-      }
-      console.error("Erro em POST /api/clinic/whatsapp/embedded-signup:", msg);
-      return jsonResponse({ error: err instanceof Error ? err.message : "Erro ao concluir Embedded Signup." }, 400);
+        error: error.message, code: error.code,
+        pending_signup_id: action === 'embedded-signup' ? await pendingWhatsAppSignup(env, tenant.id, dbUser.id) : undefined,
+      }, error.status, noStore);
     }
+    console.error('[WHATSAPP_CONNECTION_FAILED]', { action, tenantId: tenant.id });
+    return jsonResponse({ error: 'Não foi possível concluir a operação. Tente novamente.',
+      pending_signup_id: action === 'embedded-signup' ? await pendingWhatsAppSignup(env, tenant.id, dbUser.id) : undefined,
+    }, 503, noStore);
   }
-
-  // 3) DESCONECTAR WHATSAPP DO NEGÓCIO
-  if (url.pathname === "/api/clinic/whatsapp/disconnect" && request.method === "POST") {
-    const check = await requireActiveClinicUser(request, env, true, isSecure);
-    if ("response" in check) return check.response;
-    const { dbUser } = check.auth;
-
-    if (await disconnectTenantWhatsApp(env.DB, dbUser.tenant_id)) {
-      await flushWhatsAppAlerts(env, dbUser.tenant_id)
-        .catch(() => console.error("[WHATSAPP_HEALTH] Falha ao iniciar envio do alerta."));
-    }
-    const updated = await getTenantById(env.DB, dbUser.tenant_id);
-
-    return jsonResponse({
-      success: true,
-      whatsapp: updated ? buildClinicWhatsAppStatus(updated, env, url.origin) : null,
-    });
-  }
-
-  return jsonResponse({ error: "Rota não encontrada" }, 404);
 }

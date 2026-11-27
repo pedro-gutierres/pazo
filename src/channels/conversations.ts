@@ -21,7 +21,8 @@ export async function sendChannelText(env: Env, tenantId: string, channel: strin
   if (!tenant || tenant.active !== 1) throw new Error('Atendimento indisponível.');
   const accountId = await channelAccountExternalId(env.DB, tenantId, conversation.channel_account_id);
   const connected = Boolean(accountId && isConfiguredPhoneNumberId(accountId)
-    && accountId === tenant.phone_number_id);
+    && accountId === tenant.phone_number_id && tenant.wa_health_status !== 'disconnected'
+    && (!tenant.wa_connection_mode || /^\d+$/.test(conversation.external_contact_id)));
   const token = connected ? await resolveTenantAccessToken(tenant,env) : null;
   await setChannelAiPaused(env.DB,tenantId,channel,conversationId,true);
   let sentId: string | null = null;

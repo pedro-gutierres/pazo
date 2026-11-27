@@ -13,7 +13,7 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
 <main class="pazo-auth-single">
 <div class="pazo-auth-intro">
   <h1 id="authTitle">Entrar no Pazo</h1>
-  <p id="authSubtitle">Acompanhe seus canais, funis e conversas em um só lugar.</p>
+  <p id="authSubtitle">Acompanhe seus canais, regras e conversas em um só lugar.</p>
 </div>
 <section class="pazo-card">
 <div id="errorAlert" class="hidden pazo-note pazo-auth-error" role="alert"><span id="errorMessage"></span></div>
@@ -109,7 +109,7 @@ function showLogin(){
   document.getElementById('forgotForm').classList.add('hidden');
   document.getElementById('resetForm').classList.add('hidden');
   document.getElementById('authTitle').textContent='Entrar no Pazo';
-  document.getElementById('authSubtitle').textContent='Acompanhe seus canais, funis e conversas em um só lugar.';
+  document.getElementById('authSubtitle').textContent='Acompanhe seus canais, regras e conversas em um só lugar.';
 }
 function showForgotPassword(){
   hideAlerts();

@@ -371,6 +371,63 @@ export const INBOX_MODALS_HTML = `
     </div>
   </div>
 
+  <!-- ======================================================================= -->
+  <!-- MODAL 8: EDITAR ACESSO DO MEMBRO DA EQUIPE                              -->
+  <!-- ======================================================================= -->
+  <div id="teamEditMemberModal" onclick="if (event.target === this) closeTeamEditMemberModal()" role="dialog" aria-modal="true" aria-labelledby="teamEditMemberTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+    <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="pazo-modal-head">
+        <div class="min-w-0">
+          <h3 id="teamEditMemberTitle" class="text-sm font-semibold text-pazo-text m-0">Editar acesso do membro</h3>
+          <p id="teamEditMemberSubtitle" class="text-[11px] text-pazo-muted mt-0.5 mb-0 truncate"></p>
+        </div>
+        <button type="button" class="pazo-icon-button shrink-0" aria-label="Fechar" onclick="closeTeamEditMemberModal()">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <form id="teamEditMemberForm" onsubmit="handleSaveTeamMemberEdit(event)" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-xs">
+        <input type="hidden" id="teamEditMemberId">
+
+        <fieldset class="space-y-2 border-0 p-0 m-0">
+          <legend class="font-semibold text-pazo-text mb-2">Papel</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="pazo-team-role-option cursor-pointer">
+              <input type="radio" name="teamEditRole" value="member">
+              <div>
+                <span class="font-semibold text-pazo-text block">Atendente</span>
+                <span class="text-[11px] text-pazo-muted block mt-0.5">Conversas, Funil e Agenda</span>
+              </div>
+            </label>
+            <label class="pazo-team-role-option cursor-pointer">
+              <input type="radio" name="teamEditRole" value="admin">
+              <div>
+                <span class="font-semibold text-pazo-text block">Gestor</span>
+                <span class="text-[11px] text-pazo-muted block mt-0.5">Gestão + Visão geral filtrada</span>
+              </div>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="pt-3 border-t border-pazo-line/60">
+          <fieldset class="space-y-2 border-0 p-0 m-0">
+            <legend class="font-semibold text-pazo-text mb-1">Negócios liberados</legend>
+            <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
+              <input type="checkbox" id="teamEditAllWorkspaces" onchange="syncTeamEditWorkspaceScope()">
+              <span>Todos os negócios (inclui futuros)</span>
+            </label>
+            <div id="teamEditWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 max-h-48 overflow-y-auto custom-scroll"></div>
+          </fieldset>
+        </div>
+
+        <div class="pazo-modal-foot">
+          <button type="button" class="pazo-secondary" onclick="closeTeamEditMemberModal()">Cancelar</button>
+          <button type="submit" id="btnSaveTeamMemberEdit" class="pazo-primary">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
   <div id="toastNotification" class="pazo-toast fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-200 px-4 py-3 flex items-center gap-3 text-xs font-semibold">
     <i id="toastIcon" class="fa-solid fa-circle-check" aria-hidden="true"></i>

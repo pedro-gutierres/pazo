@@ -1,4 +1,5 @@
 import type { InstagramConnectionRef } from '../shared/types';
+import { teamMemberHasWorkspaceSql } from '../account/team-access';
 
 export interface InstagramAccount {
   id: number;
@@ -49,9 +50,7 @@ export function saveInstagramConnection(db: D1Database, tenantId: string, profil
     SELECT ?1,'instagram',?2,?3,?4,?5,?6,'connected',?7,?8,?8,1
     WHERE EXISTS (SELECT 1 FROM oauth_states s WHERE s.state_hash=?10 AND s.tenant_id=?1 AND s.user_id=?9
       AND s.channel='instagram' AND s.consumed_at IS NOT NULL AND s.expires_at>?11)
-    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND (t.owner_user_id=?9 OR EXISTS (
-      SELECT 1 FROM workspace_members m WHERE m.workspace_id=t.id AND m.user_id=?9 AND m.role IN ('owner','admin')
-    )))
+    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND (t.owner_user_id=?9 OR ${teamMemberHasWorkspaceSql('t', '?9', "'admin'")}))
     ON CONFLICT(tenant_id,channel,external_account_id) DO UPDATE SET access_token_enc=excluded.access_token_enc,
       business_portfolio_id=excluded.business_portfolio_id,username=excluded.username,display_name=excluded.display_name,
       status='connected',last_error=NULL,metadata_json=excluded.metadata_json,

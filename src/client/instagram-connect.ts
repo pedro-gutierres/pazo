@@ -20,6 +20,7 @@ interface InstagramStatus {
   display_name: string | null;
 }
 let busy = false;
+let canConnectOAuth = true;
 
 function showStatus(account: InstagramStatus) {
   const label = document.getElementById('settingsInstagramStatus');
@@ -30,7 +31,7 @@ function showStatus(account: InstagramStatus) {
     : account.status === 'error' ? 'Reconexão necessária' : 'Desconectado';
   start.textContent = account.status === 'error' ? 'Reconectar com Instagram ou Facebook' : 'Conectar com Instagram ou Facebook';
   start.hidden = account.status === 'connected';
-  start.disabled = busy || !account.configured;
+  start.disabled = busy || !canConnectOAuth || !account.configured;
   stop.hidden = account.status !== 'connected';
   stop.disabled = busy;
 }
@@ -42,6 +43,7 @@ export async function loadInstagramStatus() {
     const response = await fetch(instagramBase + '/status');
     if (!response.ok) throw new Error();
     const data = await response.json();
+    canConnectOAuth = data.canConnectOAuth !== false;
     showStatus(data.instagram);
     const url = new URL(window.location.href);
     const result = url.searchParams.get('instagram_connection');
@@ -49,6 +51,8 @@ export async function loadInstagramStatus() {
       message.textContent = Object.hasOwn(connectionMessages,result) ? connectionMessages[result] : connectionMessages.failed;
       url.searchParams.delete('instagram_connection');
       window.history.replaceState(null,'',url.pathname + url.search + url.hash);
+    } else if (!canConnectOAuth && data.instagram.status !== 'connected') {
+      message.textContent = 'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
     } else if (!data.instagram.configured) message.textContent = connectionMessages.unavailable;
     else if (data.instagram.status === 'error') message.textContent = 'Reconecte a conta para voltar a receber e enviar mensagens.';
   } catch {

@@ -1,4 +1,4 @@
-import './funnel-channel-form';
+import './activation-channel-form';
 import type { SupportedChannel } from '../channels/channels';
 import { businessDataBlockers } from '../shared/business-rules';
 import type { BotConfig } from '../shared/types';
@@ -102,12 +102,10 @@ import { dashboardState } from './state';
 
     const businessWorkspaceMeta: {
       health?: boolean;
-      hasOtherMembersOrInvites: boolean;
       activeProfessionalsCount: number;
       modules?: Record<string, boolean>;
       workspaceLoaded: boolean;
     } = {
-      hasOtherMembersOrInvites: false,
       activeProfessionalsCount: 0,
       workspaceLoaded: false,
     };
@@ -127,14 +125,11 @@ import { dashboardState } from './state';
       if (businessWorkspaceMeta.activeProfessionalsCount > 1) {
         return 'Este negócio possui mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda → Profissionais antes de mudar para "Trabalho sozinho".';
       }
-      if (businessWorkspaceMeta.hasOtherMembersOrInvites) {
-        return 'Este negócio ainda possui outros usuários ou convites pendentes abaixo. Remova os acessos extras antes de mudar para "Trabalho sozinho".';
-      }
       return '';
     }
 
     function hasExistingBusinessProfile(cfg: BotConfig | null | undefined): boolean {
-      if (!cfg) return businessWorkspaceMeta.health === true || businessWorkspaceMeta.hasOtherMembersOrInvites;
+      if (!cfg) return businessWorkspaceMeta.health === true;
       return Boolean(
         cfg.team_structure
         || cfg.solo_identity_mode
@@ -151,8 +146,7 @@ import { dashboardState } from './state';
         || cfg.doctor_cro?.trim()
         || cfg.insurance?.trim()
         || cfg.clinical_rules?.trim()
-        || businessWorkspaceMeta.health === true
-        || businessWorkspaceMeta.hasOtherMembersOrInvites,
+        || businessWorkspaceMeta.health === true,
       );
     }
 
@@ -194,12 +188,10 @@ import { dashboardState } from './state';
 
     function setBusinessWorkspaceMeta(meta: {
       health?: boolean;
-      hasOtherMembersOrInvites?: boolean;
       activeProfessionalsCount?: number;
       modules?: Record<string, boolean>;
     }) {
       businessWorkspaceMeta.health = meta.health === true;
-      businessWorkspaceMeta.hasOtherMembersOrInvites = meta.hasOtherMembersOrInvites === true;
       if (typeof meta.activeProfessionalsCount === 'number') {
         businessWorkspaceMeta.activeProfessionalsCount = meta.activeProfessionalsCount;
       }
@@ -369,10 +361,6 @@ import { dashboardState } from './state';
       setVisible(document.getElementById('businessSaveBar'), readyToSave);
       const saveBtn = document.getElementById('btnSaveBusinessConfig') as HTMLButtonElement | null;
       if (saveBtn) saveBtn.disabled = Boolean(soloBlocker);
-
-      const showMembers = isTeam || businessWorkspaceMeta.hasOtherMembersOrInvites;
-      setVisible(document.getElementById('wsMembersCard'), showMembers);
-      setVisible(document.getElementById('wsMembersSoloNotice'), Boolean(isSolo && businessWorkspaceMeta.hasOtherMembersOrInvites));
 
       window.pazoUI?.refresh();
     }
@@ -596,6 +584,9 @@ import { dashboardState } from './state';
 
           dashboardState.currentConfig = data.config;
           await loadOnboarding();
+          if (typeof window.loadSidebarWorkspaces === 'function') {
+            await window.loadSidebarWorkspaces();
+          }
           if (typeof window.loadProfessionals === 'function') {
             await window.loadProfessionals();
           }

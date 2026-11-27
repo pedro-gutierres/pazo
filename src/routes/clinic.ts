@@ -2,6 +2,7 @@ import type { Env } from "../shared/types";
 import { jsonResponse } from "../shared/http";
 import { hashPassword, verifyPassword } from "../account/auth";
 import { authenticateAccount, workspacePermissions } from "../account/api-auth";
+import type { RequestPortalContext } from "../account/portal-host";
 import { getTenantById, updateClinicProfile, resetUserPassword } from "../db";
 import { requireActiveClinicUser, serializeClinicSummary, buildClinicWhatsAppStatus } from "./clinic-common";
 
@@ -9,7 +10,8 @@ export async function handleClinicRoutes(
   request: Request,
   env: Env,
   url: URL,
-  isSecure: boolean
+  isSecure: boolean,
+  portal?: RequestPortalContext,
 ): Promise<Response | null> {
   if (!url.pathname.startsWith("/api/clinic/")) {
     return null;
@@ -18,16 +20,16 @@ export async function handleClinicRoutes(
   // 1) DADOS CADASTRAIS & PERFIL DA CLÍNICA
   if (url.pathname === "/api/clinic/profile") {
     if (request.method === "GET") {
-      const check = await requireActiveClinicUser(request, env, true, isSecure);
+      const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
       if ("response" in check) return check.response;
-      const { dbUser, canManageWorkspace } = check.auth;
+      const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
 
       const tenant = await getTenantById(env.DB, dbUser.tenant_id);
       if (!tenant) {
         return jsonResponse({ error: "Clínica não encontrada." }, 404);
       }
 
-      const { canManageBilling: isOwner } = await workspacePermissions(env.DB, tenant, dbUser.id);
+      const { canManageBilling: isOwner } = await workspacePermissions(env.DB, tenant, dbUser.id, activePortal);
 
       return jsonResponse({
         clinic: serializeClinicSummary(tenant),
@@ -40,7 +42,7 @@ export async function handleClinicRoutes(
     }
 
     if (request.method === "PATCH") {
-      const check = await requireActiveClinicUser(request, env, true, isSecure);
+      const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
       if ("response" in check) return check.response;
       const { dbUser } = check.auth;
 
@@ -99,8 +101,11 @@ export async function handleClinicRoutes(
   }
 
   if (url.pathname === "/api/clinic/email" && request.method === "PATCH") {
-    const account = await authenticateAccount(request, env);
+    const account = await authenticateAccount(request, env, portal);
     if ("response" in account) return account.response;
+    if (account.portal.kind === 'team') {
+      return jsonResponse({ error: "A alteração de e-mail é feita pelo titular ou no painel principal." }, 403);
+    }
     try {
       const body = await request.json() as { email?: unknown };
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -117,7 +122,7 @@ export async function handleClinicRoutes(
 
   // 2) ALTERAR PRÓPRIA SENHA (PBKDF2)
   if (url.pathname === "/api/clinic/password" && request.method === "POST") {
-    const account = await authenticateAccount(request, env);
+    const account = await authenticateAccount(request, env, portal);
     if ("response" in account) return account.response;
     const dbUser = account.user;
 

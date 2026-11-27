@@ -2,8 +2,8 @@ import { commercialAccess, tenantConfig } from '../account/access';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../account/auth';
 import { finishPlanUsage, reservePlanUsage } from '../billing/plans';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../db';
-import { resolveAttendance } from '../funnels/contract';
-import { loadChannelFunnel } from '../funnels/repository';
+import { resolveAttendance } from '../rules/contract';
+import { loadChannelRule } from '../rules/repository';
 import { audioSeconds } from '../shared/audio-duration';
 import { mimeToExtension } from '../shared/media';
 import type { ChannelInboundJob, ChannelReplyJob, Env, InstagramInboundJob, Tenant } from '../shared/types';
@@ -93,9 +93,12 @@ export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: n
   const instagram = job.channel === 'instagram';
   const channel = job.channel ?? 'whatsapp';
   const tenant = instagram ? await getTenantById(env.DB, job.tenantId) : await getTenantByPhoneNumberId(env.DB, job.phoneNumberId);
-  if (!tenant || tenant.active !== 1 || (!instagram && !isConfiguredPhoneNumberId(tenant.phone_number_id))) return;
+  if (!tenant || tenant.active !== 1 || (!instagram && (!isConfiguredPhoneNumberId(tenant.phone_number_id) || tenant.wa_health_status === 'disconnected'))) return;
   const account = instagram ? await connectedInstagramForConversation(env.DB, job.tenantId, job.channelAccountId) : null;
   if (instagram && !instagramConnectionMatches(account, job, job.externalAccountId)) return;
+  if (!instagram && tenant.wa_connection_mode &&
+      ((job.wabaId && job.wabaId !== tenant.waba_id) ||
+       (job.timestamp && tenant.wa_connected_at && job.timestamp < Math.floor(Date.parse(tenant.wa_connected_at) / 1000)))) return;
   const conversation = instagram ? await ensureInstagramConversation(env.DB, job)
     : await ensureConversation(env.DB, tenant.id, channel, job.phoneNumberId, job.from, job.contactName);
   if (!conversation) return;
@@ -106,9 +109,9 @@ export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: n
   }
 
   const config = tenantConfig(tenant);
-  const funnel = await loadChannelFunnel(env.DB, tenant.id, config, channel);
-  const access = commercialAccess(tenant, Date.now(), channel, account, funnel);
-  const delay = resolveAttendance(funnel, access.modules.agenda).response_delay_seconds;
+  const rule = await loadChannelRule(env.DB, tenant.id, config, channel);
+  const access = commercialAccess(tenant, Date.now(), channel, account, rule);
+  const delay = resolveAttendance(rule, access.modules.agenda).response_delay_seconds;
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body = job.text?.trim() || (type === 'audio' || type === 'voice' ? '[Mensagem de áudio recebida]' : type === 'image' ? '[Imagem recebida]' : null);
   const scheduledFor = Date.now() + delay * 1000;

@@ -1,26 +1,36 @@
 import type { ClinicWhatsAppStatus, Env, Tenant } from "../shared/types";
 import { jsonResponse } from "../shared/http";
 import { requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
+import { whatsappSignupEnabled } from '../channels/whatsapp-signup';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account/auth';
 import { isConfiguredPhoneNumberId, type UserRecord } from '../db';
 
 export interface ActiveClinicAuth {
   dbUser: UserRecord;
   canManageWorkspace: boolean;
+  portal: RequestPortalContext;
 }
 
 export async function requireActiveClinicUser(
   request: Request,
   env: Env,
   adminOnly: boolean,
-  _isSecure: boolean
+  _isSecure: boolean,
+  portal?: RequestPortalContext,
 ): Promise<{ auth: ActiveClinicAuth } | { response: Response }> {
-  const context = await requireSession(request, env);
+  const context = await requireSession(request, env, portal);
   if ('response' in context) return { response: context.response };
   if (adminOnly && !context.canManageWorkspace) {
     return { response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403) };
   }
-  return { auth: { dbUser: { ...context.user, tenant_id: context.tenant.id }, canManageWorkspace: context.canManageWorkspace } };
+  return {
+    auth: {
+      dbUser: { ...context.user, tenant_id: context.tenant.id },
+      canManageWorkspace: context.canManageWorkspace,
+      portal: context.portal,
+    },
+  };
 }
 
 export function buildClinicWhatsAppStatus(
@@ -61,9 +71,11 @@ export function buildClinicWhatsAppStatus(
     connected_at: tenant.wa_connected_at || null,
     webhook_url: `${origin}/webhook`,
     verify_token_configured: Boolean(env.WA_VERIFY_TOKEN?.trim()),
-    app_secrets_configured: Boolean(env.META_APP_SECRETS?.trim()),
+    app_secrets_configured: Boolean(appSecret),
+    connection_mode: tenant.wa_connection_mode ?? null,
+    has_registration_pin: Boolean(tenant.wa_registration_pin_enc),
     embedded_signup: {
-      enabled: missingEnv.length === 0,
+      enabled: missingEnv.length === 0 && whatsappSignupEnabled(env, tenant.id),
       app_id: appId,
       config_id: configId,
       graph_version: env.GRAPH_VERSION || "v26.0",

@@ -63,9 +63,9 @@
   // src/shared/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
 
-  // src/funnels/contract.ts
-  var funnelObjectives = ["schedule_service", "qualify_handoff", "sell_link", "support_triage"];
-  var funnelAdaptiveSummaries = {
+  // src/rules/contract.ts
+  var ruleObjectives = ["schedule_service", "qualify_handoff", "sell_link", "support_triage"];
+  var ruleAdaptiveSummaries = {
     schedule_service: {
       solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
       team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
@@ -87,32 +87,32 @@
       neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
     }
   };
-  var funnelDescriptions = {
+  var ruleDescriptions = {
     schedule_service: {
       label: "Agendar servi\xE7o",
-      summary: funnelAdaptiveSummaries.schedule_service.neutral
+      summary: ruleAdaptiveSummaries.schedule_service.neutral
     },
     qualify_handoff: {
       label: "Qualificar e agendar",
-      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
+      summary: ruleAdaptiveSummaries.qualify_handoff.neutral
     },
     sell_link: {
       label: "Vender produto",
-      summary: funnelAdaptiveSummaries.sell_link.neutral
+      summary: ruleAdaptiveSummaries.sell_link.neutral
     },
     support_triage: {
       label: "Prestar suporte geral",
-      summary: funnelAdaptiveSummaries.support_triage.neutral
+      summary: ruleAdaptiveSummaries.support_triage.neutral
     }
   };
   var playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, catalog_items: 10 };
-  var funnelTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
+  var ruleTextLimits = { short: 300, answer: 1e3, long: 2e3, guidance: 500, name: 120, url: 2048, roomUrl: 986 };
   var meetingSchedulingPolicies = ["customer_preference", "earliest_available"];
-  var funnelTones = ["acolhedor", "sofisticado", "clinico"];
-  var funnelVoicePercentages = [25, 50, 75, 100];
-  var funnelPriceStrategies = ["nunca", "direto", "avaliacao", "a_partir_de", "tabela_fixa", "valor_produto"];
-  var funnelFallbacks = ["aguardar_especialista", "contato_suporte", "avaliacao_presencial", "contato_secundario", "aguardar_humano"];
-  var funnelBehaviorTextLimits = {
+  var ruleTones = ["acolhedor", "sofisticado", "clinico"];
+  var ruleVoicePercentages = [25, 50, 75, 100];
+  var rulePriceStrategies = ["nunca", "direto", "avaliacao", "a_partir_de", "tabela_fixa", "valor_produto"];
+  var ruleFallbacks = ["aguardar_especialista", "contato_suporte", "avaliacao_presencial", "contato_secundario", "aguardar_humano"];
+  var ruleBehaviorTextLimits = {
     voice_id: 128,
     handoff_phone: 32,
     prices_note: 700,
@@ -123,8 +123,8 @@
     advanced_prompt: 4e3
   };
 
-  // src/funnels/validation.ts
-  var FunnelInputError = class extends Error {
+  // src/rules/validation.ts
+  var RuleInputError = class extends Error {
     constructor(message, status2 = 400) {
       super(message);
       this.status = status2;
@@ -132,23 +132,23 @@
     status;
   };
   function inputObject(value, label) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new FunnelInputError(label + " inv\xE1lido.");
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new RuleInputError(label + " inv\xE1lido.");
     return value;
   }
   function text(value, max, label, optional = false) {
     if (optional && (value == null || typeof value === "string" && !value.trim())) return;
     if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
-      throw new FunnelInputError(`Informe ${label} com at\xE9 ${max} caracteres.`);
+      throw new RuleInputError(`Informe ${label} com at\xE9 ${max} caracteres.`);
     }
     return value.trim();
   }
   function expectFields(input, fields2) {
-    if (Object.keys(input).some((key) => !fields2.includes(key))) throw new FunnelInputError("H\xE1 campos que n\xE3o se aplicam a esta configura\xE7\xE3o.");
+    if (Object.keys(input).some((key) => !fields2.includes(key))) throw new RuleInputError("H\xE1 campos que n\xE3o se aplicam a esta configura\xE7\xE3o.");
   }
   function list(value, key, label, required = false) {
     if (value == null && !required) return [];
     if (!Array.isArray(value) || value.length > playbookLimits[key] || required && !value.length) {
-      throw new FunnelInputError(`Informe ${required ? "de 1 a" : "at\xE9"} ${playbookLimits[key]} ${label}.`);
+      throw new RuleInputError(`Informe ${required ? "de 1 a" : "at\xE9"} ${playbookLimits[key]} ${label}.`);
     }
     return value;
   }
@@ -156,95 +156,95 @@
     return list(value, "faq_items", "perguntas frequentes", required).map((item) => {
       const row = inputObject(item, "Item de FAQ");
       expectFields(row, ["question", "answer", "target_id"]);
-      const target_id = text(row.target_id, funnelTextLimits.name, "o item relacionado", true);
+      const target_id = text(row.target_id, ruleTextLimits.name, "o item relacionado", true);
       return {
-        question: text(row.question, funnelTextLimits.short, "a pergunta frequente"),
-        answer: text(row.answer, funnelTextLimits.answer, "a resposta"),
+        question: text(row.question, ruleTextLimits.short, "a pergunta frequente"),
+        answer: text(row.answer, ruleTextLimits.answer, "a resposta"),
         ...target_id ? { target_id } : {}
       };
     });
   }
-  function funnelWebUrl(value, limit = funnelTextLimits.url) {
+  function ruleWebUrl(value, limit = ruleTextLimits.url) {
     if (typeof value !== "string") return;
     const raw = value.trim();
-    if (!raw || raw.length > funnelTextLimits.url) return;
+    if (!raw || raw.length > ruleTextLimits.url) return;
     try {
       const url = new URL(raw);
       if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password && url.href.length <= limit) return url.href;
     } catch {
     }
   }
-  function link(value, label, limit = funnelTextLimits.url) {
-    const url = funnelWebUrl(value, limit);
-    if (!url) throw new FunnelInputError(`Informe um link HTTP ou HTTPS v\xE1lido para ${label}, com at\xE9 ${limit} caracteres.`);
+  function link(value, label, limit = ruleTextLimits.url) {
+    const url = ruleWebUrl(value, limit);
+    if (!url) throw new RuleInputError(`Informe um link HTTP ou HTTPS v\xE1lido para ${label}, com at\xE9 ${limit} caracteres.`);
     return url;
   }
   function catalogId(value) {
-    if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new FunnelInputError("Item do cat\xE1logo inv\xE1lido.");
+    if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new RuleInputError("Item do cat\xE1logo inv\xE1lido.");
     return value;
   }
   function handoffPhone(value, label) {
-    const raw = text(value, funnelBehaviorTextLimits.handoff_phone, label, true);
+    const raw = text(value, ruleBehaviorTextLimits.handoff_phone, label, true);
     if (!raw) return;
     const digits = raw.replace(/\D+/g, "");
-    if (digits.length < 10 || digits.length > 13) throw new FunnelInputError("Informe um celular com DDD v\xE1lido para encaminhamento.");
+    if (digits.length < 10 || digits.length > 13) throw new RuleInputError("Informe um celular com DDD v\xE1lido para encaminhamento.");
     return digits;
   }
   function uniqueSelection(value, label, parse, id) {
     const parsed = list(value, "catalog_items", label, true).map(parse);
-    if (new Set(parsed.map(id)).size !== parsed.length) throw new FunnelInputError("Selecione cada item apenas uma vez.");
+    if (new Set(parsed.map(id)).size !== parsed.length) throw new RuleInputError("Selecione cada item apenas uma vez.");
     return parsed;
   }
-  function validateFunnelBehavior(value = {}) {
-    const behavior = inputObject(value, "Comportamento do funil");
+  function validateRuleBehavior(value = {}) {
+    const behavior = inputObject(value, "Comportamento da regra");
     const booleanKeys = ["voice_replies", "split_messages", "send_secondary_contact_on_finish"];
-    const textKeys = Object.keys(funnelBehaviorTextLimits);
+    const textKeys = Object.keys(ruleBehaviorTextLimits);
     expectFields(behavior, ["tone", "response_delay_seconds", "voice_reply_percentage", "price_strategy", "unfilled_fallback", ...booleanKeys, ...textKeys]);
     const delay = behavior.response_delay_seconds;
     if (delay !== void 0 && (typeof delay !== "number" || !Number.isInteger(delay) || delay < 0 || delay > 180)) {
-      throw new FunnelInputError("Informe uma espera inteira de 0 a 180 segundos.");
+      throw new RuleInputError("Informe uma espera inteira de 0 a 180 segundos.");
     }
     const voiceRatio = behavior.voice_reply_percentage;
-    if (voiceRatio !== void 0 && !funnelVoicePercentages.includes(voiceRatio)) {
-      throw new FunnelInputError("Frequ\xEAncia de resposta em voz inv\xE1lida.");
+    if (voiceRatio !== void 0 && !ruleVoicePercentages.includes(voiceRatio)) {
+      throw new RuleInputError("Frequ\xEAncia de resposta em voz inv\xE1lida.");
     }
     const choice = (field, values, label) => {
       if (behavior[field] === void 0) return void 0;
       const found = values.find((item) => item === behavior[field]);
-      if (found === void 0) throw new FunnelInputError(label + " inv\xE1lido.");
+      if (found === void 0) throw new RuleInputError(label + " inv\xE1lido.");
       return found;
     };
     const result = {
-      tone: choice("tone", funnelTones, "Tom"),
-      price_strategy: choice("price_strategy", funnelPriceStrategies, "Comportamento de pre\xE7os"),
-      unfilled_fallback: choice("unfilled_fallback", funnelFallbacks, "Encaminhamento"),
+      tone: choice("tone", ruleTones, "Tom"),
+      price_strategy: choice("price_strategy", rulePriceStrategies, "Comportamento de pre\xE7os"),
+      unfilled_fallback: choice("unfilled_fallback", ruleFallbacks, "Encaminhamento"),
       response_delay_seconds: typeof delay === "number" ? delay : void 0,
       voice_reply_percentage: typeof voiceRatio === "number" ? voiceRatio : void 0
     };
     for (const key of booleanKeys) {
       const enabled = behavior[key];
       if (enabled === void 0) continue;
-      if (typeof enabled !== "boolean") throw new FunnelInputError("Op\xE7\xE3o inv\xE1lida: " + key + ".");
+      if (typeof enabled !== "boolean") throw new RuleInputError("Op\xE7\xE3o inv\xE1lida: " + key + ".");
       result[key] = enabled;
     }
     for (const key of textKeys) {
-      result[key] = key === "handoff_phone" ? handoffPhone(behavior[key], key) : text(behavior[key], funnelBehaviorTextLimits[key], key, true);
+      result[key] = key === "handoff_phone" ? handoffPhone(behavior[key], key) : text(behavior[key], ruleBehaviorTextLimits[key], key, true);
     }
     return result;
   }
-  function validateFunnelDefinition(objective2, value) {
-    const objective_type = funnelObjectives.find((candidate) => candidate === objective2);
-    if (!objective_type) throw new FunnelInputError("Escolha um objetivo v\xE1lido.");
-    const steps = inputObject(value, "Formul\xE1rio do funil");
+  function validateRuleDefinition(objective2, value) {
+    const objective_type = ruleObjectives.find((candidate) => candidate === objective2);
+    if (!objective_type) throw new RuleInputError("Escolha um objetivo v\xE1lido.");
+    const steps = inputObject(value, "Formul\xE1rio da regra");
     const playbookFields = ["objections", "faq_items"];
     function playbook() {
       const objections = list(steps.objections, "objections", "obje\xE7\xF5es").map((item) => {
         const row = inputObject(item, "Obje\xE7\xE3o");
         expectFields(row, ["trigger", "response", "target_id"]);
-        const target_id = text(row.target_id, funnelTextLimits.name, "o item relacionado", true);
+        const target_id = text(row.target_id, ruleTextLimits.name, "o item relacionado", true);
         return {
-          trigger: text(row.trigger, funnelTextLimits.short, "a obje\xE7\xE3o"),
-          response: text(row.response, funnelTextLimits.answer, "a resposta \xE0 obje\xE7\xE3o"),
+          trigger: text(row.trigger, ruleTextLimits.short, "a obje\xE7\xE3o"),
+          response: text(row.response, ruleTextLimits.answer, "a resposta \xE0 obje\xE7\xE3o"),
           ...target_id ? { target_id } : {}
         };
       });
@@ -253,7 +253,7 @@
     switch (objective_type) {
       case "schedule_service": {
         expectFields(steps, [...playbookFields, "service_ids", "delay_tolerance"]);
-        const delay_tolerance = text(steps.delay_tolerance, funnelTextLimits.long, "a pol\xEDtica de atrasos", true);
+        const delay_tolerance = text(steps.delay_tolerance, ruleTextLimits.long, "a pol\xEDtica de atrasos", true);
         return {
           objective_type,
           steps: {
@@ -266,12 +266,12 @@
       case "qualify_handoff": {
         const { attendance_mode } = steps;
         if (attendance_mode !== "chat" && attendance_mode !== "local_agenda_with_room_link") {
-          throw new FunnelInputError("Escolha como encaminhar ou agendar.");
+          throw new RuleInputError("Escolha como encaminhar ou agendar.");
         }
         const baseFields = [...playbookFields, "attendance_mode", "qualification_questions"];
         const base = {
           ...playbook(),
-          qualification_questions: list(steps.qualification_questions, "qualification_questions", "perguntas de qualifica\xE7\xE3o", true).map((question) => text(question, funnelTextLimits.short, "a pergunta de qualifica\xE7\xE3o"))
+          qualification_questions: list(steps.qualification_questions, "qualification_questions", "perguntas de qualifica\xE7\xE3o", true).map((question) => text(question, ruleTextLimits.short, "a pergunta de qualifica\xE7\xE3o"))
         };
         if (attendance_mode === "chat") {
           expectFields(steps, [...baseFields, "whatsapp_phone"]);
@@ -280,14 +280,14 @@
         }
         expectFields(steps, [...baseFields, "service_id", "professional_ids", "scheduling_policy", "room_link", "outside_hours_instruction"]);
         const service_id = catalogId(steps.service_id);
-        const room_link = link(steps.room_link, "a sala", funnelTextLimits.roomUrl);
+        const room_link = link(steps.room_link, "a sala", ruleTextLimits.roomUrl);
         const { professional_ids } = steps;
         if (!Array.isArray(professional_ids) || !professional_ids.length || professional_ids.some((id) => !Number.isSafeInteger(id) || id < 1) || new Set(professional_ids).size !== professional_ids.length) {
-          throw new FunnelInputError("Selecione um ou mais closers cadastrados na Agenda.");
+          throw new RuleInputError("Selecione um ou mais closers cadastrados na Agenda.");
         }
         const scheduling_policy = meetingSchedulingPolicies.find((policy) => policy === steps.scheduling_policy);
-        if (!scheduling_policy) throw new FunnelInputError("Escolha como definir o dia e o hor\xE1rio da reuni\xE3o.");
-        const outside_hours_instruction = text(steps.outside_hours_instruction, funnelTextLimits.long, "a orienta\xE7\xE3o fora do expediente", true);
+        if (!scheduling_policy) throw new RuleInputError("Escolha como definir o dia e o hor\xE1rio da reuni\xE3o.");
+        const outside_hours_instruction = text(steps.outside_hours_instruction, ruleTextLimits.long, "a orienta\xE7\xE3o fora do expediente", true);
         return {
           objective_type,
           steps: {
@@ -306,14 +306,14 @@
         const products = uniqueSelection(steps.products, "produtos", (item) => {
           const row = inputObject(item, "Produto");
           expectFields(row, ["id", "guidance"]);
-          const guidance = text(row.guidance, funnelTextLimits.guidance, "a orienta\xE7\xE3o do produto", true);
+          const guidance = text(row.guidance, ruleTextLimits.guidance, "a orienta\xE7\xE3o do produto", true);
           return { id: catalogId(row.id), ...guidance ? { guidance } : {} };
         }, (item) => item.id);
         return { objective_type, steps: { ...playbook(), products } };
       }
       case "support_triage": {
         expectFields(steps, ["faq_items", "escalation_rule"]);
-        const escalation_rule = text(steps.escalation_rule, funnelTextLimits.long, "a regra de encaminhamento", true);
+        const escalation_rule = text(steps.escalation_rule, ruleTextLimits.long, "a regra de encaminhamento", true);
         return {
           objective_type,
           steps: {
@@ -325,24 +325,24 @@
     }
   }
 
-  // src/client/funnels-api.ts
-  function funnelWorkspace() {
+  // src/client/rules-api.ts
+  function ruleWorkspace() {
     return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || "";
   }
-  var path = "/api/funnels";
+  var path = "/api/rules";
   var headers = (workspace2) => ({ "content-type": "application/json", "X-Workspace-Slug": workspace2 });
-  var funnelsApi = {
+  var rulesApi = {
     async list(workspace2) {
       const response = await fetch(path, { headers: headers(workspace2) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar os funis.");
-      return result.funnels;
+      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar as regras.");
+      return result.rules;
     },
     async get(workspace2, id) {
       const response = await fetch(path + "/" + encodeURIComponent(id), { headers: headers(workspace2) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar o funil.");
-      return result.funnel;
+      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar a regra.");
+      return result.rule;
     },
     write(workspace2, id, method, body) {
       return fetch(id ? path + "/" + encodeURIComponent(id) : path, {
@@ -352,24 +352,24 @@
       });
     }
   };
-  function confirmFunnelAction(title, message, action, opener) {
-    return window.pazoUI.confirmAction({ title, message, action, danger: action === "Excluir funil", opener });
+  function confirmRuleAction(title, message, action, opener) {
+    return window.pazoUI.confirmAction({ title, message, action, danger: action === "Excluir regra", opener });
   }
-  function confirmFunnelImpact(result) {
-    const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o o funil atualizado."));
-    return confirmFunnelAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
+  function confirmRuleImpact(result) {
+    const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o a regra atualizada."));
+    return confirmRuleAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
   }
 
   // src/client/studio-fields.ts
   var groups = {
-    qualification_questions: [{ key: "question", title: "Pergunta de qualifica\xE7\xE3o", limit: funnelTextLimits.short }],
+    qualification_questions: [{ key: "question", title: "Pergunta de qualifica\xE7\xE3o", limit: ruleTextLimits.short }],
     objections: [
-      { key: "trigger", title: "Obje\xE7\xE3o do contato", limit: funnelTextLimits.short },
-      { key: "response", title: "Resposta sugerida", limit: funnelTextLimits.answer }
+      { key: "trigger", title: "Obje\xE7\xE3o do contato", limit: ruleTextLimits.short },
+      { key: "response", title: "Resposta sugerida", limit: ruleTextLimits.answer }
     ],
     faq_items: [
-      { key: "question", title: "Pergunta frequente", limit: funnelTextLimits.short },
-      { key: "answer", title: "Resposta", limit: funnelTextLimits.answer }
+      { key: "question", title: "Pergunta frequente", limit: ruleTextLimits.short },
+      { key: "answer", title: "Resposta", limit: ruleTextLimits.answer }
     ]
   };
   var currentTargets = [];
@@ -407,7 +407,7 @@
     const button = section.querySelector("[data-playbook-add]");
     if (list3.childElementCount >= playbookLimits[key]) return;
     const row = document.createElement("div");
-    row.className = "pazo-funnel-playbook-row space-y-2";
+    row.className = "pazo-rule-playbook-row space-y-2";
     if (key === "faq_items" || key === "objections") {
       const targetId = typeof value === "string" ? "" : value?.target_id ?? "";
       if (currentTargets.length >= 2) row.append(buildTargetSelect(targetId));
@@ -421,7 +421,7 @@
       if (input instanceof HTMLInputElement) {
         input.type = "url";
         input.placeholder = "https://";
-      } else input.rows = field.limit > funnelTextLimits.short ? 2 : 1;
+      } else input.rows = field.limit > ruleTextLimits.short ? 2 : 1;
       input.maxLength = field.limit;
       input.dataset.playbookField = field.key;
       input.dataset.optional = String("optional" in field);
@@ -492,21 +492,21 @@
     return result;
   }
 
-  // src/client/funnels-page.ts
+  // src/client/rules-page.ts
   function editableFields(root) {
     return Array.from(root.querySelectorAll("[name]"));
   }
-  var overview = document.getElementById("funnelOverview");
-  var editor = document.getElementById("funnelEditor");
-  var objectiveForm = document.getElementById("funnelObjectiveForm");
-  var detailsForm = document.getElementById("funnelDetailsForm");
-  var heading = document.getElementById("funnelEditorHeading");
-  var identity = document.getElementById("funnelIdentity");
-  var fields = document.getElementById("funnelDetailsFields");
-  var replies = document.getElementById("funnelReplies");
-  var repliesTab = document.getElementById("funnelRepliesTab");
+  var overview = document.getElementById("ruleOverview");
+  var editor = document.getElementById("ruleEditor");
+  var objectiveForm = document.getElementById("ruleObjectiveForm");
+  var detailsForm = document.getElementById("ruleDetailsForm");
+  var heading = document.getElementById("ruleEditorHeading");
+  var identity = document.getElementById("ruleIdentity");
+  var fields = document.getElementById("ruleDetailsFields");
+  var replies = document.getElementById("ruleReplies");
+  var repliesTab = document.getElementById("ruleRepliesTab");
   var tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []);
-  var behaviorFields = document.getElementById("funnelBehavior");
+  var behaviorFields = document.getElementById("ruleBehavior");
   var pricingHandoffCard = behaviorFields?.querySelector("[data-pricing-handoff-card]");
   function digitsOnly(event) {
     const input = event.target;
@@ -514,13 +514,13 @@
     if (input.value !== digits) input.value = digits;
   }
   behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener("input", digitsOnly);
-  var failure = document.getElementById("funnelEditorError");
-  var save = document.getElementById("saveFunnel");
-  var create = document.getElementById("createFunnel");
-  var remove = document.getElementById("deleteFunnel");
-  var table = document.getElementById("funnelTable");
-  var list2 = document.getElementById("funnelList");
-  var status = document.getElementById("funnelStatus");
+  var failure = document.getElementById("ruleEditorError");
+  var save = document.getElementById("saveRule");
+  var create = document.getElementById("createRule");
+  var remove = document.getElementById("deleteRule");
+  var table = document.getElementById("ruleTable");
+  var list2 = document.getElementById("ruleList");
+  var status = document.getElementById("ruleStatus");
   var nameInput = detailsForm?.querySelector('[name="name"]');
   var collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
   var workspace = "";
@@ -542,12 +542,12 @@
     return `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase("pt-BR"))}" data-pazo-help="${escapeHtml(text2)}" data-pazo-help-hover>?</button>`;
   }
   function block(title, html, options = {}) {
-    return `<section class="pazo-funnel-section space-y-3${options.card ? " " + cardClasses : ""}">
+    return `<section class="pazo-rule-section space-y-3${options.card ? " " + cardClasses : ""}">
     <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ""}</h3>${html}</section>`;
   }
   function group(key, title, action, required = false, help, card = false) {
     const helpBtn = help ? helpButton(title, help) : "";
-    const cls = `pazo-funnel-section space-y-3${card ? " " + cardClasses : ""}`;
+    const cls = `pazo-rule-section space-y-3${card ? " " + cardClasses : ""}`;
     return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
     <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? "De 1 a" : "At\xE9"} ${playbookLimits[key]} itens.</p>
@@ -577,7 +577,7 @@
           true
         ) + block(
           "Encaminhamento",
-          `<div class="pazo-field"><select id="funnelAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
+          `<div class="pazo-field"><select id="ruleAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
           <option value="">Selecione</option>
           <option value="chat">Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem</option>
           <option value="local_agenda_with_room_link">Agendar reuni\xE3o no Google Meet ou no Zoom</option>
@@ -590,24 +590,24 @@
         </div>
         <div data-meeting-fields class="space-y-3" hidden>
           <div class="pazo-field" data-room-link hidden>
-            <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reuni\xE3o</label>${helpButton("Link da sala de reuni\xE3o", roomLinkHelp)}</div>
-            <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reuni\xE3o futura do Google Meet que ainda estar\xE1 v\xE1lido na data do atendimento.</p>
-            <input id="funnelRoomLink" type="url" name="room_link" maxlength="${funnelTextLimits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
+            <div class="flex items-center gap-1.5"><label for="ruleRoomLink">Link da sala de reuni\xE3o</label>${helpButton("Link da sala de reuni\xE3o", roomLinkHelp)}</div>
+            <p id="ruleRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reuni\xE3o futura do Google Meet que ainda estar\xE1 v\xE1lido na data do atendimento.</p>
+            <input id="ruleRoomLink" type="url" name="room_link" maxlength="${ruleTextLimits.roomUrl}" placeholder="https://" aria-describedby="ruleRoomLinkHint" required>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="pazo-field">
-              <div class="flex items-center gap-1.5"><label for="funnelMeetingService">Servi\xE7o</label>${helpButton(
+              <div class="flex items-center gap-1.5"><label for="ruleMeetingService">Servi\xE7o</label>${helpButton(
             "Servi\xE7o",
             "Cadastre a reuni\xE3o como um servi\xE7o no cat\xE1logo e inclua os detalhes de como ela funciona. A IA usa essas informa\xE7\xF5es para explicar a reuni\xE3o ao lead."
           )}</div>
-              <select id="funnelMeetingService" name="service_id" required><option value="">Selecione o servi\xE7o</option></select>
+              <select id="ruleMeetingService" name="service_id" required><option value="">Selecione o servi\xE7o</option></select>
             </div>
             <div class="pazo-field" data-meeting-closers-field hidden>
               <span class="flex items-center gap-1.5">Closer${helpButton(
             "Closer",
             "Selecione uma ou mais pessoas para realizar as reuni\xF5es. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reuni\xE3o."
           )}</span>
-              <details class="pazo-funnel-closers" data-meeting-closers>
+              <details class="pazo-rule-closers" data-meeting-closers>
                 <summary class="pazo-control-trigger"><span data-closer-summary>Selecione os closers</span><span aria-hidden="true">\u2304</span></summary>
                 <div data-closer-options class="space-y-2"><p class="pazo-field-hint">Carregando closers\u2026</p></div>
               </details>
@@ -619,7 +619,7 @@
           { card: true }
         ) + `<div data-meeting-schedule hidden>${block(
           "Como definir o dia e o hor\xE1rio da reuni\xE3o?",
-          `<div class="pazo-field"><select id="funnelMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o hor\xE1rio da reuni\xE3o?" required>
+          `<div class="pazo-field"><select id="ruleMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o hor\xE1rio da reuni\xE3o?" required>
             <option value="">Selecione</option>
             <option value="customer_preference">Perguntar o dia e o hor\xE1rio de prefer\xEAncia do lead e sugerir o pr\xF3ximo hor\xE1rio livre se estiver ocupado</option>
             <option value="earliest_available">Oferecer o hor\xE1rio livre mais pr\xF3ximo, pelo menos 3 horas ap\xF3s o lead concordar em prosseguir</option>
@@ -629,7 +629,7 @@
       }
       case "support_triage": {
         return group("faq_items", "Perguntas frequentes", "Adicionar pergunta", true, void 0, true) + block("Encaminhamento", `<div class="pazo-field">
-          <textarea name="escalation_rule" rows="3" maxlength="${funnelTextLimits.long}" aria-label="Situa\xE7\xF5es de encaminhamento (opcional)" placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar or\xE7amento personalizado."></textarea>
+          <textarea name="escalation_rule" rows="3" maxlength="${ruleTextLimits.long}" aria-label="Situa\xE7\xF5es de encaminhamento (opcional)" placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar or\xE7amento personalizado."></textarea>
         </div>`, { card: true });
       }
     }
@@ -646,18 +646,18 @@
   function setStep(step) {
     objectiveForm.hidden = step !== 1;
     detailsForm.hidden = step !== 2;
-    const progress = document.getElementById("funnelStep");
+    const progress = document.getElementById("ruleStep");
     progress.hidden = Boolean(existing);
     progress.textContent = "Passo " + step + " de 2";
-    heading.textContent = step === 1 ? existing ? "Alterar objetivo" : "Escolha o objetivo do funil" : existing?.name || "Configure o funil";
+    heading.textContent = step === 1 ? existing ? "Alterar objetivo" : "Escolha o objetivo da regra" : existing?.name || "Configure a regra";
     remove.hidden = !existing || step !== 2;
-    document.getElementById("cancelFunnelObjective").textContent = existing ? "Voltar" : "Cancelar";
-    document.getElementById("continueFunnelObjective").textContent = existing ? "Aplicar objetivo" : "Continuar";
-    document.getElementById("funnelBack").hidden = Boolean(existing);
-    document.getElementById("changeFunnelObjective").hidden = !existing;
-    save.textContent = existing ? "Salvar altera\xE7\xF5es" : "Criar funil";
+    document.getElementById("cancelRuleObjective").textContent = existing ? "Voltar" : "Cancelar";
+    document.getElementById("continueRuleObjective").textContent = existing ? "Aplicar objetivo" : "Continuar";
+    document.getElementById("ruleBack").hidden = Boolean(existing);
+    document.getElementById("changeRuleObjective").hidden = !existing;
+    save.textContent = existing ? "Salvar altera\xE7\xF5es" : "Criar regra";
     window.syncAdaptiveTeamCopy?.();
-    if (step === 2) showSection("funnelConfig");
+    if (step === 2) showSection("ruleConfig");
     showError("");
     heading.scrollIntoView({ block: "start" });
     heading.focus();
@@ -705,7 +705,7 @@
       };
       var renderProfessionals = renderProfessionals2;
       const data = await catalogApi.list(activeWorkspace);
-      if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
+      if (ruleWorkspace() !== activeWorkspace || !service.isConnected) return;
       isSoloMeeting = data.team_structure === "solo";
       const closersField = fields.querySelector("[data-meeting-closers-field]");
       if (closersField) closersField.hidden = isSoloMeeting;
@@ -716,7 +716,7 @@
       service.onchange = () => renderProfessionals2(selectedMeetingClosers());
       renderProfessionals2(preferredClosers);
     } catch (error) {
-      if (service.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
+      if (service.isConnected && ruleWorkspace() === activeWorkspace) hint.textContent = error.message;
     } finally {
       refresh.disabled = false;
     }
@@ -760,16 +760,16 @@
     picker.textContent = "Carregando cat\xE1logo\u2026";
     const createItem = () => selectNavigationTab(
       service ? "catalogo/servicos" : "catalogo/produtos",
-      { createCatalogItem: true, returnToFunnel: true, servicePricing: service && serviceCondition !== "both" ? serviceCondition : void 0 }
+      { createCatalogItem: true, returnToRule: true, servicePricing: service && serviceCondition !== "both" ? serviceCondition : void 0 }
     );
     try {
       const data = await catalogApi.list(activeWorkspace);
-      if (!picker.isConnected || activeWorkspace !== funnelWorkspace()) return;
+      if (!picker.isConnected || activeWorkspace !== ruleWorkspace()) return;
       if (service && inferServiceCondition) {
         inferServiceCondition = false;
         const savedPricings = new Set(Array.from(selected.keys()).map((id) => data.items.find((item) => item.id === id)?.pricing).filter((pricing) => pricing === "paid" || pricing === "free"));
         serviceCondition = savedPricings.size > 1 ? "both" : savedPricings.has("free") ? "free" : "paid";
-        const pricingSelect = fields.querySelector("#funnelServicePricing");
+        const pricingSelect = fields.querySelector("#ruleServicePricing");
         if (pricingSelect) pricingSelect.value = serviceCondition;
       }
       const both = service && serviceCondition === "both";
@@ -798,8 +798,8 @@
         (item) => `<li><label class="pazo-checkbox-line"><input type="checkbox" data-catalog-choice value="${escapeHtml(item.id)}"${selected.has(item.id) ? " checked" : ""}>
         <span><strong>${escapeHtml(item.name)}</strong>${item.details ? "<small>" + escapeHtml(item.details) + "</small>" : ""}</span></label>
       ${service ? "" : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? "" : " hidden"}>Quando oferecer (opcional)
-         <textarea data-catalog-guidance maxlength="${funnelTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
-      ).join("") + '</ul><div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em funis.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
+         <textarea data-catalog-guidance maxlength="${ruleTextLimits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? "")}</textarea></label>`}</li>`
+      ).join("") + '</ul><div data-catalog-order class="space-y-1.5 mt-3" hidden></div>' : '<p class="pazo-description">' + (service ? "Nenhum servi\xE7o dispon\xEDvel para esta condi\xE7\xE3o." : "Nenhum produto pronto para uso em regras.") + "</p>") + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? "servi\xE7o" : "produto"}</button>` : "");
       const pricingById = new Map(matches.map((item) => [item.id, item.pricing]));
       const syncTargets = () => {
         const checked = Array.from(picker.querySelectorAll("[data-catalog-choice]:checked"));
@@ -837,15 +837,15 @@
         renderCatalogOrder(picker, nameById);
       });
     } catch (error) {
-      if (picker.isConnected && activeWorkspace === funnelWorkspace()) picker.textContent = error.message;
+      if (picker.isConnected && activeWorkspace === ruleWorkspace()) picker.textContent = error.message;
     }
   }
   function catalogFields() {
     const service = objective === "schedule_service";
     return block(
-      service ? "Quais servi\xE7os ser\xE3o oferecidos nesse funil?" : "Quais produtos ser\xE3o oferecidos?",
+      service ? "Quais servi\xE7os ser\xE3o oferecidos nesta regra?" : "Quais produtos ser\xE3o oferecidos?",
       (service ? `<label class="pazo-field">Condi\xE7\xE3o
-      <select id="funnelServicePricing"><option value="paid">Pago</option><option value="free">Gratuito</option><option value="both">Os dois</option></select>
+      <select id="ruleServicePricing"><option value="paid">Pago</option><option value="free">Gratuito</option><option value="both">Os dois</option></select>
     </label>` : "") + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do cat\xE1logo"></div>'
     );
   }
@@ -857,10 +857,10 @@
     fields.classList.toggle("space-y-4", qualifying || objective === "support_triage");
     hasOnlyFreeServices = objective === "schedule_service" && serviceCondition === "free";
     syncBehaviorVisibility();
-    document.getElementById("funnelCurrentObjective").textContent = funnelDescriptions[objective].label;
+    document.getElementById("ruleCurrentObjective").textContent = ruleDescriptions[objective].label;
     repliesTab.hidden = !supportsReplies;
     fields.innerHTML = (usesCatalog ? catalogFields() : "") + fieldsFor(objective);
-    const pricing = fields.querySelector("#funnelServicePricing");
+    const pricing = fields.querySelector("#ruleServicePricing");
     if (pricing) {
       pricing.value = serviceCondition;
       pricing.addEventListener("change", () => {
@@ -868,11 +868,11 @@
         serviceCondition = pricing.value;
         inferServiceCondition = false;
         renderDetails(draft);
-        fields.querySelector("#funnelServicePricing")?.focus();
+        fields.querySelector("#ruleServicePricing")?.focus();
       });
     }
     if (usesCatalog) void renderCatalogChoices(saved);
-    const faqHelp = "Preencha com perguntas que s\xE3o feitas com frequ\xEAncia sobre os servi\xE7os ou produtos deste funil.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).";
+    const faqHelp = "Preencha com perguntas que s\xE3o feitas com frequ\xEAncia sobre os servi\xE7os ou produtos desta regra.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).";
     const objectionsHelp = "Adicione obje\xE7\xF5es que podem aparecer sobre os servi\xE7os ou produtos cadastrados e descreva como voc\xEA quer que sejam conduzidas.\n\nA IA usa a sua orienta\xE7\xE3o como abordagem principal para responder o lead. Caso n\xE3o surta efeito, ela pode ajustar a estrat\xE9gia para tentar avan\xE7ar na conversa.";
     replies.innerHTML = supportsReplies ? group("faq_items", "Perguntas frequentes", "Adicionar pergunta", false, faqHelp, true) + group("objections", "Obje\xE7\xF5es", "Adicionar obje\xE7\xE3o", false, objectionsHelp, true) : "";
     loadPlaybook(detailsForm, saved);
@@ -911,7 +911,7 @@
       const previousChatWithoutPhone = existing?.objective_type === "qualify_handoff" && existing.steps.attendance_mode === "chat" && !existing.steps.whatsapp_phone;
       if (previousChatWithoutPhone) {
         const hint = phoneField.querySelector("[data-qualification-phone-hint]");
-        hint.id = "funnelQualificationPhoneHint";
+        hint.id = "ruleQualificationPhoneHint";
         hint.hidden = false;
         phone.setAttribute("aria-describedby", hint.id);
       }
@@ -1007,7 +1007,7 @@
         values[field.name] = field.name === "response_delay_seconds" || field.name === "voice_reply_percentage" || field instanceof HTMLInputElement && field.type === "number" ? Number(field.value.trim()) : field.value;
       }
     }
-    return validateFunnelBehavior(values);
+    return validateRuleBehavior(values);
   }
   function showDirectoryStatus(message) {
     status.textContent = message;
@@ -1015,15 +1015,15 @@
   }
   function renderList(records) {
     const sorted = [...records].sort((a, b) => collator.compare(a.name, b.name));
-    list2.innerHTML = sorted.map((funnel) => `<tr role="row">
+    list2.innerHTML = sorted.map((rule) => `<tr role="row">
     <th scope="row" role="rowheader">
-      <button class="pazo-funnel-name" type="button" data-funnel-id="${escapeHtml(funnel.id)}">${escapeHtml(funnel.name)}</button>
+      <button class="pazo-rule-name" type="button" data-rule-id="${escapeHtml(rule.id)}">${escapeHtml(rule.name)}</button>
     </th>
-    <td role="cell">${funnelDescriptions[funnel.objective_type].label}</td>
-    <td role="cell"><div class="pazo-funnel-channels">${funnel.channels.length ? funnel.channels.map(({ channel, enabled }) => `<span><strong>${channelNames[channel]}</strong> \xB7 IA ${enabled ? "habilitada" : "desabilitada"}</span>`).join("") : "Sem canal vinculado"}</div></td>
+    <td role="cell">${ruleDescriptions[rule.objective_type].label}</td>
+    <td role="cell"><div class="pazo-rule-channels">${rule.channels.length ? rule.channels.map(({ channel, enabled }) => `<span><strong>${channelNames[channel]}</strong> \xB7 IA ${enabled ? "habilitada" : "desabilitada"}</span>`).join("") : "Sem canal vinculado"}</div></td>
   </tr>`).join("");
     table.hidden = !records.length;
-    showDirectoryStatus(records.length ? "" : "Nenhum funil cadastrado.");
+    showDirectoryStatus(records.length ? "" : "Nenhuma regra cadastrada.");
   }
   async function loadDirectory(focusId) {
     const revision = ++requestVersion;
@@ -1034,37 +1034,37 @@
     origin = void 0;
     dirty = false;
     overview.hidden = false;
-    showDirectoryStatus("Carregando funis\u2026");
+    showDirectoryStatus("Carregando regras\u2026");
     table.hidden = true;
     list2.replaceChildren();
-    const current = () => requestVersion === revision && funnelWorkspace() === activeWorkspace && document.body.dataset.view === "funis";
+    const current = () => requestVersion === revision && ruleWorkspace() === activeWorkspace && document.body.dataset.view === "regras";
     try {
-      const result = await funnelsApi.list(activeWorkspace);
+      const result = await rulesApi.list(activeWorkspace);
       if (!current()) return;
-      window.refreshFunnelOptions?.(result);
-      window.refreshSimulationFunnels?.(result);
+      window.refreshRuleOptions?.(result);
+      window.refreshSimulationRules?.(result);
       renderList(result);
     } catch (error) {
       if (current()) showDirectoryStatus(error.message);
     }
     if (focusId !== void 0 && current()) {
-      const opener = Array.from(list2.querySelectorAll("[data-funnel-id]")).find((button) => button.dataset.funnelId === focusId);
+      const opener = Array.from(list2.querySelectorAll("[data-rule-id]")).find((button) => button.dataset.ruleId === focusId);
       (opener || create).focus();
     }
   }
   function inEditor(revision, activeWorkspace) {
-    return revision === editorVersion && funnelWorkspace() === activeWorkspace && document.body.dataset.view === "funis";
+    return revision === editorVersion && ruleWorkspace() === activeWorkspace && document.body.dataset.view === "regras";
   }
   async function openEditor(options = {}) {
     const activeWorkspace = workspace;
     const revision = ++editorVersion;
     ++requestVersion;
-    const funnelId = options.funnelId;
+    const ruleId = options.ruleId;
     overview.hidden = false;
     editor.hidden = true;
-    if (funnelId) showDirectoryStatus("Carregando funil\u2026");
+    if (ruleId) showDirectoryStatus("Carregando regra\u2026");
     try {
-      const result = funnelId ? await funnelsApi.get(activeWorkspace, funnelId) : void 0;
+      const result = ruleId ? await rulesApi.get(activeWorkspace, ruleId) : void 0;
       if (!inEditor(revision, activeWorkspace)) return;
       existing = result;
       origin = existing ? options.returnChannel : void 0;
@@ -1099,7 +1099,7 @@
       ++editorVersion;
       editor.hidden = true;
       origin = void 0;
-      selectNavigationTab("atendimento-ia", { returnChannel: channel, focus: "channelFunnel" + (channel === "instagram" ? "-instagram" : "") });
+      selectNavigationTab("ativacao", { returnChannel: channel, focus: "channelRule" + (channel === "instagram" ? "-instagram" : "") });
       return;
     }
     return loadDirectory(existing?.id ?? "");
@@ -1107,7 +1107,7 @@
   function fieldProblem(field) {
     const value = field.value.trim();
     if (field.required && !value) return "Preencha este campo.";
-    if (value && field instanceof HTMLInputElement && field.type === "url" && !funnelWebUrl(value, field.maxLength)) {
+    if (value && field instanceof HTMLInputElement && field.type === "url" && !ruleWebUrl(value, field.maxLength)) {
       return "Informe um link HTTP ou HTTPS v\xE1lido.";
     }
     return "";
@@ -1124,15 +1124,15 @@
     }
     return true;
   }
-  async function confirmDeletion(funnel, channels) {
+  async function confirmDeletion(rule, channels) {
     if (!channels.length) {
-      return confirmFunnelAction("Excluir funil?", "O funil \u201C" + funnel.name + "\u201D ser\xE1 exclu\xEDdo.", "Excluir funil", remove);
+      return confirmRuleAction("Excluir regra?", "A regra \u201C" + rule.name + "\u201D ser\xE1 exclu\xEDda.", "Excluir regra", remove);
     }
     const names = channels.map((item) => channelNames[item.channel]).join(" e ");
-    return confirmFunnelAction("Excluir funil vinculado?", "Este funil est\xE1 vinculado a " + names + ". Exclu\xED-lo vai desvincular o funil e pausar o atendimento autom\xE1tico nesses canais.", "Excluir funil", remove);
+    return confirmRuleAction("Excluir regra vinculada?", "Esta regra est\xE1 vinculada a " + names + ". Exclu\xED-la vai desvincular a regra e pausar o atendimento autom\xE1tico nesses canais.", "Excluir regra", remove);
   }
-  window.loadFunnelsView = (options = {}) => {
-    const scope = funnelWorkspace();
+  window.loadRulesView = (options = {}) => {
+    const scope = ruleWorkspace();
     if (!overview || !scope) return;
     if (scope !== workspace) {
       workspace = scope;
@@ -1152,14 +1152,14 @@
         return renderCatalogChoices(saved);
       }
     }
-    if (options.createFunnel || options.funnelId) return openEditor(options);
+    if (options.createRule || options.ruleId) return openEditor(options);
     return loadDirectory();
   };
   if (overview) {
     create.addEventListener("click", () => {
-      if (!writing) selectNavigationTab("funis", { createFunnel: true });
+      if (!writing) selectNavigationTab("regras", { createRule: true });
     });
-    for (const id of ["funnelBack", "changeFunnelObjective"]) {
+    for (const id of ["ruleBack", "changeRuleObjective"]) {
       document.getElementById(id).addEventListener("click", () => {
         if (!writing) showObjectivePicker();
       });
@@ -1205,14 +1205,14 @@
       if (writing) return;
       const revision = editorVersion;
       const activeWorkspace = workspace;
-      if (dirty && !await confirmFunnelAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
+      if (dirty && !await confirmRuleAction("Descartar altera\xE7\xF5es?", "Os dados editados nesta tela ser\xE3o descartados.", "Descartar")) return;
       if (inEditor(revision, activeWorkspace)) await leaveEditor();
     };
-    document.getElementById("cancelFunnelObjective").addEventListener("click", () => {
+    document.getElementById("cancelRuleObjective").addEventListener("click", () => {
       if (existing) setStep(2);
       else void cancel();
     });
-    document.getElementById("cancelFunnelDetails").addEventListener("click", () => void cancel());
+    document.getElementById("cancelRuleDetails").addEventListener("click", () => void cancel());
     objectiveForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const choice = objectiveForm.querySelector(":checked")?.value;
@@ -1222,9 +1222,9 @@
       if (choice !== objective) {
         const draft = readDetails();
         const losesValues = Object.entries(draft).some(([key, value]) => key !== "faq_items" && (key !== "objections" || choice === "support_triage") && (Array.isArray(value) ? value.length > 0 : Boolean(value)));
-        if (objective && losesValues && !await confirmFunnelAction(
+        if (objective && losesValues && !await confirmRuleAction(
           "Trocar objetivo?",
-          "Os campos espec\xEDficos de \u201C" + funnelDescriptions[objective].label + "\u201D ser\xE3o descartados. O nome, as perguntas frequentes e os ajustes da IA ser\xE3o mantidos." + (choice === "support_triage" && Array.isArray(draft.objections) && draft.objections.length ? " As obje\xE7\xF5es tamb\xE9m ser\xE3o descartadas." : ""),
+          "Os campos espec\xEDficos de \u201C" + ruleDescriptions[objective].label + "\u201D ser\xE3o descartados. O nome, as perguntas frequentes e os ajustes da IA ser\xE3o mantidos." + (choice === "support_triage" && Array.isArray(draft.objections) && draft.objections.length ? " As obje\xE7\xF5es tamb\xE9m ser\xE3o descartadas." : ""),
           "Trocar objetivo"
         )) return;
         if (!inEditor(revision, activeWorkspace)) return;
@@ -1242,7 +1242,7 @@
       showError("");
       if (!validateDetailsForm()) return;
       if (catalogObjective(objective) && !fields.querySelector("[data-catalog-choice]:checked")) {
-        showSection("funnelConfig");
+        showSection("ruleConfig");
         showError("Selecione pelo menos um item do cat\xE1logo.");
         fields.querySelector("[data-catalog-picker]")?.focus();
         return;
@@ -1255,28 +1255,28 @@
       save.disabled = true;
       remove.disabled = true;
       try {
-        const definition = validateFunnelDefinition(objective, readDetails());
+        const definition = validateRuleDefinition(objective, readDetails());
         const payload = {
           ...definition,
           behavior: readBehavior(),
           name: nameInput.value.trim(),
           ...previous ? { updated_at: previous.updated_at } : {}
         };
-        const send = (body) => funnelsApi.write(activeWorkspace, previous?.id, previous ? "PATCH" : "POST", body);
+        const send = (body) => rulesApi.write(activeWorkspace, previous?.id, previous ? "PATCH" : "POST", body);
         let response = await send(payload);
         let result = await response.json();
         if (!current()) return;
-        if (result.code === "FUNNEL_CONFIRMATION") {
-          if (!await confirmFunnelImpact(result) || !current()) return;
+        if (result.code === "RULE_CONFIRMATION") {
+          if (!await confirmRuleImpact(result) || !current()) return;
           response = await send({ ...payload, confirmation: result.confirmation });
           result = await response.json();
         }
         if (!current()) return;
-        if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel salvar o funil.");
+        if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel salvar a regra.");
         dirty = false;
         void loadOnboarding();
         const leaving = leaveEditor();
-        showToast(previous ? "Edi\xE7\xE3o do funil conclu\xEDda" : "Cria\xE7\xE3o do funil conclu\xEDda");
+        showToast(previous ? "Edi\xE7\xE3o da regra conclu\xEDda" : "Cria\xE7\xE3o da regra conclu\xEDda");
         await leaving;
       } catch (error) {
         if (current()) showError(error.message);
@@ -1287,34 +1287,34 @@
       }
     });
     list2.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-funnel-id]");
-      if (button && !writing) void openEditor({ funnelId: button.dataset.funnelId });
+      const button = event.target.closest("[data-rule-id]");
+      if (button && !writing) void openEditor({ ruleId: button.dataset.ruleId });
     });
     remove.addEventListener("click", async () => {
       if (writing || !existing) return;
-      const funnel = existing;
+      const rule = existing;
       const activeWorkspace = workspace;
       const revision = editorVersion;
       const current = () => inEditor(revision, activeWorkspace);
       writing = true;
       try {
-        if (!await confirmDeletion(funnel, funnel.channels) || !current()) return;
+        if (!await confirmDeletion(rule, rule.channels) || !current()) return;
         remove.disabled = true;
         save.disabled = true;
         showError("");
-        const payload = { updated_at: funnel.updated_at };
-        let response = await funnelsApi.write(activeWorkspace, funnel.id, "DELETE", payload);
+        const payload = { updated_at: rule.updated_at };
+        let response = await rulesApi.write(activeWorkspace, rule.id, "DELETE", payload);
         let result = await response.json();
         if (!current()) return;
-        if (result.code === "FUNNEL_DELETE_CONFIRMATION") {
+        if (result.code === "RULE_DELETE_CONFIRMATION") {
           const serverChannels = result.channels;
-          const changed = serverChannels.length !== funnel.channels.length || serverChannels.some((item) => !funnel.channels.some((saved) => saved.channel === item.channel));
-          if (changed && (!await confirmDeletion(funnel, serverChannels) || !current())) return;
-          response = await funnelsApi.write(activeWorkspace, funnel.id, "DELETE", { ...payload, confirmation: result.confirmation });
+          const changed = serverChannels.length !== rule.channels.length || serverChannels.some((item) => !rule.channels.some((saved) => saved.channel === item.channel));
+          if (changed && (!await confirmDeletion(rule, serverChannels) || !current())) return;
+          response = await rulesApi.write(activeWorkspace, rule.id, "DELETE", { ...payload, confirmation: result.confirmation });
           result = await response.json();
         }
         if (!current()) return;
-        if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel excluir o funil.");
+        if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel excluir a regra.");
         void loadOnboarding();
         await leaveEditor();
       } catch (error) {

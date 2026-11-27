@@ -1,4 +1,5 @@
 import { authenticateAccount } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import { isSuperAdminAuthorized } from '../account/auth';
 import {
   ASSISTANT_REQUEST_LEASE_MS, MAX_ASSISTANT_MESSAGE_LENGTH, assistantDigest, assistantRequestMismatch,
@@ -48,9 +49,9 @@ async function conversationResponse(db: D1Database, userId: number, threadId: st
   return state ? assistantResponse(state) : unavailableThread();
 }
 
-export async function handleSupport(request: Request, env: Env, url: URL, ctx?: ExecutionContext) {
+export async function handleSupport(request: Request, env: Env, url: URL, ctx?: ExecutionContext, portal?: RequestPortalContext) {
   try {
-    const account = await authenticateAccount(request, env);
+    const account = await authenticateAccount(request, env, portal);
     if ('response' in account) return account.response;
     if (isSuperAdminAuthorized(account.user.email, account.user.role, env)) {
       return assistantResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);

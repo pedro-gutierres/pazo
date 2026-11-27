@@ -1,20 +1,20 @@
 import { commercialAccess } from '../account/access';
 import type { SupportedChannel } from '../channels/channels';
-import type { FunnelImpact, ResolvedFunnel } from './contract';
+import type { RuleImpact, ResolvedRule } from './contract';
 import type { InstagramAccount } from '../channels/instagram-accounts-repo';
 import type { Tenant } from '../shared/types';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
 
-export function liveFunnelImpact(tenant: Tenant, instagram: InstagramAccount | null,
-  channel: SupportedChannel, funnel: ResolvedFunnel | null): FunnelImpact[] {
+export function liveRuleImpact(tenant: Tenant, instagram: InstagramAccount | null,
+  channel: SupportedChannel, rule: ResolvedRule | null): RuleImpact[] {
   const enabled = channel === 'whatsapp' ? tenant.whatsapp_ai_enabled === 1
     : instagram?.status === 'connected' && instagram.ai_enabled === 1;
   if (!enabled) return [];
-  return [{ channel, pauses: !commercialAccess(tenant, Date.now(), channel, instagram, funnel).ready }];
+  return [{ channel, pauses: !commercialAccess(tenant, Date.now(), channel, instagram, rule).ready }];
 }
 
-export async function funnelConfirmation(values: unknown[]) {
+export async function ruleConfirmation(values: unknown[]) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(values)));
   return Array.from(new Uint8Array(hash), part => part.toString(16).padStart(2, '0')).join('');
 }

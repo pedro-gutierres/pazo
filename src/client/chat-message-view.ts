@@ -199,6 +199,11 @@ export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number 
     return html;
   }
 
+  if (m.media_key && (m.media_type === 'document' || m.media_type === 'video')) {
+    const label = m.media_type === 'video' ? 'Baixar vídeo' : 'Baixar arquivo';
+    return '<div class="space-y-1"><div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? '') + '</div><a href="' +
+      mediaUrl(m.id, undefined, true) + '" download class="underline">' + label + '</a></div>';
+  }
   return '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? '') + '</div>';
 }
 

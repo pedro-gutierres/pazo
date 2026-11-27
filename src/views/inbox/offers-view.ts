@@ -5,20 +5,20 @@ export const INBOX_OFFERS_VIEW_HTML = `
       <a href="#catalogo/produtos" data-catalog-section="product">Produtos</a>
       <a href="#catalogo/servicos" data-catalog-section="service">Serviços</a>
     </nav>
-    <button id="catalogReturn" type="button" class="pazo-text-button" hidden>Voltar ao funil</button>
-    <section id="catalogDirectory" class="pazo-funnel-directory" aria-labelledby="catalogHeading">
-      <header class="pazo-funnel-directory-header">
+    <button id="catalogReturn" type="button" class="pazo-text-button" hidden>Voltar à regra</button>
+    <section id="catalogDirectory" class="pazo-rule-directory" aria-labelledby="catalogHeading">
+      <header class="pazo-rule-directory-header">
         <h2 id="catalogHeading"></h2>
         <button id="createProduct" type="button" class="pazo-primary">Cadastrar produto</button>
         <button id="createService" type="button" class="pazo-primary" hidden>Cadastrar serviço</button>
       </header>
-      <p id="catalogStatus" class="pazo-funnel-directory-status" role="status" hidden></p>
-      <table id="catalogTable" class="pazo-funnel-table pazo-catalog-table" role="table" aria-labelledby="catalogHeading" hidden>
+      <p id="catalogStatus" class="pazo-rule-directory-status" role="status" hidden></p>
+      <table id="catalogTable" class="pazo-rule-table pazo-catalog-table" role="table" aria-labelledby="catalogHeading" hidden>
         <thead role="rowgroup"><tr role="row">
           <th scope="col" role="columnheader">Nome</th>
           <th id="catalogDetailsHeading" scope="col" role="columnheader"></th>
           <th id="catalogSecondDetailHeading" scope="col" role="columnheader"></th>
-          <th scope="col" role="columnheader">Uso em funis</th>
+          <th scope="col" role="columnheader">Uso em regras</th>
         </tr></thead>
         <tbody id="catalogRows" role="rowgroup"></tbody>
       </table>

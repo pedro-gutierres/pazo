@@ -1,6 +1,6 @@
 import { formatProfessionalDailySchedule } from '../../agenda/solo';
 import { bookableCatalogServices, catalogServices, professionalOffers, professionalScope, selectedCatalogItems } from '../../catalog/catalog';
-import { funnelMeeting, meetingAllowsProfessional, type FunnelDefinition } from '../../funnels/contract';
+import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../../rules/contract';
 import type { BotConfig, ProfessionalRecord } from '../../shared/types';
 import type { PromptContext } from './types';
 
@@ -19,17 +19,17 @@ function formatWorkingDays(raw: string): string {
 function formatProfessionalServices(
   professional: ProfessionalRecord,
   cfg: BotConfig,
-  funnel: FunnelDefinition | null | undefined,
+  rule: RuleDefinition | null | undefined,
   allowCatalogActions: boolean,
 ): string {
   const allServices = catalogServices(cfg);
   const scope = professionalScope(professional, allServices);
-  const funnelServices = funnel && funnel.objective_type !== 'sell_link' && funnel.objective_type !== 'support_triage'
-    ? selectedCatalogItems(cfg, funnel)
+  const ruleServices = rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
+    ? selectedCatalogItems(cfg, rule)
     : undefined;
-  const candidateServices = allowCatalogActions || !funnelServices?.length
+  const candidateServices = allowCatalogActions || !ruleServices?.length
     ? bookableCatalogServices(cfg)
-    : funnelServices;
+    : ruleServices;
   if (candidateServices.length > 0) {
     const offered = candidateServices.filter(service => professionalOffers(scope, service.id)).map(service => service.name);
     if (offered.length > 0) return offered.join(', ');
@@ -39,9 +39,9 @@ function formatProfessionalServices(
 
 export function buildBusinessSection(cfg: BotConfig, context: PromptContext | undefined, canBookAny: boolean): string[] {
   const health = context?.modules?.health === true;
-  const funnel = context?.funnel;
-  const scheduling = funnel?.objective_type === 'schedule_service';
-  const meeting = funnelMeeting(funnel);
+  const rule = context?.rule;
+  const scheduling = rule?.objective_type === 'schedule_service';
+  const meeting = ruleMeeting(rule);
   const businessName = cfg.clinic_name || 'nosso negócio';
   const isSolo = cfg.team_structure === 'solo';
   const serviceMode = cfg.service_mode;
@@ -128,7 +128,7 @@ export function buildBusinessSection(cfg: BotConfig, context: PromptContext | un
       const scheduleLabel = hoursMode === 'always'
         ? 'Todos os dias, 24 horas'
         : formatProfessionalDailySchedule(pro);
-      const procLabel = formatProfessionalServices(pro, cfg, funnel, allowCatalogActions);
+      const procLabel = formatProfessionalServices(pro, cfg, rule, allowCatalogActions);
       const breakText = hoursMode !== 'always' && pro.break_start && pro.break_end
         ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}`
         : '';
@@ -142,7 +142,7 @@ export function buildBusinessSection(cfg: BotConfig, context: PromptContext | un
       lines.push('', 'EQUIPE DE PROFISSIONAIS & AGENDAS INDEPENDENTES:');
       for (const pro of professionals) {
         const scheduleLabel = formatProfessionalDailySchedule(pro);
-        const procLabel = formatProfessionalServices(pro, cfg, funnel, allowCatalogActions);
+        const procLabel = formatProfessionalServices(pro, cfg, rule, allowCatalogActions);
         const breakText = pro.break_start && pro.break_end ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}` : '';
         lines.push(
           `- [ID ${pro.id}] ${pro.name}${health && pro.cro_crm ? ` - ${pro.cro_crm}` : ''}: `

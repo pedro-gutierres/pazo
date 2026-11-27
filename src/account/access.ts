@@ -5,11 +5,11 @@ import { bookableCatalogServices } from '../catalog/catalog';
 import { effectivePlan } from '../billing/plans';
 import type { SupportedChannel } from '../channels/channels';
 import { parseWorkspaceModules } from './workspace-modules';
-import { resolveAttendance, funnelMeeting, isServiceBooking, type ResolvedFunnel } from '../funnels/contract';
-import { loadChannelFunnel } from '../funnels/repository';
+import { resolveAttendance, ruleMeeting, isServiceBooking, type ResolvedRule } from '../rules/contract';
+import { loadChannelRule } from '../rules/repository';
 import type { InstagramAccount } from '../channels/instagram-accounts-repo';
 
-type AttendanceBlocker = 'business_info' | 'funnel' | 'agenda_setup' | 'bookable_offer'
+type AttendanceBlocker = 'business_info' | 'rule' | 'agenda_setup' | 'bookable_offer'
   | 'agenda' | 'catalog_items' | 'closer_professional' | 'whatsapp_connection' | 'instagram_connection';
 
 function hasPreparedAgenda(tenant: Tenant) {
@@ -24,31 +24,31 @@ export function tenantConfig(tenant: Tenant): BotConfig {
   return { clinic_name: '' };
 }
 
-export function commercialAccess(tenant: Tenant, now = Date.now(), channel: SupportedChannel = 'whatsapp', instagram?: InstagramAccount | null, funnel?: ResolvedFunnel | null) {
+export function commercialAccess(tenant: Tenant, now = Date.now(), channel: SupportedChannel = 'whatsapp', instagram?: InstagramAccount | null, rule?: ResolvedRule | null) {
   const modules = parseWorkspaceModules(tenant);
   const config = tenantConfig(tenant);
-  const attendance = resolveAttendance(funnel, modules.agenda);
+  const attendance = resolveAttendance(rule, modules.agenda);
   const requiresAgenda = attendance.requiresAgenda;
-  const requiresCatalog = isServiceBooking(funnel);
+  const requiresCatalog = isServiceBooking(rule);
   const setup = businessSetup(config);
   const settings_missing = workspaceSettingsMissing(config, modules);
   const hasBookableOffer = !requiresCatalog || bookableCatalogServices(config).length > 0;
-  const closerReady = !funnelMeeting(funnel) || funnel?.professional_active === true;
+  const closerReady = !ruleMeeting(rule) || rule?.professional_active === true;
   const connected = channel === 'instagram'
     ? instagram?.status === 'connected' && Boolean(instagram.access_token_enc?.trim())
     : isConfiguredPhoneNumberId(tenant.phone_number_id) && Boolean(tenant.access_token_enc?.trim())
       && !['disconnected', 'error'].includes(tenant.wa_health_status ?? 'unknown');
   const blockers: AttendanceBlocker[] = [];
-  if (!funnel) blockers.push('funnel');
+  if (!rule) blockers.push('rule');
   if (!setup.has_business_info) blockers.push('business_info');
   if (requiresAgenda && !modules.agenda) blockers.push('agenda_setup');
   if (!hasBookableOffer) blockers.push('bookable_offer');
-  if (funnel?.catalog_ready === false) blockers.push('catalog_items');
+  if (rule?.catalog_ready === false) blockers.push('catalog_items');
   if (requiresAgenda && modules.agenda && !hasPreparedAgenda(tenant)) blockers.push('agenda');
   if (!closerReady) blockers.push('closer_professional');
   const can_simulate = blockers.length === 0;
   const readiness = {
-    training: Boolean(funnel) && setup.has_business_info && hasBookableOffer && closerReady && funnel?.catalog_ready !== false,
+    training: Boolean(rule) && setup.has_business_info && hasBookableOffer && closerReady && rule?.catalog_ready !== false,
     whatsapp: channel === 'whatsapp' && connected && Boolean(tenant.whatsapp_diagnosed_at),
     agenda: !requiresAgenda || (modules.agenda && hasPreparedAgenda(tenant)),
   };
@@ -71,7 +71,7 @@ export function commercialAccess(tenant: Tenant, now = Date.now(), channel: Supp
     can_prepare: active,
     can_read_history: active,
     readiness,
-    funnel: funnel ?? null,
+    rule: rule ?? null,
     requires_catalog: requiresCatalog,
     requires_agenda: requiresAgenda,
     blockers,
@@ -90,6 +90,6 @@ export async function canStillOperate(env: Env, tenantId: string, requiresAgenda
 }
 
 export async function loadCommercialAccess(db: D1Database, tenant: Tenant, channel: SupportedChannel = 'whatsapp', instagram?: InstagramAccount | null) {
-  const funnel = await loadChannelFunnel(db, tenant.id, tenantConfig(tenant), channel);
-  return commercialAccess(tenant, Date.now(), channel, instagram, funnel);
+  const rule = await loadChannelRule(db, tenant.id, tenantConfig(tenant), channel);
+  return commercialAccess(tenant, Date.now(), channel, instagram, rule);
 }

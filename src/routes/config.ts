@@ -7,8 +7,8 @@ import { jsonResponse } from '../shared/http';
 import { tenantConfig } from '../account/access';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { SoloTransitionError, syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
-import { attendanceSnapshot, liveFunnelImpact, funnelConfirmation } from '../funnels/changes';
-import { findFunnel, funnelReference } from '../funnels/repository';
+import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
+import { findRule, ruleReference } from '../rules/repository';
 import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
 
 export async function handleConfigRoutes(request: Request, env: Env, url: URL): Promise<Response | null> {
@@ -58,36 +58,36 @@ export async function handleConfigRoutes(request: Request, env: Env, url: URL): 
         }
         let guard: ChannelConfigGuard | undefined;
         if (area === 'channel') {
-          const { confirmation, previous_funnel_id: previousFunnelId } = patch;
+          const { confirmation, previous_rule_id: previousRuleId } = patch;
           delete patch.confirmation;
-          delete patch.previous_funnel_id;
+          delete patch.previous_rule_id;
           validateConfigPatch(patch, area);
           const cfg = tenantConfig(auth.tenant);
-          const selected = channelConfig(cfg, channel).funnel_id ?? null;
-          if (previousFunnelId !== undefined && previousFunnelId !== selected) {
-            return jsonResponse({ error: 'O vínculo mudou. Atualize a página Atendimento por IA antes de salvar.' }, 409);
+          const selected = channelConfig(cfg, channel).rule_id ?? null;
+          if (previousRuleId !== undefined && previousRuleId !== selected) {
+            return jsonResponse({ error: 'O vínculo mudou. Atualize a página Ativação antes de salvar.' }, 409);
           }
-          if (Object.hasOwn(patch, 'funnel_id') && patch.funnel_id !== selected) {
-            const id = patch.funnel_id as string | null;
-            const [funnel, instagram] = await Promise.all([
-              id ? findFunnel(env.DB, tenantId, id) : null, instagramAccountForWorkspace(env.DB, tenantId),
+          if (Object.hasOwn(patch, 'rule_id') && patch.rule_id !== selected) {
+            const id = patch.rule_id as string | null;
+            const [rule, instagram] = await Promise.all([
+              id ? findRule(env.DB, tenantId, id) : null, instagramAccountForWorkspace(env.DB, tenantId),
             ]);
-            if (id && !funnel) return jsonResponse({ error: 'Funil não encontrado.' }, 404);
+            if (id && !rule) return jsonResponse({ error: 'Regra não encontrada.' }, 404);
             const snapshot = attendanceSnapshot(auth.tenant, instagram);
-            const impact = liveFunnelImpact(auth.tenant, instagram, channel, funnel);
-            const expected = impact.length ? await funnelConfirmation([tenantId, channel, snapshot, patch, funnelReference(funnel), impact]) : null;
-            if (confirmation && !expected) return jsonResponse({ error: 'A situação do canal mudou. Revise o vínculo do canal em Atendimento por IA.' }, 409);
+            const impact = liveRuleImpact(auth.tenant, instagram, channel, rule);
+            const expected = impact.length ? await ruleConfirmation([tenantId, channel, snapshot, patch, ruleReference(rule), impact]) : null;
+            if (confirmation && !expected) return jsonResponse({ error: 'A situação do canal mudou. Revise o vínculo do canal em Ativação.' }, 409);
             if (expected && confirmation !== expected) return jsonResponse({
-              error: 'Revise o impacto da troca de funil antes de salvar.', code: 'FUNNEL_CONFIRMATION', confirmation: expected, impact,
+              error: 'Revise o impacto da troca de regra antes de salvar.', code: 'RULE_CONFIRMATION', confirmation: expected, impact,
             }, 409);
             const pauses = impact.some(item => item.pauses);
-            guard = { snapshot, funnelId: id, funnelVersion: funnel?.updated_at ?? null,
-              closersActive: funnel?.professional_active ?? false,
+            guard = { snapshot, ruleId: id, ruleVersion: rule?.updated_at ?? null,
+              closersActive: rule?.professional_active ?? false,
               pauseWhatsApp: pauses && channel === 'whatsapp', pauseInstagramId: pauses && channel === 'instagram' ? instagram?.id ?? null : null };
           } else {
             // Omitting an unchanged selection avoids overwriting a concurrent channel change.
-            if (confirmation) return jsonResponse({ error: 'O vínculo mudou. Revise o vínculo do canal em Atendimento por IA.' }, 409);
-            delete patch.funnel_id;
+            if (confirmation) return jsonResponse({ error: 'O vínculo mudou. Revise o vínculo do canal em Ativação.' }, 409);
+            delete patch.rule_id;
           }
         }
         const config = await patchTenantConfig(env.DB, tenantId, area, patch, channel, guard);

@@ -1,3 +1,4 @@
+import { openWhatsAppContact, searchWhatsAppContacts } from '../channels/whatsapp-coexistence';
 import { isSupportedChannel } from '../channels/channels';
 import { InstagramManualError, sendInstagramFromChat } from '../channels/instagram-outbound';
 import { instagramMediaLimit } from '../channels/instagram';
@@ -51,6 +52,21 @@ export async function handleChannelConversationApi(
     });
   }
 
+  if (channel === 'whatsapp' && id === 'contacts' && path.length === 1) {
+    if (method === 'GET') {
+      const query = new URL(request.url).searchParams.get('q') ?? '';
+      return jsonResponse({ contacts: await searchWhatsAppContacts(env.DB, tenantId, query) });
+    }
+    if (method === 'POST') {
+      try {
+        const { contact_id } = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 1024)));
+        if (typeof contact_id !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(contact_id)) throw new Error();
+        const conversation = await openWhatsAppContact(env.DB, tenantId, contact_id);
+        return conversation ? jsonResponse({ conversation_id: conversation.id }) : jsonResponse({ error: 'Contato indisponível.' }, 404);
+      } catch { return jsonResponse({ error: 'Não foi possível abrir o contato.' }, 400); }
+    }
+  }
+
   if (!id && method === 'GET') {
     return jsonResponse({ conversations: await listChannelConversations(env.DB, tenantId, channel, access?.tracking) });
   }
@@ -60,8 +76,14 @@ export async function handleChannelConversationApi(
   if (!conversation) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
 
   if (method === 'GET' && path[1] === 'messages') {
-    const result = await channelMessages(env.DB, tenantId, channel, id);
+    const value = new URL(request.url).searchParams.get('before');
+    const before = value === null ? undefined : Number(value);
+    if (before !== undefined && (channel !== 'whatsapp' || !Number.isSafeInteger(before) || before < 1)) {
+      return jsonResponse({ error: 'Página de mensagens inválida.' }, 400);
+    }
+    const result = await channelMessages(env.DB, tenantId, channel, id, before);
     if (!result) return jsonResponse(null);
+    if (before !== undefined) return jsonResponse(result);
     const [tracking, crm] = await Promise.all([
       access && (access.tracking || access.crm) ? conversationTracking(env.DB,tenantId,id,access.tracking) : null,
       access && (access.crm || access.followup) ? conversationCrm(env.DB,tenantId,id,{ ...access,followup:channel === 'whatsapp' && access.followup }) : null,

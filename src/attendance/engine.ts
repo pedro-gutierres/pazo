@@ -1,14 +1,14 @@
 import type { WorkspaceModules } from '../account/workspace-modules';
 import {
   bookableCatalogServices, catalogBookingService, catalogCheckoutReply, catalogName,
-  formatBookingTime, itemBelongsToFunnel, normalizeCatalogText, selectedCatalogItems,
+  formatBookingTime, itemBelongsToRule, normalizeCatalogText, selectedCatalogItems,
   type CatalogItem,
 } from '../catalog/catalog';
 import type { SupportedChannel } from '../channels/channels';
 import type { MeetingOffer } from '../channels/whatsapp-replies-repo';
 import {
-  funnelMeeting, funnelWhatsAppLink, resolveAttendance, type FunnelDefinition,
-} from '../funnels/contract';
+  ruleMeeting, ruleWhatsAppLink, resolveAttendance, type RuleDefinition,
+} from '../rules/contract';
 import {
   askClaudeTurn, buildClaudeMessages, ClaudeRequestError,
   type ChatTurn, type ImageAttachment, type ToolResultBlock,
@@ -35,7 +35,7 @@ export interface MeetingProposalOutcome {
 
 export interface BookAppointmentInput {
   offer: CatalogItem;
-  inFunnel: boolean;
+  inRule: boolean;
   isMeeting: boolean;
   scheduledAt: string;
   customerName: string;
@@ -72,8 +72,8 @@ export interface AttendanceEngineInput {
   channel: SupportedChannel;
   config: BotConfig;
   promptConfig?: BotConfig;
-  funnel: FunnelDefinition | null;
-  promptFunnel?: FunnelDefinition | null;
+  rule: RuleDefinition | null;
+  promptRule?: RuleDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
   canBookCatalog: boolean;
@@ -109,17 +109,17 @@ function cleanString(value: unknown, max = 160): string {
 
 function resolveServiceToBook(
   config: BotConfig,
-  funnel: FunnelDefinition | null,
+  rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
-): { offer?: CatalogItem; inFunnel: boolean; isMeeting: boolean } {
-  const meeting = funnelMeeting(funnel);
+): { offer?: CatalogItem; inRule: boolean; isMeeting: boolean } {
+  const meeting = ruleMeeting(rule);
   const serviceId = cleanString(input.service_id, 80);
   const serviceName = cleanString(input.service_name, 160);
   const normalizedName = normalizeCatalogText(serviceName);
   const allBookable = bookableCatalogServices(config);
-  const funnelServices = funnel && funnel.objective_type !== 'sell_link' && funnel.objective_type !== 'support_triage'
-    ? selectedCatalogItems(config, funnel) ?? []
+  const ruleServices = rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
+    ? selectedCatalogItems(config, rule) ?? []
     : [];
 
   const findIn = (list: CatalogItem[]) =>
@@ -129,10 +129,10 @@ function resolveServiceToBook(
     ?? (normalizedName ? list.find(item => (' ' + normalizeCatalogText(item.name) + ' ').includes(' ' + normalizedName + ' ')) : undefined);
 
   if (meeting) {
-    const meetingService = funnelServices.find(item => item.id === meeting.service_id)
+    const meetingService = ruleServices.find(item => item.id === meeting.service_id)
       ?? allBookable.find(item => item.id === meeting.service_id);
     if (!serviceId && !serviceName) {
-      return { offer: meetingService, inFunnel: true, isMeeting: true };
+      return { offer: meetingService, inRule: true, isMeeting: true };
     }
     const matchedMeeting = meetingService && (
       (serviceId && meetingService.id === serviceId)
@@ -140,55 +140,55 @@ function resolveServiceToBook(
         || normalizeCatalogText(meetingService.name) === normalizedName))
     );
     if (matchedMeeting) {
-      return { offer: meetingService, inFunnel: true, isMeeting: true };
+      return { offer: meetingService, inRule: true, isMeeting: true };
     }
-    // Only allow booking a non-meeting catalog service if explicitly outside the funnel and found
+    // Only allow booking a non-meeting catalog service if explicitly outside the rule and found
     const catalogMatch = findIn(allBookable);
     if (catalogMatch && catalogMatch.id !== meeting.service_id) {
-      return { offer: catalogMatch, inFunnel: false, isMeeting: false };
+      return { offer: catalogMatch, inRule: false, isMeeting: false };
     }
-    return { offer: meetingService, inFunnel: true, isMeeting: true };
+    return { offer: meetingService, inRule: true, isMeeting: true };
   }
 
-  const fromFunnel = findIn(funnelServices);
-  if (fromFunnel) return { offer: fromFunnel, inFunnel: true, isMeeting: false };
+  const fromRule = findIn(ruleServices);
+  if (fromRule) return { offer: fromRule, inRule: true, isMeeting: false };
 
-  if (!serviceId && !serviceName && funnelServices.length === 1) {
-    return { offer: funnelServices[0], inFunnel: true, isMeeting: false };
+  if (!serviceId && !serviceName && ruleServices.length === 1) {
+    return { offer: ruleServices[0], inRule: true, isMeeting: false };
   }
 
   const fromCatalog = findIn(allBookable);
   if (fromCatalog) {
     return {
       offer: fromCatalog,
-      inFunnel: itemBelongsToFunnel(funnel, fromCatalog.id),
+      inRule: itemBelongsToRule(rule, fromCatalog.id),
       isMeeting: false,
     };
   }
 
-  if (!allowCatalogActions && funnelServices.length === 1) {
-    return { offer: funnelServices[0], inFunnel: true, isMeeting: false };
+  if (!allowCatalogActions && ruleServices.length === 1) {
+    return { offer: ruleServices[0], inRule: true, isMeeting: false };
   }
 
-  return { inFunnel: false, isMeeting: false };
+  return { inRule: false, isMeeting: false };
 }
 
 export async function runAttendanceEngine(input: AttendanceEngineInput): Promise<AttendanceEngineResult | null> {
   const {
-    env, mode, channel, config, funnel, modules, allowCatalogActions, canBookCatalog,
+    env, mode, channel, config, rule, modules, allowCatalogActions, canBookCatalog,
     scheduleMode, returningCustomer, nowBrasiliaStr, existingAppointments, professionals,
     history, attachment, runtime,
   } = input;
   const simulation = mode === 'simulation';
   const promptConfig = input.promptConfig ?? config;
-  const promptFunnel = input.promptFunnel !== undefined ? input.promptFunnel : funnel;
-  const attendance = resolveAttendance(funnel, modules.agenda);
-  const meeting = funnelMeeting(funnel);
-  const canScheduleFunnel = attendance.canSchedule && scheduleMode !== 'request';
+  const promptRule = input.promptRule !== undefined ? input.promptRule : rule;
+  const attendance = resolveAttendance(rule, modules.agenda);
+  const meeting = ruleMeeting(rule);
+  const canScheduleRule = attendance.canSchedule && scheduleMode !== 'request';
 
   const system = buildSystemPromptParts(promptConfig, {
     simulation,
-    funnel: promptFunnel,
+    rule: promptRule,
     allowCatalogActions,
     canBookCatalog,
     returningCustomer,
@@ -201,7 +201,7 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
 
   const tools = buildAttendanceTools({
     config,
-    funnel,
+    rule,
     modules,
     allowCatalogActions,
     canBookCatalog,
@@ -240,16 +240,16 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
 
       switch (tool.name) {
         case 'consultar_catalogo': {
-          payload = executeCatalogLookup(config, funnel, allowCatalogActions, args);
+          payload = executeCatalogLookup(config, rule, allowCatalogActions, args);
           break;
         }
 
         case 'obter_link_compra': {
-          const result = executeGetCheckoutLink(config, funnel, allowCatalogActions, args);
+          const result = executeGetCheckoutLink(config, rule, allowCatalogActions, args);
           payload = result;
           isError = !result.ok;
           if (result.ok) {
-            if (!result.inFunnel) catalogAction = true;
+            if (!result.inRule) catalogAction = true;
             if (result.mode === 'checkout_link' && result.checkout_url) {
               extraAllowedUrls.add(result.checkout_url);
               lastToolFallback = `Aqui está o link para adquirir ${result.product_name}: ${result.checkout_url}`;
@@ -261,12 +261,12 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
         }
 
         case 'oferecer_horario_reuniao': {
-          if (!meeting || !canScheduleFunnel) {
+          if (!meeting || !canScheduleRule) {
             isError = true;
             payload = { ok: false, error: 'meeting_not_configured', message: SCHEDULING_UNAVAILABLE };
             break;
           }
-          if (!hasQualifiedLead(funnel, args)) {
+          if (!hasQualifiedLead(rule, args)) {
             isError = true;
             payload = { ok: false, error: 'not_qualified', message: 'Continue a qualificação antes de oferecer horário para a reunião.' };
             break;
@@ -304,8 +304,8 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
         }
 
         case 'agendar_horario': {
-          const { offer, inFunnel, isMeeting } = resolveServiceToBook(config, funnel, allowCatalogActions, args);
-          if (isMeeting && !hasQualifiedLead(funnel, args)) {
+          const { offer, inRule, isMeeting } = resolveServiceToBook(config, rule, allowCatalogActions, args);
+          if (isMeeting && !hasQualifiedLead(rule, args)) {
             isError = true;
             payload = { ok: false, error: 'not_qualified', message: 'Continue a qualificação antes de agendar a reunião.' };
             break;
@@ -315,21 +315,21 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             payload = { ok: false, error: 'service_not_found', message: 'Informe um serviço agendável válido do catálogo.' };
             break;
           }
-          if (inFunnel && !canScheduleFunnel) {
+          if (inRule && !canScheduleRule) {
             isError = true;
             payload = { ok: false, error: 'scheduling_unavailable', message: SCHEDULING_UNAVAILABLE };
             break;
           }
-          if (!inFunnel && (!allowCatalogActions || !canBookCatalog)) {
+          if (!inRule && (!allowCatalogActions || !canBookCatalog)) {
             isError = true;
             payload = {
               ok: false,
-              error: 'outside_funnel_not_allowed',
-              message: 'Agendamentos de serviços fora do funil não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
+              error: 'outside_rule_not_allowed',
+              message: 'Agendamentos de serviços fora da regra não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
             };
             break;
           }
-          const validService = inFunnel ? offer : catalogBookingService(config, offer.id);
+          const validService = inRule ? offer : catalogBookingService(config, offer.id);
           if (!validService?.duration) {
             isError = true;
             payload = { ok: false, error: 'service_incomplete', message: SCHEDULING_UNAVAILABLE };
@@ -350,7 +350,7 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             ? args.professional_id : undefined;
           const booking = await runtime.bookAppointment({
             offer: validService,
-            inFunnel,
+            inRule,
             isMeeting,
             scheduledAt,
             customerName: cleanString(args.customer_name, 120),
@@ -368,7 +368,7 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
           }
           isError = !booking.ok;
           if (booking.ok) {
-            if (!inFunnel) catalogAction = true;
+            if (!inRule) catalogAction = true;
             simulationAction = 'schedule';
             if (isMeeting && meeting?.room_link) {
               followUpLink = simulation
@@ -427,15 +427,15 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             payload = { ok: false, error: 'reason_required', message: 'Informe o motivo curto do encaminhamento.' };
             break;
           }
-          if (funnel?.objective_type === 'qualify_handoff' && !isSupport && !hasQualifiedLead(funnel, args)) {
+          if (rule?.objective_type === 'qualify_handoff' && !isSupport && !hasQualifiedLead(rule, args)) {
             isError = true;
             payload = { ok: false, error: 'not_qualified', message: 'Continue a qualificação antes de transferir o contato.' };
             break;
           }
           const canCommercialHandoff = !isSupport && attendance.canHandoff;
           const canFallbackHandoff = !isSupport && attendance.unfilled_fallback === 'aguardar_especialista'
-            && funnel?.objective_type !== 'qualify_handoff';
-          const canSupportHandoff = isSupport || funnel?.objective_type === 'support_triage';
+            && rule?.objective_type !== 'qualify_handoff';
+          const canSupportHandoff = isSupport || rule?.objective_type === 'support_triage';
 
           if (!canCommercialHandoff && !canFallbackHandoff && !canSupportHandoff) {
             isError = true;
@@ -451,7 +451,7 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
           if (!canCommercialHandoff) supportHandoff = true;
           simulationAction = 'handoff';
 
-          const whatsappLink = canCommercialHandoff ? funnelWhatsAppLink(funnel) : undefined;
+          const whatsappLink = canCommercialHandoff ? ruleWhatsAppLink(rule) : undefined;
           if (whatsappLink) {
             followUpLink = simulation
               ? 'Contato de WhatsApp (exemplo): https://example.com/whatsapp'
@@ -508,7 +508,7 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
 
   let reply = withoutActionTags(finalText).trim();
   if (simulation) reply = redactSecrets(reply);
-  reply = catalogCheckoutReply(reply, config, funnel, { allowCatalogActions, extraAllowedUrls }).trim();
+  reply = catalogCheckoutReply(reply, config, rule, { allowCatalogActions, extraAllowedUrls }).trim();
 
   if (!reply) {
     if (lastToolFallback) {

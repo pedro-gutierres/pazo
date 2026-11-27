@@ -1,0 +1,473 @@
+"use strict";
+(() => {
+  // src/account/team-slug.ts
+  function slugifyTeamName(name) {
+    return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/g, "");
+  }
+
+  // src/client/team-page.ts
+  var teamState = null;
+  var slugEditedManually = false;
+  var slugCheckTimer = null;
+  var lastGeneratedInviteUrl = "";
+  function displaySuffix(baseDomain) {
+    const host = typeof location !== "undefined" ? location.hostname.toLowerCase() : "";
+    if (host === "localhost" || host.endsWith(".localhost")) {
+      return `.localhost${location.port ? `:${location.port}` : ""}`;
+    }
+    return `.${baseDomain || "pazo.dev"}`;
+  }
+  function setSlugStatus(message, tone = "neutral") {
+    const el = document.getElementById("teamSlugStatus");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove("text-emerald-600", "dark:text-emerald-400", "text-rose-600", "dark:text-rose-400", "text-pazo-muted");
+    if (tone === "ok") el.classList.add("text-emerald-600", "dark:text-emerald-400");
+    else if (tone === "error") el.classList.add("text-rose-600", "dark:text-rose-400");
+    else el.classList.add("text-pazo-muted");
+  }
+  function workspaceLabels(allWorkspaces, workspaceIds) {
+    if (allWorkspaces) return "Todos os neg\xF3cios";
+    const map = new Map((teamState?.workspaces ?? []).map((w) => [w.id, w.name]));
+    const names = workspaceIds.map((id) => map.get(id)).filter((n) => Boolean(n));
+    if (!names.length) return "Nenhum neg\xF3cio ativo";
+    if (names.length <= 2) return names.join(", ");
+    return `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+  }
+  function roleBadgeHtml(role) {
+    if (role === "admin") {
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Gestor</span>';
+    }
+    return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">Atendente</span>';
+  }
+  function renderWorkspaceCheckboxes(containerId, nameAttr, selectedIds) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const workspaces = teamState?.workspaces ?? [];
+    if (!workspaces.length) {
+      container.innerHTML = '<p class="pazo-field-hint col-span-full m-0">Nenhum neg\xF3cio ativo cadastrado ainda.</p>';
+      return;
+    }
+    const selectedSet = new Set(selectedIds);
+    container.innerHTML = workspaces.map((ws) => `
+      <label class="pazo-checkbox-line cursor-pointer text-pazo-text p-2 rounded-lg border border-pazo-line bg-pazo-soft/50">
+        <input type="checkbox" name="${nameAttr}" value="${escapeHtml(ws.id)}"${selectedSet.has(ws.id) ? " checked" : ""}>
+        <span class="truncate">${escapeHtml(ws.name)}</span>
+      </label>
+    `).join("");
+  }
+  function syncTeamInviteWorkspaceScope() {
+    const allCheck = document.getElementById("teamInviteAllWorkspaces");
+    const list = document.getElementById("teamInviteWorkspacesList");
+    if (!allCheck || !list) return;
+    list.classList.toggle("hidden", allCheck.checked);
+  }
+  function syncTeamEditWorkspaceScope() {
+    const allCheck = document.getElementById("teamEditAllWorkspaces");
+    const list = document.getElementById("teamEditWorkspacesList");
+    if (!allCheck || !list) return;
+    list.classList.toggle("hidden", allCheck.checked);
+  }
+  function renderTeamDirectory() {
+    const membersBody = document.getElementById("teamMembersTableBody");
+    const membersCount = document.getElementById("teamMembersCount");
+    const invitesSection = document.getElementById("teamInvitesSection");
+    const invitesBody = document.getElementById("teamInvitesTableBody");
+    const invitesCount = document.getElementById("teamInvitesCount");
+    const members = teamState?.members ?? [];
+    const invites = teamState?.invites ?? [];
+    if (membersCount) membersCount.textContent = String(members.length);
+    if (membersBody) {
+      if (!members.length) {
+        membersBody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-pazo-muted">Nenhum membro ativo na equipe ainda.</td></tr>';
+      } else {
+        membersBody.innerHTML = members.map((m) => `
+        <tr class="hover:bg-pazo-soft/60 transition">
+          <td class="py-3 px-4">
+            <div class="font-semibold text-pazo-text">${escapeHtml(m.name || "\u2014")}</div>
+            <div class="text-[11px] text-pazo-muted">${escapeHtml(m.email)}</div>
+          </td>
+          <td class="py-3 px-4">${roleBadgeHtml(m.role)}</td>
+          <td class="py-3 px-4 text-pazo-muted">${escapeHtml(workspaceLabels(m.all_workspaces, m.workspace_ids))}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+            <button type="button" class="pazo-secondary py-1 px-2.5 text-[11px]" onclick="openTeamEditMemberModal('${escapeHtml(m.id)}')">Editar</button>
+            <button type="button" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition" onclick="handleRevokeTeamMember('${escapeHtml(m.id)}')">Revogar</button>
+          </td>
+        </tr>
+      `).join("");
+      }
+    }
+    if (invitesCount) invitesCount.textContent = String(invites.length);
+    if (invitesSection) invitesSection.classList.toggle("hidden", invites.length === 0);
+    if (invitesBody) {
+      invitesBody.innerHTML = invites.map((inv) => `
+      <tr class="hover:bg-pazo-soft/60 transition">
+        <td class="py-3 px-4">
+          <div class="font-semibold text-pazo-text flex items-center gap-2">
+            <span>${escapeHtml(inv.name || "\u2014")}</span>
+            ${inv.expired ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">Expirado</span>' : ""}
+          </div>
+          <div class="text-[11px] text-pazo-muted">${escapeHtml(inv.email)}</div>
+        </td>
+        <td class="py-3 px-4">${roleBadgeHtml(inv.role)}</td>
+        <td class="py-3 px-4 text-pazo-muted">${escapeHtml(workspaceLabels(inv.all_workspaces, inv.workspace_ids))}</td>
+        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+          <button type="button" class="pazo-secondary py-1 px-2.5 text-[11px]" onclick="handleResendTeamInvite('${escapeHtml(inv.id)}')">Reenviar</button>
+          <button type="button" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition" onclick="handleCancelTeamInvite('${escapeHtml(inv.id)}')">Cancelar</button>
+        </td>
+      </tr>
+    `).join("");
+    }
+  }
+  function renderTeamState() {
+    if (!teamState) return;
+    const suffixEl = document.getElementById("teamDomainSuffix");
+    if (suffixEl) suffixEl.textContent = displaySuffix(teamState.baseDomain);
+    const nameInput = document.getElementById("teamNameInput");
+    const slugInput = document.getElementById("teamSlugInput");
+    const saveText = document.getElementById("btnSaveTeamPortalText");
+    const linkBar = document.getElementById("teamPortalLinkBar");
+    const urlText = document.getElementById("teamPortalUrlText");
+    const openLink = document.getElementById("teamPortalOpenLink");
+    const lockNotice = document.getElementById("teamInviteLockNotice");
+    const inviteForm = document.getElementById("teamInviteForm");
+    if (teamState.team) {
+      slugEditedManually = true;
+      if (nameInput) nameInput.value = teamState.team.name;
+      if (slugInput) slugInput.value = teamState.team.slug;
+      if (saveText) saveText.textContent = "Salvar altera\xE7\xF5es";
+      if (linkBar) linkBar.classList.remove("hidden");
+      if (urlText && teamState.portalUrl) urlText.textContent = teamState.portalUrl;
+      if (openLink && teamState.portalUrl) openLink.href = teamState.portalUrl;
+      if (lockNotice) lockNotice.classList.add("hidden");
+      if (inviteForm) inviteForm.classList.remove("hidden");
+      setSlugStatus(`Portal ativo em ${teamState.team.slug}${displaySuffix(teamState.baseDomain)}`, "ok");
+    } else {
+      slugEditedManually = false;
+      if (saveText) saveText.textContent = "Criar portal da equipe";
+      if (linkBar) linkBar.classList.add("hidden");
+      if (lockNotice) lockNotice.classList.remove("hidden");
+      if (inviteForm) inviteForm.classList.add("hidden");
+      setSlugStatus("O endere\xE7o ser\xE1 preenchido automaticamente a partir do nome da equipe.", "neutral");
+    }
+    renderWorkspaceCheckboxes("teamInviteWorkspacesList", "teamInviteWorkspaceIds", []);
+    syncTeamInviteWorkspaceScope();
+    renderTeamDirectory();
+  }
+  async function loadTeamView() {
+    try {
+      const res = await fetch("/api/team");
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (res.status === 403) {
+        showToast("A gest\xE3o da equipe est\xE1 dispon\xEDvel apenas para o titular no painel principal.", "amber");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel carregar os dados da equipe.");
+      teamState = data;
+      renderTeamState();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Erro ao carregar a p\xE1gina Equipe.", "rose");
+    }
+  }
+  function scheduleSlugCheck(slug) {
+    if (slugCheckTimer) clearTimeout(slugCheckTimer);
+    const clean = slug.trim().toLowerCase();
+    if (!clean) {
+      setSlugStatus("Digite um endere\xE7o v\xE1lido (m\xEDnimo 3 caracteres).", "neutral");
+      return;
+    }
+    if (teamState?.team && teamState.team.slug === clean) {
+      setSlugStatus(`Portal ativo em ${clean}${displaySuffix(teamState.baseDomain)}`, "ok");
+      return;
+    }
+    setSlugStatus("Verificando disponibilidade\u2026", "neutral");
+    slugCheckTimer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/team/slug-check?slug=" + encodeURIComponent(clean));
+        const data = await res.json();
+        const currentInput = document.getElementById("teamSlugInput")?.value.trim().toLowerCase();
+        if (currentInput !== clean) return;
+        if (data.available) {
+          const suffix = displaySuffix(teamState?.baseDomain || "pazo.dev");
+          setSlugStatus(`Dispon\xEDvel: ${data.slug}${suffix}`, "ok");
+        } else {
+          setSlugStatus(data.error || "Endere\xE7o indispon\xEDvel.", "error");
+        }
+      } catch {
+        setSlugStatus("N\xE3o foi poss\xEDvel verificar disponibilidade agora.", "neutral");
+      }
+    }, 260);
+  }
+  function handleTeamNameInput() {
+    const nameInput = document.getElementById("teamNameInput");
+    const slugInput = document.getElementById("teamSlugInput");
+    if (!nameInput || !slugInput) return;
+    if (!teamState?.team && !slugEditedManually) {
+      const derived = slugifyTeamName(nameInput.value);
+      slugInput.value = derived;
+      scheduleSlugCheck(derived);
+    }
+  }
+  function handleTeamSlugInput() {
+    const slugInput = document.getElementById("teamSlugInput");
+    if (!slugInput) return;
+    slugEditedManually = true;
+    const normalized = slugInput.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    if (normalized !== slugInput.value) slugInput.value = normalized;
+    scheduleSlugCheck(normalized);
+  }
+  async function submitTeamPortal(name, slug, confirmSlugChange) {
+    const btn = document.getElementById("btnSaveTeamPortal");
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/team", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, slug, confirmSlugChange })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar o portal da equipe.");
+      showToast(data.created ? "Portal da equipe criado!" : "Portal da equipe atualizado.", "emerald");
+      await loadTeamView();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Erro ao salvar portal da equipe.", "rose");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function handleSaveTeamPortal(event) {
+    event.preventDefault();
+    const name = (document.getElementById("teamNameInput")?.value || "").trim();
+    const slug = (document.getElementById("teamSlugInput")?.value || "").trim().toLowerCase();
+    if (name.length < 2) {
+      showToast("Informe o nome da equipe (m\xEDnimo 2 caracteres).", "amber");
+      return;
+    }
+    if (slug.length < 3) {
+      showToast("Informe um subdom\xEDnio v\xE1lido (m\xEDnimo 3 caracteres).", "amber");
+      return;
+    }
+    const slugChanging = Boolean(teamState?.team && teamState.team.slug !== slug);
+    if (slugChanging) {
+      const suffix = displaySuffix(teamState?.baseDomain || "pazo.dev");
+      await window.pazoUI.runConfirmedAction(
+        {
+          title: "Alterar endere\xE7o do portal da equipe?",
+          message: `O endere\xE7o antigo (${teamState.team.slug}${suffix}) deixar\xE1 de funcionar imediatamente.
+Os membros dever\xE3o acessar pelo novo endere\xE7o: ${slug}${suffix}.`,
+          action: "Confirmar novo endere\xE7o",
+          danger: true,
+          opener: document.getElementById("btnSaveTeamPortal") || void 0
+        },
+        () => submitTeamPortal(name, slug, true)
+      );
+      return;
+    }
+    await submitTeamPortal(name, slug, false);
+  }
+  async function copyText(value, successMsg) {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(successMsg, "emerald");
+    } catch {
+      showToast("Copie o link exibido na tela.", "amber");
+    }
+  }
+  function copyTeamPortalUrl() {
+    if (teamState?.portalUrl) {
+      void copyText(teamState.portalUrl, "Link do portal copiado!");
+    }
+  }
+  function copyLastTeamInviteUrl() {
+    if (lastGeneratedInviteUrl) {
+      void copyText(lastGeneratedInviteUrl, "Link do convite copiado!");
+    }
+  }
+  function showGeneratedInviteBanner(email, inviteUrl, emailSent) {
+    lastGeneratedInviteUrl = inviteUrl;
+    const banner = document.getElementById("teamInviteLinkBanner");
+    const msg = document.getElementById("teamInviteLinkMessage");
+    const val = document.getElementById("teamInviteLinkValue");
+    if (msg) {
+      msg.textContent = emailSent ? `Convite enviado por e-mail para ${email}. Voc\xEA tamb\xE9m pode copiar o link abaixo:` : `Convite criado para ${email}. Copie o link abaixo e envie para o convidado:`;
+    }
+    if (val) val.textContent = inviteUrl;
+    if (banner) banner.classList.remove("hidden");
+  }
+  async function handleSendTeamInvite(event) {
+    event.preventDefault();
+    const nameInput = document.getElementById("teamInviteName");
+    const emailInput = document.getElementById("teamInviteEmail");
+    const allCheck = document.getElementById("teamInviteAllWorkspaces");
+    const btn = document.getElementById("btnSendTeamInvite");
+    const name = (nameInput?.value || "").trim();
+    const email = (emailInput?.value || "").trim().toLowerCase();
+    const role = document.querySelector('input[name="teamInviteRole"]:checked')?.value || "member";
+    const allWorkspaces = allCheck?.checked === true;
+    const workspaceIds = allWorkspaces ? [] : Array.from(document.querySelectorAll('input[name="teamInviteWorkspaceIds"]:checked')).map((el) => String(el.value));
+    if (!allWorkspaces && workspaceIds.length === 0) {
+      showToast('Selecione pelo menos um neg\xF3cio ou marque "Todos os neg\xF3cios".', "amber");
+      return;
+    }
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/team/invites", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          role,
+          all_workspaces: allWorkspaces,
+          workspace_ids: workspaceIds
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel enviar o convite.");
+      if (nameInput) nameInput.value = "";
+      if (emailInput) emailInput.value = "";
+      if (data.inviteUrl) showGeneratedInviteBanner(email, data.inviteUrl, Boolean(data.emailSent));
+      showToast(data.emailSent ? "Convite enviado por e-mail!" : "Convite gerado com sucesso!", "emerald");
+      await loadTeamView();
+      void window.loadSidebarWorkspaces?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Erro ao enviar convite.", "rose");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function handleResendTeamInvite(inviteId) {
+    try {
+      const res = await fetch("/api/team/invites/" + encodeURIComponent(inviteId) + "/resend", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel reenviar o convite.");
+      if (data.inviteUrl && data.invite?.email) {
+        showGeneratedInviteBanner(data.invite.email, data.inviteUrl, Boolean(data.emailSent));
+      }
+      showToast("Novo link de convite gerado e reenviado.", "emerald");
+      await loadTeamView();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Erro ao reenviar convite.", "rose");
+    }
+  }
+  async function handleCancelTeamInvite(inviteId) {
+    await window.pazoUI.runConfirmedAction(
+      {
+        title: "Cancelar convite?",
+        message: "O link enviado anteriormente deixar\xE1 de funcionar.",
+        action: "Cancelar convite",
+        danger: true
+      },
+      async () => {
+        try {
+          const res = await fetch("/api/team/invites/" + encodeURIComponent(inviteId), { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Erro ao cancelar convite.");
+          showToast("Convite cancelado.", "emerald");
+          await loadTeamView();
+          void window.loadSidebarWorkspaces?.();
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : "Erro ao cancelar convite.", "rose");
+        }
+      }
+    );
+  }
+  function openTeamEditMemberModal(memberId) {
+    const member = teamState?.members.find((m) => m.id === memberId);
+    if (!member) return;
+    const modal = document.getElementById("teamEditMemberModal");
+    const idInput = document.getElementById("teamEditMemberId");
+    const subtitle = document.getElementById("teamEditMemberSubtitle");
+    const allCheck = document.getElementById("teamEditAllWorkspaces");
+    if (idInput) idInput.value = member.id;
+    if (subtitle) subtitle.textContent = `${member.name} \xB7 ${member.email}`;
+    for (const radio of document.querySelectorAll('input[name="teamEditRole"]')) {
+      radio.checked = radio.value === member.role;
+    }
+    if (allCheck) allCheck.checked = member.all_workspaces;
+    renderWorkspaceCheckboxes("teamEditWorkspacesList", "teamEditWorkspaceIds", member.workspace_ids);
+    syncTeamEditWorkspaceScope();
+    modal?.classList.remove("hidden");
+  }
+  function closeTeamEditMemberModal() {
+    document.getElementById("teamEditMemberModal")?.classList.add("hidden");
+  }
+  async function handleSaveTeamMemberEdit(event) {
+    event.preventDefault();
+    const memberId = document.getElementById("teamEditMemberId")?.value;
+    if (!memberId) return;
+    const role = document.querySelector('input[name="teamEditRole"]:checked')?.value || "member";
+    const allWorkspaces = document.getElementById("teamEditAllWorkspaces")?.checked === true;
+    const workspaceIds = allWorkspaces ? [] : Array.from(document.querySelectorAll('input[name="teamEditWorkspaceIds"]:checked')).map((el) => String(el.value));
+    if (!allWorkspaces && workspaceIds.length === 0) {
+      showToast('Selecione pelo menos um neg\xF3cio ou marque "Todos os neg\xF3cios".', "amber");
+      return;
+    }
+    const btn = document.getElementById("btnSaveTeamMemberEdit");
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/team/members/" + encodeURIComponent(memberId), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role, all_workspaces: allWorkspaces, workspace_ids: workspaceIds })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel atualizar o membro.");
+      closeTeamEditMemberModal();
+      showToast("Permiss\xF5es do membro atualizadas.", "emerald");
+      await loadTeamView();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Erro ao atualizar membro.", "rose");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function handleRevokeTeamMember(memberId) {
+    const member = teamState?.members.find((m) => m.id === memberId);
+    await window.pazoUI.runConfirmedAction(
+      {
+        title: "Revogar acesso do membro?",
+        message: `${member ? `${member.name} (${member.email})` : "Este usu\xE1rio"} perder\xE1 acesso imediatamente ao portal da equipe.`,
+        action: "Revogar acesso",
+        danger: true
+      },
+      async () => {
+        try {
+          const res = await fetch("/api/team/members/" + encodeURIComponent(memberId), { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel revogar o acesso.");
+          showToast("Acesso revogado imediatamente.", "emerald");
+          await loadTeamView();
+          void window.loadSidebarWorkspaces?.();
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : "Erro ao revogar membro.", "rose");
+        }
+      }
+    );
+  }
+  Object.assign(window, {
+    loadTeamView,
+    handleTeamNameInput,
+    handleTeamSlugInput,
+    handleSaveTeamPortal,
+    copyTeamPortalUrl,
+    copyLastTeamInviteUrl,
+    syncTeamInviteWorkspaceScope,
+    handleSendTeamInvite,
+    handleResendTeamInvite,
+    handleCancelTeamInvite,
+    openTeamEditMemberModal,
+    closeTeamEditMemberModal,
+    syncTeamEditWorkspaceScope,
+    handleSaveTeamMemberEdit,
+    handleRevokeTeamMember
+  });
+})();

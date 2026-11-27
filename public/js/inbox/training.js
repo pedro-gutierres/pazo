@@ -46,24 +46,24 @@
   // src/shared/dashboard-navigation.ts
   var channelNames = { whatsapp: "WhatsApp", instagram: "Instagram" };
 
-  // src/client/funnels-api.ts
-  function funnelWorkspace() {
+  // src/client/rules-api.ts
+  function ruleWorkspace() {
     return window.__PAZO_CONTEXT__?.workspaceSlug || window.currentUser?.tenantId || "";
   }
-  var path = "/api/funnels";
+  var path = "/api/rules";
   var headers = (workspace) => ({ "content-type": "application/json", "X-Workspace-Slug": workspace });
-  var funnelsApi = {
+  var rulesApi = {
     async list(workspace) {
       const response = await fetch(path, { headers: headers(workspace) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar os funis.");
-      return result.funnels;
+      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar as regras.");
+      return result.rules;
     },
     async get(workspace, id) {
       const response = await fetch(path + "/" + encodeURIComponent(id), { headers: headers(workspace) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar o funil.");
-      return result.funnel;
+      if (!response.ok) throw new Error(result.error || "N\xE3o foi poss\xEDvel carregar a regra.");
+      return result.rule;
     },
     write(workspace, id, method, body) {
       return fetch(id ? path + "/" + encodeURIComponent(id) : path, {
@@ -73,16 +73,16 @@
       });
     }
   };
-  function confirmFunnelAction(title, message, action, opener) {
-    return window.pazoUI.confirmAction({ title, message, action, danger: action === "Excluir funil", opener });
+  function confirmRuleAction(title, message, action, opener) {
+    return window.pazoUI.confirmAction({ title, message, action, danger: action === "Excluir regra", opener });
   }
-  function confirmFunnelImpact(result) {
-    const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o o funil atualizado."));
-    return confirmFunnelAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
+  function confirmRuleImpact(result) {
+    const lines = result.impact.map(({ channel, pauses }) => channelNames[channel] + (pauses ? " \xB7 A IA ser\xE1 pausada at\xE9 voc\xEA resolver as pend\xEAncias e reativar o atendimento." : " \xB7 As pr\xF3ximas respostas usar\xE3o a regra atualizada."));
+    return confirmRuleAction("Revisar mudan\xE7a no atendimento", lines.join("\n"), "Aplicar mudan\xE7a");
   }
 
-  // src/funnels/contract.ts
-  var funnelAdaptiveSummaries = {
+  // src/rules/contract.ts
+  var ruleAdaptiveSummaries = {
     schedule_service: {
       solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
       team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
@@ -104,59 +104,59 @@
       neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
     }
   };
-  var funnelDescriptions = {
+  var ruleDescriptions = {
     schedule_service: {
       label: "Agendar servi\xE7o",
-      summary: funnelAdaptiveSummaries.schedule_service.neutral
+      summary: ruleAdaptiveSummaries.schedule_service.neutral
     },
     qualify_handoff: {
       label: "Qualificar e agendar",
-      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
+      summary: ruleAdaptiveSummaries.qualify_handoff.neutral
     },
     sell_link: {
       label: "Vender produto",
-      summary: funnelAdaptiveSummaries.sell_link.neutral
+      summary: ruleAdaptiveSummaries.sell_link.neutral
     },
     support_triage: {
       label: "Prestar suporte geral",
-      summary: funnelAdaptiveSummaries.support_triage.neutral
+      summary: ruleAdaptiveSummaries.support_triage.neutral
     }
   };
 
-  // src/client/funnel-channel-form.ts
+  // src/client/activation-channel-form.ts
   function mountChannelForm(channel) {
     const field = (id) => document.getElementById(id + (channel === "instagram" ? "-instagram" : ""));
-    const form = field("funnelBindingForm");
+    const form = field("ruleBindingForm");
     if (!form) return null;
     let loadedWorkspace = "";
     let loadRevision = 0;
-    let availableFunnels = [];
-    let savedFunnel = null;
-    const selector = field("channelFunnel");
+    let availableRules = [];
+    let savedRule = null;
+    const selector = field("channelRule");
     const catalogActions = field("allowCatalogActions");
     let savedCatalogActions = false;
     let saving = false;
-    const pending = () => !form.hidden && (selector.value || null) !== savedFunnel;
+    const pending = () => !form.hidden && (selector.value || null) !== savedRule;
     const hasChanges = () => !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
-    function renderFunnelHint() {
-      const selected = availableFunnels.find((funnel) => funnel.id === selector?.value);
-      const saved = availableFunnels.find((funnel) => funnel.id === savedFunnel);
-      const savedLabel = document.getElementById(channel + "SavedFunnel");
+    function renderRuleHint() {
+      const selected = availableRules.find((rule) => rule.id === selector?.value);
+      const saved = availableRules.find((rule) => rule.id === savedRule);
+      const savedLabel = document.getElementById(channel + "SavedRule");
       if (savedLabel) {
-        savedLabel.textContent = saved ? "Em uso: " + saved.name + " \xB7 " + funnelDescriptions[saved.objective_type].label : "";
+        savedLabel.textContent = saved ? "Em uso: " + saved.name + " \xB7 " + ruleDescriptions[saved.objective_type].label : "";
         savedLabel.hidden = !saved;
       }
       const changed = pending();
-      field("saveFunnelBinding").disabled = saving || !hasChanges();
+      field("saveRuleBinding").disabled = saving || !hasChanges();
       window.refreshAttendanceSimulation?.();
       window.refreshAttendanceControls?.();
-      const message = field("funnelBindingHint");
+      const message = field("ruleBindingHint");
       if (message) {
-        const hint = selected ? funnelDescriptions[selected.objective_type].label : availableFunnels.length ? "Selecione um funil para preparar o atendimento." : "";
-        message.textContent = [hint, changed ? "Salve a sele\xE7\xE3o para aplicar o funil." : ""].filter(Boolean).join(" ");
+        const hint = selected ? ruleDescriptions[selected.objective_type].label : availableRules.length ? "Selecione uma regra para preparar o atendimento." : "";
+        message.textContent = [hint, changed ? "Salve a sele\xE7\xE3o para aplicar a regra." : ""].filter(Boolean).join(" ");
         message.hidden = !message.textContent;
       }
-      const edit = form.querySelector("[data-edit-linked-funnel]");
+      const edit = form.querySelector("[data-edit-linked-rule]");
       if (edit) {
         edit.hidden = !selected;
         edit.classList.toggle("hidden", !selected);
@@ -165,56 +165,56 @@
     function renderOptions(value) {
       if (!selector) return;
       selector.replaceChildren();
-      for (const funnel of [{ id: "", name: "Sem funil selecionado" }, ...availableFunnels]) {
+      for (const rule of [{ id: "", name: "Sem regra selecionada" }, ...availableRules]) {
         const option = document.createElement("option");
-        option.value = funnel.id;
-        option.textContent = funnel.name;
+        option.value = rule.id;
+        option.textContent = rule.name;
         selector.append(option);
       }
-      selector.value = value && availableFunnels.some((funnel) => funnel.id === value) ? value : "";
-      renderFunnelHint();
+      selector.value = value && availableRules.some((rule) => rule.id === value) ? value : "";
+      renderRuleHint();
     }
-    selector?.addEventListener("change", renderFunnelHint);
-    catalogActions.addEventListener("change", renderFunnelHint);
+    selector?.addEventListener("change", renderRuleHint);
+    catalogActions.addEventListener("change", renderRuleHint);
     async function loadChannelConfig(directory) {
-      const workspace = funnelWorkspace();
+      const workspace = ruleWorkspace();
       const revision = ++loadRevision;
-      const button = field("saveFunnelBinding");
-      const status = field("funnelBindingStatus");
-      const form2 = field("funnelBindingForm");
+      const button = field("saveRuleBinding");
+      const status = field("ruleBindingStatus");
+      const form2 = field("ruleBindingForm");
       button.disabled = true;
       form2.hidden = true;
       status.hidden = false;
-      status.textContent = "Carregando atendimento\u2026";
+      status.textContent = "Carregando ativa\xE7\xE3o\u2026";
       try {
-        const [response, funnels] = await Promise.all([configApi.channel(channel, workspace), directory]);
+        const [response, rules] = await Promise.all([configApi.channel(channel, workspace), directory]);
         const data = await response.json();
-        if (revision !== loadRevision || workspace !== funnelWorkspace()) return;
+        if (revision !== loadRevision || workspace !== ruleWorkspace()) return;
         if (!response.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel carregar o canal.");
         loadedWorkspace = workspace;
         dashboardState.currentConfig = {
           ...dashboardState.currentConfig,
           channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config }
         };
-        availableFunnels = funnels;
-        savedFunnel = data.config.funnel_id ?? null;
+        availableRules = rules;
+        savedRule = data.config.rule_id ?? null;
         savedCatalogActions = catalogActions.checked = data.config.allow_catalog_actions === true;
         form2.hidden = false;
-        renderOptions(savedFunnel);
+        renderOptions(savedRule);
         status.hidden = true;
       } catch {
-        if (revision !== loadRevision || workspace !== funnelWorkspace()) return;
+        if (revision !== loadRevision || workspace !== ruleWorkspace()) return;
         status.textContent = "N\xE3o foi poss\xEDvel carregar o v\xEDnculo deste canal. Reabra a p\xE1gina para tentar novamente.";
       }
     }
-    async function saveFunnelBinding() {
-      const button = field("saveFunnelBinding");
+    async function saveRuleBinding() {
+      const button = field("saveRuleBinding");
       if (button.disabled || !hasChanges()) return;
       const revision = loadRevision;
-      const workspace = funnelWorkspace();
-      const current = () => revision === loadRevision && workspace === funnelWorkspace();
+      const workspace = ruleWorkspace();
+      const current = () => revision === loadRevision && workspace === ruleWorkspace();
       const patch2 = {
-        ...pending() ? { funnel_id: selector.value || null, previous_funnel_id: savedFunnel } : {},
+        ...pending() ? { rule_id: selector.value || null, previous_rule_id: savedRule } : {},
         ...catalogActions.checked !== savedCatalogActions ? { allow_catalog_actions: catalogActions.checked } : {}
       };
       saving = true;
@@ -223,39 +223,39 @@
         let res = await configApi.saveChannel(channel, patch2, workspace);
         let data = await res.json();
         if (!current()) return;
-        if (data.code === "FUNNEL_CONFIRMATION") {
-          if (!await confirmFunnelImpact(data) || !current()) return;
+        if (data.code === "RULE_CONFIRMATION") {
+          if (!await confirmRuleImpact(data) || !current()) return;
           res = await configApi.saveChannel(channel, { ...patch2, confirmation: data.confirmation }, workspace);
           data = await res.json();
         }
         if (!current()) return;
         if (!res.ok) throw new Error(data.error || "N\xE3o foi poss\xEDvel salvar o v\xEDnculo.");
         dashboardState.currentConfig = { ...dashboardState.currentConfig, channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config } };
-        savedFunnel = data.config.funnel_id ?? null;
+        savedRule = data.config.rule_id ?? null;
         savedCatalogActions = data.config.allow_catalog_actions === true;
         await loadOnboarding();
         if (!current()) return;
-        renderFunnelHint();
+        renderRuleHint();
         showToast("Configura\xE7\xF5es do canal salvas.", "emerald");
       } catch (err) {
         if (current()) showToast(err.message, "rose");
       } finally {
         saving = false;
-        if (loadedWorkspace === funnelWorkspace() && !form.hidden) renderFunnelHint();
+        if (loadedWorkspace === ruleWorkspace() && !form.hidden) renderRuleHint();
       }
     }
-    form.querySelector("[data-edit-linked-funnel]")?.addEventListener("click", () => {
-      const funnelId = selector.value;
-      if (funnelId) selectNavigationTab("funis", { funnelId, returnChannel: channel });
+    form.querySelector("[data-edit-linked-rule]")?.addEventListener("click", () => {
+      const ruleId = selector.value;
+      if (ruleId) selectNavigationTab("regras", { ruleId, returnChannel: channel });
     });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void saveFunnelBinding();
+      void saveRuleBinding();
     });
-    function refreshOptions(funnels) {
-      if (loadedWorkspace !== funnelWorkspace() || form.hidden) return;
+    function refreshOptions(rules) {
+      if (loadedWorkspace !== ruleWorkspace() || form.hidden) return;
       const selected = selector.value;
-      availableFunnels = funnels;
+      availableRules = rules;
       renderOptions(selected);
       window.pazoUI?.refresh();
     }
@@ -266,14 +266,14 @@
     };
   }
   var channelForms = { whatsapp: mountChannelForm("whatsapp"), instagram: mountChannelForm("instagram") };
-  window.loadFunnelChannels = async () => {
-    const directory = funnelsApi.list(funnelWorkspace());
+  window.loadRuleChannels = async () => {
+    const directory = rulesApi.list(ruleWorkspace());
     await Promise.all([channelForms.whatsapp?.load(directory), channelForms.instagram?.load(directory)]);
     window.pazoUI?.refresh();
   };
-  window.hasPendingFunnel = (channel) => channelForms[channel]?.pending() === true;
-  window.refreshFunnelOptions = (funnels) => {
-    for (const form of Object.values(channelForms)) form?.refreshOptions(funnels);
+  window.hasPendingRule = (channel) => channelForms[channel]?.pending() === true;
+  window.refreshRuleOptions = (rules) => {
+    for (const form of Object.values(channelForms)) form?.refreshOptions(rules);
   };
 
   // src/shared/dates.ts
@@ -386,7 +386,6 @@
     if (typeof window.syncAdaptiveTeamCopy === "function") window.syncAdaptiveTeamCopy();
   }
   var businessWorkspaceMeta = {
-    hasOtherMembersOrInvites: false,
     activeProfessionalsCount: 0,
     workspaceLoaded: false
   };
@@ -403,15 +402,12 @@
     if (businessWorkspaceMeta.activeProfessionalsCount > 1) {
       return 'Este neg\xF3cio possui mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda \u2192 Profissionais antes de mudar para "Trabalho sozinho".';
     }
-    if (businessWorkspaceMeta.hasOtherMembersOrInvites) {
-      return 'Este neg\xF3cio ainda possui outros usu\xE1rios ou convites pendentes abaixo. Remova os acessos extras antes de mudar para "Trabalho sozinho".';
-    }
     return "";
   }
   function hasExistingBusinessProfile(cfg) {
-    if (!cfg) return businessWorkspaceMeta.health === true || businessWorkspaceMeta.hasOtherMembersOrInvites;
+    if (!cfg) return businessWorkspaceMeta.health === true;
     return Boolean(
-      cfg.team_structure || cfg.solo_identity_mode || cfg.service_mode || typeof cfg.has_physical_address === "boolean" || cfg.hours_mode || cfg.solo_profile_name?.trim() || cfg.hours?.trim() || Array.isArray(cfg.schedule_days) && cfg.schedule_days.some((d) => d?.enabled) || cfg.address?.trim() || cfg.parking?.trim() || cfg.online_service_details?.trim() || cfg.doctor_name?.trim() || cfg.doctor_cro?.trim() || cfg.insurance?.trim() || cfg.clinical_rules?.trim() || businessWorkspaceMeta.health === true || businessWorkspaceMeta.hasOtherMembersOrInvites
+      cfg.team_structure || cfg.solo_identity_mode || cfg.service_mode || typeof cfg.has_physical_address === "boolean" || cfg.hours_mode || cfg.solo_profile_name?.trim() || cfg.hours?.trim() || Array.isArray(cfg.schedule_days) && cfg.schedule_days.some((d) => d?.enabled) || cfg.address?.trim() || cfg.parking?.trim() || cfg.online_service_details?.trim() || cfg.doctor_name?.trim() || cfg.doctor_cro?.trim() || cfg.insurance?.trim() || cfg.clinical_rules?.trim() || businessWorkspaceMeta.health === true
     );
   }
   function hydrateBusinessProfileChoices(cfg) {
@@ -442,7 +438,6 @@
   }
   function setBusinessWorkspaceMeta(meta) {
     businessWorkspaceMeta.health = meta.health === true;
-    businessWorkspaceMeta.hasOtherMembersOrInvites = meta.hasOtherMembersOrInvites === true;
     if (typeof meta.activeProfessionalsCount === "number") {
       businessWorkspaceMeta.activeProfessionalsCount = meta.activeProfessionalsCount;
     }
@@ -587,9 +582,6 @@
     setVisible(document.getElementById("businessSaveBar"), readyToSave);
     const saveBtn = document.getElementById("btnSaveBusinessConfig");
     if (saveBtn) saveBtn.disabled = Boolean(soloBlocker);
-    const showMembers = isTeam || businessWorkspaceMeta.hasOtherMembersOrInvites;
-    setVisible(document.getElementById("wsMembersCard"), showMembers);
-    setVisible(document.getElementById("wsMembersSoloNotice"), Boolean(isSolo && businessWorkspaceMeta.hasOtherMembersOrInvites));
     window.pazoUI?.refresh();
   }
   async function loadClinicConfig() {
@@ -779,6 +771,9 @@
         }
         dashboardState.currentConfig = data.config;
         await loadOnboarding();
+        if (typeof window.loadSidebarWorkspaces === "function") {
+          await window.loadSidebarWorkspaces();
+        }
         if (typeof window.loadProfessionals === "function") {
           await window.loadProfessionals();
         }

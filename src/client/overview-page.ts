@@ -36,7 +36,7 @@ function message(error: unknown) { return error instanceof Error ? error.message
 
 function workspacePath(slug: string, tab?: string) {
   return '/' + encodeURIComponent(window.__PAZO_CONTEXT__?.userSlug ?? '') + '/' + encodeURIComponent(slug)
-    + '#' + (tab || 'funis');
+    + '#' + (tab || 'regras');
 }
 
 function quotaMeter(used: number, limit: number | null, state = 'ok') {

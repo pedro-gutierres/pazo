@@ -20,20 +20,20 @@ export type InboundRow = {
 const inboundColumns = 'id,body,status,media_key,media_mime,media_type,media_prepared,created_at,provider_received_at';
 
 export type MeetingOffer = {
-  funnelId: string; funnelVersion: string; scheduledAt: string; professionalId: number; agreedAt?: number;
+  ruleId: string; ruleVersion: string; scheduledAt: string; professionalId: number; agreedAt?: number;
 };
 
-export async function lastMeetingOffer(db: D1Database, job: ChannelReplyJob, replyEpoch: number, funnelId: string, funnelVersion: string) {
+export async function lastMeetingOffer(db: D1Database, job: ChannelReplyJob, replyEpoch: number, ruleId: string, ruleVersion: string) {
   const stored = await db.prepare(`WITH latest AS (
       SELECT json_extract(delivery_json,'$.meetingOffer') AS offer FROM whatsapp_reply_runs
       WHERE conversation_id=?1 AND trigger_message_id<?2 AND reply_epoch=?3 AND terminal=1 AND confirmed_parts>0
-        AND json_extract(delivery_json,'$.meetingOffer.funnelId')=?4 AND json_extract(delivery_json,'$.meetingOffer.funnelVersion')=?5
+        AND json_extract(delivery_json,'$.meetingOffer.ruleId')=?4 AND json_extract(delivery_json,'$.meetingOffer.ruleVersion')=?5
       ORDER BY trigger_message_id DESC LIMIT 1)
     SELECT offer FROM latest WHERE NOT EXISTS (SELECT 1 FROM appointments a
-      WHERE a.tenant_id=?6 AND a.origin_conversation_id=?1 AND a.ai_funnel_revision=json_array(?4,?5)
+      WHERE a.tenant_id=?6 AND a.origin_conversation_id=?1 AND a.ai_rule_revision=json_array(?4,?5)
         AND a.scheduled_at=json_extract(latest.offer,'$.scheduledAt') AND a.professional_id=json_extract(latest.offer,'$.professionalId')
         AND a.ai_reply_key<>?7)`)
-    .bind(job.conversationId, job.triggerMessageId, replyEpoch, funnelId, funnelVersion, job.tenantId, replyKey(job)).first<string>('offer');
+    .bind(job.conversationId, job.triggerMessageId, replyEpoch, ruleId, ruleVersion, job.tenantId, replyKey(job)).first<string>('offer');
   return stored ? JSON.parse(stored) as MeetingOffer : null;
 }
 
@@ -55,14 +55,16 @@ export async function recordWhatsAppInbound(db: D1Database, conversation: Channe
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,
-        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested)
+        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,c.external_contact_id,?2,
         'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.whatsapp_ai_enabled=1 AND t.whatsapp_ai_version=?10
-          THEN 'received' ELSE 'answered' END,?6,?8,?9
+          AND NOT EXISTS(SELECT 1 FROM messages echo WHERE echo.conversation_id=c.id AND echo.wa_origin='business_app'
+            AND julianday(echo.created_at)>=julianday(COALESCE(?8,?11)))
+          THEN 'received' ELSE 'answered' END,?6,?8,?9,?11
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
       .bind(conversation.id, job.contactName ?? null, job.waMessageId, body, eligible ? 1 : 0, job.mediaId ? 0 : 1, job.phoneNumberId,
-        providerAt, explicitFollowupOptOut(job.text) ? 1 : 0, activationVersion),
+        providerAt, explicitFollowupOptOut(job.text) ? 1 : 0, activationVersion, occurredAt),
     db.prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
       SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
       .bind(crypto.randomUUID(), conversation.tenant_id, conversation.id, job.waMessageId, occurredAt, isText ? 1 : 0,

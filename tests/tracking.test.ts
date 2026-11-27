@@ -40,11 +40,34 @@ async function login(db: MockD1Database, env: Env, role: 'owner' | 'admin' | 'me
   const email = role + tenant + '@example.test';
   const { last_row_id: userId } = (await db.prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
     VALUES(?1,?2,'hash',?3,'user')`).bind(tenant,email,role).run()).meta;
-  if (role === 'owner') await db.prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1').bind(tenant,userId).run();
-  else await db.prepare('INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(?1,?2,?3)').bind(tenant,userId,role).run();
-  const token = await createSessionToken({ userId, tenantId: tenant, email, name: role, role: 'user' }, env.AUTH_SECRET);
+  let teamId: string | undefined;
+  let origin = 'https://pazo.test';
+  if (role === 'owner') {
+    await db.prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1').bind(tenant,userId).run();
+  } else {
+    let ownerRow = await db.prepare('SELECT owner_user_id FROM tenants WHERE id=?1').bind(tenant).first<{ owner_user_id: number | null }>();
+    let ownerId = ownerRow?.owner_user_id;
+    if (!ownerId) {
+      ownerId = Number((await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?1,?2,'hash','Owner','user')")
+        .bind(tenant, `owner-${tenant}@example.test`).run()).meta.last_row_id);
+      await db.prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1').bind(tenant, ownerId).run();
+    }
+    const slug = `equipe-${tenant}`;
+    teamId = `team-${ownerId}`;
+    await db.prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?1,?2,?3,?4)')
+      .bind(teamId, ownerId, 'Equipe ' + tenant, slug).run();
+    const existingTeam = await db.prepare('SELECT id, slug FROM account_teams WHERE owner_user_id=?1').bind(ownerId).first<{ id: string; slug: string }>();
+    teamId = existingTeam!.id;
+    const memberId = `tm-${teamId}-${userId}`;
+    await db.prepare('INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?1,?2,?3,?4,0)')
+      .bind(memberId, teamId, userId, role).run();
+    await db.prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?1,?2)')
+      .bind(memberId, tenant).run();
+    origin = `https://${existingTeam!.slug}.pazo.dev`;
+  }
+  const token = await createSessionToken({ userId, tenantId: tenant, ...(teamId ? { teamId } : {}), email, name: role, role: 'user' }, env.AUTH_SECRET);
   return (path: string, method = 'GET', body?: object, key?: string) => worker.fetch(
-    new Request('https://pazo.test' + path, { method, body: body && JSON.stringify(body),
+    new Request(origin + path, { method, body: body && JSON.stringify(body),
       headers: { cookie: 'auth_session=' + token, 'content-type': 'application/json', 'X-Workspace-Id': tenant,
         ...(key ? { 'Idempotency-Key': key } : {}) } }), env,
   );

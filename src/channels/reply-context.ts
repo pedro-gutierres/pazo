@@ -2,8 +2,8 @@ import { commercialAccess, tenantConfig } from '../account/access';
 import { effectivePlan, graceUntil } from '../billing/plans';
 import type { ChatTurn } from '../shared/claude';
 import { getTenantById } from '../db';
-import { funnelReference, loadChannelFunnel } from '../funnels/repository';
-import type { ResolvedFunnel } from '../funnels/contract';
+import { ruleReference, loadChannelRule } from '../rules/repository';
+import type { ResolvedRule } from '../rules/contract';
 import type { ChannelReplyJob, Env, Tenant } from '../shared/types';
 import { instagramWindowMs } from './instagram';
 import { connectedInstagramForConversation, instagramConnectionMatches } from './instagram-accounts-repo';
@@ -28,10 +28,10 @@ export class DeferredWhatsAppReply extends Error {
   }
 }
 
-export function replySignature(tenant: Tenant, channel: ChannelReplyJob['channel'], funnel: ResolvedFunnel | null) {
+export function replySignature(tenant: Tenant, channel: ChannelReplyJob['channel'], rule: ResolvedRule | null) {
   const { channels, ...business } = tenantConfig(tenant);
   const config = { ...business, channels: { [channel ?? 'whatsapp']: channels?.[channel ?? 'whatsapp'] } };
-  return JSON.stringify([config, funnelReference(funnel), tenant.modules_json, tenant.schedule_mode,
+  return JSON.stringify([config, ruleReference(rule), tenant.modules_json, tenant.schedule_mode,
     effectivePlan(tenant), tenant.plan_offer_id, graceUntil(tenant)]);
 }
 
@@ -43,15 +43,15 @@ export async function getReplyContext(env: Env, job: ChannelReplyJob) {
   ]);
   const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
   if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
-  const funnel = await loadChannelFunnel(env.DB, tenant.id, tenantConfig(tenant), channel);
+  const rule = await loadChannelRule(env.DB, tenant.id, tenantConfig(tenant), channel);
   if (job.channel === 'instagram') {
     const account = await connectedInstagramForConversation(env.DB, job.tenantId, conversation.channel_account_id);
     if (!instagramConnectionMatches(account, job, job.externalAccountId)) return null;
-    return { conversation, tenant, account, funnel };
+    return { conversation, tenant, account, rule };
   }
   const accountId = await channelAccountExternalId(env.DB, job.tenantId, conversation.channel_account_id);
   if (accountId !== job.phoneNumberId) return null;
-  return { conversation, tenant, account: null, funnel };
+  return { conversation, tenant, account: null, rule };
 }
 
 export async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun, expected: string) {
@@ -60,9 +60,9 @@ export async function currentReply(env: Env, job: ChannelReplyJob, run: ReplyRun
     || context.conversation.last_inbound_msg_id !== job.triggerMessageId
     || context.conversation.reply_epoch !== run.reply_epoch || context.conversation.reply_scheduled_for == null
     || context.conversation.ai_paused
-    || !commercialAccess(context.tenant, Date.now(), job.channel ?? 'whatsapp', context.account, context.funnel).can_operate) return null;
+    || !commercialAccess(context.tenant, Date.now(), job.channel ?? 'whatsapp', context.account, context.rule).can_operate) return null;
   if (job.channel === 'instagram' && Date.now() - await lastInstagramInboundMs(env.DB, job.conversationId, job.tenantId) >= instagramWindowMs) return null;
-  if (replySignature(context.tenant, job.channel, context.funnel) !== expected) {
+  if (replySignature(context.tenant, job.channel, context.rule) !== expected) {
     throw new Error('REPLY_CONFIGURATION_CHANGED');
   }
   return context;

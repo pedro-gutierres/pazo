@@ -6,6 +6,7 @@ export interface UserRecord {
   password_hash: string;
   name: string;
   role: string;
+  account_kind?: 'owner' | 'team_only';
   active?: number;
   created_at: string;
   plan_tier?: "free" | "pro" | "ultra" | null;

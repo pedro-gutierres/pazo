@@ -9,16 +9,16 @@ export const INBOX_SIMULATION_VIEW_HTML = `
         <div class="${CHAT_AVATAR_CLASS} shrink-0"><i id="simulationChannelIcon" class="fa-brands fa-whatsapp" aria-hidden="true"></i></div>
         <div class="min-w-0">
           <h3 id="simulationHeading" class="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white">Simulador de atendimento</h3>
-          <p id="simulationFunnel" class="pazo-field-hint"></p>
+          <p id="simulationRule" class="pazo-field-hint"></p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <select id="simulationFunnelSelect" aria-label="Funil da simulação"><option value="">Selecione um funil</option></select>
+        <select id="simulationRuleSelect" aria-label="Regra da simulação"><option value="">Selecione uma regra</option></select>
         <div class="pazo-simulation-channel">
           <select id="simulationChannel" aria-label="Canal da simulação">
             ${Object.entries(channelNames).map(([channel, name]) => `<option value="${channel}">${name}</option>`).join('')}
           </select>
-          <p class="pazo-field-hint">O canal escolhido apenas contextualiza a simulação e não indica qual funil está em uso no atendimento real.</p>
+          <p class="pazo-field-hint">O canal escolhido apenas contextualiza a simulação e não indica qual regra está em uso no atendimento real.</p>
         </div>
         <button type="button" id="simulationReset" class="pazo-text-button" hidden>Reiniciar conversa</button>
       </div>

@@ -1,5 +1,6 @@
 import { connectionTab } from '../shared/dashboard-navigation';
 import { authenticateAccount, authorizeWorkspace, requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret, isSuperAdminAuthorized } from '../account/auth';
 import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import { hexBytes, instagramGraph, instagramId } from '../channels/instagram';
@@ -54,9 +55,10 @@ async function graphGet<T>(path: string, token: string): Promise<T> {
   return response.json<T>();
 }
 
-async function instagramCallback(request: Request, env: Env, url: URL): Promise<Response> {
-  const account = await authenticateAccount(request, env);
+async function instagramCallback(request: Request, env: Env, url: URL, portal?: RequestPortalContext): Promise<Response> {
+  const account = await authenticateAccount(request, env, portal);
   if ('response' in account) return account.response;
+  if (account.portal.kind !== 'main') return denied();
   if (isSuperAdminAuthorized(account.user.email, account.user.role, env)) return denied();
   const state = url.searchParams.get('state') || '';
   if (!/^[a-f0-9-]{36}$/.test(state)) return jsonResponse({ error: 'Solicitação de conexão inválida ou expirada.' }, 400);
@@ -65,7 +67,7 @@ async function instagramCallback(request: Request, env: Env, url: URL): Promise<
     AND channel='instagram' AND consumed_at IS NULL AND expires_at>?3 RETURNING tenant_id`)
     .bind(hash,account.user.id,Date.now()).first<{ tenant_id: string }>();
   if (!stored) return jsonResponse({ error: 'Solicitação de conexão inválida ou expirada.' }, 400);
-  const workspace = await authorizeWorkspace(env.DB, stored.tenant_id, account.user.id);
+  const workspace = await authorizeWorkspace(env.DB, stored.tenant_id, account.user.id, account.portal);
   if ('response' in workspace) return workspace.response;
   if (!workspace.canManageWorkspace) return denied();
   const respond = (result: string) => callbackResult(url.origin, workspace.tenant.slug || workspace.tenant.id, result, account.user.slug);
@@ -119,19 +121,25 @@ async function instagramCallback(request: Request, env: Env, url: URL): Promise<
   }
 }
 
-export async function handleInstagramConnect(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function handleInstagramConnect(request: Request, env: Env, url: URL, portal?: RequestPortalContext): Promise<Response | null> {
   if (!['/connect/start','/callback','/status','/disconnect'].some(path => url.pathname === base + path)) return null;
   const action = url.pathname.slice(base.length);
   if (request.method !== (action === '/disconnect' ? 'POST' : 'GET')) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
-  if (action === '/callback') return instagramCallback(request, env, url);
-  const workspace = await requireSession(request, env);
+  if (action === '/callback') return instagramCallback(request, env, url, portal);
+  const workspace = await requireSession(request, env, portal);
   if ('response' in workspace) return workspace.response;
   if (!workspace.canManageWorkspace) return denied();
   const settings = instagramSettings(env);
   const tenantId = workspace.tenant.id;
   if (action === '/connect/start') {
+    if (workspace.portal.kind === 'team') {
+      return jsonResponse({
+        error: 'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).',
+        code: 'MAIN_DOMAIN_REQUIRED',
+      }, 403);
+    }
     if (!settings || new URL(settings.redirect).origin !== url.origin) {
       return jsonResponse({ error: 'Conexão com Instagram indisponível neste ambiente.' }, 503);
     }
@@ -150,6 +158,8 @@ export async function handleInstagramConnect(request: Request, env: Env, url: UR
     return jsonResponse({ url: login.toString() }, 200, { 'cache-control': 'no-store' });
   }
   if (action === '/disconnect') await disconnectWorkspaceInstagram(env.DB,tenantId);
-  return jsonResponse({ instagram: status(await instagramAccountForWorkspace(env.DB,tenantId), Boolean(settings)) },
-    200,{ 'cache-control': 'no-store' });
+  return jsonResponse({
+    instagram: status(await instagramAccountForWorkspace(env.DB,tenantId), Boolean(settings)),
+    canConnectOAuth: workspace.portal.kind === 'main',
+  }, 200, { 'cache-control': 'no-store' });
 }

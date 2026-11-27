@@ -1,13 +1,13 @@
-import { funnelBehaviorTextLimits as limits } from '../../funnels/contract';
+import { ruleBehaviorTextLimits as limits } from '../../rules/contract';
 
 function instructions(field: keyof typeof limits, label: string, placeholder = '', rows = 2) {
   return `<label class="pazo-field">${label}<textarea name="${field}" rows="${rows}" maxlength="${limits[field]}" placeholder="${placeholder}"></textarea></label>`;
 }
 
-export const funnelBehaviorHtml = `
-<section id="funnelBehavior" role="tabpanel" aria-labelledby="funnelBehaviorTab" tabindex="0" hidden>
-    <p class="pazo-description">Estes ajustes se aplicam aos canais que usarem este funil.</p>
-    <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
+export const ruleBehaviorHtml = `
+<section id="ruleBehavior" role="tabpanel" aria-labelledby="ruleBehaviorTab" tabindex="0" hidden>
+    <p class="pazo-description">Estes ajustes se aplicam aos canais que usarem esta regra.</p>
+    <fieldset class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
       <legend class="font-semibold mb-2">Tom e mensagens</legend>
       <div class="grid gap-3 sm:grid-cols-2 items-start">
         <label class="pazo-field">Tom de voz
@@ -25,8 +25,8 @@ export const funnelBehaviorHtml = `
       </div>
       ${instructions('emoji_style', 'Uso de emojis', 'Ex. Use emojis apenas na saudação')}
     </fieldset>
-    <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
-      <legend class="font-semibold mb-2 flex items-center gap-1.5">Respostas em áudio<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre respostas em áudio" data-pazo-help="A IA pode responder usando voz humana real neste funil. Disponível no WhatsApp, conforme a cota do seu plano." data-pazo-help-hover>?</button></legend>
+    <fieldset class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
+      <legend class="font-semibold mb-2 flex items-center gap-1.5">Respostas em áudio<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre respostas em áudio" data-pazo-help="A IA pode responder usando voz humana real nesta regra. Disponível no WhatsApp, conforme a cota do seu plano." data-pazo-help-hover>?</button></legend>
       <div class="grid gap-3 sm:grid-cols-2 items-start">
         <label class="pazo-field">Você quer que a IA responda com voz?
           <select name="voice_replies">
@@ -48,7 +48,7 @@ export const funnelBehaviorHtml = `
         <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="ID da voz no ElevenLabs" class="w-full max-w-sm">
       </div>
     </fieldset>
-    <fieldset class="pazo-funnel-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" data-pricing-handoff-card>
+    <fieldset class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" data-pricing-handoff-card>
       <legend class="font-semibold mb-2">Preços e encaminhamento</legend>
       <div data-pricing-behavior-field>
         <label class="pazo-field" data-pricing-options="general">Como falar sobre preços

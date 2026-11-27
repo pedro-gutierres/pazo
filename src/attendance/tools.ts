@@ -1,11 +1,11 @@
 import {
-  allFunnelServicesFree, catalogItems, catalogPending, catalogProducts,
-  itemBelongsToFunnel, normalizeCatalogText, selectedCatalogItems, serviceAdvancePayment,
+  allRuleServicesFree, catalogItems, catalogPending, catalogProducts,
+  itemBelongsToRule, normalizeCatalogText, selectedCatalogItems, serviceAdvancePayment,
   type CatalogItem,
 } from '../catalog/catalog';
 import { formatCatalogPrice, formatServicePrice } from '../catalog/price';
-import { funnelMeeting, resolveAttendance, type FunnelDefinition } from '../funnels/contract';
-import { funnelWebUrl } from '../funnels/validation';
+import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules/contract';
+import { ruleWebUrl } from '../rules/validation';
 import type { WorkspaceModules } from '../account/workspace-modules';
 import type { ClaudeTool } from '../shared/claude';
 import type { BotConfig } from '../shared/types';
@@ -13,7 +13,7 @@ import { redactSecrets, withoutActionTags } from './text';
 
 export interface AttendanceToolOptions {
   config: BotConfig;
-  funnel: FunnelDefinition | null;
+  rule: RuleDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
   canBookCatalog: boolean;
@@ -25,13 +25,13 @@ const cleanText = (value: string | undefined, limit = 600) =>
   withoutActionTags(redactSecrets(value ?? '')).replace(/\s+/g, ' ').trim().slice(0, limit);
 
 export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool[] {
-  const { config, funnel, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } = options;
-  const attendance = resolveAttendance(funnel, modules.agenda);
-  const meeting = funnelMeeting(funnel);
+  const { config, rule, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } = options;
+  const attendance = resolveAttendance(rule, modules.agenda);
+  const meeting = ruleMeeting(rule);
   const activeCatalog = catalogItems(config).filter(item => item.id && item.checked !== false && item.name?.trim());
   const hasProducts = catalogProducts(config).some(item => item.checked !== false);
-  const canScheduleFunnel = attendance.canSchedule && scheduleMode !== 'request';
-  const canScheduleAny = canScheduleFunnel || (allowCatalogActions && canBookCatalog);
+  const canScheduleRule = attendance.canSchedule && scheduleMode !== 'request';
+  const canScheduleAny = canScheduleRule || (allowCatalogActions && canBookCatalog);
 
   const tools: ClaudeTool[] = [];
 
@@ -49,7 +49,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  if (funnel?.objective_type === 'sell_link' || (allowCatalogActions && hasProducts)) {
+  if (rule?.objective_type === 'sell_link' || (allowCatalogActions && hasProducts)) {
     tools.push({
       name: 'obter_link_compra',
       description: 'Obtém o link de pagamento oficial ou as instruções de pagamento cadastradas para um produto específico escolhido pelo contato.',
@@ -63,7 +63,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  if (meeting && canScheduleFunnel) {
+  if (meeting && canScheduleRule) {
     tools.push({
       name: 'oferecer_horario_reuniao',
       description: 'Consulta a agenda real dos closers selecionados para obter o próximo horário disponível da reunião. Use somente após concluir que o lead se qualifica.',
@@ -93,14 +93,14 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           professional_id: { type: 'number', description: 'ID do profissional escolhido (quando aplicável).' },
           professional_name: { type: 'string', description: 'Nome do profissional escolhido (quando aplicável).' },
           notes: { type: 'string', description: 'Observações curtas sobre o agendamento (opcional).' },
-          qualified: { type: 'boolean', description: 'Obrigatório ser true em funis de qualificação.' },
+          qualified: { type: 'boolean', description: 'Obrigatório ser true em regras de qualificação.' },
         },
         required: ['scheduled_at'],
       },
     });
   }
 
-  if (modules.agenda && (canScheduleAny || funnel?.objective_type === 'support_triage')) {
+  if (modules.agenda && (canScheduleAny || rule?.objective_type === 'support_triage')) {
     tools.push({
       name: 'confirmar_agendamento',
       description: 'Confirma um agendamento previamente marcado pelo contato.',
@@ -120,7 +120,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
       type: 'object',
       properties: {
         reason: { type: 'string', description: 'Resumo curto e objetivo do motivo do encaminhamento.' },
-        qualified: { type: 'boolean', description: 'Deve ser true em encaminhamento comercial de funil de qualificação.' },
+        qualified: { type: 'boolean', description: 'Deve ser true em encaminhamento comercial de regra de qualificação.' },
         support: { type: 'boolean', description: 'true quando se tratar de dúvida ou suporte de cliente existente (sem qualificação comercial).' },
       },
       required: ['reason'],
@@ -151,24 +151,24 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
 
 export function executeCatalogLookup(
   config: BotConfig,
-  funnel: FunnelDefinition | null,
+  rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
   const kind = input.kind === 'service' || input.kind === 'product' ? input.kind : undefined;
   const query = typeof input.query === 'string' ? normalizeCatalogText(input.query) : '';
-  const allFree = allFunnelServicesFree(config, funnel);
-  const priceNever = funnel?.behavior?.price_strategy === 'nunca';
+  const allFree = allRuleServicesFree(config, rule);
+  const priceNever = rule?.behavior?.price_strategy === 'nunca';
 
   const active = catalogItems(config).filter((item): item is CatalogItem => Boolean(
     item?.id && item.name?.trim() && item.checked !== false
     && (!kind || (kind === 'service' ? (!item.kind || item.kind === 'service') : (item.kind === 'physical' || item.kind === 'digital'))),
   ));
 
-  const funnelOrder = new Map((selectedCatalogItems(config, funnel) ?? []).map((item, idx) => [item.id, idx]));
+  const ruleOrder = new Map((selectedCatalogItems(config, rule) ?? []).map((item, idx) => [item.id, idx]));
   const ordered = [...active].sort((a, b) => {
-    const aPos = funnelOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    const bPos = funnelOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+    const aPos = ruleOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+    const bPos = ruleOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
     return aPos - bPos;
   });
 
@@ -197,17 +197,17 @@ export function executeCatalogLookup(
     found: matched.length,
     allow_catalog_actions: allowCatalogActions,
     items: matched.slice(0, 12).map(item => {
-      const inFunnel = itemBelongsToFunnel(funnel, item.id);
+      const inRule = itemBelongsToRule(rule, item.id);
       const isService = !item.kind || item.kind === 'service';
       const isFree = isService && item.pricing === 'free';
-      const hidePrice = !isFree && (priceNever || (allFree && inFunnel));
+      const hidePrice = !isFree && (priceNever || (allFree && inRule));
       const price = hidePrice ? undefined : (isService ? formatServicePrice(item) : formatCatalogPrice(item) ?? item.price);
       return {
         id: item.id,
         name: cleanText(item.name, 160),
         kind: item.kind ?? 'service',
-        in_funnel: inFunnel,
-        can_act: inFunnel || allowCatalogActions,
+        in_rule: inRule,
+        can_act: inRule || allowCatalogActions,
         eligible: catalogPending(item).length === 0,
         description: cleanText(item.note) || undefined,
         price: price || undefined,
@@ -222,7 +222,7 @@ export function executeCatalogLookup(
 
 export function executeGetCheckoutLink(
   config: BotConfig,
-  funnel: FunnelDefinition | null,
+  rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
@@ -238,8 +238,8 @@ export function executeGetCheckoutLink(
     item = products.find(entry => normalizeCatalogText(entry.name) === query)
       ?? products.find(entry => (' ' + normalizeCatalogText(entry.name) + ' ').includes(' ' + query + ' '));
   }
-  if (!item && funnel?.objective_type === 'sell_link') {
-    const selected = selectedCatalogItems(config, funnel);
+  if (!item && rule?.objective_type === 'sell_link') {
+    const selected = selectedCatalogItems(config, rule);
     if (selected?.length === 1) item = selected[0];
   }
 
@@ -251,12 +251,12 @@ export function executeGetCheckoutLink(
     };
   }
 
-  const inFunnel = itemBelongsToFunnel(funnel, item.id);
-  if (!inFunnel && !allowCatalogActions) {
+  const inRule = itemBelongsToRule(rule, item.id);
+  if (!inRule && !allowCatalogActions) {
     return {
       ok: false as const,
-      error: 'outside_funnel_not_allowed',
-      message: 'Este produto está fora do funil e ações fora do funil estão desativadas. Informe que a equipe humana pode ajudar a concluir a compra por aqui.',
+      error: 'outside_rule_not_allowed',
+      message: 'Este produto está fora da regra e ações fora da regra estão desativadas. Informe que a equipe humana pode ajudar a concluir a compra por aqui.',
     };
   }
 
@@ -268,11 +268,11 @@ export function executeGetCheckoutLink(
     };
   }
 
-  const price = funnel?.behavior?.price_strategy === 'nunca' ? undefined : (formatCatalogPrice(item) ?? item.price);
+  const price = rule?.behavior?.price_strategy === 'nunca' ? undefined : (formatCatalogPrice(item) ?? item.price);
   if (item.no_checkout_url === true) {
     return {
       ok: true as const,
-      inFunnel,
+      inRule,
       product_id: item.id,
       product_name: cleanText(item.name, 160),
       mode: 'manual_instructions' as const,
@@ -282,7 +282,7 @@ export function executeGetCheckoutLink(
     };
   }
 
-  const checkoutUrl = funnelWebUrl(item.checkout_url);
+  const checkoutUrl = ruleWebUrl(item.checkout_url);
   if (!checkoutUrl) {
     return {
       ok: false as const,
@@ -293,7 +293,7 @@ export function executeGetCheckoutLink(
 
   return {
     ok: true as const,
-    inFunnel,
+    inRule,
     product_id: item.id,
     product_name: cleanText(item.name, 160),
     mode: 'checkout_link' as const,

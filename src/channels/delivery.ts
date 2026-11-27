@@ -41,7 +41,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         confirmed: true, followup: commercialAccess(initial.tenant).modules.followup });
       return;
     }
-    const expected = replySignature(initial.tenant, job.channel, initial.funnel);
+    const expected = replySignature(initial.tenant, job.channel, initial.rule);
     const context = await currentReply(env, job, run, expected);
     if (!context) {
       await finishReply(env.DB, job, run, { throughTrigger: scheduled || confirmed > 0 });
@@ -72,7 +72,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         return;
       }
       delivery = await generateReplyDelivery(
-        env, job, run, context.tenant, context.funnel, rows, expected,
+        env, job, run, context.tenant, context.rule, rows, expected,
         context.conversation.returning_customer === 1,
       );
       if (!delivery) {

@@ -55,7 +55,8 @@ export async function handleMediaRoutes(request: Request, env: Env, url: URL): P
 
       const contentType = record.media_mime || obj.httpMetadata?.contentType || "application/octet-stream";
       const ext = mimeToExtension(contentType);
-      const isDownload = url.searchParams.get("download") === "1";
+      const isDownload = url.searchParams.get("download") === "1"
+        || !/^(image\/(jpeg|png|webp|gif)|audio\/[a-z0-9.+-]+)(?:;|$)/i.test(contentType);
 
       const headers = new Headers();
       headers.set("Content-Type", contentType);

@@ -8,9 +8,10 @@ import { generateUserSlug } from '../shared/slug';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
 import { requireSession } from './api-auth';
+import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
 import { validAgendaAvailability } from '../agenda/readiness';
-import { funnelSummary, loadWorkspaceFunnels } from '../funnels/repository';
+import { ruleSummary, loadWorkspaceRules } from '../rules/repository';
 
 export async function registerAccount(request: Request, env: Env) {
   try {
@@ -85,14 +86,14 @@ export async function handleOnboarding(request: Request, env: Env, tenant: Tenan
 }
 
 export function publicWorkspaceAccess(tenant: Tenant, instagramAccount: InstagramAccount | null,
-  funnels: Awaited<ReturnType<typeof loadWorkspaceFunnels>>) {
+  rules: Awaited<ReturnType<typeof loadWorkspaceRules>>) {
   const now = Date.now();
-  const whatsapp = commercialAccess(tenant,now,'whatsapp',null,funnels.whatsapp);
-  const instagram = commercialAccess(tenant,now,'instagram',instagramAccount,funnels.instagram);
+  const whatsapp = commercialAccess(tenant,now,'whatsapp',null,rules.whatsapp);
+  const instagram = commercialAccess(tenant,now,'instagram',instagramAccount,rules.instagram);
   const channelState = (access: typeof whatsapp, account_label: string | null) => ({
     ready: access.ready, enabled: access.enabled, can_operate: access.can_operate,
     connected: access.connected, account_label,
-    funnel: access.funnel ? funnelSummary(access.funnel) : null, requires_catalog: access.requires_catalog,
+    rule: access.rule ? ruleSummary(access.rule) : null, requires_catalog: access.requires_catalog,
     can_simulate: access.can_simulate, requires_agenda: access.requires_agenda,
     blockers: access.blockers, readiness: access.readiness,
   });
@@ -117,14 +118,14 @@ export function publicWorkspaceAccess(tenant: Tenant, instagramAccount: Instagra
 }
 
 export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
-  const [instagram, funnels] = await Promise.all([
-    instagramAccountForWorkspace(db,tenant.id), loadWorkspaceFunnels(db,tenant.id,tenantConfig(tenant)),
+  const [instagram, rules] = await Promise.all([
+    instagramAccountForWorkspace(db,tenant.id), loadWorkspaceRules(db,tenant.id,tenantConfig(tenant)),
   ]);
-  return publicWorkspaceAccess(tenant, instagram, funnels);
+  return publicWorkspaceAccess(tenant, instagram, rules);
 }
 
-export async function authenticatedBusiness(request: Request, env: Env) {
-  const context = await requireSession(request, env);
+export async function authenticatedBusiness(request: Request, env: Env, portal?: RequestPortalContext) {
+  const context = await requireSession(request, env, portal);
   if ('response' in context) return context;
   return { ...context, access: commercialAccess(context.tenant) };
 }

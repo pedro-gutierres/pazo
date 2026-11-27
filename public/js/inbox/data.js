@@ -1,7 +1,7 @@
 "use strict";
 (() => {
-  // src/funnels/contract.ts
-  var funnelAdaptiveSummaries = {
+  // src/rules/contract.ts
+  var ruleAdaptiveSummaries = {
     schedule_service: {
       solo: "Conduz o lead at\xE9 um atendimento agendado com voc\xEA, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os hor\xE1rios e agenda o servi\xE7o diretamente com voc\xEA.",
       team: "Conduz o lead at\xE9 um atendimento agendado com sua equipe, para um servi\xE7o pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os hor\xE1rios e direciona o lead para um profissional que realiza o servi\xE7o.",
@@ -23,26 +23,26 @@
       neutral: "A IA presta suporte ao seu neg\xF3cio. Ela consulta as Configura\xE7\xF5es e todo o cat\xE1logo de produtos e servi\xE7os para responder \xE0s perguntas e adaptar o pr\xF3ximo passo \xE0 conversa com cada cliente."
     }
   };
-  function funnelObjectiveSummary(key, teamStructure) {
+  function ruleObjectiveSummary(key, teamStructure) {
     const variant = teamStructure === "solo" ? "solo" : teamStructure === "team" ? "team" : "neutral";
-    return funnelAdaptiveSummaries[key][variant];
+    return ruleAdaptiveSummaries[key][variant];
   }
-  var funnelDescriptions = {
+  var ruleDescriptions = {
     schedule_service: {
       label: "Agendar servi\xE7o",
-      summary: funnelAdaptiveSummaries.schedule_service.neutral
+      summary: ruleAdaptiveSummaries.schedule_service.neutral
     },
     qualify_handoff: {
       label: "Qualificar e agendar",
-      summary: funnelAdaptiveSummaries.qualify_handoff.neutral
+      summary: ruleAdaptiveSummaries.qualify_handoff.neutral
     },
     sell_link: {
       label: "Vender produto",
-      summary: funnelAdaptiveSummaries.sell_link.neutral
+      summary: ruleAdaptiveSummaries.sell_link.neutral
     },
     support_triage: {
       label: "Prestar suporte geral",
-      summary: funnelAdaptiveSummaries.support_triage.neutral
+      summary: ruleAdaptiveSummaries.support_triage.neutral
     }
   };
 
@@ -133,7 +133,7 @@
   function accountOverviewPath(userSlug) {
     return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : "/home";
   }
-  var retiredParameterTabs = /* @__PURE__ */ new Set(["config", "whatsapp-parametros", "instagram-parametros", "funis/whatsapp", "funis/instagram"]);
+  var retiredParameterTabs = /* @__PURE__ */ new Set(["config", "whatsapp-parametros", "instagram-parametros", "funis/whatsapp", "funis/instagram", "regras/whatsapp", "regras/instagram"]);
   function isRetiredParameterTab(tab) {
     return retiredParameterTabs.has(tab);
   }
@@ -143,7 +143,10 @@
         return "catalogo/produtos";
       case "painel":
       case "attendance-base":
-        return "funis";
+      case "funis":
+        return "regras";
+      case "atendimento-ia":
+        return "ativacao";
       default:
         return tab;
     }
@@ -160,7 +163,13 @@
   var conversationPath = (channel, id) => `${base(channel)}/${encodeURIComponent(id)}`;
   var chatApi = {
     list: (channel = "whatsapp") => fetch(base(channel)),
-    messages: (id, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/messages`),
+    messages: (id, channel = "whatsapp", before) => fetch(`${conversationPath(channel, id)}/messages${before ? "?before=" + before : ""}`),
+    contacts: (q) => fetch(`${base("whatsapp")}/contacts?${new URLSearchParams({ q })}`),
+    openContact: (contactId) => fetch(`${base("whatsapp")}/contacts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ contact_id: contactId })
+    }),
     conversion: (id, value, notes, key, expectedCount, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/conversion`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": key },
@@ -220,7 +229,7 @@
     catalogServices,
     professionalOffers,
     professionalScope,
-    funnelObjectiveSummary,
+    ruleObjectiveSummary,
     workspaceSettingsMissing,
     escapeHtml,
     navigation: { canonicalDashboardTab, accountOverviewPath, channelNames, connectionTab, conversationTab, isRetiredParameterTab }

@@ -6,6 +6,7 @@ export interface SessionUser {
   userSlug?: string;
   tenantId?: string;
   activeWorkspaceSlug?: string;
+  teamId?: string;
   email: string;
   name: string;
   role?: string;
@@ -176,6 +177,7 @@ export async function verifySessionToken(token: string, secret?: string): Promis
       userSlug: data.userSlug,
       tenantId: data.tenantId,
       activeWorkspaceSlug: data.activeWorkspaceSlug,
+      teamId: typeof data.teamId === 'string' && data.teamId ? data.teamId : undefined,
       email: data.email,
       name: data.name,
       role: data.role,

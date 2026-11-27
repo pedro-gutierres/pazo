@@ -1,6 +1,8 @@
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import type { Tenant } from '../shared/types';
 import { parseWorkspaceModules } from './workspace-modules';
+import type { RequestPortalContext } from './portal-host';
+import { teamMemberHasWorkspaceSql } from './team-access';
 
 export type Period = { start: string; end: string };
 const saoPaulo = new Intl.DateTimeFormat('sv-SE', { timeZone:'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit' });
@@ -25,9 +27,20 @@ export function periodRange(period: string, now = Date.now()): Period | null {
   return { start:new Date(starts[period]).toISOString(), end:new Date(period==='last_month'?month:today+86_400_000).toISOString() };
 }
 
-const managed = `t.active=1 AND (
-  t.owner_user_id=?1 OR EXISTS (SELECT 1 FROM workspace_members
-    WHERE workspace_id=t.id AND user_id=?1 AND role IN ('owner','admin')))`;
+function managedScope(alias: string, userIdParam: string, portal?: RequestPortalContext, extraStartIndex = 2): { sql: string; binds: unknown[] } {
+  if (portal?.kind === 'team') {
+    const ownerIdx = `?${extraStartIndex}`;
+    const teamIdx = `?${extraStartIndex + 1}`;
+    return {
+      sql: `${alias}.active=1 AND ${alias}.owner_user_id=${ownerIdx} AND (${alias}.owner_user_id=${userIdParam} OR ${teamMemberHasWorkspaceSql(alias, userIdParam, "'admin'", teamIdx)})`,
+      binds: [portal.team.owner_user_id, portal.team.id],
+    };
+  }
+  return {
+    sql: `${alias}.active=1 AND ${alias}.owner_user_id=${userIdParam}`,
+    binds: [],
+  };
+}
 
 type Metrics = {
   leads: number; paid: number; organic: number; rule: number; unattributed: number;
@@ -53,8 +66,9 @@ const leadCtes = `cohort AS MATERIALIZED (
       ORDER BY ca.occurred_at,ca.id LIMIT 1)
   )`;
 
-export async function aggregateMetrics(db: D1Database, userId: number, period: Period) {
-  const { results } = await db.prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${managed}),
+export async function aggregateMetrics(db: D1Database, userId: number, period: Period, portal?: RequestPortalContext) {
+  const scope = managedScope('t', '?1', portal, 4);
+  const { results } = await db.prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${scope.sql}),
     ${leadCtes},
     leads AS (
       SELECT c.tenant_id,count(*) AS leads,sum(origin='meta_ctwa') AS paid,sum(origin='organic') AS organic,
@@ -81,7 +95,7 @@ export async function aggregateMetrics(db: D1Database, userId: number, period: P
       coalesce(v.total,0) AS sales,coalesce(v.cents,0) AS revenue_cents,coalesce(r.total,0) AS responses
     FROM scope s LEFT JOIN leads l ON l.tenant_id=s.id LEFT JOIN bookings b ON b.tenant_id=s.id
     LEFT JOIN confirmations c ON c.tenant_id=s.id LEFT JOIN sales v ON v.tenant_id=s.id LEFT JOIN responses r ON r.tenant_id=s.id`)
-    .bind(userId,period.start,period.end).all<Metrics & { id: string }>();
+    .bind(userId,period.start,period.end,...scope.binds).all<Metrics & { id: string }>();
   return new Map(results.map(({ id,...metrics }) => [id,metrics]));
 }
 
@@ -99,18 +113,19 @@ const windowFilter = (alias: string) => `((${alias}.graceOnly=0 AND
 type InstagramHealth = { status: 'connected' | 'disconnected' | 'error'; updated_at: string | null };
 type OverviewTenant = Tenant & { instagram_status: InstagramHealth['status'] | null; instagram_updated_at: string | null; instagram_ai_enabled: number | null };
 
-export async function accountOverview(db: D1Database, userId: number, period: Period, now: number) {
+export async function accountOverview(db: D1Database, userId: number, period: Period, now: number, portal?: RequestPortalContext) {
+  const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces,metrics] = await Promise.all([
     db.prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
-      WHERE ${managed.replaceAll(/\bt\./g,'tenants.')}
-      ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(userId).all<OverviewTenant>(),
-    aggregateMetrics(db,userId,period),
+      WHERE ${scope.sql}
+      ORDER BY tenants.name COLLATE NOCASE,tenants.id`).bind(userId,...scope.binds).all<OverviewTenant>(),
+    aggregateMetrics(db,userId,period,portal),
   ]);
-  const owned = workspaces.results.find(row => row.owner_user_id===userId);
+  const owned = portal?.kind === 'team' ? undefined : workspaces.results.find(row => row.owner_user_id===userId);
   const accountWindow = owned ? responseWindow(owned,now) : null;
   const usageWindows = workspaces.results.map(tenant => responseWindow(tenant,now));
   const workspaceUsage = db.prepare(`WITH windows AS (

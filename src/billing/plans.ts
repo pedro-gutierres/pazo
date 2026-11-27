@@ -33,6 +33,7 @@ const accountBillingColumns = [
 const workspaceColumns = [
   'id', 'slug', 'name', 'active', 'created_at', 'owner_user_id', 'bot_config', 'modules_json',
   'phone_number_id', 'waba_id', 'access_token_enc', 'wa_display_phone', 'wa_verified_name', 'wa_connected_at', 'whatsapp_diagnosed_at',
+  'wa_connection_generation', 'wa_connection_mode', 'wa_registration_pin_enc',
   'wa_health_status', 'wa_health_failures', 'wa_health_updated_at', 'wa_health_error', 'monthly_responses_limit',
   'whatsapp_ai_enabled', 'whatsapp_ai_version', 'agenda_ready_at', 'agenda_reviewed_at', 'schedule_mode', 'legal_name', 'cnpj', 'admin_phone', 'responsible_name', 'contact_email',
 ];

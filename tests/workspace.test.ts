@@ -270,8 +270,8 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   const settingsData = (await getSettings.json()) as any;
   assert.equal(settingsData.workspace.name, "Odonto Matriz Prime");
   assert.equal(settingsData.workspace.is_owner, true);
-  assert.equal(settingsData.members.length, 1);
-  assert.equal(settingsData.members[0].role, "owner");
+  assert.equal(settingsData.members, undefined);
+  assert.equal(settingsData.invites, undefined);
 
   // 9. Register a second user (Staff/Colleague)
   const regUser2 = await registerTestAccount(env, "dra.carla@parceira.com", "password456");
@@ -295,45 +295,77 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   );
   assert.equal(user2Forbidden.status, 403);
 
-  // 10. Owner invites User 2 to Workspace 1
+  // 10. Owner creates a team portal and invites User 2 to Workspace 1 via /api/team
+  const createTeam = await worker.fetch(
+    new Request("https://pazo.test/api/team", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: ws1Cookie },
+      body: JSON.stringify({ name: "Odonto Matriz", slug: "odonto-matriz" }),
+    }),
+    env
+  );
+  assert.equal(createTeam.status, 201);
+
   const inviteRes = await worker.fetch(
-    new Request("https://pazo.test/api/workspace/members", {
+    new Request("https://pazo.test/api/team/invites", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: ws1Cookie, "X-Workspace-Slug": ws1Slug },
-      body: JSON.stringify({ email: "dra.carla@parceira.com", role: "member" }),
+      headers: { "content-type": "application/json", cookie: ws1Cookie },
+      body: JSON.stringify({
+        name: "Dra. Carla",
+        email: "dra.carla@parceira.com",
+        role: "member",
+        all_workspaces: false,
+        workspace_ids: [ws1Id],
+      }),
     }),
     env
   );
   assert.equal(inviteRes.status, 201);
+  const invitePayload = (await inviteRes.json()) as any;
+  const inviteToken = String(invitePayload.inviteUrl).split("/convite/")[1];
+  assert.ok(inviteToken);
 
-  // O convite fica pendente: não concede acesso antes do aceite.
-  const pendingAccess = await worker.fetch(
-    new Request(`https://pazo.test/${user2Slug}/${ws1Slug}`, { headers: { cookie: user2Cookie } }),
+  // Rotas legadas de membros/convites por workspace foram removidas
+  const legacyMembers = await worker.fetch(
+    new Request("https://pazo.test/api/workspace/members", { headers: { cookie: ws1Cookie, "X-Workspace-Slug": ws1Slug } }),
     env
   );
-  assert.equal(pendingAccess.status, 403);
-  const pendingList = await worker.fetch(
-    new Request("https://pazo.test/api/workspaces", { headers: { cookie: user2Cookie } }), env
-  );
-  assert.equal(((await pendingList.json()) as any).workspaces.length, 0);
+  assert.equal(legacyMembers.status, 404);
 
-  const invitesRes = await worker.fetch(
-    new Request("https://pazo.test/api/workspace/invites", { headers: { cookie: user2Cookie } }), env
+  // Antes do aceite, User 2 não consegue logar no subdomínio da equipe
+  const teamOrigin = "https://odonto-matriz.pazo.dev";
+  const pendingLogin = await worker.fetch(
+    new Request(`${teamOrigin}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "dra.carla@parceira.com", password: "password456" }),
+    }),
+    env
   );
-  assert.equal(invitesRes.status, 200);
-  const invites = ((await invitesRes.json()) as any).invites;
-  assert.equal(invites.length, 1);
-  assert.equal(invites[0].workspace_name, "Odonto Matriz Prime");
+  assert.equal(pendingLogin.status, 403);
+
+  // User 2 aceita convite no subdomínio da equipe confirmando sua senha existente
   const acceptRes = await worker.fetch(
-    new Request(`https://pazo.test/api/workspace/invites/${invites[0].id}/accept`, {
-      method: "POST", headers: { cookie: user2Cookie },
-    }), env
+    new Request(`${teamOrigin}/api/team/invite/${inviteToken}/accept`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: "password456" }),
+    }),
+    env
   );
   assert.equal(acceptRes.status, 200);
+  const user2TeamCookie = acceptRes.headers.get("set-cookie")!.split(";")[0];
 
-  // Depois do aceite, User 2 pode listar e acessar Workspace 1.
-  const user2ListAfter = await worker.fetch(
+  // No domínio principal (pazo.dev), User 2 continua vendo apenas negócios próprios (0)
+  const mainList = await worker.fetch(
     new Request("https://pazo.test/api/workspaces", { headers: { cookie: user2Cookie } }),
+    env
+  );
+  assert.equal(((await mainList.json()) as any).workspaces.length, 0);
+
+  // No subdomínio da equipe, User 2 lista e acessa Workspace 1
+  const user2ListAfter = await worker.fetch(
+    new Request(`${teamOrigin}/api/workspaces`, { headers: { cookie: user2TeamCookie } }),
     env
   );
   assert.equal(user2ListAfter.status, 200);
@@ -343,153 +375,133 @@ test("Multi-workspace creation, isolation, settings and member management", asyn
   assert.equal(u2WsList[0].is_owner, false);
   assert.equal(u2WsList[0].role, "member");
 
-  // User 2 accesses Workspace 1 via their own URL: /:user2Slug/:ws1Slug
   const user2Access = await worker.fetch(
-    new Request(`https://pazo.test/${user2Slug}/${ws1Slug}`, { headers: { cookie: user2Cookie } }),
+    new Request(`${teamOrigin}/${user2Slug}/${ws1Slug}`, { headers: { cookie: user2TeamCookie } }),
     env
   );
   assert.equal(user2Access.status, 200);
-  const user2ActiveCookie = user2Access.headers.get("set-cookie") || user2Cookie;
+  const user2ActiveCookie = user2Access.headers.get("set-cookie")?.split(";")[0] || user2TeamCookie;
 
-  for (const path of ['/api/clinic/profile','/api/clinic/whatsapp/status','/api/business/config','/api/billing']) {
-    const response = await worker.fetch(new Request('https://pazo.test'+path, {
+  for (const route of ['/api/clinic/profile','/api/clinic/whatsapp/status','/api/business/config','/api/billing','/api/workspace/settings','/api/team']) {
+    const response = await worker.fetch(new Request(teamOrigin + route, {
       headers: { cookie: user2ActiveCookie, 'X-Workspace-Slug': ws1Slug },
     }), env);
-    assert.equal(response.status, 403, path);
+    assert.equal(response.status, 403, route);
   }
-
-  // User 2 is FORBIDDEN from accessing /api/workspace/settings (creator only)
-  const user2SettingsBlocked = await worker.fetch(
-    new Request("https://pazo.test/api/workspace/settings", {
-      headers: { cookie: user2ActiveCookie, "X-Workspace-Slug": ws1Slug },
-    }),
-    env
-  );
-  assert.equal(user2SettingsBlocked.status, 403);
-
-  // User 2 is FORBIDDEN from inviting members (creator only)
-  const user2InviteBlocked = await worker.fetch(
-    new Request("https://pazo.test/api/workspace/members", {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: user2ActiveCookie, "X-Workspace-Slug": ws1Slug },
-      body: JSON.stringify({ email: "outro@parceiro.com" }),
-    }),
-    env
-  );
-  assert.equal(user2InviteBlocked.status, 403);
 
   // User 2 cannot access Workspace 2 (Estética) owned by Owner
   const user2Ws2Blocked = await worker.fetch(
-    new Request(`https://pazo.test/${user2Slug}/${ws2Slug}`, { headers: { cookie: user2ActiveCookie } }),
+    new Request(`${teamOrigin}/${user2Slug}/${ws2Slug}`, { headers: { cookie: user2ActiveCookie } }),
     env
   );
   assert.equal(user2Ws2Blocked.status, 403);
 
-  // 11. Owner revokes User 2 from Workspace 1
-  const membersListRes = await worker.fetch(
-    new Request("https://pazo.test/api/workspace/members", {
-      headers: { cookie: ws1Cookie, "X-Workspace-Slug": ws1Slug },
-    }),
+  // 11. Owner revokes User 2 in /api/team
+  const teamDetailsRes = await worker.fetch(
+    new Request("https://pazo.test/api/team", { headers: { cookie: ws1Cookie } }),
     env
   );
-  assert.equal(membersListRes.status, 200);
-  const membersData = (await membersListRes.json()) as any;
-  const user2Member = membersData.members.find((m: any) => m.email === "dra.carla@parceira.com");
-  assert.ok(user2Member, "User 2 should be in member list");
+  assert.equal(teamDetailsRes.status, 200);
+  const teamDetails = (await teamDetailsRes.json()) as any;
+  const user2Member = teamDetails.members.find((m: any) => m.email === "dra.carla@parceira.com");
+  assert.ok(user2Member, "User 2 should be in team member list");
 
   const revokeRes = await worker.fetch(
-    new Request(`https://pazo.test/api/workspace/members/${user2Member.user_id}`, {
+    new Request(`https://pazo.test/api/team/members/${user2Member.id}`, {
       method: "DELETE",
-      headers: { cookie: ws1Cookie, "X-Workspace-Slug": ws1Slug },
+      headers: { cookie: ws1Cookie },
     }),
     env
   );
   assert.equal(revokeRes.status, 200);
 
-  // User 2 can no longer access Workspace 1
-  const user2RevokedAccess = await worker.fetch(
-    new Request(`https://pazo.test/${user2Slug}/${ws1Slug}`, { headers: { cookie: user2Cookie } }),
+  // Revocation takes effect immediately on the next request
+  const user2RevokedApi = await worker.fetch(
+    new Request(`${teamOrigin}/api/workspaces`, { headers: { cookie: user2ActiveCookie } }),
     env
   );
-  assert.equal(user2RevokedAccess.status, 403);
+  assert.equal(user2RevokedApi.status, 401);
 });
 
-test("Invites stay pending through registration and an accepted adm can invite others", async () => {
+test("Gestor accepted via team portal manages granted workspaces without billing, team management or creating workspaces", async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.join(process.cwd(), "migrations"));
   const env = createTestEnv(db);
-  async function register(email: string, name: string) {
+  async function register(email: string) {
     const res = await registerTestAccount(env, email);
     assert.equal(res.status, 201);
     return res.headers.get("set-cookie")!;
   }
 
-  const ownerCookie = await register("owner-invites@test.com", "Ana Proprietária");
+  const ownerCookie = await register("owner-invites@test.com");
   const created = await worker.fetch(new Request("https://pazo.test/api/workspaces", {
     method: "POST", headers: { "content-type": "application/json", cookie: ownerCookie },
     body: JSON.stringify({ name: "Clínica Convites" }),
   }), env);
   assert.equal(created.status, 201);
-  const workspaceSlug = ((await created.json()) as any).workspace.slug;
+  const createdBody = (await created.json()) as any;
+  const workspaceId = createdBody.workspace.id;
+  const workspaceSlug = createdBody.workspace.slug;
 
-  const sendAdm = await worker.fetch(new Request("https://pazo.test/api/workspace/members", {
-    method: "POST", headers: { "content-type": "application/json", cookie: ownerCookie, "X-Workspace-Slug": workspaceSlug },
-    body: JSON.stringify({ email: "admin-invites@test.com", role: "admin" }),
+  assert.equal((await worker.fetch(new Request("https://pazo.test/api/team", {
+    method: "PUT", headers: { "content-type": "application/json", cookie: ownerCookie },
+    body: JSON.stringify({ name: "Clínica Convites", slug: "clinica-convites" }),
+  }), env)).status, 201);
+
+  const sendAdm = await worker.fetch(new Request("https://pazo.test/api/team/invites", {
+    method: "POST", headers: { "content-type": "application/json", cookie: ownerCookie },
+    body: JSON.stringify({ name: "Bruno Gestor", email: "admin-invites@test.com", role: "admin", all_workspaces: false, workspace_ids: [workspaceId] }),
   }), env);
   assert.equal(sendAdm.status, 201);
+  const inviteToken = String(((await sendAdm.json()) as any).inviteUrl).split("/convite/")[1];
 
-  const adminCookie = await register("admin-invites@test.com", "Bruno Admin");
-  const before = await worker.fetch(new Request("https://pazo.test/api/workspaces", { headers: { cookie: adminCookie } }), env);
+  const adminMainCookie = await register("admin-invites@test.com");
+  const before = await worker.fetch(new Request("https://pazo.test/api/workspaces", { headers: { cookie: adminMainCookie } }), env);
   assert.equal(((await before.json()) as any).workspaces.length, 0, "registration must not accept pending invitations");
-  const list = await worker.fetch(new Request("https://pazo.test/api/workspace/invites", { headers: { cookie: adminCookie } }), env);
-  const invites = ((await list.json()) as any).invites;
-  assert.equal(invites.length, 1);
-  assert.equal(invites[0].role, "admin");
 
-  const wrongRecipient = await worker.fetch(new Request(`https://pazo.test/api/workspace/invites/${invites[0].id}/accept`, {
-    method: "POST", headers: { cookie: ownerCookie },
+  const teamOrigin = "https://clinica-convites.pazo.dev";
+  const wrongPwd = await worker.fetch(new Request(`${teamOrigin}/api/team/invite/${inviteToken}/accept`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password: "wrong-password" }),
   }), env);
-  assert.equal(wrongRecipient.status, 404);
+  assert.equal(wrongPwd.status, 401);
 
-  const accepted = await worker.fetch(new Request(`https://pazo.test/api/workspace/invites/${invites[0].id}/accept`, {
-    method: "POST", headers: { cookie: adminCookie },
+  const accepted = await worker.fetch(new Request(`${teamOrigin}/api/team/invite/${inviteToken}/accept`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password: "password123" }),
   }), env);
   assert.equal(accepted.status, 200);
-  const after = await worker.fetch(new Request("https://pazo.test/api/workspaces", { headers: { cookie: adminCookie } }), env);
+  const adminTeamCookie = accepted.headers.get("set-cookie")!.split(";")[0];
+
+  const after = await worker.fetch(new Request(`${teamOrigin}/api/workspaces`, { headers: { cookie: adminTeamCookie } }), env);
   assert.equal(((await after.json()) as any).workspaces[0].role, "admin");
 
-  const adminSettings = await worker.fetch(new Request("https://pazo.test/api/workspace/settings", {
-    headers: { cookie: adminCookie, "X-Workspace-Slug": workspaceSlug },
-  }), env);
-  assert.equal(adminSettings.status, 200);
-  const adminRequest = (route: string, slug = workspaceSlug, method = 'GET', body?: object) =>
-    worker.fetch(new Request('https://pazo.test'+route, {
-      method, headers: { cookie: adminCookie, 'X-Workspace-Slug': slug, 'content-type': 'application/json' },
+  const adminRequest = (route: string, slug = workspaceSlug, method = 'GET', body?: object, origin = teamOrigin, cookie = adminTeamCookie) =>
+    worker.fetch(new Request(origin + route, {
+      method, headers: { cookie, 'X-Workspace-Slug': slug, 'content-type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
     }), env);
-  for (const route of ['/api/billing','/api/billing/portal']) assert.equal((await adminRequest(route)).status, 403);
+
+  assert.equal((await adminRequest('/api/workspace/settings')).status, 200);
+  for (const route of ['/api/billing', '/api/billing/portal', '/api/team']) {
+    assert.equal((await adminRequest(route)).status, 403, route);
+  }
   const invited = (await (await adminRequest('/api/auth/me')).json() as any).user;
   assert.equal(invited.workspaceRole, 'admin');
   assert.equal(invited.canManageWorkspace, true);
   assert.equal(invited.canManageBilling, false);
   assert.equal((await adminRequest('/api/workspace/operational', workspaceSlug, 'POST', { channel: 'whatsapp', enabled: false })).status, 200);
-  const own = await adminRequest('/api/workspaces', workspaceSlug, 'POST', { name: 'Negócio próprio' });
+  // Creating a workspace is blocked inside the team portal
+  assert.equal((await adminRequest('/api/workspaces', workspaceSlug, 'POST', { name: 'Tentativa' })).status, 403);
+  // On their own main account (pazo.dev), they can create and manage billing for their own business
+  const own = await adminRequest('/api/workspaces', '', 'POST', { name: 'Negócio próprio' }, 'https://pazo.test', adminMainCookie);
   assert.equal(own.status, 201);
   const ownSlug = (await own.json() as any).workspace.slug;
-  const ownAccount = (await (await adminRequest('/api/auth/me', ownSlug)).json() as any).user;
+  const ownAccount = (await (await adminRequest('/api/auth/me', ownSlug, 'GET', undefined, 'https://pazo.test', adminMainCookie)).json() as any).user;
   assert.equal(ownAccount.workspaceRole, 'owner');
   assert.equal(ownAccount.canManageBilling, true);
-  assert.equal((await adminRequest('/api/billing', ownSlug)).status, 200);
+  assert.equal((await adminRequest('/api/billing', ownSlug, 'GET', undefined, 'https://pazo.test', adminMainCookie)).status, 200);
   assert.equal((await adminRequest('/api/auth/me', 'ws_missing')).status, 404);
-
-  const inviteMember = await worker.fetch(new Request("https://pazo.test/api/workspace/members", {
-    method: "POST", headers: { "content-type": "application/json", cookie: adminCookie, "X-Workspace-Slug": workspaceSlug },
-    body: JSON.stringify({ email: "member-invites@test.com", role: "member" }),
-  }), env);
-  assert.equal(inviteMember.status, 201);
-  const memberCookie = await register("member-invites@test.com", "Carla Membro");
-  const memberInvites = await worker.fetch(new Request("https://pazo.test/api/workspace/invites", { headers: { cookie: memberCookie } }), env);
-  assert.equal(((await memberInvites.json()) as any).invites.length, 1);
 });
 
 test("Subscription and plan quotas aggregate to the workspace creator", async () => {
@@ -535,30 +547,34 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   const wsBId = wsBData.workspace.id;
   const wsBSlug = wsBData.workspace.slug;
 
-  // Invite Member to Workspace A
-  const regMember = await registerTestAccount(env, "atendente@clinica.com", "password123");
-  const memberCookie = regMember.headers.get("set-cookie")!;
+  // Invite Member via Team Portal to Workspace A
+  assert.equal((await worker.fetch(
+    new Request("https://pazo.test/api/team", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ name: "Clinica Pagante", slug: "clinica-pagante" }),
+    }),
+    env
+  )).status, 201);
 
-  await worker.fetch(
-    new Request("https://pazo.test/api/workspace/members", {
+  const memberInviteRes = await worker.fetch(
+    new Request("https://pazo.test/api/team/invites", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: ownerCookie, "X-Workspace-Slug": wsASlug },
-      body: JSON.stringify({ email: "atendente@clinica.com", role: "member" }),
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ name: "Atendente", email: "atendente@clinica.com", role: "member", all_workspaces: false, workspace_ids: [wsAId] }),
     }),
     env
   );
-
-  const billingInvitesRes = await worker.fetch(
-    new Request("https://pazo.test/api/workspace/invites", { headers: { cookie: memberCookie } }), env
-  );
-  const billingInvites = ((await billingInvitesRes.json()) as any).invites;
-  assert.equal(billingInvites.length, 1);
+  assert.equal(memberInviteRes.status, 201);
+  const memberInviteToken = String(((await memberInviteRes.json()) as any).inviteUrl).split("/convite/")[1];
   const billingAccept = await worker.fetch(
-    new Request(`https://pazo.test/api/workspace/invites/${billingInvites[0].id}/accept`, {
-      method: "POST", headers: { cookie: memberCookie },
+    new Request(`https://clinica-pagante.pazo.dev/api/team/invite/${memberInviteToken}/accept`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: "password123" }),
     }), env
   );
   assert.equal(billingAccept.status, 200);
+  const memberCookie = billingAccept.headers.get("set-cookie")!.split(";")[0];
 
   // Both workspaces inherit the 'pro' plan from owner user
   const tenantA = (await getTenantById(env.DB, wsAId))!;
@@ -598,7 +614,7 @@ test("Subscription and plan quotas aggregate to the workspace creator", async ()
   assert.equal(await reservePlanUsage(env, tenantA, "responses", "req-wsa-overflow", 1), "limit");
   assert.equal(await reservePlanUsage(env, tenantB, "responses", "req-wsb-overflow", 1), "limit");
 
-  const member = await worker.fetch(new Request('https://pazo.test/api/billing', {
+  const member = await worker.fetch(new Request('https://clinica-pagante.pazo.dev/api/billing', {
     headers: { cookie: memberCookie, 'X-Workspace-Slug': wsASlug },
   }), env);
   assert.equal(member.status, 403);
@@ -644,7 +660,7 @@ test("Visão geral mantém o seletor e só mostra o menu dentro de um negócio",
 
   assert.match(homeHtml, /<h1 id="dashboardPageHeader">Visão geral<\/h1>/);
   assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);
-  assert.match(homeHtml, /<main id="viewFunnels" class="hidden /);
+  assert.match(homeHtml, /<main id="viewRules" class="hidden /);
   assert.ok(homeHtml.includes('id="overviewEmptyState"'));
   assert.ok(homeHtml.includes('Criar primeiro negócio'));
   assert.match(homeHtml, /<nav id="verticalMenuDropdown"[^>]+ hidden>/);
@@ -672,13 +688,13 @@ test("Visão geral mantém o seletor e só mostra o menu dentro de um negócio",
   );
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
-  assert.match(wsHtml, /<title>Funis de atendimento \| Pazo<\/title>/);
-  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Funis de atendimento<\/h1>/);
-  assert.match(wsHtml, /<main id="viewFunnels" class="hidden /);
+  assert.match(wsHtml, /<title>Regras \| Pazo<\/title>/);
+  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Regras<\/h1>/);
+  assert.match(wsHtml, /<main id="viewRules" class="hidden /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
   assert.match(wsHtml, /<nav id="verticalMenuDropdown" aria-label="Menu principal">/);
   assert.doesNotMatch(wsHtml, /data-nav-tab="reports"/);
-  assert.ok(wsHtml.includes('id="funnelOverview"'));
+  assert.ok(wsHtml.includes('id="ruleOverview"'));
   assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
 
   const workspaceCookie = wsRes.headers.get('set-cookie')!;
@@ -716,8 +732,11 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
     method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ name }),
   }), env);
   const guestWorkspace = await (await create(guest, 'Negócio de outro titular')).json() as any;
-  await db.prepare(`INSERT INTO workspace_members(workspace_id,user_id,role)
-    SELECT ?1,id,'admin' FROM users WHERE email='limits@pazo.test'`).bind(guestWorkspace.workspace.id).run();
+  const guestOwnerId = await db.prepare("SELECT id FROM users WHERE email='guest-limits@pazo.test'").first<number>('id');
+  const limitUserId = await db.prepare("SELECT id FROM users WHERE email='limits@pazo.test'").first<number>('id');
+  await db.prepare("INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES('team-guest',?1,'Equipe Guest','equipe-guest')").bind(guestOwnerId).run();
+  await db.prepare("INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-guest','team-guest',?1,'admin',0)").bind(limitUserId).run();
+  await db.prepare("INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES('tm-guest',?1)").bind(guestWorkspace.workspace.id).run();
 
   const results = await Promise.all([create(owner, 'Primeiro negócio'), create(owner, 'Segundo negócio')]);
   assert.deepEqual(results.map(result => result.status).sort(), [201, 403]);

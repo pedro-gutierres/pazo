@@ -5,10 +5,11 @@ import {
 } from '../shared/assistant-http';
 import { isSupportedChannel } from '../channels/channels';
 import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
-import { findFunnel, funnelReference } from '../funnels/repository';
+import { findRule, ruleReference } from '../rules/repository';
 import { askPatientSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput, SimulationMediaError } from './simulation-upload';
+import { teamMemberHasWorkspaceSql } from '../account/team-access';
 import type { Env, Tenant } from '../shared/types';
 
 type SimulationBusiness = { tenant: Tenant; user: { id: number }; canManageWorkspace: boolean };
@@ -21,8 +22,7 @@ type SimulationRequest = {
 
 const REQUEST_KEY = 'tenant_id=?1 AND user_id=?2 AND request_id=?3';
 const ACTIVE_WORKSPACE_ADMIN = `EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=?1
-  LEFT JOIN workspace_members wm ON wm.workspace_id=t.id AND wm.user_id=u.id
-  WHERE u.id=?2 AND u.active=1 AND t.active=1 AND (t.owner_user_id=u.id OR wm.role IN ('owner','admin')))`;
+  WHERE u.id=?2 AND u.active=1 AND t.active=1 AND (t.owner_user_id=u.id OR ${teamMemberHasWorkspaceSql('t', 'u.id', "'admin'")}))`;
 
 function readRequest(db: D1Database, tenantId: string, userId: number, requestId: string) {
   return db.prepare(`SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${REQUEST_KEY}`)
@@ -55,12 +55,12 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
     return assistantResponse({ error: 'Canal indisponível para simulação.' }, 400);
   }
-  if (typeof body.funnelId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.funnelId)) {
-    return assistantResponse({ error: 'Selecione um funil existente.' }, 400);
+  if (typeof body.ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.ruleId)) {
+    return assistantResponse({ error: 'Selecione uma regra existente.' }, 400);
   }
-  const funnel = await findFunnel(env.DB, tenant.id, body.funnelId);
-  if (!funnel) return assistantResponse({ error: 'Funil não encontrado.' }, 404);
-  if (funnel.catalog_ready === false) return assistantResponse({ error: 'Revise os itens do catálogo neste funil antes de simular.' }, 409);
+  const rule = await findRule(env.DB, tenant.id, body.ruleId);
+  if (!rule) return assistantResponse({ error: 'Regra não encontrada.' }, 404);
+  if (rule.catalog_ready === false) return assistantResponse({ error: 'Revise os itens do catálogo nesta regra antes de simular.' }, 409);
 
   const db = env.DB;
   const safeMessage = redactAssistantText(message);
@@ -71,8 +71,8 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
     : [];
   const metadata: unknown[] = ['simulation', requestedThread, safeMessage, history, channel];
   if (file) metadata.push([file.mime, await assistantDigest(file.bytes)]);
-  metadata.push('attendance-funnel', funnelReference(funnel));
-  if (funnel.catalog_ready !== undefined) metadata.push(await assistantDigest(new TextEncoder().encode(tenant.bot_config)));
+  metadata.push('attendance-rule', ruleReference(rule));
+  if (rule.catalog_ready !== undefined) metadata.push(await assistantDigest(new TextEncoder().encode(tenant.bot_config)));
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
   const existing = await readRequest(db, ...key);
@@ -111,7 +111,7 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
     const mediaLabel = file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
     const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
     const simulation = await askPatientSimulation(env, tenant, [...history, { role: 'user', content: userContext }],
-      channel, media.attachment, funnel);
+      channel, media.attachment, rule);
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
     const result = { ...simulation, userContext: userContext.slice(0, MAX_ASSISTANT_MESSAGE_LENGTH), transcript: media.transcript };
     const updated = await db.prepare(`UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6

@@ -1,21 +1,21 @@
 import { catalogItems } from '../../catalog/catalog';
-import type { FunnelDefinition } from '../../funnels/contract';
+import type { RuleDefinition } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 
-export function buildPlaybookSection(cfg: BotConfig, funnel?: FunnelDefinition | null): string[] {
-  if (!funnel) return [];
+export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | null): string[] {
+  if (!rule) return [];
   const items = catalogItems(cfg);
   const targetName = (id?: string) => id ? (items.find(item => item.id === id)?.name || id) : '';
   const lines: string[] = [];
 
-  if (funnel.objective_type === 'qualify_handoff' && funnel.steps.qualification_questions.length > 0) {
+  if (rule.objective_type === 'qualify_handoff' && rule.steps.qualification_questions.length > 0) {
     lines.push('', 'PERGUNTAS DE QUALIFICAÇÃO');
-    for (const question of funnel.steps.qualification_questions) {
+    for (const question of rule.steps.qualification_questions) {
       lines.push(`- ${question}`);
     }
   }
 
-  const objections = 'objections' in funnel.steps ? funnel.steps.objections : undefined;
+  const objections = 'objections' in rule.steps ? rule.steps.objections : undefined;
   if (objections && objections.length > 0) {
     lines.push('', 'OBJEÇÕES');
     for (const { trigger, response, target_id } of objections) {
@@ -23,7 +23,7 @@ export function buildPlaybookSection(cfg: BotConfig, funnel?: FunnelDefinition |
     }
   }
 
-  const faq = funnel.steps.faq_items;
+  const faq = rule.steps.faq_items;
   if (faq && faq.length > 0) {
     lines.push('', 'BASE DE CONHECIMENTO');
     for (const { question, answer, target_id } of faq) {

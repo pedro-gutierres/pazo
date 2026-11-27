@@ -1,6 +1,7 @@
 import type { Env } from '../shared/types';
 import { whatsappTransport } from '../channels/transport';
-import { SECURITY_HEADERS } from '../shared/http';
+import { receiveWhatsAppCoexistence } from '../channels/whatsapp-coexistence';
+import { readBounded, SECURITY_HEADERS } from '../shared/http';
 
 const { verifySignature, extractJobs } = whatsappTransport;
 
@@ -24,9 +25,11 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, url: URL
 
     // 2) Mensagens oficiais recebidas da Meta
     if (request.method === "POST") {
-      const raw = await request.arrayBuffer();
+      let raw: ArrayBuffer;
+      try { raw = await readBounded(request.body, 8 * 1024 * 1024); }
+      catch { return new Response('invalid body', { status: 413, headers: SECURITY_HEADERS }); }
 
-      const ok = await verifySignature(raw, request.headers.get("x-hub-signature-256"), env.META_APP_SECRETS);
+      const ok = await verifySignature(raw, request.headers.get("x-hub-signature-256"), [env.META_APP_SECRET, env.META_APP_SECRETS].filter(Boolean).join(','));
       if (!ok) return new Response("invalid signature", { status: 401, headers: SECURITY_HEADERS });
 
       let payload: unknown;
@@ -36,9 +39,15 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, url: URL
         return new Response("bad json", { status: 400, headers: SECURITY_HEADERS });
       }
 
-      const jobs = extractJobs(payload);
-      if (jobs.length) {
-        await env.INBOX.sendBatch(jobs.map((job) => ({ body: { ...job, channel: 'whatsapp' as const } })));
+      try {
+        await receiveWhatsAppCoexistence(env, payload);
+        const jobs = extractJobs(payload);
+        for (let start = 0; start < jobs.length; start += 20) {
+          await env.INBOX.sendBatch(jobs.slice(start, start + 20).map(job => ({ body: { ...job, channel: 'whatsapp' as const } })));
+        }
+      } catch {
+        console.warn('[WA_WEBHOOK_PROCESSING_FAILED]');
+        return new Response('temporarily unavailable', { status: 503, headers: SECURITY_HEADERS });
       }
       return new Response("ok", { status: 200, headers: SECURITY_HEADERS });
     }

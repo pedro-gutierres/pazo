@@ -1,4 +1,4 @@
-import type { resolveAttendance } from '../../funnels/contract';
+import type { resolveAttendance } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './types';
 
@@ -19,9 +19,9 @@ export function buildBehaviorSection(
   singleLink: string,
 ): string[] {
   const health = context?.modules?.health === true;
-  const funnel = context?.funnel;
-  const selling = funnel?.objective_type === 'sell_link';
-  const scheduling = funnel?.objective_type === 'schedule_service';
+  const rule = context?.rule;
+  const selling = rule?.objective_type === 'sell_link';
+  const scheduling = rule?.objective_type === 'schedule_service';
   const agenda = attendance.canSchedule;
   const businessName = cfg.clinic_name || 'nosso negócio';
 
@@ -115,7 +115,7 @@ export function buildBehaviorSection(
       lines.push(`- Use os preços informados e encaminhe ${isSolo ? 'ao responsável' : 'à equipe'} quando os valores dependerem de cotação.`);
     }
     if (attendance.prices_note && attendance.price_strategy !== 'nunca') {
-      lines.push(`- Orientação para comunicar preços neste funil: ${attendance.prices_note}`);
+      lines.push(`- Orientação para comunicar preços nesta regra: ${attendance.prices_note}`);
     }
   }
 
@@ -123,13 +123,13 @@ export function buildBehaviorSection(
     lines.push(`- Condução ao agendamento: ${attendance.booking_guidance}`);
   }
   if (attendance.custom_instructions) {
-    lines.push(`- Instruções adicionais deste funil: ${attendance.custom_instructions}`);
+    lines.push(`- Instruções adicionais desta regra: ${attendance.custom_instructions}`);
   }
 
   if (attendance.advanced_prompt) {
     lines.push(
       '',
-      'PROMPT AVANÇADO DO FUNIL',
+      'PROMPT AVANÇADO DA REGRA',
       interpolatePrompt(attendance.advanced_prompt, {
         nome_negocio: businessName,
         horarios: cfg.hours || '',
@@ -140,7 +140,7 @@ export function buildBehaviorSection(
   }
 
   if (allFree) {
-    lines.push('A oferta do funil é uma cortesia. As instruções de estilo e os dados compartilhados só se aplicam se forem compatíveis com a gratuidade.');
+    lines.push('A oferta da regra é uma cortesia. As instruções de estilo e os dados compartilhados só se aplicam se forem compatíveis com a gratuidade.');
   }
 
   return lines;

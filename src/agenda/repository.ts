@@ -1,5 +1,5 @@
 import type { ProfessionalScope } from '../catalog/catalog';
-import { funnelCanScheduleSql } from '../funnels/repository';
+import { ruleCanScheduleSql } from '../rules/repository';
 import { getTenantById } from '../account/business-repo';
 import { refreshAgendaAfterProfessionalChange } from './readiness';
 import { dayShiftForProfessional } from './solo';
@@ -404,8 +404,8 @@ export interface AiAgendaAction {
   triggerMessageId: number;
   lease: string;
   channel?: 'whatsapp' | 'instagram';
-  funnelId: string;
-  funnelVersion: string;
+  ruleId: string;
+  ruleVersion: string;
   catalog?: true;
 }
 
@@ -416,7 +416,7 @@ const matchingServiceSnapshot = (tenant: string, professional: string, config: s
     WHERE t.id=${tenant} AND t.bot_config IS ${config} AND p.id=${professional} AND p.active=1
     AND p.catalog_scope_json IS ${scope} AND p.procedures_json IS ${legacy}))`;
 
-const currentAiWindow = (conversation: string, trigger: string, token: string, funnelId: string, version: string, booking = false) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
+const currentAiWindow = (conversation: string, trigger: string, token: string, ruleId: string, version: string, booking = false) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
   WHERE c.id=${conversation} AND c.tenant_id=?1 AND c.ai_paused=0 AND c.reply_scheduled_for IS NOT NULL
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
@@ -428,9 +428,9 @@ const currentAiWindow = (conversation: string, trigger: string, token: string, f
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
       AND (${booking ? `(?25=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
         AND json_type(t.bot_config,'$.channels.' || c.channel || '.allow_catalog_actions')='true'
-        AND EXISTS (SELECT 1 FROM funnels f WHERE f.tenant_id=t.id AND f.id=${funnelId} AND f.updated_at=${version}
-          AND f.id=json_extract(t.bot_config,'$.channels.' || c.channel || '.funnel_id')))
-        OR (?25=0 AND ` : ''}${funnelCanScheduleSql({ channel: 'c.channel', tenant: 't', id: funnelId, version,
+        AND EXISTS (SELECT 1 FROM rules ru WHERE ru.tenant_id=t.id AND ru.id=${ruleId} AND ru.updated_at=${version}
+          AND ru.id=json_extract(t.bot_config,'$.channels.' || c.channel || '.rule_id')))
+        OR (?25=0 AND ` : ''}${ruleCanScheduleSql({ channel: 'c.channel', tenant: 't', id: ruleId, version,
         ...(booking ? { service: '?18', professional: '?9' } : {}) })}${booking ? ')' : ''})))`;
 
 export async function createAppointment(
@@ -450,13 +450,13 @@ export async function createAppointment(
   aiAction?: AiAgendaAction,
   service?: AppointmentService,
 ): Promise<CreateAppointmentResult> {
-  const funnelRevision = aiAction ? JSON.stringify(aiAction.catalog
-    ? [aiAction.funnelId, aiAction.funnelVersion, service?.id]
-    : [aiAction.funnelId, aiAction.funnelVersion]) : null;
+  const ruleRevision = aiAction ? JSON.stringify(aiAction.catalog
+    ? [aiAction.ruleId, aiAction.ruleVersion, service?.id]
+    : [aiAction.ruleId, aiAction.ruleVersion]) : null;
   if (aiAction) {
-    const existing = await db.prepare('SELECT id,ai_funnel_revision FROM appointments WHERE tenant_id=?1 AND ai_reply_key=?2')
-      .bind(tenantId, aiAction.key).first<{ id: number; ai_funnel_revision: string }>();
-    if (existing) return existing.ai_funnel_revision === funnelRevision
+    const existing = await db.prepare('SELECT id,ai_rule_revision FROM appointments WHERE tenant_id=?1 AND ai_reply_key=?2')
+      .bind(tenantId, aiAction.key).first<{ id: number; ai_rule_revision: string }>();
+    if (existing) return existing.ai_rule_revision === ruleRevision
       ? { success: true, id: existing.id } : { success: false, conflict: true };
   }
   if (!professionalId)
@@ -487,7 +487,7 @@ export async function createAppointment(
     .bind(tenantId,phone,phoneNumberId ?? null).first<string>('id') : null;
   const result = await db
     .prepare(
-      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_funnel_revision)
+      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
          CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?18,?21
        WHERE (?15 IS NULL OR ${currentAiWindow('?13','?15','?16','?19','?20',true)})
@@ -508,7 +508,7 @@ export async function createAppointment(
       createdByName,
       aiAction?.conversationId ?? origin,
       aiAction?.key ?? null, aiAction?.triggerMessageId ?? null, aiAction?.lease ?? null, aiAction?.channel ?? 'whatsapp',
-      service?.id ?? null, aiAction?.funnelId ?? null, aiAction?.funnelVersion ?? null, funnelRevision,
+      service?.id ?? null, aiAction?.ruleId ?? null, aiAction?.ruleVersion ?? null, ruleRevision,
       service?.config ?? null, service?.scope ?? null, service?.legacy ?? null,
       Number(aiAction?.catalog === true),
     )
@@ -655,7 +655,7 @@ export async function confirmUpcomingAppointmentForContact(
         AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
         ORDER BY scheduled_at,id LIMIT 1)
       AND ${currentAiWindow('?3','?5','?6','?8','?9')}`).bind(tenantId,contactWaId,aiAction.conversationId,
-        aiAction.key,aiAction.triggerMessageId,aiAction.lease,aiAction.channel ?? 'whatsapp',aiAction.funnelId,aiAction.funnelVersion).run();
+        aiAction.key,aiAction.triggerMessageId,aiAction.lease,aiAction.channel ?? 'whatsapp',aiAction.ruleId,aiAction.ruleVersion).run();
     return result.meta.changes > 0;
   }
   const origin = await whatsappConversation(db,tenantId,contactWaId,phoneNumberId);

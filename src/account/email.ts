@@ -79,7 +79,7 @@ export async function sendTransactionalEmail(
 /**
  * Template base profissional do Pazo para e-mails institucionais e transacionais.
  */
-function renderEmailLayout(title: string, contentHtml: string): string {
+function renderEmailLayout(title: string, contentHtml: string, badgeLabel = "Segurança"): string {
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -101,7 +101,7 @@ function renderEmailLayout(title: string, contentHtml: string): string {
                     <span style="font-size: 22px; font-weight: 800; letter-spacing: -0.5px; color: #0c0d0e;">pazo</span>
                   </td>
                   <td align="right">
-                    <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #888;">Segurança</span>
+                    <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #888;">${badgeLabel}</span>
                   </td>
                 </tr>
               </table>
@@ -235,7 +235,7 @@ export async function sendWelcomeEmail(
       </a>
     </div>
     <p style="margin: 0; font-size: 13px; color: #666; line-height: 1.5;">
-      Você pode simular conversas antes de conectar o WhatsApp em <strong>Funis de atendimento</strong>.
+      Você pode simular conversas antes de conectar o WhatsApp em <strong>Regras</strong>.
     </p>
   `;
 
@@ -309,5 +309,64 @@ export async function sendSubscriptionConfirmedEmail(
     subject: `Assinatura confirmada: ${options.planName} · Pazo`,
     html: renderEmailLayout("Assinatura confirmada", content),
     text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Acesse: https://pazo.dev/home`,
+  });
+}
+
+export interface TeamInviteEmailOptions {
+  to: string;
+  inviteeName: string;
+  teamName: string;
+  inviterName: string;
+  roleLabel: string;
+  inviteUrl: string;
+  portalUrl: string;
+}
+
+function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Envia e-mail de convite para o portal exclusivo de uma equipe (<slug>.pazo.dev).
+ */
+export async function sendTeamInviteEmail(
+  env: Env,
+  options: TeamInviteEmailOptions,
+): Promise<EmailSendResult> {
+  const safeInvitee = escapeEmailHtml(options.inviteeName);
+  const safeTeam = escapeEmailHtml(options.teamName);
+  const safeInviter = escapeEmailHtml(options.inviterName);
+  const safeRole = escapeEmailHtml(options.roleLabel);
+  const safeInviteUrl = escapeEmailHtml(options.inviteUrl);
+  const safePortalUrl = escapeEmailHtml(options.portalUrl);
+
+  const content = `
+    <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Convite para a equipe ${safeTeam}</h1>
+    <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #333;">
+      Olá, <strong>${safeInvitee}</strong>! <strong>${safeInviter}</strong> convidou você para acessar o portal da equipe <strong>${safeTeam}</strong> como <strong>${safeRole}</strong>.
+    </p>
+    <div style="text-align: center; margin: 28px 0;">
+      <a href="${safeInviteUrl}" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
+        Aceitar convite e acessar &rarr;
+      </a>
+    </div>
+    <p style="margin: 0 0 12px 0; font-size: 13px; color: #666; line-height: 1.5;">
+      Depois de aceitar, seus próximos acessos serão sempre pelo portal exclusivo da equipe: <a href="${safePortalUrl}" style="color: #0c0d0e; font-weight: 600;">${safePortalUrl}</a>.
+    </p>
+    <p style="margin: 0; font-size: 12px; color: #888; line-height: 1.5;">
+      Este convite expira em <strong>7 dias</strong>. Se você não esperava este convite, basta ignorar este e-mail.
+    </p>
+  `;
+
+  return sendTransactionalEmail(env, {
+    to: options.to,
+    subject: `Convite para a equipe ${options.teamName} · Pazo`,
+    html: renderEmailLayout(`Convite para ${safeTeam}`, content, "Convite"),
+    text: `Olá ${options.inviteeName}! ${options.inviterName} convidou você para a equipe ${options.teamName} como ${options.roleLabel}. Aceite seu convite em: ${options.inviteUrl} (válido por 7 dias).`,
   });
 }

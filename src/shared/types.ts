@@ -5,6 +5,7 @@ export interface Env {
   // Recursos da Cloudflare (ligados em wrangler.jsonc)
   DB: D1Database;
   INBOX: Queue<QueueJob>;
+  WA_IMPORT?: Queue<{ objectKey: string }>;
   MEDIA_BUCKET?: R2Bucket;
   AI?: Ai;
   ASSETS?: Fetcher;
@@ -33,6 +34,7 @@ export interface Env {
   META_IG_CONFIG_ID?: string;
   META_IG_REDIRECT_URI?: string;
   IG_VERIFY_TOKEN?: string;
+  WA_SIGNUP_WORKSPACES?: string;
   META_EMBEDDED_CONFIG_ID?: string; // Configuration ID do Facebook Login for Business (WhatsApp Embedded Signup)
   STRIPE_ENABLED?: string;
   STRIPE_ENVIRONMENT?: string;
@@ -48,11 +50,13 @@ export interface Env {
   BILLING_EMAIL_FROM?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  APP_BASE_DOMAIN?: string;
 }
 
 // Uma mensagem recebida do paciente, já "limpa", que viaja pela fila.
 export interface InboundJob {
   channel?: 'whatsapp';
+  wabaId?: string;
   phoneNumberId: string; // número da clínica que recebeu (chave de roteamento)
   from: string;          // número do paciente
   contactName?: string;
@@ -170,6 +174,9 @@ export interface Tenant {
   wa_health_failures?: number;
   wa_health_updated_at?: string | null;
   wa_health_error?: string | null;
+  wa_connection_generation?: number;
+  wa_connection_mode?: 'cloud' | 'coexistence' | null;
+  wa_registration_pin_enc?: string | null;
   monthly_responses_limit?: number | null;
   created_at?: string;
   plan_status?: "active" | "past_due" | "canceled" | string;
@@ -184,6 +191,7 @@ export interface WorkspaceSummary {
   name: string;
   is_owner: boolean;
   role: WorkspaceRole;
+  team_structure?: BusinessTeamStructure | null;
   modules: import('../account/workspace-modules').WorkspaceModules;
   owner_name?: string;
   owner_email?: string;
@@ -192,13 +200,45 @@ export interface WorkspaceSummary {
   created_at: string;
 }
 
-export interface WorkspaceMemberItem {
-  id: number;
+export type TeamRole = 'admin' | 'member';
+
+export interface AccountTeamRecord {
+  id: string;
+  owner_user_id: number;
+  name: string;
+  slug: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeamMemberSummary {
+  id: string;
   user_id: number;
   name: string;
   email: string;
-  role: "owner" | "admin" | "member";
+  role: TeamRole;
+  all_workspaces: boolean;
+  workspace_ids: string[];
   created_at: string;
+}
+
+export interface TeamInviteSummary {
+  id: string;
+  name: string;
+  email: string;
+  role: TeamRole;
+  all_workspaces: boolean;
+  workspace_ids: string[];
+  expires_at: string;
+  created_at: string;
+}
+
+export interface PortalContextSummary {
+  kind: 'main' | 'team';
+  teamId?: string;
+  teamName?: string;
+  teamSlug?: string;
+  teamRole?: WorkspaceRole | null;
 }
 
 export interface ClinicWhatsAppStatus {
@@ -215,6 +255,11 @@ export interface ClinicWhatsAppStatus {
   webhook_url: string;
   verify_token_configured: boolean;
   app_secrets_configured: boolean;
+  connection_mode?: 'cloud' | 'coexistence' | null;
+  has_registration_pin?: boolean;
+  can_reveal_pin?: boolean;
+  pending_signup_id?: string | null;
+  sync?: { kind: string; status: string; progress: number }[];
   embedded_signup: {
     enabled: boolean;
     app_id: string | null;
@@ -249,7 +294,7 @@ export interface ProcedureItem {
 }
 
 export interface ChannelAttendanceConfig {
-  funnel_id?: string;
+  rule_id?: string;
   allow_catalog_actions?: boolean;
 }
 

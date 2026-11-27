@@ -16,8 +16,8 @@ import {
   getUpcomingAppointments, listProfessionals,
 } from '../db';
 import {
-  funnelMeeting, meetingAllowsProfessional, resolveAttendance, type ResolvedFunnel,
-} from '../funnels/contract';
+  ruleMeeting, meetingAllowsProfessional, resolveAttendance, type ResolvedRule,
+} from '../rules/contract';
 import type { ImageAttachment } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
@@ -38,19 +38,19 @@ function findProfessional(professionals: ProfessionalRecord[], id?: number, name
 async function proposeMeetingSlot(
   env: Env,
   tenant: Tenant,
-  funnel: ResolvedFunnel,
+  rule: ResolvedRule,
   row: InboundRow,
   preferred: string | undefined,
   previous: MeetingOffer | null,
 ): Promise<MeetingProposalOutcome> {
-  const meeting = funnelMeeting(funnel);
+  const meeting = ruleMeeting(rule);
   if (!meeting) return { ok: false, message: SCHEDULING_UNAVAILABLE };
   const proactive = meeting.scheduling_policy === 'earliest_available';
   if (!proactive && !validLocalDate(preferred)) {
     return { ok: false, message: 'Qual dia e horário você prefere para a reunião?' };
   }
   const config = tenantConfig(tenant);
-  const offer = selectedCatalogItems(config, funnel)?.[0];
+  const offer = selectedCatalogItems(config, rule)?.[0];
   if (!offer?.duration) return { ok: false, message: SCHEDULING_UNAVAILABLE };
 
   const eligible = (await listProfessionals(env.DB, tenant.id, true)).filter(pro =>
@@ -77,8 +77,8 @@ async function proposeMeetingSlot(
     professionalName: next.professional.name,
     message: `Posso marcar a reunião para ${formattedTime} com ${next.professional.name}. Esse horário funciona para você?`,
     meetingOffer: {
-      funnelId: funnel.id,
-      funnelVersion: funnel.updated_at,
+      ruleId: rule.id,
+      ruleVersion: rule.updated_at,
       scheduledAt: next.scheduledAt,
       professionalId: next.professional.id,
       agreedAt,
@@ -91,7 +91,7 @@ export async function generateReplyDelivery(
   job: ChannelReplyJob,
   run: ReplyRun,
   tenant: Tenant,
-  funnel: ResolvedFunnel | null,
+  rule: ResolvedRule | null,
   rows: InboundRow[],
   expected: string,
   returningCustomer = false,
@@ -103,7 +103,7 @@ export async function generateReplyDelivery(
   const canBookCatalog = Boolean(
     access.modules.agenda && tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
   );
-  const attendance = resolveAttendance(funnel, access.modules.agenda);
+  const attendance = resolveAttendance(rule, access.modules.agenda);
   const canBookAny = attendance.canSchedule || (allowCatalogActions && canBookCatalog);
 
   let image: ImageAttachment | undefined;
@@ -124,7 +124,7 @@ export async function generateReplyDelivery(
   const usefulText = rows.some(row =>
     row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
   if (!image && !usefulText) {
-    return formatDelivery(env, job, tenant, funnel, rows, expected, { reply: UNSUPPORTED_MESSAGE });
+    return formatDelivery(env, job, tenant, rule, rows, expected, { reply: UNSUPPORTED_MESSAGE });
   }
 
   const history = await replyHistory(env, job, rows);
@@ -132,12 +132,12 @@ export async function generateReplyDelivery(
     ? await Promise.all([getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true)])
     : [[], []];
 
-  const meeting = funnelMeeting(funnel);
+  const meeting = ruleMeeting(rule);
   let loadedOffer: MeetingOffer | null | undefined;
   const getPreviousOffer = async () => {
     if (loadedOffer !== undefined) return loadedOffer;
-    loadedOffer = funnel && meeting
-      ? await lastMeetingOffer(env.DB, job, run.reply_epoch, funnel.id, funnel.updated_at)
+    loadedOffer = rule && meeting
+      ? await lastMeetingOffer(env.DB, job, run.reply_epoch, rule.id, rule.updated_at)
       : null;
     return loadedOffer;
   };
@@ -150,15 +150,15 @@ export async function generateReplyDelivery(
       hasPreviousMeetingOffer: async () => Boolean(await getPreviousOffer()),
 
       proposeMeeting: async ({ preferredAt }) => {
-        if (!funnel) return { ok: false, message: SCHEDULING_UNAVAILABLE };
+        if (!rule) return { ok: false, message: SCHEDULING_UNAVAILABLE };
         const previous = await getPreviousOffer();
-        const proposal = await proposeMeetingSlot(env, tenant, funnel, rows.at(-1)!, preferredAt, previous);
+        const proposal = await proposeMeetingSlot(env, tenant, rule, rows.at(-1)!, preferredAt, previous);
         if (proposal.meetingOffer) loadedOffer = proposal.meetingOffer;
         return proposal;
       },
 
-      bookAppointment: async ({ offer, inFunnel, isMeeting, scheduledAt, customerName, professionalId, professionalName, notes }) => {
-        if (!funnel) return { ok: false, message: SCHEDULING_UNAVAILABLE };
+      bookAppointment: async ({ offer, inRule, isMeeting, scheduledAt, customerName, professionalId, professionalName, notes }) => {
+        if (!rule) return { ok: false, message: SCHEDULING_UNAVAILABLE };
         const context = await currentReply(env, job, run, expected);
         if (!context) return { ok: false, aborted: true, message: '' };
 
@@ -171,7 +171,7 @@ export async function generateReplyDelivery(
           confirmedOffer = previous && previous.scheduledAt === scheduledAt && futureCatalogSlot(previous.scheduledAt)
             ? previous : null;
           if (!confirmedOffer) {
-            const nextOffer = await proposeMeetingSlot(env, tenant, funnel, rows.at(-1)!, scheduledAt, previous);
+            const nextOffer = await proposeMeetingSlot(env, tenant, rule, rows.at(-1)!, scheduledAt, previous);
             if (nextOffer.meetingOffer) loadedOffer = nextOffer.meetingOffer;
             return {
               ok: false,
@@ -181,7 +181,7 @@ export async function generateReplyDelivery(
           }
           finalScheduledAt = confirmedOffer.scheduledAt;
           assignedProfessionalId = confirmedOffer.professionalId;
-        } else if (!inFunnel && !futureCatalogSlot(scheduledAt)) {
+        } else if (!inRule && !futureCatalogSlot(scheduledAt)) {
           return { ok: false, message: 'Informe um dia e horário futuro válido para o agendamento.' };
         }
 
@@ -210,9 +210,9 @@ export async function generateReplyDelivery(
           triggerMessageId: job.triggerMessageId,
           lease: run.lease_token,
           channel,
-          funnelId: funnel.id,
-          funnelVersion: funnel.updated_at,
-          ...(!inFunnel ? { catalog: true as const } : {}),
+          ruleId: rule.id,
+          ruleVersion: rule.updated_at,
+          ...(!inRule ? { catalog: true as const } : {}),
         };
         const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
         const contactWaId = job.channel === 'instagram' ? null : job.from;
@@ -242,7 +242,7 @@ export async function generateReplyDelivery(
 
         if (!created.success) {
           if (isMeeting && confirmedOffer) {
-            const nextOffer = await proposeMeetingSlot(env, tenant, funnel, rows.at(-1)!, finalScheduledAt, confirmedOffer);
+            const nextOffer = await proposeMeetingSlot(env, tenant, rule, rows.at(-1)!, finalScheduledAt, confirmedOffer);
             if (nextOffer.meetingOffer) loadedOffer = nextOffer.meetingOffer;
             return {
               ok: false,
@@ -273,15 +273,15 @@ export async function generateReplyDelivery(
       },
 
       confirmAppointment: async () => {
-        if (!funnel) return { ok: false, message: 'A equipe pode ajudar a verificar o agendamento.' };
+        if (!rule) return { ok: false, message: 'A equipe pode ajudar a verificar o agendamento.' };
         const source = {
           key: replyKey(job),
           conversationId: job.conversationId,
           triggerMessageId: job.triggerMessageId,
           lease: run.lease_token,
           channel,
-          funnelId: funnel.id,
-          funnelVersion: funnel.updated_at,
+          ruleId: rule.id,
+          ruleVersion: rule.updated_at,
         };
         const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
         const contactWaId = job.channel === 'instagram' ? '' : job.from;
@@ -303,7 +303,7 @@ export async function generateReplyDelivery(
       mode: 'production',
       channel,
       config,
-      funnel,
+      rule,
       modules: access.modules,
       allowCatalogActions,
       canBookCatalog,
@@ -330,14 +330,14 @@ export async function generateReplyDelivery(
   if (!engineResult) return null;
   if (!await currentReply(env, job, run, expected)) return null;
 
-  return formatDelivery(env, job, tenant, funnel, rows, expected, engineResult);
+  return formatDelivery(env, job, tenant, rule, rows, expected, engineResult);
 }
 
 async function formatDelivery(
   env: Env,
   job: ChannelReplyJob,
   tenant: Tenant,
-  funnel: ResolvedFunnel | null,
+  rule: ResolvedRule | null,
   rows: InboundRow[],
   expected: string,
   result: {
@@ -351,7 +351,7 @@ async function formatDelivery(
   },
 ): Promise<Delivery> {
   const access = commercialAccess(tenant);
-  const format = resolveAttendance(funnel, access.modules.agenda);
+  const format = resolveAttendance(rule, access.modules.agenda);
   const text = result.reply.trim().slice(0, 4000) || WAIT_FOR_TEAM;
   const followUpLink = result.followUpLink;
 

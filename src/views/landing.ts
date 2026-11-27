@@ -15,7 +15,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Pazo — Atendimento com IA no WhatsApp e Instagram</title>
-  <meta name="description" content="Atenda clientes no WhatsApp e Instagram com IA. Configure funis, catálogo e agenda de um ou vários negócios em um só painel.">
+  <meta name="description" content="Atenda clientes no WhatsApp e Instagram com IA. Configure regras, catálogo e agenda de um ou vários negócios em um só painel.">
   ${PAZO_PUBLIC_THEME_INIT}
   ${PAZO_STYLE_LINKS}
   ${PAZO_FONT_LINK}
@@ -40,7 +40,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
   <section class="pazo-hero" aria-labelledby="heroTitle">
     <div class="pazo-hero-copy">
       <h1 id="heroTitle">Atendimento com IA no WhatsApp e no Instagram, sob o seu controle.</h1>
-      <p class="pazo-hero-lead">Configure funis, catálogo e agenda em um só painel — para um negócio ou vários. A IA responde texto, áudio e imagem no horário do cliente e pausa assim que sua equipe assume.</p>
+      <p class="pazo-hero-lead">Configure regras, catálogo e agenda em um só painel — para um negócio ou vários. A IA responde texto, áudio e imagem no horário do cliente e pausa assim que sua equipe assume.</p>
       <div class="pazo-hero-actions">
         <a href="/register" class="pazo-primary">Criar conta e simular</a>
         <a href="#planos" class="pazo-secondary">Ver planos</a>
@@ -114,7 +114,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       </article>
       <article class="pazo-capability-item">
         <h3>WhatsApp e Instagram oficiais no mesmo painel</h3>
-        <p>Conecte múltiplos negócios e opere conversas, funis, CRM e follow-up com leitura clara de cada canal sem alternar entre ferramentas.</p>
+        <p>Conecte múltiplos negócios e opere conversas, regras, CRM e follow-up com leitura clara de cada canal sem alternar entre ferramentas.</p>
         <div class="pazo-capability-pills">
           <span class="pazo-channel-pill" data-channel-theme="whatsapp">WhatsApp Business</span>
           <span class="pazo-channel-pill" data-channel-theme="instagram">Instagram Direct</span>
@@ -132,7 +132,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <li>
         <span class="pazo-step-num" aria-hidden="true">1</span>
         <h3>Simule na hora</h3>
-        <p>Crie um negócio, cadastre uma oferta, salve as configurações e use o simulador em Funis de atendimento para conferir como a IA responde.</p>
+        <p>Crie um negócio, cadastre uma oferta, salve as configurações e use o simulador em Regras para conferir como a IA responde.</p>
       </li>
       <li>
         <span class="pazo-step-num" aria-hidden="true">2</span>
@@ -165,7 +165,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <div class="pazo-faq">
         <details>
           <summary>Preciso cadastrar cartão para começar?</summary>
-          <p>O plano Free é grátis e sem vencimento. Você pode simular em Funis de atendimento e ativar cada canal em Atendimento por IA após configurar o atendimento e conectar o canal. A disponibilidade na Agenda é exigida para os funis com agendamento.</p>
+          <p>O plano Free é grátis e sem vencimento. Você pode simular em Regras e ativar cada canal em Ativação após configurar o atendimento e conectar o canal. A disponibilidade na Agenda é exigida para as regras com agendamento.</p>
         </details>
         <details>
           <summary>E se o negócio já usar outro sistema de agenda?</summary>

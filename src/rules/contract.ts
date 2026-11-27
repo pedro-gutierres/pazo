@@ -1,10 +1,10 @@
 import type { SupportedChannel } from '../channels/channels';
 import type { BusinessTeamStructure } from '../shared/types';
 
-export const funnelObjectives = ['schedule_service', 'qualify_handoff', 'sell_link', 'support_triage'] as const;
-export type AttendanceObjective = typeof funnelObjectives[number];
+export const ruleObjectives = ['schedule_service', 'qualify_handoff', 'sell_link', 'support_triage'] as const;
+export type AttendanceObjective = typeof ruleObjectives[number];
 
-export const funnelAdaptiveSummaries: Record<AttendanceObjective, { solo: string; team: string; neutral: string }> = {
+export const ruleAdaptiveSummaries: Record<AttendanceObjective, { solo: string; team: string; neutral: string }> = {
   schedule_service: {
     solo: 'Conduz o lead até um atendimento agendado com você, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os horários e agenda o serviço diretamente com você.',
     team: 'Conduz o lead até um atendimento agendado com sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
@@ -27,32 +27,32 @@ export const funnelAdaptiveSummaries: Record<AttendanceObjective, { solo: string
   },
 };
 
-export function funnelObjectiveSummary(key: AttendanceObjective, teamStructure?: BusinessTeamStructure | null): string {
+export function ruleObjectiveSummary(key: AttendanceObjective, teamStructure?: BusinessTeamStructure | null): string {
   const variant = teamStructure === 'solo' ? 'solo' : teamStructure === 'team' ? 'team' : 'neutral';
-  return funnelAdaptiveSummaries[key][variant];
+  return ruleAdaptiveSummaries[key][variant];
 }
 
-export const funnelDescriptions = {
+export const ruleDescriptions = {
   schedule_service: {
     label: 'Agendar serviço',
-    summary: funnelAdaptiveSummaries.schedule_service.neutral,
+    summary: ruleAdaptiveSummaries.schedule_service.neutral,
   },
   qualify_handoff: {
     label: 'Qualificar e agendar',
-    summary: funnelAdaptiveSummaries.qualify_handoff.neutral,
+    summary: ruleAdaptiveSummaries.qualify_handoff.neutral,
   },
   sell_link: {
     label: 'Vender produto',
-    summary: funnelAdaptiveSummaries.sell_link.neutral,
+    summary: ruleAdaptiveSummaries.sell_link.neutral,
   },
   support_triage: {
     label: 'Prestar suporte geral',
-    summary: funnelAdaptiveSummaries.support_triage.neutral,
+    summary: ruleAdaptiveSummaries.support_triage.neutral,
   },
 } satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 
 export const playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, catalog_items: 10 } as const;
-export const funnelTextLimits = { short: 300, answer: 1000, long: 2000, guidance: 500, name: 120, url: 2048, roomUrl: 986 } as const;
+export const ruleTextLimits = { short: 300, answer: 1000, long: 2000, guidance: 500, name: 120, url: 2048, roomUrl: 986 } as const;
 
 type FaqItem = { question: string; answer: string; target_id?: string };
 type Playbook = { objections?: { trigger: string; response: string; target_id?: string }[]; faq_items?: FaqItem[] };
@@ -70,27 +70,27 @@ export type MeetingSteps = Qualifying & {
   outside_hours_instruction?: string;
 };
 
-export const funnelTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
-export const funnelVoicePercentages = [25, 50, 75, 100] as const;
-export const funnelPriceStrategies = ['nunca', 'direto', 'avaliacao', 'a_partir_de', 'tabela_fixa', 'valor_produto'] as const;
-export const funnelFallbacks = ['aguardar_especialista', 'contato_suporte', 'avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
-export const funnelBehaviorTextLimits = {
+export const ruleTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
+export const ruleVoicePercentages = [25, 50, 75, 100] as const;
+export const rulePriceStrategies = ['nunca', 'direto', 'avaliacao', 'a_partir_de', 'tabela_fixa', 'valor_produto'] as const;
+export const ruleFallbacks = ['aguardar_especialista', 'contato_suporte', 'avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
+export const ruleBehaviorTextLimits = {
   voice_id: 128, handoff_phone: 32, prices_note: 700, message_style: 500, emoji_style: 500,
   booking_guidance: 500, custom_instructions: 700, advanced_prompt: 4000,
 } as const;
 
-export type FunnelBehavior = Partial<Record<keyof typeof funnelBehaviorTextLimits, string>> & {
-  tone?: typeof funnelTones[number];
+export type RuleBehavior = Partial<Record<keyof typeof ruleBehaviorTextLimits, string>> & {
+  tone?: typeof ruleTones[number];
   response_delay_seconds?: number;
   voice_replies?: boolean;
-  voice_reply_percentage?: typeof funnelVoicePercentages[number];
+  voice_reply_percentage?: typeof ruleVoicePercentages[number];
   split_messages?: boolean;
-  price_strategy?: typeof funnelPriceStrategies[number];
-  unfilled_fallback?: typeof funnelFallbacks[number];
+  price_strategy?: typeof rulePriceStrategies[number];
+  unfilled_fallback?: typeof ruleFallbacks[number];
   send_secondary_contact_on_finish?: boolean;
 };
 
-export type FunnelDefinition = { behavior?: FunnelBehavior } & (
+export type RuleDefinition = { behavior?: RuleBehavior } & (
   | { objective_type: 'schedule_service'; steps: Playbook & { service_ids: string[]; delay_tolerance?: string } }
   | { objective_type: 'qualify_handoff'; steps:
       | (Qualifying & { attendance_mode: 'chat'; whatsapp_phone?: string })
@@ -98,46 +98,46 @@ export type FunnelDefinition = { behavior?: FunnelBehavior } & (
   | { objective_type: 'sell_link'; steps: Playbook & { products: CatalogProductSelection[] } }
   | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } });
 
-export type Funnel = FunnelDefinition & { id: string; name: string; updated_at: string };
-export type FunnelSummary = Pick<Funnel, 'id' | 'name' | 'updated_at' | 'objective_type'>;
-export type FunnelChannel = { channel: SupportedChannel; enabled: boolean };
-export type ListedFunnel = FunnelSummary & { channels: FunnelChannel[] };
-export type FunnelDetail = Funnel & { channels: FunnelChannel[] };
-export type ResolvedFunnel = Funnel & { professional_active: boolean; catalog_ready?: boolean };
-export type FunnelImpact = { channel: SupportedChannel; pauses: boolean };
-export type FunnelConfirmation = { confirmation: string; impact: FunnelImpact[] };
+export type Rule = RuleDefinition & { id: string; name: string; updated_at: string };
+export type RuleSummary = Pick<Rule, 'id' | 'name' | 'updated_at' | 'objective_type'>;
+export type RuleChannel = { channel: SupportedChannel; enabled: boolean };
+export type ListedRule = RuleSummary & { channels: RuleChannel[] };
+export type RuleDetail = Rule & { channels: RuleChannel[] };
+export type ResolvedRule = Rule & { professional_active: boolean; catalog_ready?: boolean };
+export type RuleImpact = { channel: SupportedChannel; pauses: boolean };
+export type RuleConfirmation = { confirmation: string; impact: RuleImpact[] };
 
-export function funnelMeeting(funnel?: FunnelDefinition | null) {
-  return funnel?.objective_type === 'qualify_handoff' && funnel.steps.attendance_mode === 'local_agenda_with_room_link'
-    ? funnel.steps : null;
+export function ruleMeeting(rule?: RuleDefinition | null) {
+  return rule?.objective_type === 'qualify_handoff' && rule.steps.attendance_mode === 'local_agenda_with_room_link'
+    ? rule.steps : null;
 }
 
-export function meetingAllowsProfessional(meeting: ReturnType<typeof funnelMeeting>, id: number) {
+export function meetingAllowsProfessional(meeting: ReturnType<typeof ruleMeeting>, id: number) {
   return !meeting || meeting.professional_ids.includes(id);
 }
 
-export function funnelWhatsAppLink(funnel?: FunnelDefinition | null) {
-  if (funnel?.objective_type !== 'qualify_handoff' || funnel.steps.attendance_mode !== 'chat') return;
-  const phone = funnel.steps.whatsapp_phone;
+export function ruleWhatsAppLink(rule?: RuleDefinition | null) {
+  if (rule?.objective_type !== 'qualify_handoff' || rule.steps.attendance_mode !== 'chat') return;
+  const phone = rule.steps.whatsapp_phone;
   if (phone) return 'https://wa.me/' + (phone.length <= 11 ? '55' + phone : phone);
 }
 
-export function isServiceBooking(funnel?: FunnelDefinition | null) {
-  return funnel?.objective_type === 'schedule_service';
+export function isServiceBooking(rule?: RuleDefinition | null) {
+  return rule?.objective_type === 'schedule_service';
 }
 
-export function resolveAttendance(funnel: FunnelDefinition | null | undefined, agenda: boolean) {
-  const attendance = funnel?.behavior;
+export function resolveAttendance(rule: RuleDefinition | null | undefined, agenda: boolean) {
+  const attendance = rule?.behavior;
   const delay = attendance?.response_delay_seconds;
-  const meeting = funnelMeeting(funnel);
-  const requiresAgenda = isServiceBooking(funnel) || Boolean(meeting);
+  const meeting = ruleMeeting(rule);
+  const requiresAgenda = isServiceBooking(rule) || Boolean(meeting);
   return {
     ...attendance,
     response_delay_seconds: Number.isInteger(delay) ? Math.min(180, Math.max(0, delay!)) : 90,
     split_messages: attendance?.split_messages === true,
     requiresAgenda,
     canSchedule: agenda && requiresAgenda,
-    canHandoff: (funnel?.objective_type === 'qualify_handoff' && funnel.steps.attendance_mode === 'chat')
-      || (funnel?.objective_type === 'support_triage' && Boolean(funnel.steps.escalation_rule)),
+    canHandoff: (rule?.objective_type === 'qualify_handoff' && rule.steps.attendance_mode === 'chat')
+      || (rule?.objective_type === 'support_triage' && Boolean(rule.steps.escalation_rule)),
   };
 }

@@ -1,4 +1,4 @@
-import { funnelTextLimits as limits, playbookLimits } from '../funnels/contract';
+import { ruleTextLimits as limits, playbookLimits } from '../rules/contract';
 
 const groups = {
   qualification_questions: [{ key: 'question', title: 'Pergunta de qualificação', limit: limits.short }],
@@ -53,7 +53,7 @@ function addPlaybookRow(section: HTMLElement, key: Group, value?: Row) {
   const button = section.querySelector('[data-playbook-add]') as unknown as HTMLButtonElement;
   if (list.childElementCount >= playbookLimits[key]) return;
   const row = document.createElement('div');
-  row.className = 'pazo-funnel-playbook-row space-y-2';
+  row.className = 'pazo-rule-playbook-row space-y-2';
   if (key === 'faq_items' || key === 'objections') {
     const targetId = typeof value === 'string' ? '' : value?.target_id ?? '';
     if (currentTargets.length >= 2) row.append(buildTargetSelect(targetId));

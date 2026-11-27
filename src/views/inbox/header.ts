@@ -1,6 +1,7 @@
 import { accountOverviewPath, channelNames, connectionTab } from '../../shared/dashboard-navigation';
 import { escapeHtml } from '../../shared/http';
 import type { SupportedChannel } from '../../channels/channels';
+import type { PortalContextSummary } from '../../shared/types';
 
 function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   const name = channelNames[channel];
@@ -11,15 +12,26 @@ function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {
   </button>`;
 }
 
-export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: boolean, initialTitle: string): string {
+export function inboxHeaderHtml(
+  userSlug: string | undefined,
+  hasWorkspace: boolean,
+  initialTitle: string,
+  portal?: PortalContextSummary,
+): string {
   const current = ' aria-current="page"';
   const workspaceHidden = hasWorkspace ? ' hidden' : '';
-  const brandHref = accountOverviewPath(userSlug);
+  const isTeamPortal = portal?.kind === 'team';
+  const isTeamMember = isTeamPortal && portal?.teamRole === 'member';
+  const brandHref = isTeamMember ? '#conversas' : accountOverviewPath(userSlug);
+  const brandAttrs = isTeamMember
+    ? `href="${brandHref}" onclick="event.preventDefault();selectNavigationTab('conversas')" aria-label="Pazo, Conversas"`
+    : `href="${brandHref}" aria-label="Pazo, Visão geral"`;
   return `
 <button class="pazo-nav-backdrop" onclick="closeVerticalMenu()" aria-label="Fechar navegação" tabindex="-1"></button>
 <aside id="verticalMenuContainer" class="pazo-sidebar" aria-label="Navegação do Pazo">
-  <a href="${brandHref}" class="pazo-brand" aria-label="Pazo, Visão geral"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
-  <button type="button" class="pazo-nav-item" data-nav-tab="overview"${hasWorkspace ? '' : current} aria-label="Visão geral" title="Visão geral" onclick="selectNavigationTab('overview')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Visão geral</span></button>
+  <a ${brandAttrs} class="pazo-brand"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
+  <button type="button" class="pazo-nav-item" data-nav-tab="overview"${hasWorkspace ? '' : current}${isTeamMember ? ' hidden' : ''} aria-label="Visão geral" title="Visão geral" onclick="selectNavigationTab('overview')"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i><span>Visão geral</span></button>
+  ${isTeamPortal ? '' : `<button type="button" class="pazo-nav-item" data-nav-tab="equipe" hidden aria-label="Equipe" title="Equipe" onclick="selectNavigationTab('equipe')"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Equipe</span></button>`}
   <div class="pazo-nav-divider" role="separator"></div>
 
   <!-- Seletor interativo de Workspace no Menu Lateral -->
@@ -34,13 +46,10 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
 
     <!-- Lista suspensa de Workspaces acessíveis -->
     <div id="sidebarWorkspaceDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-pazo-panel rounded-xl border border-pazo-line overflow-hidden py-1.5 transition-all text-xs pazo-floating-panel" style="max-height: 320px; overflow-y: auto;">
-      <div class="px-3 py-1.5 text-[11px] font-semibold text-pazo-muted border-b border-pazo-line mb-1">
-        <span>Workspaces</span>
-      </div>
       <div id="sidebarWorkspacesList" class="space-y-0.5 px-1.5 py-0.5">
         <!-- Renderizado dinamicamente via JS -->
       </div>
-      <div class="border-t border-pazo-line mt-1.5 pt-1.5 px-1.5">
+      <div id="sidebarCreateWorkspaceWrap" class="border-t border-pazo-line mt-1.5 pt-1.5 px-1.5"${isTeamPortal ? ' hidden' : ''}>
         <button id="sidebarBtnCreateWorkspace" type="button" class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-pazo-text hover:bg-pazo-soft font-semibold transition" onclick="triggerCreateWorkspaceFromSidebar(event)">
           <i class="fa-solid fa-plus text-pazo-accent text-xs" aria-hidden="true"></i>
           <span>Criar novo workspace</span>
@@ -50,15 +59,17 @@ export function inboxHeaderHtml(userSlug: string | undefined, hasWorkspace: bool
   </div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal"${hasWorkspace ? '' : ' hidden'}>
-    <button class="pazo-nav-item" data-nav-tab="funis"${workspaceHidden} aria-label="Funis de atendimento" title="Funis de atendimento" onclick="selectNavigationTab('funis')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Funis de atendimento</span></button>
-    <button class="pazo-nav-item" data-nav-tab="atendimento-ia"${workspaceHidden} aria-label="Atendimento por IA" title="Atendimento por IA" onclick="selectNavigationTab('atendimento-ia')"><i class="fa-solid fa-robot" aria-hidden="true"></i><span>Atendimento por IA</span></button>
     <button type="button" class="pazo-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas" onclick="selectNavigationTab('conversas')"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Conversas</span></button>
+    <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
+    <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
+    <button class="pazo-nav-item" data-nav-tab="followup"${workspaceHidden} aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Follow-up</span></button>
+    <div class="pazo-nav-group-divider" role="separator" data-channel-admin${workspaceHidden}></div>
+    <button class="pazo-nav-item" data-nav-tab="regras"${workspaceHidden} aria-label="Regras" title="Regras" onclick="selectNavigationTab('regras')"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Regras</span></button>
+    <button class="pazo-nav-item" data-nav-tab="ativacao"${workspaceHidden} aria-label="Ativação" title="Ativação" onclick="selectNavigationTab('ativacao')"><i class="fa-solid fa-power-off" aria-hidden="true"></i><span>Ativação</span></button>
+    <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Catálogo" title="Catálogo" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Catálogo</span></button>
+    <div class="pazo-nav-group-divider" role="separator" data-channel-admin${workspaceHidden}></div>
     ${channelMenu('whatsapp',hasWorkspace)}
     ${channelMenu('instagram',hasWorkspace)}
-    <button class="pazo-nav-item" data-nav-tab="offers"${workspaceHidden} aria-label="Catálogo" title="Catálogo" onclick="selectNavigationTab('offers')"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Catálogo</span></button>
-    <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda" onclick="selectNavigationTab('agenda')"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Agenda</span></button>
-    <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil" onclick="selectNavigationTab('crm')"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>Funil</span></button>
-    <button class="pazo-nav-item" data-nav-tab="followup"${workspaceHidden} aria-label="Follow-up" title="Follow-up" onclick="selectNavigationTab('followup')"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Follow-up</span></button>
     <button class="pazo-nav-item" data-nav-tab="tracking"${workspaceHidden} aria-label="Tráfego &amp; Integrações" title="Tráfego &amp; Integrações" onclick="selectNavigationTab('tracking')"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Tráfego &amp; Integrações</span></button>
     <button id="workspaceSettingsIconBtn" type="button" class="pazo-nav-item" data-nav-tab="workspace-settings"${workspaceHidden} aria-label="Configurações" title="Configurações" onclick="selectNavigationTab('workspace-settings')"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>Configurações</span><i id="workspaceSettingsWarningIcon" class="fa-solid fa-triangle-exclamation pazo-nav-warning-icon" aria-hidden="true" hidden></i></button>
   </nav>

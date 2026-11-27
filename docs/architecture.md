@@ -40,6 +40,34 @@ em texto no Instagram. O painel envia texto, foto e áudio dentro da janela de 2
 Os anexos ficam no R2 privado. O envio manual de mídia concede à Meta acesso temporário
 ao arquivo assinado e o histórico serve mídia com sessão e autorização por workspace.
 
+## Homologação e liberação do WhatsApp
+
+- Usar um app Meta e um Worker de homologação com D1, R2 e filas separados de produção.
+  Preparar a configuração Facebook Login for Business com WhatsApp Embedded Signup v5,
+  o domínio HTTPS permitido e o callback `/webhook`. Assinar os campos `messages`,
+  `account_update`, `history`, `smb_app_state_sync` e `smb_message_echoes` no tópico
+  `whatsapp_business_account`.
+- Configurar `META_APP_ID`, `META_EMBEDDED_CONFIG_ID` e `WA_VERIFY_TOKEN`. Usar
+  `META_APP_SECRET` como segredo primário de OAuth. Segredos adicionais em
+  `META_APP_SECRETS` também são aceitos na verificação de assinatura. Provisionar as
+  filas de importação e de falhas declaradas no Wrangler e aplicar a migração
+  `0006_channels_whatsapp_coexistence.sql` antes do deploy.
+- Testar com um número novo e outro no WhatsApp Business. Confirmar conexão, mensagens
+  nos dois sentidos, importação autorizada e recusada, espelhamento das respostas do celular,
+  cancelamento da resposta pendente e recuperação do PIN do número novo pelo titular.
+  Conferir também a operação das conexões anteriores.
+- Confirmar o App Review, as permissões para clientes externos, a verificação do negócio
+  e o status de Tech Provider na Meta antes da liberação. Para o piloto, definir
+  `WA_SIGNUP_WORKSPACES` com os IDs dos workspaces autorizados, separados por vírgulas.
+  A restrição atua no cadastro e na reconexão, e não interrompe números ativos.
+  Acompanhar duração da importação, falhas de conexão e a fila de falhas.
+  Remover a restrição após aprovar os dois fluxos.
+- Os objetos temporários da importação ficam privados no prefixo `whatsapp-sync/`.
+  O Worker remove os objetos processados e limpa lotes expirados. Configurar expiração
+  de 3 dias para esse prefixo no R2 como proteção adicional.
+
+[Embedded Signup v5](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5) · [Coexistência](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)
+
 ## Homologação do Instagram
 
 - Usar um Worker de homologação com D1, fila e R2 próprios. Aplicar a migração

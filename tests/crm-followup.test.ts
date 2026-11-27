@@ -1,4 +1,4 @@
-import { handoffFunnel, seedFunnel } from './funnel-fixtures';
+import { handoffRule, seedRule } from './rule-fixtures';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
@@ -29,22 +29,43 @@ function setup() {
 
 async function tenant(db:MockD1Database,env:Env,id='a',tracking=true,activationColumn='whatsapp_ai_enabled') {
   const config={clinic_name:'Estúdio',hours:'Segunda 09h',services:[{name:'Avaliação'}],
-    channels:{whatsapp:{tone:'acolhedor',...(activationColumn === 'whatsapp_ai_enabled' ? { funnel_id: id + '-qualify_handoff' } : {})}},
+    channels:{whatsapp:{tone:'acolhedor',...(activationColumn === 'whatsapp_ai_enabled' ? { rule_id: id + '-qualify_handoff' } : {})}},
     initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min',note:'Primeiro atendimento.'}]};
   db.sqlite.prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
     VALUES(?,'Estúdio',?, ?,1,?, ?,datetime('now'),?)`).run(id,id==='a'?phone:'20202',waba,
       JSON.stringify({agenda:false,crm:true,followup:true,tracking}),JSON.stringify(config),await encryptTenantTokenForEnv('dev-token',env));
-  if (activationColumn === 'whatsapp_ai_enabled') await seedFunnel(env.DB, id, handoffFunnel);
+  if (activationColumn === 'whatsapp_ai_enabled') await seedRule(env.DB, id, handoffRule);
 }
 
 async function login(db:MockD1Database,env:Env,role:'owner'|'member',workspace='a') {
   const email=role+workspace+'@pazo.example';
   const userId=Number(db.sqlite.prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
     VALUES(?,?,'hash',?,'user')`).run(workspace,email,role).lastInsertRowid);
-  if(role==='owner') db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId,workspace);
-  else db.sqlite.prepare('INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(?,?,?)').run(workspace,userId,role);
-  const token=await createSessionToken({ userId,tenantId:workspace,email,name:role,role:'user' },env.AUTH_SECRET);
-  return (path:string,method='GET',body?:object,key?:string)=>worker.fetch(new Request('https://pazo.test'+path,
+  let teamId: string | undefined;
+  let origin = 'https://pazo.test';
+  if(role==='owner') {
+    db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId,workspace);
+  } else {
+    let ownerId = (db.sqlite.prepare('SELECT owner_user_id FROM tenants WHERE id=?').get(workspace) as any)?.owner_user_id;
+    if (!ownerId) {
+      ownerId = Number(db.sqlite.prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,?,'hash','Owner','user')`)
+        .run(workspace, `owner-${workspace}@pazo.example`).lastInsertRowid);
+      db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(ownerId, workspace);
+    }
+    const slug = `equipe-${workspace}`;
+    db.sqlite.prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?,?,?,?)')
+      .run(`team-${ownerId}`, ownerId, 'Equipe ' + workspace, slug);
+    const team = db.sqlite.prepare('SELECT id, slug FROM account_teams WHERE owner_user_id=?').get(ownerId) as { id: string; slug: string };
+    teamId = team.id;
+    const memberId = `tm-${teamId}-${userId}`;
+    db.sqlite.prepare('INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?,?,?,?,0)')
+      .run(memberId, teamId, userId, role);
+    db.sqlite.prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?,?)')
+      .run(memberId, workspace);
+    origin = `https://${team.slug}.pazo.dev`;
+  }
+  const token=await createSessionToken({ userId,tenantId:workspace,...(teamId?{teamId}:{}),email,name:role,role:'user' },env.AUTH_SECRET);
+  return (path:string,method='GET',body?:object,key?:string)=>worker.fetch(new Request(origin+path,
     {method,body:body?JSON.stringify(body):undefined,headers:{cookie:'auth_session='+token,'Content-Type':'application/json',
       'X-Workspace-Id':workspace,...(key?{'Idempotency-Key':key}:{})}}),env);
 }

@@ -2,13 +2,13 @@ import { catalogApi } from './catalog-api';
 import { formatCatalogPrice, formatServicePrice } from '../catalog/price';
 import type { SupportedChannel } from '../channels/channels';
 import { channelNames } from '../shared/dashboard-navigation';
-import { funnelDescriptions, funnelTextLimits as limits, playbookLimits, type AttendanceObjective, type FunnelBehavior, type FunnelChannel, type FunnelDetail, type ListedFunnel } from '../funnels/contract';
-import { funnelWebUrl, validateFunnelBehavior, validateFunnelDefinition } from '../funnels/validation';
+import { ruleDescriptions, ruleTextLimits as limits, playbookLimits, type AttendanceObjective, type RuleBehavior, type RuleChannel, type RuleDetail, type ListedRule } from '../rules/contract';
+import { ruleWebUrl, validateRuleBehavior, validateRuleDefinition } from '../rules/validation';
 import type { FormField } from './form-ui';
-import { confirmFunnelAction, confirmFunnelImpact, funnelWorkspace, funnelsApi } from './funnels-api';
+import { confirmRuleAction, confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { loadPlaybook, readPlaybook, setPlaybookTargets } from './studio-fields';
 
-type Entry = { funnelId?: string; returnChannel?: SupportedChannel; createFunnel?: boolean; resumeCatalog?: boolean };
+type Entry = { ruleId?: string; returnChannel?: SupportedChannel; createRule?: boolean; resumeCatalog?: boolean };
 type Parts = Record<string, unknown>;
 type ServiceCondition = 'paid' | 'free' | 'both';
 
@@ -16,17 +16,17 @@ function editableFields(root: HTMLElement) {
   return Array.from(root.querySelectorAll('[name]')) as unknown as (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[];
 }
 
-const overview = document.getElementById('funnelOverview');
-const editor = document.getElementById('funnelEditor');
-const objectiveForm = document.getElementById('funnelObjectiveForm') as HTMLFormElement;
-const detailsForm = document.getElementById('funnelDetailsForm') as HTMLFormElement;
-const heading = document.getElementById('funnelEditorHeading');
-const identity = document.getElementById('funnelIdentity');
-const fields = document.getElementById('funnelDetailsFields');
-const replies = document.getElementById('funnelReplies');
-const repliesTab = document.getElementById('funnelRepliesTab');
+const overview = document.getElementById('ruleOverview');
+const editor = document.getElementById('ruleEditor');
+const objectiveForm = document.getElementById('ruleObjectiveForm') as HTMLFormElement;
+const detailsForm = document.getElementById('ruleDetailsForm') as HTMLFormElement;
+const heading = document.getElementById('ruleEditorHeading');
+const identity = document.getElementById('ruleIdentity');
+const fields = document.getElementById('ruleDetailsFields');
+const replies = document.getElementById('ruleReplies');
+const repliesTab = document.getElementById('ruleRepliesTab');
 const tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []) as unknown as HTMLElement[];
-const behaviorFields = document.getElementById('funnelBehavior');
+const behaviorFields = document.getElementById('ruleBehavior');
 const pricingHandoffCard = behaviorFields?.querySelector('[data-pricing-handoff-card]') as unknown as HTMLElement | null;
 function digitsOnly(event: Event) {
   const input = event.target as unknown as HTMLInputElement;
@@ -34,20 +34,20 @@ function digitsOnly(event: Event) {
   if (input.value !== digits) input.value = digits;
 }
 behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener('input', digitsOnly);
-const failure = document.getElementById('funnelEditorError');
-const save = document.getElementById('saveFunnel') as HTMLButtonElement;
-const create = document.getElementById('createFunnel') as HTMLButtonElement;
-const remove = document.getElementById('deleteFunnel') as HTMLButtonElement;
-const table = document.getElementById('funnelTable');
-const list = document.getElementById('funnelList');
-const status = document.getElementById('funnelStatus');
+const failure = document.getElementById('ruleEditorError');
+const save = document.getElementById('saveRule') as HTMLButtonElement;
+const create = document.getElementById('createRule') as HTMLButtonElement;
+const remove = document.getElementById('deleteRule') as HTMLButtonElement;
+const table = document.getElementById('ruleTable');
+const list = document.getElementById('ruleList');
+const status = document.getElementById('ruleStatus');
 const nameInput = detailsForm?.querySelector('[name="name"]') as unknown as HTMLInputElement;
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 
 let workspace = '';
 let requestVersion = 0;
 let editorVersion = 0;
-let existing: FunnelDetail | undefined;
+let existing: RuleDetail | undefined;
 let origin: SupportedChannel | undefined;
 let objective: AttendanceObjective | undefined;
 let dirty = false;
@@ -66,13 +66,13 @@ function helpButton(title: string, text: string) {
 }
 
 function block(title: string, html: string, options: { help?: string; card?: boolean } = {}) {
-  return `<section class="pazo-funnel-section space-y-3${options.card ? ' ' + cardClasses : ''}">
+  return `<section class="pazo-rule-section space-y-3${options.card ? ' ' + cardClasses : ''}">
     <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ''}</h3>${html}</section>`;
 }
 
 function group(key: keyof typeof playbookLimits, title: string, action: string, required = false, help?: string, card = false) {
   const helpBtn = help ? helpButton(title, help) : '';
-  const cls = `pazo-funnel-section space-y-3${card ? ' ' + cardClasses : ''}`;
+  const cls = `pazo-rule-section space-y-3${card ? ' ' + cardClasses : ''}`;
   return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
     <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? 'De 1 a' : 'Até'} ${playbookLimits[key]} itens.</p>
@@ -101,7 +101,7 @@ function fieldsFor(key: AttendanceObjective) {
       const roomLinkHelp = 'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
       return group('qualification_questions', 'Perguntas de qualificação', 'Adicionar pergunta', false,
         'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.', true) + block('Encaminhamento',
-        `<div class="pazo-field"><select id="funnelAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
+        `<div class="pazo-field"><select id="ruleAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
           <option value="">Selecione</option>
           <option value="chat">Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem</option>
           <option value="local_agenda_with_room_link">Agendar reunião no Google Meet ou no Zoom</option>
@@ -114,20 +114,20 @@ function fieldsFor(key: AttendanceObjective) {
         </div>
         <div data-meeting-fields class="space-y-3" hidden>
           <div class="pazo-field" data-room-link hidden>
-            <div class="flex items-center gap-1.5"><label for="funnelRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião', roomLinkHelp)}</div>
-            <p id="funnelRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google Meet que ainda estará válido na data do atendimento.</p>
-            <input id="funnelRoomLink" type="url" name="room_link" maxlength="${limits.roomUrl}" placeholder="https://" aria-describedby="funnelRoomLinkHint" required>
+            <div class="flex items-center gap-1.5"><label for="ruleRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião', roomLinkHelp)}</div>
+            <p id="ruleRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google Meet que ainda estará válido na data do atendimento.</p>
+            <input id="ruleRoomLink" type="url" name="room_link" maxlength="${limits.roomUrl}" placeholder="https://" aria-describedby="ruleRoomLinkHint" required>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="pazo-field">
-              <div class="flex items-center gap-1.5"><label for="funnelMeetingService">Serviço</label>${helpButton('Serviço',
+              <div class="flex items-center gap-1.5"><label for="ruleMeetingService">Serviço</label>${helpButton('Serviço',
                 'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.')}</div>
-              <select id="funnelMeetingService" name="service_id" required><option value="">Selecione o serviço</option></select>
+              <select id="ruleMeetingService" name="service_id" required><option value="">Selecione o serviço</option></select>
             </div>
             <div class="pazo-field" data-meeting-closers-field hidden>
               <span class="flex items-center gap-1.5">Closer${helpButton('Closer',
                 'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.')}</span>
-              <details class="pazo-funnel-closers" data-meeting-closers>
+              <details class="pazo-rule-closers" data-meeting-closers>
                 <summary class="pazo-control-trigger"><span data-closer-summary>Selecione os closers</span><span aria-hidden="true">⌄</span></summary>
                 <div data-closer-options class="space-y-2"><p class="pazo-field-hint">Carregando closers…</p></div>
               </details>
@@ -137,7 +137,7 @@ function fieldsFor(key: AttendanceObjective) {
           <button type="button" class="pazo-text-button" data-refresh-professionals>${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e closers'}</button>
         </div>`, { card: true })
         + `<div data-meeting-schedule hidden>${block('Como definir o dia e o horário da reunião?',
-          `<div class="pazo-field"><select id="funnelMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o horário da reunião?" required>
+          `<div class="pazo-field"><select id="ruleMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o horário da reunião?" required>
             <option value="">Selecione</option>
             <option value="customer_preference">Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre se estiver ocupado</option>
             <option value="earliest_available">Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em prosseguir</option>
@@ -165,20 +165,20 @@ function showSection(id: string) {
 function setStep(step: 1 | 2) {
   objectiveForm.hidden = step !== 1;
   detailsForm.hidden = step !== 2;
-  const progress = document.getElementById('funnelStep');
+  const progress = document.getElementById('ruleStep');
   progress.hidden = Boolean(existing);
   progress.textContent = 'Passo ' + step + ' de 2';
   heading.textContent = step === 1
-    ? (existing ? 'Alterar objetivo' : 'Escolha o objetivo do funil')
-    : (existing?.name || 'Configure o funil');
+    ? (existing ? 'Alterar objetivo' : 'Escolha o objetivo da regra')
+    : (existing?.name || 'Configure a regra');
   remove.hidden = !existing || step !== 2;
-  document.getElementById('cancelFunnelObjective').textContent = existing ? 'Voltar' : 'Cancelar';
-  document.getElementById('continueFunnelObjective').textContent = existing ? 'Aplicar objetivo' : 'Continuar';
-  document.getElementById('funnelBack').hidden = Boolean(existing);
-  document.getElementById('changeFunnelObjective').hidden = !existing;
-  save.textContent = existing ? 'Salvar alterações' : 'Criar funil';
+  document.getElementById('cancelRuleObjective').textContent = existing ? 'Voltar' : 'Cancelar';
+  document.getElementById('continueRuleObjective').textContent = existing ? 'Aplicar objetivo' : 'Continuar';
+  document.getElementById('ruleBack').hidden = Boolean(existing);
+  document.getElementById('changeRuleObjective').hidden = !existing;
+  save.textContent = existing ? 'Salvar alterações' : 'Criar regra';
   window.syncAdaptiveTeamCopy?.();
-  if (step === 2) showSection('funnelConfig');
+  if (step === 2) showSection('ruleConfig');
   showError('');
   heading.scrollIntoView({ block: 'start' });
   heading.focus();
@@ -219,7 +219,7 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
   hint.textContent = (isSoloMeeting || window.isSoloWorkspace?.() === true) ? 'Carregando serviços…' : 'Carregando serviços e closers…';
   try {
     const data = await catalogApi.list(activeWorkspace);
-    if (funnelWorkspace() !== activeWorkspace || !service.isConnected) return;
+    if (ruleWorkspace() !== activeWorkspace || !service.isConnected) return;
     isSoloMeeting = data.team_structure === 'solo';
     const closersField = fields.querySelector('[data-meeting-closers-field]') as unknown as HTMLElement | null;
     if (closersField) closersField.hidden = isSoloMeeting;
@@ -245,7 +245,7 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
     }
     renderProfessionals(preferredClosers);
   } catch (error) {
-    if (service.isConnected && funnelWorkspace() === activeWorkspace) hint.textContent = error.message;
+    if (service.isConnected && ruleWorkspace() === activeWorkspace) hint.textContent = error.message;
   } finally {
     refresh.disabled = false;
   }
@@ -295,17 +295,17 @@ async function renderCatalogChoices(saved: Parts) {
   const activeWorkspace = workspace;
   picker.textContent = 'Carregando catálogo…';
   const createItem = () => selectNavigationTab(service ? 'catalogo/servicos' : 'catalogo/produtos',
-    { createCatalogItem: true, returnToFunnel: true, servicePricing: service && serviceCondition !== 'both' ? serviceCondition : undefined });
+    { createCatalogItem: true, returnToRule: true, servicePricing: service && serviceCondition !== 'both' ? serviceCondition : undefined });
   try {
     const data = await catalogApi.list(activeWorkspace);
-    if (!picker.isConnected || activeWorkspace !== funnelWorkspace()) return;
+    if (!picker.isConnected || activeWorkspace !== ruleWorkspace()) return;
     if (service && inferServiceCondition) {
       inferServiceCondition = false;
       const savedPricings = new Set(Array.from(selected.keys())
         .map(id => data.items.find(item => item.id === id)?.pricing)
         .filter((pricing): pricing is 'paid' | 'free' => pricing === 'paid' || pricing === 'free'));
       serviceCondition = savedPricings.size > 1 ? 'both' : savedPricings.has('free') ? 'free' : 'paid';
-      const pricingSelect = fields.querySelector('#funnelServicePricing') as unknown as HTMLSelectElement | null;
+      const pricingSelect = fields.querySelector('#ruleServicePricing') as unknown as HTMLSelectElement | null;
       if (pricingSelect) pricingSelect.value = serviceCondition;
     }
     const both = service && serviceCondition === 'both';
@@ -334,7 +334,7 @@ async function renderCatalogChoices(saved: Parts) {
       ${service ? '' : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? '' : ' hidden'}>Quando oferecer (opcional)
          <textarea data-catalog-guidance maxlength="${limits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? '')}</textarea></label>`}</li>`
     ).join('') + '</ul><div data-catalog-order class="space-y-1.5 mt-3" hidden></div>'
-      : '<p class="pazo-description">' + (service ? 'Nenhum serviço disponível para esta condição.' : 'Nenhum produto pronto para uso em funis.') + '</p>')
+      : '<p class="pazo-description">' + (service ? 'Nenhum serviço disponível para esta condição.' : 'Nenhum produto pronto para uso em regras.') + '</p>')
       + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? 'serviço' : 'produto'}</button>` : '');
     const pricingById = new Map(matches.map(item => [item.id, item.pricing]));
     const syncTargets = () => {
@@ -376,15 +376,15 @@ async function renderCatalogChoices(saved: Parts) {
       renderCatalogOrder(picker, nameById);
     });
   } catch (error) {
-    if (picker.isConnected && activeWorkspace === funnelWorkspace()) picker.textContent = error.message;
+    if (picker.isConnected && activeWorkspace === ruleWorkspace()) picker.textContent = error.message;
   }
 }
 
 function catalogFields() {
   const service = objective === 'schedule_service';
-  return block(service ? 'Quais serviços serão oferecidos nesse funil?' : 'Quais produtos serão oferecidos?',
+  return block(service ? 'Quais serviços serão oferecidos nesta regra?' : 'Quais produtos serão oferecidos?',
     (service ? `<label class="pazo-field">Condição
-      <select id="funnelServicePricing"><option value="paid">Pago</option><option value="free">Gratuito</option><option value="both">Os dois</option></select>
+      <select id="ruleServicePricing"><option value="paid">Pago</option><option value="free">Gratuito</option><option value="both">Os dois</option></select>
     </label>` : '') + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do catálogo"></div>');
 }
 
@@ -396,10 +396,10 @@ function renderDetails(saved: Parts) {
   fields.classList.toggle('space-y-4', qualifying || objective === 'support_triage');
   hasOnlyFreeServices = objective === 'schedule_service' && serviceCondition === 'free';
   syncBehaviorVisibility();
-  document.getElementById('funnelCurrentObjective').textContent = funnelDescriptions[objective].label;
+  document.getElementById('ruleCurrentObjective').textContent = ruleDescriptions[objective].label;
   repliesTab.hidden = !supportsReplies;
   fields.innerHTML = (usesCatalog ? catalogFields() : '') + fieldsFor(objective);
-  const pricing = fields.querySelector('#funnelServicePricing') as unknown as HTMLSelectElement | null;
+  const pricing = fields.querySelector('#ruleServicePricing') as unknown as HTMLSelectElement | null;
   if (pricing) {
     pricing.value = serviceCondition;
     pricing.addEventListener('change', () => {
@@ -407,11 +407,11 @@ function renderDetails(saved: Parts) {
       serviceCondition = pricing.value as ServiceCondition;
       inferServiceCondition = false;
       renderDetails(draft);
-      fields.querySelector('#funnelServicePricing')?.focus();
+      fields.querySelector('#ruleServicePricing')?.focus();
     });
   }
   if (usesCatalog) void renderCatalogChoices(saved);
-  const faqHelp = 'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos deste funil.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
+  const faqHelp = 'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos desta regra.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
   const objectionsHelp = 'Adicione objeções que podem aparecer sobre os serviços ou produtos cadastrados e descreva como você quer que sejam conduzidas.\n\nA IA usa a sua orientação como abordagem principal para responder o lead. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.';
   replies.innerHTML = supportsReplies
     ? group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true)
@@ -437,7 +437,7 @@ function renderDetails(saved: Parts) {
       && existing.steps.attendance_mode === 'chat' && !existing.steps.whatsapp_phone;
     if (previousChatWithoutPhone) {
       const hint = phoneField.querySelector('[data-qualification-phone-hint]') as unknown as HTMLElement;
-      hint.id = 'funnelQualificationPhoneHint';
+      hint.id = 'ruleQualificationPhoneHint';
       hint.hidden = false;
       phone.setAttribute('aria-describedby', hint.id);
     }
@@ -524,9 +524,9 @@ behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener('chang
 behaviorFields?.querySelector('[name="unfilled_fallback"]')?.addEventListener('change', syncHandoffFields);
 behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener('input', digitsOnly);
 
-function loadBehavior(behavior: FunnelBehavior = {}) {
+function loadBehavior(behavior: RuleBehavior = {}) {
   for (const field of editableFields(behaviorFields)) {
-    const value = behavior[field.name as keyof FunnelBehavior];
+    const value = behavior[field.name as keyof RuleBehavior];
     if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value === true;
     else if (field.name === 'voice_replies') field.value = value === true ? 'true' : '';
     else if (field.name === 'price_strategy' && field instanceof HTMLSelectElement) {
@@ -556,7 +556,7 @@ function readBehavior() {
         ? Number(field.value.trim()) : field.value;
     }
   }
-  return validateFunnelBehavior(values);
+  return validateRuleBehavior(values);
 }
 
 function showDirectoryStatus(message: string) {
@@ -564,19 +564,19 @@ function showDirectoryStatus(message: string) {
   status.hidden = !message;
 }
 
-function renderList(records: ListedFunnel[]) {
+function renderList(records: ListedRule[]) {
   const sorted = [...records].sort((a, b) => collator.compare(a.name, b.name));
-  list.innerHTML = sorted.map(funnel => `<tr role="row">
+  list.innerHTML = sorted.map(rule => `<tr role="row">
     <th scope="row" role="rowheader">
-      <button class="pazo-funnel-name" type="button" data-funnel-id="${escapeHtml(funnel.id)}">${escapeHtml(funnel.name)}</button>
+      <button class="pazo-rule-name" type="button" data-rule-id="${escapeHtml(rule.id)}">${escapeHtml(rule.name)}</button>
     </th>
-    <td role="cell">${funnelDescriptions[funnel.objective_type].label}</td>
-    <td role="cell"><div class="pazo-funnel-channels">${funnel.channels.length
-      ? funnel.channels.map(({ channel, enabled }) => `<span><strong>${channelNames[channel]}</strong> · IA ${enabled ? 'habilitada' : 'desabilitada'}</span>`).join('')
+    <td role="cell">${ruleDescriptions[rule.objective_type].label}</td>
+    <td role="cell"><div class="pazo-rule-channels">${rule.channels.length
+      ? rule.channels.map(({ channel, enabled }) => `<span><strong>${channelNames[channel]}</strong> · IA ${enabled ? 'habilitada' : 'desabilitada'}</span>`).join('')
       : 'Sem canal vinculado'}</div></td>
   </tr>`).join('');
   table.hidden = !records.length;
-  showDirectoryStatus(records.length ? '' : 'Nenhum funil cadastrado.');
+  showDirectoryStatus(records.length ? '' : 'Nenhuma regra cadastrada.');
 }
 
 async function loadDirectory(focusId?: string) {
@@ -588,41 +588,41 @@ async function loadDirectory(focusId?: string) {
   origin = undefined;
   dirty = false;
   overview.hidden = false;
-  showDirectoryStatus('Carregando funis…');
+  showDirectoryStatus('Carregando regras…');
   table.hidden = true;
   list.replaceChildren();
-  const current = () => requestVersion === revision && funnelWorkspace() === activeWorkspace
-    && document.body.dataset.view === 'funis';
+  const current = () => requestVersion === revision && ruleWorkspace() === activeWorkspace
+    && document.body.dataset.view === 'regras';
   try {
-    const result = await funnelsApi.list(activeWorkspace);
+    const result = await rulesApi.list(activeWorkspace);
     if (!current()) return;
-    window.refreshFunnelOptions?.(result);
-    window.refreshSimulationFunnels?.(result);
+    window.refreshRuleOptions?.(result);
+    window.refreshSimulationRules?.(result);
     renderList(result);
   } catch (error) {
     if (current()) showDirectoryStatus(error.message);
   }
   if (focusId !== undefined && current()) {
-    const opener = (Array.from(list.querySelectorAll('[data-funnel-id]')) as unknown as HTMLElement[])
-      .find(button => button.dataset.funnelId === focusId);
+    const opener = (Array.from(list.querySelectorAll('[data-rule-id]')) as unknown as HTMLElement[])
+      .find(button => button.dataset.ruleId === focusId);
     (opener || create).focus();
   }
 }
 
 function inEditor(revision: number, activeWorkspace: string) {
-  return revision === editorVersion && funnelWorkspace() === activeWorkspace && document.body.dataset.view === 'funis';
+  return revision === editorVersion && ruleWorkspace() === activeWorkspace && document.body.dataset.view === 'regras';
 }
 
 async function openEditor(options: Entry = {}) {
   const activeWorkspace = workspace;
   const revision = ++editorVersion;
   ++requestVersion;
-  const funnelId = options.funnelId;
+  const ruleId = options.ruleId;
   overview.hidden = false;
   editor.hidden = true;
-  if (funnelId) showDirectoryStatus('Carregando funil…');
+  if (ruleId) showDirectoryStatus('Carregando regra…');
   try {
-    const result = funnelId ? await funnelsApi.get(activeWorkspace, funnelId) : undefined;
+    const result = ruleId ? await rulesApi.get(activeWorkspace, ruleId) : undefined;
     if (!inEditor(revision, activeWorkspace)) return;
     existing = result;
     origin = existing ? options.returnChannel : undefined;
@@ -659,7 +659,7 @@ function leaveEditor() {
     ++editorVersion;
     editor.hidden = true;
     origin = undefined;
-    selectNavigationTab('atendimento-ia', { returnChannel: channel, focus: 'channelFunnel' + (channel === 'instagram' ? '-instagram' : '') });
+    selectNavigationTab('ativacao', { returnChannel: channel, focus: 'channelRule' + (channel === 'instagram' ? '-instagram' : '') });
     return;
   }
   return loadDirectory(existing?.id ?? '');
@@ -668,7 +668,7 @@ function leaveEditor() {
 function fieldProblem(field: FormField) {
   const value = field.value.trim();
   if (field.required && !value) return 'Preencha este campo.';
-  if (value && field instanceof HTMLInputElement && field.type === 'url' && !funnelWebUrl(value, field.maxLength)) {
+  if (value && field instanceof HTMLInputElement && field.type === 'url' && !ruleWebUrl(value, field.maxLength)) {
     return 'Informe um link HTTP ou HTTPS válido.';
   }
   return '';
@@ -687,17 +687,17 @@ function validateDetailsForm() {
   return true;
 }
 
-async function confirmDeletion(funnel: FunnelDetail, channels: FunnelChannel[]) {
+async function confirmDeletion(rule: RuleDetail, channels: RuleChannel[]) {
   if (!channels.length) {
-    return confirmFunnelAction('Excluir funil?', 'O funil “' + funnel.name + '” será excluído.', 'Excluir funil', remove);
+    return confirmRuleAction('Excluir regra?', 'A regra “' + rule.name + '” será excluída.', 'Excluir regra', remove);
   }
   const names = channels.map(item => channelNames[item.channel]).join(' e ');
-  return confirmFunnelAction('Excluir funil vinculado?', 'Este funil está vinculado a ' + names
-    + '. Excluí-lo vai desvincular o funil e pausar o atendimento automático nesses canais.', 'Excluir funil', remove);
+  return confirmRuleAction('Excluir regra vinculada?', 'Esta regra está vinculada a ' + names
+    + '. Excluí-la vai desvincular a regra e pausar o atendimento automático nesses canais.', 'Excluir regra', remove);
 }
 
-window.loadFunnelsView = (options: Entry = {}) => {
-  const scope = funnelWorkspace();
+window.loadRulesView = (options: Entry = {}) => {
+  const scope = ruleWorkspace();
   if (!overview || !scope) return;
   if (scope !== workspace) {
     workspace = scope;
@@ -717,13 +717,13 @@ window.loadFunnelsView = (options: Entry = {}) => {
       return renderCatalogChoices(saved);
     }
   }
-  if (options.createFunnel || options.funnelId) return openEditor(options);
+  if (options.createRule || options.ruleId) return openEditor(options);
   return loadDirectory();
 };
 
 if (overview) {
-  create.addEventListener('click', () => { if (!writing) selectNavigationTab('funis', { createFunnel: true }); });
-  for (const id of ['funnelBack', 'changeFunnelObjective']) {
+  create.addEventListener('click', () => { if (!writing) selectNavigationTab('regras', { createRule: true }); });
+  for (const id of ['ruleBack', 'changeRuleObjective']) {
     document.getElementById(id).addEventListener('click', () => { if (!writing) showObjectivePicker(); });
   }
   for (const tab of tabs) {
@@ -754,14 +754,14 @@ if (overview) {
     if (writing) return;
     const revision = editorVersion;
     const activeWorkspace = workspace;
-    if (dirty && !await confirmFunnelAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar')) return;
+    if (dirty && !await confirmRuleAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar')) return;
     if (inEditor(revision, activeWorkspace)) await leaveEditor();
   };
-  document.getElementById('cancelFunnelObjective').addEventListener('click', () => {
+  document.getElementById('cancelRuleObjective').addEventListener('click', () => {
     if (existing) setStep(2);
     else void cancel();
   });
-  document.getElementById('cancelFunnelDetails').addEventListener('click', () => void cancel());
+  document.getElementById('cancelRuleDetails').addEventListener('click', () => void cancel());
   objectiveForm.addEventListener('submit', async event => {
     event.preventDefault();
     const choice = (objectiveForm.querySelector(':checked') as unknown as HTMLInputElement)?.value as AttendanceObjective;
@@ -773,8 +773,8 @@ if (overview) {
       const losesValues = Object.entries(draft).some(([key, value]) => key !== 'faq_items'
         && (key !== 'objections' || choice === 'support_triage')
         && (Array.isArray(value) ? value.length > 0 : Boolean(value)));
-      if (objective && losesValues && !await confirmFunnelAction('Trocar objetivo?',
-        'Os campos específicos de “' + funnelDescriptions[objective].label + '” serão descartados. O nome, as perguntas frequentes e os ajustes da IA serão mantidos.'
+      if (objective && losesValues && !await confirmRuleAction('Trocar objetivo?',
+        'Os campos específicos de “' + ruleDescriptions[objective].label + '” serão descartados. O nome, as perguntas frequentes e os ajustes da IA serão mantidos.'
         + (choice === 'support_triage' && Array.isArray(draft.objections) && draft.objections.length ? ' As objeções também serão descartadas.' : ''),
         'Trocar objetivo')) return;
       if (!inEditor(revision, activeWorkspace)) return;
@@ -792,7 +792,7 @@ if (overview) {
     showError('');
     if (!validateDetailsForm()) return;
     if (catalogObjective(objective) && !fields.querySelector('[data-catalog-choice]:checked')) {
-      showSection('funnelConfig');
+      showSection('ruleConfig');
       showError('Selecione pelo menos um item do catálogo.');
       fields.querySelector('[data-catalog-picker]')?.focus();
       return;
@@ -805,24 +805,24 @@ if (overview) {
     save.disabled = true;
     remove.disabled = true;
     try {
-      const definition = validateFunnelDefinition(objective, readDetails());
+      const definition = validateRuleDefinition(objective, readDetails());
       const payload = { ...definition, behavior: readBehavior(), name: nameInput.value.trim(),
         ...(previous ? { updated_at: previous.updated_at } : {}) };
-      const send = (body: unknown) => funnelsApi.write(activeWorkspace, previous?.id, previous ? 'PATCH' : 'POST', body);
+      const send = (body: unknown) => rulesApi.write(activeWorkspace, previous?.id, previous ? 'PATCH' : 'POST', body);
       let response = await send(payload);
       let result = await response.json();
       if (!current()) return;
-      if (result.code === 'FUNNEL_CONFIRMATION') {
-        if (!await confirmFunnelImpact(result) || !current()) return;
+      if (result.code === 'RULE_CONFIRMATION') {
+        if (!await confirmRuleImpact(result) || !current()) return;
         response = await send({ ...payload, confirmation: result.confirmation });
         result = await response.json();
       }
       if (!current()) return;
-      if (!response.ok) throw new Error(result.error || 'Não foi possível salvar o funil.');
+      if (!response.ok) throw new Error(result.error || 'Não foi possível salvar a regra.');
       dirty = false;
       void loadOnboarding();
       const leaving = leaveEditor();
-      showToast(previous ? 'Edição do funil concluída' : 'Criação do funil concluída');
+      showToast(previous ? 'Edição da regra concluída' : 'Criação da regra concluída');
       await leaving;
     } catch (error) {
       if (current()) showError(error.message);
@@ -833,35 +833,35 @@ if (overview) {
     }
   });
   list.addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest('[data-funnel-id]') as unknown as HTMLButtonElement;
-    if (button && !writing) void openEditor({ funnelId: button.dataset.funnelId });
+    const button = (event.target as HTMLElement).closest('[data-rule-id]') as unknown as HTMLButtonElement;
+    if (button && !writing) void openEditor({ ruleId: button.dataset.ruleId });
   });
   remove.addEventListener('click', async () => {
     if (writing || !existing) return;
-    const funnel = existing;
+    const rule = existing;
     const activeWorkspace = workspace;
     const revision = editorVersion;
     const current = () => inEditor(revision, activeWorkspace);
     writing = true;
     try {
-      if (!await confirmDeletion(funnel, funnel.channels) || !current()) return;
+      if (!await confirmDeletion(rule, rule.channels) || !current()) return;
       remove.disabled = true;
       save.disabled = true;
       showError('');
-      const payload = { updated_at: funnel.updated_at };
-      let response = await funnelsApi.write(activeWorkspace, funnel.id, 'DELETE', payload);
+      const payload = { updated_at: rule.updated_at };
+      let response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', payload);
       let result = await response.json();
       if (!current()) return;
-      if (result.code === 'FUNNEL_DELETE_CONFIRMATION') {
-        const serverChannels: FunnelChannel[] = result.channels;
-        const changed = serverChannels.length !== funnel.channels.length
-          || serverChannels.some(item => !funnel.channels.some(saved => saved.channel === item.channel));
-        if (changed && (!await confirmDeletion(funnel, serverChannels) || !current())) return;
-        response = await funnelsApi.write(activeWorkspace, funnel.id, 'DELETE', { ...payload, confirmation: result.confirmation });
+      if (result.code === 'RULE_DELETE_CONFIRMATION') {
+        const serverChannels: RuleChannel[] = result.channels;
+        const changed = serverChannels.length !== rule.channels.length
+          || serverChannels.some(item => !rule.channels.some(saved => saved.channel === item.channel));
+        if (changed && (!await confirmDeletion(rule, serverChannels) || !current())) return;
+        response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', { ...payload, confirmation: result.confirmation });
         result = await response.json();
       }
       if (!current()) return;
-      if (!response.ok) throw new Error(result.error || 'Não foi possível excluir o funil.');
+      if (!response.ok) throw new Error(result.error || 'Não foi possível excluir a regra.');
       void loadOnboarding();
       await leaveEditor();
     } catch (error) {

@@ -1,4 +1,4 @@
-import type { FunnelDefinition } from '../../funnels/contract';
+import type { RuleDefinition } from '../../rules/contract';
 import type { WorkspaceModules } from '../../account/workspace-modules';
 import type { ProfessionalRecord } from '../../shared/types';
 
@@ -6,7 +6,7 @@ export interface PromptContext {
   nowBrasiliaStr?: string;
   simulation?: boolean;
   support?: boolean;
-  funnel?: FunnelDefinition | null;
+  rule?: RuleDefinition | null;
   allowCatalogActions?: boolean;
   canBookCatalog?: boolean;
   returningCustomer?: boolean;

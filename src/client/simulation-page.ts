@@ -7,13 +7,13 @@ import { startSimulationRecording } from './simulation-recording';
 type Media = { file: File; url: string; kind: 'audio' | 'image' | 'pdf' | 'text' };
 type Turn = { id: string; role: 'user' | 'assistant'; content: string; context: string; time: string; attachment?: Media; transcript?: string; action?: SimulationAction };
 type Attempt = { id: string; text: string; attachment?: Media };
-type Session = { funnelVersion: string; turns: Turn[]; draft: string; attachment?: Media; attempt?: Attempt; sending: boolean; error: string; retry: boolean; cancelPending?: () => void };
+type Session = { ruleVersion: string; turns: Turn[]; draft: string; attachment?: Media; attempt?: Attempt; sending: boolean; error: string; retry: boolean; cancelPending?: () => void };
 const simulationActionLabels: Record<SimulationAction, string> = {
   handoff: 'Encaminhamento simulado',
   schedule: 'Agendamento simulado',
   confirm: 'Confirmação de horário simulada',
 };
-const newSession = (funnelVersion = ''): Session => ({ funnelVersion, turns:[], draft:'', sending:false, error:'', retry:false });
+const newSession = (ruleVersion = ''): Session => ({ ruleVersion, turns:[], draft:'', sending:false, error:'', retry:false });
 
 const root = document.getElementById('attendanceSimulation');
 if (root) {
@@ -21,8 +21,8 @@ if (root) {
   const option = (label: string, value: string) => { const item = document.createElement('option'); item.textContent = label; item.value = value; return item; };
   const messages = field('simulationMessages');
   const input = field('simulationInput') as HTMLInputElement;
-  const funnelSelect = field('simulationFunnelSelect') as unknown as HTMLSelectElement;
-  let funnels: import('../funnels/contract').ListedFunnel[] = [];
+  const ruleSelect = field('simulationRuleSelect') as unknown as HTMLSelectElement;
+  let rules: import('../rules/contract').ListedRule[] = [];
   const channelSelect = field('simulationChannel') as unknown as HTMLSelectElement;
   const fileInput = field('simulationFile') as HTMLInputElement;
   const attach = field('simulationAttach');
@@ -96,7 +96,7 @@ if (root) {
     const form = field('simulationForm');
     form.classList.toggle('pazo-simulation-locked', !ready);
     if (ready) { form.removeAttribute('tabindex'); form.removeAttribute('aria-label'); }
-    else { form.tabIndex = 0; form.setAttribute('aria-label', 'Selecione um funil para começar.'); }
+    else { form.tabIndex = 0; form.setAttribute('aria-label', 'Selecione uma regra para começar.'); }
     field('simulationChannelIcon').className = 'fa-brands fa-' + channel;
     root.dataset.channelTheme = channel;
     input.disabled = !editable;
@@ -172,7 +172,7 @@ if (root) {
     state.retry = false;
     state.error = '';
     render();
-    const data = { funnelId:funnelSelect.value, channel:origin, requestId:attempt.id, message:attempt.text,
+    const data = { ruleId:ruleSelect.value, channel:origin, requestId:attempt.id, message:attempt.text,
       history:state.turns.slice(-12).map(turn => ({ role:turn.role, content:turn.context.slice(0, 2000) })) };
     const body = attempt.attachment ? new FormData() : JSON.stringify(data);
     if (body instanceof FormData && attempt.attachment) {
@@ -269,14 +269,14 @@ if (root) {
     const scope = canManage ? [user.userId ?? user.id, user.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(':') : '';
     const workspaceChanged = scope !== workspace;
     if (workspaceChanged && workspace) {
-      funnels = [];
-      funnelSelect.replaceChildren(option('Selecione um funil', ''));
+      rules = [];
+      ruleSelect.replaceChildren(option('Selecione uma regra', ''));
     }
     workspace = scope;
     const nextChannel = channelSelect.value === 'instagram' ? 'instagram' : 'whatsapp';
-    const selected = funnels.find(funnel => funnel.id === funnelSelect.value);
+    const selected = rules.find(rule => rule.id === ruleSelect.value);
     const version = selected ? selected.id + ':' + selected.updated_at : '';
-    const changed = workspaceChanged || nextChannel !== channel || sessions[channel].funnelVersion !== version;
+    const changed = workspaceChanged || nextChannel !== channel || sessions[channel].ruleVersion !== version;
     if (changed) {
       discardRecording(); closeMedia(); fileInput.value = '';
       for (const key of ['whatsapp', 'instagram'] as const) {
@@ -284,8 +284,8 @@ if (root) {
       }
     }
     channel = nextChannel;
-    blocker = selected ? '' : 'Selecione um funil para simular.';
-    field('simulationFunnel').textContent = selected?.name || '';
+    blocker = selected ? '' : 'Selecione uma regra para simular.';
+    field('simulationRule').textContent = selected?.name || '';
     if (input.value !== active().draft) input.value = active().draft;
     render();
   }
@@ -293,13 +293,13 @@ if (root) {
   window.pauseAttendanceSimulation = () => { discardRecording(); closeMedia(); render(); };
   window.addEventListener('pagehide', window.pauseAttendanceSimulation);
   channelSelect.addEventListener('change', refresh);
-  funnelSelect.addEventListener('change', refresh);
-  window.refreshSimulationFunnels = items => {
+  ruleSelect.addEventListener('change', refresh);
+  window.refreshSimulationRules = items => {
     refresh();
-    const selected = funnelSelect.value;
-    funnels = items;
-    funnelSelect.replaceChildren(option('Selecione um funil', ''), ...items.map(item => option(item.name, item.id)));
-    funnelSelect.value = items.some(item => item.id === selected) ? selected : '';
+    const selected = ruleSelect.value;
+    rules = items;
+    ruleSelect.replaceChildren(option('Selecione uma regra', ''), ...items.map(item => option(item.name, item.id)));
+    ruleSelect.value = items.some(item => item.id === selected) ? selected : '';
     refresh();
     window.pazoUI?.refresh();
   };
@@ -324,7 +324,7 @@ if (root) {
     discardRecording();
     closeMedia();
     clearSession(active());
-    sessions[channel] = newSession(active().funnelVersion);
+    sessions[channel] = newSession(active().ruleVersion);
     fileInput.value = '';
     input.value = '';
     render();

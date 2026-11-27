@@ -144,6 +144,10 @@
       html += "</div>";
       return html;
     }
+    if (m.media_key && (m.media_type === "document" || m.media_type === "video")) {
+      const label = m.media_type === "video" ? "Baixar v\xEDdeo" : "Baixar arquivo";
+      return '<div class="space-y-1"><div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? "") + '</div><a href="' + mediaUrl2(m.id, void 0, true) + '" download class="underline">' + label + "</a></div>";
+    }
     return '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? "") + "</div>";
   }
   function renderChatBubble({ isPatient, isHumanAgent = false, bodyHtml, timeStr, delivery }) {
@@ -386,7 +390,13 @@
   var conversationPath = (channel, id) => `${base(channel)}/${encodeURIComponent(id)}`;
   var chatApi = {
     list: (channel = "whatsapp") => fetch(base(channel)),
-    messages: (id, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/messages`),
+    messages: (id, channel = "whatsapp", before) => fetch(`${conversationPath(channel, id)}/messages${before ? "?before=" + before : ""}`),
+    contacts: (q) => fetch(`${base("whatsapp")}/contacts?${new URLSearchParams({ q })}`),
+    openContact: (contactId) => fetch(`${base("whatsapp")}/contacts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ contact_id: contactId })
+    }),
     conversion: (id, value, notes, key, expectedCount, channel = "whatsapp") => fetch(`${conversationPath(channel, id)}/conversion`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": key },
@@ -455,6 +465,21 @@
   // src/client/chat-page.ts
   var listRequest = 0;
   var sending = false;
+  var contactSearch = { query: "", results: [] };
+  var contactSearchTimer;
+  var olderMessages = [];
+  var currentMessages = [];
+  var olderCursor = null;
+  function resetMessageHistory() {
+    olderMessages = [];
+    currentMessages = [];
+    olderCursor = null;
+  }
+  function combineMessages(...pages) {
+    const messages = /* @__PURE__ */ new Map();
+    for (const page of pages) for (const message of page) messages.set(message.id, message);
+    return [...messages.values()].sort((a, b) => (parseIsoDate(a.created_at)?.getTime() ?? 0) - (parseIsoDate(b.created_at)?.getTime() ?? 0) || a.id - b.id);
+  }
   var activeChatChannel = () => dashboardState.activeChannel ?? "whatsapp";
   var attachmentInput = () => document.getElementById("chatAttachInput");
   function chatAiAvailable() {
@@ -489,6 +514,9 @@
     }
   }
   function resetChatChannel(channel) {
+    contactSearch = { query: "", results: [] };
+    clearTimeout(contactSearchTimer);
+    resetMessageHistory();
     dashboardState.activeChannel = channel;
     dashboardState.conversations = [];
     dashboardState.activeConversationId = null;
@@ -558,7 +586,8 @@
     const filtered = list.filter(
       (c) => (c.contact_name || "").toLowerCase().includes(search) || ("@" + (c.contact_username || "")).toLowerCase().includes(search) || (c.contact_wa_id || "").includes(search) || (c.last_body || "").toLowerCase().includes(search)
     );
-    if (filtered.length === 0) {
+    const contacts = activeChatChannel() === "whatsapp" && search && search === contactSearch.query ? contactSearch.results.filter((contact) => !list.some((row) => row.external_contact_id === contact.contact_id)) : [];
+    if (filtered.length === 0 && contacts.length === 0) {
       container.innerHTML = '<div class="p-8 text-center text-pazo-muted text-xs">Nenhuma conversa encontrada.</div>';
       return;
     }
@@ -600,12 +629,17 @@
             </div>
           </div>
         `;
-    }).join("");
+    }).join("") + (contacts.length ? '<h3 class="px-3 pt-3 text-xs font-semibold">Contatos do WhatsApp</h3>' + contacts.map((contact) => `<button type="button" data-imported-contact="${escapeHtml(contact.contact_id)}"
+          class="block w-full px-3 py-2 text-left text-xs hover:bg-pazo-soft">
+          ${escapeHtml(contact.name || contact.username || contact.phone || "Contato do WhatsApp")}
+          ${contact.phone ? '<span class="block text-pazo-muted">' + escapeHtml(contact.phone) + "</span>" : ""}
+        </button>`).join("") : "");
   }
   async function selectChat(conversationId) {
     if (dashboardState.activeConversationId === conversationId && dashboardState.highestActiveMsgId > 0) return;
     const target = dashboardState.conversations.find((c) => c.id === conversationId);
     if (!target) return;
+    resetMessageHistory();
     dashboardState.activeConversationId = conversationId;
     dashboardState.activePhone = target.external_contact_id || target.contact_wa_id;
     resetAttachment();
@@ -655,9 +689,14 @@
       }
       updateAiStatusUI();
       if (msgs.length > 0) {
-        dashboardState.highestActiveMsgId = Math.max(...msgs.map((m) => m.id));
+        dashboardState.highestActiveMsgId = data.latest_id ?? Math.max(...msgs.map((m) => m.id));
       }
-      renderMessages(msgs);
+      if (channel === "whatsapp") {
+        if (!msgs.length) resetMessageHistory();
+        currentMessages = msgs;
+        if (!olderMessages.length) olderCursor = data.before ?? null;
+        renderMessages(combineMessages(olderMessages, currentMessages));
+      } else renderMessages(msgs);
       detectProcedureFromChat(msgs);
       renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
       renderChatCrm(conversationId, data.crm, data.followup, async () => {
@@ -831,14 +870,37 @@
     if (modal) modal.classList.add("hidden");
     if (img) img.src = "";
   }
-  function renderMessages(msgs) {
+  async function loadOlderMessages(button2) {
+    const id = dashboardState.activeConversationId;
+    const before = olderCursor;
+    if (!id || !before || activeChatChannel() !== "whatsapp" || button2.disabled) return;
+    const revision = dashboardState.channelRevision;
+    button2.disabled = true;
+    try {
+      const response = await chatApi.messages(id, "whatsapp", before);
+      const data = await response.json();
+      if (!response.ok) throw new Error();
+      if (id !== dashboardState.activeConversationId || revision !== dashboardState.channelRevision) return;
+      olderMessages = combineMessages(data.messages ?? [], olderMessages);
+      olderCursor = data.before ?? null;
+      renderMessages(combineMessages(olderMessages, currentMessages), true);
+      document.querySelector('[data-chat-action="older"]')?.focus();
+    } catch {
+      showToast("N\xE3o foi poss\xEDvel carregar as mensagens anteriores.", "rose");
+    } finally {
+      button2.disabled = false;
+    }
+  }
+  function renderMessages(msgs, keepScroll = false) {
     const area = document.getElementById("messagesArea");
     if (msgs.length === 0) {
       area.innerHTML = '<div class="h-full flex items-center justify-center text-pazo-muted text-xs">Nenhuma mensagem nesta conversa ainda.</div>';
       return;
     }
+    const previousHeight = area.scrollHeight;
+    const previousTop = area.scrollTop;
     let lastDateKey = null;
-    const htmlParts = [];
+    const htmlParts = olderCursor && activeChatChannel() === "whatsapp" ? ['<button type="button" class="pazo-secondary self-center" data-chat-action="older">Carregar mensagens anteriores</button>'] : [];
     msgs.forEach((m) => {
       const d = parseIsoDate(m.created_at);
       const dateKey = d ? getBrasiliaDateKey(d) : "sem_data";
@@ -867,12 +929,12 @@
         isHumanAgent,
         bodyHtml,
         timeStr,
-        delivery: m.channel === "instagram" ? "Envio confirmado pela Meta" : "Entregue e sincronizado"
+        delivery: m.wa_origin === "business_app" ? "Enviada pelo celular" : m.wa_origin === "history" ? "Hist\xF3rico importado" : m.channel === "instagram" ? "Envio confirmado pela Meta" : "Entregue e sincronizado"
       }));
     });
     area.innerHTML = htmlParts.join("");
     bindAudioPlayers();
-    area.scrollTop = area.scrollHeight;
+    area.scrollTop = keepScroll ? area.scrollHeight - previousHeight + previousTop : area.scrollHeight;
   }
   function updateAiStatusUI() {
     const badge = document.getElementById("activeAiBadge");
@@ -1057,7 +1119,35 @@
     });
   }
   function filterChats() {
+    clearTimeout(contactSearchTimer);
     renderConversationList();
+    const query = (document.getElementById("searchInput")?.value || "").toLowerCase().trim();
+    if (activeChatChannel() !== "whatsapp" || query.length < 2) return;
+    const revision = dashboardState.channelRevision;
+    contactSearchTimer = setTimeout(async () => {
+      try {
+        const response = await chatApi.contacts(query);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (revision !== dashboardState.channelRevision || (document.getElementById("searchInput")?.value || "").toLowerCase().trim() !== query) return;
+        contactSearch = { query, results: data.contacts ?? [] };
+        renderConversationList();
+      } catch {
+      }
+    }, 250);
+  }
+  async function openImportedContact(contact) {
+    const revision = dashboardState.channelRevision;
+    try {
+      const response = await chatApi.openContact(contact);
+      const data = await response.json();
+      if (!response.ok) throw new Error();
+      if (revision !== dashboardState.channelRevision) return;
+      await loadConversations(true);
+      if (revision === dashboardState.channelRevision) await selectChat(data.conversation_id);
+    } catch {
+      showToast("N\xE3o foi poss\xEDvel abrir o contato.", "rose");
+    }
   }
   document.getElementById("chatAttachButton")?.addEventListener("click", () => {
     if (attachmentInput()?.files?.length) {
@@ -1084,11 +1174,16 @@
   document.getElementById("conversationList")?.addEventListener("click", (event) => {
     const row = event.target.closest("[data-chat-id]");
     if (row) selectChat(row.dataset.chatId);
+    else {
+      const contact = event.target.closest("[data-imported-contact]")?.dataset.importedContact;
+      if (contact) void openImportedContact(contact);
+    }
   });
   document.getElementById("messagesArea")?.addEventListener("click", (event) => {
     const control = event.target.closest("[data-chat-action]");
     if (!control) return;
     const id = Number(control.dataset.msgId);
+    if (control.dataset.chatAction === "older") void loadOlderMessages(control);
     if (control.dataset.chatAction === "play") toggleAudioPlayback(id);
     if (control.dataset.chatAction === "transcript") toggleAudioTranscript(id);
     if (control.dataset.chatAction === "image") openImageLightbox(id, control.dataset.attachment === void 0 ? void 0 : Number(control.dataset.attachment));

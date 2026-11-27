@@ -1,5 +1,5 @@
-import { allFunnelServicesFree } from '../../catalog/catalog';
-import { funnelMeeting, resolveAttendance } from '../../funnels/contract';
+import { allRuleServicesFree } from '../../catalog/catalog';
+import { ruleMeeting, resolveAttendance } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 import { buildBehaviorSection } from './behavior';
 import { buildBusinessSection } from './business';
@@ -13,7 +13,7 @@ export type { PromptContext, SystemPromptParts } from './types';
 
 function buildSchedulingToolsGuide(context: PromptContext | undefined, canBookAny: boolean): string[] {
   if (!canBookAny) return [];
-  const meeting = funnelMeeting(context?.funnel);
+  const meeting = ruleMeeting(context?.rule);
   const simulation = context?.simulation === true;
 
   if (simulation) {
@@ -33,7 +33,7 @@ function buildSchedulingToolsGuide(context: PromptContext | undefined, canBookAn
       : '- Agende somente serviços agendáveis permitidos. Use o nome e a duração cadastrados.',
     '- REGRA DE CONFLITO: Sempre consulte os horários ocupados informados no contexto dinâmico antes de sugerir ou aceitar um horário. Cada serviço ocupa o horário de início mais sua duração.',
     meeting?.outside_hours_instruction
-      ? '- Ofereça o horário livre mais próximo quando houver conflito dentro do expediente. Fora do expediente ou no intervalo, siga a orientação específica do funil.'
+      ? '- Ofereça o horário livre mais próximo quando houver conflito dentro do expediente. Fora do expediente ou no intervalo, siga a orientação específica da regra.'
       : '- Se o horário solicitado estiver ocupado, fora do expediente ou no intervalo, ofereça a alternativa livre mais próxima.',
     '- Quando você e o contato alinharem e confirmarem nome, dia, horário e serviço, chame a ferramenta agendar_horario. Se a ferramenta retornar erro de conflito ou indisponibilidade, informe naturalmente ao cliente e ofereça alternativa.',
     '- Se o contato estiver confirmando um atendimento previamente agendado para amanhã, chame a ferramenta confirmar_agendamento e confirme amigavelmente.',
@@ -75,11 +75,11 @@ export function buildSystemPromptParts(
   channel = 'whatsapp',
 ): SystemPromptParts {
   const health = context?.modules?.health === true;
-  const funnel = context?.funnel;
-  const attendance = resolveAttendance(funnel, context?.agendaEnabled !== false);
+  const rule = context?.rule;
+  const attendance = resolveAttendance(rule, context?.agendaEnabled !== false);
   const canBookAny = attendance.canSchedule || Boolean(context?.allowCatalogActions && context?.canBookCatalog);
-  const allFree = allFunnelServicesFree(cfg, funnel);
-  const singleLink = resolveSingleSalesLink(cfg, funnel);
+  const allFree = allRuleServicesFree(cfg, rule);
+  const singleLink = resolveSingleSalesLink(cfg, rule);
   const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.clinic_name || 'nosso negócio';
   const doctorInfo = health && cfg.doctor_name
@@ -92,7 +92,7 @@ export function buildSystemPromptParts(
     '',
     context?.support
       ? `INSTRUÇÕES DE SUPORTE PARA ${channelLabel.toUpperCase()}`
-      : `INSTRUÇÕES DE ATENDIMENTO DO FUNIL PARA ${channelLabel.toUpperCase()}`,
+      : `INSTRUÇÕES DE ATENDIMENTO DA REGRA PARA ${channelLabel.toUpperCase()}`,
   ];
 
   const staticPrompt = [
@@ -100,7 +100,7 @@ export function buildSystemPromptParts(
     '',
     ...buildBusinessSection(cfg, context, canBookAny),
     ...buildCatalogSection(cfg, context, canBookAny, allFree),
-    ...buildPlaybookSection(cfg, funnel),
+    ...buildPlaybookSection(cfg, rule),
     '',
     ...identityLines,
     ...buildObjectiveSection(cfg, context, attendance),

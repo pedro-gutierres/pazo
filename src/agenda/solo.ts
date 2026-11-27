@@ -67,23 +67,12 @@ export function formatProfessionalDailySchedule(professional: Pick<ProfessionalR
 }
 
 export async function validateSoloTransition(db: D1Database, tenantId: string): Promise<void> {
-  const [proRow, memberRow, inviteRow] = await Promise.all([
-    db.prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
-      .bind(tenantId).first<{ total: number }>(),
-    db.prepare("SELECT COUNT(*) AS total FROM workspace_members WHERE workspace_id = ?1 AND role != 'owner'")
-      .bind(tenantId).first<{ total: number }>(),
-    db.prepare('SELECT COUNT(*) AS total FROM workspace_invites WHERE workspace_id = ?1')
-      .bind(tenantId).first<{ total: number }>(),
-  ]);
+  const proRow = await db.prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
+    .bind(tenantId).first<{ total: number }>();
 
   if (Number(proRow?.total ?? 0) > 1) {
     throw new SoloTransitionError(
       'Este negócio possui mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda → Profissionais antes de mudar para "Trabalho sozinho".',
-    );
-  }
-  if (Number(memberRow?.total ?? 0) > 0 || Number(inviteRow?.total ?? 0) > 0) {
-    throw new SoloTransitionError(
-      'Este negócio ainda possui outros usuários ou convites pendentes. Remova os acessos extras antes de mudar para "Trabalho sozinho".',
     );
   }
 }

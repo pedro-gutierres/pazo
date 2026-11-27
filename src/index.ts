@@ -1,24 +1,28 @@
+import { markWhatsAppImportExhausted, processWhatsAppImport, processWhatsAppSyncRequests, purgeWhatsAppSignupData } from './channels/whatsapp-coexistence';
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
 import { stripeWebhook, processStripeInbox } from './billing/billing';
 import { purgeExpiredSupportData } from './support/store';
 import { purgeExpiredSimulationData } from './attendance/simulation';
 import type { Env, QueueJob } from './shared/types';
+import { resolvePortalHost } from './account/portal-host';
 import { handleWorkspaceRoutes } from './account/workspace';
 import { preflightApi } from './account/api-access';
 import { handlePageRoutes } from './routes/pages';
 import { handleOverviewRoutes } from './routes/overview';
 import { handleAccountRoutes } from './routes/account';
+import { handleTeamRoutes } from './routes/team';
 import { handleClinicRoutes } from './routes/clinic';
 import { handleWhatsAppConnectRoutes } from './routes/whatsapp-connect';
 import { handleAgendaRoutes } from './routes/agenda';
 import { handleConfigRoutes } from './routes/config';
 import { handleCatalogRoutes } from './routes/catalog';
-import { handleFunnelRoutes } from './routes/funnels';
+import { handleRuleRoutes } from './routes/rules';
 import { handleMediaRoutes } from './routes/media';
 import { handleInstagramConnect } from './routes/instagram-connect';
 import { handleInstagramWebhook } from './routes/instagram-webhook';
 import { serveInstagramMedia } from './channels/instagram';
 import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
+import { teamNotFoundHtml } from './views/team-auth';
 import { DeferredWhatsAppReply, processJob } from './channels/pipeline';
 import { runDayBeforeConfirmations } from './agenda/confirmations';
 import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './crm/integration-deliveries';
@@ -32,38 +36,59 @@ export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
-      const isSecure = url.protocol === "https:";
+      const isSecure = url.protocol === 'https:';
+
+      // Assets estáticos (/js/*, /css/*) servidos em qualquer host (incl. subdomínios e página 404)
+      if (env.ASSETS && (request.method === 'GET' || request.method === 'HEAD') && (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/'))) {
+        return env.ASSETS.fetch(request);
+      }
+
       if (url.pathname === '/api/webhooks/stripe') return stripeWebhook(request, env, ctx);
-      const instagramWebhook = await handleInstagramWebhook(request,env,url);
+      const instagramWebhook = await handleInstagramWebhook(request, env, url);
       if (instagramWebhook) return instagramWebhook;
-      const instagramMedia = await serveInstagramMedia(request,env,url);
+      const instagramMedia = await serveInstagramMedia(request, env, url);
       if (instagramMedia) return instagramMedia;
-      const instagramConnect = await handleInstagramConnect(request,env,url);
+
+      const portal = await resolvePortalHost(url, env.DB, env);
+      if (portal.kind === 'unknown_subdomain') {
+        if (url.pathname.startsWith('/api/')) {
+          return jsonResponse({ error: 'Portal de equipe não encontrado.', code: 'TEAM_NOT_FOUND' }, 404);
+        }
+        return htmlResponse(teamNotFoundHtml(portal.slug, portal.baseDomain), 404);
+      }
+
+      const instagramConnect = await handleInstagramConnect(request, env, url, portal);
       if (instagramConnect) return instagramConnect;
-      const overview = await handleOverviewRoutes(request,env,url);
+
+      const teamRes = await handleTeamRoutes(request, env, url, isSecure, portal);
+      if (teamRes) return teamRes;
+
+      const overview = await handleOverviewRoutes(request, env, url, portal);
       if (overview) return overview;
+
       // APIs de Workspace (/api/workspaces, /api/workspace/*)
-      const wsRes = await handleWorkspaceRoutes(request, env, url);
+      const wsRes = await handleWorkspaceRoutes(request, env, url, portal);
       if (wsRes) return wsRes;
-      const preflight = await preflightApi(request, env, url, ctx);
+
+      const preflight = await preflightApi(request, env, url, ctx, portal);
       if (preflight) return preflight;
 
-      const pageResponse = await handlePageRoutes(request, env, url, isSecure);
+      const pageResponse = await handlePageRoutes(request, env, url, isSecure, portal);
       if (pageResponse) return pageResponse;
 
-      const accountResponse = await handleAccountRoutes(request, env, url, isSecure);
+      const accountResponse = await handleAccountRoutes(request, env, url, isSecure, portal);
       if (accountResponse) return accountResponse;
 
       // -------------------------------------------------------------------------
-      // APIS DE CONFIGURAÇÕES DA CLÍNICA & EQUIPE
+      // APIS DE CONFIGURAÇÕES DA CLÍNICA & CONTA
       // -------------------------------------------------------------------------
-      const clinicResponse = await handleClinicRoutes(request, env, url, isSecure);
+      const clinicResponse = await handleClinicRoutes(request, env, url, isSecure, portal);
       if (clinicResponse) return clinicResponse;
 
       // -------------------------------------------------------------------------
       // APIS DE CONEXÃO E DIAGNÓSTICO DO WHATSAPP (META)
       // -------------------------------------------------------------------------
-      const waConnectResponse = await handleWhatsAppConnectRoutes(request, env, url, isSecure);
+      const waConnectResponse = await handleWhatsAppConnectRoutes(request, env, url, isSecure, portal, ctx);
       if (waConnectResponse) return waConnectResponse;
 
       const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url, ctx);
@@ -72,8 +97,8 @@ export default {
       const catalog = await handleCatalogRoutes(request, env, url);
       if (catalog) return catalog;
 
-      const funnels = await handleFunnelRoutes(request, env, url);
-      if (funnels) return funnels;
+      const rules = await handleRuleRoutes(request, env, url);
+      if (rules) return rules;
 
       const handleConfigRoutesResult = await handleConfigRoutes(request, env, url);
       if (handleConfigRoutesResult) return handleConfigRoutesResult;
@@ -81,11 +106,10 @@ export default {
       const handleMediaRoutesResult = await handleMediaRoutes(request, env, url);
       if (handleMediaRoutesResult) return handleMediaRoutesResult;
 
-      // -------------------------------------------------------------------------
-      // FALLBACK EXPLÍCITO PARA ASSETS ESTÁTICOS (/js/*) E WEBHOOK DA META
-      // -------------------------------------------------------------------------
-      if (env.ASSETS && (request.method === "GET" || request.method === "HEAD") && (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/"))) {
-        return env.ASSETS.fetch(request);
+      if (portal.kind === 'team') {
+        return url.pathname.startsWith('/api/')
+          ? jsonResponse({ error: 'Rota não encontrada.' }, 404)
+          : htmlResponse('<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>', 404);
       }
 
       return await handleWhatsAppWebhook(request, env, url);
@@ -133,8 +157,19 @@ export default {
     }
   },
 
-  async queue(batch: MessageBatch<QueueJob>, env: Env, ctx?: ExecutionContext): Promise<void> {
+  async queue(batch: MessageBatch<QueueJob | { objectKey: string }>, env: Env, ctx?: ExecutionContext): Promise<void> {
     for (const msg of batch.messages) {
+      if ('objectKey' in msg.body) {
+        try {
+          if (await processWhatsAppImport(env, msg.body.objectKey) === 'busy') msg.retry({ delaySeconds: 60 });
+          else msg.ack();
+        } catch {
+          console.error('[WA_IMPORT_BATCH_FAILED]', { attempt: msg.attempts });
+          if (msg.attempts >= 13) await markWhatsAppImportExhausted(env, msg.body.objectKey).catch(() => {});
+          msg.retry({ delaySeconds: Math.min(60 * msg.attempts, 300) });
+        }
+        continue;
+      }
       try {
         await processJob(msg.body, env, msg.attempts);
         msg.ack();
@@ -152,7 +187,7 @@ export default {
         msg.retry({ delaySeconds: Math.min(30 * (msg.attempts || 1), 300) });
       }
     }
-    startIntegrationDeliveries(env, ctx);
+    if (batch.queue === 'pazo-inbox') startIntegrationDeliveries(env, ctx);
   },
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
@@ -163,7 +198,8 @@ export default {
         processIntegrationDeliveries(env,{ request:limiter.request }),
         hourly ? purgeIntegrationDeliveries(env.DB) : undefined,
         processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined, flushWhatsAppAlerts(env),
-        purgeExpiredSimulationData(env.DB)]);
+        purgeExpiredSimulationData(env.DB), processWhatsAppSyncRequests(env), hourly ? purgeWhatsAppSignupData(env) : undefined]);
+      if (results[8].status === 'rejected' || results[9].status === 'rejected') console.error('[WA_SYNC_MAINTENANCE_FAILED]');
       if (results[6].status === 'rejected') console.error('[WHATSAPP_HEALTH] Falha na entrega dos alertas.');
       if (results[1].status === 'rejected') console.error('[SUPPORT] maintenance failed');
       if (results[7].status === 'rejected') console.error('[SIMULATION] maintenance failed');
@@ -174,8 +210,8 @@ export default {
       if (results[4].status === 'rejected') throw results[4].reason;
       return;
     }
-    console.log("[CRON] Executando rotina de confirmações automáticas de véspera às 20h...");
+    console.log('[CRON] Executando rotina de confirmações automáticas de véspera às 20h...');
     const result = await runDayBeforeConfirmations(env);
-    console.log("[CRON] Confirmações finalizadas:", JSON.stringify(result));
+    console.log('[CRON] Confirmações finalizadas:', JSON.stringify(result));
   },
 } satisfies ExportedHandler<Env, QueueJob>;

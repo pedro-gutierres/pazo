@@ -1,11 +1,11 @@
-import { serviceFunnel, handoffFunnel, seedFunnel, claudeText, claudeToolUse, lastToolResult } from './funnel-fixtures';
+import { serviceRule, handoffRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from './d1-mock';
 import { patchTenantConfig, getTenantConfig, isCrucialConfigComplete, createAppointmentFromConversation } from '../src/db';
 import { channelConfig } from '../src/channels/config';
-import { loadChannelFunnel } from '../src/funnels/repository';
+import { loadChannelRule } from '../src/rules/repository';
 import { ensureConversation, claimChannelInbound, channelMessages, listChannelConversations,
   channelSyncState, setChannelAiPaused, conversationForTenant } from '../src/channels/conversations';
 import { buildSystemPromptParts } from '../src/attendance/prompt';
@@ -24,22 +24,22 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}],future:{keep:true}};
   await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
     .bind('a','Uma clínica','phone-a',JSON.stringify(initial)).run();
-  const funnelId = await seedFunnel(db as any, 'a', { ...handoffFunnel, behavior: { tone: 'clinico', voice_replies: true } });
-  await patchTenantConfig(db as any,'a','channel',{funnel_id:funnelId});
+  const ruleId = await seedRule(db as any, 'a', { ...handoffRule, behavior: { tone: 'clinico', voice_replies: true } });
+  await patchTenantConfig(db as any,'a','channel',{rule_id:ruleId});
   const afterBusiness=await patchTenantConfig(db as any,'a','business',{address:'Rua Nova',clinic_name:'Novo nome'});
-  assert.deepEqual(channelConfig(afterBusiness,'whatsapp'),{ funnel_id: funnelId });
+  assert.deepEqual(channelConfig(afterBusiness,'whatsapp'),{ rule_id: ruleId });
   assert.equal(afterBusiness.address,'Rua Nova');
   assert.deepEqual((afterBusiness as any).future,{keep:true});
   assert.equal(afterBusiness.clinic_name,'Novo nome');
   assert.equal((await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,'Uma clínica');
   assert.equal(isCrucialConfigComplete(afterBusiness),true);
-  const funnel = await loadChannelFunnel(db as any, 'a', afterBusiness, 'whatsapp');
-  const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora', funnel}).staticPrompt;
-  assert.ok(prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') < prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DO FUNIL'));
+  const rule = await loadChannelRule(db as any, 'a', afterBusiness, 'whatsapp');
+  const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora', rule}).staticPrompt;
+  assert.ok(prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') < prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DA REGRA'));
   assert.ok(prompt.includes('Rua Nova'));
   assert.ok(prompt.includes('Técnico, seguro e objetivo'));
   assert.ok(!prompt.includes('future'));
-  assert.equal(funnel?.behavior?.voice_replies,true);
+  assert.equal(rule?.behavior?.voice_replies,true);
 });
 
 test('conversation identity isolates businesses, channels and two accounts of one channel',async()=>{
@@ -92,15 +92,15 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   const request=(path:string,method:string,body?:unknown)=>worker.fetch(new Request('https://pazo.test'+path,{
     method,headers:{cookie,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})
   }),env);
-  const funnelId = await seedFunnel(db as any, 'tenant', handoffFunnel);
-  const channel=await request('/api/channels/whatsapp/config','PATCH',{funnel_id:funnelId});
+  const ruleId = await seedRule(db as any, 'tenant', handoffRule);
+  const channel=await request('/api/channels/whatsapp/config','PATCH',{rule_id:ruleId});
   assert.equal(channel.status,200);
   const business=await request('/api/business/config','PATCH',{address:'Rua Um',clinic_name:'Teste Novo'});
   assert.equal(business.status,200);
   const config=(await (await request('/api/business/config','GET')).json() as any).config;
   const whatsapp=(await (await request('/api/channels/whatsapp/config','GET')).json() as any).config;
   assert.equal(config.address,'Rua Um');
-  assert.deepEqual(whatsapp,{funnel_id:funnelId});
+  assert.deepEqual(whatsapp,{rule_id:ruleId});
   assert.deepEqual(config.channels.whatsapp,whatsapp);
   assert.deepEqual(config.unknown,{value:7});
   assert.equal(config.clinic_name,'Teste Novo');
@@ -228,20 +228,22 @@ test('Unified Login protects state, binds the initiating workspace and stores on
       VALUES (1,'a','owner@example.test','hash','Owner','user','account'),
         (2,'a','member@example.test','hash','Member','user','member');
     UPDATE tenants SET owner_user_id=1;
-    INSERT INTO workspace_members(workspace_id,user_id,role) VALUES ('a',2,'member');`);
+    INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES ('team-a',1,'Equipe A','equipe-a');
+    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES ('tm-a','team-a',2,'member',0);
+    INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-a','a');`);
   const env = {
     DB: db, AUTH_SECRET:'instagram-test-secret', META_APP_ID:'100',META_IG_CONFIG_ID:'500',
     META_APP_SECRETS:'meta-secret',IG_VERIFY_TOKEN:'verify',
     META_IG_REDIRECT_URI:'https://pazo.test/api/channels/instagram/callback',
   } as unknown as Env;
-  const cookie = async (id:number) => 'auth_session=' + await createSessionToken({
-    userId:id,tenantId:'b',email:id===1?'owner@example.test':'member@example.test',name:'Test',role:'user',
+  const cookie = async (id:number, teamId?: string) => 'auth_session=' + await createSessionToken({
+    userId:id,tenantId:'b',...(teamId?{teamId}:{}),email:id===1?'owner@example.test':'member@example.test',name:'Test',role:'user',
   },env.AUTH_SECRET);
-  const owner = await cookie(1), member = await cookie(2);
-  const call = (part:string, session=owner, method='GET', workspace='a') => worker.fetch(new Request(
-    'https://pazo.test/api/channels/instagram'+part,{ method, headers:{ cookie:session,'X-Workspace-Slug':workspace } }),env);
-  assert.equal((await call('/connect/start',member)).status,403);
-  assert.equal((await call('/disconnect',member,'POST')).status,403);
+  const owner = await cookie(1), member = await cookie(2, 'team-a');
+  const call = (part:string, session=owner, method='GET', workspace='a', origin = 'https://pazo.test') => worker.fetch(new Request(
+    origin + '/api/channels/instagram'+part,{ method, headers:{ cookie:session,'X-Workspace-Slug':workspace } }),env);
+  assert.equal((await call('/connect/start',member,'GET','a','https://equipe-a.pazo.dev')).status,403);
+  assert.equal((await call('/disconnect',member,'POST','a','https://equipe-a.pazo.dev')).status,403);
   const start = await call('/connect/start');
   const { url } = await start.json() as { url:string };
   const loginUrl = new URL(url);
@@ -271,7 +273,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
   };
   try {
     assert.equal((await call('/callback?state=invalid&code=123')).status,400);
-    assert.equal((await call('/callback?state='+state+'&code=123',member)).status,400);
+    assert.equal((await call('/callback?state='+state+'&code=123',member)).status,401);
     assert.equal(calls.length,0);
     const result = await call('/callback?state='+state+'&code=123',owner,'GET','b');
     assert.match(result.headers.get('location')!,/\/account\/a\?instagram_connection=connected#instagram-conexao$/);
@@ -303,9 +305,9 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
     initial_consultation:{ duration:'30 min' },procedure_items:[
       { id:'consulta', kind:'service', modality:'presencial', checked:true, name:'Consulta', duration:'30 min', pricing:'paid', price:'R$ 125', note:'Consulta inicial.' },
-      { id:'outro', kind:'service', modality:'online', checked:true, name:'Serviço fora do funil', duration:'45 min', pricing:'paid', price:'R$ 190' },
+      { id:'outro', kind:'service', modality:'online', checked:true, name:'Serviço fora da regra', duration:'45 min', pricing:'paid', price:'R$ 190' },
     ],
-    channels:{ whatsapp:{ funnel_id:'a-whatsapp' }, instagram:{ funnel_id:'a-schedule_service' } },
+    channels:{ whatsapp:{ rule_id:'a-whatsapp' }, instagram:{ rule_id:'a-schedule_service' } },
   };
   db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
@@ -316,10 +318,10 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
-  await seedFunnel(db as unknown as D1Database, 'a', { objective_type:'schedule_service',
+  await seedRule(db as unknown as D1Database, 'a', { objective_type:'schedule_service',
     steps:{ service_ids:['consulta'] },
     behavior: { custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } });
-  await seedFunnel(db as unknown as D1Database, 'a', { ...serviceFunnel,
+  await seedRule(db as unknown as D1Database, 'a', { ...serviceRule,
     steps:{ service_ids:['consulta'] },
     behavior: { custom_instructions:'MARCADOR_WHATSAPP' } }, 'whatsapp');
   const queue: QueueJob[] = [];
@@ -402,7 +404,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       assert.match(prompt,/MARCADOR_INSTAGRAM/);
       assert.match(prompt,/Instagram Direct/);
       assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP/);
-      assert.match(prompt,/Ações fora do funil DESATIVADAS/);
+      assert.match(prompt,/Ações fora da regra DESATIVADAS/);
       assert.match(prompt,/Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125\]/);
       return Response.json(claudeToolUse('agendar_horario', {
         customer_name: 'Contato',
@@ -511,9 +513,9 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     db.sqlite.prepare("UPDATE messages SET provider_received_at=? WHERE direction='in'").run(new Date(Date.now()-instagramWindowMs-1000).toISOString());
     assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"tarde"}'})).status,409);
     await call(base+'/pause',{method:'POST',body:'{"paused":false}'});
-    const funnelUrl = '/api/funnels/a-schedule_service';
-    const { funnel } = await (await call(funnelUrl)).json() as any;
-    const patch = { updated_at: funnel.updated_at, behavior: { ...funnel.behavior, response_delay_seconds: 90 } };
+    const funnelUrl = '/api/rules/a-schedule_service';
+    const { rule } = await (await call(funnelUrl)).json() as any;
+    const patch = { updated_at: rule.updated_at, behavior: { ...rule.behavior, response_delay_seconds: 90 } };
     const preview = await call(funnelUrl,{method:'PATCH',body:JSON.stringify(patch)});
     assert.equal(preview.status, 409);
     const { confirmation } = await preview.json() as any;
@@ -559,16 +561,16 @@ test('3-screen independent configuration generates accurate prompt', async () =>
   assert.equal(afterTela1.procedure_items?.[0].category, 'Estratégia');
 
   const funnel = {
-    ...handoffFunnel,
+    ...handoffRule,
     behavior: { tone: 'acolhedor' as const, response_delay_seconds: 15, custom_instructions: 'Sempre mencione o café na recepção.' },
     steps: {
-      ...handoffFunnel.steps,
+      ...handoffRule.steps,
       qualification_questions: ['Qual é o seu objetivo principal?'],
       objections: [{ trigger: 'Achei caro', response: 'Parcelamos em até 12x sem juros.' }],
       faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
     },
   };
-  const promptParts = buildSystemPromptParts(afterTela1, { nowBrasiliaStr: '2026-11-20 10:00', funnel });
+  const promptParts = buildSystemPromptParts(afterTela1, { nowBrasiliaStr: '2026-11-20 10:00', rule: funnel });
   const fullPrompt = promptParts.staticPrompt;
   assert.ok(fullPrompt.includes('Av. Paulista, 1000'));
   assert.ok(fullPrompt.includes('Consultoria Premium'));

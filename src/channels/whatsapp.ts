@@ -1,5 +1,6 @@
 // Tudo que fala com o WhatsApp (Meta): validar quem mandou, ler o que chegou, baixar mídias e enviar resposta.
 import type { Env, InboundJob, WhatsAppReferral } from "../shared/types";
+import { readBounded } from "../shared/http";
 
 // A Meta assina cada mensagem com o "app secret". Se a assinatura não bater,
 // alguém está fingindo ser a Meta e a requisição é descartada.
@@ -75,6 +76,7 @@ export function extractJobs(payload: any): InboundJob[] {
         const timestamp = Number(m.timestamp);
         jobs.push({
           phoneNumberId,
+          ...(typeof entry.id === 'string' && /^\d{1,32}$/.test(entry.id) ? { wabaId: entry.id } : {}),
           from: m.from,
           contactName: contact?.profile?.name,
           waMessageId: m.id,
@@ -97,14 +99,14 @@ export interface DownloadedWhatsAppMedia {
 }
 
 // Baixa mídia recebida via WhatsApp Cloud API (1: consulta URL temporária, 2: baixa bytes com Bearer token).
-export async function downloadWhatsAppMedia(
+export async function fetchWhatsAppMedia(
   env: Env,
   token: string,
   mediaId: string,
-  maxBytes = 10 * 1024 * 1024,
-): Promise<DownloadedWhatsAppMedia> {
+  maxBytes: number,
+) {
   const metaRes = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${encodeURIComponent(mediaId)}`, {
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(15_000), redirect: 'error',
     headers: { authorization: `Bearer ${token}` },
   });
   if (!metaRes.ok) {
@@ -119,23 +121,35 @@ export async function downloadWhatsAppMedia(
     throw new Error(`Arquivo de mídia excede o limite (${meta.file_size} bytes).`);
   }
 
-  const binRes = await fetch(meta.url, {
-    signal: AbortSignal.timeout(15_000),
+  const downloadUrl = new URL(meta.url);
+  if (downloadUrl.protocol !== 'https:' || !['lookaside.fbsbx.com', 'lookaside.facebook.com'].includes(downloadUrl.hostname)
+      || downloadUrl.username || downloadUrl.password || downloadUrl.port) throw new Error('Meta media URL inválida.');
+  const binRes = await fetch(downloadUrl, {
+    signal: AbortSignal.timeout(15_000), redirect: 'error',
     headers: { authorization: `Bearer ${token}` },
   });
   if (!binRes.ok) {
     throw new Error(`Meta media download ${binRes.status}`);
   }
 
-  const bytes = await binRes.arrayBuffer();
-  if (bytes.byteLength > maxBytes) {
-    throw new Error(`Arquivo de mídia excede o limite (${bytes.byteLength} bytes).`);
+  const contentLength = binRes.headers.get('content-length');
+  const length = contentLength === null ? null : Number(contentLength);
+  if ((length !== null && (!Number.isSafeInteger(length) || length > maxBytes)) || !binRes.body) {
+    await binRes.body?.cancel();
+    throw new Error('Arquivo de mídia excede o limite ou está indisponível.');
   }
-
   return {
-    bytes,
-    mimeType: meta.mime_type || binRes.headers.get("content-type") || "application/octet-stream",
+    stream: binRes.body, contentLength: length, fileSize: meta.file_size,
+    mimeType: meta.mime_type || binRes.headers.get('content-type') || 'application/octet-stream',
   };
+}
+
+export async function downloadWhatsAppMedia(
+  env: Env, token: string, mediaId: string, maxBytes = 10 * 1024 * 1024,
+): Promise<DownloadedWhatsAppMedia> {
+  const { stream, mimeType } = await fetchWhatsAppMedia(env, token, mediaId, maxBytes);
+  try { return { bytes: await readBounded(stream, maxBytes), mimeType }; }
+  catch { throw new Error('Arquivo de mídia excede o limite.'); }
 }
 
 // Converte ArrayBuffer para Base64 em blocos para evitar estouro de pilha em arquivos grandes.
@@ -179,7 +193,7 @@ export async function sendText(
 ): Promise<string | null> {
   const res = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(15_000), redirect: 'error',
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({
       messaging_product: "whatsapp",
@@ -250,7 +264,7 @@ export async function exchangeMetaOAuthCode(
   const res = await fetch(`https://graph.facebook.com/${graphVersion}/oauth/access_token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: params.toString(),
+    body: params.toString(), signal: AbortSignal.timeout(8000), redirect: 'error',
   });
 
   if (!res.ok) {
@@ -265,30 +279,25 @@ export async function exchangeMetaOAuthCode(
   return token;
 }
 
-export async function inspectMetaDebugTokenWabaId(
-  env: Env,
-  appId: string,
-  appSecret: string,
-  inputToken: string,
-): Promise<string | null> {
-  const graphVersion = env.GRAPH_VERSION || "v26.0";
-  const url = `https://graph.facebook.com/${graphVersion}/debug_token?input_token=${encodeURIComponent(inputToken)}`;
-  const res = await fetch(url, {
-    headers: { authorization: `Bearer ${appId}|${appSecret}` },
+export async function inspectMetaWhatsAppToken(
+  env: Env, appId: string, appSecret: string, token: string,
+): Promise<string[] | null> {
+  const query = new URLSearchParams({ input_token: token });
+  const response = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/debug_token?${query}`, {
+    headers: { authorization: `Bearer ${appId}|${appSecret}` }, signal: AbortSignal.timeout(8000),
+    redirect: 'error',
   });
-  if (!res.ok) return null;
-
-  const json = (await res.json()) as {
-    data?: {
-      is_valid?: boolean;
-      granular_scopes?: Array<{ scope?: string; target_ids?: string[] }>;
-    };
-  };
-  const scopes = json?.data?.granular_scopes || [];
-  const wabaScope =
-    scopes.find((s) => s.scope === "whatsapp_business_management" && Array.isArray(s.target_ids) && s.target_ids.length > 0) ||
-    scopes.find((s) => s.scope === "whatsapp_business_messaging" && Array.isArray(s.target_ids) && s.target_ids.length > 0);
-  return wabaScope?.target_ids?.[0]?.trim() || null;
+  if (!response.ok) throw new Error('META_TOKEN_INSPECTION_FAILED');
+  const { data } = await response.json() as { data?: {
+    app_id?: string; is_valid?: boolean; scopes?: string[];
+    granular_scopes?: { scope: string; target_ids?: string[] }[];
+  } };
+  if (!data?.is_valid || data.app_id !== appId) return null;
+  const grants = data.granular_scopes ?? [];
+  const scopes = new Set([...(data.scopes ?? []), ...grants.map(grant => grant.scope)]);
+  if (!scopes.has('whatsapp_business_management') || !scopes.has('whatsapp_business_messaging')) return null;
+  return [...new Set(grants.filter(grant => grant.scope === 'whatsapp_business_management')
+    .flatMap(grant => grant.target_ids ?? []).filter(id => /^\d{1,32}$/.test(id)))];
 }
 
 export interface MetaPhoneNumberInfo {
@@ -299,33 +308,38 @@ export interface MetaPhoneNumberInfo {
   code_verification_status?: string;
   name_status?: string;
   platform_type?: string;
+  is_on_biz_app?: boolean;
+  status?: string;
 }
 
-export async function listWabaPhoneNumbers(
-  env: Env,
-  token: string,
-  wabaId: string,
-): Promise<MetaPhoneNumberInfo[]> {
-  const graphVersion = env.GRAPH_VERSION || "v26.0";
-  const res = await fetch(
-    `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status`,
-    { headers: { authorization: `Bearer ${token}` } },
-  );
-  if (!res.ok) {
-    throw new Error(await parseMetaError(res, "Falha ao listar números do WABA"));
+export async function wabaHasPhoneNumber(env: Env, token: string, wabaId: string, phoneId: string) {
+  const endpoint = `https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/${wabaId}/phone_numbers`;
+  const query = new URLSearchParams({ fields: 'id', limit: '100' });
+  for (let page = 0; page < 10; page++) {
+    const response = await fetch(`${endpoint}?${query}`, {
+      headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: 'error',
+    });
+    if (!response.ok) throw new Error('META_WABA_LOOKUP_FAILED');
+    const { data, paging } = await response.json() as {
+      data?: { id: string }[]; paging?: { next?: string; cursors?: { after?: string } };
+    };
+    if (data?.some(number => number.id === phoneId)) return true;
+    if (!paging?.next) return false;
+    if (!paging.cursors?.after) throw new Error('META_WABA_CURSOR_MISSING');
+    query.set('after', paging.cursors.after);
   }
-  const json = (await res.json()) as { data?: MetaPhoneNumberInfo[] };
-  return Array.isArray(json.data) ? json.data : [];
+  throw new Error('META_WABA_LOOKUP_LIMIT');
 }
 
 export async function fetchMetaPhoneNumberInfo(
   env: Env,
   token: string,
   phoneNumberId: string,
+  onboarding = false,
 ): Promise<MetaPhoneNumberInfo> {
   const graphVersion = env.GRAPH_VERSION || "v26.0";
   const res = await fetch(
-    `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status,name_status,platform_type`,
+    `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status,name_status,platform_type${onboarding ? ',is_on_biz_app,status' : ''}`,
     { headers: { authorization: `Bearer ${token}` }, signal:AbortSignal.timeout(8000) },
   );
   if (!res.ok) {
@@ -334,21 +348,24 @@ export async function fetchMetaPhoneNumberInfo(
   return (await res.json()) as MetaPhoneNumberInfo;
 }
 
-export async function subscribeAppToWaba(
-  env: Env,
-  token: string,
-  wabaId: string,
-): Promise<{ success: boolean; error?: string }> {
-  const graphVersion = env.GRAPH_VERSION || "v26.0";
-  const res = await fetch(
-    `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(wabaId)}/subscribed_apps`,
-    {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-    },
-  );
-  if (!res.ok) {
-    return { success: false, error: await parseMetaError(res, "Falha ao assinar webhook do WABA") };
-  }
-  return { success: true };
+export async function subscribeAppToWaba(env: Env, token: string, wabaId: string) {
+  return whatsappGraphPost(env, token, wabaId, 'subscribed_apps');
+}
+
+export async function registerWhatsAppNumber(env: Env, token: string, phoneId: string, pin: string) {
+  return whatsappGraphPost(env, token, phoneId, 'register', { messaging_product: 'whatsapp', pin });
+}
+
+export async function whatsappGraphPost(
+  env: Env, token: string, id: string, edge: 'register' | 'subscribed_apps' | 'smb_app_data',
+  body?: Record<string, string>,
+) {
+  const response = await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/${encodeURIComponent(id)}/${edge}`, {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000), redirect: 'error',
+  });
+  return {
+    ok: response.ok, status: response.status,
+    data: await response.json().catch(() => null) as { success?: boolean; request_id?: string; error?: { code?: number } } | null,
+  };
 }

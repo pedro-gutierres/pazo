@@ -186,6 +186,10 @@
       html += "</div>";
       return html;
     }
+    if (m.media_key && (m.media_type === "document" || m.media_type === "video")) {
+      const label = m.media_type === "video" ? "Baixar v\xEDdeo" : "Baixar arquivo";
+      return '<div class="space-y-1"><div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? "") + '</div><a href="' + mediaUrl(m.id, void 0, true) + '" download class="underline">' + label + "</a></div>";
+    }
     return '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? "") + "</div>";
   }
   function renderChatBubble({ isPatient, isHumanAgent = false, bodyHtml, timeStr, delivery }) {
@@ -299,7 +303,7 @@
     schedule: "Agendamento simulado",
     confirm: "Confirma\xE7\xE3o de hor\xE1rio simulada"
   };
-  var newSession = (funnelVersion = "") => ({ funnelVersion, turns: [], draft: "", sending: false, error: "", retry: false });
+  var newSession = (ruleVersion = "") => ({ ruleVersion, turns: [], draft: "", sending: false, error: "", retry: false });
   var root = document.getElementById("attendanceSimulation");
   if (root) {
     let discardRecording2 = function() {
@@ -348,7 +352,7 @@
         form.removeAttribute("aria-label");
       } else {
         form.tabIndex = 0;
-        form.setAttribute("aria-label", "Selecione um funil para come\xE7ar.");
+        form.setAttribute("aria-label", "Selecione uma regra para come\xE7ar.");
       }
       field("simulationChannelIcon").className = "fa-brands fa-" + channel;
       root.dataset.channelTheme = channel;
@@ -415,14 +419,14 @@
       const scope = canManage ? [user.userId ?? user.id, user.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(":") : "";
       const workspaceChanged = scope !== workspace;
       if (workspaceChanged && workspace) {
-        funnels = [];
-        funnelSelect.replaceChildren(option("Selecione um funil", ""));
+        rules = [];
+        ruleSelect.replaceChildren(option("Selecione uma regra", ""));
       }
       workspace = scope;
       const nextChannel = channelSelect.value === "instagram" ? "instagram" : "whatsapp";
-      const selected = funnels.find((funnel) => funnel.id === funnelSelect.value);
+      const selected = rules.find((rule) => rule.id === ruleSelect.value);
       const version = selected ? selected.id + ":" + selected.updated_at : "";
-      const changed = workspaceChanged || nextChannel !== channel || sessions[channel].funnelVersion !== version;
+      const changed = workspaceChanged || nextChannel !== channel || sessions[channel].ruleVersion !== version;
       if (changed) {
         discardRecording2();
         closeMedia();
@@ -433,8 +437,8 @@
         }
       }
       channel = nextChannel;
-      blocker = selected ? "" : "Selecione um funil para simular.";
-      field("simulationFunnel").textContent = selected?.name || "";
+      blocker = selected ? "" : "Selecione uma regra para simular.";
+      field("simulationRule").textContent = selected?.name || "";
       if (input.value !== active().draft) input.value = active().draft;
       render2();
     };
@@ -448,8 +452,8 @@
     };
     const messages = field("simulationMessages");
     const input = field("simulationInput");
-    const funnelSelect = field("simulationFunnelSelect");
-    let funnels = [];
+    const ruleSelect = field("simulationRuleSelect");
+    let rules = [];
     const channelSelect = field("simulationChannel");
     const fileInput = field("simulationFile");
     const attach = field("simulationAttach");
@@ -489,7 +493,7 @@
       state.error = "";
       render2();
       const data = {
-        funnelId: funnelSelect.value,
+        ruleId: ruleSelect.value,
         channel: origin,
         requestId: attempt.id,
         message: attempt.text,
@@ -599,13 +603,13 @@
     };
     window.addEventListener("pagehide", window.pauseAttendanceSimulation);
     channelSelect.addEventListener("change", refresh2);
-    funnelSelect.addEventListener("change", refresh2);
-    window.refreshSimulationFunnels = (items) => {
+    ruleSelect.addEventListener("change", refresh2);
+    window.refreshSimulationRules = (items) => {
       refresh2();
-      const selected = funnelSelect.value;
-      funnels = items;
-      funnelSelect.replaceChildren(option("Selecione um funil", ""), ...items.map((item) => option(item.name, item.id)));
-      funnelSelect.value = items.some((item) => item.id === selected) ? selected : "";
+      const selected = ruleSelect.value;
+      rules = items;
+      ruleSelect.replaceChildren(option("Selecione uma regra", ""), ...items.map((item) => option(item.name, item.id)));
+      ruleSelect.value = items.some((item) => item.id === selected) ? selected : "";
       refresh2();
       window.pazoUI?.refresh();
     };
@@ -639,7 +643,7 @@
       discardRecording2();
       closeMedia();
       clearSession2(active());
-      sessions[channel] = newSession(active().funnelVersion);
+      sessions[channel] = newSession(active().ruleVersion);
       fileInput.value = "";
       input.value = "";
       render2();

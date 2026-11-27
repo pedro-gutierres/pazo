@@ -26,16 +26,20 @@ function setup() {
   ).run(id,id,'Negócio '+id,'unconfigured:'+id,userId);
   addUser(1); addUser(2); addUser(3);
   addWorkspace('clienta',1); addWorkspace('clientb',1); addWorkspace('other',3);
-  db.sqlite.exec("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES('clienta',2,'admin'),('clientb',2,'member')");
+  db.sqlite.exec(`
+    INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES('team-1',1,'Equipe 1','equipe-1');
+    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-2','team-1',2,'admin',0);
+    INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES('tm-2','clienta');
+  `);
   return {db,env,addWorkspace};
 }
 
-async function cookie(env: Env, userId: number) {
-  return 'auth_session='+await createSessionToken({userId,tenantId:'',name:'Conta',email:`user${userId}@example.test`,role:'user'},env.AUTH_SECRET);
+async function cookie(env: Env, userId: number, teamId?: string) {
+  return 'auth_session='+await createSessionToken({userId,tenantId:'',...(teamId?{teamId}:{}),name:'Conta',email:`user${userId}@example.test`,role:'user'},env.AUTH_SECRET);
 }
 
-async function api(env: Env, path: string, headers?: HeadersInit, method = 'GET', body?: BodyInit) {
-  return worker.fetch(new Request('https://pazo.test'+path,{headers,method,body}),env);
+async function api(env: Env, path: string, headers?: HeadersInit, method = 'GET', body?: BodyInit, origin = 'https://pazo.test') {
+  return worker.fetch(new Request(origin+path,{headers,method,body}),env);
 }
 const json = (body: unknown) => JSON.stringify(body);
 const quotaUrl = (workspace: string) => '/api/overview/workspaces/'+workspace+'/quota';
@@ -63,14 +67,15 @@ test('quota guards reserve atomically with scoped limits, releases, and account 
 test('overview is account-scoped, uses a constant number of queries, and separates invited admins', async () => {
   const {db,env,addWorkspace} = setup();
   const owner = {cookie:await cookie(env,1)};
-  const admin = {cookie:await cookie(env,2),'X-Workspace-Slug':'clienta'};
+  const admin = {cookie:await cookie(env,2,'team-1'),'X-Workspace-Slug':'clienta'};
+  const teamOrigin = 'https://equipe-1.pazo.dev';
   const response = await api(env,quotaUrl('clienta'),owner,'PATCH',json({monthly_responses_limit:2}));
   assert.equal(response.status,200);
   const tenant = (await getTenantById(env.DB,'clienta'))!;
   assert.equal(await reservePlanUsage(env,tenant,'responses','dashboard',2),'reserved');
-  const denied = await api(env,quotaUrl('clienta'),admin,'PATCH',json({monthly_responses_limit:0}));
+  const denied = await api(env,quotaUrl('clienta'),admin,'PATCH',json({monthly_responses_limit:0}),teamOrigin);
   assert.equal(denied.status,403);
-  const guest = await (await api(env,'/api/overview',admin)).json() as any;
+  const guest = await (await api(env,'/api/overview',admin,'GET',undefined,teamOrigin)).json() as any;
   assert.deepEqual(guest.workspaces.map((row:any) => row.slug),['clienta']);
   assert.equal(guest.pool,null);
   assert.deepEqual(guest.alerts,[{slug:'clienta',kind:'exhausted'}]);
@@ -87,7 +92,7 @@ test('overview is account-scoped, uses a constant number of queries, and separat
     assert.equal(payload.pool.allocated,2);
     assert.equal(payload.pool.used,2);
   }
-  assert.equal((await api(env,'/api/agency/overview',admin)).status,404);
+  assert.equal((await api(env,'/api/agency/overview',admin,'GET',undefined,teamOrigin)).status,404);
 });
 
 test('overview aggregates leads and sales in the selected São Paulo period', async () => {
@@ -167,14 +172,15 @@ test('overview aggregates workspace metrics and channel health independently of 
     SELECT 'conversation-'||tenant_id,tenant_id,channel,id,'contact',datetime('now') FROM channel_accounts WHERE channel='instagram';
     UPDATE tenants SET monthly_responses_limit=7 WHERE id='clienta';`);
   const owner = {cookie:await cookie(env,1),'X-Workspace-Slug':'clientb'};
-  const admin = {cookie:await cookie(env,2),'X-Workspace-Slug':'clientb'};
+  const admin = {cookie:await cookie(env,2,'team-1'),'X-Workspace-Slug':'clientb'};
+  const teamOrigin = 'https://equipe-1.pazo.dev';
   const overviewPath = '/api/overview';
   const global = await (await api(env,overviewPath+'?period=30d',owner)).json() as any;
   assert.equal(global.totals.leads,2);
   assert.deepEqual(global.workspaces.map((row:any)=>row.slug),['clienta','clientb']);
   assert.deepEqual(global.alerts,[{slug:'clienta',channel:'instagram',kind:'error'}]);
 
-  const guest = await api(env,overviewPath+'?period=30d',admin);
+  const guest = await api(env,overviewPath+'?period=30d',admin,'GET',undefined,teamOrigin);
   assert.equal(guest.status,200);
   const overview = await guest.json() as any;
   assert.equal(overview.totals.leads,1);
@@ -185,9 +191,8 @@ test('overview aggregates workspace metrics and channel health independently of 
   assert.equal(overview.workspaces[0].whatsapp,'unconfigured');
   assert.equal(global.workspaces.find((row:any)=>row.slug==='clientb').instagram,'connected');
   for (const slug of ['clienta','clientb','other','missing']) {
-    for (const headers of [owner,admin]) {
-      assert.equal((await api(env,'/api/overview/workspaces/'+slug+'/overview',headers)).status,404);
-    }
+    assert.equal((await api(env,'/api/overview/workspaces/'+slug+'/overview',owner)).status,404);
+    assert.equal((await api(env,'/api/overview/workspaces/'+slug+'/overview',admin,'GET',undefined,teamOrigin)).status,404);
   }
   assert.equal((await api(env,overviewPath+'?period=bad',owner)).status,400);
 });

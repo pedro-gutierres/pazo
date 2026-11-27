@@ -261,62 +261,6 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
         <div id="businessSaveBar" class="hidden pt-2" hidden><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar configurações</span></button></div>
       </form>
     </section>
-
-    <!-- Card: Gestão de Acessos de Outros Usuários -->
-    <section id="wsMembersCard" class="pazo-card space-y-5 text-xs hidden" hidden>
-      <div>
-        <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-          <i class="fa-solid fa-users text-pazo-muted" aria-hidden="true"></i>
-          <span>Gerenciar acesso de outros usuários</span>
-        </h3>
-        <p class="text-xs text-pazo-muted mt-1">
-          Convide outras pessoas por e-mail. O acesso será liberado quando elas aceitarem o convite na página Conta.
-        </p>
-        <p id="wsMembersSoloNotice" class="hidden text-xs text-amber-700 dark:text-amber-400 mt-2" hidden>
-          Você selecionou que trabalha sozinho, mas este workspace ainda possui outros usuários ou convites pendentes abaixo. Remova-os para concluir a mudança.
-        </p>
-      </div>
-
-      <!-- Formulário de Liberação de Acesso -->
-      <form id="wsInviteForm" onsubmit="handleInviteWorkspaceMember(event)" class="p-4 rounded-xl bg-pazo-soft border border-pazo-line space-y-3">
-        <div class="flex flex-col sm:flex-row items-end gap-3">
-          <div class="pazo-field flex-1 w-full">
-            <label for="wsInviteEmail">E-mail do usuário *</label>
-            <input type="email" id="wsInviteEmail" required placeholder="pessoa@empresa.com" class="w-full">
-          </div>
-          <div class="pazo-field w-full sm:w-44">
-            <label for="wsInviteRole">Permissão</label>
-            <select id="wsInviteRole" class="w-full">
-              <option value="member">Membro</option>
-              <option value="admin">Adm</option>
-            </select>
-          </div>
-          <button type="submit" id="btnWsInviteSubmit" class="pazo-primary whitespace-nowrap w-full sm:w-auto">
-            <i class="fa-solid fa-user-plus text-[11px]" aria-hidden="true"></i>
-            <span>Liberar acesso</span>
-          </button>
-        </div>
-        <div id="wsInviteFeedback" class="hidden p-2.5 rounded-lg text-xs" role="alert"></div>
-      </form>
-
-      <!-- Tabela de Usuários com Acesso -->
-      <div class="overflow-x-auto custom-scroll border border-pazo-line rounded-xl">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-pazo-soft text-[11px] text-pazo-muted border-b border-pazo-line">
-              <th class="py-3 px-4 font-semibold">Nome</th>
-              <th class="py-3 px-4 font-semibold">E-mail</th>
-              <th class="py-3 px-4 font-semibold">Papel</th>
-              <th class="py-3 px-4 font-semibold">Data</th>
-              <th class="py-3 px-4 font-semibold text-right">Ação</th>
-            </tr>
-          </thead>
-          <tbody id="wsMembersTableBody" class="divide-y divide-pazo-line/60">
-            <tr><td colspan="5" class="py-6 text-center text-pazo-muted">Carregando usuários…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
   </div>
 </main>
 `;

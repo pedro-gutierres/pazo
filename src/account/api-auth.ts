@@ -2,23 +2,71 @@ import type { Env, Tenant, WorkspaceRole } from '../shared/types';
 import { getSessionFromRequest, isSuperAdminAuthorized, type SessionUser } from './auth';
 import { getTenantById, getUserById, type UserRecord } from '../db';
 import { htmlResponse, jsonResponse } from '../shared/http';
+import { resolvePortalHost, type RequestPortalContext } from './portal-host';
+import { resolveUserTeamRole, resolveWorkspaceRole } from './team-access';
 
-type AuthenticatedAccount = { session: SessionUser; user: UserRecord };
-type AuthorizedWorkspace = {
+export type AuthenticatedAccount = {
+  session: SessionUser;
+  user: UserRecord;
+  portal: RequestPortalContext;
+  teamRole: WorkspaceRole | null;
+};
+
+export type AuthorizedWorkspace = {
   tenant: Tenant;
   workspaceRole: WorkspaceRole;
   canManageWorkspace: boolean;
   canManageBilling: boolean;
 };
+
 type AccessError = { response: Response };
 
-export async function authenticateAccount(request: Request, env: Env): Promise<AuthenticatedAccount | AccessError> {
+export async function authenticateAccount(
+  request: Request,
+  env: Env,
+  portalArg?: RequestPortalContext,
+): Promise<AuthenticatedAccount | AccessError> {
+  const portal = portalArg ?? await resolvePortalHost(new URL(request.url), env.DB, env);
+  if (portal.kind === 'unknown_subdomain') {
+    return { response: jsonResponse({ error: 'Portal de equipe não encontrado.', code: 'TEAM_NOT_FOUND' }, 404) };
+  }
+
   const session = await getSessionFromRequest(request, env.AUTH_SECRET);
   const user = session && await getUserById(env.DB, session.userId);
   if (!session || !user || user.active !== 1) {
     return { response: jsonResponse({ error: 'Não autenticado.' }, 401) };
   }
-  return { session, user };
+
+  if (portal.kind === 'main') {
+    if (session.teamId) {
+      return { response: jsonResponse({ error: 'Sessão inválida para este endereço.' }, 401) };
+    }
+    if (user.account_kind === 'team_only' && !isSuperAdminAuthorized(user.email, user.role, env)) {
+      return {
+        response: jsonResponse(
+          { error: 'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.', code: 'TEAM_ONLY_ACCOUNT' },
+          403,
+        ),
+      };
+    }
+    return { session, user, portal, teamRole: null };
+  }
+
+  if (session.teamId !== portal.team.id) {
+    return { response: jsonResponse({ error: 'Sessão inválida para este portal.' }, 401) };
+  }
+
+  const teamRole = await resolveUserTeamRole(env.DB, portal.team, user.id);
+  if (!teamRole) {
+    return {
+      response: jsonResponse(
+        { error: 'Seu acesso a esta equipe foi revogado ou não está ativo.', code: 'TEAM_ACCESS_REVOKED' },
+        401,
+      ),
+    };
+  }
+
+  return { session, user, portal, teamRole };
 }
 
 export function selectedWorkspace(request: Request, session: SessionUser) {
@@ -27,18 +75,26 @@ export function selectedWorkspace(request: Request, session: SessionUser) {
     || url.searchParams.get('w') || url.searchParams.get('workspace') || session.activeWorkspaceSlug || session.tenantId;
 }
 
-export async function workspacePermissions(db: D1Database, tenant: Tenant, userId: number) {
-  const workspaceRole = tenant.owner_user_id === userId ? 'owner' :
-    await db.prepare('SELECT role FROM workspace_members WHERE workspace_id=?1 AND user_id=?2')
-      .bind(tenant.id, userId).first<WorkspaceRole>('role');
+export async function workspacePermissions(
+  db: D1Database,
+  tenant: Tenant,
+  userId: number,
+  portal?: RequestPortalContext,
+) {
+  const workspaceRole = await resolveWorkspaceRole(db, tenant, userId, portal);
   return {
     workspaceRole,
     canManageWorkspace: workspaceRole === 'owner' || workspaceRole === 'admin',
-    canManageBilling: workspaceRole === 'owner',
+    canManageBilling: workspaceRole === 'owner' && portal?.kind !== 'team',
   };
 }
 
-export async function authorizeWorkspace(db: D1Database, identifier: string, userId: number): Promise<AuthorizedWorkspace | AccessError> {
+export async function authorizeWorkspace(
+  db: D1Database,
+  identifier: string,
+  userId: number,
+  portal?: RequestPortalContext,
+): Promise<AuthorizedWorkspace | AccessError> {
   const workspace = await db.prepare('SELECT id,active FROM tenants WHERE slug=?1 OR id=?2 ORDER BY slug=?1 DESC LIMIT 1')
     .bind(identifier.toLowerCase(), identifier).first<{ id: string; active: number }>();
   if (!workspace || workspace.active !== 1) {
@@ -48,15 +104,19 @@ export async function authorizeWorkspace(db: D1Database, identifier: string, use
   if (!tenant || tenant.active !== 1) {
     return { response: jsonResponse({ error: 'Negócio inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' }, 404) };
   }
-  const permissions = await workspacePermissions(db, tenant, userId);
+  const permissions = await workspacePermissions(db, tenant, userId, portal);
   if (!permissions.workspaceRole) {
     return { response: jsonResponse({ error: 'Você não possui acesso a este negócio.', code: 'ACCESS_DENIED' }, 403) };
   }
   return { tenant, ...permissions, workspaceRole: permissions.workspaceRole };
 }
 
-export async function requireSession(request: Request, env: Env): Promise<AuthorizedWorkspace & AuthenticatedAccount & { session: { tenantId: string } } | AccessError> {
-  const account = await authenticateAccount(request, env);
+export async function requireSession(
+  request: Request,
+  env: Env,
+  portalArg?: RequestPortalContext,
+): Promise<AuthorizedWorkspace & AuthenticatedAccount & { session: SessionUser & { tenantId: string } } | AccessError> {
+  const account = await authenticateAccount(request, env, portalArg);
   if ('response' in account) return { response: account.response };
   if (isSuperAdminAuthorized(account.user.email, account.user.role, env)) {
     return { response: jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403) };
@@ -65,7 +125,7 @@ export async function requireSession(request: Request, env: Env): Promise<Author
   if (!identifier) {
     return { response: jsonResponse({ error: 'Nenhum negócio selecionado.', code: 'NO_WORKSPACE' }, 400) };
   }
-  const context = await authorizeWorkspace(env.DB, identifier, account.user.id);
+  const context = await authorizeWorkspace(env.DB, identifier, account.user.id, account.portal);
   if ('response' in context) return { response: context.response };
   return { ...account, ...context, session: { ...account.session, tenantId: context.tenant.id } };
 }
@@ -73,15 +133,24 @@ export async function requireSession(request: Request, env: Env): Promise<Author
 export async function requireSuperAdmin(
   request: Request,
   env: Env,
-  isHtml = false
+  isHtml = false,
+  portalArg?: RequestPortalContext,
 ): Promise<{ session: SessionUser } | { response: Response }> {
   const url = new URL(request.url);
+  const portal = portalArg ?? await resolvePortalHost(url, env.DB, env);
+  if (portal.kind !== 'main') {
+    return {
+      response: isHtml
+        ? htmlResponse('<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>', 404)
+        : jsonResponse({ error: 'Rota indisponível neste portal.' }, 404),
+    };
+  }
   const session = await getSessionFromRequest(request, env.AUTH_SECRET);
-  if (!session) {
+  if (!session || session.teamId) {
     return {
       response: isHtml
         ? Response.redirect(`${url.origin}/login`, 302)
-        : jsonResponse({ error: "Não autenticado" }, 401),
+        : jsonResponse({ error: 'Não autenticado' }, 401),
     };
   }
 
@@ -95,9 +164,8 @@ export async function requireSuperAdmin(
         ),
       };
     }
-    return { response: jsonResponse({ error: "Acesso restrito ao Super Admin." }, 403) };
+    return { response: jsonResponse({ error: 'Acesso restrito ao Super Admin.' }, 403) };
   }
 
   return { session: { ...session, email: dbUser.email, role: dbUser.role, name: dbUser.name } };
 }
-

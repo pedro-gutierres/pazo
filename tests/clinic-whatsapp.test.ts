@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import worker from "../src/index";
 import { hashPassword, verifyPassword, decryptTenantToken, encryptTenantToken } from "../src/account/auth";
-import type { Env } from "../src/shared/types";
+import type { Env, QueueJob } from "../src/shared/types";
+import { processWhatsAppSyncRequests } from "../src/channels/whatsapp-coexistence";
+import { ensureConversation } from "../src/channels/channel-conversations-repo";
 import { MockD1Database } from "./d1-mock";
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
@@ -57,19 +59,21 @@ async function seedClinicAndUsers(db: MockD1Database) {
     UPDATE tenants SET slug=id WHERE id IN ('clinica-a','clinica-b');
     UPDATE tenants SET owner_user_id=(SELECT id FROM users WHERE email='admin@alpha.com') WHERE id='clinica-a';
     UPDATE tenants SET owner_user_id=(SELECT id FROM users WHERE email='admin@beta.com') WHERE id='clinica-b';
-    INSERT INTO workspace_members(workspace_id,user_id,role)
-    SELECT id,owner_user_id,'owner' FROM tenants WHERE owner_user_id IS NOT NULL;
-    INSERT INTO workspace_members(workspace_id,user_id,role)
-    SELECT 'clinica-a',id,'member' FROM users WHERE email='recepcao@alpha.com';
+    UPDATE users SET account_kind='team_only' WHERE email='recepcao@alpha.com';
+    INSERT INTO account_teams(id,owner_user_id,name,slug)
+    SELECT 'team-alpha',id,'Clínica Alpha','alpha' FROM users WHERE email='admin@alpha.com';
+    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces)
+    SELECT 'tm-recepcao','team-alpha',id,'member',0 FROM users WHERE email='recepcao@alpha.com';
+    INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-recepcao','clinica-a');
     INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
     VALUES ('clinica-a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
   `);
 
 }
 
-async function loginAndGetCookie(env: Env, email: string, password: string): Promise<string> {
+async function loginAndGetCookie(env: Env, email: string, password: string, origin = "https://pazo.test"): Promise<string> {
   const res = await worker.fetch(
-    new Request("https://pazo.test/api/auth/login", {
+    new Request(`${origin}/api/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, password }),
@@ -82,10 +86,10 @@ async function loginAndGetCookie(env: Env, email: string, password: string): Pro
   assert.ok(match, "Expected auth_session cookie");
   const cookie = `auth_session=${match[1]}`;
   const data = await res.json() as any;
-  const list = await worker.fetch(new Request('https://pazo.test/api/workspaces', { headers: { cookie } }), env);
+  const list = await worker.fetch(new Request(`${origin}/api/workspaces`, { headers: { cookie } }), env);
   const { workspaces } = await list.json() as any;
   if (!workspaces?.length) return cookie;
-  const page = await worker.fetch(new Request(`https://pazo.test/${data.user.slug}/${workspaces[0].slug}`, { headers: { cookie } }), env);
+  const page = await worker.fetch(new Request(`${origin}/${data.user.slug}/${workspaces[0].slug}`, { headers: { cookie } }), env);
   return page.headers.get('set-cookie')?.split(';')[0] || cookie;
 }
 
@@ -109,7 +113,8 @@ test("Clinic profile & own password update (PBKDF2) + bot_config sync", async ()
   const env = createTestEnv(db);
 
   const adminCookie = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
-  const staffCookie = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123");
+  const staffOrigin = "https://alpha.pazo.dev";
+  const staffCookie = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123", staffOrigin);
 
   // GET /api/clinic/profile
   const getRes = await worker.fetch(
@@ -125,7 +130,7 @@ test("Clinic profile & own password update (PBKDF2) + bot_config sync", async ()
 
   // Staff cannot mutate clinic profile
   const staffPatchRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/profile", {
+    new Request(`${staffOrigin}/api/clinic/profile`, {
       method: "PATCH",
       headers: { cookie: staffCookie, "content-type": "application/json" },
       body: JSON.stringify({ name: "Tentativa Indevida" }),
@@ -159,9 +164,9 @@ test("Clinic profile & own password update (PBKDF2) + bot_config sync", async ()
   assert.equal(tenantRow.name, "Clínica Alpha Premium");
   assert.equal(JSON.parse(tenantRow.bot_config).clinic_name, "Clínica Alpha Premium");
 
-  // Staff CAN change their own password
+  // Staff CAN change their own password on the team portal
   const badPwdRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/password", {
+    new Request(`${staffOrigin}/api/clinic/password`, {
       method: "POST",
       headers: { cookie: staffCookie, "content-type": "application/json" },
       body: JSON.stringify({ currentPassword: "wrong", newPassword: "newpassword123" }),
@@ -171,7 +176,7 @@ test("Clinic profile & own password update (PBKDF2) + bot_config sync", async ()
   assert.equal(badPwdRes.status, 400);
 
   const okPwdRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/password", {
+    new Request(`${staffOrigin}/api/clinic/password`, {
       method: "POST",
       headers: { cookie: staffCookie, "content-type": "application/json" },
       body: JSON.stringify({ currentPassword: "staff123", newPassword: "newpassword123" }),
@@ -183,18 +188,19 @@ test("Clinic profile & own password update (PBKDF2) + bot_config sync", async ()
   // Verify new PBKDF2 hash stored and login works with new password
   const staffUser = await db.prepare("SELECT password_hash FROM users WHERE email = 'recepcao@alpha.com'").first<any>();
   assert.ok(staffUser.password_hash.startsWith("pbkdf2_v1:"));
-  await loginAndGetCookie(env, "recepcao@alpha.com", "newpassword123");
+  await loginAndGetCookie(env, "recepcao@alpha.com", "newpassword123", staffOrigin);
 });
 
 test("Account email update validates identity and preserves tenant isolation", async () => {
   const db = new MockD1Database(); db.applyMigrations(path.resolve("migrations"));
   await seedClinicAndUsers(db); const env = createTestEnv(db);
   const admin = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
-  const staff = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123");
-  const update = (cookie: string, email: string) => worker.fetch(new Request("https://pazo.test/api/clinic/email", {
+  const staffOrigin = "https://alpha.pazo.dev";
+  const staff = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123", staffOrigin);
+  const update = (cookie: string, email: string, origin = "https://pazo.test") => worker.fetch(new Request(`${origin}/api/clinic/email`, {
     method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ email })
   }), env);
-  assert.equal((await update(staff, "staff-new@example.com")).status, 200);
+  assert.equal((await update(staff, "staff-new@example.com", staffOrigin)).status, 403);
   assert.equal((await update(admin, "bad-email")).status, 400);
   assert.equal((await update(admin, "admin@beta.com")).status, 409);
   assert.equal((await update(admin, " New@Example.com ")).status, 200);
@@ -205,197 +211,295 @@ test("Account email update validates identity and preserves tenant isolation", a
 test("Staff access is restricted and appointments retain their creator", async () => {
   const db = new MockD1Database(); db.applyMigrations(path.resolve("migrations"));
   await seedClinicAndUsers(db); const env = createTestEnv(db);
-  const staff = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123");
+  const staffOrigin = "https://alpha.pazo.dev";
+  const staff = await loginAndGetCookie(env, "recepcao@alpha.com", "staff123", staffOrigin);
   const admin = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
   for (const url of ["/api/business/config", "/api/clinic/whatsapp/status", "/api/clinic/profile", "/api/billing"]) {
-    assert.equal((await worker.fetch(new Request("https://pazo.test" + url, {headers:{cookie:staff}}), env)).status, 403);
+    assert.equal((await worker.fetch(new Request(staffOrigin + url, {headers:{cookie:staff}}), env)).status, 403);
   }
   const professionalId = await db.prepare("SELECT id FROM professionals WHERE tenant_id='clinica-a'").first('id');
   await db.prepare("UPDATE tenants SET bot_config=json_set(bot_config,'$.procedure_items',json(?1)) WHERE id='clinica-a'")
     .bind(JSON.stringify([{ id: 'consulta', kind: 'service', modality: 'presencial', name: 'Consulta', duration: '30 min' }])).run();
-  const choices = await worker.fetch(new Request('https://pazo.test/api/professionals', { headers: { cookie: staff } }), env);
+  const choices = await worker.fetch(new Request(`${staffOrigin}/api/professionals`, { headers: { cookie: staff } }), env);
   assert.deepEqual((await choices.json() as any).services, [
     { id: 'consulta', name: 'Consulta', duration: '30 min', professionalIds: [professionalId] },
   ]);
-  const created = await worker.fetch(new Request("https://pazo.test/api/appointments", {method:"POST",headers:{cookie:staff,"content-type":"application/json"},body:JSON.stringify({patientName:"Pessoa",serviceId:"consulta",scheduledAt:"2031-05-20 10:00",phone:"55119999",professionalId})}),env);
+  const created = await worker.fetch(new Request(`${staffOrigin}/api/appointments`, {method:"POST",headers:{cookie:staff,"content-type":"application/json"},body:JSON.stringify({patientName:"Pessoa",serviceId:"consulta",scheduledAt:"2031-05-20 10:00",phone:"55119999",professionalId})}),env);
   assert.equal(created.status, 200);
   const data = await (await worker.fetch(new Request("https://pazo.test/api/appointments",{headers:{cookie:admin}}),env)).json() as any;
   assert.equal(data.appointments[0].created_by_name, "Recepção Alpha");
 });
 
-test("WhatsApp Meta Embedded Signup, AES-256-GCM storage, duplicate conflict, disconnect & legacy routes removed", async () => {
+test("WhatsApp v5 registers new numbers, recovers failures, and protects the generated PIN", async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve("migrations"));
   await seedClinicAndUsers(db);
   const env = createTestEnv(db);
+  const cookie = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
+  const other = await loginAndGetCookie(env, "admin@beta.com", "other123");
+  const call = (action: string, body?: unknown, session = cookie) => worker.fetch(new Request(
+    "https://pazo.test/api/clinic/whatsapp/" + action, {
+      method: action === 'status' ? 'GET' : 'POST',
+      headers: { cookie: session, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), env);
+  const start = async () => {
+    const response = await call('embedded-signup/start');
+    assert.equal(response.status, 201);
+    return (await response.json() as { attempt_id: string }).attempt_id;
+  };
 
-  const alphaCookie = await loginAndGetCookie(env, "admin@alpha.com", "secret123");
-
-  // 1. Status before connecting must show unconfigured and NEVER fallback to 'lab'
-  const statusBeforeRes = await worker.fetch(
-    new Request("https://pazo.test/api/clinic/whatsapp/status", {
-      headers: { cookie: alphaCookie },
-    }),
-    env
-  );
-  assert.equal(statusBeforeRes.status, 200);
-  const statusBefore = (await statusBeforeRes.json()) as any;
-  assert.equal(statusBefore.whatsapp.configured, false);
-  assert.equal(statusBefore.whatsapp.raw_phone_number_id, "unconfigured:clinica-a");
-
-  // 2. Mock Meta Graph API responses for Embedded Signup flow
-  const originalFetch = globalThis.fetch;
-  const calledUrls: string[] = [];
-
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input.toString();
-    calledUrls.push(`${init?.method || "GET"} ${url}`);
-
-    if (url.includes("/oauth/access_token")) {
-      return new Response(JSON.stringify({ access_token: "EAAG_NEW_CLIENT_TOKEN", token_type: "bearer" }), { status: 200 });
+  const phone = '555666777888', waba = '111222333444';
+  const options = { code: 'meta_oauth_code', phone_number_id: phone, messaging_account_ids: [waba], is_on_biz_app: false };
+  let registered = false;
+  let registrationCalls = 0;
+  let exchangeCalls = 0;
+  let failSubscribe = false;
+  const pins: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/oauth/access_token')) {
+      exchangeCalls++;
+      return Response.json({ access_token: 'meta-business-token' });
     }
-    if (url.includes("/debug_token")) {
-      return new Response(
-        JSON.stringify({
-          data: {
-            is_valid: true,
-            granular_scopes: [{ scope: "whatsapp_business_management", target_ids: ["111222333444"] }],
-          },
-        }),
-        { status: 200 }
-      );
+    if (url.pathname.endsWith('/debug_token')) return Response.json({ data: {
+      app_id: env.META_APP_ID, is_valid: true, scopes: ['whatsapp_business_messaging'],
+      granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: [waba] }],
+    } });
+    if (url.pathname.endsWith('/phone_numbers')) return Response.json({ data: [
+      { id: phone }, { id: '999888777666' }, { id: '444555666777' },
+    ] });
+    if (url.pathname.endsWith('/subscribed_apps')) return Response.json({ success: !failSubscribe });
+    if (url.pathname.endsWith('/register')) {
+      registrationCalls++;
+      pins.push(JSON.parse(String(init?.body)).pin);
+      if (registrationCalls === 1) return Response.json({ error: {} }, { status: 503 });
+      registered = true;
+      return Response.json({ success: true });
     }
-    if (url.includes("/111222333444/phone_numbers")) {
-      return new Response(
-        JSON.stringify({
-          data: [{ id: "555666777888", display_phone_number: "+55 11 98765-4321", verified_name: "Clínica Alpha Odonto" }],
-        }),
-        { status: 200 }
-      );
-    }
-    if (url.includes("/555666777888?fields=")) {
-      return new Response(
-        JSON.stringify({
-          id: "555666777888",
-          display_phone_number: "+55 11 98765-4321",
-          verified_name: "Clínica Alpha Odonto",
-          quality_rating: "GREEN",
-          code_verification_status: "VERIFIED",
-        }),
-        { status: 200 }
-      );
-    }
-    if (url.includes("/111222333444/subscribed_apps") && init?.method === "POST") {
-      return new Response(JSON.stringify({ success: true }), { status: 200 });
-    }
-    return new Response(JSON.stringify({ error: { message: "Unexpected Graph URL: " + url } }), { status: 404 });
+    const id = url.pathname.split('/').pop();
+    return Response.json({ id, display_phone_number: '+55 11 98765-4321', verified_name: 'Clínica Alpha Odonto',
+      status: registered && id === phone ? 'CONNECTED' : 'PENDING', platform_type: 'CLOUD_API', is_on_biz_app: false });
   }) as typeof fetch;
 
   try {
-    // 3. Embedded Signup without explicit waba_id/phone_number_id (tests debug_token + phone_numbers discovery!)
-    const esRes = await worker.fetch(
-      new Request("https://pazo.test/api/clinic/whatsapp/embedded-signup", {
-        method: "POST",
-        headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({ code: "meta_oauth_code_123" }),
-      }),
-      env
-    );
-    assert.equal(esRes.status, 200);
-    const esData = (await esRes.json()) as any;
-    assert.equal(esData.success, true);
-    assert.equal(esData.steps.tokenExchanged, true);
-    assert.equal(esData.steps.webhookSubscribed, true);
-    assert.equal(esData.whatsapp.configured, true);
-    assert.equal(esData.whatsapp.health_status, "connected");
-    assert.equal(esData.whatsapp.phone_number_id, "555666777888");
-    assert.equal(esData.whatsapp.waba_id, "111222333444");
-    assert.equal(esData.whatsapp.token_source, "custom_encrypted");
-    assert.equal(esData.whatsapp.display_phone_number, "+55 11 98765-4321");
+    const before = await (await call('status')).json() as any;
+    assert.equal(before.whatsapp.configured, false);
+    const id = await start();
+    assert.equal((await call('embedded-signup', { ...options, attempt_id: id }, other)).status, 409);
+    const failure = await call('embedded-signup', { ...options, attempt_id: id });
+    assert.equal(failure.status, 503);
+    assert.deepEqual((await failure.json() as any).pending_signup_id, id);
+    assert.equal((await (await call('status')).json() as any).whatsapp.configured, false);
+    assert.match(pins[0], /^\d{6}$/);
+    const stagedPin = await db.prepare('SELECT pin_enc FROM whatsapp_registration_pins WHERE tenant_id=?1')
+      .bind('clinica-a').first<string>('pin_enc');
+    assert.match(stagedPin!, /^enc:v1:/);
 
-    // Verify token stored in D1 is encrypted in AES-256-GCM and decrypts back cleanly
-    const dbTenant = await db
-      .prepare("SELECT phone_number_id, waba_id, access_token_enc, whatsapp_diagnosed_at FROM tenants WHERE id = 'clinica-a'")
-      .first<any>();
-    assert.ok(dbTenant.whatsapp_diagnosed_at);
-    assert.ok(dbTenant.access_token_enc.startsWith("enc:v1:"));
-    assert.equal(
-      await decryptTenantToken(dbTenant.access_token_enc, env.TOKEN_ENCRYPTION_KEY!),
-      "EAAG_NEW_CLIENT_TOKEN"
-    );
+    const connected = await call('embedded-signup', { attempt_id: id });
+    assert.equal(connected.status, 200);
+    const value = (await connected.json() as any).whatsapp;
+    assert.equal(value.phone_number_id, phone);
+    assert.equal(value.waba_id, waba);
+    assert.equal(value.health_status, 'connected');
+    assert.equal(value.connection_mode, 'cloud');
+    assert.equal(value.token_source, 'custom_encrypted');
+    assert.equal(value.can_reveal_pin, true);
+    assert.equal(exchangeCalls, 1);
+    assert.equal(pins[1], pins[0]);
+    const tenant = await db.prepare('SELECT access_token_enc,whatsapp_diagnosed_at FROM tenants WHERE id=?1')
+      .bind('clinica-a').first<any>();
+    assert.ok(tenant.whatsapp_diagnosed_at);
+    assert.equal(await decryptTenantToken(tenant.access_token_enc, env.TOKEN_ENCRYPTION_KEY!), 'meta-business-token');
+    assert.equal((await call('registration-pin', { currentPassword: 'wrong' })).status, 403);
+    const pin = await call('registration-pin', { currentPassword: 'secret123' });
+    assert.equal(pin.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await pin.json(), { pin: pins[0] });
+    for (let index = 0; index < 3; index++) assert.equal((await call('registration-pin', { currentPassword: 'wrong' })).status, 403);
+    assert.equal((await call('registration-pin', { currentPassword: 'secret123' })).status, 429);
 
-    // 4. Duplicate phone_number_id owned by clinica-b must return 409 Conflict
-    const dupRes = await worker.fetch(
-      new Request("https://pazo.test/api/clinic/whatsapp/embedded-signup", {
-        method: "POST",
-        headers: { cookie: alphaCookie, "content-type": "application/json" },
-        body: JSON.stringify({
-          code: "meta_oauth_code_456",
-          waba_id: "111222333444",
-          phone_number_id: "999888777666",
-        }),
-      }),
-      env
-    );
-    assert.equal(dupRes.status, 409);
+    const reconnect = await call('embedded-signup', { ...options, attempt_id: await start() });
+    assert.equal(reconnect.status, 200);
+    assert.equal(registrationCalls, 2);
+    const outside = await call('embedded-signup', { ...options, phone_number_id: '1234', attempt_id: await start() });
+    assert.equal(outside.status, 422);
+    assert.equal((await outside.json() as any).code, 'NUMBER_ACCOUNT_MISMATCH');
+    const conflict = await call('embedded-signup', { ...options, phone_number_id: '999888777666', attempt_id: await start() });
+    assert.equal(conflict.status, 409);
 
-    // 5. Disconnect resets phone_number_id to unconfigured:clinica-a and clears token
-    const discRes = await worker.fetch(
-      new Request("https://pazo.test/api/clinic/whatsapp/disconnect", {
-        method: "POST",
-        headers: { cookie: alphaCookie },
-      }),
-      env
-    );
-    assert.equal(discRes.status, 200);
-    const discData = (await discRes.json()) as any;
-    assert.equal(discData.whatsapp.configured, false);
-    assert.equal(discData.whatsapp.health_status, "disconnected");
-    assert.equal(discData.whatsapp.raw_phone_number_id, "unconfigured:clinica-a");
-    assert.equal(discData.whatsapp.has_custom_token, false);
-    assert.equal((await db.prepare("SELECT whatsapp_diagnosed_at FROM tenants WHERE id='clinica-a'").first<any>()).whatsapp_diagnosed_at, null);
+    failSubscribe = true;
+    const switching = await call('embedded-signup', { ...options, phone_number_id: '444555666777', attempt_id: await start() });
+    assert.equal(switching.status, 503);
+    assert.equal((await (await call('status')).json() as any).whatsapp.phone_number_id, phone);
+    const disconnected = await call('disconnect');
+    const final = (await disconnected.json() as any).whatsapp;
+    assert.equal(final.configured, false);
+    assert.equal(final.has_registration_pin, false);
+    assert.equal(final.pending_signup_id, null);
+    for (const legacy of ['manual','diagnose','subscribe']) assert.equal((await call(legacy, {})).status, 404);
+  } finally { globalThis.fetch = realFetch; }
 
-    // 6. Removed manual, diagnose and subscribe routes must return 404
-    for (const legacyPath of [
-      "/api/clinic/whatsapp/manual",
-      "/api/clinic/whatsapp/diagnose",
-      "/api/clinic/whatsapp/subscribe",
-    ]) {
-      const res = await worker.fetch(
-        new Request("https://pazo.test" + legacyPath, {
-          method: "POST",
-          headers: { cookie: alphaCookie, "content-type": "application/json" },
-          body: JSON.stringify({}),
-        }),
-        env
-      );
-      assert.equal(res.status, 404, legacyPath);
+  const inbox = await worker.fetch(new Request('https://pazo.test/inbox', { headers: { cookie } }), env);
+  const target = inbox.headers.get('location');
+  assert.ok(target);
+  const html = await (await worker.fetch(new Request(new URL(target,'https://pazo.test'), { headers: { cookie } }),env)).text();
+  assert.ok(html.includes('id="viewSettings"'));
+  assert.ok(html.includes('id="whatsappPinDialog"'));
+});
+
+test("WhatsApp Coexistence imports contacts and chronological history, and mirrors mobile replies once", async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  await seedClinicAndUsers(db);
+  const objects = new Map<string,string>();
+  const queue: { objectKey: string }[] = [];
+  const env = createTestEnv(db, {
+    META_APP_SECRET: 'coexistence-app-secret', META_APP_SECRETS: '',
+    WA_IMPORT: { send: async (value: { objectKey: string }) => { queue.push(value); } } as unknown as Env['WA_IMPORT'],
+    MEDIA_BUCKET: {
+      put: async (key: string, value: string) => { objects.set(key,value); },
+      head: async (key: string) => objects.has(key) ? {} : null,
+      get: async (key: string) => objects.has(key) ? { json: async () => JSON.parse(objects.get(key)!) } : null,
+      delete: async (key: string | string[]) => { for (const item of [key].flat()) objects.delete(item); },
+    } as unknown as R2Bucket,
+  });
+  const cookie = await loginAndGetCookie(env,'admin@alpha.com','secret123');
+  const beta = await loginAndGetCookie(env,'admin@beta.com','other123');
+  const customer = '5511999991234', owner = '5511987654321', phoneId = '123456', waba = '543210';
+  const timestamp = Math.floor(Date.now() / 1000);
+  const api = (path: string, body?: unknown, session = cookie) => worker.fetch(new Request('https://pazo.test' + path, {
+    method: body === undefined ? 'GET' : 'POST', headers: { cookie: session, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), env);
+  const secret = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.META_APP_SECRET!), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const deliver = async (field: string, value: unknown, time = timestamp, id = waba) => {
+    const raw = JSON.stringify({ object:'whatsapp_business_account', entry:[{ id, time, changes:[{ field, value }] }] });
+    const signature = Buffer.from(await crypto.subtle.sign('HMAC', secret, new TextEncoder().encode(raw))).toString('hex');
+    const result = await worker.fetch(new Request('https://pazo.test/webhook', { method:'POST',
+      headers:{ 'x-hub-signature-256':'sha256=' + signature }, body:raw }), env);
+    assert.equal(result.status, 200);
+  };
+  const drain = async () => {
+    let count = 0;
+    while (queue.length) {
+      assert.ok(++count < 40);
+      await worker.queue({ queue:'pazo-whatsapp-import', messages:[{ body:queue.shift(), attempts:1,
+        ack() {}, retry() { assert.fail('Import unexpectedly retried'); } }] } as unknown as MessageBatch<QueueJob>,env);
     }
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  };
+  const requestKinds: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input, init) => {
+    const url = String(input);
+    if (url.includes('/oauth/access_token')) return Response.json({ access_token:'coexistence-token' });
+    if (url.includes('/debug_token')) return Response.json({ data:{ app_id:env.META_APP_ID, is_valid:true,
+      scopes:['whatsapp_business_messaging','whatsapp_business_management'] } });
+    if (url.includes('/phone_numbers?')) return Response.json({ data:[{ id:phoneId }] });
+    if (url.includes('/subscribed_apps')) return Response.json({ success:true });
+    if (url.includes('/register')) assert.fail('Coexistence must not register or rotate PIN');
+    if (url.endsWith('/987654')) return Response.json({ url:'https://lookaside.fbsbx.com/coexistence-photo', mime_type:'image/jpeg' });
+    if (url.endsWith('/coexistence-photo')) return new Response(new Uint8Array([255,216,255]), { headers:{ 'content-type':'image/jpeg' } });
+    if (url.includes('/smb_app_data')) {
+      const kind = JSON.parse(String(init?.body)).sync_type;
+      requestKinds.push(kind);
+      return Response.json({ request_id:'req-' + kind });
+    }
+    return Response.json({ id:phoneId, platform_type:'CLOUD_API', status:'CONNECTED',
+      display_phone_number:'+' + owner, is_on_biz_app:true });
+  }) as typeof fetch;
 
-  // Verify /inbox redirects to the workspace dashboard and serves the settings view
-  const inboxRedirect = await worker.fetch(
-    new Request("https://pazo.test/inbox", { headers: { cookie: alphaCookie } }),
-    env
-  );
-  assert.equal(inboxRedirect.status, 302);
-  const targetUrl = new URL(inboxRedirect.headers.get("location")!);
-  assert.ok(targetUrl.pathname.length > 1);
+  try {
+    const path = '/api/clinic/whatsapp/embedded-signup';
+    const { attempt_id } = await (await api(path + '/start', {})).json() as any;
+    const response = await api(path, { attempt_id, code:'sample', phone_number_id:phoneId,
+      is_on_biz_app:true, messaging_account_ids:[waba] });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as any).whatsapp.connection_mode,'coexistence');
+    await processWhatsAppSyncRequests(env);
+    assert.deepEqual(requestKinds, ['smb_app_state_sync','history']);
+    await processWhatsAppSyncRequests(env);
+    assert.equal(requestKinds.length, 2);
+    const metadata = { phone_number_id:phoneId, display_phone_number:'+55 11 98765-4321' };
+    await deliver('smb_app_state_sync', { metadata, state_sync:[
+      { type:'contact', action:'add', metadata:{ timestamp }, contact:{ phone_number:customer, full_name:'Maria Oliveira' } },
+    ] });
+    const conversation = await ensureConversation(env.DB,'clinica-a','whatsapp',phoneId,customer);
+    const newer = await db.prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,direction,
+      body,status,created_at,provider_received_at) VALUES('clinica-a','whatsapp',?1,?2,'in','Atual','received',?3,?3) RETURNING id`)
+      .bind(conversation.channel_account_id,conversation.id,new Date((timestamp-5)*1000).toISOString()).first<number>('id');
+    await db.prepare('UPDATE conversations SET last_inbound_msg_id=?2,reply_scheduled_for=?3 WHERE id=?1')
+      .bind(conversation.id,newer,Date.now()+30_000).run();
 
-  const inboxRes = await worker.fetch(
-    new Request(targetUrl.toString(), { headers: { cookie: alphaCookie } }),
-    env
-  );
-  assert.equal(inboxRes.status, 200);
-  const inboxHtml = await inboxRes.text();
-  assert.ok(inboxHtml.includes('id="viewSettings"'));
-  assert.ok(inboxHtml.includes('/js/inbox/settings.js'));
+    const echo = (id: string, time: number) => ({ metadata, message_echoes:[
+      { id, from:owner, to:customer, timestamp:time, type:'text', text:{body:'Respondi pelo celular'} },
+    ] });
+    await deliver('smb_message_echoes',echo('wamid-older',timestamp-10));
+    assert.ok(await db.prepare('SELECT reply_scheduled_for FROM conversations WHERE id=?1').bind(conversation.id).first('reply_scheduled_for'));
+    await deliver('smb_message_echoes',echo('wamid-human',timestamp));
+    await deliver('smb_message_echoes',echo('wamid-human',timestamp));
+    const state = await db.prepare('SELECT reply_scheduled_for,reply_epoch,ai_paused FROM conversations WHERE id=?1')
+      .bind(conversation.id).first<any>();
+    assert.deepEqual({ ...state }, { reply_scheduled_for:null, reply_epoch:1, ai_paused:0 });
 
-  assert.ok(calledUrls.some((u) => u.includes("/oauth/access_token")));
-  assert.ok(calledUrls.some((u) => u.includes("/subscribed_apps")));
-  assert.ok(calledUrls.every((u) => !u.includes("/register")));
+    const chunk = (first: number, total: number, progress: number) => ({ metadata, history:[{
+      metadata:{ phase:1, chunk_order:first, progress }, threads:[{ id:customer, messages:Array.from({length:total},(_,index) => ({
+        id:'wamid-history-' + (first+index), from:customer, timestamp:timestamp-1000+first+index,
+        type:'text', text:{ body:'Antiga ' + (first+index) },
+      })) }],
+    }] });
+    await deliver('history',chunk(100,5,100));
+    await deliver('history',chunk(0,100,90));
+    await deliver('history',chunk(0,100,90));
+    await drain();
+    assert.equal(objects.size,0);
+    await processWhatsAppSyncRequests(env);
+    const status = (await (await api('/api/clinic/whatsapp/status')).json() as any).whatsapp;
+    assert.equal(status.sync.find((s: any) => s.kind === 'history').status,'complete');
+    const after = await db.prepare('SELECT count(*) AS count FROM messages WHERE wa_origin=?1').bind('history').first<number>('count');
+    assert.equal(after,105);
+    assert.equal(await db.prepare("SELECT count(*) AS count FROM messages WHERE wa_origin='business_app'").first<number>('count'),2);
+    assert.equal(await db.prepare('SELECT count(*) AS count FROM tracking_events').first<number>('count'),0);
+
+    const messages = '/api/channels/whatsapp/conversations/' + conversation.id + '/messages';
+    const newest = await (await api(messages)).json() as any;
+    assert.equal(newest.messages.length,100);
+    assert.equal(newest.messages.at(-1).body,'Respondi pelo celular');
+    assert.ok(newest.before);
+    const older = await (await api(messages + '?before=' + newest.before)).json() as any;
+    assert.equal(older.messages.length,8);
+    assert.equal(older.messages[0].body,'Antiga 0');
+    const contacts = '/api/channels/whatsapp/conversations/contacts?q=Maria';
+    assert.equal((await (await api(contacts)).json() as any).contacts[0].contact_id,customer);
+    assert.deepEqual((await (await api(contacts,undefined,beta)).json() as any).contacts,[]);
+
+    const imageId = 'wamid-imported-image';
+    await deliver('history',{ metadata, messages:[{ id:imageId, type:'image', image:{ id:'987654', caption:'Foto antiga' } }] });
+    await drain();
+    await deliver('history',{ metadata, history:[{ threads:[{ id:customer,
+      messages:[{ id:imageId, from:customer, timestamp:timestamp-90, type:'media_placeholder' }],
+    }] }] });
+    await drain();
+    const attachment = await db.prepare('SELECT media_type,media_key,body FROM messages WHERE external_message_id=?1')
+      .bind(imageId).first<any>();
+    assert.equal(attachment.media_type,'image');
+    assert.equal(attachment.body,'Foto antiga');
+    assert.ok(objects.has(attachment.media_key));
+
+    await db.prepare("UPDATE whatsapp_sync SET status='syncing' WHERE kind='history'").run();
+    await deliver('history',{ metadata, history:[{ errors:[{code:2593109}] }] });
+    await drain();
+    const declined = (await (await api('/api/clinic/whatsapp/status')).json() as any).whatsapp;
+    assert.equal(declined.sync.find((s: any) => s.kind === 'history').status,'declined');
+    assert.equal(declined.health_status,'connected');
+    await deliver('history',chunk(110,5,100));
+    assert.equal(queue.length,0,'A recusa deve bloquear qualquer lote de histórico posterior.');
+
+    await deliver('account_update',{ event:'PARTNER_REMOVED', waba_info:{waba_id:waba} },timestamp+5,'999999');
+    const offboarded = (await (await api('/api/clinic/whatsapp/status')).json() as any).whatsapp;
+    assert.equal(offboarded.health_status,'disconnected');
+    assert.equal(offboarded.has_custom_token,false);
+  } finally { globalThis.fetch = realFetch; }
 });
 
 test("Password reset flow: request code via email and reset password securely", async () => {

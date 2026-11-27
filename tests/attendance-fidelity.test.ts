@@ -4,11 +4,11 @@ import test from 'node:test';
 import { createRegistrationVerification } from '../src/account/registration-verification';
 import { buildSystemPromptParts } from '../src/attendance/prompt';
 import { executeCatalogLookup } from '../src/attendance/tools';
-import type { FunnelDefinition } from '../src/funnels/contract';
+import type { RuleDefinition } from '../src/rules/contract';
 import worker from '../src/index';
 import type { BotConfig, Env, QueueJob } from '../src/shared/types';
 import { MockD1Database } from './d1-mock';
-import { claudeText, claudeToolUse, lastToolResult } from './funnel-fixtures';
+import { claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
 
 const immediate = { response_delay_seconds: 0 };
 
@@ -105,8 +105,8 @@ async function createWorkspace(
   return { id: workspace.id, slug: workspace.slug, cookie, professionalIds };
 }
 
-async function createFunnel(env: Env, cookie: string, name: string, definition: FunnelDefinition) {
-  const response = await api(env, '/api/funnels', cookie, {
+async function createRule(env: Env, cookie: string, name: string, definition: RuleDefinition) {
+  const response = await api(env, '/api/rules', cookie, {
     name,
     objective_type: definition.objective_type,
     steps: definition.steps,
@@ -114,14 +114,14 @@ async function createFunnel(env: Env, cookie: string, name: string, definition: 
   });
   const payload = await response.json() as any;
   assert.equal(response.status, 201, JSON.stringify(payload));
-  return payload.funnel as { id: string; objective_type: FunnelDefinition['objective_type']; steps: any; behavior: any };
+  return payload.rule as { id: string; objective_type: RuleDefinition['objective_type']; steps: any; behavior: any };
 }
 
 async function setChannelFunnel(
   db: MockD1Database,
   tenantId: string,
   channel: 'whatsapp' | 'instagram',
-  patch: { funnel_id: string; allow_catalog_actions?: boolean },
+  patch: { rule_id: string; allow_catalog_actions?: boolean },
 ) {
   const row = await db.prepare('SELECT bot_config FROM tenants WHERE id = ?1').bind(tenantId).first<{ bot_config: string }>();
   const config = JSON.parse(row!.bot_config) as BotConfig;
@@ -138,10 +138,10 @@ async function runInbound(env: Env, tenantId: string, text: string, from = '5511
   } as unknown as MessageBatch<QueueJob>, env);
 }
 
-async function runSimulation(env: Env, cookie: string, funnelId: string, message: string, channel: 'whatsapp' | 'instagram' = 'whatsapp') {
+async function runSimulation(env: Env, cookie: string, ruleId: string, message: string, channel: 'whatsapp' | 'instagram' = 'whatsapp') {
   const res = await api(env, '/api/attendance/simulation', cookie, {
     requestId: crypto.randomUUID(),
-    funnelId,
+    ruleId,
     channel,
     message,
   });
@@ -256,7 +256,7 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
   ];
 }
 
-test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom do funil sem trava robótica', async () => {
+test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da regra sem trava robótica', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -266,12 +266,12 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom do 
     },
   });
 
-  const funnel = await createFunnel(env, ws.cookie, 'Agendamento Sofisticado', {
+  const funnel = await createRule(env, ws.cookie, 'Agendamento Sofisticado', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { tone: 'sofisticado', response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: funnel.id });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: funnel.id });
 
   const prodMock = mockExternal((body) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
@@ -314,25 +314,25 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
     },
   });
 
-  const funnel = await createFunnel(env, ws.cookie, 'Serviços Pagos e Gratuitos', {
+  const funnel = await createRule(env, ws.cookie, 'Serviços Pagos e Gratuitos', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['limpeza', 'cortesia'] },
     behavior: { price_strategy: 'direto', response_delay_seconds: 0 },
   });
   assert.deepEqual(funnel.steps.service_ids, ['limpeza', 'cortesia']);
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: funnel.id });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: funnel.id });
 
   const prodMock = mockExternal((body, call) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
-    assert.match(prompt, /OFERTAS PRIORITÁRIAS DESTE FUNIL/);
+    assert.match(prompt, /OFERTAS PRIORITÁRIAS DESTA REGRA/);
     assert.match(prompt, /Limpeza Profunda[^\n]*BRL 150,00[^\n]*Pagamento antecipado[^\n]*Sinal de 30%/);
     assert.match(prompt, /Consulta de Cortesia[^\n]*Gratuito/);
     assert.ok(
       prompt.indexOf('- Limpeza Profunda') < prompt.indexOf('- Consulta de Cortesia'),
-      'Ordem de preferência do funil deve ser preservada no prompt',
+      'Ordem de preferência da regra deve ser preservada no prompt',
     );
     assert.match(prompt, /confirme que o contato as aceita antes de agendar/);
-    assert.match(prompt, /Priorize oferecer os serviços na ordem de preferência configurada no funil/);
+    assert.match(prompt, /Priorize oferecer os serviços na ordem de preferência configurada na regra/);
 
     if (call === 1) {
       return claudeToolUse('agendar_horario', {
@@ -379,7 +379,7 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
   }
 });
 
-test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, mas bloqueia venda e agendamento fora do funil', async () => {
+test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, mas bloqueia venda e agendamento fora da regra', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -389,12 +389,12 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     },
   });
 
-  const scheduleFunnel = await createFunnel(env, ws.cookie, 'Só Avaliação', {
+  const scheduleFunnel = await createRule(env, ws.cookie, 'Só Avaliação', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { tone: 'acolhedor', response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: scheduleFunnel.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: scheduleFunnel.id, allow_catalog_actions: false });
 
   const prodMock = mockExternal((body, call) => {
     const toolNames = (body.tools ?? []).map((t: any) => t.name);
@@ -408,9 +408,9 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
       const lookup = lastToolResult(body);
       assert.equal(lookup?.ok, true);
       assert.equal(lookup?.items?.[0]?.name, 'Kit Cuidados');
-      assert.equal(lookup?.items?.[0]?.in_funnel, false);
+      assert.equal(lookup?.items?.[0]?.in_rule, false);
       assert.equal(lookup?.items?.[0]?.can_act, false);
-      // Mesmo tentando agendar um serviço fora do funil, o backend deve bloquear!
+      // Mesmo tentando agendar um serviço fora da regra, o backend deve bloquear!
       return claudeToolUse('agendar_horario', {
         customer_name: 'Carlos',
         service_id: 'limpeza',
@@ -419,26 +419,26 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     }
     const bookingError = lastToolResult(body);
     assert.equal(bookingError?.ok, false);
-    assert.equal(bookingError?.error, 'outside_funnel_not_allowed');
-    // Mesmo que o modelo tente vazar o link do produto fora do funil no texto, catalogCheckoutReply bloqueia
+    assert.equal(bookingError?.error, 'outside_rule_not_allowed');
+    // Mesmo que o modelo tente vazar o link do produto fora da regra no texto, catalogCheckoutReply bloqueia
     return claudeText('O Kit Cuidados custa BRL 50,00. Link: https://example.test/kit');
   });
   try {
     await runInbound(env, ws.id, 'Quanto custa o Kit Cuidados? E pode agendar Limpeza Profunda?');
     assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1').bind(ws.id).first('n'), 0);
     assert.equal(prodMock.whatsappMessages.length, 1);
-    assert.doesNotMatch(prodMock.whatsappMessages[0], /https:\/\/example\.test\/kit/, 'Link de produto fora do funil não pode vazar');
+    assert.doesNotMatch(prodMock.whatsappMessages[0], /https:\/\/example\.test\/kit/, 'Link de produto fora da regra não pode vazar');
   } finally {
     prodMock.restore();
   }
 
-  // Também valida sell_link com allow_catalog_actions=false bloqueando obter_link_compra para produto fora do funil
-  const sellFunnel = await createFunnel(env, ws.cookie, 'Venda Só Kit', {
+  // Também valida sell_link com allow_catalog_actions=false bloqueando obter_link_compra para produto fora da regra
+  const sellFunnel = await createRule(env, ws.cookie, 'Venda Só Kit', {
     objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: sellFunnel.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: sellFunnel.id, allow_catalog_actions: false });
 
   const sellBlockedMock = mockExternal((body, call) => {
     if (call === 1) {
@@ -446,7 +446,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     }
     const res = lastToolResult(body);
     assert.equal(res?.ok, false);
-    assert.equal(res?.error, 'outside_funnel_not_allowed');
+    assert.equal(res?.error, 'outside_rule_not_allowed');
     return claudeText('Posso explicar o Guia Digital, mas para comprar esse item nossa equipe te ajuda por aqui.');
   });
   try {
@@ -457,7 +457,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
   }
 });
 
-test('4. allow_catalog_actions = true permite vender e agendar fora do funil com checagem real de agenda e profissional', async () => {
+test('4. allow_catalog_actions = true permite vender e agendar fora da regra com checagem real de agenda e profissional', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -478,14 +478,14 @@ test('4. allow_catalog_actions = true permite vender e agendar fora do funil com
      VALUES (?1, '5511888887777', 'Outro Cliente', 'Limpeza Profunda', '2030-06-10 10:00', '2030-06-10 10:45', 'agendado', '45 min', ?2, 'Pro Limpeza')`,
   ).bind(ws.id, proLimpeza).run();
 
-  const funnel = await createFunnel(env, ws.cookie, 'Funil Avaliação', {
+  const funnel = await createRule(env, ws.cookie, 'Funil Avaliação', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: funnel.id, allow_catalog_actions: true });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: funnel.id, allow_catalog_actions: true });
 
-  // A) Produto fora do funil (link oficial + instruções manuais)
+  // A) Produto fora da regra (link oficial + instruções manuais)
   const productMock = mockExternal((body, call) => {
     const toolNames = (body.tools ?? []).map((t: any) => t.name);
     assert.ok(toolNames.includes('obter_link_compra'), 'obter_link_compra deve estar exposta quando allow_catalog_actions=true');
@@ -493,7 +493,7 @@ test('4. allow_catalog_actions = true permite vender e agendar fora do funil com
     if (call === 2) {
       const kitRes = lastToolResult(body);
       assert.equal(kitRes?.ok, true);
-      assert.equal(kitRes?.inFunnel, false);
+      assert.equal(kitRes?.inRule, false);
       assert.equal(kitRes?.checkout_url, 'https://example.test/kit');
       return claudeToolUse('obter_link_compra', { product_name: 'Guia Digital' });
     }
@@ -511,7 +511,7 @@ test('4. allow_catalog_actions = true permite vender e agendar fora do funil com
     productMock.restore();
   }
 
-  // B) Serviço fora do funil com checagem real de profissional habilitado e conflito de horário
+  // B) Serviço fora da regra com checagem real de profissional habilitado e conflito de horário
   const bookingMock = mockExternal((body, call) => {
     if (call === 1) {
       // Tenta profissional que NÃO realiza Limpeza Profunda
@@ -574,12 +574,12 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   };
 
   // A) nunca: esconde valores monetários no prompt e no consultar_catalogo, preservando 'Gratuito' em serviço gratuito
-  const neverFunnel: FunnelDefinition = {
+  const neverFunnel: RuleDefinition = {
     objective_type: 'schedule_service',
     steps: { service_ids: ['limpeza', 'cortesia'] },
     behavior: { price_strategy: 'nunca' },
   };
-  const neverPrompt = buildSystemPromptParts(cfg, { funnel: neverFunnel, agendaEnabled: true }).staticPrompt;
+  const neverPrompt = buildSystemPromptParts(cfg, { rule: neverFunnel, agendaEnabled: true }).staticPrompt;
   assert.match(neverPrompt, /NUNCA fale sobre preços ou valores no chat/);
   assert.doesNotMatch(neverPrompt, /BRL 150,00|BRL 100,00|BRL 50,00/);
 
@@ -592,33 +592,33 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   assert.equal(cortesiaNever?.price, 'Gratuito', 'Serviço gratuito deve continuar identificado como Gratuito');
 
   // B) direto: mostra valores formatados no prompt e no consultar_catalogo
-  const directFunnel: FunnelDefinition = {
+  const directFunnel: RuleDefinition = {
     objective_type: 'schedule_service',
     steps: { service_ids: ['limpeza'] },
     behavior: { price_strategy: 'direto' },
   };
-  const directPrompt = buildSystemPromptParts(cfg, { funnel: directFunnel, agendaEnabled: true }).staticPrompt;
+  const directPrompt = buildSystemPromptParts(cfg, { rule: directFunnel, agendaEnabled: true }).staticPrompt;
   assert.match(directPrompt, /Fale abertamente sobre os preços e valores cadastrados de forma direta/);
   assert.match(directPrompt, /BRL 150,00/);
   const directLookup = executeCatalogLookup(cfg, directFunnel, false, { query: 'Limpeza Profunda' });
   assert.equal(directLookup.items[0]?.price, 'BRL 150,00');
 
   // C) avaliacao: instrui avaliação presencial
-  const evalFunnel: FunnelDefinition = {
+  const evalFunnel: RuleDefinition = {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { price_strategy: 'avaliacao' },
   };
-  const evalPrompt = buildSystemPromptParts(cfg, { funnel: evalFunnel, agendaEnabled: true }).staticPrompt;
+  const evalPrompt = buildSystemPromptParts(cfg, { rule: evalFunnel, agendaEnabled: true }).staticPrompt;
   assert.match(evalPrompt, /o preço depende de uma avaliação presencial/);
 
   // D) valor_produto (sell_link): instrui destacar benefícios do catálogo sem inventar promessas
-  const valueFunnel: FunnelDefinition = {
+  const valueFunnel: RuleDefinition = {
     objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { price_strategy: 'valor_produto' },
   };
-  const valuePrompt = buildSystemPromptParts(cfg, { funnel: valueFunnel, agendaEnabled: false }).staticPrompt;
+  const valuePrompt = buildSystemPromptParts(cfg, { rule: valueFunnel, agendaEnabled: false }).staticPrompt;
   assert.match(valuePrompt, /destacando benefícios ou características descritas no catálogo/);
   const valueLookup = executeCatalogLookup(cfg, valueFunnel, false, { query: 'Kit Cuidados' });
   assert.equal(valueLookup.items[0]?.price, 'BRL 50,00');
@@ -641,7 +641,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
   const [_regularPro, closerId] = ws.professionalIds;
   const outsideInstruction = 'Nosso closer atende das 09h às 17h; deixe seu melhor horário dentro desse expediente.';
 
-  const meetingFunnel = await createFunnel(env, ws.cookie, 'Qualificação Reunião +3h', {
+  const meetingFunnel = await createRule(env, ws.cookie, 'Qualificação Reunião +3h', {
     objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é o tamanho da sua empresa?', 'Qual problema quer resolver?'],
@@ -654,7 +654,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: meetingFunnel.id });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: meetingFunnel.id });
 
   // Turno 1A: bloqueios antes de qualificar (oferecer_horario_reuniao e transferir_para_equipe)
   const preQualMock = mockExternal((body, call) => {
@@ -744,7 +744,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
   }
 
   // Estratégia customer_preference: exige preferred_at válido
-  const prefFunnel = await createFunnel(env, ws.cookie, 'Qualificação Preferência', {
+  const prefFunnel = await createRule(env, ws.cookie, 'Qualificação Preferência', {
     objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é seu objetivo?'],
@@ -757,7 +757,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: prefFunnel.id });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: prefFunnel.id });
 
   const prefMock = mockExternal((body, call) => {
     if (call === 1) {
@@ -796,12 +796,12 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
      VALUES ('wh-fidelity', ?1, 'Webhook Teste', 'https://hooks.example.test/handoff', 'sec', '["ai.handoff"]', 1)`,
   ).bind(ws.id).run();
 
-  const sellFunnel = await createFunnel(env, ws.cookie, 'Venda Kit', {
+  const sellFunnel = await createRule(env, ws.cookie, 'Venda Kit', {
     objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: sellFunnel.id });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: sellFunnel.id });
 
   const supportMock = mockExternal((body, call) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
@@ -835,7 +835,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
   }
 
   // Também confirma que em funil qualify_handoff, support=true NÃO fica bloqueado pela exigência de qualified=true
-  const qualifyFunnel = await createFunnel(env, ws.cookie, 'Qualificação Chat', {
+  const qualifyFunnel = await createRule(env, ws.cookie, 'Qualificação Chat', {
     objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é seu faturamento?'],
@@ -844,7 +844,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
     },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: qualifyFunnel.id });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: qualifyFunnel.id });
 
   const qualifySupportMock = mockExternal((body, call) => {
     if (call === 1) {
@@ -882,14 +882,14 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   });
   const [proId] = ws.professionalIds;
 
-  const schedFunnel = await createFunnel(env, ws.cookie, 'Funil Paridade Agenda', {
+  const schedFunnel = await createRule(env, ws.cookie, 'Funil Paridade Agenda', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { response_delay_seconds: 0 },
   });
 
-  // A) allow_catalog_actions = false: ambos expõem as mesmas ferramentas core e bloqueiam agendamento fora do funil + vazamento de link
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: schedFunnel.id, allow_catalog_actions: false });
+  // A) allow_catalog_actions = false: ambos expõem as mesmas ferramentas core e bloqueiam agendamento fora da regra + vazamento de link
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: schedFunnel.id, allow_catalog_actions: false });
 
   const captureToolsAndRejection = async (run: () => Promise<string>) => {
     let exposedTools: string[] = [];
@@ -926,13 +926,13 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   const simA = await captureToolsAndRejection(async () => (await runSimulation(env, ws.cookie, schedFunnel.id, 'Quero agendar Limpeza Profunda')).reply);
 
   assert.deepEqual(simA.exposedTools, prodA.exposedTools, 'Ferramentas core devem ser idênticas entre Produção e Simulador');
-  assert.equal(prodA.toolError, 'outside_funnel_not_allowed');
-  assert.equal(simA.toolError, 'outside_funnel_not_allowed');
+  assert.equal(prodA.toolError, 'outside_rule_not_allowed');
+  assert.equal(simA.toolError, 'outside_rule_not_allowed');
   assert.doesNotMatch(prodA.reply, /https:\/\/example\.test\/kit/);
   assert.doesNotMatch(simA.reply, /https:\/\/example\.test\/kit/);
 
   // B) allow_catalog_actions = true: ambos passam a expor obter_link_compra e retornam o mesmo checkout oficial
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: schedFunnel.id, allow_catalog_actions: true });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: schedFunnel.id, allow_catalog_actions: true });
 
   const captureCheckoutParity = async (run: () => Promise<string>) => {
     let exposedTools: string[] = [];
@@ -972,7 +972,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.match(simB.reply, /https:\/\/example\.test\/kit/);
 
   // C) Qualificação com reunião: ambos bloqueiam qualified=false igualmente e anexam link (real vs exemplo fictício) ao confirmar
-  const qualifyMeeting = await createFunnel(env, ws.cookie, 'Funil Paridade Reunião', {
+  const qualifyMeeting = await createRule(env, ws.cookie, 'Funil Paridade Reunião', {
     objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é sua necessidade?'],
@@ -984,7 +984,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
     },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { funnel_id: qualifyMeeting.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: qualifyMeeting.id, allow_catalog_actions: false });
 
   const checkQualificationGate = async (run: () => Promise<string>) => {
     let rejected: string | undefined;
@@ -1071,7 +1071,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
       break_start: null, break_end: null, procedures_json: '[]', catalog_scope_json: '{"mode":"all","ids":[]}',
       color: '#10b981', active: 1, created_at: '2026-01-01',
     }],
-    funnel: {
+    rule: {
       objective_type: 'schedule_service',
       steps: { service_ids: ['srv-1'] },
       behavior: { unfilled_fallback: 'aguardar_especialista', price_strategy: 'a_partir_de' },

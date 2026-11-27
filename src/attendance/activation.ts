@@ -4,12 +4,12 @@ import { jsonResponse, readBounded } from '../shared/http';
 import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account/onboarding';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels/instagram-accounts-repo';
 import { tenantConfig } from '../account/access';
-import { allFunnelClosersActiveSql, channelFunnelIdSql, funnelReference, loadWorkspaceFunnels } from '../funnels/repository';
+import { allRuleClosersActiveSql, channelRuleIdSql, ruleReference, loadWorkspaceRules } from '../rules/repository';
+import { teamMemberHasWorkspaceSql } from '../account/team-access';
 import type { Env, Tenant } from '../shared/types';
 
 const noStore = { 'cache-control': 'no-store' };
-const canManage = `(t.owner_user_id=?2 OR EXISTS (SELECT 1 FROM workspace_members m
-  WHERE m.workspace_id=t.id AND m.user_id=?2 AND m.role IN ('owner','admin')))`;
+const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
 const sameConfig = `t.bot_config IS ?3 AND t.modules_json IS ?4 AND t.agenda_ready_at IS ?5 AND t.schedule_mode IS ?6`;
 
 function connectionSnapshot(tenant: Tenant, instagram: InstagramAccount | null, channel: SupportedChannel) {
@@ -39,10 +39,10 @@ export async function handleAttendanceActivation(request: Request, env: Env, ten
     return jsonResponse({ error: 'Informe um canal e uma ação válidos.' }, 400);
   }
 
-  const [instagram, funnels] = await Promise.all([
-    instagramAccountForWorkspace(env.DB, tenant.id), loadWorkspaceFunnels(env.DB, tenant.id, tenantConfig(tenant)),
+  const [instagram, rules] = await Promise.all([
+    instagramAccountForWorkspace(env.DB, tenant.id), loadWorkspaceRules(env.DB, tenant.id, tenantConfig(tenant)),
   ]);
-  const access = publicWorkspaceAccess(tenant, instagram, funnels);
+  const access = publicWorkspaceAccess(tenant, instagram, rules);
   const state = access.channels[channel];
   const conflicts = (updated = access) => jsonResponse({
     error: 'A configuração do canal mudou. Confira os requisitos e tente ativar novamente.', access: updated,
@@ -61,30 +61,30 @@ export async function handleAttendanceActivation(request: Request, env: Env, ten
     return jsonResponse({ success: true, access: updated }, 200, noStore);
   }
 
-  const funnel = funnels[channel];
-  if (!access.can_prepare || !state.ready || state.enabled || !funnel) return conflicts();
+  const rule = rules[channel];
+  if (!access.can_prepare || !state.ready || state.enabled || !rule) return conflicts();
   const configuration = [tenant.id, userId, tenant.bot_config, tenant.modules_json ?? null,
     tenant.agenda_ready_at ?? null, tenant.schedule_mode ?? null];
   const connection = connectionSnapshot(tenant, instagram, channel);
-  const id = await reviewId(channel, [...configuration, funnelReference(funnel)], connection);
+  const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);
   if (reviewing) return jsonResponse({ access, review: { channel, id } }, 200, noStore);
   if (body?.reviewId !== id) return conflicts();
 
   const first = 7 + connection.length;
-  const selectedFunnel = `EXISTS (SELECT 1 FROM funnels f WHERE f.tenant_id=t.id
-    AND f.id=?${first} AND f.updated_at=?${first + 1} AND f.id=${channelFunnelIdSql(channel === 'whatsapp' ? "'whatsapp'" : "'instagram'")}
-    AND ${allFunnelClosersActiveSql('f.steps_json', 't.id')})`;
-  const values = [...configuration, ...connection, funnel.id, funnel.updated_at];
+  const selectedRule = `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=t.id
+    AND r.id=?${first} AND r.updated_at=?${first + 1} AND r.id=${channelRuleIdSql(channel === 'whatsapp' ? "'whatsapp'" : "'instagram'")}
+    AND ${allRuleClosersActiveSql('r.steps_json', 't.id')})`;
+  const values = [...configuration, ...connection, rule.id, rule.updated_at];
   const result = channel === 'whatsapp'
     ? await env.DB.prepare(`UPDATE tenants AS t SET whatsapp_ai_enabled=1,whatsapp_ai_version=whatsapp_ai_version+1
         WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig}
         AND phone_number_id IS ?7 AND waba_id IS ?8 AND access_token_enc IS ?9 AND whatsapp_diagnosed_at IS ?10
         AND wa_health_status IS ?11 AND whatsapp_ai_version=?12 AND whatsapp_ai_enabled=0
-        AND wa_display_phone IS ?13 AND wa_verified_name IS ?14 AND ${selectedFunnel}`).bind(...values).run()
+        AND wa_display_phone IS ?13 AND wa_verified_name IS ?14 AND ${selectedRule}`).bind(...values).run()
     : await env.DB.prepare(`UPDATE channel_accounts SET ai_enabled=1,ai_version=ai_version+1
         WHERE tenant_id=?1 AND channel='instagram' AND status='connected' AND ai_enabled=0
         AND id=?7 AND connection_version=?8 AND access_token_enc IS ?9 AND ai_version=?10 AND username IS ?11 AND display_name IS ?12
-        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig} AND ${selectedFunnel})`)
+        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig} AND ${selectedRule})`)
       .bind(...values).run();
   const updated = await refreshAccess();
   if (!result.meta.changes) return conflicts(updated);

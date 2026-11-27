@@ -11,10 +11,10 @@ import { LANDING_HTML } from '../src/views/landing';
 import { ADMIN_HTML } from '../src/views/admin';
 import { escapeHtml } from '../src/shared/http';
 import { workspaceSettingsMissing } from '../src/shared/business-rules';
-import { funnelObjectiveSummary } from '../src/funnels/contract';
+import { ruleObjectiveSummary } from '../src/rules/contract';
 import type { Env } from '../src/shared/types';
 import { PLANS } from '../src/billing/plans';
-import { handoffFunnel, serviceFunnel, salesFunnel, triageFunnel } from './funnel-fixtures';
+import { handoffRule, serviceRule, salesRule, triageRule } from './rule-fixtures';
 
 // DOM-only tests: no browser, network, external scripts, screenshots or layout rendering.
 async function dom(html:string, scripts:string[]=['public/js/ui.js']) {
@@ -203,14 +203,49 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map(element => element.id);
     assert.equal(new Set(ids).size, ids.length, 'Duplicate IDs make actions target the wrong field');
-    for (const id of ['viewChat','viewAgenda','viewSettings','supportPanel','viewPlan','viewAccount','viewTracking','viewCrm','viewFollowup','viewOverview','viewOffers',
+    for (const id of ['viewChat','viewAgenda','viewSettings','supportPanel','viewPlan','viewAccount','viewTeam','viewTracking','viewCrm','viewFollowup','viewOverview','viewOffers',
       'whatsappAttendanceStatus','instagramAttendanceStatus','whatsappOperationalButton','instagramOperationalButton','conversationChannel',
       'plano','checkout-free','checkout-pro','checkout-ultra','billingPortal','billingUpdatePaymentMethod','billingCheckoutModal','billingPaymentMethodModal',
       'wsEditName','wsStepHealth','wsStepTeam','wsStepService','wsStepPhysicalAddress','wsStepHours','blockStart','blockEnd','appDate']) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 14);
+    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 15);
   }finally{await window.happyDOM.close();}
+});
+
+test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pazo', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/settings.js']);
+  try {
+    let launch: any;
+    let submitted: any;
+    window.applyCommercialLocks = () => {};
+    window.showToast = () => {};
+    window.FB = { init() {}, login(callback: (data: unknown) => void, config: unknown) {
+      launch = config;
+      callback({ authResponse: { code: 'code-from-meta' } });
+      window.dispatchEvent(new window.MessageEvent('message', { origin: 'https://www.facebook.com', data: {
+        type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',
+        data: { phone_number_id: '123456', messaging_account_ids: ['67890'], is_on_biz_app: true },
+      } }));
+    } };
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/status')) return Response.json({ canManageWorkspace: true, canConnectOAuth: true,
+        whatsapp: { configured: false, embedded_signup: { enabled:true, app_id:'987', config_id:'654' } } });
+      if (path.endsWith('/start')) return Response.json({ attempt_id: 'signup-attempt' });
+      submitted = JSON.parse(String(init?.body));
+      return Response.json({ success: true, whatsapp: { configured:true, connection_mode:'coexistence',
+        health_status:'connected', embedded_signup:{enabled:true} } });
+    }) as any;
+    await window.loadClinicSettingsView();
+    assert.equal(window.document.querySelectorAll('#btnLaunchEmbeddedSignup').length,1);
+    assert.equal(window.document.getElementById('btnLaunchEmbeddedSignup')!.textContent, 'Conectar WhatsApp');
+    await window.launchMetaEmbeddedSignup();
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(JSON.parse(JSON.stringify(launch.extras)), { version:'v5' });
+    assert.deepEqual(submitted, { attempt_id:'signup-attempt', code:'code-from-meta',
+      phone_number_id:'123456', messaging_account_ids:['67890'], is_on_biz_app:true });
+    assert.match(window.document.getElementById('settingsWhatsappStatus')!.textContent!, /Conectado com Coexistência/);
+  } finally { await window.happyDOM.close(); }
 });
 
 test('business fields, attendance base, offers and WhatsApp instructions live in their respective pages',async()=>{
@@ -218,8 +253,8 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
   try {
     const business=window.document.getElementById('viewWorkspaceSettings')!;
     const offers=window.document.getElementById('viewOffers')!;
-    const funnels=window.document.getElementById('viewFunnels')!;
-    const whatsapp=window.document.getElementById('whatsappFunnelCard')!;
+    const funnels=window.document.getElementById('viewRules')!;
+    const whatsapp=window.document.getElementById('whatsappRuleCard')!;
     for(const id of ['wsEditName','wsStepHealth','wsStepTeam','wsStepService','wsStepPhysicalAddress','wsStepHours','trainingSchedule','cfgAddress','cfgOnlineServiceDetails'])
       assert.ok(business.querySelector('#'+id),id);
     for(const id of ['cfgDoctorName','cfgDoctorCro','cfgInsurance','cfgClinicalRules'])
@@ -241,16 +276,16 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     assert.equal(business.querySelector('#addBusinessOffer'),null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'),null);
     assert.equal(funnels.querySelectorAll('input[name="objective"]').length, 4);
-    assert.ok(whatsapp.querySelector('#channelFunnel'));
+    assert.ok(whatsapp.querySelector('#channelRule'));
     for(const id of ['odontoList','esteticaList','wsSettingsHeading','cfgClinicName','cfgSpecialties','cfgEmergencyContact','cfgExtra','businessProfessionalsList'])
       assert.equal(business.querySelector('#'+id),null);
     assert.doesNotMatch(business.textContent,/Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/);
     assert.equal(business.querySelector('[data-playbook-list]'),null);
-    assert.ok(funnels.querySelector('#funnelDirectory #createFunnel'));
-    for (const card of [whatsapp, window.document.getElementById('instagramFunnelCard')!]) {
+    assert.ok(funnels.querySelector('#ruleDirectory #createRule'));
+    for (const card of [whatsapp, window.document.getElementById('instagramRuleCard')!]) {
       assert.equal(card.querySelector('[data-studio-funnel="create"]'), null);
-      assert.doesNotMatch(card.textContent, /Criar funil|Ajustes do canal/);
-      assert.ok(card.querySelector('[data-edit-linked-funnel]'));
+      assert.doesNotMatch(card.textContent, /Criar regra|Ajustes do canal/);
+      assert.ok(card.querySelector('[data-edit-linked-rule]'));
     }
     assert.equal(whatsapp.querySelector('#cfgAddress'),null);
     assert.equal(business.querySelector('#cfgTone'),null);
@@ -309,7 +344,10 @@ test('Business settings reveals questions progressively, toggles health/online/s
     assert.equal(doc.getElementById('businessTeamIdentitySection')!.hidden, true);
     assert.equal(doc.getElementById('businessHealthSection')!.hidden, true);
     assert.equal(doc.getElementById('businessSaveBar')!.hidden, true);
-    assert.equal(doc.getElementById('wsMembersCard')!.hidden, true);
+    assert.equal(doc.getElementById('wsMembersCard'), null, 'Gestão de acessos removida de Configurações e centralizada em Equipe');
+    assert.equal(doc.getElementById('settingsPanelWorkspaces'), null, 'Lista de negócios removida de Conta');
+    assert.equal(doc.getElementById('settingsPanelInvites'), null, 'Convites removidos de Conta');
+    assert.ok(doc.querySelector('[data-nav-tab="equipe"]'), 'Botão Equipe presente no menu lateral principal');
     assert.equal(doc.querySelector('input[name="wsHoursMode"][value="on_demand"]'), null, 'Opção sob demanda removida');
 
     // Passo 1: Trabalho sozinho revela card "Sobre você", pergunta 2 (saúde) e adapta textos para "você"
@@ -321,7 +359,6 @@ test('Business settings reveals questions progressively, toggles health/online/s
     assert.equal(doc.getElementById('wsHealthQuestionLabel')!.textContent, 'Você faz parte do nicho de saúde?');
     assert.equal(doc.getElementById('wsServiceQuestionLabel')!.textContent, 'Como você atende seus clientes?');
     assert.equal(doc.getElementById('wsPhysicalQuestionLabel')!.textContent, 'Você possui endereço físico?');
-    assert.equal(doc.getElementById('wsMembersCard')!.hidden, true);
     assert.equal(doc.getElementById('wsStepService')!.hidden, true);
 
     // Passo 2: marcar Saúde = Sim revela imediatamente o bloco de saúde, move registro para "Sobre você" e libera pergunta 3
@@ -424,12 +461,12 @@ test('Business settings reveals questions progressively, toggles health/online/s
     assert.equal(savedWorkspacePayloads.at(-1)?.modules?.health, true);
 
     // Simular múltiplos profissionais ativos: deve bloquear transição para solo
-    window.setBusinessWorkspaceMeta({ health: true, hasOtherMembersOrInvites: false, activeProfessionalsCount: 2 });
+    window.setBusinessWorkspaceMeta({ health: true, activeProfessionalsCount: 2 });
     choose('wsTeamStructure', 'solo');
     assert.equal(doc.getElementById('wsSoloBlockedNotice')!.hidden, false);
     assert.equal((doc.getElementById('btnSaveBusinessConfig') as any).disabled, true);
 
-    // Alternar para Equipe revela card "Sobre o negócio", oculta pergunta/grade de horários, move feriados para #teamHolidaySlot e revela card de acessos
+    // Alternar para Equipe revela card "Sobre o negócio", oculta pergunta/grade de horários e move feriados para #teamHolidaySlot
     choose('wsTeamStructure', 'team');
     assert.equal(doc.getElementById('wsSoloBlockedNotice')!.hidden, true);
     assert.equal((doc.getElementById('btnSaveBusinessConfig') as any).disabled, false);
@@ -446,7 +483,6 @@ test('Business settings reveals questions progressively, toggles health/online/s
     assert.equal(doc.getElementById('teamHolidaySlot')!.hidden, false);
     assert.equal(doc.getElementById('businessSaveBar')!.hidden, false);
     assert.equal(doc.getElementById('councilFieldWrap')!.parentElement!.id, 'teamCouncilSlot');
-    assert.equal(doc.getElementById('wsMembersCard')!.hidden, false);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -459,7 +495,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     'public/js/inbox/professionals.js',
     'public/js/inbox/agenda.js',
     'public/js/inbox/catalog.js',
-    'public/js/inbox/funnels.js',
+    'public/js/inbox/rules.js',
   ]);
   const savedCatalog: any[] = [];
   window.__PAZO_CONTEXT__ = { workspaceSlug: 'solo-ws', userSlug: 'ana' };
@@ -500,7 +536,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     }
     if (url === '/api/agenda/blocks') return okJson({ blocks: [] });
     if (url === '/api/appointments') return okJson({ appointments: [] });
-    if (url === '/api/funnels') return okJson({ funnels: [] });
+    if (url === '/api/rules') return okJson({ rules: [] });
     if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
     return okJson({});
   }) as any;
@@ -530,13 +566,13 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     assert.equal(modalitySelect.value, 'online');
 
     // Funil de qualificação com reunião oculta o seletor de closers
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
-    (doc.getElementById('createFunnel') as HTMLButtonElement).click();
+    (doc.getElementById('createRule') as HTMLButtonElement).click();
     (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
-    (doc.getElementById('continueFunnelObjective') as HTMLButtonElement).click();
+    (doc.getElementById('continueRuleObjective') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
-    const modeSelect = doc.getElementById('funnelAttendanceMode') as any;
+    const modeSelect = doc.getElementById('ruleAttendanceMode') as any;
     modeSelect.value = 'local_agenda_with_room_link';
     modeSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
     await window.happyDOM.whenAsyncComplete();
@@ -650,8 +686,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
   window.console.error=(...values:any[])=>errors.push(values.map(value=>value?.stack || String(value)).join(' '));window.setInterval=(()=>0) as any;
   const whatsapp={configured:false,health_status:'unknown',raw_phone_number_id:'unconfigured:test',phone_number_id:null,waba_id:null,has_custom_token:false,token_source:'none',display_phone_number:null,verified_name:null,connected_at:null,webhook_url:'https://unit.invalid/webhook',embedded_signup:{enabled:false,missing_env:['META_APP_ID'],app_id:null,config_id:null,graph_version:'v26.0'}};
   const state = (connected: boolean) => ({
-    connected, ready:false, enabled:false, can_operate:false, can_simulate:false, funnel:null,
-    requires_catalog:false, account_label:'', blockers:['funnel','business_info'],
+    connected, ready:false, enabled:false, can_operate:false, can_simulate:false, rule:null,
+    requires_catalog:false, account_label:'', blockers:['rule','business_info'],
     readiness:{training:false},
   });
   const access={can_operate:false,can_prepare:true,can_read_history:true,
@@ -663,7 +699,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/onboarding':{access},'/api/billing':{enabled:false,has_subscription:false,plan:'free',plans:PLANS},
     '/api/professionals':{professionals:[]},'/api/appointments':{appointments:[]},'/api/agenda/blocks':{blocks:[]},
     '/api/business/config':{config:{clinic_name:'Negócio',hours:'',procedure_items:[],initial_consultation:{}}},
-    '/api/channels/whatsapp/config':{config:{}},'/api/channels/instagram/config':{config:{}},'/api/funnels':{funnels:[]},
+    '/api/channels/whatsapp/config':{config:{}},'/api/channels/instagram/config':{config:{}},'/api/rules':{rules:[]},
     '/api/clinic/profile':{clinic:{id:'test',name:'Negócio'},whatsapp,canManageWorkspace:true},
     '/api/channels/whatsapp/conversations':{conversations:[]},'/api/clinic/whatsapp/status':{whatsapp,canManageWorkspace:true},'/api/time':{server_time:Date.now()},
     '/api/workspaces':{workspaces:[],userSlug:'u_test'},
@@ -702,43 +738,43 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const scripts=['ui','inbox/billing','inbox/onboarding','inbox/core','inbox/chat','inbox/professionals','inbox/agenda','inbox/training','inbox/settings','inbox/support','inbox/simulation'];
     window.eval(scripts.map(name=>fs.readFileSync('public/js/'+name+'.js','utf8')).join('\n'));
     await window.init();await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.title,'Funis de atendimento | Pazo');
-    assert.equal(window.document.querySelector('h1')?.textContent,'Funis de atendimento');
-    assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'funis');
+    assert.equal(window.document.title,'Regras | Pazo');
+    assert.equal(window.document.querySelector('h1')?.textContent,'Regras');
+    assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),'regras');
     const doc=window.document;
-    const home=doc.getElementById('viewFunnels')!;
+    const home=doc.getElementById('viewRules')!;
     const simulator = doc.getElementById('attendanceSimulation')!;
     const form = doc.getElementById('simulationForm')!;
     const notice = doc.getElementById('simulationNotice')!;
-    const whatsappCard = doc.getElementById('whatsappFunnelCard')!;
+    const whatsappCard = doc.getElementById('whatsappRuleCard')!;
     assert.equal(doc.getElementById('whatsappChatHeading')!.textContent, 'Conversas');
     assert.equal(doc.getElementById('instagramChatHeading')!.textContent, 'Direct');
-    assert.doesNotMatch(doc.getElementById('instagramFunnelCard')!.textContent!, /Atendimento no chat|Mensagens do Instagram Direct/);
+    assert.doesNotMatch(doc.getElementById('instagramRuleCard')!.textContent!, /Atendimento no chat|Mensagens do Instagram Direct/);
     assert.doesNotMatch(whatsappCard.textContent!, /Mensagens do WhatsApp|O funil orienta a IA/);
-    assert.equal(doc.getElementById('saveFunnelBinding')!.closest('.pazo-save-bar'), null);
-    assert.equal(doc.getElementById('saveFunnelBinding-instagram')!.closest('.pazo-save-bar'), null);
+    assert.equal(doc.getElementById('saveRuleBinding')!.closest('.pazo-save-bar'), null);
+    assert.equal(doc.getElementById('saveRuleBinding-instagram')!.closest('.pazo-save-bar'), null);
     for (const [channel, suffix] of [['whatsapp', ''], ['instagram', '-instagram']]) {
-      const panel = doc.getElementById(`${channel}FunnelCard`)!;
+      const panel = doc.getElementById(`${channel}RuleCard`)!;
       assert.equal(panel.querySelectorAll('.pazo-card').length, 1);
       assert.doesNotMatch(panel.textContent!, /Novos clientes|Como a IA atende clientes antigos/);
-      assert.equal(doc.getElementById(`funnelBindingForm${suffix}`)!.closest('.pazo-card'),
+      assert.equal(doc.getElementById(`ruleBindingForm${suffix}`)!.closest('.pazo-card'),
         doc.getElementById(`${channel}ChatHeading`)!.closest('.pazo-card'));
-      const funnelLabel = panel.querySelector(`label[for="channelFunnel${suffix}"]`)!;
-      assert.equal(funnelLabel.textContent, 'Funil do canal');
-      assert.equal(panel.querySelector(`label[for="channelFunnel${suffix}"] + [data-pazo-help]`), null);
+      const funnelLabel = panel.querySelector(`label[for="channelRule${suffix}"]`)!;
+      assert.equal(funnelLabel.textContent, 'Regra do canal');
+      assert.equal(panel.querySelector(`label[for="channelRule${suffix}"] + [data-pazo-help]`), null);
       const catalogLabel = doc.getElementById(`allowCatalogActions${suffix}`)!.closest('label')!;
-      assert.equal(catalogLabel.textContent?.trim(), 'Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro do funil');
+      assert.equal(catalogLabel.textContent?.trim(), 'Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro da regra');
       assert.match(catalogLabel.nextElementSibling?.getAttribute('data-pazo-help') ?? '', /Marcado:.*Desmarcado:/s);
       assert.equal(doc.getElementById(`catalogActionsHint${suffix}`), null);
     }
     assert.ok(home.contains(simulator));
     assert.equal(home.contains(doc.getElementById('automaticServiceCard')), false);
-    assert.ok(doc.getElementById('viewAttendanceAI')!.contains(doc.getElementById('automaticServiceCard')));
+    assert.ok(doc.getElementById('viewActivation')!.contains(doc.getElementById('automaticServiceCard')));
     assert.equal(simulator.hidden, false);
     assert.equal(form.hidden, false);
     assert.equal(doc.getElementById('simulationMessages')!.hidden, false);
     assert.equal((doc.getElementById('simulationInput') as HTMLInputElement).disabled, true);
-    assert.equal(form.getAttribute('aria-label'), 'Selecione um funil para começar.');
+    assert.equal(form.getAttribute('aria-label'), 'Selecione uma regra para começar.');
     assert.equal(notice.hidden, true);
     assert.equal(doc.querySelector('#attendanceSetup, [data-simulate-linked-funnel], [data-chat-nav="simulation"]'), null);
     assert.deepEqual(simulatedChannels, []);
@@ -746,14 +782,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'Com pendências');
     for (const channel of ['whatsapp', 'instagram']) {
       const actions = doc.getElementById(channel + 'ReadinessActions')!;
-      assert.doesNotMatch(actions.textContent, /Selecionar o funil do canal/);
+      assert.doesNotMatch(actions.textContent, /Selecionar a regra do canal/);
       assert.match(actions.textContent, /Configurações.*Abrir Configurações/s);
-      const funnelRow = Array.from(actions.querySelectorAll('tr')).find(row => row.querySelector('th')?.textContent === 'Funil do canal')!;
+      const funnelRow = Array.from(actions.querySelectorAll('tr')).find(row => row.querySelector('th')?.textContent === 'Regra do canal')!;
       assert.match(funnelRow.textContent!, /Pendente/);
       assert.equal(funnelRow.querySelector('button'), null);
     }
-    assert.ok(doc.querySelector('#whatsappFunnelCard #channelFunnel'));
-    assert.ok(doc.querySelector('#instagramFunnelCard #channelFunnel-instagram'));
+    assert.ok(doc.querySelector('#whatsappRuleCard #channelRule'));
+    assert.ok(doc.querySelector('#instagramRuleCard #channelRule-instagram'));
     const statusTrigger=doc.getElementById('connectionStatusTrigger')!;
     const notificationsTrigger=doc.getElementById('notificationsTrigger')!;
     assert.ok(!doc.querySelector('#menuWhatsappStatusDot, #menuInstagramStatusDot'));
@@ -780,8 +816,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'),'1');
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
     assert.deepEqual(destinations,['/u_test/dashboard']);
-    const expectedTab = (page:string) => ({ chat:'conversas',painel:'funis',settings:'whatsapp-conexao' }[page] || page);
-    for(const page of ['painel','plan','funis','atendimento-ia','settings','agenda','account','chat']){
+    const expectedTab = (page:string) => ({ chat:'conversas',painel:'regras',settings:'whatsapp-conexao' }[page] || page);
+    for(const page of ['painel','plan','regras','ativacao','settings','agenda','account','chat']){
       window.selectNavigationTab(page);await window.happyDOM.whenAsyncComplete();assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(page));
     }
     assert.ok(doc.body.classList.contains('pazo-support-open'));
@@ -798,7 +834,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.toggleVerticalMenu({stopPropagation(){}});assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),'false');
     assert.equal((window.document.getElementById('btnLaunchEmbeddedSignup') as any).disabled,true,'Missing Meta configuration must keep guided connection disabled');
-    for(const tab of ['painel','plan','funis','atendimento-ia','settings','agenda','account','chat']){
+    for(const tab of ['painel','plan','regras','ativacao','settings','agenda','account','chat']){
       window.history.replaceState(null,'','#'+tab);await window.init();await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),expectedTab(tab));
     }
@@ -808,24 +844,24 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Página indisponível');
     for(const hash of ['#invalid','#constructor','#toString','#support']){
       window.history.replaceState(null,'',hash);await window.init();await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Funis de atendimento');
+      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent,'Regras');
     }
     const whatsappState = access.channels.whatsapp;
     const instagram = access.channels.instagram;
     const channel = doc.querySelector<HTMLSelectElement>('#simulationChannel')!;
     const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
-    assert.equal(window.location.hash,'#funis');
-    Object.assign(whatsappState,{funnel:{id:'wa',name:'Qualificar',objective_type:'qualify_handoff',updated_at:'1'},blockers:['business_info']});
+    assert.equal(window.location.hash,'#regras');
+    Object.assign(whatsappState,{rule:{id:'wa',name:'Qualificar',objective_type:'qualify_handoff',updated_at:'1'},blockers:['business_info']});
     await window.loadOnboarding();
-    window.refreshSimulationFunnels([{ id:'wa', name:'Qualificar', updated_at:'1' }, { id:'ig', name:'Enviar link', updated_at:'1' }]);
-    const simulationFunnel = doc.getElementById('simulationFunnelSelect') as HTMLSelectElement;
-    simulationFunnel.value = 'wa';
-    simulationFunnel.dispatchEvent(new window.Event('change'));
+    window.refreshSimulationRules([{ id:'wa', name:'Qualificar', updated_at:'1' }, { id:'ig', name:'Enviar link', updated_at:'1' }]);
+    const simulationRule = doc.getElementById('simulationRuleSelect') as HTMLSelectElement;
+    simulationRule.value = 'wa';
+    simulationRule.dispatchEvent(new window.Event('change'));
     assert.equal(form.hidden, false);
     assert.equal(simulationInput.disabled, false);
     assert.equal(form.hasAttribute('aria-label'), false);
     access.setup.has_business_info = true;
-    instagram.blockers = ['funnel'];
+    instagram.blockers = ['rule'];
     Object.assign(whatsappState,{can_simulate:true,blockers:['whatsapp_connection']});
     await window.loadOnboarding();
     assert.equal(form.hidden, false);
@@ -838,10 +874,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.match(doc.getElementById('whatsappReadinessActions')!.textContent, /Conectar WhatsApp/);
     Object.assign(whatsappState,{connected:true,ready:true,blockers:[],account_label:'5511000000000'});
     await window.loadOnboarding();
-    window.selectNavigationTab('atendimento-ia');
+    window.selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(doc.getElementById('whatsappFunnelCard')!.hidden, false);
-    assert.equal(doc.getElementById('instagramFunnelCard')!.hidden, true);
+    assert.equal(doc.getElementById('whatsappRuleCard')!.hidden, false);
+    assert.equal(doc.getElementById('instagramRuleCard')!.hidden, true);
     assert.equal(doc.getElementById('whatsappOperationalButton')!.textContent, 'Ativar IA');
     const catalogHelp = doc.getElementById('allowCatalogActions')!.closest('label')!.nextElementSibling as HTMLButtonElement;
     assert.equal(catalogHelp.type, 'button');
@@ -867,25 +903,25 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.deepEqual(activations,[{enabled:true,channel:'whatsapp',reviewId:'whatsapp-review'}]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent,'IA ativa');
 
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change',{bubbles:true}));
     await window.happyDOM.whenAsyncComplete();
-    simulationFunnel.value = 'ig';
-    simulationFunnel.dispatchEvent(new window.Event('change'));
-    assert.equal(window.location.hash,'#funis');
-    Object.assign(instagram,{funnel:{id:'ig',name:'Enviar link',objective_type:'sell_link',updated_at:'1'},can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
+    simulationRule.value = 'ig';
+    simulationRule.dispatchEvent(new window.Event('change'));
+    assert.equal(window.location.hash,'#regras');
+    Object.assign(instagram,{rule:{id:'ig',name:'Enviar link',objective_type:'sell_link',updated_at:'1'},can_simulate:true,ready:true,blockers:[],account_label:'@solar.norte'});
     await window.loadOnboarding();
-    assert.equal(doc.getElementById('simulationFunnel')!.textContent,'Enviar link');
+    assert.equal(doc.getElementById('simulationRule')!.textContent,'Enviar link');
     assert.equal(form.hidden, false);
-    window.selectNavigationTab('atendimento-ia');
+    window.selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
     doc.getElementById('whatsappAttendanceTab')!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     assert.equal(doc.activeElement?.id, 'instagramAttendanceTab');
     assert.equal(doc.getElementById('instagramAttendanceTab')!.getAttribute('aria-selected'), 'true');
-    assert.equal(doc.getElementById('instagramFunnelCard')!.hidden, false);
-    assert.equal(doc.getElementById('whatsappFunnelCard')!.hidden, true);
+    assert.equal(doc.getElementById('instagramRuleCard')!.hidden, false);
+    assert.equal(doc.getElementById('whatsappRuleCard')!.hidden, true);
     doc.getElementById('instagramOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.match(doc.getElementById('pazoConfirmMessage')!.textContent!, /mensagens reais de @solar\.norte/);
@@ -918,9 +954,9 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.body.dataset.view,'chat');
     window.currentUser = { ...window.currentUser, workspaceRole:'member', canManageWorkspace:false };
     window.renderOnboarding();
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     assert.equal(window.document.body.dataset.view,'chat');
-    window.selectNavigationTab('atendimento-ia');
+    window.selectNavigationTab('ativacao');
     assert.equal(window.document.body.dataset.view,'chat');
     assert.match(window.location.hash, /^#conversas/);
     assert.equal(simulator.hidden, true);
@@ -1117,14 +1153,14 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
       return new Promise(resolve => calls.push({ body, file:typeof init.body === 'string' ? undefined : data.get('file') as File, resolve }));
     }) as any;
     const channels = {
-      whatsapp: { can_simulate: true, funnel: { id: 'wa', name: 'WhatsApp', updated_at: '1' } },
-      instagram: { can_simulate: true, funnel: { id: 'ig', name: 'Instagram', updated_at: '1' } },
+      whatsapp: { can_simulate: true, rule: { id: 'wa', name: 'WhatsApp', updated_at: '1' } },
+      instagram: { can_simulate: true, rule: { id: 'ig', name: 'Instagram', updated_at: '1' } },
     };
     window.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { channels };
-    window.refreshSimulationFunnels([{ id:'wa', name:'WhatsApp', updated_at:'1' }, { id:'ig', name:'Instagram', updated_at:'1' }]);
-    field('simulationFunnelSelect').value = 'wa';
-    field('simulationFunnelSelect').dispatchEvent(new window.Event('change'));
+    window.refreshSimulationRules([{ id:'wa', name:'WhatsApp', updated_at:'1' }, { id:'ig', name:'Instagram', updated_at:'1' }]);
+    field('simulationRuleSelect').value = 'wa';
+    field('simulationRuleSelect').dispatchEvent(new window.Event('change'));
     const choose = (channel: 'whatsapp' | 'instagram') => {
       field('simulationChannel').value = channel;
       field('simulationChannel').dispatchEvent(new window.Event('change'));
@@ -1215,7 +1251,7 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
     await respond(5, { reply:'Áudio recebido', transcript:'Oi, quero ajuda' });
     assert.match(field('simulationMessages').textContent, /Oi, quero ajuda/);
     assert.ok(field('simulationMessages').querySelector('[data-chat-action="play"]'));
-    window.refreshSimulationFunnels([{ id:'wa', name:'WhatsApp', updated_at:'2' }, { id:'ig', name:'Instagram', updated_at:'1' }]);
+    window.refreshSimulationRules([{ id:'wa', name:'WhatsApp', updated_at:'2' }, { id:'ig', name:'Instagram', updated_at:'1' }]);
     assert.doesNotMatch(field('simulationMessages').textContent, /Áudio recebido|Resposta IG/);
   } finally { await window.happyDOM.close(); }
 });
@@ -1250,7 +1286,7 @@ test('Client sidebar separates operation and account controls without an adminis
  assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
  window.toggleSidebarCollapse();
  assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
- assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,14);
+ assert.equal(window.document.querySelectorAll('[data-nav-tab]').length,15);
  }finally{await window.happyDOM.close();}
 });
 
@@ -1378,14 +1414,19 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
   const window = await dom(inboxHtml(undefined,'u_test','test'),[]);
   try {
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
-    const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
+    const entries = [...sidebar.querySelectorAll('.pazo-brand, .pazo-nav-divider, .pazo-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)')];
     assert.deepEqual(entries.map(item => item.getAttribute('data-nav-tab') || item.getAttribute('data-nav-channel') || item.getAttribute('role') || item.id || item.className),[
-      'pazo-brand','overview','separator','sidebarWorkspaceBtn','funis','atendimento-ia','conversas','whatsapp-conexao','instagram-conexao',
-      'offers','agenda','crm','followup','tracking','workspace-settings','sidebarCollapseTrigger',
+      'pazo-brand','overview','equipe','separator','sidebarWorkspaceBtn',
+      'conversas','crm','agenda','followup','separator',
+      'regras','ativacao','offers','separator',
+      'whatsapp-conexao','instagram-conexao','tracking','workspace-settings','sidebarCollapseTrigger',
     ]);
     assert.equal(entries[0].getAttribute('href'),'/u_test/dashboard');
     assert.ok(entries[1].querySelector('.fa-table-cells-large'));
-    assert.ok(entries[4].querySelector('.fa-book-open'));
+    assert.ok(entries[2].querySelector('.fa-users'));
+    assert.ok(sidebar.querySelector('[data-nav-tab="regras"] .fa-sliders'));
+    assert.ok(sidebar.querySelector('[data-nav-tab="ativacao"] .fa-power-off'));
+    assert.equal(window.document.getElementById('sidebarWorkspaceDropdown')!.textContent!.includes('Workspaces'), false);
     const settings = sidebar.querySelector('[data-nav-tab="workspace-settings"]')!;
     assert.equal(window.document.getElementById('verticalMenuDropdown')!.lastElementChild, settings);
     assert.equal(settings.textContent, 'Configurações');
@@ -1430,7 +1471,7 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
     assert.equal(doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),'overview');
     assert.equal(doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.hasAttribute('hidden'),true);
 
-    for (const tab of ['agenda','conversas/instagram','instagram-conexao','funis','followup','reports','config','unknown']) {
+    for (const tab of ['agenda','conversas/instagram','instagram-conexao','regras','followup','reports','config','unknown']) {
       window.history.replaceState(null,'','#'+tab);
       window.dispatchEvent(new window.HashChangeEvent('hashchange'));
       assert.equal(window.location.hash,'',tab);
@@ -1455,7 +1496,7 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
     list.querySelector('button')!.click();
     selector.click();
     list.querySelector<HTMLButtonElement>('[data-workspace-slug="estudio"]')!.click();
-    assert.deepEqual(destinations,['/u_test/consultorio#funis','/u_test/estudio#conversas']);
+    assert.deepEqual(destinations,['/u_test/consultorio#regras','/u_test/estudio#conversas']);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -1578,12 +1619,12 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     window.selectNavigationTab('catalogo/servicos');
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(Array.from(field('catalogTable').querySelectorAll('thead th'), heading => heading.textContent),
-      ['Nome', 'Duração', 'Preço', 'Uso em funis']);
+      ['Nome', 'Duração', 'Preço', 'Uso em regras']);
     const serviceRows = field('catalogRows').querySelectorAll('tr');
     assert.deepEqual(Array.from(serviceRows[0].children, cell => cell.textContent?.trim()), ['Avaliação', '35 min', 'Gratuito', '']);
-    assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para funis"]'));
+    assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para regras"]'));
     assert.match(serviceRows[1].textContent!, /EUR 125,50/);
-    assert.ok(serviceRows[1].querySelector('[aria-label="Fora dos funis"]'));
+    assert.ok(serviceRows[1].querySelector('[aria-label="Fora das regras"]'));
     assert.ok(serviceRows[2].querySelector('.pazo-catalog-pending'));
     assert.match(serviceRows[2].textContent!, /Informações incompletas/);
     serviceRows[2].querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
@@ -1715,10 +1756,10 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(submitted.checked, undefined);
     assert.equal(submitted.confirm_incomplete, undefined);
     assert.deepEqual(Array.from(field('catalogTable').querySelectorAll('thead th:not([hidden])'), heading => heading.textContent),
-      ['Nome', 'Preço', 'Tipo', 'Uso em funis']);
+      ['Nome', 'Preço', 'Tipo', 'Uso em regras']);
     const cells = Array.from(field('catalogRows').querySelectorAll('tr > *'));
     assert.deepEqual(cells.map(cell => cell.textContent), ['Álbum impresso', 'EUR 129,90', 'Físico', '']);
-    assert.ok(cells[3].querySelector('.fa-circle-check[aria-label="Pronto para funis"]'));
+    assert.ok(cells[3].querySelector('.fa-circle-check[aria-label="Pronto para regras"]'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
     const labelSelector = 'label[for="catalog-product-fulfillment"]';
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
@@ -1782,7 +1823,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     click('saveCatalogItem');
     const dialog = field('pazoConfirmDialog') as HTMLDialogElement;
     assert.equal(dialog.open, true);
-    assert.match(dialog.textContent!, /Informações incompletas.*indisponível para uso em funis de atendimento/s);
+    assert.match(dialog.textContent!, /Informações incompletas.*indisponível para uso em regras/s);
     assert.equal(writes, 1);
     dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
     await window.happyDOM.whenAsyncComplete();
@@ -1869,9 +1910,9 @@ test('Account popover opens below the header button and contains the theme contr
 
 test('Plans and payment controls belong to their own page',async()=>{
  const window=await dom(INBOX_HTML,[]);try{
- const home=window.document.getElementById('viewFunnels')!,plan=window.document.getElementById('viewPlan')!;
+ const home=window.document.getElementById('viewRules')!,plan=window.document.getElementById('viewPlan')!;
  for(const id of ['plano','billingAvailability','billingValidity','checkout-free','checkout-pro','checkout-ultra','billingPortal']){assert.ok(plan.querySelector('#'+id));assert.equal(home.querySelector('#'+id),null);}
- assert.equal(window.document.querySelector('[data-nav-tab="funis"] span')!.textContent,'Funis de atendimento');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
+ assert.equal(window.document.querySelector('[data-nav-tab="regras"] span')!.textContent,'Regras');assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
  }finally{await window.happyDOM.close();}
 });
 
@@ -2055,7 +2096,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/simulation.js']);
   try {
     const requests: any[] = [];
-    const settings = { funnel_id: null as string | null, allow_catalog_actions: false };
+    const settings = { rule_id: null as string | null, allow_catalog_actions: false };
     const instagramSettings = { ...settings };
     let hasFunnels = false;
     const funnels = [
@@ -2064,10 +2105,10 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       { id: 'inativo', name: 'Desativado', objective_type: 'schedule_service', active: false },
     ];
     window.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    const whatsapp = { can_simulate: true, funnel: funnels[0] };
+    const whatsapp = { can_simulate: true, rule: funnels[0] };
     window.currentAccess = { modules: { agenda: false }, channels: { whatsapp } };
     window.loadOnboarding = async () => {
-      whatsapp.funnel = funnels.find(funnel => funnel.id === settings.funnel_id)!;
+      whatsapp.rule = funnels.find(funnel => funnel.id === settings.rule_id)!;
       window.refreshAttendanceSimulation();
       return true;
     };
@@ -2075,127 +2116,127 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         requests.push(patch);
-        if ('funnel_id' in patch) settings.funnel_id = patch.funnel_id;
+        if ('rule_id' in patch) settings.rule_id = patch.rule_id;
         if ('allow_catalog_actions' in patch) settings.allow_catalog_actions = patch.allow_catalog_actions;
         return window.Response.json({ success: true, config: settings });
       }
-      return window.Response.json(url === '/api/funnels' ? { funnels: hasFunnels ? funnels : [] }
+      return window.Response.json(url === '/api/rules' ? { rules: hasFunnels ? funnels : [] }
         : { config: url.includes('/instagram/') ? instagramSettings : settings });
     }) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
-    await window.loadFunnelChannels();
-    assert.equal(field('channelFunnel').value, '');
-    assert.equal(field('whatsappSavedFunnel').hidden, true);
-    assert.equal(field('funnelBindingHint').hidden, true);
-    assert.ok(field('saveFunnelBinding').disabled);
-    assert.doesNotMatch(field('whatsappFunnelCard').textContent, /Sem funil vinculado|Crie um funil para usar neste canal/);
-    assert.equal(field('instagramSavedFunnel').hidden, true);
-    assert.equal(field('funnelBindingHint-instagram').hidden, true);
-    assert.doesNotMatch(field('instagramFunnelCard').textContent, /Sem funil vinculado|Crie um funil para usar neste canal/);
+    await window.loadRuleChannels();
+    assert.equal(field('channelRule').value, '');
+    assert.equal(field('whatsappSavedRule').hidden, true);
+    assert.equal(field('ruleBindingHint').hidden, true);
+    assert.ok(field('saveRuleBinding').disabled);
+    assert.doesNotMatch(field('whatsappRuleCard').textContent, /Sem funil vinculado|Crie uma regra para usar neste canal/);
+    assert.equal(field('instagramSavedRule').hidden, true);
+    assert.equal(field('ruleBindingHint-instagram').hidden, true);
+    assert.doesNotMatch(field('instagramRuleCard').textContent, /Sem funil vinculado|Crie uma regra para usar neste canal/);
     hasFunnels = true;
-    settings.funnel_id = 'vender';
-    instagramSettings.funnel_id = 'vender';
-    await window.loadFunnelChannels();
-    assert.equal(field('channelFunnel').value, 'vender');
+    settings.rule_id = 'vender';
+    instagramSettings.rule_id = 'vender';
+    await window.loadRuleChannels();
+    assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions').checked, false);
     const catalogHelp = field('allowCatalogActions').closest('div')!.querySelector('[data-pazo-help]')!.getAttribute('data-pazo-help')!;
     assert.match(catalogHelp, /Marcado:/);
     assert.match(catalogHelp, /Desmarcado:/);
     assert.equal(field('allowCatalogActions-instagram').checked, false);
     field('allowCatalogActions').click();
-    assert.equal(field('saveFunnelBinding').disabled, false);
-    field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
+    assert.equal(field('saveRuleBinding').disabled, false);
+    field('ruleBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(requests, [{ allow_catalog_actions:true }]);
-    assert.equal(field('channelFunnel').value, 'vender');
+    assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions-instagram').checked, false);
-    assert.ok(field('channelFunnel').querySelector('option[value=inativo]'));
-    window.refreshSimulationFunnels(funnels);
-    field('simulationFunnelSelect').value = 'vender';
-    field('simulationFunnelSelect').dispatchEvent(new window.Event('change'));
+    assert.ok(field('channelRule').querySelector('option[value=inativo]'));
+    window.refreshSimulationRules(funnels);
+    field('simulationRuleSelect').value = 'vender';
+    field('simulationRuleSelect').dispatchEvent(new window.Event('change'));
     assert.equal(field('simulationInput').disabled, false);
-    field('channelFunnel').value = 'suporte';
-    field('channelFunnel').dispatchEvent(new window.Event('change'));
-    assert.match(field('funnelBindingHint').textContent, /Salve a seleção/);
-    assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Venda · Vender produto/);
-    assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Vender produto/);
-    assert.equal(window.hasPendingFunnel('whatsapp'), true);
-    assert.equal(window.hasPendingFunnel('instagram'), false);
+    field('channelRule').value = 'suporte';
+    field('channelRule').dispatchEvent(new window.Event('change'));
+    assert.match(field('ruleBindingHint').textContent, /Salve a seleção/);
+    assert.match(field('whatsappSavedRule').textContent, /Em uso: Venda · Vender produto/);
+    assert.match(field('instagramSavedRule').textContent, /Em uso: Venda · Vender produto/);
+    assert.equal(window.hasPendingRule('whatsapp'), true);
+    assert.equal(window.hasPendingRule('instagram'), false);
     assert.equal(field('simulationInput').disabled, false);
-    assert.equal(field('simulationFunnel').textContent, 'Venda');
-    field('funnelBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
+    assert.equal(field('simulationRule').textContent, 'Venda');
+    field('ruleBindingForm').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(requests, [{ allow_catalog_actions:true }, { funnel_id: 'suporte', previous_funnel_id: 'vender' }]);
+    assert.deepEqual(requests, [{ allow_catalog_actions:true }, { rule_id: 'suporte', previous_rule_id: 'vender' }]);
     assert.equal(field('allowCatalogActions').checked, true);
-    assert.equal(field('whatsappSavedFunnel').hidden, false);
-    assert.match(field('whatsappSavedFunnel').textContent, /Em uso: Suporte · Prestar suporte geral/);
-    assert.match(field('instagramSavedFunnel').textContent, /Em uso: Venda · Vender produto/);
+    assert.equal(field('whatsappSavedRule').hidden, false);
+    assert.match(field('whatsappSavedRule').textContent, /Em uso: Suporte · Prestar suporte geral/);
+    assert.match(field('instagramSavedRule').textContent, /Em uso: Venda · Vender produto/);
     assert.equal(field('simulationInput').disabled, false);
-    assert.equal(field('simulationFunnel').textContent, 'Venda');
+    assert.equal(field('simulationRule').textContent, 'Venda');
   } finally { await window.happyDOM.close(); }
 });
 
 test('Editar funil vinculado retorna ao canal de origem', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
-    'public/js/inbox/core.js', 'public/js/inbox/onboarding.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js',
+    'public/js/inbox/core.js', 'public/js/inbox/onboarding.js', 'public/js/inbox/training.js', 'public/js/inbox/rules.js',
   ]);
   try {
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    const state = { enabled: false, ready: false, connected: false, blockers: ['funnel'] };
+    const state = { enabled: false, ready: false, connected: false, blockers: ['rule'] };
     window.currentAccess = { modules: {}, channels: { whatsapp: state, instagram: state } };
     window.loadOnboarding = async () => true;
     let savedName: string;
     window.showToast = () => {};
     window.fetch = (async (path: string, init?: RequestInit) => {
-      const funnel = { id: 'f1', name: 'Funil', objective_type: 'schedule_service', updated_at: '1', channels: [], steps: { service_ids: ['avaliacao'] } };
+      const rule = { id: 'f1', name: 'Regra', objective_type: 'schedule_service', updated_at: '1', channels: [], steps: { service_ids: ['avaliacao'] } };
       if (init?.method === 'PATCH') {
         savedName = JSON.parse(String(init.body)).name;
-        return window.Response.json({ funnel: { ...funnel, name: savedName } });
+        return window.Response.json({ rule: { ...rule, name: savedName } });
       }
       if (path === '/api/catalog') return window.Response.json({ items: [
         { id: 'avaliacao', name: 'Avaliação', kind: 'service', pricing: 'free', duration: '30 min', eligible: true },
       ] });
-      if (path === '/api/funnels') return window.Response.json({ funnels: [funnel] });
-      if (path === '/api/funnels/f1') return window.Response.json({ funnel });
-      return window.Response.json({ config: { funnel_id: 'f1' } });
+      if (path === '/api/rules') return window.Response.json({ rules: [rule] });
+      if (path === '/api/rules/f1') return window.Response.json({ rule });
+      return window.Response.json({ config: { rule_id: 'f1' } });
     }) as any;
     for (const channel of ['whatsapp', 'instagram']) {
-      window.selectNavigationTab('atendimento-ia', { returnChannel: channel });
+      window.selectNavigationTab('ativacao', { returnChannel: channel });
       await window.happyDOM.whenAsyncComplete();
       const suffix = channel === 'instagram' ? '-instagram' : '';
-      window.document.querySelector<HTMLButtonElement>('#funnelBindingForm' + suffix + ' [data-edit-linked-funnel]')!.click();
+      window.document.querySelector<HTMLButtonElement>('#ruleBindingForm' + suffix + ' [data-edit-linked-rule]')!.click();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#funis');
-      assert.equal(window.document.getElementById('funnelEditor')!.hidden, false);
-      assert.equal(window.document.getElementById('funnelObjectiveForm')!.hidden, true);
-      assert.equal(window.document.getElementById('funnelEditorHeading')!.textContent, 'Funil');
-      (window.document.getElementById('cancelFunnelDetails') as HTMLButtonElement).click();
+      assert.equal(window.location.hash, '#regras');
+      assert.equal(window.document.getElementById('ruleEditor')!.hidden, false);
+      assert.equal(window.document.getElementById('ruleObjectiveForm')!.hidden, true);
+      assert.equal(window.document.getElementById('ruleEditorHeading')!.textContent, 'Regra');
+      (window.document.getElementById('cancelRuleDetails') as HTMLButtonElement).click();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#atendimento-ia');
-      assert.equal(window.document.getElementById(channel + 'FunnelCard')!.hidden, false);
-      assert.equal(window.document.activeElement?.id, 'channelFunnel' + suffix);
+      assert.equal(window.location.hash, '#ativacao');
+      assert.equal(window.document.getElementById(channel + 'RuleCard')!.hidden, false);
+      assert.equal(window.document.activeElement?.id, 'channelRule' + suffix);
     }
-    window.document.querySelector<HTMLButtonElement>('#funnelBindingForm-instagram [data-edit-linked-funnel]')!.click();
+    window.document.querySelector<HTMLButtonElement>('#ruleBindingForm-instagram [data-edit-linked-rule]')!.click();
     await window.happyDOM.whenAsyncComplete();
-    window.document.querySelector<HTMLInputElement>('#funnelConfig [name="name"]')!.value = 'Consulta inicial';
-    (window.document.getElementById('saveFunnel') as HTMLButtonElement).click();
+    window.document.querySelector<HTMLInputElement>('#ruleConfig [name="name"]')!.value = 'Consulta inicial';
+    (window.document.getElementById('saveRule') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(savedName, 'Consulta inicial');
-    assert.equal(window.location.hash, '#atendimento-ia');
-    assert.equal(window.document.activeElement?.id, 'channelFunnel-instagram');
+    assert.equal(window.location.hash, '#ativacao');
+    assert.equal(window.document.activeElement?.id, 'channelRule-instagram');
   } finally { await window.happyDOM.close(); }
 });
 
 test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
-    source, 'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/funnels.js', 'public/js/inbox/simulation.js',
+    source, 'public/js/inbox/core.js', 'public/js/inbox/training.js', 'public/js/inbox/rules.js', 'public/js/inbox/simulation.js',
   ]);
   try {
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'test' };
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { modules: {} };
     window.loadOnboarding = async () => true;
-    let funnels: any[] = [];
+    let rules: any[] = [];
     const writes: { path: string; method: string; body: any }[] = [];
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/catalog') return window.Response.json({ items: [
@@ -2204,11 +2245,11 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       if (init?.method) {
         const body = JSON.parse(String(init.body));
         writes.push({ path, method: init.method, body });
-        const funnel = { ...body, id: 'novo', channels: [] };
-        funnels = [funnel];
-        return window.Response.json({ funnel }, { status: 201 });
+        const rule = { ...body, id: 'novo', channels: [] };
+        rules = [rule];
+        return window.Response.json({ rule }, { status: 201 });
       }
-      return window.Response.json(path === '/api/funnels' ? { funnels } : { config: {} });
+      return window.Response.json(path === '/api/rules' ? { rules } : { config: {} });
     }) as any;
 
     const field = (id: string) => window.document.getElementById(id)!;
@@ -2220,59 +2261,59 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       dismissToast = task;
       return 0;
     }) as typeof window.setTimeout;
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
-    const directory = field('funnelDirectory');
-    assert.equal(directory.getAttribute('aria-labelledby'), 'funnelDirectoryHeading');
-    assert.equal(directory.querySelector('h2')?.textContent, 'Funis cadastrados');
-    assert.ok(directory.querySelector('header')?.contains(field('createFunnel')));
-    assert.ok(directory.contains(field('funnelStatus')));
-    assert.ok(directory.contains(field('funnelTable')));
+    const directory = field('ruleDirectory');
+    assert.equal(directory.getAttribute('aria-labelledby'), 'ruleDirectoryHeading');
+    assert.equal(directory.querySelector('h2')?.textContent, 'Regras cadastradas');
+    assert.ok(directory.querySelector('header')?.contains(field('createRule')));
+    assert.ok(directory.contains(field('ruleStatus')));
+    assert.ok(directory.contains(field('ruleTable')));
     assert.equal(directory.nextElementSibling?.id, 'attendanceSimulation');
-    assert.equal(field('funnelTable').hidden, true);
-    assert.equal(field('funnelStatus').textContent, 'Nenhum funil cadastrado.');
-    click('createFunnel');
+    assert.equal(field('ruleTable').hidden, true);
+    assert.equal(field('ruleStatus').textContent, 'Nenhuma regra cadastrada.');
+    click('createRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#funis');
-    assert.equal(field('funnelStep').textContent, 'Passo 1 de 2');
-    const objective = field('funnelObjectiveForm').querySelector('input[value="schedule_service"]') as HTMLInputElement;
+    assert.equal(window.location.hash, '#regras');
+    assert.equal(field('ruleStep').textContent, 'Passo 1 de 2');
+    const objective = field('ruleObjectiveForm').querySelector('input[value="schedule_service"]') as HTMLInputElement;
     objective.checked = true;
-    click('continueFunnelObjective');
-    assert.equal(field('funnelStep').textContent, 'Passo 2 de 2');
-    assert.equal(field('saveFunnel').textContent, 'Criar funil');
-    const pricing = field('funnelServicePricing') as HTMLSelectElement;
+    click('continueRuleObjective');
+    assert.equal(field('ruleStep').textContent, 'Passo 2 de 2');
+    assert.equal(field('saveRule').textContent, 'Criar regra');
+    const pricing = field('ruleServicePricing') as HTMLSelectElement;
     pricing.value = 'free';
     pricing.dispatchEvent(new window.Event('change', { bubbles:true }));
     await window.happyDOM.whenAsyncComplete();
-    field('funnelConfig').querySelector<HTMLInputElement>('[data-catalog-choice]')!.checked = true;
-    const name = field('funnelDetailsForm').querySelector('[name="name"]') as HTMLInputElement;
+    field('ruleConfig').querySelector<HTMLInputElement>('[data-catalog-choice]')!.checked = true;
+    const name = field('ruleDetailsForm').querySelector('[name="name"]') as HTMLInputElement;
     name.value = 'Avaliação gratuita';
-    const behavior = field('funnelBehavior');
+    const behavior = field('ruleBehavior');
     assert.equal(behavior.hidden, true);
-    click('funnelBehaviorTab');
+    click('ruleBehaviorTab');
     assert.equal(behavior.hidden, false);
     (behavior.querySelector('[name="tone"]') as HTMLSelectElement).value = 'clinico';
     (behavior.querySelector('[name="response_delay_seconds"]') as HTMLInputElement).value = '0';
     (behavior.querySelector('[name="emoji_style"]') as HTMLTextAreaElement).value = 'Use poucos emojis.';
     assert.equal((behavior.querySelector('[data-pricing-behavior-field]') as HTMLElement).hidden, true);
-    click('saveFunnel');
+    click('saveRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#funis');
-    assert.equal(field('funnelOverview').hidden, false);
-    assert.equal(field('funnelStatus').hidden, true);
-    assert.equal(field('toastMsg').textContent, 'Criação do funil concluída');
+    assert.equal(window.location.hash, '#regras');
+    assert.equal(field('ruleOverview').hidden, false);
+    assert.equal(field('ruleStatus').hidden, true);
+    assert.equal(field('toastMsg').textContent, 'Criação da regra concluída');
     assert.equal(field('toastNotification').classList.contains('opacity-0'), false);
     assert.ok(dismissToast);
     dismissToast();
     assert.equal(field('toastNotification').classList.contains('opacity-0'), true);
-    assert.equal(field('funnelList').querySelector('button')!.textContent, 'Avaliação gratuita');
-    assert.equal(field('simulationFunnelSelect').querySelector('option[value="novo"]')!.textContent, 'Avaliação gratuita');
-    assert.equal((field('channelFunnel') as HTMLSelectElement).value, '');
-    assert.equal((field('channelFunnel-instagram') as HTMLSelectElement).value, '');
+    assert.equal(field('ruleList').querySelector('button')!.textContent, 'Avaliação gratuita');
+    assert.equal(field('simulationRuleSelect').querySelector('option[value="novo"]')!.textContent, 'Avaliação gratuita');
+    assert.equal((field('channelRule') as HTMLSelectElement).value, '');
+    assert.equal((field('channelRule-instagram') as HTMLSelectElement).value, '');
 
     assert.equal(writes.length, 1);
     assert.deepEqual(writes[0], {
-      path: '/api/funnels', method: 'POST',
+      path: '/api/rules', method: 'POST',
       body: { name: 'Avaliação gratuita', objective_type: 'schedule_service',
         steps: { service_ids:['avaliacao'], objections: [], faq_items: [] },
         behavior: { tone: 'clinico', response_delay_seconds: 0, emoji_style: 'Use poucos emojis.', unfilled_fallback: 'aguardar_especialista' } },
@@ -2281,20 +2322,20 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
 });
 
 test('Lista de funis mostra objetivos e canais e abre direto na edição', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/funnels.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/rules.js']);
   try {
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
-    const funnel = {
-      ...handoffFunnel, id: 'implantes', name: 'Implantes', updated_at: '1',
+    const rule = {
+      ...handoffRule, id: 'implantes', name: 'Implantes', updated_at: '1',
       behavior: { price_strategy: 'avaliacao', unfilled_fallback: 'contato_suporte', handoff_phone: '11912345678' },
       channels: [{ channel: 'whatsapp', enabled: false }, { channel: 'instagram', enabled: true }],
     };
     const records = [
-      { ...serviceFunnel, id: 'particular', name: 'Particular', channels: [] },
-      funnel,
-      { ...triageFunnel, id: 'suporte', name: 'Ágil', channels: [] },
+      { ...serviceRule, id: 'particular', name: 'Particular', channels: [] },
+      rule,
+      { ...triageRule, id: 'suporte', name: 'Ágil', channels: [] },
     ];
     const writes: any[] = [];
     const deletions: any[] = [];
@@ -2307,71 +2348,71 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
         const body = JSON.parse(String(init.body));
         deletions.push(body);
         if (!body.confirmation) {
-          return window.Response.json({ code: 'FUNNEL_DELETE_CONFIRMATION', confirmation: 'delete-token', channels: funnel.channels }, { status: 409 });
+          return window.Response.json({ code: 'RULE_DELETE_CONFIRMATION', confirmation: 'delete-token', channels: rule.channels }, { status: 409 });
         }
-        records.splice(records.indexOf(funnel), 1);
+        records.splice(records.indexOf(rule), 1);
         return window.Response.json({ success: true });
       }
       if (init?.method === 'PATCH') {
         const body = JSON.parse(String(init.body));
         writes.push(body);
-        if (refuseSave) return window.Response.json({ error: 'O funil mudou. Atualize os dados.' }, { status: 409 });
+        if (refuseSave) return window.Response.json({ error: 'A regra mudou. Atualize os dados.' }, { status: 409 });
         if (!body.confirmation) {
-          return window.Response.json({ code: 'FUNNEL_CONFIRMATION', confirmation: 'token', impact: [{ channel: 'instagram', pauses: true }] }, { status: 409 });
+          return window.Response.json({ code: 'RULE_CONFIRMATION', confirmation: 'token', impact: [{ channel: 'instagram', pauses: true }] }, { status: 409 });
         }
-        return window.Response.json({ funnel: { ...funnel, ...body } });
+        return window.Response.json({ rule: { ...rule, ...body } });
       }
-      return window.Response.json(path === '/api/funnels' ? { funnels: records } : { funnel });
+      return window.Response.json(path === '/api/rules' ? { rules: records } : { rule });
     }) as any;
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
-    const rows = [...field('funnelList').querySelectorAll('tr')];
+    const rows = [...field('ruleList').querySelectorAll('tr')];
     assert.deepEqual(rows.map(row => row.querySelector('button')!.textContent), ['Ágil', 'Implantes', 'Particular']);
     assert.equal(rows[1].cells[1].textContent, 'Qualificar e agendar');
     assert.match(rows[1].cells[2].textContent!, /WhatsApp · IA desabilitada.*Instagram · IA habilitada/);
     assert.equal(rows[2].cells[2].textContent, 'Sem canal vinculado');
-    assert.equal(field('funnelList').textContent!.includes('Excluir'), false);
+    assert.equal(field('ruleList').textContent!.includes('Excluir'), false);
     rows[1].querySelector('button')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(field('funnelEditorHeading').textContent, 'Implantes');
-    assert.equal(field('funnelObjectiveForm').hidden, true);
-    assert.equal(field('funnelConfig').hidden, false);
-    assert.equal(field('funnelBehavior').hidden, true);
-    assert.equal(field('deleteFunnel').hidden, false);
-    assert.equal(field('saveFunnel').textContent, 'Salvar alterações');
-    click('funnelBehaviorTab');
-    const pricingCard = field('funnelBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!;
+    assert.equal(field('ruleEditorHeading').textContent, 'Implantes');
+    assert.equal(field('ruleObjectiveForm').hidden, true);
+    assert.equal(field('ruleConfig').hidden, false);
+    assert.equal(field('ruleBehavior').hidden, true);
+    assert.equal(field('deleteRule').hidden, false);
+    assert.equal(field('saveRule').textContent, 'Salvar alterações');
+    click('ruleBehaviorTab');
+    const pricingCard = field('ruleBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!;
     assert.equal(pricingCard.hidden, true);
     assert.equal(pricingCard.querySelector<HTMLInputElement>('[name="handoff_phone"]')!.disabled, true);
 
-    click('funnelConfigTab');
-    field('funnelConfigTab').focus();
-    field('funnelConfigTab').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    assert.equal(field('funnelReplies').hidden, false);
-    assert.equal(document.activeElement, field('funnelRepliesTab'));
-    field('funnelReplies').querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
-    const question = field('funnelReplies').querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!;
-    const answer = field('funnelReplies').querySelector<HTMLTextAreaElement>('[data-playbook-field="answer"]')!;
+    click('ruleConfigTab');
+    field('ruleConfigTab').focus();
+    field('ruleConfigTab').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    assert.equal(field('ruleReplies').hidden, false);
+    assert.equal(document.activeElement, field('ruleRepliesTab'));
+    field('ruleReplies').querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+    const question = field('ruleReplies').querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!;
+    const answer = field('ruleReplies').querySelector<HTMLTextAreaElement>('[data-playbook-field="answer"]')!;
     question.value = 'Qual é o prazo?';
     question.dispatchEvent(new window.Event('input', { bubbles: true }));
-    click('funnelConfigTab');
-    click('saveFunnel');
-    assert.equal(field('funnelReplies').hidden, false);
+    click('ruleConfigTab');
+    click('saveRule');
+    assert.equal(field('ruleReplies').hidden, false);
     assert.equal(document.activeElement, answer);
     assert.equal(writes.length, 0);
     assert.equal(question.value, 'Qual é o prazo?');
     answer.value = 'Dois dias.';
     answer.dispatchEvent(new window.Event('input', { bubbles: true }));
-    click('cancelFunnelDetails');
+    click('cancelRuleDetails');
     assert.match(field('pazoConfirmDialog').textContent!, /Descartar alterações/);
     field('pazoConfirmDialog').dispatchEvent(new window.Event('cancel', { cancelable: true }));
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(field('funnelEditor').hidden, false);
+    assert.equal(field('ruleEditor').hidden, false);
 
-    click('saveFunnel');
+    click('saveRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(field('funnelEditor').hidden, false);
-    assert.equal(field('funnelEditorError').textContent, 'O funil mudou. Atualize os dados.');
+    assert.equal(field('ruleEditor').hidden, false);
+    assert.equal(field('ruleEditorError').textContent, 'A regra mudou. Atualize os dados.');
     assert.equal(answer.value, 'Dois dias.');
     refuseSave = false;
     const setTimeout = window.setTimeout.bind(window);
@@ -2381,7 +2422,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
       dismissToast = task;
       return 0;
     }) as typeof window.setTimeout;
-    click('saveFunnel');
+    click('saveRule');
     await window.happyDOM.whenAsyncComplete();
     assert.match(field('pazoConfirmDialog').textContent!, /Instagram · A IA será pausada/);
     const confirm = [...field('pazoConfirmDialog').querySelectorAll('button')].find(button => button.textContent === 'Aplicar mudança')!;
@@ -2390,29 +2431,29 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     assert.equal(writes.length, 3);
     assert.equal(writes[2].confirmation, 'token');
     assert.deepEqual(writes[2].steps.faq_items, [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }]);
-    assert.deepEqual(writes[2].behavior, funnel.behavior);
-    assert.equal(field('funnelOverview').hidden, false);
-    assert.equal(field('funnelStatus').hidden, true);
-    assert.equal(field('toastMsg').textContent, 'Edição do funil concluída');
+    assert.deepEqual(writes[2].behavior, rule.behavior);
+    assert.equal(field('ruleOverview').hidden, false);
+    assert.equal(field('ruleStatus').hidden, true);
+    assert.equal(field('toastMsg').textContent, 'Edição da regra concluída');
     assert.equal(field('toastNotification').classList.contains('opacity-0'), false);
     dismissToast();
     assert.equal(field('toastNotification').classList.contains('opacity-0'), true);
 
-    field('funnelList').querySelector<HTMLButtonElement>('[data-funnel-id="implantes"]')!.click();
+    field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="implantes"]')!.click();
     await window.happyDOM.whenAsyncComplete();
-    click('deleteFunnel');
+    click('deleteRule');
     assert.match(field('pazoConfirmDialog').textContent!, /WhatsApp e Instagram/);
     assert.deepEqual(deletions, []);
-    [...field('pazoConfirmDialog').querySelectorAll('button')].find(button => button.textContent === 'Excluir funil')!.click();
+    [...field('pazoConfirmDialog').querySelectorAll('button')].find(button => button.textContent === 'Excluir regra')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(deletions, [{ updated_at: '1' }, { updated_at: '1', confirmation: 'delete-token' }]);
-    assert.equal(field('funnelOverview').hidden, false);
-    assert.equal(field('funnelList').querySelector('[data-funnel-id="implantes"]'), null);
+    assert.equal(field('ruleOverview').hidden, false);
+    assert.equal(field('ruleList').querySelector('[data-rule-id="implantes"]'), null);
   } finally { await window.happyDOM.close(); }
 });
 
 test('Criação agrupa os campos essenciais de cada objetivo', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/funnels.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/rules.js']);
   try {
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
@@ -2423,53 +2464,53 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
     window.showToast = () => {};
     window.loadOnboarding = async () => true;
     window.fetch = (async (path: string, init?: RequestInit) => {
-      if (path === '/api/funnels' && init?.method === 'POST') {
+      if (path === '/api/rules' && init?.method === 'POST') {
         saved = JSON.parse(String(init.body));
-        return window.Response.json({ funnel: { ...saved, id: 'suporte', channels: [] } }, { status: 201 });
+        return window.Response.json({ rule: { ...saved, id: 'suporte', channels: [] } }, { status: 201 });
       }
-      return window.Response.json({ funnels: [], items: [] });
+      return window.Response.json({ rules: [], items: [] });
     }) as any;
     const objectives = [
-      [serviceFunnel.objective_type, ['#funnelServicePricing', '[data-catalog-picker]']],
-      [handoffFunnel.objective_type, ['[name="attendance_mode"]', '[data-playbook-group="qualification_questions"]']],
-      [salesFunnel.objective_type, ['[data-catalog-picker]']],
-      [triageFunnel.objective_type, ['[data-playbook-group="faq_items"] [data-playbook-field="answer"]']],
+      [serviceRule.objective_type, ['#ruleServicePricing', '[data-catalog-picker]']],
+      [handoffRule.objective_type, ['[name="attendance_mode"]', '[data-playbook-group="qualification_questions"]']],
+      [salesRule.objective_type, ['[data-catalog-picker]']],
+      [triageRule.objective_type, ['[data-playbook-group="faq_items"] [data-playbook-field="answer"]']],
     ] as const;
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     for (const [objective, fields] of objectives) {
-      click('createFunnel');
-      const option = field('funnelObjectiveForm').querySelector<HTMLInputElement>(`input[value="${objective}"]`)!;
+      click('createRule');
+      const option = field('ruleObjectiveForm').querySelector<HTMLInputElement>(`input[value="${objective}"]`)!;
       option.checked = true;
-      click('continueFunnelObjective');
-      for (const selector of fields) assert.ok(field('funnelConfig').querySelector(selector), selector);
-      assert.equal(field('funnelRepliesTab').hidden, objective === 'support_triage');
-      const behaviorCard = field('funnelBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!;
-      assert.equal(behaviorCard.hidden, objective === handoffFunnel.objective_type);
+      click('continueRuleObjective');
+      for (const selector of fields) assert.ok(field('ruleConfig').querySelector(selector), selector);
+      assert.equal(field('ruleRepliesTab').hidden, objective === 'support_triage');
+      const behaviorCard = field('ruleBehavior').querySelector<HTMLElement>('[data-pricing-handoff-card]')!;
+      assert.equal(behaviorCard.hidden, objective === handoffRule.objective_type);
       assert.equal(behaviorCard.querySelector('legend')!.textContent, objective === 'support_triage' ? 'Encaminhamento' : 'Preços e encaminhamento');
       if (objective === 'schedule_service') {
-        assert.equal(field('funnelConfig').querySelector('[name="charge_timing"], [name="payment_methods"], [name="price"]'), null);
+        assert.equal(field('ruleConfig').querySelector('[name="charge_timing"], [name="payment_methods"], [name="price"]'), null);
         assert.doesNotMatch(field('businessConfiguration').textContent!, /Formas de pagamento|Condições de Pagamento/);
-        field('funnelConfig').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Avaliação';
-        const pricing = field('funnelServicePricing') as HTMLSelectElement;
+        field('ruleConfig').querySelector<HTMLInputElement>('[name="name"]')!.value = 'Avaliação';
+        const pricing = field('ruleServicePricing') as HTMLSelectElement;
         pricing.value = 'free';
         pricing.dispatchEvent(new window.Event('change', { bubbles:true }));
         await window.happyDOM.whenAsyncComplete();
-        assert.equal(field('funnelConfig').querySelector<HTMLInputElement>('[name="name"]')!.value, 'Avaliação');
-        assert.equal(field('funnelConfig').querySelector('[name="price"]'), null);
-        assert.equal(field('funnelConfig').querySelector('[name="invite_text"]'), null);
-        assert.match(field('funnelConfig').textContent!, /Nenhum serviço disponível/);
+        assert.equal(field('ruleConfig').querySelector<HTMLInputElement>('[name="name"]')!.value, 'Avaliação');
+        assert.equal(field('ruleConfig').querySelector('[name="price"]'), null);
+        assert.equal(field('ruleConfig').querySelector('[name="invite_text"]'), null);
+        assert.match(field('ruleConfig').textContent!, /Nenhum serviço disponível/);
       }
       if (objective === 'support_triage') {
-        const optionRow = option.closest('.pazo-funnel-objective')!;
+        const optionRow = option.closest('.pazo-rule-objective')!;
         assert.equal(optionRow.querySelector('strong')!.textContent, 'Prestar suporte geral');
         assert.equal(optionRow.querySelector('.pazo-description'), null);
         assert.match(optionRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /Configurações e todo o catálogo de produtos e serviços/);
-        const config = field('funnelConfig');
+        const config = field('ruleConfig');
         const faq = config.querySelector('[data-playbook-group="faq_items"]')!;
         assert.ok(faq.classList.contains('border'));
         faq.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
-        const faqRows = faq.querySelectorAll('.pazo-funnel-playbook-row');
+        const faqRows = faq.querySelectorAll('.pazo-rule-playbook-row');
         assert.equal(faqRows.length, 2);
         for (const [index, row] of Array.from(faqRows).entries()) {
           row.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value = `Pergunta ${index + 1}`;
@@ -2483,11 +2524,11 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.doesNotMatch(handoff.textContent!, /Quando encaminhar para a equipe/);
         escalation.value = 'Quando o cliente pedir para falar com a equipe.';
         config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Suporte da loja';
-        click('funnelBehaviorTab');
+        click('ruleBehaviorTab');
         assert.equal(behaviorCard.querySelector<HTMLElement>('[data-pricing-behavior-field]')!.hidden, true);
         assert.equal(behaviorCard.querySelector('[name="price_strategy"]:not(:disabled)'), null);
         assert.ok(behaviorCard.querySelector('[name="unfilled_fallback"]:not(:disabled)'));
-        click('saveFunnel');
+        click('saveRule');
         await window.happyDOM.whenAsyncComplete();
         assert.equal(saved.objective_type, 'support_triage');
         assert.equal(saved.steps.faq_items.length, 2);
@@ -2495,7 +2536,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.deepEqual(saved.behavior, { unfilled_fallback: 'aguardar_especialista' });
         continue;
       }
-      click('cancelFunnelDetails');
+      click('cancelRuleDetails');
       [...field('pazoConfirmDialog').querySelectorAll('button')].find(button => button.textContent === 'Descartar')!.click();
       await window.happyDOM.whenAsyncComplete();
     }
@@ -2503,14 +2544,14 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
 });
 
 test('Funil de venda salva a ordem dos produtos, o estilo de preços e os vínculos do roteiro', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/funnels.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/rules.js']);
   try {
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
     const settle = () => window.happyDOM.whenAsyncComplete();
-    const config = field('funnelConfig');
-    const pricing = () => field('funnelBehavior').querySelector<HTMLSelectElement>('[name="price_strategy"]:not(:disabled)')!;
+    const config = field('ruleConfig');
+    const pricing = () => field('ruleBehavior').querySelector<HTMLSelectElement>('[name="price_strategy"]:not(:disabled)')!;
     const items = [
       { id: 'kit', name: 'Kit', kind: 'physical', price: '60', currency: 'BRL', eligible: true },
       { id: 'guia', name: 'Guia', kind: 'digital', price: '20', currency: 'BRL', eligible: true },
@@ -2523,18 +2564,18 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         saved = { ...JSON.parse(String(init.body)), id: 'venda', updated_at: '1', channels: [] };
-        return window.Response.json({ funnel: saved }, { status: 201 });
+        return window.Response.json({ rule: saved }, { status: 201 });
       }
       if (path === '/api/catalog') return window.Response.json({ items });
-      if (path === '/api/funnels/venda') return window.Response.json({ funnel: saved });
-      return window.Response.json({ funnels: saved ? [saved] : [] });
+      if (path === '/api/rules/venda') return window.Response.json({ rule: saved });
+      return window.Response.json({ rules: saved ? [saved] : [] });
     }) as any;
 
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await settle();
-    click('createFunnel');
-    const objective = field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="sell_link"]')!;
-    const objectiveRow = objective.closest('.pazo-funnel-objective')!;
+    click('createRule');
+    const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="sell_link"]')!;
+    const objectiveRow = objective.closest('.pazo-rule-objective')!;
     assert.equal(objectiveRow.querySelector('strong')?.textContent, 'Vender produto');
     assert.equal(objectiveRow.querySelector('.pazo-description'), null);
     const help = objectiveRow.querySelector<HTMLButtonElement>('[aria-label="Ajuda sobre vender produto"]')!;
@@ -2545,7 +2586,7 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     assert.match(helpText, /você ou sua equipe confirma o pagamento antes de liberar o produto/);
     help.click();
     objective.checked = true;
-    click('continueFunnelObjective');
+    click('continueRuleObjective');
     await settle();
     assert.equal(config.querySelector('[data-catalog-picker]')!.closest('section')!.querySelector('h3')!.textContent, 'Quais produtos serão oferecidos?');
     const order = () => config.querySelector<HTMLElement>('[data-catalog-order]')!;
@@ -2560,9 +2601,9 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     config.querySelector('[data-catalog-choice][value="guia"]')!.closest('li')!.querySelector<HTMLTextAreaElement>('[data-catalog-guidance]')!.value = 'Para quem quer começar.';
     config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Ofertas de novembro';
 
-    click('funnelRepliesTab');
-    const faq = field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!;
-    const objections = field('funnelReplies').querySelector('[data-playbook-group="objections"]')!;
+    click('ruleRepliesTab');
+    const faq = field('ruleReplies').querySelector('[data-playbook-group="faq_items"]')!;
+    const objections = field('ruleReplies').querySelector('[data-playbook-group="objections"]')!;
     const add = (group: Element) => group.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
     const target = (group: Element) => group.querySelector<HTMLSelectElement>('[data-playbook-field="target_id"]')!;
     add(faq);
@@ -2578,11 +2619,11 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     add(faq);
     faq.querySelectorAll<HTMLSelectElement>('[data-playbook-field="target_id"]')[1].value = 'kit';
 
-    click('funnelBehaviorTab');
+    click('ruleBehaviorTab');
     assert.deepEqual([...pricing().options].map(option => option.value), ['direto', 'valor_produto']);
     assert.equal(pricing().value, 'direto');
     pricing().value = 'valor_produto';
-    click('saveFunnel');
+    click('saveRule');
     await settle();
     assert.deepEqual(saved.steps.products, [{ id: 'guia', guidance: 'Para quem quer começar.' }, { id: 'kit' }]);
     assert.deepEqual(saved.steps.faq_items, [{ question: 'Como recebo o guia?', answer: 'O acesso chega por e-mail.', target_id: 'guia' }]);
@@ -2590,15 +2631,15 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     assert.equal(saved.behavior.price_strategy, 'valor_produto');
 
     const reopen = async () => {
-      field('funnelList').querySelector<HTMLButtonElement>('[data-funnel-id="venda"]')!.click();
+      field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="venda"]')!.click();
       await settle();
     };
     await reopen();
     assert.deepEqual(preferredIds(), ['guia', 'kit']);
     assert.equal(pricing().value, 'valor_produto');
-    assert.equal(target(field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!).value, 'guia');
-    assert.equal(target(field('funnelReplies').querySelector('[data-playbook-group="objections"]')!).value, 'kit');
-    click('cancelFunnelDetails');
+    assert.equal(target(field('ruleReplies').querySelector('[data-playbook-group="faq_items"]')!).value, 'guia');
+    assert.equal(target(field('ruleReplies').querySelector('[data-playbook-group="objections"]')!).value, 'kit');
+    click('cancelRuleDetails');
     await settle();
     saved.behavior.price_strategy = 'avaliacao';
     await reopen();
@@ -2786,7 +2827,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     assert.ok(requests.includes('/api/channels/whatsapp/conversations'));
 
     assert.equal(doc.querySelector('[data-nav-tab="reports"]'),null);
-    for (const [canManage,section] of [[false,'conversas'],[true,'funis']] as const) {
+    for (const [canManage,section] of [[false,'conversas'],[true,'regras']] as const) {
       canManageWorkspace = canManage;
       window.history.replaceState(null,'','/u_test/estudio?origem=atalho#reports');
       await window.init();
@@ -2842,7 +2883,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
     assert.equal(window.location.hash,'');
     assert.match(doc.getElementById('overviewAlerts')!.textContent,/Cliente A.*Desconectado/s);
     assert.equal(doc.querySelector('[data-overview-quota]'),null);
-    assert.equal(doc.querySelector('#overviewRows th a')?.getAttribute('href'),'/u_test/ws_client#funis');
+    assert.equal(doc.querySelector('#overviewRows th a')?.getAttribute('href'),'/u_test/ws_client#regras');
     assert.equal(doc.querySelector('#overviewRows a[href$="#reports"]'),null);
     assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!,/Verificar WhatsApp/);
     assert.equal(doc.getElementById('viewReports'),null);
@@ -2959,7 +3000,7 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
     const doc = window.document;
     const tabs = ['config', 'whatsapp-parametros', 'instagram-parametros', 'funis/whatsapp', 'funis/instagram'];
     let loadedFunnels = 0;
-    window.loadFunnelsView = () => { loadedFunnels++; };
+    window.loadRulesView = () => { loadedFunnels++; };
     for (const canManageWorkspace of [true, false]) {
       window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace };
       for (const tab of tabs) {
@@ -2974,8 +3015,8 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
     }
     assert.equal(loadedFunnels, 0);
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.selectNavigationTab('funis');
-    assert.deepEqual([...doc.querySelectorAll('main:not(.hidden)')].map(view => view.id), ['viewFunnels']);
+    window.selectNavigationTab('regras');
+    assert.deepEqual([...doc.querySelectorAll('main:not(.hidden)')].map(view => view.id), ['viewRules']);
     assert.equal(loadedFunnels, 1);
   } finally { await window.happyDOM.close(); }
 });
@@ -2991,25 +3032,25 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         assert.equal(url,'/api/channels/instagram/config');
-        assert.deepEqual(patch, { funnel_id:'ig', previous_funnel_id:null });
+        assert.deepEqual(patch, { rule_id:'ig', previous_rule_id:null });
         return window.Response.json({ config:patch });
       }
       if (url === '/api/business/config') return window.Response.json({ config:{ clinic_name:'Negócio' } });
-      if (url === '/api/funnels') return window.Response.json({ funnels:[{ id:'ig',name:'Instagram',objective_type:'sell_link',active:true }] });
+      if (url === '/api/rules') return window.Response.json({ rules:[{ id:'ig',name:'Instagram',objective_type:'sell_link',active:true }] });
       return window.Response.json({ config: {} });
     }) as any;
     await window.loadClinicConfig();
     const field = (id:string) => window.document.getElementById(id) as any;
     field('wsEditName').value='Edição em andamento';
     window.pazoState.currentUser = {tenantId:'test',canManageWorkspace:true};
-    window.selectNavigationTab('atendimento-ia');
+    window.selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash,'#atendimento-ia');
+    assert.equal(window.location.hash,'#ativacao');
     assert.equal(window.document.getElementById('studioChannel'),null);
     assert.equal(field('wsEditName').value,'Edição em andamento');
-    field('channelFunnel-instagram').value = 'ig';
-    field('channelFunnel-instagram').dispatchEvent(new window.Event('change'));
-    field('funnelBindingForm-instagram').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
+    field('channelRule-instagram').value = 'ig';
+    field('channelRule-instagram').dispatchEvent(new window.Event('change'));
+    field('ruleBindingForm-instagram').dispatchEvent(new window.Event('submit', { bubbles:true, cancelable:true }));
     await window.happyDOM.whenAsyncComplete();
     assert.equal(calls.filter(url=>url==='/api/business/config').length,1);
     assert.equal(calls.filter(url=>url==='/api/channels/instagram/config').length,2);
@@ -3049,7 +3090,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     const rowLinks = () => [...doc.querySelectorAll('#overviewRows th a')].map(link => link.getAttribute('href'));
-    assert.deepEqual(rowLinks(),['/u_test/ws_a#funis','/u_test/ws_b#funis']);
+    assert.deepEqual(rowLinks(),['/u_test/ws_a#regras','/u_test/ws_b#regras']);
     assert.match(doc.getElementById('overviewRows')!.textContent,/Instagram · Falha na conexão/);
     assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!,/Verificar WhatsApp/);
     assert.equal(doc.querySelector('#overviewAlerts a')?.getAttribute('href'),'/u_test/ws_a#instagram-conexao');
@@ -3061,12 +3102,12 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     const search=doc.getElementById('overviewSearch') as any;
     search.value='negócio b';
     search.dispatchEvent(new window.Event('input'));
-    assert.deepEqual(rowLinks(),['/u_test/ws_b#funis']);
+    assert.deepEqual(rowLinks(),['/u_test/ws_b#regras']);
     search.value='';
     const status=doc.getElementById('overviewFilter') as any;
     status.value='alerts';
     status.dispatchEvent(new window.Event('change'));
-    assert.deepEqual(rowLinks(),['/u_test/ws_a#funis']);
+    assert.deepEqual(rowLinks(),['/u_test/ws_a#regras']);
     const period=doc.getElementById('overviewPeriod') as any;
     period.value='7d';
     period.dispatchEvent(new window.Event('change'));
@@ -3122,7 +3163,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     assert.deepEqual(requests,['/api/channels/instagram/status','/api/clinic/whatsapp/status']);
 
     const view = doc.getElementById('viewSettings')!;
-    assert.equal(view.querySelectorAll('.pazo-card').length, 1);
+    assert.equal(view.querySelectorAll('section.pazo-card').length, 1);
     for (const removedId of ['manualWaDetails','waNumberScenario','esPinInput','btnRunWaDiagnose','btnSubscribeWebhook','waDiagnosticsResults','settingsWaTopPill']) {
       assert.equal(doc.getElementById(removedId), null, removedId);
     }
@@ -3153,16 +3194,16 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     await window.loadClinicSettingsView();
     assert.equal(statusEl.textContent, 'Reconexão necessária');
     assert.equal(connectBtn.hidden, false);
-    assert.equal(connectBtn.textContent, 'Reconectar com a Meta');
+    assert.equal(connectBtn.textContent, 'Reconectar WhatsApp');
     assert.equal(connectBtn.disabled, false);
     assert.equal(disconnectBtn.hidden, false);
     assert.match(noticeEl.textContent!, /Reconecte o número/);
   } finally { await window.happyDOM.close(); }
 });
 
-test('Cadastro aberto dentro do funil retorna à configuração preenchida', async () => {
+test('Cadastro aberto dentro da regra retorna à configuração preenchida', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
-    source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/funnels.js',
+    source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/rules.js',
   ]);
   try {
     const { document } = window;
@@ -3184,17 +3225,17 @@ test('Cadastro aberto dentro do funil retorna à configuração preenchida', asy
         }
         return window.Response.json({ items, professionals, revision:'um' });
       }
-      return window.Response.json({ funnels:[] });
+      return window.Response.json({ rules:[] });
     }) as any;
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
-    click('createFunnel');
-    field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="schedule_service"]')!.checked = true;
-    click('continueFunnelObjective');
-    const name = field('funnelConfig').querySelector<HTMLInputElement>('[name="name"]')!;
+    click('createRule');
+    field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="schedule_service"]')!.checked = true;
+    click('continueRuleObjective');
+    const name = field('ruleConfig').querySelector<HTMLInputElement>('[name="name"]')!;
     name.value = 'Agendamento inicial';
     await window.happyDOM.whenAsyncComplete();
-    field('funnelConfig').querySelector<HTMLButtonElement>('[data-catalog-new]')!.click();
+    field('ruleConfig').querySelector<HTMLButtonElement>('[data-catalog-new]')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#catalogo/servicos');
     const form = field('catalogForm');
@@ -3231,9 +3272,9 @@ test('Cadastro aberto dentro do funil retorna à configuração preenchida', asy
     assert.equal(saved.advance_payment, true);
     assert.deepEqual(saved.payment_methods, ['Pix', 'Boleto']);
     assert.equal(saved.payment_instructions, 'Sinal de 30% antes do atendimento.');
-    assert.equal(window.location.hash, '#funis');
+    assert.equal(window.location.hash, '#regras');
     assert.equal(name.value, 'Agendamento inicial');
-    assert.match(field('funnelConfig').textContent!, /Consulta inicial/);
+    assert.match(field('ruleConfig').textContent!, /Consulta inicial/);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -3302,7 +3343,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     assert.deepEqual(saveBody.professional_ids, [2]);
     assert.equal(saveBody.revision, 'equipe-2');
     assert.equal(saveBody.checked, undefined);
-    assert.deepEqual(notifications.pop(), ['Serviço salvo. Complete o cadastro para adicioná-lo a um funil.', 'amber']);
+    assert.deepEqual(notifications.pop(), ['Serviço salvo. Complete o cadastro para adicioná-lo a uma regra.', 'amber']);
   } finally { await window.happyDOM.close(); }
 });
 
@@ -3525,37 +3566,37 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
 
 test('Funil de reunião salva o serviço, os closers selecionados e a estratégia de horário', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
-    source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/funnels.js',
+    source, 'public/js/inbox/core.js', 'public/js/inbox/catalog.js', 'public/js/inbox/rules.js',
   ]);
   try {
     const field = (id: string) => window.document.getElementById(id)!;
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
     const settle = () => window.happyDOM.whenAsyncComplete();
-    const config = field('funnelConfig');
+    const config = field('ruleConfig');
     let items: Record<string, unknown>[] = [];
     const writes: any[] = [];
     let professionals: { id: number; name: string; all_services: boolean }[] = [];
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.currentAccess = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
-      if (path === '/api/funnels' && init?.method === 'POST') {
+      if (path === '/api/rules' && init?.method === 'POST') {
         const data = JSON.parse(String(init.body));
         writes.push(data);
-        return window.Response.json({ funnel: { ...data, id: 'criado', channels: [] } });
+        return window.Response.json({ rule: { ...data, id: 'criado', channels: [] } });
       }
       return window.Response.json(path === '/api/catalog'
-        ? { items, professionals, revision: 'catálogo', agenda: true } : { funnels: [] });
+        ? { items, professionals, revision: 'catálogo', agenda: true } : { rules: [] });
     }) as any;
 
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await settle();
-    click('createFunnel');
-    const objective = field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="qualify_handoff"]')!;
-    const objectiveRow = objective.closest('.pazo-funnel-objective')!;
+    click('createRule');
+    const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="qualify_handoff"]')!;
+    const objectiveRow = objective.closest('.pazo-rule-objective')!;
     assert.equal(objectiveRow.querySelector('.pazo-description'), null);
     assert.match(objectiveRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!, /Se o lead for qualificado/);
     objective.checked = true;
-    click('continueFunnelObjective');
+    click('continueRuleObjective');
     const mode = config.querySelector<HTMLSelectElement>('[name="attendance_mode"]')!;
     const setMode = (value: string) => {
       mode.value = value;
@@ -3565,7 +3606,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     assert.equal(config.querySelector('[name="handoff_rules"]'), null);
     assert.equal(mode.closest('section')?.querySelector('h3 [data-pazo-help-hover]'), null);
     const questions = config.querySelector('[data-playbook-group="qualification_questions"]')!;
-    assert.equal(questions.className, field('funnelReplies').querySelector('[data-playbook-group="faq_items"]')!.className);
+    assert.equal(questions.className, field('ruleReplies').querySelector('[data-playbook-group="faq_items"]')!.className);
     assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
     questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
     const question = questions.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!;
@@ -3612,7 +3653,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     assert.equal(service.options[1].textContent, 'Estratégia · 45 min');
     service.value = 'estrategia';
     service.dispatchEvent(new window.Event('change', { bubbles: true }));
-    assert.ok(config.querySelector('label[for="funnelMeetingService"] + [aria-label="Ajuda sobre serviço"]'));
+    assert.ok(config.querySelector('label[for="ruleMeetingService"] + [aria-label="Ajuda sobre serviço"]'));
     assert.ok(closers.closest('[data-meeting-closers-field]')?.querySelector('[aria-label="Ajuda sobre closer"]'));
     const choices = [...closers.querySelectorAll<HTMLInputElement>('[name="professional_ids"]')];
     assert.deepEqual(choices.map(choice => choice.value), ['1', '2']);
@@ -3625,12 +3666,12 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     room.value = 'https://meet.google.com/abc-defg-hij';
     questions.querySelector<HTMLButtonElement>('[data-playbook-remove]')!.click();
     assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
-    click('saveFunnel');
+    click('saveRule');
     assert.equal(writes.length, 0);
-    assert.match(field('funnelEditorError').textContent!, /Informe de 1 a 10 perguntas de qualificação/);
+    assert.match(field('ruleEditorError').textContent!, /Informe de 1 a 10 perguntas de qualificação/);
     questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
     questions.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value = 'Qual é sua meta?';
-    click('saveFunnel');
+    click('saveRule');
     await settle();
     assert.equal(writes.length, 1);
     assert.deepEqual(writes[0].steps.qualification_questions, ['Qual é sua meta?']);
@@ -3644,7 +3685,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
 });
 
 test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os dois) e restaura a condição ao editar', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/funnels.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [source, 'public/js/inbox/core.js', 'public/js/inbox/rules.js']);
   try {
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
@@ -3662,43 +3703,43 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         saved = { ...JSON.parse(String(init.body)), id: 'misto', updated_at: '1', channels: [] };
-        return window.Response.json({ funnel: saved }, { status: 201 });
+        return window.Response.json({ rule: saved }, { status: 201 });
       }
       if (path === '/api/catalog') return window.Response.json({ items });
-      if (path === '/api/funnels/misto') return window.Response.json({ funnel: saved });
-      return window.Response.json({ funnels: saved ? [saved] : [] });
+      if (path === '/api/rules/misto') return window.Response.json({ rule: saved });
+      return window.Response.json({ rules: saved ? [saved] : [] });
     }) as any;
 
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     await settle();
-    click('createFunnel');
-    field('funnelObjectiveForm').querySelector<HTMLInputElement>('input[value="schedule_service"]')!.checked = true;
-    click('continueFunnelObjective');
+    click('createRule');
+    field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="schedule_service"]')!.checked = true;
+    click('continueRuleObjective');
     await settle();
-    const pricing = field('funnelServicePricing') as HTMLSelectElement;
+    const pricing = field('ruleServicePricing') as HTMLSelectElement;
     pricing.value = 'both';
     pricing.dispatchEvent(new window.Event('change', { bubbles: true }));
     await settle();
-    const config = field('funnelConfig');
+    const config = field('ruleConfig');
     config.querySelector<HTMLInputElement>('[data-catalog-choice][value="limpeza"]')!.click();
     config.querySelector<HTMLInputElement>('[data-catalog-choice][value="avaliacao"]')!.click();
     config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Serviços gerais';
-    click('funnelBehaviorTab');
-    assert.equal((field('funnelBehavior').querySelector('[data-pricing-behavior-field]') as HTMLElement).hidden, false);
-    click('saveFunnel');
+    click('ruleBehaviorTab');
+    assert.equal((field('ruleBehavior').querySelector('[data-pricing-behavior-field]') as HTMLElement).hidden, false);
+    click('saveRule');
     await settle();
     assert.equal(saved.objective_type, 'schedule_service');
     assert.deepEqual(saved.steps.service_ids, ['limpeza', 'avaliacao']);
 
-    field('funnelList').querySelector<HTMLButtonElement>('[data-funnel-id="misto"]')!.click();
+    field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="misto"]')!.click();
     await settle();
-    assert.equal((field('funnelServicePricing') as HTMLSelectElement).value, 'both');
-    const checked = [...field('funnelConfig').querySelectorAll<HTMLInputElement>('[data-catalog-choice]:checked')].map(el => el.value);
+    assert.equal((field('ruleServicePricing') as HTMLSelectElement).value, 'both');
+    const checked = [...field('ruleConfig').querySelectorAll<HTMLInputElement>('[data-catalog-choice]:checked')].map(el => el.value);
     assert.deepEqual(checked, ['limpeza', 'avaliacao']);
   } finally { await window.happyDOM.close(); }
 });
 
-test('paleta adaptável acompanha o canal em Atendimento por IA e no Simulador mantendo outras páginas neutras', async () => {
+test('paleta adaptável acompanha o canal em Ativação e no Simulador mantendo outras páginas neutras', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'ws_a'), [
     'public/js/inbox/core.js',
     'public/js/inbox/onboarding.js',
@@ -3707,18 +3748,18 @@ test('paleta adaptável acompanha o canal em Atendimento por IA e no Simulador m
   try {
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_a' };
     window.pazoState.currentUser = { tenantId: 'ws_a', canManageWorkspace: true };
-    window.loadFunnelChannels = async () => {};
+    window.loadRuleChannels = async () => {};
     window.loadOnboarding = async () => true;
-    window.loadFunnelsView = async () => {};
+    window.loadRulesView = async () => {};
     const doc = window.document;
 
-    window.selectNavigationTab('atendimento-ia');
+    window.selectNavigationTab('ativacao');
     assert.equal(doc.body.dataset.channel, 'whatsapp');
 
     doc.getElementById('instagramAttendanceTab')!.click();
     assert.equal(doc.body.dataset.channel, 'instagram');
 
-    window.selectNavigationTab('funis');
+    window.selectNavigationTab('regras');
     assert.equal(doc.body.dataset.channel, undefined);
 
     const simChannel = doc.getElementById('simulationChannel') as HTMLSelectElement;
@@ -3873,13 +3914,13 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
 });
 
 test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis, catálogo, atendimento e aviso amarelo em Configurações', async () => {
-  assert.match(funnelObjectiveSummary('schedule_service', 'solo'), /atendimento agendado com você.*sua Agenda Pazo.*diretamente com você/s);
-  assert.doesNotMatch(funnelObjectiveSummary('schedule_service', 'solo'), /sua equipe|profissional que realiza/);
-  assert.match(funnelObjectiveSummary('schedule_service', 'team'), /com sua equipe.*profissional que realiza/s);
-  assert.match(funnelObjectiveSummary('schedule_service', null), /você ou sua equipe/);
-  assert.match(funnelObjectiveSummary('qualify_handoff', 'solo'), /reunião com você\./);
-  assert.match(funnelObjectiveSummary('sell_link', 'solo'), /você confirma o pagamento/);
-  assert.match(funnelObjectiveSummary('support_triage', 'solo'), /suas Configurações e todo o seu catálogo/);
+  assert.match(ruleObjectiveSummary('schedule_service', 'solo'), /atendimento agendado com você.*sua Agenda Pazo.*diretamente com você/s);
+  assert.doesNotMatch(ruleObjectiveSummary('schedule_service', 'solo'), /sua equipe|profissional que realiza/);
+  assert.match(ruleObjectiveSummary('schedule_service', 'team'), /com sua equipe.*profissional que realiza/s);
+  assert.match(ruleObjectiveSummary('schedule_service', null), /você ou sua equipe/);
+  assert.match(ruleObjectiveSummary('qualify_handoff', 'solo'), /reunião com você\./);
+  assert.match(ruleObjectiveSummary('sell_link', 'solo'), /você confirma o pagamento/);
+  assert.match(ruleObjectiveSummary('support_triage', 'solo'), /suas Configurações e todo o seu catálogo/);
 
   const okJson = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   const window = await dom(INBOX_HTML, [
@@ -3887,7 +3928,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     'public/js/inbox/core.js',
     'public/js/inbox/onboarding.js',
     'public/js/inbox/catalog.js',
-    'public/js/inbox/funnels.js',
+    'public/js/inbox/rules.js',
   ]);
   window.__PAZO_CONTEXT__ = { workspaceSlug: 'ws-adapt', userSlug: 'ana' };
   window.currentUser = { canManageWorkspace: true, canManageBilling: true };
@@ -3898,7 +3939,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     modules: { agenda: true, crm: true, tracking: true, followup: false, health: true },
     readiness: { training: false, agenda: true, whatsapp: false },
     channels: {
-      whatsapp: { ready: false, enabled: false, requires_catalog: false, requires_agenda: true, funnel: { id: 'f1', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '' }, readiness: { training: false, agenda: true, whatsapp: false }, blockers: [] },
+      whatsapp: { ready: false, enabled: false, requires_catalog: false, requires_agenda: true, rule: { id: 'f1', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '' }, readiness: { training: false, agenda: true, whatsapp: false }, blockers: [] },
       instagram: { ready: false, enabled: false, requires_catalog: false, requires_agenda: false, readiness: { training: false, agenda: true, whatsapp: false }, blockers: [] },
     },
   };
@@ -3910,7 +3951,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
         items: [{ id: 's1', kind: 'service', modality: 'online', name: 'Sessão', duration: '50 min', pricing: 'paid', price: 'R$ 150', note: 'Online', eligible: true, pending: [], professional_ids: [1] }],
       });
     }
-    if (url === '/api/funnels') return okJson({ funnels: [] });
+    if (url === '/api/rules') return okJson({ rules: [] });
     if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
     return okJson({});
   }) as any;
@@ -3930,8 +3971,8 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.equal(warnIcon.hidden, true);
     assert.equal(settingsBtn.title, 'Configurações');
 
-    // Ajudas ? de objetivos de funil e Atendimento por IA adaptam para Solo
-    const scheduleHelp = doc.querySelector('[data-funnel-objective-help="schedule_service"]')!.getAttribute('data-pazo-help')!;
+    // Ajudas ? de objetivos de funil e Ativação adaptam para Solo
+    const scheduleHelp = doc.querySelector('[data-rule-objective-help="schedule_service"]')!.getAttribute('data-pazo-help')!;
     assert.match(scheduleHelp, /atendimento agendado com você/);
     assert.doesNotMatch(scheduleHelp, /sua equipe/);
     const allowCatalogHelp = doc.querySelector('[data-allow-catalog-help]')!.getAttribute('data-pazo-help')!;
@@ -3948,12 +3989,12 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.match(pricingHelpBtn?.getAttribute('data-pazo-help') || '', /você pode apresentar um serviço pago/);
     assert.doesNotMatch(pricingHelpBtn?.getAttribute('data-pazo-help') || '', /sua equipe/);
 
-    // Editor do funil adapta ajudas internas para Solo
-    window.selectNavigationTab('funis');
+    // Editor da regra adapta ajudas internas para Solo
+    window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
-    (doc.getElementById('createFunnel') as HTMLButtonElement).click();
+    (doc.getElementById('createRule') as HTMLButtonElement).click();
     (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
-    (doc.getElementById('continueFunnelObjective') as HTMLButtonElement).click();
+    (doc.getElementById('continueRuleObjective') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
     const roomHelp = doc.querySelector('[data-room-link] [data-pazo-help]')!.getAttribute('data-pazo-help')!;
     assert.match(roomHelp, /só envia este link.*confirmada na agenda/);
@@ -3962,7 +4003,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     // Trocar para Equipe adapta todos os textos imediatamente
     window.currentAccess.team_structure = 'team';
     window.syncWorkspaceGatingUI();
-    assert.match(doc.querySelector('[data-funnel-objective-help="schedule_service"]')!.getAttribute('data-pazo-help')!, /com sua equipe/);
+    assert.match(doc.querySelector('[data-rule-objective-help="schedule_service"]')!.getAttribute('data-pazo-help')!, /com sua equipe/);
     assert.match(doc.querySelector('[data-allow-catalog-help]')!.getAttribute('data-pazo-help')!, /encaminha para a sua equipe\./);
     assert.match(doc.querySelector('[data-fallback-option="wait"]')!.textContent!, /aguardar um especialista/);
 

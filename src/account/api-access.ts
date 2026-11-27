@@ -7,15 +7,23 @@ import { agendaBlocks } from '../agenda/blocks';
 import { handleChannelConversationApi } from '../channels/conversations';
 import { jsonResponse } from '../shared/http';
 import { loadCommercialAccess } from './access';
+import type { RequestPortalContext } from './portal-host';
 
-export async function preflightApi(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
+export async function preflightApi(
+  request: Request,
+  env: Env,
+  url: URL,
+  ctx?: ExecutionContext,
+  portal?: RequestPortalContext,
+): Promise<Response | null> {
   const path = url.pathname;
   if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/admin/')
+    || path === '/api/team' || path.startsWith('/api/team/')
     || ['/api/time','/api/clinic/email','/api/clinic/password'].includes(path)) return null;
 
-  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, url, ctx);
+  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, url, ctx, portal);
 
-  const business = await authenticatedBusiness(request, env);
+  const business = await authenticatedBusiness(request, env, portal);
   if ('response' in business) return business.response;
   const { tenant, access, canManageWorkspace, canManageBilling } = business;
   const conversations = path.match(/^\/api\/channels\/([a-z][a-z0-9_-]*)\/conversations(?:\/(.*))?$/);
@@ -23,6 +31,9 @@ export async function preflightApi(request: Request, env: Env, url: URL, ctx?: E
   const adminOnly = () => jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 
   if (path.startsWith('/api/billing')) {
+    if (business.portal.kind === 'team' || !canManageBilling) {
+      return jsonResponse({ error: 'A cobrança e o plano são gerenciados exclusivamente pelo titular da conta.' }, 403);
+    }
     return handleBilling(request, env, tenant, canManageBilling, tenant.owner_user_id ?? business.user.id);
   }
   if (path === '/api/attendance/simulation') return handleAttendanceSimulation(request, env, business);

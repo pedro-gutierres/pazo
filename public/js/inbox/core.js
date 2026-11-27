@@ -5,7 +5,7 @@
     const _pazoOrigFetch = window.fetch;
     window.fetch = function(input, init2) {
       const activeSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
-      if (activeSlug && typeof input === "string" && input.startsWith("/api/") && !input.startsWith("/api/overview") && input !== "/api/support" && !/^\/api\/support[/?]/.test(input)) {
+      if (activeSlug && typeof input === "string" && input.startsWith("/api/") && !input.startsWith("/api/overview") && input !== "/api/team" && !/^\/api\/team[/?]/.test(input) && input !== "/api/support" && !/^\/api\/support[/?]/.test(input)) {
         init2 = init2 || {};
         const headers = new Headers(init2.headers || {});
         if (!headers.has("X-Workspace-Slug")) {
@@ -122,6 +122,7 @@
   var pazoPages = {
     plan: { title: "Plano", view: "viewPlan" },
     overview: { title: "Vis\xE3o geral", view: "viewOverview" },
+    equipe: { title: "Equipe", view: "viewTeam" },
     chat: { title: "Conversas", view: "viewChat" },
     agenda: { title: "Agenda", view: "viewAgenda" },
     "agenda/profissionais": { title: "Profissionais", view: "viewProfessionals" },
@@ -131,8 +132,8 @@
     settings: { title: "Conex\xE3o do WhatsApp", view: "viewSettings" },
     account: { title: "Conta", view: "viewAccount" },
     "workspace-settings": { title: "Configura\xE7\xF5es", view: "viewWorkspaceSettings" },
-    funis: { title: "Funis de atendimento", view: "viewFunnels" },
-    "atendimento-ia": { title: "Atendimento por IA", view: "viewAttendanceAI" },
+    regras: { title: "Regras", view: "viewRules" },
+    ativacao: { title: "Ativa\xE7\xE3o", view: "viewActivation" },
     "catalogo/produtos": { title: "Produtos", view: "viewOffers" },
     "catalogo/servicos": { title: "Servi\xE7os", view: "viewOffers" },
     "unavailable": { title: "P\xE1gina indispon\xEDvel", view: "viewUnavailable" }
@@ -222,11 +223,23 @@
       }
       closeWorkspaceDropdown();
       closeCreateWorkspaceModal();
+      window.closeTeamEditMemberModal?.();
     }
   });
   var lastNavHash = typeof location !== "undefined" ? location.hash : "";
   var isNavigating = false;
   var conversationChannel = document.getElementById("conversationChannel");
+  function isTeamPortal() {
+    return window.__PAZO_CONTEXT__?.portal?.kind === "team";
+  }
+  function isTeamMember() {
+    return isTeamPortal() && window.__PAZO_CONTEXT__?.portal?.teamRole === "member";
+  }
+  function teamNavAvailable() {
+    if (isTeamPortal()) return false;
+    const hasTeamWorkspace = availableWorkspaces?.some((ws) => ws.team_structure === "team") === true || workspaceTeamStructure() === "team";
+    return hasTeamWorkspace || hasTeamDirectory;
+  }
   conversationChannel?.addEventListener("change", () => {
     const channel = conversationChannel.value;
     if (document.body.dataset.view === "chat" && (channel === "whatsapp" || channel === "instagram")) {
@@ -235,9 +248,14 @@
   });
   function navigationTabFromHash() {
     const tab = window.pazoData.navigation.canonicalDashboardTab(location.hash.slice(1));
-    if (!isWorkspaceSelected()) return tab === "account" ? "account" : "overview";
+    if (!isWorkspaceSelected()) {
+      if (tab === "account") return "account";
+      if (tab === "equipe" && teamNavAvailable()) return "equipe";
+      return "overview";
+    }
+    if (tab === "equipe" && teamNavAvailable()) return "equipe";
     if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || window.pazoData.navigation.isRetiredParameterTab(tab)) return tab;
-    return currentUser?.canManageWorkspace ? "funis" : "conversas";
+    return currentUser?.canManageWorkspace ? "regras" : "conversas";
   }
   function replaceNavigationHash(hash) {
     lastNavHash = hash;
@@ -267,7 +285,9 @@
       var fallback = fallback2, focusField = focusField2;
       const hasWorkspace = isWorkspaceSelected();
       tabId = window.pazoData.navigation.canonicalDashboardTab(tabId);
-      if (!hasWorkspace && tabId !== "account") tabId = "overview";
+      if (!hasWorkspace && tabId !== "account" && (tabId !== "equipe" || !teamNavAvailable())) tabId = "overview";
+      if (tabId === "equipe" && !teamNavAvailable()) tabId = hasWorkspace ? "chat" : "overview";
+      if (tabId === "overview" && isTeamMember()) tabId = "chat";
       const retiredTab = window.pazoData.navigation.isRetiredParameterTab(tabId) ? tabId : null;
       if (retiredTab) tabId = "unavailable";
       const options = params[0];
@@ -280,7 +300,7 @@
       }
       if (route) tabId = route.view;
       if (!Object.hasOwn(pazoPages, tabId)) return;
-      if (tabId === "plan" && !currentUser?.canManageBilling) fallback2();
+      if (tabId === "plan" && (isTeamPortal() || !currentUser?.canManageBilling)) fallback2();
       if (tabId === "followup" && !followupAvailable()) {
         showToast("O Follow-up n\xE3o est\xE1 dispon\xEDvel neste neg\xF3cio.", "amber");
         fallback2();
@@ -312,14 +332,14 @@
       const pageHeader = document.getElementById("dashboardPageHeader");
       if (pageHeader) pageHeader.textContent = title;
       document.title = title + " | Pazo";
-      if (previousView === "funis" && tabId !== "funis") {
+      if (previousView === "regras" && tabId !== "regras") {
         window.pauseAttendanceSimulation?.();
       }
       if (previousView !== tabId) window.closeProfessionalsModal?.(false);
-      if (previousView === "atendimento-ia" && tabId !== "atendimento-ia") window.leaveAttendancePage?.();
+      if (previousView === "ativacao" && tabId !== "ativacao") window.leaveAttendancePage?.();
       document.body.dataset.view = tabId;
       if (route) document.body.dataset.channel = route.channel;
-      else if (tabId === "atendimento-ia") {
+      else if (tabId === "ativacao") {
         const activeAttendanceChannel = options?.returnChannel || (document.getElementById("instagramAttendanceTab")?.getAttribute("aria-selected") === "true" ? "instagram" : "whatsapp");
         document.body.dataset.channel = activeAttendanceChannel;
       } else delete document.body.dataset.channel;
@@ -335,9 +355,11 @@
       let chatLoad;
       if (tabId === "plan") {
         if (hasWorkspace) loadBilling();
+      } else if (tabId === "equipe") {
+        void window.loadTeamView?.();
       } else if (tabId === "account") {
-        loadAccountWorkspaces();
-        loadAccountInvites();
+        const emailEdit = document.getElementById("accountEmailEdit");
+        if (emailEdit) emailEdit.hidden = isTeamPortal();
       } else if (tabId === "agenda" && hasWorkspace) {
         const config = currentUser?.canManageWorkspace ? window.loadClinicConfig?.() : void 0;
         void Promise.resolve(config).then(() => loadProfessionals());
@@ -362,11 +384,11 @@
         const settings = loadWorkspaceSettingsView();
         const config = loadClinicConfig();
         void Promise.all([settings, config]).then(() => focusField2());
-      } else if (tabId === "funis" && hasWorkspace) {
-        void Promise.all([window.loadFunnelsView?.(options), previousView !== "funis" ? window.loadFunnelChannels?.() : void 0]).then(() => focusField2());
-      } else if (tabId === "atendimento-ia" && hasWorkspace) {
+      } else if (tabId === "regras" && hasWorkspace) {
+        void Promise.all([window.loadRulesView?.(options), previousView !== "regras" ? window.loadRuleChannels?.() : void 0]).then(() => focusField2());
+      } else if (tabId === "ativacao" && hasWorkspace) {
         if (options?.returnChannel) window.selectAttendanceChannel?.(options.returnChannel);
-        void Promise.all([window.loadFunnelChannels?.(), window.loadOnboarding?.()]).then(() => focusField2());
+        void Promise.all([window.loadRuleChannels?.(), window.loadOnboarding?.()]).then(() => focusField2());
       } else if ((tabId === "catalogo/produtos" || tabId === "catalogo/servicos") && hasWorkspace) {
         void Promise.resolve(window.loadCatalogView?.(tabId.endsWith("/servicos") ? "service" : "product", options)).then(() => focusField2());
       } else if (tabId === "chat" && route) {
@@ -390,7 +412,8 @@
   });
   function normalizeDashboardHash() {
     const isAccountOverview = window.__PAZO_CONTEXT__?.userSlug && window.__PAZO_CONTEXT__.workspaceSlug === "";
-    replaceNavigationHash(isAccountOverview && location.hash !== "#account" ? "" : location.hash);
+    const allowedOverviewHashes = isTeamPortal() ? ["#account"] : ["#account", "#equipe"];
+    replaceNavigationHash(isAccountOverview && !allowedOverviewHashes.includes(location.hash) ? "" : location.hash);
   }
   async function loadCurrentUser() {
     try {
@@ -405,6 +428,9 @@
       const data = await res.json();
       if (data && data.user) {
         currentUser = data.user;
+        if (data.portal && window.__PAZO_CONTEXT__) {
+          window.__PAZO_CONTEXT__.portal = data.portal;
+        }
         window.currentAccess = data.access || null;
         if (data.access && typeof window.renderOnboarding === "function") window.renderOnboarding();
         syncWorkspaceGatingUI();
@@ -834,6 +860,7 @@
   }
   var availableWorkspaces = null;
   var currentActiveWorkspace = null;
+  var hasTeamDirectory = false;
   function followupAvailable() {
     return currentUser?.canManageWorkspace === true && window.currentAccess?.modules?.followup === true;
   }
@@ -853,6 +880,7 @@
       const data = await res.json();
       if (!Array.isArray(data.workspaces)) throw new Error("Resposta inv\xE1lida ao consultar os neg\xF3cios.");
       availableWorkspaces = data.workspaces;
+      hasTeamDirectory = data.hasTeamDirectory === true;
       if (data.userSlug && window.__PAZO_CONTEXT__) {
         window.__PAZO_CONTEXT__.userSlug = data.userSlug;
       }
@@ -930,13 +958,13 @@
     const mode = workspaceTeamStructure();
     const solo = mode === "solo";
     const team = mode === "team";
-    if (typeof window.pazoData?.funnelObjectiveSummary === "function") {
-      for (const btn of document.querySelectorAll("[data-funnel-objective-help]")) {
-        const key = btn.dataset.funnelObjectiveHelp;
-        if (key) btn.dataset.pazoHelp = window.pazoData.funnelObjectiveSummary(key, mode);
+    if (typeof window.pazoData?.ruleObjectiveSummary === "function") {
+      for (const btn of document.querySelectorAll("[data-rule-objective-help]")) {
+        const key = btn.dataset.ruleObjectiveHelp;
+        if (key) btn.dataset.pazoHelp = window.pazoData.ruleObjectiveSummary(key, mode);
       }
     }
-    const catalogHelpText = solo ? "Marcado: a IA continua priorizando as ofertas do funil selecionado, mas tamb\xE9m pode vender ou agendar outros produtos e servi\xE7os do cat\xE1logo caso o cliente pe\xE7a uma alternativa.\n\nDesmarcado: a IA ainda pode tirar d\xFAvidas sobre qualquer item do cat\xE1logo, mas n\xE3o vende nem agenda itens fora do funil \u2014 se o cliente insistir, ela orienta ou encaminha para voc\xEA." : team ? "Marcado: a IA continua priorizando as ofertas do funil selecionado, mas tamb\xE9m pode vender ou agendar outros produtos e servi\xE7os do cat\xE1logo caso o cliente pe\xE7a uma alternativa.\n\nDesmarcado: a IA ainda pode tirar d\xFAvidas sobre qualquer item do cat\xE1logo, mas n\xE3o vende nem agenda itens fora do funil \u2014 se o cliente insistir, ela orienta ou encaminha para a sua equipe." : "Marcado: a IA continua priorizando as ofertas do funil selecionado, mas tamb\xE9m pode vender ou agendar outros produtos e servi\xE7os do cat\xE1logo caso o cliente pe\xE7a uma alternativa.\n\nDesmarcado: a IA ainda pode tirar d\xFAvidas sobre qualquer item do cat\xE1logo, mas n\xE3o vende nem agenda itens fora do funil \u2014 se o cliente insistir, ela orienta ou encaminha para voc\xEA ou sua equipe.";
+    const catalogHelpText = solo ? "Marcado: a IA continua priorizando as ofertas da regra selecionada, mas tamb\xE9m pode vender ou agendar outros produtos e servi\xE7os do cat\xE1logo caso o cliente pe\xE7a uma alternativa.\n\nDesmarcado: a IA ainda pode tirar d\xFAvidas sobre qualquer item do cat\xE1logo, mas n\xE3o vende nem agenda itens fora da regra \u2014 se o cliente insistir, ela orienta ou encaminha para voc\xEA." : team ? "Marcado: a IA continua priorizando as ofertas da regra selecionada, mas tamb\xE9m pode vender ou agendar outros produtos e servi\xE7os do cat\xE1logo caso o cliente pe\xE7a uma alternativa.\n\nDesmarcado: a IA ainda pode tirar d\xFAvidas sobre qualquer item do cat\xE1logo, mas n\xE3o vende nem agenda itens fora da regra \u2014 se o cliente insistir, ela orienta ou encaminha para a sua equipe." : "Marcado: a IA continua priorizando as ofertas da regra selecionada, mas tamb\xE9m pode vender ou agendar outros produtos e servi\xE7os do cat\xE1logo caso o cliente pe\xE7a uma alternativa.\n\nDesmarcado: a IA ainda pode tirar d\xFAvidas sobre qualquer item do cat\xE1logo, mas n\xE3o vende nem agenda itens fora da regra \u2014 se o cliente insistir, ela orienta ou encaminha para voc\xEA ou sua equipe.";
     for (const btn of document.querySelectorAll("[data-allow-catalog-help]")) {
       btn.dataset.pazoHelp = catalogHelpText;
     }
@@ -965,6 +993,8 @@
   }
   function syncWorkspaceGatingUI() {
     const hasWs = isWorkspaceSelected();
+    const teamPortal = isTeamPortal();
+    const teamMember = isTeamMember();
     const canManage = hasWs && currentUser?.canManageWorkspace === true;
     const modules = window.currentAccess?.modules;
     const trackingEnabled = canManage && modules?.tracking === true;
@@ -973,16 +1003,22 @@
     const solo = hasWs && isSoloWorkspace();
     const workspaceMenu = document.getElementById("verticalMenuDropdown");
     if (workspaceMenu) workspaceMenu.hidden = !hasWs;
+    const createWsWrap = document.getElementById("sidebarCreateWorkspaceWrap");
+    if (createWsWrap) createWsWrap.hidden = teamPortal;
+    const emailEdit = document.getElementById("accountEmailEdit");
+    if (emailEdit) emailEdit.hidden = teamPortal;
     syncConnectionStatus(hasWs, canManage);
     for (const item of document.querySelectorAll("[data-nav-channel], [data-channel-admin]")) item.hidden = hasWs && !canManage;
     for (const item of document.querySelectorAll("[data-nav-tab]")) {
       const tab = item.dataset.navTab;
-      if (tab === "plan") item.hidden = !hasWs || !currentUser?.canManageBilling;
+      if (tab === "overview") item.hidden = teamMember;
+      if (tab === "equipe") item.hidden = !teamNavAvailable();
+      if (tab === "plan") item.hidden = teamPortal || !hasWs || !currentUser?.canManageBilling;
       if (tab === "agenda") item.hidden = hasWs && modules?.agenda !== true;
       if (tab === "tracking") item.hidden = hasWs && !trackingEnabled;
       if (tab === "crm") item.hidden = hasWs && !crmEnabled;
       if (tab === "followup") item.hidden = !followupEnabled;
-      if (["funis", "atendimento-ia", "offers", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
+      if (["regras", "ativacao", "offers", "workspace-settings"].includes(tab)) item.hidden = hasWs && !canManage;
     }
     const activeTab = document.body.dataset.view;
     if (hasWs && (activeTab === "tracking" && !trackingEnabled || activeTab === "crm" && !crmEnabled || activeTab === "followup" && !followupEnabled || !canManage && activeTab === "workspace-settings")) selectNavigationTab("chat");
@@ -1026,7 +1062,7 @@
   function navigateToWorkspace(targetSlug, sectionHash = "") {
     closeWorkspaceDropdown();
     const workspace = availableWorkspaces?.find((item) => item.slug === targetSlug || item.id === targetSlug);
-    const hash = sectionHash || (workspace?.role === "member" ? "#conversas" : "#funis");
+    const hash = sectionHash || (workspace?.role === "member" ? "#conversas" : "#regras");
     const target = workspacePage(targetSlug, hash);
     if (target) location.assign(target);
   }
@@ -1034,7 +1070,7 @@
     const slug = event.target.closest("button[data-workspace-slug]")?.dataset.workspaceSlug;
     if (!slug) return;
     const view = document.body.dataset.view;
-    const sectionHash = isWorkspaceSelected() && view && view !== "unavailable" ? lastNavHash : "";
+    const sectionHash = isWorkspaceSelected() && view && !["unavailable", "equipe", "account"].includes(view) ? lastNavHash : "";
     navigateToWorkspace(slug, sectionHash);
   });
   function workspacePage(slug, hash = "") {
