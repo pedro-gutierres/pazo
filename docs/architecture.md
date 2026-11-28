@@ -50,12 +50,16 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 - Configurar `META_APP_ID`, `META_EMBEDDED_CONFIG_ID` e `WA_VERIFY_TOKEN`. Usar
   `META_APP_SECRET` como segredo primário de OAuth. Segredos adicionais em
   `META_APP_SECRETS` também são aceitos na verificação de assinatura. Provisionar as
-  filas de importação e de falhas declaradas no Wrangler e aplicar a migração
-  `0006_channels_whatsapp_coexistence.sql` antes do deploy.
+  filas de importação e de falhas declaradas no Wrangler e aplicar as migrações
+  `0006_channels_whatsapp_coexistence.sql` e `0007_channels_whatsapp_contact_identity.sql` antes do deploy.
 - Testar com um número novo e outro no WhatsApp Business. Confirmar conexão, mensagens
   nos dois sentidos, importação autorizada e recusada, espelhamento das respostas do celular,
   cancelamento da resposta pendente e recuperação do PIN do número novo pelo titular.
   Conferir também a operação das conexões anteriores.
+- Na homologação da mensageria, testar mensagens de um contato com BSUID e sem telefone
+  no webhook, incluindo resposta pelo painel e pela IA. Na Coexistência, conferir se uma
+  resposta pelo celular interrompe apenas o turno atendido. Quando o horário empata e
+  a Meta não identifica a mensagem respondida, o Pazo mantém a nova resposta pendente.
 - Confirmar o App Review, as permissões para clientes externos, a verificação do negócio
   e o status de Tech Provider na Meta antes da liberação. Para o piloto, definir
   `WA_SIGNUP_WORKSPACES` com os IDs dos workspaces autorizados, separados por vírgulas.
@@ -127,8 +131,9 @@ WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes.
 
 ## Homologação do Instagram
 
-- Usar um Worker de homologação com D1, fila e R2 próprios. Aplicar a migração
-  `0034_instagram_multichannel_base.sql` antes de publicar o código.
+- Usar um Worker de homologação com D1, fila e R2 próprios. Aplicar as migrações
+  sequenciais de `migrations/` antes de publicar o código. O schema do Instagram
+  faz parte de `0001_schema.sql`.
 - No App Dashboard da Meta, configurar **Instagram API with Unified Login** com
   `instagram_basic` e `instagram_manage_messages`. Cadastrar os endpoints HTTPS
   `/api/channels/instagram/callback` e `/webhook/instagram`, com o campo `messages`.
