@@ -1,4 +1,5 @@
 import type { InstagramInboundJob } from '../shared/types';
+import { whatsappBsuid, whatsappContactPhone } from './whatsapp-address';
 
 export interface StoredMedia {
   key: string;
@@ -13,6 +14,8 @@ export interface ChannelConversation {
   channel: string;
   channel_account_id: number;
   external_contact_id: string;
+  wa_contact_phone: string | null;
+  wa_contact_bsuid: string | null;
   contact_name: string | null;
   contact_username: string | null;
   ai_paused: number;
@@ -24,6 +27,10 @@ export interface ChannelConversation {
   reply_epoch: number;
   tracking_text_seen: number;
 }
+
+const conversationFields = `id,tenant_id,channel,channel_account_id,external_contact_id,wa_contact_phone,wa_contact_bsuid,
+  contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,
+  handoff_at,reply_epoch,tracking_text_seen`;
 
 export async function ensureChannelAccount(db: D1Database, tenantId: string, channel: string, externalAccountId: string): Promise<number> {
   if (!channel || !externalAccountId) throw new Error('Conta de canal inválida.');
@@ -40,9 +47,39 @@ export async function ensureConversation(db: D1Database, tenantId: string, chann
   const accountId = await ensureChannelAccount(db,tenantId,channel,externalAccountId);
   await db.prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,tracking_inbound_seen,tracking_text_seen)
     VALUES(?1,?2,?3,?4,?5,?6,0,0)`).bind(crypto.randomUUID(),tenantId,channel,accountId,contactId,contactName ?? null).run();
-  const row = await db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
+  const row = await db.prepare(`SELECT ${conversationFields}
     FROM conversations WHERE tenant_id=?1 AND channel=?2 AND channel_account_id=?3 AND external_contact_id=?4`)
     .bind(tenantId,channel,accountId,contactId).first<ChannelConversation>();
+  if (!row) throw new Error('Conversa indisponível.');
+  return row;
+}
+
+export async function ensureWhatsAppConversation(db: D1Database, tenantId: string, phoneNumberId: string,
+  contact: { address: string; bsuid?: string | null; name?: string | null; username?: string | null }) {
+  const phone = whatsappContactPhone(contact.address);
+  const bsuid = whatsappBsuid(contact.bsuid) ?? whatsappBsuid(contact.address);
+  if (!phone && !bsuid) return ensureConversation(db, tenantId, 'whatsapp', phoneNumberId, contact.address, contact.name ?? undefined);
+
+  const accountId = await ensureChannelAccount(db, tenantId, 'whatsapp', phoneNumberId);
+  const args = [tenantId, accountId, phone, bsuid] as const;
+  // Match provider-supplied aliases within this business number. Keep existing conversation IDs and history.
+  const match = `SELECT id FROM conversations WHERE tenant_id=?1 AND channel='whatsapp' AND channel_account_id=?2
+    AND (external_contact_id=?4 OR wa_contact_bsuid=?4 OR ((external_contact_id=?3 OR wa_contact_phone=?3)
+      AND (?4 IS NULL OR wa_contact_bsuid IS NULL OR wa_contact_bsuid=?4)))
+    ORDER BY CASE WHEN wa_contact_phone IS NOT NULL AND wa_contact_bsuid IS NOT NULL THEN 0
+      WHEN external_contact_id=?3 THEN 1 ELSE 2 END, id LIMIT 1`;
+  const [, , selected] = await db.batch<ChannelConversation>([
+    db.prepare(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,tracking_inbound_seen,tracking_text_seen)
+      SELECT ?5,?1,'whatsapp',?2,CASE WHEN ?4 IS NOT NULL AND EXISTS(SELECT 1 FROM conversations
+        WHERE tenant_id=?1 AND channel='whatsapp' AND channel_account_id=?2 AND external_contact_id=?3)
+        THEN ?4 ELSE COALESCE(?3,?4) END,0,0 WHERE NOT EXISTS (${match})`)
+      .bind(...args, crypto.randomUUID()),
+    db.prepare(`UPDATE conversations SET wa_contact_phone=COALESCE(?3,wa_contact_phone),wa_contact_bsuid=COALESCE(?4,wa_contact_bsuid),
+      contact_name=COALESCE(contact_name,?5),contact_username=COALESCE(?6,contact_username) WHERE id=(${match})`)
+      .bind(...args, contact.name ?? null, contact.username ?? null),
+    db.prepare(`SELECT ${conversationFields} FROM conversations WHERE id=(${match})`).bind(...args),
+  ]);
+  const row = selected.results[0];
   if (!row) throw new Error('Conversa indisponível.');
   return row;
 }
@@ -74,7 +111,7 @@ export async function lastInstagramInboundMs(db: D1Database, conversationId: str
 }
 
 export async function conversationForTenant(db: D1Database, tenantId: string, channel: string, conversationId: string): Promise<ChannelConversation | null> {
-  return db.prepare(`SELECT id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,handoff_at,reply_epoch,tracking_text_seen
+  return db.prepare(`SELECT ${conversationFields}
     FROM conversations WHERE id=?1 AND tenant_id=?2 AND channel=?3`).bind(conversationId,tenantId,channel).first<ChannelConversation>();
 }
 
@@ -97,6 +134,7 @@ export async function claimChannelInbound(db: D1Database, conversation: ChannelC
 export async function channelMessages(db: D1Database, tenantId: string, channel: string, conversationId: string, beforeId?: number) {
   const conversation = await conversationForTenant(db,tenantId,channel,conversationId);
   if (!conversation) return null;
+  const { tracking_text_seen: _, wa_contact_phone: _phone, wa_contact_bsuid: _bsuid, ...publicConversation } = conversation;
   if (channel === 'whatsapp') {
     const [page, latest] = await Promise.all([
       db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,
@@ -110,14 +148,12 @@ export async function channelMessages(db: D1Database, tenantId: string, channel:
         .bind(tenantId,conversationId).first<number>('latest_id'),
     ]);
     const messages = page.results.slice(0, 100).reverse();
-    const { tracking_text_seen: _, ...publicConversation } = conversation;
     return { conversation: publicConversation, messages, latest_id: latest ?? 0,
       before: page.results.length > 100 ? messages[0].id : null };
   }
   const { results } = await db.prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
     .bind(tenantId,channel,conversationId).all<{ id: number }>();
-  const { tracking_text_seen: _, ...publicConversation } = conversation;
   const { results: files } = await db.prepare(`SELECT a.message_id,a.position,a.media_mime,a.media_type
     FROM message_attachments a JOIN messages m ON m.id=a.message_id
     WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.conversation_id=?2
@@ -140,12 +176,16 @@ export async function listChannelConversations(db: D1Database, tenantId: string,
   const { results } = await db.prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.returning_customer,c.handoff_reason,c.handoff_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
       ELSE t.phone_number_id=a.external_account_id AND t.wa_health_status<>'disconnected'
-        AND (t.wa_connection_mode IS NULL OR c.external_contact_id NOT GLOB '*[^0-9]*') END AS can_send,
+        AND (t.wa_connection_mode IS NULL OR c.wa_contact_phone IS NOT NULL OR c.wa_contact_bsuid IS NOT NULL
+          OR c.external_contact_id NOT GLOB '*[^0-9]*' OR c.external_contact_id GLOB '[A-Z][A-Z].?*') END AS can_send,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
     (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count${trackingFields}
     FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id JOIN tenants t ON t.id=c.tenant_id
     LEFT JOIN whatsapp_contacts wc ON c.channel='whatsapp' AND wc.tenant_id=c.tenant_id
-      AND wc.phone_number_id=a.external_account_id AND wc.contact_id=c.external_contact_id AND wc.removed=0
+      AND wc.phone_number_id=a.external_account_id AND wc.contact_id=(SELECT contact_id FROM whatsapp_contacts
+        WHERE tenant_id=c.tenant_id AND phone_number_id=a.external_account_id AND removed=0
+          AND (contact_id IN (c.external_contact_id,c.wa_contact_phone,c.wa_contact_bsuid) OR bsuid=c.wa_contact_bsuid)
+        ORDER BY (contact_id=c.external_contact_id) DESC,updated_at DESC,contact_id LIMIT 1)
     LEFT JOIN messages m ON m.id=(SELECT id FROM messages x WHERE x.conversation_id=c.id
       ORDER BY julianday(x.created_at) DESC,x.id DESC LIMIT 1)
     WHERE c.tenant_id=?1 AND c.channel=?2 ORDER BY julianday(m.created_at) DESC,m.id DESC`)

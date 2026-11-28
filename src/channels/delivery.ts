@@ -89,18 +89,20 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
     const voice = delivery.voiceKey && env.MEDIA_BUCKET ? await env.MEDIA_BUCKET.get(delivery.voiceKey) : null;
     const voiceBytes = voice ? new Uint8Array(await voice.arrayBuffer()) : null;
     for (let index = confirmed; index < parts.length; index++) {
-      if (!await currentReply(env, job, run, expected)
+      const active = await currentReply(env, job, run, expected);
+      if (!active
         || !await beginReplyPart(env.DB, job, run, index, delivery.catalogReply ? context.tenant.bot_config : undefined)) {
         await finishReply(env.DB, job, run, { throughTrigger: confirmed > 0 });
         return;
       }
       let sent: string | null;
       try {
+        const recipient = active.conversation.wa_contact_bsuid ?? active.conversation.wa_contact_phone ?? active.conversation.external_contact_id;
         sent = job.channel === 'instagram'
           ? await instagramTransport.sendText(env, job.externalAccountId, token, job.externalContactId, parts[index])
           : await observeWhatsAppSend(env, context.tenant, () => voiceBytes
-            ? sendAudio(env, job.phoneNumberId, token, job.from, voiceBytes)
-            : sendText(env, job.phoneNumberId, token, job.from, parts[index]));
+            ? sendAudio(env, job.phoneNumberId, token, recipient, voiceBytes)
+            : sendText(env, job.phoneNumberId, token, recipient, parts[index]));
         if (!sent) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');
       } catch (error) {
         if (error instanceof InstagramSendError && error.accountError && context.account) {

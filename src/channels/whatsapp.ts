@@ -1,6 +1,7 @@
 // Tudo que fala com o WhatsApp (Meta): validar quem mandou, ler o que chegou, baixar mídias e enviar resposta.
 import type { Env, InboundJob, WhatsAppReferral } from "../shared/types";
 import { readBounded } from "../shared/http";
+import { whatsappBsuid, whatsappContactPhone, whatsappRecipient } from './whatsapp-address';
 
 // A Meta assina cada mensagem com o "app secret". Se a assinatura não bater,
 // alguém está fingindo ser a Meta e a requisição é descartada.
@@ -55,7 +56,12 @@ export function extractJobs(payload: any): InboundJob[] {
       if (!phoneNumberId) continue;
 
       for (const m of value.messages ?? []) {
-        const contact = (value.contacts ?? []).find((c: any) => c.wa_id === m.from);
+        const phone = whatsappContactPhone(m.from);
+        const userId = whatsappBsuid(m.from_user_id) ?? whatsappBsuid(m.from_parent_user_id);
+        const address = phone ?? userId;
+        if (!address || typeof m.id !== 'string' || !m.id.trim()) continue;
+        const contact = (value.contacts ?? []).find((c: any) => (phone && whatsappContactPhone(c?.wa_id) === phone)
+          || (userId && (c?.user_id === userId || c?.parent_user_id === userId)));
         let text: string | null = null;
         let mediaId: string | undefined;
         let mimeType: string | undefined;
@@ -77,8 +83,10 @@ export function extractJobs(payload: any): InboundJob[] {
         jobs.push({
           phoneNumberId,
           ...(typeof entry.id === 'string' && /^\d{1,32}$/.test(entry.id) ? { wabaId: entry.id } : {}),
-          from: m.from,
+          from: phone ?? whatsappContactPhone(contact?.wa_id) ?? address,
+          ...(userId ? { fromUserId: userId } : {}),
           contactName: contact?.profile?.name,
+          ...(typeof contact?.profile?.username === 'string' ? { contactUsername: contact.profile.username.slice(0, 128) } : {}),
           waMessageId: m.id,
           type: m.type,
           text,
@@ -198,7 +206,7 @@ export async function sendText(
     body: JSON.stringify({
       messaging_product: "whatsapp",
       recipient_type: "individual",
-      to,
+      ...whatsappRecipient(to),
       type: "text",
       text: { body },
     }),
@@ -225,7 +233,7 @@ export async function sendAudio(env:Env,phoneNumberId:string,token:string,to:str
   if (!media.id) throw new WhatsAppSendError(true, true, 'O WhatsApp não aceitou o arquivo de áudio.');
   const sent=await fetch(`https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/messages`,{method:'POST',
     headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},signal:AbortSignal.timeout(15_000),
-    body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'audio',audio:{id:media.id}})});
+    body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',...whatsappRecipient(to),type:'audio',audio:{id:media.id}})});
   if(!sent.ok)throw await rejectedMessage(sent);
   return (await sent.json() as {messages?:{id:string}[]}).messages?.[0]?.id ?? null;
 }

@@ -146,20 +146,20 @@ const messages: Record<string, string> = {
 };
 
 async function sendMeta(env: Env, delivery: Delivery, request: IntegrationFetch, signal: AbortSignal, now: number) {
-  const cfg = await env.DB.prepare(`SELECT cfg.*,c.external_contact_id,t.waba_id FROM workspace_tracking_configs cfg
+  const cfg = await env.DB.prepare(`SELECT cfg.*,COALESCE(c.wa_contact_phone,c.external_contact_id) AS contact_phone,t.waba_id FROM workspace_tracking_configs cfg
       JOIN tracking_workspaces t ON t.id=cfg.tenant_id
       LEFT JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='whatsapp'
       WHERE cfg.tenant_id=?1 AND cfg.meta_dataset_id=?3 AND (?4=1 OR cfg.meta_capi_enabled=1)
         AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?5 AND d.status='pending')`)
     .bind(delivery.tenant_id,delivery.conversation_id,delivery.target_id,delivery.is_test,delivery.id)
-    .first<WorkspaceTrackingConfig & { external_contact_id: string | null; waba_id: string | null }>();
+    .first<WorkspaceTrackingConfig & { contact_phone: string | null; waba_id: string | null }>();
   if (!cfg) return failure('DESTINATION_CHANGED', 'O destino Meta foi desativado ou alterado.');
   if (delivery.is_test && !cfg.meta_test_event_code) return failure('TEST_CODE_REQUIRED', 'Configure um código de teste da Meta.');
   const token = await decryptEncryptedTenantTokenForEnv(cfg.meta_access_token_enc, env);
   if (!token) return failure('CREDENTIAL_UNAVAILABLE', 'O token da Meta está indisponível.');
   const data = JSON.parse(delivery.payload_json) as MetaDeliveryData;
   if (data.wabaId !== cfg.waba_id) return failure('DESTINATION_CHANGED', 'A conta WhatsApp foi alterada.');
-  const result = await buildMetaPayload(delivery, data, cfg.meta_page_id, cfg.meta_test_event_code, cfg.external_contact_id, Math.floor(now / 1000));
+  const result = await buildMetaPayload(delivery, data, cfg.meta_page_id, cfg.meta_test_event_code, cfg.contact_phone, Math.floor(now / 1000));
   if (result.error) return failure(result.error, messages[result.error]);
   const version = env.GRAPH_VERSION || 'v26.0';
   const response = await request(`https://graph.facebook.com/${version}/${encodeURIComponent(delivery.target_id)}/events`, {
@@ -180,7 +180,7 @@ async function sendMeta(env: Env, delivery: Delivery, request: IntegrationFetch,
   const message = typeof error?.message === 'string' ? error.message : 'A Meta não confirmou o recebimento do evento.';
   const userData = result.payload?.data[0].user_data;
   const excerpt = safeExcerpt((detail ? 'Meta ' + detail + ' — ' : '') + message,
-    [token, data.clickId, cfg.external_contact_id, cfg.meta_test_event_code, ...(userData?.ph ?? [])]);
+    [token, data.clickId, cfg.contact_phone, cfg.meta_test_event_code, ...(userData?.ph ?? [])]);
   return {
     httpStatus: response.status, errorCode: 'META_REJECTED', excerpt,
     retry: transientStatus(response.status) || error?.is_transient === true,

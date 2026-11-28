@@ -75,7 +75,8 @@ export interface FollowupContext extends FollowupRule {
 }
 
 export function followupContext(db: D1Database, job: FollowupJob) {
-  return db.prepare(`SELECT r.*,c.external_contact_id AS contact_id,c.contact_name,c.last_inbound_at,t.phone_number_id,t.waba_id
+  return db.prepare(`SELECT r.*,COALESCE(c.wa_contact_bsuid,c.wa_contact_phone,c.external_contact_id) AS contact_id,
+    c.contact_name,c.last_inbound_at,t.phone_number_id,t.waba_id
     ${cycleTables} JOIN followup_rules r ON r.id=?4 AND r.tenant_id=c.tenant_id
     WHERE ${cycleGuard} AND ${stageGuard} AND ${templateGuard} AND r.enabled=1
     AND c.id=?1 AND c.tenant_id=?2 AND c.followup_anchor_msg_id=?3`)

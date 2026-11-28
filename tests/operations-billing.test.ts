@@ -19,6 +19,7 @@ import { createRegistrationVerification } from '../src/account/registration-veri
 import { LOGIN_HTML } from '../src/views/login';
 import { INBOX_HTML } from '../src/views/inbox';
 import fs from 'node:fs';
+import { extractJobs } from '../src/channels/whatsapp';
 import { serviceRule, handoffRule, salesRule, triageRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
 import vm from 'node:vm';
 
@@ -164,6 +165,48 @@ test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa i
     assert.equal(aiTurns, 3);
     assert.equal(sent.length, 3);
   } finally { globalThis.fetch = original; }
+});
+
+test('WhatsApp receives and replies to BSUIDs and reuses conversations when Meta supplies both identifiers', async () => {
+  const { db, env } = setup();
+  const user = await account(env);
+  await ready(db, user.id);
+  const phoneNumberId = 'phone-' + user.id;
+  const phone = '5511999999999';
+  const bsuid = 'BR.0012345abcd';
+  const newBsuid = 'BR.005678abcd';
+  const notify = (id: string, from?: string, fromUserId?: string) => extractJobs({ object: 'whatsapp_business_account', entry: [{
+    changes: [{ field: 'messages', value: { metadata: { phone_number_id: phoneNumberId },
+      contacts: [{ user_id: fromUserId, wa_id: from, profile: { username: 'cliente_teste' } }],
+      messages: [{ id, ...(from ? { from } : {}), ...(fromUserId ? { from_user_id: fromUserId } : {}),
+        type: 'text', text: { body: 'Olá, pode me ajudar?' } }],
+    } }],
+  }] });
+
+  const network = mockNetwork();
+  try {
+    assert.deepEqual(notify('sem-contato'), []);
+    for (const event of [notify('telefone', phone), notify('vinculo', phone, bsuid), notify('sem-telefone', undefined, bsuid),
+      notify('novo-contato', undefined, newBsuid), notify('vinculo-novo', '5511999998888', newBsuid)]) {
+      assert.equal(event.length, 1);
+      assert.deepEqual(await queueJob(env, event[0]), { acked: true, retried: false });
+    }
+    const rows = await db.prepare(`SELECT id,external_contact_id,wa_contact_phone,wa_contact_bsuid FROM conversations
+      WHERE tenant_id=?1 ORDER BY external_contact_id`).bind(user.id).all();
+    assert.equal(rows.results.length, 2);
+    assert.deepEqual({ ...rows.results[0] }, { id: rows.results[0].id, external_contact_id: phone, wa_contact_phone: phone, wa_contact_bsuid: bsuid });
+    assert.deepEqual({ ...rows.results[1] }, { id: rows.results[1].id, external_contact_id: newBsuid, wa_contact_phone: '5511999998888', wa_contact_bsuid: newBsuid });
+    const manual = await api(env, `/api/channels/whatsapp/conversations/${rows.results[1].id}/send`, user.cookie, { text: 'Resposta manual' });
+    assert.equal(manual.status, 200);
+    assert.equal((await manual.json() as any).whatsapp_sent, true);
+    const sent = network.calls.filter(call => call.url.endsWith('/messages') && call.url.includes('graph.facebook.com'));
+    assert.equal(sent.length, 6);
+    assert.equal(sent[0].body.to, phone);
+    assert.deepEqual(sent.slice(1).map(call => call.body.recipient), [bsuid, bsuid, newBsuid, newBsuid, newBsuid]);
+    assert.ok(sent.slice(1).every(call => !('to' in call.body)));
+    assert.equal(await db.prepare(`SELECT COUNT(DISTINCT conversation_id) AS n FROM messages
+      WHERE external_message_id IN ('telefone','vinculo','sem-telefone')`).first('n'), 1);
+  } finally { network.restore(); }
 });
 
 test('Catálogo fora da regra consulta itens, respeita a opção e confirma reservas com as próprias condições', async () => {

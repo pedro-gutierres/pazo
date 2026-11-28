@@ -12,6 +12,8 @@ interface AppointmentWithTenant extends AppointmentRecord {
   phone_number_id: string;
   access_token_enc: string | null;
   origin_account_id: string | null;
+  origin_contact_id: string | null;
+  origin_recipient: string | null;
 }
 
 export async function runDayBeforeConfirmations(
@@ -30,7 +32,8 @@ export async function runDayBeforeConfirmations(
 
   // Busca agendamentos de amanhã ainda não confirmados de TODAS as clínicas ativas (ou de uma clínica específica)
   const query = targetTenantId
-    ? `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id
+    ? `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id,
+        c.external_contact_id AS origin_contact_id, COALESCE(c.wa_contact_bsuid,c.wa_contact_phone) AS origin_recipient
        FROM appointments a
        INNER JOIN tenants t ON t.id = a.tenant_id
        LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
@@ -39,7 +42,8 @@ export async function runDayBeforeConfirmations(
          AND a.tenant_id = ?2
          AND a.scheduled_at LIKE ?1
          AND a.status IN ('agendado', 'pre_agendado')`
-    : `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id
+    : `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id,
+        c.external_contact_id AS origin_contact_id, COALESCE(c.wa_contact_bsuid,c.wa_contact_phone) AS origin_recipient
        FROM appointments a
        INNER JOIN tenants t ON t.id = a.tenant_id
        LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
@@ -60,10 +64,10 @@ export async function runDayBeforeConfirmations(
   let failed = 0;
 
   for (const app of list) {
-    const contactPhone = app.contact_wa_id?.trim();
+    const contact = app.origin_contact_id ?? app.contact_wa_id?.trim();
     const sendingAccount = app.origin_account_id || app.phone_number_id;
     if (app.origin_channel !== 'whatsapp' || sendingAccount !== app.phone_number_id
-      || !contactPhone || contactPhone === "simulador" || !isConfiguredPhoneNumberId(sendingAccount)) {
+      || !contact || contact === "simulador" || !isConfiguredPhoneNumberId(sendingAccount)) {
       skipped++;
       continue;
     }
@@ -85,11 +89,11 @@ export async function runDayBeforeConfirmations(
     try {
       if (!await canStillOperate(env, app.tenant_id, true)) { skipped++; continue; }
       const sentId = await observeWhatsAppSend(env,{id:app.tenant_id,phone_number_id:sendingAccount,access_token_enc:app.access_token_enc},
-        () => sendText(env,sendingAccount,token,contactPhone,msgText));
-      await saveOutbound(env.DB, app.tenant_id, contactPhone, msgText, sentId, sendingAccount);
+        () => sendText(env,sendingAccount,token,app.origin_recipient ?? contact,msgText));
+      await saveOutbound(env.DB, app.tenant_id, contact, msgText, sentId, sendingAccount);
       sent++;
     } catch (e) {
-      console.error(`[CRON] Falha ao enviar confirmação para ${contactPhone} (tenant=${app.tenant_id}):`, String(e));
+      console.error(`[CRON] Falha ao enviar confirmação do agendamento ${app.id} (tenant=${app.tenant_id}):`, String(e));
       failed++;
     }
   }

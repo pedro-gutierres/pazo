@@ -5,6 +5,7 @@ import { instagramMediaLimit } from '../channels/instagram';
 import type { Env } from '../shared/types';
 import { jsonResponse, readBounded } from '../shared/http';
 import { sendChannelText } from '../channels/conversations';
+import { whatsappBsuid } from '../channels/whatsapp-address';
 import {
   conversationForTenant,
   channelMessages,
@@ -60,7 +61,7 @@ export async function handleChannelConversationApi(
     if (method === 'POST') {
       try {
         const { contact_id } = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 1024)));
-        if (typeof contact_id !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(contact_id)) throw new Error();
+        if (typeof contact_id !== 'string' || (!whatsappBsuid(contact_id) && !/^[A-Za-z0-9._:-]{1,128}$/.test(contact_id))) throw new Error();
         const conversation = await openWhatsAppContact(env.DB, tenantId, contact_id);
         return conversation ? jsonResponse({ conversation_id: conversation.id }) : jsonResponse({ error: 'Contato indisponível.' }, 404);
       } catch { return jsonResponse({ error: 'Não foi possível abrir o contato.' }, 400); }

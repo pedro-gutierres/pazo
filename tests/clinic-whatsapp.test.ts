@@ -4,8 +4,9 @@ import path from "node:path";
 import worker from "../src/index";
 import { hashPassword, verifyPassword, decryptTenantToken, encryptTenantToken } from "../src/account/auth";
 import type { Env, QueueJob } from "../src/shared/types";
-import { processWhatsAppSyncRequests } from "../src/channels/whatsapp-coexistence";
+import { processWhatsAppSyncRequests, receiveWhatsAppCoexistence } from "../src/channels/whatsapp-coexistence";
 import { ensureConversation } from "../src/channels/channel-conversations-repo";
+import { recordWhatsAppInbound } from "../src/channels/whatsapp-replies-repo";
 import { MockD1Database } from "./d1-mock";
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
@@ -500,6 +501,55 @@ test("WhatsApp Coexistence imports contacts and chronological history, and mirro
     assert.equal(offboarded.health_status,'disconnected');
     assert.equal(offboarded.has_custom_token,false);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('mobile replies preserve an unreferenced new turn with the same timestamp regardless of delivery order', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  const env = createTestEnv(db);
+  const phone = '123456', waba = '543210', contact = '5511999991234';
+  const bsuid = 'BR.123456a';
+  const second = Math.floor(Date.now() / 1000) - 10;
+  const connectedAt = new Date((second - 60) * 1000).toISOString();
+  await db.prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,wa_connection_mode,wa_health_status,
+    wa_connected_at,access_token_enc,whatsapp_ai_enabled) VALUES('demo','Demo',?1,?2,'coexistence','connected',?3,'token',1)`)
+    .bind(phone, waba, connectedAt).run();
+  const conversation = await ensureConversation(env.DB, 'demo', 'whatsapp', phone, contact);
+  const due = Date.now() + 60_000;
+  const inbound = (id: string, timestamp: number) => recordWhatsAppInbound(env.DB, conversation, {
+    phoneNumberId: phone, from: contact, waMessageId: id, type: 'text', text: id, timestamp,
+  }, id, due, true, 0);
+  const echo = (id: string, timestamp: number, replyTo?: string, knownPhone?: string) => receiveWhatsAppCoexistence(env, {
+    object: 'whatsapp_business_account', entry: [{ id: waba, time: second, changes: [{ field: 'smb_message_echoes', value: {
+      metadata: { phone_number_id: phone }, message_echoes: [{ id, to: knownPhone, to_user_id: bsuid, timestamp, type: 'text',
+        text: { body: 'Resposta pelo celular' }, ...(replyTo ? { context: { id: replyTo } } : {}),
+      }],
+    } }] }],
+  });
+  const state = () => db.prepare('SELECT last_inbound_msg_id,reply_scheduled_for,reply_epoch FROM conversations WHERE id=?1').bind(conversation.id).first();
+  const status = (id: string) => db.prepare('SELECT status FROM messages WHERE external_message_id=?1').bind(id).first('status');
+
+  await inbound('pergunta-anterior', second - 3);
+  const next = await inbound('nova-pergunta', second - 2);
+  await echo('resposta-anterior', second - 2, undefined, contact);
+  await echo('resposta-anterior', second - 2);
+  await echo('resposta-com-citacao-anterior', second - 1, 'pergunta-anterior');
+  assert.equal(await status('pergunta-anterior'), 'answered');
+  assert.equal(await status('nova-pergunta'), 'received');
+  assert.deepEqual({ ...await state() }, { last_inbound_msg_id: next?.id, reply_scheduled_for: due, reply_epoch: 0 });
+
+  await echo('resposta-citando-nova', second - 2, 'nova-pergunta');
+  await echo('resposta-citando-nova', second - 2, 'nova-pergunta');
+  assert.equal(await status('nova-pergunta'), 'answered');
+  assert.deepEqual({ ...await state() }, { last_inbound_msg_id: next?.id, reply_scheduled_for: null, reply_epoch: 1 });
+
+  await echo('resposta-primeiro', second);
+  assert.equal((await inbound('webhook-depois-empate', second))?.status, 'received');
+  assert.equal((await inbound('webhook-depois-antiga', second - 1))?.status, 'answered');
+  await echo('resposta-com-citacao-primeiro', second, 'webhook-depois-citada');
+  assert.equal((await inbound('webhook-depois-citada', second))?.status, 'answered');
+  assert.equal(await status('webhook-depois-empate'), 'received');
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM conversations WHERE tenant_id=?1').bind('demo').first('n'), 1);
 });
 
 test("Password reset flow: request code via email and reset password securely", async () => {

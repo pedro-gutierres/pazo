@@ -7,7 +7,7 @@ import { loadChannelRule } from '../rules/repository';
 import { audioSeconds } from '../shared/audio-duration';
 import { mimeToExtension } from '../shared/media';
 import type { ChannelInboundJob, ChannelReplyJob, Env, InstagramInboundJob, Tenant } from '../shared/types';
-import { conversationForTenant, ensureConversation, ensureInstagramConversation, setInstagramContact, type StoredMedia } from './channel-conversations-repo';
+import { conversationForTenant, ensureInstagramConversation, ensureWhatsAppConversation, setInstagramContact, type StoredMedia } from './channel-conversations-repo';
 import { processReply } from './delivery';
 import { getInstagramContact, instagramWindowMs } from './instagram';
 import { connectedInstagramForConversation, instagramConnectionMatches } from './instagram-accounts-repo';
@@ -100,7 +100,9 @@ export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: n
       ((job.wabaId && job.wabaId !== tenant.waba_id) ||
        (job.timestamp && tenant.wa_connected_at && job.timestamp < Math.floor(Date.parse(tenant.wa_connected_at) / 1000)))) return;
   const conversation = instagram ? await ensureInstagramConversation(env.DB, job)
-    : await ensureConversation(env.DB, tenant.id, channel, job.phoneNumberId, job.from, job.contactName);
+    : await ensureWhatsAppConversation(env.DB, tenant.id, job.phoneNumberId, {
+      address: job.from, bsuid: job.fromUserId, name: job.contactName, username: job.contactUsername,
+    });
   if (!conversation) return;
   if (instagram && account && !conversation.contact_name) {
     const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
@@ -139,7 +141,7 @@ export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: n
   const reply: ChannelReplyJob = instagram ? {
     ...source, channel: 'instagram', externalAccountId: job.externalAccountId, externalContactId: job.externalContactId,
     channelAccountId: job.channelAccountId, connectionVersion: job.connectionVersion,
-  } : { ...source, channel: 'whatsapp', phoneNumberId: job.phoneNumberId, from: job.from, contactName: job.contactName };
+  } : { ...source, channel: 'whatsapp', phoneNumberId: job.phoneNumberId, from: conversation.external_contact_id, contactName: job.contactName };
   const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
   if (delay === 0 && remaining === 0) await processReply(env, reply, attempt);
   else await env.INBOX.send(reply, { delaySeconds: remaining });

@@ -58,8 +58,10 @@ export interface InboundJob {
   channel?: 'whatsapp';
   wabaId?: string;
   phoneNumberId: string; // número da clínica que recebeu (chave de roteamento)
-  from: string;          // número do paciente
+  from: string;          // telefone ou BSUID do contato
+  fromUserId?: string;
   contactName?: string;
+  contactUsername?: string;
   waMessageId: string;
   type: string;          // "text", "image", "audio", "voice"...
   text: string | null;   // texto ou legenda da imagem

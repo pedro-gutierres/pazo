@@ -196,15 +196,15 @@ async function testMeta(request: Request, env: Env, tenant: Tenant) {
   if (!config?.meta_dataset_id || !isEncryptedTenantToken(config.meta_access_token_enc)) {
     throw new TrackingInputError('Salve o Dataset ID e o token antes de testar.');
   }
-  const conversation = await env.DB.prepare(`SELECT external_contact_id,ctwa_clid,unixepoch(attributed_at) AS click_time
+  const conversation = await env.DB.prepare(`SELECT COALESCE(wa_contact_phone,external_contact_id) AS contact_phone,ctwa_clid,unixepoch(attributed_at) AS click_time
     FROM conversations WHERE tenant_id=?1 AND channel='whatsapp' AND id=?2`)
-    .bind(tenant.id,id).first<{ external_contact_id: string; ctwa_clid: string | null; click_time: number | null }>();
+    .bind(tenant.id,id).first<{ contact_phone: string; ctwa_clid: string | null; click_time: number | null }>();
   if (!conversation) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
   const event_id = 'pazo_evt_test_' + crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const data = { eventTime: now, wabaId: tenant.waba_id, clickId: conversation.ctwa_clid, clickTime: conversation.click_time };
   const candidate = await buildMetaPayload({ event_name: 'LeadSubmitted', event_id }, data, config.meta_page_id,
-    config.meta_test_event_code, conversation.external_contact_id, now);
+    config.meta_test_event_code, conversation.contact_phone, now);
   if (candidate.error) throw new TrackingInputError('Escolha uma conversa com clique recente ou configure o Page ID para usar o telefone.');
   return testDelivery(env, tenant.id, 'meta_capi', config.meta_dataset_id, 'LeadSubmitted', event_id, data, id);
 }

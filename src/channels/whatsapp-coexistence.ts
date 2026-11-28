@@ -2,7 +2,8 @@ import { decryptEncryptedTenantTokenForEnv } from '../account/auth';
 import { mimeToExtension } from '../shared/media';
 import { readBounded } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
-import { ensureConversation } from './channel-conversations-repo';
+import { ensureWhatsAppConversation } from './channel-conversations-repo';
+import { whatsappBsuid, whatsappContactPhone } from './whatsapp-address';
 import { fetchWhatsAppMedia, whatsappGraphPost } from './whatsapp';
 
 const hour = 3600_000;
@@ -39,7 +40,7 @@ function phone(value: unknown) {
   return idPattern.test(normalized) ? normalized : '';
 }
 function address(value: unknown, scopedId: unknown) {
-  return phone(value) || (/^[A-Za-z0-9._:-]{1,128}$/.test(text(scopedId, 129)) ? text(scopedId, 128) : '');
+  return whatsappContactPhone(value) ?? whatsappBsuid(scopedId) ?? whatsappBsuid(value) ?? '';
 }
 
 export async function whatsappSyncStatus(db: D1Database, tenant: Tenant) {
@@ -132,14 +133,16 @@ async function disconnectFromMeta(env: Env, entry: RecordValue, value: RecordVal
 interface ArchivedMessage {
   id: string;
   contact: string;
+  bsuid: string | null;
   direction: 'in' | 'out';
   timestamp: number;
   type: string;
   body: string | null;
   mediaId: string;
+  replyTo: string | null;
 }
 
-function archivedMessage(message: RecordValue, contact: string, direction: 'in' | 'out'): ArchivedMessage | null {
+function archivedMessage(message: RecordValue, contact: string, bsuid: string | null, direction: 'in' | 'out'): ArchivedMessage | null {
   const id = text(message.id, 256);
   const timestamp = providerTime(message.timestamp);
   if (!id || !contact || !timestamp) return null;
@@ -150,7 +153,14 @@ function archivedMessage(message: RecordValue, contact: string, direction: 'in' 
     || (type === 'location' && typeof content.latitude === 'number' && typeof content.longitude === 'number'
       ? `Localização: ${content.latitude}, ${content.longitude}` : '')
     || (type && type !== 'text' ? '[Conteúdo do WhatsApp]' : '');
-  return { id, contact, direction, timestamp, type, body: body || null, mediaId: phone(content.id) };
+  return { id, contact, bsuid, direction, timestamp, type, body: body || null, mediaId: phone(content.id),
+    replyTo: text(object(message.context).id, 256) || null };
+}
+
+function messageEcho(echo: RecordValue) {
+  if (echo.type === 'edit' || echo.type === 'revoke') return null;
+  const bsuid = whatsappBsuid(echo.to_user_id) ?? whatsappBsuid(echo.to_parent_user_id);
+  return archivedMessage(echo, address(echo.to, bsuid), bsuid, 'out');
 }
 
 async function archiveMessage(env: Env, connection: Connection, message: ArchivedMessage, source: 'history' | 'business_app') {
@@ -159,25 +169,17 @@ async function archiveMessage(env: Env, connection: Connection, message: Archive
     const connected = Date.parse(connection.wa_connected_at);
     if (!Number.isFinite(connected) || message.timestamp > connected || message.timestamp < connected - 180 * 24 * hour) return;
   }
-  const conversation = await ensureConversation(env.DB, tenant, 'whatsapp', phoneId, message.contact);
+  const conversation = await ensureWhatsAppConversation(env.DB, tenant, phoneId, { address: message.contact, bsuid: message.bsuid });
+  const contact = conversation.external_contact_id;
   const occurred = new Date(message.timestamp).toISOString();
   const insert = env.DB.prepare(`INSERT OR IGNORE INTO messages(tenant_id,channel,channel_account_id,conversation_id,
-    external_contact_id,contact_wa_id,direction,external_message_id,wa_message_id,body,status,created_at,wa_origin)
-    SELECT ?1,'whatsapp',?2,?3,?4,?4,?5,?6,?6,?7,?8,?9,?10 FROM tenants t
+    external_contact_id,contact_wa_id,direction,external_message_id,wa_message_id,body,status,created_at,wa_origin,wa_reply_to_id)
+    SELECT ?1,'whatsapp',?2,?3,?4,?4,?5,?6,?6,?7,?8,?9,?10,?13 FROM tenants t
     WHERE t.id=?1 AND t.phone_number_id=?11 AND t.wa_connection_generation=?12 AND ${activeConnection}`)
-    .bind(tenant, conversation.channel_account_id, conversation.id, message.contact,
-      message.direction, message.id, message.body, message.direction === 'out' ? 'human' : 'answered', occurred, source, phoneId, generation);
-  if (source === 'business_app') {
-    await env.DB.batch([insert, env.DB.prepare(`UPDATE conversations SET reply_scheduled_for=NULL,reply_epoch=reply_epoch+1
-      WHERE changes()=1 AND id=?1 AND tenant_id=?2 AND reply_scheduled_for IS NOT NULL
-      AND EXISTS (SELECT 1 FROM messages m WHERE m.id=last_inbound_msg_id AND m.status='received'
-        AND julianday(COALESCE(m.provider_received_at,m.created_at))<=julianday(?3))`).bind(conversation.id, tenant, occurred),
-    env.DB.prepare(`UPDATE messages SET status='answered' WHERE changes()=1 AND conversation_id=?1 AND tenant_id=?2
-      AND direction='in' AND status='received' AND julianday(COALESCE(provider_received_at,created_at))<=julianday(?3)`)
-      .bind(conversation.id, tenant, occurred)]);
-  } else {
-    await insert.run();
-  }
+    .bind(tenant, conversation.channel_account_id, conversation.id, contact, message.direction, message.id, message.body,
+      message.direction === 'out' ? 'human' : 'answered', occurred, source, phoneId, generation,
+      source === 'business_app' ? message.replyTo : null);
+  await insert.run();
   if (message.mediaId) await saveMediaReference(env, connection, message.id, message.mediaId, message.type, message.body);
   else if (source === 'history') await attachPendingMedia(env, connection, message.id);
 }
@@ -271,12 +273,11 @@ export async function receiveWhatsAppCoexistence(env: Env, payload: unknown) {
       if (deliveredAt && deliveredAt < Math.floor(Date.parse(connection.wa_connected_at) / 1000) * 1000) continue;
       if (change.field === 'history' && !await acceptsWhatsAppHistory(env.DB, connection)) continue;
       if (change.field === 'smb_message_echoes') {
-        for (const echo of records(value.message_echoes)) {
-          const message = archivedMessage(echo, address(echo.to, echo.to_user_id), 'out');
-          if (!message) continue;
+        const echoes = records(value.message_echoes).map(messageEcho).filter(message => message !== null);
+        for (const message of echoes) {
           await archiveMessage(env, connection, { ...message, mediaId: '' }, 'business_app');
         }
-        if (!records(value.message_echoes).some(echo => phone(object(echo[text(echo.type, 40)]).id))) continue;
+        if (!echoes.some(message => message.mediaId)) continue;
       }
       await enqueueImport(env, connection, change.field, value);
     }
@@ -286,18 +287,22 @@ export async function receiveWhatsAppCoexistence(env: Env, payload: unknown) {
 async function importContact(env: Env, connection: Connection, event: RecordValue) {
   if (event.type !== 'contact' || (event.action !== 'add' && event.action !== 'remove')) return;
   const contact = object(event.contact);
-  const id = address(contact.phone_number, contact.user_id);
+  const bsuid = whatsappBsuid(contact.user_id) ?? whatsappBsuid(contact.parent_user_id);
+  const id = address(contact.phone_number, bsuid);
   const timestamp = providerTime(object(event.metadata).timestamp);
   if (!id || !timestamp) return;
-  await env.DB.prepare(`INSERT INTO whatsapp_contacts(tenant_id,phone_number_id,contact_id,phone,name,username,updated_at,removed)
-    SELECT ?1,?2,?3,?4,?5,?6,?7,?8 FROM tenants t WHERE t.id=?1 AND t.wa_connection_generation=?9 AND ${activeConnection}
-    ON CONFLICT(tenant_id,phone_number_id,contact_id) DO UPDATE SET phone=excluded.phone,name=excluded.name,
-      username=excluded.username,updated_at=excluded.updated_at,removed=excluded.removed
+  await env.DB.prepare(`INSERT INTO whatsapp_contacts(tenant_id,phone_number_id,contact_id,phone,name,username,updated_at,removed,bsuid)
+    SELECT ?1,?2,COALESCE((SELECT contact_id FROM whatsapp_contacts WHERE tenant_id=?1 AND phone_number_id=?2
+      AND (contact_id=?3 OR contact_id=?10 OR bsuid=?10) ORDER BY (bsuid=?10) DESC,contact_id LIMIT 1),?3),
+      ?4,?5,?6,?7,?8,?10 FROM tenants t WHERE t.id=?1 AND t.wa_connection_generation=?9 AND ${activeConnection}
+    ON CONFLICT(tenant_id,phone_number_id,contact_id) DO UPDATE SET phone=COALESCE(excluded.phone,whatsapp_contacts.phone),
+      name=excluded.name,username=excluded.username,updated_at=excluded.updated_at,removed=excluded.removed,
+      bsuid=COALESCE(excluded.bsuid,whatsapp_contacts.bsuid)
     WHERE excluded.updated_at>whatsapp_contacts.updated_at OR
       (excluded.updated_at=whatsapp_contacts.updated_at AND excluded.removed>whatsapp_contacts.removed)`)
-    .bind(connection.tenant_id, connection.phone_number_id, id, phone(contact.phone_number) || null,
+    .bind(connection.tenant_id, connection.phone_number_id, id, whatsappContactPhone(contact.phone_number),
       text(contact.full_name, 256) || text(contact.first_name, 256) || null, text(contact.username, 64) || null,
-      timestamp, Number(event.action === 'remove'), connection.generation).run();
+      timestamp, Number(event.action === 'remove'), connection.generation, bsuid).run();
 }
 
 function importOperations(field: ImportField, value: RecordValue, env: Env, connection: Connection) {
@@ -307,7 +312,7 @@ function importOperations(field: ImportField, value: RecordValue, env: Env, conn
     if (operations.length) operations.push(() => setSyncStatus(env.DB, connection, field, 'syncing', 100));
   } else if (field === 'smb_message_echoes') {
     for (const echo of records(value.message_echoes)) {
-      const message = archivedMessage(echo, address(echo.to, echo.to_user_id), 'out');
+      const message = messageEcho(echo);
       if (message?.mediaId) operations.push(() => saveMediaReference(env, connection, message.id, message.mediaId, message.type, message.body));
     }
   } else {
@@ -321,11 +326,13 @@ function importOperations(field: ImportField, value: RecordValue, env: Env, conn
       }
       for (const thread of records(history.threads)) {
         const context = object(thread.context);
-        const contact = address(thread.id || context.wa_id, context.user_id);
+        const threadBsuid = whatsappBsuid(context.user_id) ?? whatsappBsuid(context.parent_user_id);
+        const threadPhone = whatsappContactPhone(thread.id) ?? whatsappContactPhone(context.wa_id);
         for (const row of records(thread.messages)) {
           const direction = (sender && phone(row.from) === sender) || row.to || row.to_user_id ? 'out' : 'in';
-          const message = archivedMessage(row, contact || address(direction === 'out' ? row.to : row.from,
-            direction === 'out' ? row.to_user_id : row.from_user_id), direction);
+          const bsuid = threadBsuid ?? whatsappBsuid(direction === 'out' ? row.to_user_id : row.from_user_id);
+          const contact = threadPhone ?? address(direction === 'out' ? row.to : row.from, bsuid);
+          const message = archivedMessage(row, contact, bsuid, direction);
           if (message) operations.push(() => archiveMessage(env, connection, message, 'history'));
         }
       }
@@ -428,10 +435,13 @@ export async function searchWhatsAppContacts(db: D1Database, tenantId: string, q
 }
 
 export async function openWhatsAppContact(db: D1Database, tenantId: string, contactId: string) {
-  const contact = await db.prepare(`SELECT c.contact_id,c.name,c.phone_number_id FROM whatsapp_contacts c
+  const contact = await db.prepare(`SELECT c.contact_id,c.name,c.username,c.phone_number_id,c.phone,c.bsuid FROM whatsapp_contacts c
     JOIN tenants t ON t.id=c.tenant_id AND t.phone_number_id=c.phone_number_id
     WHERE c.tenant_id=?1 AND c.contact_id=?2 AND c.removed=0 AND ${activeConnection}`)
-    .bind(tenantId, contactId).first<{ contact_id: string; name: string | null; phone_number_id: string }>();
+    .bind(tenantId, contactId).first<{ contact_id: string; name: string | null; phone_number_id: string;
+      phone: string | null; bsuid: string | null; username: string | null }>();
   if (!contact) return null;
-  return ensureConversation(db, tenantId, 'whatsapp', contact.phone_number_id, contact.contact_id, contact.name ?? undefined);
+  return ensureWhatsAppConversation(db, tenantId, contact.phone_number_id, {
+    address: contact.phone ?? contact.contact_id, bsuid: contact.bsuid, name: contact.name, username: contact.username,
+  });
 }

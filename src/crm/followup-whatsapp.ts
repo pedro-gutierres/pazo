@@ -1,6 +1,7 @@
 import { decryptEncryptedTenantTokenForEnv } from '../account/auth';
 import type { Env, Tenant } from '../shared/types';
 import { isWhatsAppAccountError } from '../channels/whatsapp';
+import { whatsappRecipient } from '../channels/whatsapp-address';
 import type { TemplateVariable } from './followup-contract';
 
 export type MessageRequest = (url: string, init: RequestInit) => Promise<Response>;
@@ -116,7 +117,7 @@ export async function sendFollowupMessage(env: Env, phoneNumberId: string, token
     response = await fetch(graph(env,encodeURIComponent(phoneNumberId)+'/messages'),{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
       headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({ messaging_product:'whatsapp',recipient_type:'individual',to,...payload }),
+      body:JSON.stringify({ messaging_product:'whatsapp',recipient_type:'individual',...whatsappRecipient(to),...payload }),
     });
   } catch { throw new FollowupProviderError('delivery_uncertain','uncertain',undefined,undefined,503); }
   const data = await response.json().catch(() => null) as {
