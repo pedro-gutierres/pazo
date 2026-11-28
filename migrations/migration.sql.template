@@ -1,0 +1,10 @@
+-- Template para novas migrações D1 (após o lançamento em produção)
+-- Nome do arquivo: migrations/NNNN_<dominio>_<descricao>.sql
+-- Exemplo:         migrations/0002_crm_add_deal_source.sql
+--
+-- Checklist:
+--   1. Mantenha FOREIGN KEYs, CHECK constraints e índices coerentes com o domínio.
+--   2. Valide localmente com: npm run typecheck && npm run build && npm test
+--   3. Aplique localmente (npm run db:migrate:local) e remotamente (npm run db:migrate:remote) antes do deploy.
+
+-- Escreva sua migração SQL abaixo:

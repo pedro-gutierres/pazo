@@ -1,0 +1,65 @@
+# Variáveis de ambiente locais do Pazo (copie para .dev.vars e preencha os valores)
+# cp .dev.vars.example .dev.vars
+# Nunca commite o arquivo .dev.vars.
+
+# =============================================================================
+# Segurança & Sessão (obrigatórias em desenvolvimento e produção)
+# =============================================================================
+AUTH_SECRET=
+TOKEN_ENCRYPTION_KEY=
+
+# =============================================================================
+# Inteligência Artificial & Voz
+# =============================================================================
+ANTHROPIC_API_KEY=
+ANTHROPIC_SUPPORT_API_KEY=
+SUPPORT_CLAUDE_MODEL=
+SUPPORT_SIMULATION_MODEL=
+ELEVENLABS_API_KEY=
+ELEVENLABS_VOICE_ID=
+ELEVENLABS_MODEL_ID=
+
+# =============================================================================
+# Meta — WhatsApp Cloud API / Embedded Signup & Instagram Direct
+# =============================================================================
+META_APP_ID=
+META_APP_SECRET=
+META_APP_SECRETS=
+META_EMBEDDED_CONFIG_ID=
+WA_VERIFY_TOKEN=
+WA_LAB_TOKEN=
+WA_SIGNUP_WORKSPACES=
+META_IG_CONFIG_ID=
+META_IG_REDIRECT_URI=
+IG_VERIFY_TOKEN=
+
+# =============================================================================
+# E-mail Transacional (Resend)
+# =============================================================================
+RESEND_API_KEY=
+EMAIL_FROM=Pazo <seguranca@pazo.dev>
+BILLING_EMAIL_API_KEY=
+BILLING_EMAIL_FROM=
+
+# =============================================================================
+# Cobrança (Stripe Billing)
+# =============================================================================
+STRIPE_ENABLED=false
+STRIPE_ENVIRONMENT=sandbox
+STRIPE_SECRET_KEY=
+STRIPE_PUBLISHABLE_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PRO_MONTHLY_PRICE_ID=
+STRIPE_PRO_YEARLY_PRICE_ID=
+STRIPE_ULTRA_MONTHLY_PRICE_ID=
+STRIPE_ULTRA_YEARLY_PRICE_ID=
+STRIPE_TEST_ENTITLEMENTS=
+
+# =============================================================================
+# Overrides opcionais (valores padrão já estão em wrangler.jsonc)
+# =============================================================================
+# GRAPH_VERSION=v26.0
+# CLAUDE_MODEL=claude-haiku-5-5
+# CLAUDE_EFFORT=low
+# SUPERADMIN_EMAILS=admin@pazo.dev
+# APP_BASE_DOMAIN=pazo.dev

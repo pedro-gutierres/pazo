@@ -1,8 +1,8 @@
-import { serviceRule, handoffRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
+import { serviceRule, handoffRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './helpers/rule-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { MockD1Database } from './d1-mock';
+import { MockD1Database } from './helpers/d1-mock';
 import { patchTenantConfig, getTenantConfig, isCrucialConfigComplete, createAppointmentFromConversation } from '../src/db';
 import { channelConfig } from '../src/channels/config';
 import { loadChannelRule } from '../src/rules/repository';

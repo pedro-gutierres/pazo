@@ -1,5 +1,5 @@
--- Pazo consolidated baseline schema (migrated from 0001..0052)
--- Immutable once applied. Add future changes as 0002_<domain>_<description>.sql
+-- Pazo consolidated schema (pre-launch baseline)
+-- While pre-launch, keep schema changes consolidated here. After production launch, add sequential NNNN_<domain>_<description>.sql migrations.
 
 -- ============================================================================
 -- TABLES
@@ -12,7 +12,7 @@ CREATE TABLE users (
   password_hash TEXT NOT NULL,
   name          TEXT NOT NULL,
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-, active INTEGER NOT NULL DEFAULT 1, google_subject TEXT, slug TEXT, plan_tier TEXT DEFAULT 'free' CHECK(plan_tier IN ('free','pro','ultra')), plan_offer_id TEXT DEFAULT 'free-v1', subscription_starts_at TEXT, subscription_ends_at TEXT, billing_cycle TEXT, auto_renew INTEGER DEFAULT 1, commercial_status TEXT DEFAULT 'free', quota_anchor_at TEXT, quota_bridge_at TEXT, plan_price_id TEXT, billing_status TEXT, billing_event_at TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, renewal_canceled_at TEXT, paid_transaction_id TEXT, paid_access_revoked INTEGER NOT NULL DEFAULT 0, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','superadmin')), plan_status TEXT NOT NULL DEFAULT 'active' CHECK(plan_status IN ('active','past_due','canceled')), stripe_customer_id TEXT, stripe_subscription_id TEXT);
+, active INTEGER NOT NULL DEFAULT 1, google_subject TEXT, slug TEXT, plan_tier TEXT DEFAULT 'free' CHECK(plan_tier IN ('free','pro','ultra')), plan_offer_id TEXT DEFAULT 'free-v1', subscription_starts_at TEXT, subscription_ends_at TEXT, billing_cycle TEXT, auto_renew INTEGER DEFAULT 1, commercial_status TEXT DEFAULT 'free', quota_anchor_at TEXT, quota_bridge_at TEXT, plan_price_id TEXT, billing_status TEXT, billing_event_at TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, renewal_canceled_at TEXT, paid_transaction_id TEXT, paid_access_revoked INTEGER NOT NULL DEFAULT 0, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','superadmin')), plan_status TEXT NOT NULL DEFAULT 'active' CHECK(plan_status IN ('active','past_due','canceled')), stripe_customer_id TEXT, stripe_subscription_id TEXT, account_kind TEXT NOT NULL DEFAULT 'owner' CHECK(account_kind IN ('owner','team_only')));
 -- [1. Account & Workspaces]
 CREATE TABLE password_resets (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,25 +60,47 @@ CREATE TABLE tenants (
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 , legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT, wa_display_phone TEXT, wa_verified_name TEXT, wa_connected_at TEXT, billing_cycle TEXT DEFAULT 'monthly', existing_system TEXT, agenda_ready_at TEXT, schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')), whatsapp_diagnosed_at TEXT, demo_messages_used INTEGER NOT NULL DEFAULT 0, demo_messages_limit INTEGER NOT NULL DEFAULT 30, subscription_ends_at TEXT, billing_event_at TEXT, billing_status TEXT, renewal_canceled_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT, plan_tier TEXT CHECK(plan_tier IN ('free','pro','ultra')), subscription_starts_at TEXT, plan_price_id TEXT, auto_renew INTEGER NOT NULL DEFAULT 1 CHECK(auto_renew IN (0,1)), billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, plan_offer_id TEXT REFERENCES plan_offers(id), quota_anchor_at TEXT, quota_bridge_at TEXT, paid_transaction_id TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, paid_access_revoked INTEGER NOT NULL DEFAULT 0, slug TEXT, owner_user_id INTEGER REFERENCES users(id), modules_json TEXT NOT NULL DEFAULT '{"agenda":true,"crm":true,"followup":false,"tracking":true}', monthly_responses_limit INTEGER
   CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)), wa_health_status TEXT NOT NULL DEFAULT 'unknown'
-  CHECK(wa_health_status IN ('unknown','connected','disconnected','error')), wa_health_error TEXT, wa_health_updated_at TEXT, wa_alert_sent_at TEXT, wa_health_failures INTEGER NOT NULL DEFAULT 0, whatsapp_ai_enabled INTEGER NOT NULL DEFAULT 0 CHECK (whatsapp_ai_enabled IN (0, 1)), whatsapp_ai_version INTEGER NOT NULL DEFAULT 0, agenda_reviewed_at TEXT, stripe_customer_id TEXT, stripe_subscription_id TEXT);
+  CHECK(wa_health_status IN ('unknown','connected','disconnected','error')), wa_health_error TEXT, wa_health_updated_at TEXT, wa_alert_sent_at TEXT, wa_health_failures INTEGER NOT NULL DEFAULT 0, whatsapp_ai_enabled INTEGER NOT NULL DEFAULT 0 CHECK (whatsapp_ai_enabled IN (0, 1)), whatsapp_ai_version INTEGER NOT NULL DEFAULT 0, agenda_reviewed_at TEXT, stripe_customer_id TEXT, stripe_subscription_id TEXT, wa_connection_generation INTEGER NOT NULL DEFAULT 0, wa_connection_mode TEXT CHECK (wa_connection_mode IN ('cloud','coexistence')), wa_registration_pin_enc TEXT);
 -- [1. Account & Workspaces]
-CREATE TABLE workspace_members (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  workspace_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('owner','admin','member')),
+CREATE TABLE account_teams (
+  id TEXT PRIMARY KEY,
+  owner_user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE(workspace_id, user_id)
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 -- [1. Account & Workspaces]
-CREATE TABLE workspace_invites (
+CREATE TABLE team_members (
   id TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  email TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('admin','member')),
-  invited_by_user_id INTEGER NOT NULL REFERENCES users(id),
+  team_id TEXT NOT NULL REFERENCES account_teams(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK(role IN ('admin','member')),
+  all_workspaces INTEGER NOT NULL DEFAULT 0 CHECK(all_workspaces IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE(workspace_id, email)
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(team_id, user_id)
+);
+-- [1. Account & Workspaces]
+CREATE TABLE team_member_workspaces (
+  team_member_id TEXT NOT NULL REFERENCES team_members(id) ON DELETE CASCADE,
+  workspace_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  PRIMARY KEY (team_member_id, workspace_id)
+);
+-- [1. Account & Workspaces]
+CREATE TABLE team_invites (
+  id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL REFERENCES account_teams(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('admin','member')),
+  all_workspaces INTEGER NOT NULL DEFAULT 0 CHECK(all_workspaces IN (0,1)),
+  workspace_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(workspace_ids_json) AND json_type(workspace_ids_json)='array'),
+  token_hash TEXT NOT NULL UNIQUE,
+  invited_by_user_id INTEGER NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(team_id, email)
 );
 -- [1. Account & Workspaces]
 CREATE TABLE oauth_states (
@@ -226,8 +248,8 @@ CREATE TABLE whatsapp_health_alerts (
   attempts INTEGER NOT NULL DEFAULT 0,
   finished_at INTEGER
 );
--- [4. Funnels & Attendance Simulation]
-CREATE TABLE "funnels" (
+-- [4. Rules & Attendance Simulation]
+CREATE TABLE rules (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
@@ -240,7 +262,7 @@ CREATE TABLE "funnels" (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
--- [4. Funnels & Attendance Simulation]
+-- [4. Rules & Attendance Simulation]
 CREATE TABLE attendance_simulation_requests (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -253,7 +275,7 @@ CREATE TABLE attendance_simulation_requests (
   reply TEXT,
   PRIMARY KEY(tenant_id,user_id,request_id)
 );
--- [4. Funnels & Attendance Simulation]
+-- [4. Rules & Attendance Simulation]
 CREATE TABLE attendance_simulation_attempts (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -274,7 +296,7 @@ CREATE TABLE professionals (
   color           TEXT NOT NULL DEFAULT '#10b981',
   active          INTEGER NOT NULL DEFAULT 1,
   created_at      TEXT NOT NULL DEFAULT (datetime('now'))
-, plan_priority INTEGER, catalog_scope_json TEXT);
+, plan_priority INTEGER, catalog_scope_json TEXT, daily_hours_json TEXT);
 -- [5. Agenda & Professionals]
 CREATE TABLE appointment_blocks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -315,7 +337,7 @@ CREATE TABLE conversations (
   contact_name TEXT,
   ai_paused INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')), last_inbound_msg_id INTEGER, reply_scheduled_for INTEGER, handoff_reason TEXT, handoff_at TEXT, reply_epoch INTEGER NOT NULL DEFAULT 0, attribution_source TEXT, ad_source_id TEXT, ad_headline TEXT, ad_body TEXT, ad_source_url TEXT, ctwa_clid TEXT, attribution_campaign TEXT, attributed_at TEXT, tracking_inbound_seen INTEGER NOT NULL DEFAULT 1, tracking_text_seen INTEGER NOT NULL DEFAULT 1, crm_stage_id TEXT REFERENCES crm_stages(id), deal_value_cents INTEGER CHECK(deal_value_cents>=0), lost_reason TEXT, lost_notes TEXT, stage_updated_at TEXT, crm_entered_at TEXT, crm_ai_replied INTEGER NOT NULL DEFAULT 0, last_inbound_at TEXT, last_outbound_at TEXT, followup_anchor_msg_id INTEGER, followup_paused INTEGER NOT NULL DEFAULT 0 CHECK(followup_paused IN (0,1)), followup_opt_out INTEGER NOT NULL DEFAULT 0 CHECK(followup_opt_out IN (0,1)), followup_consent_at TEXT, followup_consent_source TEXT, followup_consent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, followup_consent_waba_id TEXT, contact_username TEXT, returning_customer INTEGER NOT NULL DEFAULT 0
-  CHECK (returning_customer IN (0, 1)),
+  CHECK (returning_customer IN (0, 1)), wa_contact_phone TEXT, wa_contact_bsuid TEXT,
   UNIQUE(tenant_id, channel, channel_account_id, external_contact_id)
 );
 -- [3. Channels & Conversations]
@@ -337,7 +359,7 @@ CREATE TABLE messages (
   media_key TEXT,
   media_mime TEXT,
   media_type TEXT
-, media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0);
+, media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0, wa_origin TEXT NOT NULL DEFAULT 'live' CHECK (wa_origin IN ('live','history','business_app')), wa_reply_to_id TEXT);
 -- [3. Channels & Conversations]
 CREATE TABLE message_attachments (
   message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -361,6 +383,86 @@ CREATE TABLE whatsapp_reply_runs (
   updated_at INTEGER NOT NULL, last_confirmed_at INTEGER,
   PRIMARY KEY (conversation_id, trigger_message_id)
 );
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_signup_attempts (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL UNIQUE REFERENCES tenants(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  generation INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  lease_token TEXT,
+  token_enc TEXT,
+  messaging_account_ids TEXT,
+  phone_number_id TEXT,
+  waba_id TEXT,
+  is_on_biz_app INTEGER CHECK (is_on_biz_app IN (0,1)),
+  subscribed INTEGER NOT NULL DEFAULT 0,
+  registered INTEGER NOT NULL DEFAULT 0
+);
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_registration_pins (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  phone_number_id TEXT NOT NULL,
+  pin_enc TEXT NOT NULL,
+  PRIMARY KEY (tenant_id,phone_number_id)
+);
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_pin_limits (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  window_start INTEGER NOT NULL,
+  attempts INTEGER NOT NULL
+);
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_sync (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  generation INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('history','smb_app_state_sync')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','requesting','syncing','complete','declined','failed','canceled')),
+  requested_by INTEGER NOT NULL,
+  deadline INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  request_id TEXT,
+  progress INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id,generation,kind)
+);
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_contacts (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  phone_number_id TEXT NOT NULL,
+  contact_id TEXT NOT NULL,
+  phone TEXT,
+  name TEXT,
+  username TEXT,
+  updated_at INTEGER NOT NULL,
+  removed INTEGER NOT NULL CHECK (removed IN (0,1)),
+  bsuid TEXT,
+  PRIMARY KEY (tenant_id,phone_number_id,contact_id)
+);
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_import_batches (
+  object_key TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  generation INTEGER NOT NULL,
+  phone_number_id TEXT NOT NULL,
+  waba_id TEXT NOT NULL,
+  field TEXT NOT NULL CHECK (field IN ('history','smb_app_state_sync','smb_message_echoes')),
+  position INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  lease_token TEXT
+);
+-- [3. Channels & Conversations]
+CREATE TABLE whatsapp_history_media (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  generation INTEGER NOT NULL,
+  message_id TEXT NOT NULL,
+  media_id TEXT NOT NULL,
+  media_type TEXT NOT NULL,
+  caption TEXT,
+  PRIMARY KEY (tenant_id,generation,message_id)
+);
 -- [5. Agenda & Professionals]
 CREATE TABLE appointments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -381,7 +483,7 @@ CREATE TABLE appointments (
   created_by_name TEXT,
   origin_conversation_id TEXT REFERENCES conversations(id),
   origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
-, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_funnel_revision TEXT, service_id TEXT);
+, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT);
 -- [6. CRM & Follow-up]
 CREATE TABLE crm_tags (
   id TEXT PRIMARY KEY,
@@ -579,13 +681,13 @@ CREATE UNIQUE INDEX idx_tenants_slug ON tenants(slug);
 CREATE INDEX idx_users_email ON users (email);
 CREATE UNIQUE INDEX idx_users_slug ON users(slug);
 CREATE INDEX idx_users_tenant ON users (tenant_id, active);
-CREATE INDEX idx_workspace_invites_email ON workspace_invites(email);
-CREATE INDEX idx_workspace_members_user ON workspace_members(user_id);
-CREATE INDEX idx_workspace_members_workspace ON workspace_members(workspace_id);
+CREATE INDEX team_members_user ON team_members(user_id, team_id);
+CREATE INDEX team_member_workspaces_ws ON team_member_workspaces(workspace_id, team_member_id);
+CREATE INDEX team_invites_team ON team_invites(team_id, created_at);
 CREATE INDEX tenants_owner_active ON tenants(owner_user_id,active);
 
 -- --- 2. Billing & Plans ---
-CREATE INDEX agency_usage_time ON plan_usage(tenant_id,metric,status,reserved_at);
+CREATE INDEX overview_usage_time ON plan_usage(tenant_id,metric,status,reserved_at);
 CREATE INDEX billing_adjustments_transaction ON billing_adjustments(transaction_id);
 CREATE INDEX idx_billing_payments_pi ON billing_payments(payment_intent_id) WHERE payment_intent_id IS NOT NULL;
 CREATE INDEX idx_billing_payments_user ON billing_payments(user_id);
@@ -603,7 +705,7 @@ CREATE UNIQUE INDEX plan_offer_published ON plan_offers(plan_id) WHERE published
 CREATE INDEX plan_usage_reserved_at ON plan_usage(tenant_id,metric,reserved_at);
 
 -- --- 3. Channels & Conversations ---
-CREATE INDEX agency_leads_entered ON conversations(tenant_id,unixepoch(crm_entered_at));
+CREATE INDEX overview_leads_entered ON conversations(tenant_id,unixepoch(crm_entered_at));
 CREATE INDEX conversations_reply_due ON conversations(reply_scheduled_for)
 WHERE reply_scheduled_for IS NOT NULL;
 CREATE INDEX crm_cards ON conversations(tenant_id,crm_entered_at DESC,id);
@@ -623,17 +725,27 @@ CREATE INDEX idx_messages_conversa ON messages(tenant_id,contact_wa_id,id);
 CREATE UNIQUE INDEX idx_messages_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;
 CREATE INDEX idx_messages_tenant_id ON messages(tenant_id,id);
 CREATE INDEX whatsapp_health_alerts_due ON whatsapp_health_alerts(next_attempt_at,lease_until) WHERE finished_at IS NULL;
+CREATE UNIQUE INDEX whatsapp_signup_claim_phone ON whatsapp_signup_attempts(phone_number_id) WHERE waba_id IS NOT NULL;
+CREATE INDEX whatsapp_signup_expiry ON whatsapp_signup_attempts(expires_at);
+CREATE INDEX whatsapp_sync_pending ON whatsapp_sync(status,deadline);
+CREATE INDEX whatsapp_import_batch_expiry ON whatsapp_import_batches(expires_at);
+CREATE INDEX whatsapp_message_order ON messages(conversation_id,julianday(created_at),id);
+CREATE INDEX whatsapp_conversation_phone ON conversations(channel_account_id,wa_contact_phone) WHERE wa_contact_phone IS NOT NULL;
+CREATE INDEX whatsapp_conversation_bsuid ON conversations(channel_account_id,wa_contact_bsuid) WHERE wa_contact_bsuid IS NOT NULL;
+CREATE INDEX whatsapp_contact_bsuid ON whatsapp_contacts(tenant_id,phone_number_id,bsuid) WHERE bsuid IS NOT NULL;
+CREATE INDEX whatsapp_business_app_echoes ON messages(conversation_id,created_at)
+  WHERE wa_origin='business_app' AND direction='out';
 
--- --- 4. Funnels & Attendance Simulation ---
+-- --- 4. Rules & Attendance Simulation ---
 CREATE INDEX attendance_simulation_attempts_tenant ON attendance_simulation_attempts(tenant_id,at,user_id);
 CREATE INDEX attendance_simulation_attempts_time ON attendance_simulation_attempts(at);
 CREATE INDEX attendance_simulation_cleanup ON attendance_simulation_requests(updated_at);
 CREATE INDEX attendance_simulation_pending ON attendance_simulation_requests(tenant_id,lease_until,user_id) WHERE status='pending';
-CREATE INDEX funnels_tenant ON funnels(tenant_id, active);
+CREATE INDEX rules_tenant ON rules(tenant_id, active);
 
 -- --- 5. Agenda & Professionals ---
-CREATE INDEX agency_appointments_confirmed ON appointments(tenant_id,confirmed_at) WHERE confirmed_at IS NOT NULL;
-CREATE INDEX agency_appointments_created ON appointments(tenant_id,created_at);
+CREATE INDEX overview_appointments_confirmed ON appointments(tenant_id,confirmed_at) WHERE confirmed_at IS NOT NULL;
+CREATE INDEX overview_appointments_created ON appointments(tenant_id,created_at);
 CREATE UNIQUE INDEX appointments_ai_confirmation_key ON appointments(tenant_id, ai_confirmation_key)
 WHERE ai_confirmation_key IS NOT NULL;
 CREATE UNIQUE INDEX appointments_ai_reply_key ON appointments(tenant_id, ai_reply_key)
@@ -644,7 +756,7 @@ CREATE INDEX idx_blocks_tenant ON appointment_blocks(tenant_id,professional_id,s
 CREATE INDEX idx_professionals_tenant ON professionals (tenant_id, active);
 
 -- --- 6. CRM & Follow-up ---
-CREATE INDEX agency_conversions_created ON conversation_conversions(tenant_id,created_at);
+CREATE INDEX overview_conversions_created ON conversation_conversions(tenant_id,created_at);
 CREATE INDEX conversation_conversions_recent ON conversation_conversions(tenant_id,conversation_id,created_at DESC,id DESC);
 CREATE UNIQUE INDEX crm_stages_booking ON crm_stages(tenant_id) WHERE is_system_booking=1;
 CREATE UNIQUE INDEX crm_stages_initial ON crm_stages(tenant_id) WHERE is_default_initial=1;
@@ -801,7 +913,7 @@ END;
 
 -- --- 3. Channels & Conversations ---
 CREATE TRIGGER crm_record_inbound AFTER INSERT ON messages
-WHEN NEW.direction='in' AND NEW.conversation_id IS NOT NULL
+WHEN NEW.wa_origin<>'history' AND NEW.direction='in' AND NEW.conversation_id IS NOT NULL
 BEGIN
   UPDATE conversations SET crm_entered_at=coalesce(crm_entered_at,NEW.provider_received_at,NEW.created_at),
     crm_stage_id=coalesce(crm_stage_id,(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1
@@ -823,10 +935,24 @@ BEGIN
     AND status IN ('pending','processing');
 END;
 CREATE TRIGGER crm_record_outbound AFTER INSERT ON messages
-WHEN NEW.direction='out' AND NEW.conversation_id IS NOT NULL AND NEW.external_message_id IS NOT NULL
+WHEN NEW.wa_origin<>'history' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL AND NEW.external_message_id IS NOT NULL
   AND NEW.external_message_id NOT GLOB 'human_*'
 BEGIN
-  UPDATE conversations SET last_outbound_at=NEW.created_at WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id;
+  UPDATE conversations SET last_outbound_at=NEW.created_at WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
+    AND (last_outbound_at IS NULL OR julianday(NEW.created_at)>=julianday(last_outbound_at));
+END;
+CREATE TRIGGER whatsapp_cancel_reply_on_business_app_echo AFTER INSERT ON messages
+WHEN NEW.wa_origin='business_app' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL
+BEGIN
+  UPDATE conversations SET reply_scheduled_for=NULL,reply_epoch=reply_epoch+1
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND reply_scheduled_for IS NOT NULL
+    AND EXISTS (SELECT 1 FROM messages m WHERE m.id=last_inbound_msg_id AND m.status='received'
+      AND (m.external_message_id=NEW.wa_reply_to_id OR (NEW.wa_reply_to_id IS NULL
+        AND julianday(m.provider_received_at)<julianday(NEW.created_at))));
+  UPDATE messages SET status='answered'
+  WHERE conversation_id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND direction='in' AND status='received'
+    AND (external_message_id=NEW.wa_reply_to_id OR (NEW.wa_reply_to_id IS NULL
+      AND julianday(provider_received_at)<julianday(NEW.created_at)));
 END;
 CREATE TRIGGER crm_stage_workspace_insert BEFORE INSERT ON conversations
 WHEN NEW.crm_stage_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM crm_stages WHERE id=NEW.crm_stage_id AND tenant_id=NEW.tenant_id)
@@ -871,7 +997,7 @@ BEGIN
   UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1 WHERE id=NEW.id;
 END;
 
--- --- 4. Funnels & Attendance Simulation ---
+-- --- 4. Rules & Attendance Simulation ---
 CREATE TRIGGER attendance_simulation_attempt_limit BEFORE INSERT ON attendance_simulation_attempts BEGIN
   SELECT CASE WHEN EXISTS(SELECT 1 FROM attendance_simulation_requests
     WHERE tenant_id=NEW.tenant_id AND user_id=NEW.user_id AND status='pending' AND lease_until>NEW.at)
@@ -892,9 +1018,23 @@ WHEN NEW.status='pending' BEGIN
   INSERT INTO attendance_simulation_attempts(tenant_id,user_id,at) VALUES(NEW.tenant_id,NEW.user_id,NEW.updated_at);
 END;
 CREATE TRIGGER attendance_simulation_validate BEFORE INSERT ON attendance_simulation_requests
-WHEN NOT EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=NEW.tenant_id
-  LEFT JOIN workspace_members wm ON wm.workspace_id=t.id AND wm.user_id=u.id
-  WHERE u.id=NEW.user_id AND u.active=1 AND t.active=1 AND (t.owner_user_id=u.id OR wm.role IN ('owner','admin'))) BEGIN
+WHEN NOT EXISTS(
+  SELECT 1 FROM users u
+  JOIN tenants t ON t.id = NEW.tenant_id
+  WHERE u.id = NEW.user_id AND u.active = 1 AND t.active = 1 AND (
+    t.owner_user_id = u.id OR EXISTS (
+      SELECT 1 FROM team_members tm
+      JOIN account_teams at ON at.id = tm.team_id
+      WHERE at.owner_user_id = t.owner_user_id
+        AND tm.user_id = u.id
+        AND tm.role = 'admin'
+        AND (tm.all_workspaces = 1 OR EXISTS (
+          SELECT 1 FROM team_member_workspaces tmw
+          WHERE tmw.team_member_id = tm.id AND tmw.workspace_id = t.id
+        ))
+    )
+  )
+) BEGIN
   SELECT RAISE(ABORT,'SIMULATION_ACCESS_CHANGED');
 END;
 

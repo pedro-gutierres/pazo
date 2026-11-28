@@ -10,7 +10,7 @@ import { disconnectTenantWhatsApp } from '../src/account/business-repo';
 import { flushWhatsAppAlerts, observeWhatsAppSend, recordWhatsAppHealth } from '../src/channels/whatsapp-health';
 import { sendText } from '../src/channels/whatsapp';
 import type { Env } from '../src/shared/types';
-import { MockD1Database } from './d1-mock';
+import { MockD1Database } from './helpers/d1-mock';
 
 function setup() {
   const db = new MockD1Database();

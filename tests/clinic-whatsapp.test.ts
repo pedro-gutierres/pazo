@@ -7,7 +7,7 @@ import type { Env, QueueJob } from "../src/shared/types";
 import { processWhatsAppSyncRequests, receiveWhatsAppCoexistence } from "../src/channels/whatsapp-coexistence";
 import { ensureConversation } from "../src/channels/channel-conversations-repo";
 import { recordWhatsAppInbound } from "../src/channels/whatsapp-replies-repo";
-import { MockD1Database } from "./d1-mock";
+import { MockD1Database } from "./helpers/d1-mock";
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {

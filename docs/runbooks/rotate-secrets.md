@@ -1,0 +1,66 @@
+# Runbook — Rotação de Segredos e Manutenção de Superadmin
+
+Este guia descreve como configurar e rotacionar segredos críticos do Pazo no Cloudflare Workers sem derrubar o serviço inesperadamente.
+
+> **Importante:** `wrangler.jsonc` define `"keep_vars": true` para preservar variáveis cadastradas no painel da Cloudflare entre deploys. Segredos nunca devem ser commitados em `wrangler.jsonc` nem no Git.
+
+---
+
+## 1. Rotação de `AUTH_SECRET` (Sessões HMAC)
+
+**Impacto:** invalida imediatamente todas as sessões autenticadas (`auth_session`) — todos os usuários precisarão fazer login novamente.
+
+```sh
+# Gerar segredo criptográfico de 256 bits (32 bytes em hex)
+openssl rand -hex 32 | npx wrangler secret put AUTH_SECRET
+```
+
+**Checklist pós-rotação:**
+1. Confirmar que `TOKEN_ENCRYPTION_KEY` está configurada separadamente antes de rotacionar `AUTH_SECRET` (para não afetar descriptografia de tokens de canais).
+2. Testar login no domínio principal (`pazo.dev`) e em um portal de equipe (`<slug>.pazo.dev`).
+
+---
+
+## 2. Gestão de `TOKEN_ENCRYPTION_KEY` (Tokens de Canais, CAPI e Webhooks)
+
+**Impacto:** usada em AES-GCM (`enc:v1:`) para `tenants.access_token_enc`, `channel_accounts.access_token_enc`, `workspace_tracking_configs.meta_access_token_enc`, `workspace_webhooks.secret_enc` e PINs de coexistência.
+
+- **Nunca altere `TOKEN_ENCRYPTION_KEY` sem re-criptografar os registros existentes** (em pré-lançamento sem contas conectadas, pode ser definida diretamente).
+
+```sh
+openssl rand -hex 32 | npx wrangler secret put TOKEN_ENCRYPTION_KEY
+```
+
+---
+
+## 3. Rotação sem Downtime de `META_APP_SECRET` / `META_APP_SECRETS`
+
+O Pazo aceita múltiplos app secrets separados por vírgula em `META_APP_SECRETS` na validação HMAC-SHA256 dos webhooks da Meta, e usa `META_APP_SECRET` como segredo primário no OAuth:
+
+1. Gere o novo segredo no App Dashboard da Meta.
+2. Atualize `META_APP_SECRETS` com `"<novo>,<antigo>"`:
+   ```sh
+   npx wrangler secret put META_APP_SECRETS
+   ```
+3. Atualize `META_APP_SECRET` para o `<novo>`:
+   ```sh
+   npx wrangler secret put META_APP_SECRET
+   ```
+4. Após confirmar que os webhooks assinados com o novo segredo estão passando, remova o `<antigo>` de `META_APP_SECRETS`.
+
+---
+
+## 4. Rotação de `WA_VERIFY_TOKEN` e `IG_VERIFY_TOKEN`
+
+1. Atualize o secret correspondente (`npx wrangler secret put WA_VERIFY_TOKEN` ou `IG_VERIFY_TOKEN`).
+2. Revalide o callback `/webhook` ou `/webhook/instagram` no painel da Meta usando o novo valor.
+
+---
+
+## 5. Atualização de `SUPERADMIN_EMAILS`
+
+`SUPERADMIN_EMAILS` fica em `wrangler.jsonc` (`vars`) como allowlist separada por vírgula (somente contas com `users.role = 'superadmin'` **e** presentes na allowlist têm acesso a `/admin` e `/api/admin/*`).
+
+Para alterar quem tem acesso administrativo global:
+1. Atualize `SUPERADMIN_EMAILS` em `wrangler.jsonc` (ou nas variáveis do Worker na Cloudflare).
+2. Publique o Worker (`npm run deploy`) e confirme em `/api/admin/overview` que contas removidas recebem `403`.

@@ -1,4 +1,4 @@
-import type { RuleDefinition } from '../src/rules/contract';
+import type { RuleDefinition } from '../../src/rules/contract';
 
 export const serviceRule = { objective_type: 'schedule_service', steps: { service_ids: ['avaliacao'] } } satisfies RuleDefinition;
 export const handoffRule = { objective_type: 'qualify_handoff', steps: { attendance_mode: 'chat', qualification_questions: ['Qual é sua meta?'] } } satisfies RuleDefinition;

@@ -3,7 +3,7 @@
 ## Estado operacional
 
 O Atendimento suporta WhatsApp e Instagram Direct. O negócio tem uma agenda compartilhada
-e conversas independentes por canal, conta e contato. Cada canal usa um funil escolhido
+e conversas independentes por canal, conta e contato. Cada canal usa uma regra escolhida
 manualmente pelo titular ou administrador e tem sua própria prontidão e ativação.
 
 O WhatsApp usa as credenciais existentes em `tenants`. O Instagram usa uma conta
@@ -14,9 +14,9 @@ para leitura no histórico.
 ## Contratos atuais
 
 - `tenants.bot_config` guarda fatos e políticas do negócio. Em `bot_config.channels.<canal>`
-  ficam as preferências de comunicação e o `funnel_id` da seleção manual.
-- `/api/funnels` gerencia os funis de atendimento por negócio. Cada objetivo guarda suas
-  respostas, objeções e FAQ em `funnels.steps_json`.
+  ficam as preferências de comunicação e o `rule_id` da seleção manual.
+- `/api/rules` gerencia as regras de atendimento por negócio. Cada objetivo guarda suas
+  respostas, objeções e FAQ em `rules.steps_json`.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados.
   `GET`/`PATCH /api/channels/<canal>/config` lê e grava os parâmetros de WhatsApp ou Instagram.
 - `/api/channels/<canal>/conversations` lista conversas. A identidade persistida
@@ -31,7 +31,7 @@ para leitura no histórico.
 O webhook da Meta valida a assinatura e envia o trabalho para a fila. O consumidor
 identifica negócio e conversa, deduplica a mensagem, grava ou recupera mídia,
 consulta pausa e permissão de operação, monta o prompt com negócio, canal e agenda,
-chama a IA e verifica a versão do funil antes de gravar ações ou enviar a resposta. Falhas transitórias retornam à fila. O mesmo
+chama a IA e verifica a versão da regra antes de gravar ações ou enviar a resposta. Falhas transitórias retornam à fila. O mesmo
 histórico aparece no painel e pode ser pausado para atendimento humano.
 
 As rotas `/webhook` e `/webhook/instagram` usam a mesma fila. O consumidor aceita jobs
@@ -50,8 +50,8 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 - Configurar `META_APP_ID`, `META_EMBEDDED_CONFIG_ID` e `WA_VERIFY_TOKEN`. Usar
   `META_APP_SECRET` como segredo primário de OAuth. Segredos adicionais em
   `META_APP_SECRETS` também são aceitos na verificação de assinatura. Provisionar as
-  filas de importação e de falhas declaradas no Wrangler e aplicar as migrações
-  `0006_channels_whatsapp_coexistence.sql` e `0007_channels_whatsapp_contact_identity.sql` antes do deploy.
+  filas de importação e de falhas declaradas no Wrangler e aplicar o schema consolidado
+  `migrations/0001_schema.sql` antes do deploy.
 - Testar com um número novo e outro no WhatsApp Business. Confirmar conexão, mensagens
   nos dois sentidos, importação autorizada e recusada, espelhamento das respostas do celular,
   cancelamento da resposta pendente e recuperação do PIN do número novo pelo titular.
@@ -155,21 +155,21 @@ Consulte também o mapa completo e as regras de evolução em `AGENTS.md`.
 - `src/index.ts` despacha entradas HTTP, fila e tarefas agendadas. `src/db.ts` consolida a superfície pública de consultas.
 - Os módulos de backend ficam organizados por domínio:
   - `src/attendance/`: atendimento por IA (`prompt/` modular, `engine.ts` motor único de atendimento, `tools.ts` ferramentas nativas do Claude, `reply-engine.ts` adaptador de produção, `simulation.ts`, `simulation-ai.ts`, `actions.ts`, `activation.ts`, `text.ts`).
-  - `src/funnels/`: contrato dos 4 objetivos oficiais (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), validação, impacto de mudanças e repositório D1.
+  - `src/rules/`: contrato dos 4 objetivos oficiais (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), validação, impacto de mudanças e repositório D1.
   - `src/catalog/`: catálogo unificado de serviços e produtos, preços e escopo de profissionais.
-  - `src/channels/`: pipeline da fila (`pipeline.ts` → `inbound.ts` → `attendance/reply-engine.ts` → `delivery.ts`), adaptadores de WhatsApp e Instagram, configuração de canal e repositórios de conversas.
+  - `src/channels/`: pipeline da fila (`pipeline.ts` → `inbound.ts` → `attendance/reply-engine.ts` → `delivery.ts`), adaptadores de WhatsApp e Instagram, coexistência, configuração de canal e repositórios de conversas.
   - `src/agenda/`: agendamentos, bloqueios, prontidão e confirmações de véspera.
   - `src/crm/`: pipeline CRM, follow-ups, tracking/CAPI e entregas de webhooks.
-  - `src/billing/`: planos, cotas e integração Paddle.
-  - `src/account/`: autenticação, sessão, permissões, workspaces, onboarding e e-mails.
+  - `src/billing/`: planos, cotas e integração Stripe Billing.
+  - `src/account/`: autenticação, sessão, permissões, workspaces, equipes, onboarding e e-mails.
   - `src/support/`: suporte da própria plataforma Pazo.
-  - `src/shared/`: utilitários transversais (`types.ts`, `claude.ts`, `http.ts`, `dates.ts`, `media.ts`, `voice.ts`, `dashboard-navigation.ts`).
-- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `clinic.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `funnels.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `overview.ts`, `media.ts`).
-- `src/client/` contém os módulos TypeScript do painel compilados para `public/js/` e `public/js/inbox/` via `npm run build:client` (esbuild).
+  - `src/shared/`: utilitários transversais (`types.ts`, `claude.ts`, `http.ts`, `dates.ts`, `media.ts`, `voice.ts`, `slug.ts`, `dashboard-navigation.ts`).
+- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `team.ts`, `clinic.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `rules.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `overview.ts`, `media.ts`).
+- `src/client/` contém os módulos TypeScript do painel compilados para `public/js/` via `npm run build:client` (esbuild, não versionados no Git).
 
 ## Ajuda de preenchimento
 
-Nos cadastros de produtos e serviços e na criação de funis, use um botão de ajuda
+Nos cadastros de produtos e serviços e na criação de regras, use um botão de ajuda
 com interrogação ao lado do rótulo. A ajuda deve funcionar com mouse, toque e
 teclado. Explique para que o dado serve e quais informações preencher. Dê um
 exemplo curto quando ele ajudar a aplicar a orientação. Se o dado for usado como
@@ -179,13 +179,12 @@ campo deve conter.
 
 ## Banco de Dados e Migrações
 
-- O arquivo `migrations/0001_schema.sql` contém o baseline consolidado do schema organizado por domínio (incluindo o seed inicial de `plan_offers`) e é **imutável** após aplicado.
-- Nunca altere migrações já aplicadas em produção. Para novas funcionalidades ou ajustes estruturais, crie sempre o próximo arquivo sequencial de 4 dígitos no padrão:
-  `migrations/NNNN_<dominio>_<descricao>.sql` (ex.: `0002_funnels_add_tag_filter.sql`).
-- Mantenha `FOREIGN KEY`s, `CHECK` constraints e índices coerentes com o domínio; ao reconstruir tabelas no SQLite, valide `PRAGMA foreign_key_check` na suíte de testes.
-- **Ordem obrigatória de rollout:**
-  1. Criar a nova migração `migrations/NNNN_<dominio>_<descricao>.sql`.
-  2. Validar com `npm run typecheck && npm run build && npm test`.
+- O arquivo `migrations/0001_schema.sql` contém o schema consolidado do banco organizado por domínio (incluindo o seed inicial de `plan_offers`).
+- Enquanto a plataforma estiver em pré-lançamento (sem usuários reais), alterações estruturais são consolidadas diretamente em `migrations/0001_schema.sql`. Após o lançamento em produção, `0001_schema.sql` torna-se **imutável** e novas alterações passam a usar o padrão sequencial de 4 dígitos `migrations/NNNN_<dominio>_<descricao>.sql` (ex.: `migrations/0002_rules_add_tag_filter.sql`).
+- Mantenha `FOREIGN KEY`s, `CHECK` constraints e índices coerentes com o domínio; valide `PRAGMA foreign_key_check` na suíte de testes.
+- **Ordem obrigatória de rollout** (veja [runbook de migrações D1](runbooks/d1-migration.md)):
+  1. Atualizar o schema em `migrations/`.
+  2. Validar com `npm run typecheck && npm run build && npm run check:docs && npm test`.
   3. Aplicar localmente (`npm run db:migrate:local`) e testar.
   4. Aplicar remotamente (`npm run db:migrate:remote`) **antes** de publicar o Worker (`npm run deploy`).
 

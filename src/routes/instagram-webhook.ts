@@ -1,15 +1,7 @@
 import { instagramTransport } from '../channels/transport';
-import { SECURITY_HEADERS, readBounded } from '../shared/http';
+import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
 import { connectedInstagramByExternalId } from '../channels/instagram-accounts-repo';
 import type { Env, InstagramInboundJob } from '../shared/types';
-
-async function validVerifyToken(token: string | null, expected?: string) {
-  if (!token || !expected) return false;
-  const encoder = new TextEncoder();
-  const [given, configured] = await Promise.all([token,expected].map(value=>crypto.subtle.digest('SHA-256',encoder.encode(value))));
-  const expectedBytes = new Uint8Array(configured);
-  return new Uint8Array(given).reduce((sum,byte,index)=>sum | (byte ^ expectedBytes[index]),0) === 0;
-}
 
 export async function handleInstagramWebhook(request: Request, env: Env, url: URL): Promise<Response | null> {
   if (url.pathname.replace(/\/+$/, '') !== '/webhook/instagram') return null;
@@ -19,7 +11,7 @@ export async function handleInstagramWebhook(request: Request, env: Env, url: UR
   if (request.method === 'GET') {
     const token = url.searchParams.get('hub.verify_token');
     const challenge = url.searchParams.get('hub.challenge');
-    return url.searchParams.get('hub.mode') === 'subscribe' && challenge && await validVerifyToken(token,env.IG_VERIFY_TOKEN?.trim())
+    return url.searchParams.get('hub.mode') === 'subscribe' && challenge && await verifyWebhookToken(token, env.IG_VERIFY_TOKEN)
       ? reply(challenge) : reply('forbidden', 403);
   }
   if (request.method !== 'POST') return reply('method not allowed', 405);

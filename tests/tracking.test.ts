@@ -11,7 +11,7 @@ import { finishReply, recordWhatsAppInbound } from '../src/channels/whatsapp-rep
 import type { Env, InboundJob } from '../src/shared/types';
 import { verifyWebhookDestination } from '../src/crm/webhook-destination';
 import { extractJobs } from '../src/channels/whatsapp';
-import { MockD1Database } from './d1-mock';
+import { MockD1Database } from './helpers/d1-mock';
 
 const phoneId = '123456789';
 const phone = '5511999887766';

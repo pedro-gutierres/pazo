@@ -1,7 +1,7 @@
 import type { Env } from '../shared/types';
 import { whatsappTransport } from '../channels/transport';
 import { receiveWhatsAppCoexistence } from '../channels/whatsapp-coexistence';
-import { readBounded, SECURITY_HEADERS } from '../shared/http';
+import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
 
 const { verifySignature, extractJobs } = whatsappTransport;
 
@@ -14,10 +14,9 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, url: URL
     // 1) Verificação inicial da Meta
     if (request.method === "GET") {
       const mode = url.searchParams.get("hub.mode");
-      const token = url.searchParams.get("hub.verify_token")?.trim();
+      const token = url.searchParams.get("hub.verify_token");
       const challenge = url.searchParams.get("hub.challenge");
-      const expectedToken = env.WA_VERIFY_TOKEN?.trim();
-      if (mode === "subscribe" && token && expectedToken && token === expectedToken && challenge) {
+      if (mode === "subscribe" && challenge && await verifyWebhookToken(token, env.WA_VERIFY_TOKEN)) {
         return new Response(challenge, { status: 200, headers: { "content-type": "text/plain", ...SECURITY_HEADERS } });
       }
       return new Response("forbidden", { status: 403, headers: SECURITY_HEADERS });

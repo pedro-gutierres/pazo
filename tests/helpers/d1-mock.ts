@@ -1,13 +1,34 @@
-import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
+
+async function loadNodeSqlite(): Promise<typeof import("node:sqlite")> {
+  const major = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
+  if (major < 24) {
+    throw new Error(
+      `[Pazo Tests] Node.js v${process.versions.node} detectado, mas este projeto exige Node.js 24+ (com suporte a "node:sqlite"). ` +
+        `Execute "nvm use" (usando o .nvmrc na raiz) ou atualize o Node.js.`,
+    );
+  }
+  try {
+    return await import("node:sqlite");
+  } catch (err) {
+    throw new Error(
+      `[Pazo Tests] Módulo nativo "node:sqlite" indisponível no Node.js v${process.versions.node}. ` +
+        `Este projeto exige Node.js 24+ (execute "nvm use").`,
+      { cause: err },
+    );
+  }
+}
+
+const { DatabaseSync } = await loadNodeSqlite();
 
 class MockPreparedStatement {
-  private readonly db: DatabaseSync;
+  private readonly db: NodeDatabaseSync;
   private readonly sql: string;
   private readonly params: unknown[];
 
-  constructor(db: DatabaseSync, sql: string, params: unknown[] = []) {
+  constructor(db: NodeDatabaseSync, sql: string, params: unknown[] = []) {
     this.db = db;
     this.sql = sql;
     this.params = params;
@@ -52,11 +73,10 @@ class MockPreparedStatement {
   }
   async all<T = Record<string, unknown>>() { return this.allSync<T>(); }
   async run() { return this.runSync(); }
-
 }
 
 export class MockD1Database {
-  public readonly sqlite: DatabaseSync;
+  public readonly sqlite: NodeDatabaseSync;
 
   constructor() {
     this.sqlite = new DatabaseSync(":memory:");

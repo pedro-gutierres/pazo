@@ -1,4 +1,4 @@
-import { serviceRule, handoffRule, salesRule, triageRule, claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
+import { serviceRule, handoffRule, salesRule, triageRule, claudeText, claudeToolUse, lastToolResult } from './helpers/rule-fixtures';
 import type { RuleDefinition } from '../src/rules/contract';
 import assert from "node:assert/strict";
 import test from "node:test";

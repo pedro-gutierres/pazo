@@ -1,4 +1,4 @@
-import { handoffRule, seedRule } from './rule-fixtures';
+import { handoffRule, seedRule } from './helpers/rule-fixtures';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { listMetaTemplates, renderTemplate, templateMatches } from '../src/crm/f
 import { processFollowups } from '../src/crm/followup-processing';
 import { ensureConversation, setChannelAiPaused } from '../src/channels/channel-conversations-repo';
 import { confirmReplyPart, finishReply, recordWhatsAppInbound, type ReplyRun } from '../src/channels/whatsapp-replies-repo';
-import { MockD1Database } from './d1-mock';
+import { MockD1Database } from './helpers/d1-mock';
 import type { Env, InboundJob } from '../src/shared/types';
 
 const crm='/api/workspace/crm';

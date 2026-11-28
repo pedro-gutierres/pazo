@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker from '../src/index';
 import type { Env } from '../src/shared/types';
-import { MockD1Database } from './d1-mock';
+import { MockD1Database } from './helpers/d1-mock';
 import { createRegistrationVerification } from '../src/account/registration-verification';
 import { slugifyTeamName, validateTeamSlug } from '../src/account/team-slug';
 import { extractPortalSubdomain, resolvePortalHost } from '../src/account/portal-host';

@@ -1,23 +1,23 @@
 # Homologação do Pazo
 
-Atualizado em 19/11/2026.
+Atualizado em 27/11/2026.
 
 | Etapa | Situação |
 | --- | --- |
-| 1 · Fundação para agências | Concluída no histórico do projeto. Sem registro localizado de homologação em ambiente isolado. |
-| 2 · Estúdio da IA e templates de workspace | Concluída no histórico do projeto. Sem registro localizado de homologação em ambiente isolado. |
+| 1 · Fundação multi-workspace e equipes | Concluída no histórico do projeto. Sem registro localizado de homologação em ambiente isolado. |
+| 2 · Regras de atendimento e catálogo | Concluída no histórico do projeto. Sem registro localizado de homologação em ambiente isolado. |
 | 3 · Tráfego & Integrações | Pendente validar a atribuição e a CAPI com a Meta e receber um webhook assinado em um destino HTTPS de teste. |
 | 4 · Mini-CRM e Follow-up | Pendente validar o CRM no navegador e confirmar dois envios reais pelo WhatsApp em ambiente isolado, um de texto e outro de template. |
 
-As migrações `0029` a `0032` já foram aplicadas em produção. A `0032` foi aplicada ao D1 `pazo-db` antes do deploy automático do commit `cee900a`. A página inicial e `/health` responderam HTTP 200 após a publicação. Na Etapa 4, `npm run build:client`, `npm run typecheck` e `npm test` passaram antes do push. Esses resultados registram a publicação e a validação automatizada. Os cenários abaixo verificam o comportamento no navegador e nas integrações externas.
+Todo o schema de banco das Etapas 1 a 4 (além de Instagram, Equipes e Coexistência WhatsApp) está consolidado em [`migrations/0001_schema.sql`](../migrations/0001_schema.sql). Os cenários abaixo verificam o comportamento no navegador e nas integrações externas.
 
 ## Ambiente de homologação
 
-- [ ] Preparar um Worker com D1 e fila próprios, isolados de produção. Aplicar as migrações até a [`0032`](../migrations/0032_crm_pipeline_and_followup.sql) antes de publicar o Worker de homologação. Confirmar que o cron de um minuto está ativo.
+- [ ] Preparar um Worker com D1 e fila próprios, isolados de produção. Aplicar o schema consolidado [`0001_schema.sql`](../migrations/0001_schema.sql) antes de publicar o Worker de homologação. Confirmar que os crons configurados em `wrangler.jsonc` estão ativos.
 - [ ] Conectar uma conta WhatsApp Business (WABA) de teste ao webhook desse Worker. Configurar as credenciais de teste via secrets e usar um número destinatário autorizado. Separar um template `APPROVED`, com nome e idioma conhecidos e variáveis posicionais de texto no corpo ou no cabeçalho.
 - [ ] Separar Dataset ID, token CAPI, Test Event Code e, para verificar o fallback sem clique, o Facebook Page ID. Preparar um anúncio Click-to-WhatsApp controlado e um receptor HTTPS de teste com acesso ao corpo bruto da requisição.
 
-O `pazo-paddle-sandbox` é dedicado a cobrança e bloqueia os fluxos de atendimento necessários para esses testes.
+Ambientes dedicados apenas a testes de cobrança (Stripe Billing sandbox) devem ser mantidos separados do ambiente de homologação de atendimento para não bloquear fluxos de mensageria.
 
 ## Etapas 1 e 2 · Regressão recomendada
 

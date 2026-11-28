@@ -14,7 +14,7 @@ import { workspaceSettingsMissing } from '../src/shared/business-rules';
 import { ruleObjectiveSummary } from '../src/rules/contract';
 import type { Env } from '../src/shared/types';
 import { PLANS } from '../src/billing/plans';
-import { handoffRule, serviceRule, salesRule, triageRule } from './rule-fixtures';
+import { handoffRule, serviceRule, salesRule, triageRule } from './helpers/rule-fixtures';
 
 // DOM-only tests: no browser, network, external scripts, screenshots or layout rendering.
 async function dom(html:string, scripts:string[]=['public/js/ui.js']) {

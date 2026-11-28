@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker, { runDayBeforeConfirmations } from '../src/index';
-import { MockD1Database } from './d1-mock';
+import { MockD1Database } from './helpers/d1-mock';
 import { loadCommercialAccess } from '../src/account/access';
 import { resolveAttendance, type RuleBehavior } from '../src/rules/contract';
 import { getTenantById, isCrucialConfigComplete, checkAppointmentConflict, createAppointment } from '../src/db';
@@ -20,7 +20,7 @@ import { LOGIN_HTML } from '../src/views/login';
 import { INBOX_HTML } from '../src/views/inbox';
 import fs from 'node:fs';
 import { extractJobs } from '../src/channels/whatsapp';
-import { serviceRule, handoffRule, salesRule, triageRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
+import { serviceRule, handoffRule, salesRule, triageRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './helpers/rule-fixtures';
 import vm from 'node:vm';
 
 function catalogPrice(id:string) {

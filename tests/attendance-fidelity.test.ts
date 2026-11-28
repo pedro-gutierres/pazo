@@ -7,8 +7,8 @@ import { executeCatalogLookup } from '../src/attendance/tools';
 import type { RuleDefinition } from '../src/rules/contract';
 import worker from '../src/index';
 import type { BotConfig, Env, QueueJob } from '../src/shared/types';
-import { MockD1Database } from './d1-mock';
-import { claudeText, claudeToolUse, lastToolResult } from './rule-fixtures';
+import { MockD1Database } from './helpers/d1-mock';
+import { claudeText, claudeToolUse, lastToolResult } from './helpers/rule-fixtures';
 
 const immediate = { response_delay_seconds: 0 };
 

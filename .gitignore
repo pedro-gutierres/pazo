@@ -9,3 +9,6 @@ node_modules/
 .DS_Store
 .agents/
 repomix-output.xml
+# Artefatos gerados pelo build (src/client/* e src/styles/tailwind.css)
+public/js/
+public/css/tailwind.css

@@ -4,7 +4,7 @@ import path from "node:path";
 import worker from "../src/index";
 import { generateUserSlug, generateWorkspaceSlug, isUserSlug, isWorkspaceSlug } from "../src/shared/slug";
 import type { Env } from "../src/shared/types";
-import { MockD1Database } from "./d1-mock";
+import { MockD1Database } from "./helpers/d1-mock";
 import { getTenantById } from "../src/db";
 import { createRegistrationVerification } from "../src/account/registration-verification";
 import { reservePlanUsage, planUsage, PLANS } from "../src/billing/plans";

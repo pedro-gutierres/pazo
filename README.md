@@ -1,57 +1,76 @@
 # Pazo
 
-Plataforma inteligente de atendimento, triagem e agendamento via WhatsApp com inteligência artificial para clínicas.
+Plataforma inteligente de atendimento, triagem, vendas e agendamento multicanal (**WhatsApp** e **Instagram Direct**) com inteligência artificial, agenda compartilhada, CRM, follow-up e portal de equipes, executada em Cloudflare Workers + D1 + R2 + Queues.
 
 ## Requisitos
 
-- Node.js 24+ com suporte a `node:sqlite`
-- Cloudflare Wrangler CLI
+- **Node.js 24+** com suporte nativo a `node:sqlite` (use `nvm use` com o arquivo [`.nvmrc`](.nvmrc))
+- **Cloudflare Wrangler CLI** (`npx wrangler`)
 
 ## Instalação e Desenvolvimento
 
 ```sh
-# Instalar dependências
+# 1. Usar Node 24+
+nvm use
+
+# 2. Instalar dependências
 npm install
 
-# Aplicar migrações no banco local (Cloudflare D1)
+# 3. Criar variáveis locais a partir do modelo canônico
+cp .dev.vars.example .dev.vars
+
+# 4. Aplicar o schema consolidado no banco local (Cloudflare D1)
 npm run db:migrate:local
 
-# Iniciar servidor local
+# 5. Compilar CSS/JS do painel e iniciar o servidor local
 npm run dev
 ```
+
+> **Artefatos de build:** os bundles gerados em `public/js/` e `public/css/tailwind.css` não são versionados no Git — eles são compilados automaticamente por `npm run build` (e pelos hooks `predev` e `predeploy`). Apenas `public/css/pazo.css`, `public/brand/` e `public/_headers` permanecem rastreados.
 
 ## Validação e Testes
 
 ```sh
-# Checagem de tipos estáticos
+# Checagem estática de tipos (Worker + Client)
 npm run typecheck
 
-# Execução de todos os testes unitários e de integração
+# Build de CSS (Tailwind) e JS modular do painel (esbuild)
+npm run build
+
+# Consistência da documentação, migrações e .dev.vars.example
+npm run check:docs
+
+# Execução de todas as suítes de testes (descoberta automática de tests/**/*.test.ts)
 npm test
+
+# Filtrar suítes específicas ou rodar em modo watch
+npm test -- clinic-whatsapp
+npm run test:watch -- overview
 ```
 
-Veja o [checklist de homologação](docs/README-HOMOLOGACAO.md) para acompanhar os testes com a Meta e as demais verificações das Etapas 1 a 4.
+## Configuração de Ambiente e Segredos
 
-## Configuração de Ambiente
+Todas as variáveis e segredos suportados pelo Worker estão documentados em [`.dev.vars.example`](.dev.vars.example). Para desenvolvimento local, copie-o para `.dev.vars` (ignorado pelo Git) e preencha os valores necessários.
 
-Crie o arquivo `.dev.vars` (ignorado pelo Git) com as variáveis necessárias para desenvolvimento local:
+Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em `wrangler.jsonc`). Para rotação de `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `META_APP_SECRET(S)` e manutenção de `SUPERADMIN_EMAILS`, siga o [runbook de rotação de segredos](docs/runbooks/rotate-secrets.md).
 
-```env
-META_APP_SECRETS=
-WA_VERIFY_TOKEN=
-ANTHROPIC_API_KEY=
-AUTH_SECRET=
-TOKEN_ENCRYPTION_KEY=
-RESEND_API_KEY=
-EMAIL_FROM=Pazo <seguranca@pazo.dev>
-```
+## Dados do Negócio, Regras e Canais
 
-## Dados do negócio e canais
+- `tenants.bot_config` guarda informações e políticas compartilhadas do negócio. As preferências por canal ficam em `bot_config.channels.<canal>` (incluindo `rule_id` e `allow_catalog_actions`).
+- `GET`/`PATCH /api/business/config` gerenciam os dados compartilhados; `GET`/`PATCH /api/channels/<canal>/config` gerenciam WhatsApp e Instagram.
+- `/api/rules` gerencia as regras de atendimento nos **4 objetivos oficiais** (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), sempre integradas ao catálogo (`/api/catalog`).
+- Conversas são isoladas por negócio, canal, conta conectada e contato: `GET /api/channels/<canal>/conversations`, `GET .../<id>/messages`, `.../sync`, `.../<id>/pause`, `.../<id>/send` e `.../<id>/clear` (com envio externo implementado para **WhatsApp** e **Instagram Direct**).
 
-`tenants.bot_config` guarda as informações e políticas compartilhadas. As escolhas de atendimento ficam em `bot_config.channels.<canal>`. Configurações antigas são migradas para `channels.whatsapp`.
+## Banco de Dados e Migrações (D1)
 
-Para gravações novas, use `PATCH /api/business/config` para dados compartilhados e `PATCH /api/channels/whatsapp/config` para instruções do WhatsApp. Os dois endpoints recebem apenas os campos da sua área e preservam o restante do JSON. O mesmo formato de parâmetros aceita outros identificadores de canal na rota quando uma integração for adicionada.
+Enquanto a plataforma está em fase **pré-lançamento** (sem usuários em produção), o schema completo do banco fica consolidado em [`migrations/0001_schema.sql`](migrations/0001_schema.sql). Após a entrada em produção, novas alterações deverão ser adicionadas como migrações sequenciais usando [`migrations/migration.sql.template`](migrations/migration.sql.template).
 
-Conversas novas são identificadas por negócio, canal, conta e contato. `GET /api/channels/<canal>/conversations` lista conversas; `GET /api/channels/<canal>/conversations/<id>/messages` lê o histórico. O endpoint `.../sync` informa alterações; `.../<id>/pause`, `.../<id>/send` e `.../<id>/clear` executam ações. O envio externo está implementado apenas para WhatsApp.
+Consulte o [runbook de migrações D1](docs/runbooks/d1-migration.md) antes de aplicar alterações no banco remoto (`npm run db:migrate:remote`).
 
-Antes de publicar uma versão que use essas rotas, aplique as migrações D1 `0026` a `0028`. Elas preservam IDs de mensagens e agendamentos, mídia e histórico existente. Não execute a migração remota sem um backup e sem coordenar a publicação do Worker correspondente.
+## Documentação e Convenções
+
+- [Índice da Documentação (`docs/README.md`)](docs/README.md) — ponto de partida para arquitetura, design system, homologação, ADRs e runbooks.
+- [Guia de Arquitetura e Regras do Repositório (`AGENTS.md`)](AGENTS.md) — mapa de domínios e regras de ouro para desenvolvedores e agentes de IA.
+- [Sistema de Design (`DESIGN.md`)](DESIGN.md) — identidade visual, tokens e componentes de interface.
+- [Guia de Contribuição (`CONTRIBUTING.md`)](CONTRIBUTING.md) — padrão de branches, commits, testes e PRs.
+- `skills-lock.json` — lockfile mantido na raiz pela CLI `skills` para sincronizar skills locais de agentes (`.agents/`, ignorado no Git).
