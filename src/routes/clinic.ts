@@ -1,9 +1,26 @@
 import type { Env } from '../shared/types';
 import { jsonResponse } from '../shared/http';
-import { hashPassword, verifyPassword } from '../account/auth';
+import {
+  createSessionToken,
+  hashPassword,
+  makeSessionCookie,
+  verifyPassword,
+} from '../account/auth';
 import { authenticateAccount, workspacePermissions } from '../account/api-auth';
+import {
+  AUTH_RATE_LIMITS,
+  checkRateLimit,
+  clearRateLimit,
+  recordRateLimitHit,
+  tooManyRequestsResponse,
+} from '../account/rate-limit';
 import type { RequestPortalContext } from '../account/portal-host';
-import { getTenantById, updateClinicProfile, resetUserPassword } from '../db';
+import {
+  getTenantById,
+  updateClinicProfile,
+  resetUserPassword,
+  updateUserEmailAndBumpSession,
+} from '../db';
 import {
   requireActiveClinicUser,
   serializeClinicSummary,
@@ -126,10 +143,25 @@ export async function handleClinicRoutes(
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
         return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
-      await env.DB.prepare('UPDATE users SET email = ?1 WHERE id = ?2')
-        .bind(email, account.user.id)
-        .run();
-      return jsonResponse({ success: true, email });
+      const nextSessionVersion = await updateUserEmailAndBumpSession(
+        env.DB,
+        account.user.id,
+        email,
+      );
+      if (!nextSessionVersion) {
+        return jsonResponse({ error: 'Não foi possível atualizar o e-mail.' }, 500);
+      }
+      const refreshedToken = await createSessionToken(
+        {
+          ...account.session,
+          email,
+          sessionVersion: nextSessionVersion,
+        },
+        env.AUTH_SECRET,
+      );
+      return jsonResponse({ success: true, email }, 200, {
+        'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
+      });
     } catch (err) {
       if (String(err).includes('UNIQUE'))
         return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
@@ -144,6 +176,19 @@ export async function handleClinicRoutes(
     const dbUser = account.user;
 
     try {
+      const userKey = String(dbUser.id);
+      const limit = await checkRateLimit(
+        env.AUTH_LIMITS,
+        AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER,
+        userKey,
+      );
+      if (!limit.allowed) {
+        return tooManyRequestsResponse(
+          'Muitas tentativas incorretas de senha. Aguarde alguns minutos antes de tentar novamente.',
+          limit.retryAfterSeconds,
+        );
+      }
+
       const body = (await request.json()) as {
         currentPassword?: string;
         newPassword?: string;
@@ -154,22 +199,36 @@ export async function handleClinicRoutes(
       if (!currentPassword || !newPassword) {
         return jsonResponse({ error: 'Informe a senha atual e a nova senha.' }, 400);
       }
-      if (newPassword.length < 6 || newPassword.length > 128) {
-        return jsonResponse({ error: 'A nova senha deve ter entre 6 e 128 caracteres.' }, 400);
+      if (newPassword.length < 8 || newPassword.length > 256) {
+        return jsonResponse({ error: 'A nova senha deve ter entre 8 e 256 caracteres.' }, 400);
       }
 
       const validCurrent = await verifyPassword(currentPassword, dbUser.password_hash);
       if (!validCurrent) {
+        await recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
         return jsonResponse({ error: 'Senha atual incorreta.' }, 400);
       }
 
+      await clearRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
+
       const newHash = await hashPassword(newPassword);
-      const ok = await resetUserPassword(env.DB, dbUser.id, newHash);
-      if (!ok) {
+      const nextSessionVersion = await resetUserPassword(env.DB, dbUser.id, newHash);
+      if (!nextSessionVersion) {
         return jsonResponse({ error: 'Não foi possível atualizar a senha.' }, 500);
       }
 
-      return jsonResponse({ success: true });
+      // Reemite o cookie para a sessão atual enquanto revoga imediatamente todas as outras sessões.
+      const refreshedToken = await createSessionToken(
+        {
+          ...account.session,
+          sessionVersion: nextSessionVersion,
+        },
+        env.AUTH_SECRET,
+      );
+
+      return jsonResponse({ success: true }, 200, {
+        'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
+      });
     } catch (err) {
       console.error('Erro em POST /api/clinic/password:', String(err));
       return jsonResponse({ error: 'Erro ao alterar senha.' }, 500);

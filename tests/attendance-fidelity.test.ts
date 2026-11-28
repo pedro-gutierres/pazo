@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { createRegistrationVerification } from '../src/account/registration-verification';
+import { encryptTenantTokenForEnv } from '../src/account/auth';
 import { buildSystemPromptParts } from '../src/attendance/prompt';
 import { executeCatalogLookup } from '../src/attendance/tools';
 import type { RuleDefinition } from '../src/rules/contract';
@@ -22,6 +23,7 @@ function setup() {
     WA_VERIFY_TOKEN: 'verify',
     ANTHROPIC_API_KEY: 'mock-key',
     AUTH_SECRET: 'test-auth-secret-fidelity',
+    TOKEN_ENCRYPTION_KEY: 'test-token-key-fidelity',
     GRAPH_VERSION: 'v26.0',
     CLAUDE_MODEL: 'mock-model',
     CLAUDE_EFFORT: 'low',
@@ -102,15 +104,22 @@ async function createWorkspace(
   }
 
   const now = new Date().toISOString();
+  const encryptedToken = await encryptTenantTokenForEnv('mock-token', env);
   await db
     .prepare(
       `UPDATE tenants
      SET bot_config = ?2, agenda_ready_at = ?3, schedule_mode = 'pazo',
-         phone_number_id = ?4, access_token_enc = 'mock-token',
+         phone_number_id = ?4, access_token_enc = ?5,
          whatsapp_diagnosed_at = ?3
      WHERE id = ?1`,
     )
-    .bind(workspace.id, JSON.stringify(options.botConfig), now, 'phone-' + workspace.id)
+    .bind(
+      workspace.id,
+      JSON.stringify(options.botConfig),
+      now,
+      'phone-' + workspace.id,
+      encryptedToken,
+    )
     .run();
   await db
     .prepare('UPDATE tenants SET whatsapp_ai_enabled = 1 WHERE id = ?1')

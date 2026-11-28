@@ -7,6 +7,7 @@ export interface UserRecord {
   name: string;
   role: string;
   account_kind?: 'owner' | 'team_only';
+  session_version?: number;
   active?: number;
   created_at: string;
   plan_tier?: 'free' | 'pro' | 'ultra' | null;
@@ -50,19 +51,46 @@ export async function resetUserPassword(
   db: D1Database,
   userId: number,
   passwordHash: string,
-): Promise<boolean> {
-  const res = await db
-    .prepare('UPDATE users SET password_hash = ?1 WHERE id = ?2')
+): Promise<number | null> {
+  const row = await db
+    .prepare(
+      'UPDATE users SET password_hash = ?1, session_version = session_version + 1 WHERE id = ?2 RETURNING session_version',
+    )
     .bind(passwordHash, userId)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
+    .first<{ session_version: number }>();
+  return row ? row.session_version : null;
+}
+
+export async function updateUserEmailAndBumpSession(
+  db: D1Database,
+  userId: number,
+  email: string,
+): Promise<number | null> {
+  const row = await db
+    .prepare(
+      'UPDATE users SET email = ?1, session_version = session_version + 1 WHERE id = ?2 RETURNING session_version',
+    )
+    .bind(email.toLowerCase().trim(), userId)
+    .first<{ session_version: number }>();
+  return row ? row.session_version : null;
+}
+
+export async function revokeUserSessions(db: D1Database, userId: number): Promise<number | null> {
+  const row = await db
+    .prepare(
+      'UPDATE users SET session_version = session_version + 1 WHERE id = ?1 RETURNING session_version',
+    )
+    .bind(userId)
+    .first<{ session_version: number }>();
+  return row ? row.session_version : null;
 }
 
 export interface PasswordResetRecord {
   id: number;
   email: string;
-  code: string;
-  token: string;
+  code_hash: string;
+  token_hash: string;
+  attempts: number;
   expires_at: string;
   used_at: string | null;
   created_at: string;
@@ -71,8 +99,8 @@ export interface PasswordResetRecord {
 export async function createPasswordReset(
   db: D1Database,
   email: string,
-  code: string,
-  token: string,
+  codeHash: string,
+  tokenHash: string,
   expiresAt: string,
 ): Promise<void> {
   const normEmail = email.toLowerCase().trim();
@@ -84,27 +112,53 @@ export async function createPasswordReset(
       .bind(normEmail),
     db
       .prepare(
-        'INSERT INTO password_resets (email, code, token, expires_at) VALUES (?1, ?2, ?3, ?4)',
+        'INSERT INTO password_resets (email, code_hash, token_hash, attempts, expires_at) VALUES (?1, ?2, ?3, 0, ?4)',
       )
-      .bind(normEmail, code, token, expiresAt),
+      .bind(normEmail, codeHash, tokenHash, expiresAt),
   ]);
 }
 
-export async function findValidPasswordReset(
+export async function findLatestActivePasswordReset(
   db: D1Database,
   email: string,
-  codeOrToken: string,
 ): Promise<PasswordResetRecord | null> {
   const normEmail = email.toLowerCase().trim();
-  const trimmed = codeOrToken.trim();
   return db
     .prepare(
-      `SELECT * FROM password_resets 
-       WHERE email = ?1 AND (code = ?2 OR token = ?2) AND used_at IS NULL 
+      `SELECT * FROM password_resets
+       WHERE email = ?1 AND used_at IS NULL
        ORDER BY id DESC LIMIT 1`,
     )
-    .bind(normEmail, trimmed)
+    .bind(normEmail)
     .first<PasswordResetRecord>();
+}
+
+export async function recordFailedPasswordResetAttempt(
+  db: D1Database,
+  resetId: number,
+  maxAttempts: number,
+): Promise<{ attempts: number; invalidated: boolean }> {
+  const row = await db
+    .prepare(
+      `UPDATE password_resets
+       SET attempts = attempts + 1,
+           used_at = CASE WHEN attempts + 1 >= ?2 THEN datetime('now') ELSE used_at END
+       WHERE id = ?1 AND used_at IS NULL
+       RETURNING attempts, used_at`,
+    )
+    .bind(resetId, maxAttempts)
+    .first<{ attempts: number; used_at: string | null }>();
+  return {
+    attempts: row?.attempts ?? maxAttempts,
+    invalidated: !row || row.used_at !== null || row.attempts >= maxAttempts,
+  };
+}
+
+export async function markPasswordResetUsed(db: D1Database, resetId: number): Promise<void> {
+  await db
+    .prepare("UPDATE password_resets SET used_at = datetime('now') WHERE id = ?1")
+    .bind(resetId)
+    .run();
 }
 
 export async function consumePasswordReset(
@@ -116,8 +170,20 @@ export async function consumePasswordReset(
   const normEmail = email.toLowerCase().trim();
   await db.batch([
     db
-      .prepare('UPDATE users SET password_hash = ?1 WHERE email = ?2')
+      .prepare(
+        'UPDATE users SET password_hash = ?1, session_version = session_version + 1 WHERE email = ?2',
+      )
       .bind(newPasswordHash, normEmail),
     db.prepare("UPDATE password_resets SET used_at = datetime('now') WHERE id = ?1").bind(resetId),
   ]);
+}
+
+export async function purgeExpiredPasswordResets(db: D1Database): Promise<void> {
+  const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  await db
+    .prepare(
+      "DELETE FROM password_resets WHERE expires_at < ?1 OR (used_at IS NOT NULL AND used_at < datetime('now', '-1 day'))",
+    )
+    .bind(cutoffIso)
+    .run();
 }

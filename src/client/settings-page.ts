@@ -154,12 +154,12 @@ async function handleChangeOwnPassword(e) {
   const newPassword = password.value;
   const form = document.getElementById('ownPasswordForm');
   window.pazoUI.formError(form);
-  if (newPassword.length < 6) {
+  if (newPassword.length < 8) {
     window.pazoUI.showFieldErrors([
       {
         field: password,
-        message: 'A nova senha deve ter pelo menos 6 caracteres.',
-        resolved: () => password.value.length >= 6,
+        message: 'A nova senha deve ter pelo menos 8 caracteres.',
+        resolved: () => password.value.length >= 8,
       },
     ]);
     return;

@@ -42,12 +42,12 @@ export function buildClinicWhatsAppStatus(
 ): ClinicWhatsAppStatus {
   const configured = isConfiguredPhoneNumberId(tenant.phone_number_id);
   const rawToken = tenant.access_token_enc?.trim();
-  const hasCustomToken = Boolean(rawToken);
+  const hasCustomToken = isEncryptedTenantToken(rawToken);
 
   let tokenSource: ClinicWhatsAppStatus['token_source'] = 'none';
   if (hasCustomToken) {
-    tokenSource = isEncryptedTenantToken(rawToken) ? 'custom_encrypted' : 'custom_plain';
-  } else if (env.WA_LAB_TOKEN?.trim()) {
+    tokenSource = 'custom_encrypted';
+  } else if (!rawToken && env.WA_LAB_TOKEN?.trim()) {
     tokenSource = 'lab_fallback';
   }
 

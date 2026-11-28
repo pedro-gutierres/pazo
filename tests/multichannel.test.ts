@@ -302,9 +302,19 @@ test('channel conversation API uses IDs and rejects another business or channel'
 
 test('WhatsApp conversation API sends, pauses and clears only the selected account', async () => {
   const db = setup();
+  const env = {
+    DB: db as any,
+    AUTH_SECRET: 'test-secret-long-enough',
+    TOKEN_ENCRYPTION_KEY: 'test-token-key-multichannel',
+    INBOX: { send: async () => {} },
+    META_APP_SECRETS: 'secret',
+    GRAPH_VERSION: 'v26.0',
+  } as Env;
+  const encryptedToken = await encryptTenantTokenForEnv('token-test', env);
   await db
     .prepare(`INSERT INTO tenants(id,name,phone_number_id,bot_config,access_token_enc)
-    VALUES('a','A','phone-current','{"clinic_name":"A"}','token-test')`)
+    VALUES('a','A','phone-current','{"clinic_name":"A"}',?1)`)
+    .bind(encryptedToken)
     .run();
   const current = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-current', 'same');
   const previous = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-previous', 'same');
@@ -319,13 +329,6 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
     .prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'")
     .bind(inserted.meta.last_row_id)
     .run();
-  const env = {
-    DB: db as any,
-    AUTH_SECRET: 'test-secret-long-enough',
-    INBOX: { send: async () => {} },
-    META_APP_SECRETS: 'secret',
-    GRAPH_VERSION: 'v26.0',
-  } as Env;
   const token = await createSessionToken(
     {
       userId: inserted.meta.last_row_id,
@@ -490,6 +493,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
   const env = {
     DB: db,
     AUTH_SECRET: 'instagram-test-secret',
+    TOKEN_ENCRYPTION_KEY: 'instagram-token-key-test',
     META_APP_ID: '100',
     META_IG_CONFIG_ID: '500',
     META_APP_SECRETS: 'meta-secret',
@@ -680,6 +684,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const env = {
     DB: db,
     AUTH_SECRET: 'instagram-test-secret',
+    TOKEN_ENCRYPTION_KEY: 'instagram-token-key-test',
     META_APP_SECRETS: 'meta-secret',
     IG_VERIFY_TOKEN: 'verify',
     META_IG_REDIRECT_URI: 'https://pazo.test/api/channels/instagram/callback',

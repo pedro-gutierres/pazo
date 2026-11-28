@@ -1,5 +1,10 @@
 import type { Env, Tenant, WorkspaceRole } from '../shared/types';
-import { getSessionFromRequest, isSuperAdminAuthorized, type SessionUser } from './auth';
+import {
+  getSessionFromRequest,
+  isSessionVersionValid,
+  isSuperAdminAuthorized,
+  type SessionUser,
+} from './auth';
 import { getTenantById, getUserById, type UserRecord } from '../db';
 import { htmlResponse, jsonResponse } from '../shared/http';
 import { resolvePortalHost, type RequestPortalContext } from './portal-host';
@@ -38,7 +43,7 @@ export async function authenticateAccount(
 
   const session = await getSessionFromRequest(request, env.AUTH_SECRET);
   const user = session && (await getUserById(env.DB, session.userId));
-  if (!session || !user || user.active !== 1) {
+  if (!session || !user || user.active !== 1 || !isSessionVersionValid(session, user)) {
     return { response: jsonResponse({ error: 'Não autenticado.' }, 401) };
   }
 
@@ -200,7 +205,14 @@ export async function requireSuperAdmin(
   }
 
   const dbUser = await getUserById(env.DB, session.userId);
-  if (!dbUser || dbUser.active === 0 || !isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
+  if (!dbUser || dbUser.active === 0 || !isSessionVersionValid(session, dbUser)) {
+    return {
+      response: isHtml
+        ? Response.redirect(`${url.origin}/login`, 302)
+        : jsonResponse({ error: 'Não autenticado' }, 401),
+    };
+  }
+  if (!isSuperAdminAuthorized(dbUser.email, dbUser.role, env)) {
     if (isHtml) {
       return {
         response: htmlResponse(

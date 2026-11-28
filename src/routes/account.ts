@@ -11,20 +11,34 @@ import {
   getUserByEmail,
   listAdminOverview,
   createPasswordReset,
-  findValidPasswordReset,
+  findLatestActivePasswordReset,
+  recordFailedPasswordResetAttempt,
+  markPasswordResetUsed,
   consumePasswordReset,
+  revokeUserSessions,
 } from '../db';
 import { sendPasswordResetEmail } from '../account/email';
 import {
   createSessionToken,
   hasAuthSecret,
+  hashAuthSecret,
   hashPassword,
   verifyPassword,
   makeSessionCookie,
   makeLogoutCookie,
   isSuperAdminAuthorized,
 } from '../account/auth';
-import { jsonResponse } from '../shared/http';
+import {
+  AUTH_RATE_LIMITS,
+  MAX_PASSWORD_RESET_ATTEMPTS,
+  checkRateLimit,
+  clearRateLimit,
+  consumeRateLimit,
+  extractClientIp,
+  recordRateLimitHit,
+  tooManyRequestsResponse,
+} from '../account/rate-limit';
+import { jsonResponse, timingSafeEqual } from '../shared/http';
 import { billingAdmin } from '../billing/offer-migrations';
 import { generateUserSlug } from '../shared/slug';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
@@ -64,6 +78,15 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'Autenticação temporariamente indisponível.' }, 503);
       }
 
+      const clientIp = extractClientIp(request);
+      const ipLimit = await checkRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
+      if (!ipLimit.allowed) {
+        return tooManyRequestsResponse(
+          'Muitas tentativas de login. Aguarde alguns minutos antes de tentar novamente.',
+          ipLimit.retryAfterSeconds,
+        );
+      }
+
       const body = (await request.json()) as { email?: string; password?: string };
       const email = body.email?.trim().toLowerCase();
       const password = body.password ?? '';
@@ -72,19 +95,42 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'E-mail e senha são obrigatórios.' }, 400);
       }
 
+      const accountLimitKey = `${clientIp}:${email}`;
+      const accountLimit = await checkRateLimit(
+        env.AUTH_LIMITS,
+        AUTH_RATE_LIMITS.LOGIN_ACCOUNT,
+        accountLimitKey,
+      );
+      if (!accountLimit.allowed) {
+        return tooManyRequestsResponse(
+          'Muitas tentativas inválidas para esta conta. Tente novamente mais tarde.',
+          accountLimit.retryAfterSeconds,
+        );
+      }
+
       const user = await getUserByEmail(env.DB, email);
       if (!user) {
+        await Promise.all([
+          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
+          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
+        ]);
         return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
       }
 
       const valid = await verifyPassword(password, user.password_hash);
       if (!valid) {
+        await Promise.all([
+          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
+          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
+        ]);
         return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
       }
 
       if (user.active === 0) {
         return jsonResponse({ error: 'Sua conta foi pausada pelo administrador.' }, 403);
       }
+
+      await clearRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey);
 
       let userSlug = user.slug;
       if (!userSlug) {
@@ -96,6 +142,7 @@ export async function handleAccountRoutes(
       }
 
       const isSuperAdmin = isSuperAdminAuthorized(user.email, user.role, env);
+      const sessionVersion = user.session_version ?? 1;
 
       if (portal.kind === 'main') {
         if (user.account_kind === 'team_only' && !isSuperAdmin) {
@@ -117,6 +164,7 @@ export async function handleAccountRoutes(
             email: user.email,
             name: user.name,
             role: user.role,
+            sessionVersion,
           },
           env.AUTH_SECRET,
         );
@@ -156,6 +204,7 @@ export async function handleAccountRoutes(
             email: user.email,
             name: user.name,
             role: user.role,
+            sessionVersion,
           },
           env.AUTH_SECRET,
         );
@@ -189,12 +238,46 @@ export async function handleAccountRoutes(
     return jsonResponse({ success: true }, 200, { 'Set-Cookie': makeLogoutCookie(isSecure) });
   }
 
+  if (url.pathname === '/api/auth/logout-all' && request.method === 'POST') {
+    const auth = await authenticateAccount(request, env, portal);
+    if ('response' in auth) return auth.response;
+    await revokeUserSessions(env.DB, auth.user.id);
+    return jsonResponse({ success: true }, 200, { 'Set-Cookie': makeLogoutCookie(isSecure) });
+  }
+
   if (url.pathname === '/api/auth/forgot-password' && request.method === 'POST') {
     try {
+      if (!hasAuthSecret(env.AUTH_SECRET)) {
+        return jsonResponse({ error: 'Recuperação de senha temporariamente indisponível.' }, 503);
+      }
+      const authSecret = env.AUTH_SECRET!.trim();
+
+      const clientIp = extractClientIp(request);
+      const ipLimit = await consumeRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.FORGOT_IP, clientIp);
+      if (!ipLimit.allowed) {
+        return tooManyRequestsResponse(
+          'Muitas solicitações de recuperação. Aguarde alguns minutos antes de tentar novamente.',
+          ipLimit.retryAfterSeconds,
+        );
+      }
+
       const body = (await request.json()) as { email?: string };
       const email = body.email?.trim().toLowerCase();
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
         return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
+      }
+
+      // Cooldown antes da consulta ao DB: bloqueia spam de e-mail sem permitir enumeração de contas.
+      const emailCooldown = await consumeRateLimit(
+        env.AUTH_LIMITS,
+        AUTH_RATE_LIMITS.FORGOT_EMAIL_COOLDOWN,
+        email,
+      );
+      if (!emailCooldown.allowed) {
+        return tooManyRequestsResponse(
+          'Aguarde um minuto antes de solicitar outro código de recuperação.',
+          emailCooldown.retryAfterSeconds,
+        );
       }
 
       const user = await getUserByEmail(env.DB, email);
@@ -209,9 +292,14 @@ export async function handleAccountRoutes(
         const token = crypto.randomUUID();
         const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-        await createPasswordReset(env.DB, email, code, token, expiresAt);
+        const [codeHash, tokenHash] = await Promise.all([
+          hashAuthSecret(authSecret, 'pwd-reset-code', `${email}:${code}`),
+          hashAuthSecret(authSecret, 'pwd-reset-token', `${email}:${token}`),
+        ]);
 
-        const resetUrl = `${url.origin}/login?action=reset&email=${encodeURIComponent(email)}&code=${code}`;
+        await createPasswordReset(env.DB, email, codeHash, tokenHash, expiresAt);
+
+        const resetUrl = `${url.origin}/login?action=reset&email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`;
         try {
           const emailRes = await sendPasswordResetEmail(env, email, resetUrl, code);
           if (!emailRes.success) {
@@ -238,16 +326,32 @@ export async function handleAccountRoutes(
 
   if (url.pathname === '/api/auth/reset-password' && request.method === 'POST') {
     try {
+      if (!hasAuthSecret(env.AUTH_SECRET)) {
+        return jsonResponse({ error: 'Redefinição de senha temporariamente indisponível.' }, 503);
+      }
+      const authSecret = env.AUTH_SECRET!.trim();
+
+      const clientIp = extractClientIp(request);
+      const ipLimit = await checkRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.RESET_IP, clientIp);
+      if (!ipLimit.allowed) {
+        return tooManyRequestsResponse(
+          'Muitas tentativas de redefinição. Aguarde alguns minutos antes de tentar novamente.',
+          ipLimit.retryAfterSeconds,
+        );
+      }
+
       const body = (await request.json()) as {
         email?: string;
         code?: string;
+        token?: string;
         newPassword?: string;
       };
       const email = body.email?.trim().toLowerCase();
+      const token = body.token?.trim();
       const code = body.code?.trim();
       const newPassword = body.newPassword ?? '';
 
-      if (!email || !code) {
+      if (!email || (!token && !code)) {
         return jsonResponse({ error: 'E-mail e código de verificação são obrigatórios.' }, 400);
       }
 
@@ -255,25 +359,68 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'A nova senha deve ter no mínimo 8 caracteres.' }, 400);
       }
 
+      const invalidMessage = 'Código ou link de recuperação inválido ou já utilizado.';
       const user = await getUserByEmail(env.DB, email);
-      if (!user || user.active === 0) {
-        return jsonResponse({ error: 'Conta não encontrada ou pausada.' }, 400);
+      const reset =
+        user && user.active !== 0 ? await findLatestActivePasswordReset(env.DB, email) : null;
+
+      if (!user || user.active === 0 || !reset) {
+        await recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.RESET_IP, clientIp);
+        return jsonResponse({ error: invalidMessage }, 400);
       }
 
-      const reset = await findValidPasswordReset(env.DB, email, code);
-      if (!reset) {
-        return jsonResponse({ error: 'Código de recuperação inválido ou já utilizado.' }, 400);
-      }
-
-      if (new Date(reset.expires_at).getTime() < Date.now()) {
+      if (Date.parse(reset.expires_at) < Date.now()) {
+        await markPasswordResetUsed(env.DB, reset.id);
         return jsonResponse(
           { error: 'Código de recuperação expirado. Solicite um novo código.' },
           400,
         );
       }
 
+      if (reset.attempts >= MAX_PASSWORD_RESET_ATTEMPTS) {
+        await markPasswordResetUsed(env.DB, reset.id);
+        return tooManyRequestsResponse(
+          'Muitas tentativas inválidas. Solicite uma nova recuperação de senha.',
+          60,
+        );
+      }
+
+      let matched = false;
+      if (token) {
+        const givenTokenHash = await hashAuthSecret(
+          authSecret,
+          'pwd-reset-token',
+          `${email}:${token}`,
+        );
+        matched = await timingSafeEqual(givenTokenHash, reset.token_hash);
+      }
+      if (!matched && code) {
+        const [givenCodeHash, givenAsTokenHash] = await Promise.all([
+          hashAuthSecret(authSecret, 'pwd-reset-code', `${email}:${code}`),
+          hashAuthSecret(authSecret, 'pwd-reset-token', `${email}:${code}`),
+        ]);
+        matched =
+          (await timingSafeEqual(givenCodeHash, reset.code_hash)) ||
+          (await timingSafeEqual(givenAsTokenHash, reset.token_hash));
+      }
+
+      if (!matched) {
+        const [, attemptResult] = await Promise.all([
+          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.RESET_IP, clientIp),
+          recordFailedPasswordResetAttempt(env.DB, reset.id, MAX_PASSWORD_RESET_ATTEMPTS),
+        ]);
+        if (attemptResult.invalidated) {
+          return tooManyRequestsResponse(
+            'Muitas tentativas inválidas. Solicite uma nova recuperação de senha.',
+            60,
+          );
+        }
+        return jsonResponse({ error: invalidMessage }, 400);
+      }
+
       const newHash = await hashPassword(newPassword);
       await consumePasswordReset(env.DB, reset.id, email, newHash);
+      await clearRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, `${clientIp}:${email}`);
 
       return jsonResponse(
         {

@@ -87,6 +87,7 @@ export async function handleTeamRoutes(
           email: user.email,
           name: user.name,
           role: user.role,
+          sessionVersion: user.session_version ?? 1,
         },
         env.AUTH_SECRET,
       );

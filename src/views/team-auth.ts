@@ -74,7 +74,7 @@ export function teamLoginHtml(team: AccountTeamRecord): string {
   <label class="pazo-field" for="resetEmail">E-mail
     <input id="resetEmail" type="email" autocomplete="off" required placeholder="voce@empresa.com" readonly class="pazo-readonly-input">
   </label>
-  <label class="pazo-field" for="resetCode">Código de 6 dígitos
+  <label id="resetCodeField" class="pazo-field" for="resetCode">Código de 6 dígitos
     <input id="resetCode" type="text" autocomplete="off" data-required-message="Informe o código de recuperação." data-pattern-message="Informe o código de 6 dígitos." pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required placeholder="000000" class="pazo-code-input">
   </label>
   <label class="pazo-field" for="newPassword">Nova senha
@@ -123,8 +123,10 @@ function showSuccess(msg){
   const suc=document.getElementById('successMessage');if(suc)suc.textContent=msg;
   const box=document.getElementById('successAlert');if(box)box.classList.remove('hidden');
 }
+let activeResetToken='';
 function showLogin(){
   hideAlerts();
+  activeResetToken='';
   document.getElementById('loginForm').classList.remove('hidden');
   document.getElementById('forgotForm').classList.add('hidden');
   document.getElementById('resetForm').classList.add('hidden');
@@ -133,6 +135,7 @@ function showLogin(){
 }
 function showForgotPassword(){
   hideAlerts();
+  activeResetToken='';
   document.getElementById('loginForm').classList.add('hidden');
   document.getElementById('forgotForm').classList.remove('hidden');
   document.getElementById('resetForm').classList.add('hidden');
@@ -142,17 +145,28 @@ function showForgotPassword(){
   if(emailVal) document.getElementById('forgotEmail').value=emailVal;
   document.getElementById('forgotEmail').focus();
 }
-function showReset(email, code){
+function showReset(email, code, token){
   hideAlerts();
+  activeResetToken=(token||'').trim();
   document.getElementById('loginForm').classList.add('hidden');
   document.getElementById('forgotForm').classList.add('hidden');
   document.getElementById('resetForm').classList.remove('hidden');
   document.getElementById('authTitle').textContent='Definir nova senha';
-  document.getElementById('authSubtitle').textContent='Digite o código recebido no e-mail e sua nova senha.';
+  const codeField=document.getElementById('resetCodeField');
+  const codeInput=document.getElementById('resetCode');
   if(email) document.getElementById('resetEmail').value=email;
-  if(code) document.getElementById('resetCode').value=code;
-  if(!code) document.getElementById('resetCode').focus();
-  else document.getElementById('newPassword').focus();
+  if(activeResetToken){
+    if(codeField) codeField.classList.add('hidden');
+    if(codeInput){ codeInput.required=false; codeInput.value=''; }
+    document.getElementById('authSubtitle').textContent='Link verificado. Defina sua nova senha abaixo.';
+    document.getElementById('newPassword').focus();
+  }else{
+    if(codeField) codeField.classList.remove('hidden');
+    if(codeInput){ codeInput.required=true; codeInput.value=code||''; }
+    document.getElementById('authSubtitle').textContent='Digite o código recebido no e-mail e sua nova senha.';
+    if(!code) codeInput.focus();
+    else document.getElementById('newPassword').focus();
+  }
 }
 async function handleLogin(event){
   event.preventDefault();
@@ -223,10 +237,11 @@ async function handleResetPassword(event){
   button.disabled=true;
   button.textContent='Salvando...';
   try{
+    const payload=activeResetToken?{email,token:activeResetToken,newPassword}:{email,code,newPassword};
     const response=await fetch('/api/auth/reset-password',{
       method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({email,code,newPassword})
+      body:JSON.stringify(payload)
     });
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Não foi possível alterar a senha.');
@@ -244,10 +259,11 @@ async function handleResetPassword(event){
 try{
   const params=new URLSearchParams(window.location.search);
   const action=params.get('action');
-  const code=params.get('code')||params.get('token');
+  const token=params.get('token');
+  const code=params.get('code');
   const email=params.get('email');
-  if(code||action==='reset'){
-    showReset(email||'',code||'');
+  if(token||code||action==='reset'){
+    showReset(email||'',code||'',token||'');
   }else if(action==='forgot'){
     showForgotPassword();
   }

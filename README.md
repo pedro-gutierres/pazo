@@ -1,6 +1,6 @@
 # Pazo
 
-Plataforma inteligente de atendimento, triagem, vendas e agendamento multicanal (**WhatsApp** e **Instagram Direct**) com inteligência artificial, agenda compartilhada, CRM, follow-up e portal de equipes, executada em Cloudflare Workers + D1 + R2 + Queues.
+Plataforma inteligente de atendimento, triagem, vendas e agendamento multicanal (**WhatsApp** e **Instagram Direct**) com inteligência artificial, agenda compartilhada, CRM, follow-up e portal de equipes, executada em Cloudflare Workers + D1 + KV + R2 + Queues.
 
 ## Requisitos
 

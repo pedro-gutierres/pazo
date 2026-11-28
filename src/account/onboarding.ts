@@ -65,6 +65,7 @@ export async function registerAccount(request: Request, env: Env) {
         email,
         name: '',
         role: 'user',
+        sessionVersion: user.session_version ?? 1,
       },
       env.AUTH_SECRET,
     );

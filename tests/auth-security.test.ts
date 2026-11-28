@@ -1,0 +1,383 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import worker from '../src/index';
+import type { Env } from '../src/shared/types';
+import {
+  decryptTenantToken,
+  encryptTenantToken,
+  encryptTenantTokenForEnv,
+  hashPassword,
+  resolveTenantAccessToken,
+  verifySessionToken,
+} from '../src/account/auth';
+import { MockD1Database } from './helpers/d1-mock';
+import { MockKVNamespace } from './helpers/kv-mock';
+
+const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
+
+function createAuthEnv(db: MockD1Database, kv: MockKVNamespace, overrides: Partial<Env> = {}): Env {
+  return {
+    DB: db as unknown as D1Database,
+    AUTH_LIMITS: kv as unknown as KVNamespace,
+    INBOX: {
+      send: async () => {},
+      sendBatch: async () => {},
+    } as unknown as Queue<any>,
+    META_APP_SECRETS: 'meta-secret',
+    WA_VERIFY_TOKEN: 'verify-token',
+    ANTHROPIC_API_KEY: 'anthropic-key',
+    AUTH_SECRET: 'test-auth-secret-32-chars-minimum',
+    TOKEN_ENCRYPTION_KEY: 'test-token-encryption-key-dedicated',
+    RESEND_API_KEY: 're_test_key',
+    EMAIL_FROM: 'Pazo <seguranca@pazo.dev>',
+    GRAPH_VERSION: 'v26.0',
+    CLAUDE_MODEL: 'claude-haiku-5-5',
+    CLAUDE_EFFORT: 'low',
+    ...overrides,
+  };
+}
+
+async function seedUser(db: MockD1Database, email: string, password: string) {
+  const hash = await hashPassword(password);
+  db.sqlite
+    .prepare(
+      `INSERT INTO tenants (id, slug, name, phone_number_id, bot_config, active)
+       VALUES ('ws-sec', 'ws-sec', 'Clínica Segurança', 'pending:ws-sec', '{}', 1)`,
+    )
+    .run();
+  db.sqlite
+    .prepare(
+      `INSERT INTO users (slug, tenant_id, email, password_hash, name, role, active)
+       VALUES ('u-sec', 'ws-sec', ?1, ?2, 'Dra. Ana', 'user', 1)`,
+    )
+    .run(email, hash);
+  const row = db.sqlite.prepare('SELECT id FROM users WHERE email = ?1').get(email) as {
+    id: number;
+  };
+  db.sqlite.prepare('UPDATE tenants SET owner_user_id = ?1 WHERE id = ?2').run(row.id, 'ws-sec');
+  return row.id;
+}
+
+function cookieFrom(res: Response): string {
+  const raw = res.headers.get('Set-Cookie') ?? '';
+  return raw.split(';')[0] ?? '';
+}
+
+test('Login aplica rate limit por conta em KV (lockout na 5ª falha) e limpa após login válido', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(MIGRATIONS_DIR);
+  let now = Date.now();
+  const kv = new MockKVNamespace(() => now);
+  const env = createAuthEnv(db, kv);
+  await seedUser(db, 'ana@clinica.com', 'SenhaForte123');
+
+  const attemptLogin = (password: string, ip = '203.0.113.10') =>
+    worker.fetch(
+      new Request('https://pazo.dev/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip },
+        body: JSON.stringify({ email: 'ana@clinica.com', password }),
+      }),
+      env,
+    );
+
+  // 5 falhas consecutivas → 401
+  for (let i = 0; i < 5; i++) {
+    const res = await attemptLogin('errada');
+    assert.equal(res.status, 401);
+  }
+
+  // 6ª tentativa (mesmo com senha correta!) → bloqueada com 429 e Retry-After
+  const blocked = await attemptLogin('SenhaForte123');
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get('Retry-After')) > 0);
+
+  // Avança o relógio 16 minutos → lockout expira e login válido funciona
+  now += 16 * 60 * 1000;
+  const okRes = await attemptLogin('SenhaForte123');
+  assert.equal(okRes.status, 200);
+  const sessionCookie = cookieFrom(okRes);
+  assert.match(sessionCookie, /^auth_session=/);
+  const session = await verifySessionToken(
+    sessionCookie.slice('auth_session='.length),
+    env.AUTH_SECRET,
+  );
+  assert.equal(session?.sessionVersion, 1);
+});
+
+test('Forgot-password impõe cooldown de 60s, armazena hashes no D1, usa token no link e limita reset a 5 tentativas', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(MIGRATIONS_DIR);
+  let now = Date.now();
+  const kv = new MockKVNamespace(() => now);
+  const env = createAuthEnv(db, kv);
+  await seedUser(db, 'reset@clinica.com', 'SenhaInicial123');
+
+  const originalFetch = globalThis.fetch;
+  let capturedEmailHtml = '';
+  let capturedEmailText = '';
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    const payload = JSON.parse(String(init?.body ?? '{}')) as { html?: string; text?: string };
+    capturedEmailHtml = payload.html ?? '';
+    capturedEmailText = payload.text ?? '';
+    return new Response(JSON.stringify({ id: 'email_1' }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    // 1) Solicita recuperação
+    const first = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.5' },
+        body: JSON.stringify({ email: 'reset@clinica.com' }),
+      }),
+      env,
+    );
+    assert.equal(first.status, 200);
+
+    // 2) Segunda solicitação imediata → 429 cooldown
+    const tooFast = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.5' },
+        body: JSON.stringify({ email: 'reset@clinica.com' }),
+      }),
+      env,
+    );
+    assert.equal(tooFast.status, 429);
+
+    // 3) Confirma que o link usa token UUID (não o code) e que o banco guarda apenas hashes
+    const tokenMatch = capturedEmailHtml.match(/[?&]token=([0-9a-f-]{36})/i);
+    assert.ok(tokenMatch, 'Link do e-mail deve conter token UUID');
+    assert.doesNotMatch(capturedEmailHtml, /[?&]code=\d{6}/, 'Link não deve expor o code na URL');
+    const resetToken = tokenMatch[1];
+
+    const storedRow = db.sqlite
+      .prepare('SELECT code_hash, token_hash, attempts FROM password_resets WHERE email = ?1')
+      .get('reset@clinica.com') as { code_hash: string; token_hash: string; attempts: number };
+    assert.equal(storedRow.attempts, 0);
+    assert.notEqual(storedRow.token_hash, resetToken);
+    assert.equal(storedRow.token_hash.length, 64);
+    assert.equal(storedRow.code_hash.length, 64);
+
+    // 4) E-mail inexistente devolve mesma resposta genérica (sem enumeração)
+    const unknownReset = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.8' },
+        body: JSON.stringify({
+          email: 'naoexiste@clinica.com',
+          code: '000000',
+          newPassword: 'NovaSenhaForte123',
+        }),
+      }),
+      env,
+    );
+    assert.equal(unknownReset.status, 400);
+    const unknownBody = (await unknownReset.json()) as { error: string };
+    assert.doesNotMatch(unknownBody.error, /não encontrada/i);
+
+    // 5) 4 tentativas erradas → 400; 5ª tentativa errada → 429 e invalida o registro
+    for (let i = 0; i < 4; i++) {
+      const bad = await worker.fetch(
+        new Request('https://pazo.dev/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.5' },
+          body: JSON.stringify({
+            email: 'reset@clinica.com',
+            code: '111111',
+            newPassword: 'NovaSenhaForte123',
+          }),
+        }),
+        env,
+      );
+      assert.equal(bad.status, 400);
+    }
+
+    const fifthBad = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.5' },
+        body: JSON.stringify({
+          email: 'reset@clinica.com',
+          code: '111111',
+          newPassword: 'NovaSenhaForte123',
+        }),
+      }),
+      env,
+    );
+    assert.equal(fifthBad.status, 429);
+
+    // Mesmo enviando o token correto agora, o reset já foi invalidado
+    const afterLock = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.5' },
+        body: JSON.stringify({
+          email: 'reset@clinica.com',
+          token: resetToken,
+          newPassword: 'NovaSenhaForte123',
+        }),
+      }),
+      env,
+    );
+    assert.equal(afterLock.status, 400);
+
+    // 6) Após expirar o cooldown/TTL no KV, solicita novo reset e redefine com sucesso usando o token do link
+    now += 95 * 1000;
+    const secondReq = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.9' },
+        body: JSON.stringify({ email: 'reset@clinica.com' }),
+      }),
+      env,
+    );
+    assert.equal(secondReq.status, 200);
+    const secondTokenMatch = capturedEmailHtml.match(/[?&]token=([0-9a-f-]{36})/i);
+    assert.ok(secondTokenMatch);
+    assert.match(capturedEmailText, /\d{6}/);
+
+    const resetOk = await worker.fetch(
+      new Request('https://pazo.dev/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '198.51.100.9' },
+        body: JSON.stringify({
+          email: 'reset@clinica.com',
+          token: secondTokenMatch[1],
+          newPassword: 'NovaSenhaSegura99',
+        }),
+      }),
+      env,
+    );
+    assert.equal(resetOk.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('session_version revoga sessões antigas após troca de senha, reset e logout-all', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(MIGRATIONS_DIR);
+  const kv = new MockKVNamespace();
+  const env = createAuthEnv(db, kv);
+  await seedUser(db, 'sessao@clinica.com', 'SenhaOriginal123');
+
+  // Abre duas sessões (Dispositivo A e Dispositivo B)
+  const loginA = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'sessao@clinica.com', password: 'SenhaOriginal123' }),
+    }),
+    env,
+  );
+  const loginB = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'sessao@clinica.com', password: 'SenhaOriginal123' }),
+    }),
+    env,
+  );
+  const cookieA = cookieFrom(loginA);
+  const cookieB = cookieFrom(loginB);
+
+  // Senha curta (<8 chars) é recusada em /api/clinic/password
+  const shortPwd = await worker.fetch(
+    new Request('https://pazo.dev/api/clinic/password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({ currentPassword: 'SenhaOriginal123', newPassword: 'curta' }),
+    }),
+    env,
+  );
+  assert.equal(shortPwd.status, 400);
+
+  // Dispositivo A troca a senha → recebe cookie atualizado, Dispositivo B é revogado imediatamente
+  const changeRes = await worker.fetch(
+    new Request('https://pazo.dev/api/clinic/password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({
+        currentPassword: 'SenhaOriginal123',
+        newPassword: 'NovaSenhaForte99',
+      }),
+    }),
+    env,
+  );
+  assert.equal(changeRes.status, 200);
+  const refreshedCookieA = cookieFrom(changeRes);
+  assert.match(refreshedCookieA, /^auth_session=/);
+
+  const checkB = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: cookieB } }),
+    env,
+  );
+  assert.equal(checkB.status, 401);
+
+  const checkOldA = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: cookieA } }),
+    env,
+  );
+  assert.equal(checkOldA.status, 401);
+
+  const checkNewA = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: refreshedCookieA } }),
+    env,
+  );
+  assert.equal(checkNewA.status, 200);
+
+  // POST /api/auth/logout-all revoga também o novo cookie
+  const logoutAll = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/logout-all', {
+      method: 'POST',
+      headers: { Cookie: refreshedCookieA },
+    }),
+    env,
+  );
+  assert.equal(logoutAll.status, 200);
+
+  const checkAfterLogoutAll = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: refreshedCookieA } }),
+    env,
+  );
+  assert.equal(checkAfterLogoutAll.status, 401);
+});
+
+test('Criptografia de tokens rejeita plaintext silencioso e exige TOKEN_ENCRYPTION_KEY dedicada', async () => {
+  const db = new MockD1Database();
+  const kv = new MockKVNamespace();
+  const envWithKey = createAuthEnv(db, kv);
+  const envWithoutKey = createAuthEnv(db, kv, { TOKEN_ENCRYPTION_KEY: undefined });
+
+  // decryptTenantToken rejeita texto puro (sem prefixo enc:v1:)
+  assert.equal(
+    await decryptTenantToken('EAAG_PLAINTEXT_TOKEN', envWithKey.TOKEN_ENCRYPTION_KEY!),
+    null,
+  );
+
+  // encryptTenantTokenForEnv exige TOKEN_ENCRYPTION_KEY (não cai em AUTH_SECRET)
+  await assert.rejects(
+    () => encryptTenantTokenForEnv('EAAG_SECRET', envWithoutKey),
+    /TOKEN_ENCRYPTION_KEY_MISSING/,
+  );
+
+  // resolveTenantAccessToken rejeita token plaintext gravado no banco (não devolve raw nem mascara com WA_LAB_TOKEN)
+  const envWithLab = createAuthEnv(db, kv, { WA_LAB_TOKEN: 'lab-token' });
+  assert.equal(
+    await resolveTenantAccessToken({ access_token_enc: 'plain-legacy-token' }, envWithLab),
+    null,
+  );
+
+  // Quando criptografado corretamente com enc:v1:, descriptografa normalmente
+  const encrypted = await encryptTenantToken('EAAG_VALID_TOKEN', envWithKey.TOKEN_ENCRYPTION_KEY!);
+  assert.equal(
+    await resolveTenantAccessToken({ access_token_enc: encrypted }, envWithKey),
+    'EAAG_VALID_TOKEN',
+  );
+
+  // Quando access_token_enc é null, permite WA_LAB_TOKEN
+  assert.equal(await resolveTenantAccessToken({ access_token_enc: null }, envWithLab), 'lab-token');
+});

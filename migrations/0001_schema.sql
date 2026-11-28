@@ -12,13 +12,14 @@ CREATE TABLE users (
   password_hash TEXT NOT NULL,
   name          TEXT NOT NULL,
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-, active INTEGER NOT NULL DEFAULT 1, google_subject TEXT, slug TEXT, plan_tier TEXT DEFAULT 'free' CHECK(plan_tier IN ('free','pro','ultra')), plan_offer_id TEXT DEFAULT 'free-v1', subscription_starts_at TEXT, subscription_ends_at TEXT, billing_cycle TEXT, auto_renew INTEGER DEFAULT 1, commercial_status TEXT DEFAULT 'free', quota_anchor_at TEXT, quota_bridge_at TEXT, plan_price_id TEXT, billing_status TEXT, billing_event_at TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, renewal_canceled_at TEXT, paid_transaction_id TEXT, paid_access_revoked INTEGER NOT NULL DEFAULT 0, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','superadmin')), plan_status TEXT NOT NULL DEFAULT 'active' CHECK(plan_status IN ('active','past_due','canceled')), stripe_customer_id TEXT, stripe_subscription_id TEXT, account_kind TEXT NOT NULL DEFAULT 'owner' CHECK(account_kind IN ('owner','team_only')));
+, active INTEGER NOT NULL DEFAULT 1, google_subject TEXT, slug TEXT, plan_tier TEXT DEFAULT 'free' CHECK(plan_tier IN ('free','pro','ultra')), plan_offer_id TEXT DEFAULT 'free-v1', subscription_starts_at TEXT, subscription_ends_at TEXT, billing_cycle TEXT, auto_renew INTEGER DEFAULT 1, commercial_status TEXT DEFAULT 'free', quota_anchor_at TEXT, quota_bridge_at TEXT, plan_price_id TEXT, billing_status TEXT, billing_event_at TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, renewal_canceled_at TEXT, paid_transaction_id TEXT, paid_access_revoked INTEGER NOT NULL DEFAULT 0, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','superadmin')), plan_status TEXT NOT NULL DEFAULT 'active' CHECK(plan_status IN ('active','past_due','canceled')), stripe_customer_id TEXT, stripe_subscription_id TEXT, account_kind TEXT NOT NULL DEFAULT 'owner' CHECK(account_kind IN ('owner','team_only')), session_version INTEGER NOT NULL DEFAULT 1);
 -- [1. Account & Workspaces]
 CREATE TABLE password_resets (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   email       TEXT NOT NULL,
-  code        TEXT NOT NULL,
-  token       TEXT NOT NULL,
+  code_hash   TEXT NOT NULL,
+  token_hash  TEXT NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,
   expires_at  TEXT NOT NULL,
   used_at     TEXT,
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
@@ -671,10 +672,10 @@ CREATE TABLE support_chat_attempts (
 -- --- 1. Account & Workspaces ---
 CREATE UNIQUE INDEX idx_google_subject ON users(google_subject) WHERE google_subject IS NOT NULL;
 CREATE INDEX idx_oauth_states_expiry ON oauth_states(expires_at);
-CREATE INDEX idx_password_resets_lookup 
-  ON password_resets (email, code, used_at, expires_at);
-CREATE INDEX idx_password_resets_token 
-  ON password_resets (token);
+CREATE INDEX idx_password_resets_active
+  ON password_resets (email, used_at, expires_at);
+CREATE INDEX idx_password_resets_token_hash
+  ON password_resets (token_hash);
 CREATE UNIQUE INDEX idx_stripe_subscription ON tenants(stripe_subscription_id) WHERE stripe_subscription_id IS NOT NULL;
 CREATE INDEX idx_tenants_owner ON tenants(owner_user_id);
 CREATE UNIQUE INDEX idx_tenants_slug ON tenants(slug);

@@ -23,12 +23,12 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
             <input type="password" id="spCurrentPassword" required autocomplete="off" placeholder="••••••••" class="w-full">
           </div>
           <div class="pazo-field">
-            <label for="spNewPassword">Nova senha * (mín. 6 caracteres)</label>
-            <input type="password" id="spNewPassword" required minlength="6" autocomplete="off" placeholder="Mínimo 6 caracteres" class="w-full">
+            <label for="spNewPassword">Nova senha * (mín. 8 caracteres)</label>
+            <input type="password" id="spNewPassword" required minlength="8" autocomplete="off" placeholder="Mínimo 8 caracteres" class="w-full">
           </div>
           <div class="pazo-field">
             <label for="spConfirmPassword">Confirmar nova senha *</label>
-            <input type="password" id="spConfirmPassword" required minlength="6" autocomplete="off" placeholder="Repita a nova senha" class="w-full">
+            <input type="password" id="spConfirmPassword" required minlength="8" autocomplete="off" placeholder="Repita a nova senha" class="w-full">
           </div>
 
           <div class="flex items-center justify-end pt-3 border-t border-pazo-line">

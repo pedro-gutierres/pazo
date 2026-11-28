@@ -1155,7 +1155,7 @@ test('Auth fails closed when AUTH_SECRET is missing or blank (no hardcoded fallb
 
   await assert.rejects(
     () => encryptTenantTokenForEnv('meta_token', envWithoutSecret),
-    /AUTH_SECRET_MISSING/,
+    /TOKEN_ENCRYPTION_KEY_MISSING/,
   );
   const encrypted = await encryptTenantTokenForEnv('meta_token', createTestEnv(db));
   assert.equal(await decryptEncryptedTenantTokenForEnv(encrypted, envWithoutSecret), null);

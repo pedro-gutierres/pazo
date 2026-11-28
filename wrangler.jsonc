@@ -31,6 +31,14 @@
     }
   ],
 
+  // Rate limiting e proteção contra força bruta em autenticação (Cloudflare KV)
+  "kv_namespaces": [
+    {
+      "binding": "AUTH_LIMITS",
+      "id": "ce3debce1cbc4848849891b935129e84"
+    }
+  ],
+
   // Armazenamento de mídias (áudios e fotos por 30 dias)
   "r2_buckets": [
     {

@@ -36,6 +36,7 @@ function setup() {
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-crm-tests-32-characters',
+    TOKEN_ENCRYPTION_KEY: 'token-key-for-crm-tests-32-chars',
     GRAPH_VERSION: 'v26.0',
   } as Env;
   return { db, env };

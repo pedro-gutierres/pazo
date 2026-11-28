@@ -4,6 +4,7 @@ import type { CatalogCurrency } from '../catalog/price';
 export interface Env {
   // Recursos da Cloudflare (ligados em wrangler.jsonc)
   DB: D1Database;
+  AUTH_LIMITS?: KVNamespace;
   INBOX: Queue<QueueJob>;
   WA_IMPORT?: Queue<{ objectKey: string }>;
   MEDIA_BUCKET?: R2Bucket;
@@ -21,7 +22,7 @@ export interface Env {
   SUPPORT_SIMULATION_MODEL?: string;
   WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando a clínica não tem access_token_enc)
   AUTH_SECRET?: string; // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)
-  TOKEN_ENCRYPTION_KEY?: string; // chave opcional para criptografia AES-GCM de tokens por clínica (fallback: AUTH_SECRET)
+  TOKEN_ENCRYPTION_KEY?: string; // chave dedicada obrigatória para criptografia AES-GCM de tokens por clínica (separada de AUTH_SECRET)
 
   // Variáveis comuns (wrangler.jsonc ou dashboard)
   GRAPH_VERSION: string;
@@ -250,7 +251,7 @@ export interface ClinicWhatsAppStatus {
   raw_phone_number_id: string;
   waba_id: string | null;
   has_custom_token: boolean;
-  token_source: 'custom_encrypted' | 'custom_plain' | 'lab_fallback' | 'none';
+  token_source: 'custom_encrypted' | 'lab_fallback' | 'none';
   display_phone_number: string | null;
   verified_name: string | null;
   connected_at: string | null;

@@ -8,7 +8,7 @@ Este guia descreve como configurar e rotacionar segredos críticos do Pazo no Cl
 
 ## 1. Rotação de `AUTH_SECRET` (Sessões HMAC)
 
-**Impacto:** invalida imediatamente todas as sessões autenticadas (`auth_session`) — todos os usuários precisarão fazer login novamente.
+**Impacto:** invalida imediatamente todas as sessões autenticadas (`auth_session`) — todos os usuários precisarão fazer login novamente. (Sessões também podem ser revogadas por conta individualmente via `session_version` em troca/reset de senha ou `POST /api/auth/logout-all`.)
 
 ```sh
 # Gerar segredo criptográfico de 256 bits (32 bytes em hex)
@@ -16,14 +16,14 @@ openssl rand -hex 32 | npx wrangler secret put AUTH_SECRET
 ```
 
 **Checklist pós-rotação:**
-1. Confirmar que `TOKEN_ENCRYPTION_KEY` está configurada separadamente antes de rotacionar `AUTH_SECRET` (para não afetar descriptografia de tokens de canais).
+1. Confirmar que `TOKEN_ENCRYPTION_KEY` está configurada separadamente (obrigatória e independente de `AUTH_SECRET`).
 2. Testar login no domínio principal (`pazo.dev`) e em um portal de equipe (`<slug>.pazo.dev`).
 
 ---
 
 ## 2. Gestão de `TOKEN_ENCRYPTION_KEY` (Tokens de Canais, CAPI e Webhooks)
 
-**Impacto:** usada em AES-GCM (`enc:v1:`) para `tenants.access_token_enc`, `channel_accounts.access_token_enc`, `workspace_tracking_configs.meta_access_token_enc`, `workspace_webhooks.secret_enc` e PINs de coexistência.
+**Impacto:** chave **dedicada obrigatória** (sem fallback para `AUTH_SECRET` nem aceitação de tokens em texto puro) usada em AES-GCM (`enc:v1:`) para `tenants.access_token_enc`, `channel_accounts.access_token_enc`, `workspace_tracking_configs.meta_access_token_enc`, `workspace_webhooks.secret_enc` e PINs de coexistência.
 
 - **Nunca altere `TOKEN_ENCRYPTION_KEY` sem re-criptografar os registros existentes** (em pré-lançamento sem contas conectadas, pode ser definida diretamente).
 

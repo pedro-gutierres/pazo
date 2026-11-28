@@ -5,6 +5,7 @@ import { getUserById, type UserRecord } from '../db';
 import {
   getSessionFromRequest,
   createSessionToken,
+  isSessionVersionValid,
   makeSessionCookie,
   makeLogoutCookie,
   isSuperAdminAuthorized,
@@ -36,7 +37,7 @@ async function resolvePageSession(
   const session = await getSessionFromRequest(request, env.AUTH_SECRET);
   if (!session) return null;
   const dbUser = await getUserById(env.DB, session.userId);
-  if (!dbUser || dbUser.active === 0) return null;
+  if (!dbUser || dbUser.active === 0 || !isSessionVersionValid(session, dbUser)) return null;
 
   if (portal.kind === 'main') {
     if (session.teamId) return null;
@@ -353,6 +354,7 @@ export async function handlePageRoutes(
         email: auth.dbUser.email,
         name: auth.dbUser.name,
         role: auth.dbUser.role,
+        sessionVersion: auth.dbUser.session_version ?? 1,
       },
       env.AUTH_SECRET,
     );
@@ -445,6 +447,7 @@ export async function handlePageRoutes(
           email: auth.dbUser.email,
           name: auth.dbUser.name,
           role: auth.dbUser.role,
+          sessionVersion: auth.dbUser.session_version ?? 1,
         },
         env.AUTH_SECRET,
       );

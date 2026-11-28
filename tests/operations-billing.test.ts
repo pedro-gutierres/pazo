@@ -12,7 +12,12 @@ import {
   checkAppointmentConflict,
   createAppointment,
 } from '../src/db';
-import { createSessionToken, verifyPassword, hashPassword } from '../src/account/auth';
+import {
+  createSessionToken,
+  encryptTenantToken,
+  verifyPassword,
+  hashPassword,
+} from '../src/account/auth';
 import type { Env, QueueJob, WhatsAppReplyJob } from '../src/shared/types';
 import {
   verifyStripeSignature,
@@ -101,6 +106,7 @@ function setup() {
     WA_VERIFY_TOKEN: 'verify',
     ANTHROPIC_API_KEY: 'mock',
     AUTH_SECRET: 'test-auth-secret',
+    TOKEN_ENCRYPTION_KEY: 'test-token-encryption-key-ops',
     GRAPH_VERSION: 'v26.0',
     CLAUDE_MODEL: 'mock',
     CLAUDE_EFFORT: 'low',
@@ -197,10 +203,11 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
     )
     .bind(id)
     .run();
+  const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
     .prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo',
-    phone_number_id=?4,access_token_enc='mock',whatsapp_diagnosed_at=?3 WHERE id=?1`)
-    .bind(id, JSON.stringify(attendanceConfig(funnel)), now, 'phone-' + id)
+    phone_number_id=?4,access_token_enc=?5,whatsapp_diagnosed_at=?3 WHERE id=?1`)
+    .bind(id, JSON.stringify(attendanceConfig(funnel)), now, 'phone-' + id, mockTokenEnc)
     .run();
   await db
     .prepare('UPDATE tenants SET whatsapp_ai_enabled=?2 WHERE id=?1')
@@ -718,14 +725,16 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
     ).status,
     200,
   );
+  const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
-    .prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc='mock',whatsapp_diagnosed_at=?3,
+    .prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc=?5,whatsapp_diagnosed_at=?3,
     agenda_ready_at=NULL,bot_config=?4 WHERE id=?1`)
     .bind(
       workspace.id,
       'phone-' + workspace.id,
       new Date().toISOString(),
       JSON.stringify(configWithChannelFunnels),
+      mockTokenEnc,
     )
     .run();
 
@@ -860,10 +869,11 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
     agenda: true,
     whatsapp: false,
   });
+  const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
-    .prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc='mock',whatsapp_diagnosed_at=?3
+    .prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc=?4,whatsapp_diagnosed_at=?3
     WHERE id=?1`)
-    .bind(workspace.id, 'phone-' + workspace.id, new Date().toISOString())
+    .bind(workspace.id, 'phone-' + workspace.id, new Date().toISOString(), mockTokenEnc)
     .run();
   const configSave = await api(
     env,

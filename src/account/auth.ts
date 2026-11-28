@@ -1,4 +1,5 @@
 // Módulo de Autenticação, Sessões e Criptografia de Tokens (Web Crypto API / Cloudflare Workers)
+import { timingSafeEqual } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
 
 export interface SessionUser {
@@ -10,18 +11,29 @@ export interface SessionUser {
   email: string;
   name: string;
   role?: string;
+  sessionVersion?: number;
 }
 
 const PBKDF2_ITERATIONS = 100_000;
 const ENCRYPTED_TOKEN_PREFIX = 'enc:v1:';
 
 let loggedMissingAuthSecret = false;
+let loggedMissingTokenKey = false;
 
 function logMissingAuthSecret(context: string): void {
   if (!loggedMissingAuthSecret) {
     loggedMissingAuthSecret = true;
     console.error(
       `[SECURITY] AUTH_SECRET não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put AUTH_SECRET`,
+    );
+  }
+}
+
+function logMissingTokenEncryptionKey(context: string): void {
+  if (!loggedMissingTokenKey) {
+    loggedMissingTokenKey = true;
+    console.error(
+      `[SECURITY] TOKEN_ENCRYPTION_KEY não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put TOKEN_ENCRYPTION_KEY`,
     );
   }
 }
@@ -38,7 +50,7 @@ export function requireAuthSecret(secret?: string): string {
 }
 
 function resolveTokenEncryptionSecret(env: Env): string | null {
-  return env.TOKEN_ENCRYPTION_KEY?.trim() || env.AUTH_SECRET?.trim() || null;
+  return env.TOKEN_ENCRYPTION_KEY?.trim() || null;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -76,15 +88,6 @@ function base64UrlToBytes(str: string): Uint8Array | null {
   } catch {
     return null;
   }
-}
-
-function timingSafeEqualString(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -126,7 +129,7 @@ export async function verifyPassword(password: string, expectedHash: string): Pr
     key,
     256,
   );
-  return timingSafeEqualString(bytesToHex(new Uint8Array(derived)), expectedHex);
+  return timingSafeEqual(bytesToHex(new Uint8Array(derived)), expectedHex);
 }
 
 async function getHmacKey(secret: string): Promise<CryptoKey> {
@@ -139,10 +142,27 @@ async function getHmacKey(secret: string): Promise<CryptoKey> {
   );
 }
 
+export async function hashAuthSecret(
+  secret: string,
+  scope: string,
+  value: string,
+): Promise<string> {
+  const key = await getHmacKey(secret);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${scope}:${value}`));
+  return bytesToHex(new Uint8Array(sig));
+}
+
 export async function createSessionToken(user: SessionUser, secret?: string): Promise<string> {
   const effectiveSecret = requireAuthSecret(secret);
   const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 dias
-  const payload = JSON.stringify({ ...user, exp: expiresAt });
+  const { sessionVersion, ...rest } = user;
+  const sv =
+    typeof sessionVersion === 'number' &&
+    Number.isSafeInteger(sessionVersion) &&
+    sessionVersion >= 1
+      ? sessionVersion
+      : 1;
+  const payload = JSON.stringify({ ...rest, sv, exp: expiresAt });
   const payloadB64 = bytesToBase64Url(new TextEncoder().encode(payload));
 
   const key = await getHmacKey(effectiveSecret);
@@ -185,10 +205,11 @@ export async function verifySessionToken(
     } else {
       payloadJson = decodeURIComponent(escape(atob(payloadB64)));
     }
-    const data = JSON.parse(payloadJson) as Partial<SessionUser> & { exp?: number };
+    const data = JSON.parse(payloadJson) as Partial<SessionUser> & { exp?: number; sv?: number };
 
     if (!data.exp || Date.now() > data.exp) return null;
     if (!data.userId || !data.email || typeof data.name !== 'string') return null;
+    if (typeof data.sv !== 'number' || !Number.isSafeInteger(data.sv) || data.sv < 1) return null;
 
     return {
       userId: data.userId,
@@ -199,10 +220,22 @@ export async function verifySessionToken(
       email: data.email,
       name: data.name,
       role: data.role,
+      sessionVersion: data.sv,
     };
   } catch {
     return null;
   }
+}
+
+export function isSessionVersionValid(
+  session: SessionUser,
+  user: { session_version?: number | null },
+): boolean {
+  const expectedVersion =
+    typeof user.session_version === 'number' && user.session_version >= 1
+      ? user.session_version
+      : 1;
+  return typeof session.sessionVersion === 'number' && session.sessionVersion === expectedVersion;
 }
 
 export async function getSessionFromRequest(
@@ -211,7 +244,7 @@ export async function getSessionFromRequest(
 ): Promise<SessionUser | null> {
   // 1. Header Authorization: Bearer <token>
   const authHeader = request.headers.get('Authorization');
-  if (authHeader && authHeader.startsWith('Bearer ')) {
+  if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     const user = await verifySessionToken(token, secret);
     if (user) return user;
@@ -235,7 +268,7 @@ export async function getSessionFromRequest(
 }
 
 export function makeSessionCookie(token: string, isSecure = false): string {
-  // 7 dias, HttpOnly, SameSite=Lax, Path=/ (+ Secure em HTTPS)
+  // 7 dias, HttpOnly, SameSite=Lax, Path=/ (+ Secure em HTTPS) — host-only (sem Domain)
   return `auth_session=${token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax${isSecure ? '; Secure' : ''}`;
 }
 
@@ -266,8 +299,8 @@ export async function decryptTenantToken(
   stored: string,
   masterSecret: string,
 ): Promise<string | null> {
-  if (!stored.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
-    return stored.trim() || null;
+  if (!stored || !stored.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
+    return null;
   }
   const rest = stored.slice(ENCRYPTED_TOKEN_PREFIX.length);
   const parts = rest.split(':');
@@ -294,8 +327,8 @@ export async function decryptTenantToken(
 export async function encryptTenantTokenForEnv(plaintext: string, env: Env): Promise<string> {
   const masterSecret = resolveTokenEncryptionSecret(env);
   if (!masterSecret) {
-    logMissingAuthSecret('encrypt_token');
-    throw new Error('AUTH_SECRET_MISSING');
+    logMissingTokenEncryptionKey('encrypt_token');
+    throw new Error('TOKEN_ENCRYPTION_KEY_MISSING');
   }
   return encryptTenantToken(plaintext, masterSecret);
 }
@@ -307,7 +340,7 @@ export function decryptEncryptedTenantTokenForEnv(
   if (!stored || !isEncryptedTenantToken(stored)) return Promise.resolve(null);
   const masterSecret = resolveTokenEncryptionSecret(env);
   if (!masterSecret) {
-    logMissingAuthSecret('decrypt_token');
+    logMissingTokenEncryptionKey('decrypt_token');
     return Promise.resolve(null);
   }
   return decryptTenantToken(stored, masterSecret);
@@ -336,7 +369,7 @@ export function getPrimaryMetaAppSecret(env: Env): string | null {
 }
 
 export function isEncryptedTenantToken(stored?: string | null): boolean {
-  return Boolean(stored && stored.trim().startsWith(ENCRYPTED_TOKEN_PREFIX));
+  return Boolean(stored?.trim().startsWith(ENCRYPTED_TOKEN_PREFIX));
 }
 
 export async function resolveTenantAccessToken(
@@ -345,17 +378,18 @@ export async function resolveTenantAccessToken(
 ): Promise<string | null> {
   const raw = tenant?.access_token_enc?.trim();
   if (raw) {
-    if (raw.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
-      const masterSecret = resolveTokenEncryptionSecret(env);
-      if (!masterSecret) {
-        logMissingAuthSecret('resolve_token');
-        return null;
-      }
-      const decrypted = await decryptTenantToken(raw, masterSecret);
-      if (decrypted) return decrypted;
-    } else {
-      return raw;
+    if (!raw.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
+      console.error(
+        '[AUTH] Token do tenant rejeitado: formato não criptografado (enc:v1: obrigatório).',
+      );
+      return null;
     }
+    const masterSecret = resolveTokenEncryptionSecret(env);
+    if (!masterSecret) {
+      logMissingTokenEncryptionKey('resolve_token');
+      return null;
+    }
+    return decryptTenantToken(raw, masterSecret);
   }
 
   return env.WA_LAB_TOKEN?.trim() || null;
