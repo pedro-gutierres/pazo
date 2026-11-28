@@ -68,6 +68,63 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 
 [Embedded Signup v5](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5) · [Coexistência](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)
 
+### Preparação para verificação empresarial e App Review
+
+O app **PAZO** (ID `2185740141977159`) está vinculado a um portfólio empresarial.
+No painel da Meta, abrir **Casos de uso → WhatsApp → Personalizar → Tech Provider
+onboarding**. A verificação empresarial vem antes do envio do App Review.
+O titular faz os dois envios pelo painel. [Painel do app](https://developers.facebook.com/apps/2185740141977159/) · [Guia da Meta para Tech Providers](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers)
+
+Em 27 de novembro de 2026, a Meta confirmou `history`, `smb_app_state_sync` e
+`smb_message_echoes` na assinatura ativa de `whatsapp_business_account`, com o
+callback e os campos anteriores preservados. A entrega desses eventos com uma
+conta elegível segue como teste de homologação. As URLs de política de privacidade
+e termos cadastradas no app responderam com HTTP 200.
+
+**Verificação do portfólio**
+
+- Conferir razão social, endereço, telefone, e-mail comercial e site do portfólio com
+  os dados oficiais da empresa. Separar os comprovantes aceitos para o Brasil que
+  a Meta solicitar. Usar o contato comercial que a empresa controla para confirmação.
+- Confirmar no painel que o app está vinculado ao portfólio correto antes de enviar.
+  Depois da aprovação, conferir se a etapa **Verify your business** aparece concluída. [Central de Segurança do portfólio](https://business.facebook.com/settings/security/)
+
+**App Review do WhatsApp**
+
+- O MCP mostra `whatsapp_business_messaging` e
+  `whatsapp_business_management` no rascunho atual. As duas permissões ainda
+  estão sem Advanced Access. Conferir o estado do rascunho no painel antes do envio.
+- Revisar ícone, categoria, site HTTPS, política de privacidade e instruções de exclusão
+  de dados nas configurações básicas. A consulta ao app retornou o campo de exclusão
+  de dados vazio. Conferir no painel e cadastrar a URL de instruções ou o callback
+  correspondente ao procedimento adotado pelo Pazo.
+- Preparar dois vídeos curtos. No primeiro, mostrar uma mensagem enviada e recebida
+  no WhatsApp de teste. Pode ser pelo Pazo ou pelo exemplo de envio da página **API
+  Setup**. No segundo, mostrar a criação de um modelo no **WhatsApp Manager**. O Pazo
+  usa modelos existentes, e a Meta aceita essa gravação no gerenciador. Usar números
+  de teste e manter tokens, PINs e dados de clientes fora da gravação.
+- Preparar as instruções do revisor com o endereço do ambiente de teste, a conta
+  de teste e os passos para abrir **Conversas → WhatsApp**, selecionar a conversa
+  de teste e enviar a mensagem. Informar onde o revisor encontrará a evidência
+  de recebimento e o vídeo de criação do modelo. Usar o canal de credenciais
+  indicado no formulário do App Review. [Guia do App Review de WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/app-review)
+
+**Textos para o rascunho**
+
+- `whatsapp_business_messaging` — O Pazo permite que empresas recebam mensagens
+  dos clientes em uma caixa de entrada e respondam pelo número de WhatsApp Business
+  que autorizaram. A equipe pode responder manualmente ou ativar a automação de
+  atendimento para esse canal.
+- `whatsapp_business_management` — Com a autorização da empresa, o Pazo identifica
+  a conta de mensagens e o número selecionado no Embedded Signup, confirma a
+  associação entre eles, configura a assinatura de webhooks e consulta os modelos
+  aprovados disponíveis para os fluxos de acompanhamento.
+
+O sandbox do Embedded Signup permite conferir a autorização e o retorno dos ativos.
+Para gravar a mensageria, usar o número de teste da Cloud API e um destinatário de
+teste autorizado. Validar a Coexistência ponta a ponta com um número elegível do
+WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes. [Sandbox do Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview#sandbox-accounts)
+
 ## Homologação do Instagram
 
 - Usar um Worker de homologação com D1, fila e R2 próprios. Aplicar a migração
