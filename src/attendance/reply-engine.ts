@@ -142,7 +142,7 @@ export async function generateReplyDelivery(
     return loadedOffer;
   };
 
-  let engineResult;
+  let engineResult: Awaited<ReturnType<typeof runAttendanceEngine>> | undefined;
   try {
     const runtime: AttendanceRuntime = {
       beforeModel: async () => Boolean(await currentReply(env, job, run, expected)),

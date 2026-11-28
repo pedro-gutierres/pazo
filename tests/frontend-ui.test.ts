@@ -3658,7 +3658,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     const choices = [...closers.querySelectorAll<HTMLInputElement>('[name="professional_ids"]')];
     assert.deepEqual(choices.map(choice => choice.value), ['1', '2']);
     assert.match(closers.querySelector('summary')!.textContent!, /Selecione os closers/);
-    choices.forEach(choice => choice.click());
+    for (const choice of choices) choice.click();
     assert.match(closers.querySelector('summary')!.textContent!, /Ana, Gil/);
     const policy = schedule.querySelector<HTMLSelectElement>('select')!;
     assert.deepEqual([...policy.options].map(option => option.value), ['', 'customer_preference', 'earliest_available']);

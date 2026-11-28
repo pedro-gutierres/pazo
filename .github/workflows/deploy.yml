@@ -35,7 +35,7 @@ jobs:
         run: npm ci
 
       - name: Validar antes do deploy
-        run: npm run typecheck && npm run build && npm run check:docs && npm test
+        run: npm run lint && npm run format:check && npm run typecheck && npm run build && npm run check:docs && npm test
 
       - name: Aplicar migrações D1 remotas (opcional)
         if: ${{ inputs.apply_migrations == true }}

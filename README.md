@@ -31,6 +31,13 @@ npm run dev
 ## Validação e Testes
 
 ```sh
+# Lint e verificação de formatação (Biome)
+npm run lint
+npm run format:check
+
+# Formatar automaticamente os arquivos do repositório
+npm run format
+
 # Checagem estática de tipos (Worker + Client)
 npm run typecheck
 

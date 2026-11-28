@@ -26,6 +26,12 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Lint (Biome)
+        run: npm run lint
+
+      - name: Verificação de formatação (Biome)
+        run: npm run format:check
+
       - name: Checagem de tipos (Worker + Client)
         run: npm run typecheck
 

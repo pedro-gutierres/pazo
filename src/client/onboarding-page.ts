@@ -18,7 +18,7 @@ async function loadOnboarding({ background = false } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
-    let response;
+    let response: Response;
     try { response = await fetch('/api/onboarding', { signal: controller.signal }); }
     catch (error) { networkFailure = true; throw error; }
     status = response.status;

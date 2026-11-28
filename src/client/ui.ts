@@ -51,7 +51,9 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     const label = (input.labels && input.labels[0]) || input.parentElement?.querySelector('label');
     if (label) {
       const copy = label.cloneNode(true) as any;
-      copy.querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small').forEach((element: any) => element.remove());
+      copy.querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small').forEach((element: any) => {
+        element.remove();
+      });
       const text = copy.textContent?.replace(/\s+/g, ' ').trim();
       if (text) return text;
     }
@@ -369,7 +371,9 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
 
   function refresh() {
     refreshQueued = false;
-    document.querySelectorAll('select,input[type=date],input[type=time]').forEach((el: any) => upgrade(el));
+    document.querySelectorAll('select,input[type=date],input[type=time]').forEach((el: any) => {
+      upgrade(el);
+    });
     for (const [input, control] of controls) {
       if (!input.isConnected) controls.delete(input);
       else sync(control);

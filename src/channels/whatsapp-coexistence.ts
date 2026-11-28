@@ -202,7 +202,7 @@ async function attachPendingMedia(env: Env, connection: Connection, id: string) 
   if (!row || !env.MEDIA_BUCKET) return;
   const token = await decryptEncryptedTenantTokenForEnv(connection.access_token_enc, env);
   if (!token) return;
-  let media;
+  let media: Awaited<ReturnType<typeof fetchWhatsAppMedia>>;
   try { media = await fetchWhatsAppMedia(env, token, row.media_id, 100_000_000); }
   catch (error) {
     if (error instanceof Error && /(?:lookup|download) (?:400|404|410)|excede o limite/.test(error.message)) return;

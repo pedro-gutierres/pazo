@@ -597,9 +597,9 @@ export async function handleBilling(request: Request, env: Env, tenant: Tenant, 
         billing_cycle: choice.cycle,
       };
 
-      let session;
+      let session: { id?: string; client_secret?: string } | null;
       try {
-        session = await stripeRequest(env, '/checkout/sessions', {
+        session = await stripeRequest<{ id?: string; client_secret?: string }>(env, '/checkout/sessions', {
           mode: 'subscription',
           ui_mode: 'elements',
           line_items: [{ price: summary.priceId, quantity: 1 }],
@@ -621,11 +621,11 @@ export async function handleBilling(request: Request, env: Env, tenant: Tenant, 
         throw error;
       }
 
-      if (!session?.id?.startsWith('cs_') || typeof session.client_secret !== 'string') {
+      if (!session || typeof session.id !== 'string' || !session.id.startsWith('cs_') || typeof session.client_secret !== 'string') {
         throw new Error('INVALID_TRANSACTION');
       }
       await env.DB.prepare('UPDATE checkout_intents SET transaction_id=?2 WHERE id=?1').bind(id, session.id).run();
-      return checkoutResult(session);
+      return checkoutResult({ id: session.id, client_secret: session.client_secret });
     });
   } catch (error) {
     const code = String(error);

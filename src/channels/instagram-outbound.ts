@@ -41,8 +41,8 @@ export async function sendInstagramFromChat(env: Env, conversation: ChannelConve
     }
   };
   await checkWindow();
-  let media;
-  let url;
+  let media: { key: string; mime: string; type: 'image' | 'audio' } | undefined;
+  let url: string | undefined;
   if (typeof input !== 'string') {
     const type = await validateFile(input);
     if (!env.MEDIA_BUCKET || !env.META_IG_REDIRECT_URI) throw new InstagramManualError('Armazenamento de mídia indisponível.',503);
@@ -68,7 +68,7 @@ export async function sendInstagramFromChat(env: Env, conversation: ChannelConve
         await invalidateInstagramCredential(env.DB,current);
         throw new InstagramManualError('Reconecte a conta do Instagram para enviar mensagens.');
       }
-      let sent;
+      let sent: Awaited<ReturnType<typeof instagramTransport.sendMedia>>;
       try {
         sent = media && url ? await instagramTransport.sendMedia(current.external_account_id,token,conversation.external_contact_id,media.type,url)
           : await instagramTransport.sendText(env,current.external_account_id,token,conversation.external_contact_id,part!);

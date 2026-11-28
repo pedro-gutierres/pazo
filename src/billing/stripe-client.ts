@@ -39,7 +39,9 @@ function appendFormValue(form: URLSearchParams, prefix: string, value: unknown):
     return;
   }
   if (Array.isArray(value)) {
-    value.forEach((item, index) => appendFormValue(form, `${prefix}[${index}]`, item));
+    value.forEach((item, index) => {
+      appendFormValue(form, `${prefix}[${index}]`, item);
+    });
     return;
   }
   if (typeof value === 'object') {

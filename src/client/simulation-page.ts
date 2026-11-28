@@ -167,7 +167,10 @@ if (root) {
     if (!canManage || blocker || state.sending || recording) return;
     const message = state.draft.trim();
     if (!message && !state.attachment) return;
-    const attempt = state.attempt ??= { id:crypto.randomUUID(), text:message, attachment:state.attachment };
+    if (!state.attempt) {
+      state.attempt = { id: crypto.randomUUID(), text: message, attachment: state.attachment };
+    }
+    const attempt = state.attempt;
     state.sending = true;
     state.retry = false;
     state.error = '';

@@ -33,5 +33,5 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 7. **Artefatos gerados fora do Git e helpers organizados:** nunca versione `public/js/` nem `public/css/tailwind.css`. Helpers de teste ficam em `tests/helpers/` e toda suíte `tests/**/*.test.ts` é descoberta automaticamente por `scripts/run-tests.mjs`.
 8. **Validação obrigatória antes de concluir qualquer alteração:**
    ```bash
-   npm run typecheck && npm run build && npm run check:docs && npm test
+   npm run lint && npm run format:check && npm run typecheck && npm run build && npm run check:docs && npm test
    ```

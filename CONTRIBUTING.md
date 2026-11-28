@@ -26,7 +26,7 @@ Obrigado por contribuir com o Pazo. Este guia resume o padrão de ambiente, orga
 ## Checklist Obrigatório Antes do PR
 
 ```sh
-npm run typecheck && npm run build && npm run check:docs && npm test
+npm run lint && npm run format:check && npm run typecheck && npm run build && npm run check:docs && npm test
 ```
 
 - [ ] Todos os comandos acima passam localmente sem erros.

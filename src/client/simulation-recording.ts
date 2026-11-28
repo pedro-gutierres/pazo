@@ -27,7 +27,9 @@ async function toWav(recorded: Blob) {
 
 export async function startSimulationRecording(signal: AbortSignal) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
-  const releaseMic = () => stream.getTracks().forEach(track => track.stop());
+  const releaseMic = () => {
+    for (const track of stream.getTracks()) track.stop();
+  };
   if (signal.aborted) { releaseMic(); throw signal.reason; }
   let recorder: MediaRecorder;
   try {

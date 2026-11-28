@@ -131,6 +131,7 @@ function safeExcerpt(value: string, sensitive: (string | null | undefined)[]) {
   for (const item of sensitive) if (item) value = value.replaceAll(item, '[oculto]');
   return value.replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer [oculto]')
     .replace(/(["']?(?:access_token|secret|authorization|password)["']?\s*[:=]\s*)["']?[^\s"'&,;}]+/gi, '$1[oculto]')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: sanitização intencional de caracteres de controle ASCII em logs
     .replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 400);
 }
 

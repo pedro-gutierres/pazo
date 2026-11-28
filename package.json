@@ -14,6 +14,9 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "check:docs": "node scripts/check-docs.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:watch": "node scripts/run-tests.mjs --watch",
@@ -22,6 +25,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply pazo-db --remote"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "@cloudflare/workers-types": "^5.20261110.1",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
