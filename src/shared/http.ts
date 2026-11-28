@@ -1,4 +1,22 @@
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' https://connect.facebook.net https://js.stripe.com",
+  "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+  "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: data:",
+  "connect-src 'self' https://api.stripe.com https://r.stripe.com https://m.stripe.network https://q.stripe.com https://graph.facebook.com https://www.facebook.com https://web.facebook.com",
+  'frame-src https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://www.facebook.com https://web.facebook.com https://business.facebook.com',
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 export const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'Permissions-Policy':
+    'camera=(), geolocation=(), microphone=(self), payment=(self "https://js.stripe.com")',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -41,6 +59,19 @@ export function escapeHtml(value: unknown): string {
     (character) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!,
   );
+}
+
+/**
+ * Serializa JSON com segurança para inclusão em `<script type="application/json">`,
+ * escapando caracteres capazes de encerrar a tag ou quebrar parsing em HTML/JS.
+ */
+export function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**

@@ -3,7 +3,7 @@ export function inboxOverviewViewHtml(isHidden: boolean) {
 <main id="viewOverview" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto p-4 lg:p-8">
   <div id="overviewEmptyState" class="pazo-workspace-picker pazo-card" hidden>
     <p>Você ainda não tem negócios.</p>
-    <button type="button" class="pazo-primary" onclick="openCreateWorkspaceModal()">Criar primeiro negócio</button>
+    <button id="btnCreateFirstWorkspace" type="button" class="pazo-primary">Criar primeiro negócio</button>
   </div>
   <div id="overviewContent" class="pazo-overview">
     <p id="overviewStatus" role="status" class="pazo-field-hint"></p>

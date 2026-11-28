@@ -14,6 +14,7 @@ import {
 } from '../rules/contract';
 import { ruleWebUrl, validateRuleBehavior, validateRuleDefinition } from '../rules/validation';
 import type { FormField } from './form-ui';
+import { emptyHtml, html, renderHtml, type TrustedHtml } from './html';
 import { confirmRuleAction, confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { loadPlaybook, readPlaybook, setPlaybookTargets } from './studio-fields';
 
@@ -85,13 +86,25 @@ let soloMeetingProfessionalIds: number[] = [];
 
 const cardClasses = 'rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4';
 
-function helpButton(title: string, text: string) {
-  return `<button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${escapeHtml(text)}" data-pazo-help-hover>?</button>`;
+function helpButton(title: string, text: string): TrustedHtml {
+  return html`<button
+    type="button"
+    class="pazo-inline-help shrink-0"
+    aria-label="Ajuda sobre ${title.toLocaleLowerCase('pt-BR')}"
+    data-pazo-help="${text}"
+    data-pazo-help-hover
+  >?</button>`;
 }
 
-function block(title: string, html: string, options: { help?: string; card?: boolean } = {}) {
-  return `<section class="pazo-rule-section space-y-3${options.card ? ' ' + cardClasses : ''}">
-    <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ''}</h3>${html}</section>`;
+function block(
+  title: string,
+  content: TrustedHtml,
+  options: { help?: string; card?: boolean } = {},
+): TrustedHtml {
+  return html`<section class="pazo-rule-section space-y-3${options.card ? ' ' + cardClasses : ''}">
+    <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ''}</h3>
+    ${content}
+  </section>`;
 }
 
 function group(
@@ -101,10 +114,10 @@ function group(
   required = false,
   help?: string,
   card = false,
-) {
+): TrustedHtml {
   const helpBtn = help ? helpButton(title, help) : '';
   const cls = `pazo-rule-section space-y-3${card ? ' ' + cardClasses : ''}`;
-  return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
+  return html`<section data-playbook-group="${key}" data-required="${String(required)}" class="${cls}">
     <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
     <p class="pazo-field-hint">${required ? 'De 1 a' : 'Até'} ${playbookLimits[key]} itens.</p>
     <div data-playbook-list class="space-y-2"></div>
@@ -117,12 +130,12 @@ function teamCopyMode(): 'solo' | 'team' | 'neutral' {
   return raw === 'solo' ? 'solo' : raw === 'team' ? 'team' : 'neutral';
 }
 
-function fieldsFor(key: AttendanceObjective) {
+function fieldsFor(key: AttendanceObjective): TrustedHtml {
   const mode = teamCopyMode();
   switch (key) {
     case 'schedule_service':
     case 'sell_link':
-      return '';
+      return emptyHtml();
     case 'qualify_handoff': {
       const phoneBlankHint =
         mode === 'solo'
@@ -132,80 +145,153 @@ function fieldsFor(key: AttendanceObjective) {
             : 'Com o número em branco, você ou sua equipe assumem neste mesmo chat.';
       const roomLinkHelp =
         'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
-      return (
-        group(
-          'qualification_questions',
-          'Perguntas de qualificação',
-          'Adicionar pergunta',
-          false,
-          'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.',
-          true,
-        ) +
-        block(
-          'Encaminhamento',
-          `<div class="pazo-field"><select id="ruleAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
-          <option value="">Selecione</option>
-          <option value="chat">Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem</option>
-          <option value="local_agenda_with_room_link">Agendar reunião no Google Meet ou no Zoom</option>
-        </select></div>
-        <div data-qualification-phone-field hidden>
-          <label class="pazo-field">WhatsApp para encaminhamento
-            <input type="tel" name="whatsapp_phone" inputmode="numeric" pattern="[0-9]{10,13}" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]" disabled>
-          </label>
-          <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>${phoneBlankHint}</p>
-        </div>
-        <div data-meeting-fields class="space-y-3" hidden>
-          <div class="pazo-field" data-room-link hidden>
-            <div class="flex items-center gap-1.5"><label for="ruleRoomLink">Link da sala de reunião</label>${helpButton('Link da sala de reunião', roomLinkHelp)}</div>
-            <p id="ruleRoomLinkHint" class="pazo-field-hint">Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google Meet que ainda estará válido na data do atendimento.</p>
-            <input id="ruleRoomLink" type="url" name="room_link" maxlength="${limits.roomUrl}" placeholder="https://" aria-describedby="ruleRoomLinkHint" required>
+      return html`${group(
+        'qualification_questions',
+        'Perguntas de qualificação',
+        'Adicionar pergunta',
+        false,
+        'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.',
+        true,
+      )}${block(
+        'Encaminhamento',
+        html`<div class="pazo-field">
+            <select
+              id="ruleAttendanceMode"
+              name="attendance_mode"
+              aria-label="Tipo de encaminhamento"
+              required
+            >
+              <option value="">Selecione</option>
+              <option value="chat">
+                Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem
+              </option>
+              <option value="local_agenda_with_room_link">
+                Agendar reunião no Google Meet ou no Zoom
+              </option>
+            </select>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="pazo-field">
-              <div class="flex items-center gap-1.5"><label for="ruleMeetingService">Serviço</label>${helpButton(
-                'Serviço',
-                'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.',
-              )}</div>
-              <select id="ruleMeetingService" name="service_id" required><option value="">Selecione o serviço</option></select>
-            </div>
-            <div class="pazo-field" data-meeting-closers-field hidden>
-              <span class="flex items-center gap-1.5">Closer${helpButton(
-                'Closer',
-                'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.',
-              )}</span>
-              <details class="pazo-rule-closers" data-meeting-closers>
-                <summary class="pazo-control-trigger"><span data-closer-summary>Selecione os closers</span><span aria-hidden="true">⌄</span></summary>
-                <div data-closer-options class="space-y-2"><p class="pazo-field-hint">Carregando closers…</p></div>
-              </details>
-            </div>
+          <div data-qualification-phone-field hidden>
+            <label class="pazo-field"
+              >WhatsApp para encaminhamento
+              <input
+                type="tel"
+                name="whatsapp_phone"
+                inputmode="numeric"
+                pattern="[0-9]{10,13}"
+                maxlength="16"
+                autocomplete="off"
+                class="w-full max-w-[15rem]"
+                disabled
+              />
+            </label>
+            <p data-qualification-phone-hint class="pazo-field-hint mt-1" hidden>
+              ${phoneBlankHint}
+            </p>
           </div>
-          <p data-professionals-status class="pazo-field-hint" role="status"></p>
-          <button type="button" class="pazo-text-button" data-refresh-professionals>${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e closers'}</button>
-        </div>`,
-          { card: true },
-        ) +
-        `<div data-meeting-schedule hidden>${block(
+          <div data-meeting-fields class="space-y-3" hidden>
+            <div class="pazo-field" data-room-link hidden>
+              <div class="flex items-center gap-1.5">
+                <label for="ruleRoomLink">Link da sala de reunião</label
+                >${helpButton('Link da sala de reunião', roomLinkHelp)}
+              </div>
+              <p id="ruleRoomLinkHint" class="pazo-field-hint">
+                Cole o link da sua sala pessoal do Zoom ou o link de uma reunião futura do Google
+                Meet que ainda estará válido na data do atendimento.
+              </p>
+              <input
+                id="ruleRoomLink"
+                type="url"
+                name="room_link"
+                maxlength="${limits.roomUrl}"
+                placeholder="https://"
+                aria-describedby="ruleRoomLinkHint"
+                required
+              />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="pazo-field">
+                <div class="flex items-center gap-1.5">
+                  <label for="ruleMeetingService">Serviço</label
+                  >${helpButton(
+                    'Serviço',
+                    'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.',
+                  )}
+                </div>
+                <select id="ruleMeetingService" name="service_id" required>
+                  <option value="">Selecione o serviço</option>
+                </select>
+              </div>
+              <div class="pazo-field" data-meeting-closers-field hidden>
+                <span class="flex items-center gap-1.5"
+                  >Closer${helpButton(
+                    'Closer',
+                    'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.',
+                  )}</span
+                >
+                <details class="pazo-rule-closers" data-meeting-closers>
+                  <summary class="pazo-control-trigger">
+                    <span data-closer-summary>Selecione os closers</span
+                    ><span aria-hidden="true">⌄</span>
+                  </summary>
+                  <div data-closer-options class="space-y-2">
+                    <p class="pazo-field-hint">Carregando closers…</p>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <p data-professionals-status class="pazo-field-hint" role="status"></p>
+            <button type="button" class="pazo-text-button" data-refresh-professionals>
+              ${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e closers'}
+            </button>
+          </div>`,
+        { card: true },
+      )}
+      <div data-meeting-schedule hidden>
+        ${block(
           'Como definir o dia e o horário da reunião?',
-          `<div class="pazo-field"><select id="ruleMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o horário da reunião?" required>
-            <option value="">Selecione</option>
-            <option value="customer_preference">Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre se estiver ocupado</option>
-            <option value="earliest_available">Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em prosseguir</option>
-          </select></div>`,
+          html`<div class="pazo-field">
+            <select
+              id="ruleMeetingPolicy"
+              name="scheduling_policy"
+              aria-label="Como definir o dia e o horário da reunião?"
+              required
+            >
+              <option value="">Selecione</option>
+              <option value="customer_preference">
+                Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre
+                se estiver ocupado
+              </option>
+              <option value="earliest_available">
+                Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em
+                prosseguir
+              </option>
+            </select>
+          </div>`,
           { card: true },
-        )}</div>`
-      );
+        )}
+      </div>`;
     }
     case 'support_triage': {
-      return (
-        group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true, undefined, true) +
-        block(
-          'Encaminhamento',
-          `<div class="pazo-field">
-          <textarea name="escalation_rule" rows="3" maxlength="${limits.long}" aria-label="Situações de encaminhamento (opcional)" placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar orçamento personalizado."></textarea>
+      return html`${group(
+        'faq_items',
+        'Perguntas frequentes',
+        'Adicionar pergunta',
+        true,
+        undefined,
+        true,
+      )}${block(
+        'Encaminhamento',
+        html`<div class="pazo-field">
+          <textarea
+            name="escalation_rule"
+            rows="3"
+            maxlength="${limits.long}"
+            aria-label="Situações de encaminhamento (opcional)"
+            placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar orçamento personalizado."
+          ></textarea>
         </div>`,
-          { card: true },
-        )
-      );
+        { card: true },
+      )}`;
     }
   }
 }
@@ -311,14 +397,28 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
         (pro) => !item || item.professional_ids.includes(pro.id),
       );
       soloMeetingProfessionalIds = isSoloMeeting ? options.map((pro) => pro.id) : [];
-      closerOptions.innerHTML = options.length
-        ? options
-            .map(
-              (pro) =>
-                `<label class="pazo-checkbox-line"><input type="checkbox" name="professional_ids" value="${pro.id}"${isSoloMeeting || selected === null || selected.includes(pro.id) ? ' checked' : ''}><span>${escapeHtml(pro.name)}</span></label>`,
-            )
-            .join('')
-        : '<p class="pazo-field-hint">Não há profissionais disponíveis.</p>';
+      renderHtml(
+        closerOptions,
+        options.length
+          ? html`${options.map((pro) => {
+              const checked = isSoloMeeting || selected === null || selected.includes(pro.id);
+              return html`<label class="pazo-checkbox-line"
+                >${
+                  checked
+                    ? html`<input
+                      type="checkbox"
+                      name="professional_ids"
+                      value="${pro.id}"
+                      checked
+                    />`
+                    : html`<input type="checkbox" name="professional_ids" value="${pro.id}" />`
+                }<span
+                  >${pro.name}</span
+                ></label
+              >`;
+            })}`
+          : html`<p class="pazo-field-hint">Não há profissionais disponíveis.</p>`,
+      );
       const hidden = Boolean(fields.querySelector('[data-meeting-closers-field]')?.hidden);
       for (const checkbox of closerOptions.querySelectorAll('input')) checkbox.disabled = hidden;
       syncCloserSummary();
@@ -368,27 +468,70 @@ function renderCatalogOrder(picker: Element, nameById: Map<string, string>) {
   const container = picker.querySelector('[data-catalog-order]');
   if (!container) return;
   if (selectedCatalogOrder.length < 2) {
-    container.innerHTML = '';
+    renderHtml(container, emptyHtml());
     container.hidden = true;
     return;
   }
   container.hidden = false;
-  container.innerHTML =
-    `<p class="pazo-field-hint font-semibold">Ordem de preferência para a IA oferecer</p>` +
-    selectedCatalogOrder
-      .map(
-        (
-          id,
-          index,
-        ) => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--pazo-line)] text-xs">
-      <span><strong>${index + 1}º</strong> ${escapeHtml(nameById.get(id) ?? id)}</span>
-      <span class="flex items-center gap-1">
-        <button type="button" class="pazo-secondary px-2 py-0.5 text-xs" data-order-move="-1" data-order-id="${escapeHtml(id)}" aria-label="Subir ${escapeHtml(nameById.get(id) ?? id)}"${index === 0 ? ' disabled' : ''}>↑</button>
-        <button type="button" class="pazo-secondary px-2 py-0.5 text-xs" data-order-move="1" data-order-id="${escapeHtml(id)}" aria-label="Descer ${escapeHtml(nameById.get(id) ?? id)}"${index === selectedCatalogOrder.length - 1 ? ' disabled' : ''}>↓</button>
-      </span>
-    </div>`,
-      )
-      .join('');
+  renderHtml(
+    container,
+    html`<p class="pazo-field-hint font-semibold">Ordem de preferência para a IA oferecer</p>${selectedCatalogOrder.map(
+      (id, index) => {
+        const label = nameById.get(id) ?? id;
+        return html`<div
+          class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--pazo-line)] text-xs"
+        >
+          <span><strong>${index + 1}º</strong> ${label}</span>
+          <span class="flex items-center gap-1">
+            ${
+              index === 0
+                ? html`<button
+                  type="button"
+                  class="pazo-secondary px-2 py-0.5 text-xs"
+                  data-order-move="-1"
+                  data-order-id="${id}"
+                  aria-label="Subir ${label}"
+                  disabled
+                >
+                  ↑
+                </button>`
+                : html`<button
+                  type="button"
+                  class="pazo-secondary px-2 py-0.5 text-xs"
+                  data-order-move="-1"
+                  data-order-id="${id}"
+                  aria-label="Subir ${label}"
+                >
+                  ↑
+                </button>`
+            }
+            ${
+              index === selectedCatalogOrder.length - 1
+                ? html`<button
+                  type="button"
+                  class="pazo-secondary px-2 py-0.5 text-xs"
+                  data-order-move="1"
+                  data-order-id="${id}"
+                  aria-label="Descer ${label}"
+                  disabled
+                >
+                  ↓
+                </button>`
+                : html`<button
+                  type="button"
+                  class="pazo-secondary px-2 py-0.5 text-xs"
+                  data-order-move="1"
+                  data-order-id="${id}"
+                  aria-label="Descer ${label}"
+                >
+                  ↓
+                </button>`
+            }
+          </span>
+        </div>`;
+      },
+    )}`,
+  );
 }
 
 async function renderCatalogChoices(saved: Parts) {
@@ -464,31 +607,66 @@ async function renderCatalogChoices(saved: Parts) {
     const visibleIds = new Set(choices.map((item) => item.id));
     const nameById = new Map(choices.map((item) => [item.id, item.name]));
     selectedCatalogOrder = Array.from(selected.keys()).filter((id) => visibleIds.has(id));
-    picker.innerHTML =
-      (choices.length
-        ? '<ul class="pazo-catalog-choice-list">' +
-          choices
-            .map(
-              (item) =>
-                `<li><label class="pazo-checkbox-line"><input type="checkbox" data-catalog-choice value="${escapeHtml(item.id)}"${selected.has(item.id) ? ' checked' : ''}>
-        <span><strong>${escapeHtml(item.name)}</strong>${item.details ? '<small>' + escapeHtml(item.details) + '</small>' : ''}</span></label>
-      ${
-        service
-          ? ''
-          : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? '' : ' hidden'}>Quando oferecer (opcional)
-         <textarea data-catalog-guidance maxlength="${limits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? '')}</textarea></label>`
-      }</li>`,
-            )
-            .join('') +
-          '</ul><div data-catalog-order class="space-y-1.5 mt-3" hidden></div>'
-        : '<p class="pazo-description">' +
-          (service
-            ? 'Nenhum serviço disponível para esta condição.'
-            : 'Nenhum produto pronto para uso em regras.') +
-          '</p>') +
-      (!matches.length
-        ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? 'serviço' : 'produto'}</button>`
-        : '');
+    renderHtml(
+      picker,
+      html`${
+        choices.length
+          ? html`<ul class="pazo-catalog-choice-list">
+              ${choices.map((item) => {
+                const isSelected = selected.has(item.id);
+                return html`<li>
+                  <label class="pazo-checkbox-line">
+                    ${
+                      isSelected
+                        ? html`<input
+                          type="checkbox"
+                          data-catalog-choice
+                          value="${item.id}"
+                          checked
+                        />`
+                        : html`<input type="checkbox" data-catalog-choice value="${item.id}" />`
+                    }
+                    <span
+                      ><strong>${item.name}</strong
+                      >${item.details ? html`<small>${item.details}</small>` : ''}</span
+                    >
+                  </label>
+                  ${
+                    service
+                      ? ''
+                      : isSelected
+                        ? html`<label class="pazo-field" data-catalog-item-instructions
+                          >Quando oferecer (opcional)
+                          <textarea data-catalog-guidance maxlength="${limits.guidance}" rows="2">
+${selected.get(item.id) ?? ''}</textarea
+                          ></label
+                        >`
+                        : html`<label class="pazo-field" data-catalog-item-instructions hidden
+                          >Quando oferecer (opcional)
+                          <textarea data-catalog-guidance maxlength="${limits.guidance}" rows="2">
+${selected.get(item.id) ?? ''}</textarea
+                          ></label
+                        >`
+                  }
+                </li>`;
+              })}
+            </ul>
+            <div data-catalog-order class="space-y-1.5 mt-3" hidden></div>`
+          : html`<p class="pazo-description">
+            ${
+              service
+                ? 'Nenhum serviço disponível para esta condição.'
+                : 'Nenhum produto pronto para uso em regras.'
+            }
+          </p>`
+      }${
+        !matches.length
+          ? html`<button type="button" class="pazo-text-button" data-catalog-new>
+            Cadastrar ${service ? 'serviço' : 'produto'}
+          </button>`
+          : ''
+      }`,
+    );
     const pricingById = new Map(matches.map((item) => [item.id, item.pricing]));
     const syncTargets = () => {
       const checked = Array.from(
@@ -544,16 +722,28 @@ async function renderCatalogChoices(saved: Parts) {
   }
 }
 
-function catalogFields() {
+function catalogFields(): TrustedHtml {
   const service = objective === 'schedule_service';
   return block(
     service ? 'Quais serviços serão oferecidos nesta regra?' : 'Quais produtos serão oferecidos?',
-    (service
-      ? `<label class="pazo-field">Condição
-      <select id="ruleServicePricing"><option value="paid">Pago</option><option value="free">Gratuito</option><option value="both">Os dois</option></select>
-    </label>`
-      : '') +
-      '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do catálogo"></div>',
+    html`${
+      service
+        ? html`<label class="pazo-field"
+          >Condição
+          <select id="ruleServicePricing">
+            <option value="paid">Pago</option>
+            <option value="free">Gratuito</option>
+            <option value="both">Os dois</option>
+          </select>
+        </label>`
+        : ''
+    }<div
+      data-catalog-picker
+      class="space-y-2"
+      tabindex="-1"
+      role="group"
+      aria-label="Itens do catálogo"
+    ></div>`,
   );
 }
 
@@ -567,7 +757,7 @@ function renderDetails(saved: Parts) {
   syncBehaviorVisibility();
   document.getElementById('ruleCurrentObjective').textContent = ruleDescriptions[objective].label;
   repliesTab.hidden = !supportsReplies;
-  fields.innerHTML = (usesCatalog ? catalogFields() : '') + fieldsFor(objective);
+  renderHtml(fields, html`${usesCatalog ? catalogFields() : ''}${fieldsFor(objective)}`);
   const pricing = fields.querySelector(
     '#ruleServicePricing',
   ) as unknown as HTMLSelectElement | null;
@@ -586,10 +776,12 @@ function renderDetails(saved: Parts) {
     'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos desta regra.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
   const objectionsHelp =
     'Adicione objeções que podem aparecer sobre os serviços ou produtos cadastrados e descreva como você quer que sejam conduzidas.\n\nA IA usa a sua orientação como abordagem principal para responder o lead. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.';
-  replies.innerHTML = supportsReplies
-    ? group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true) +
-      group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp, true)
-    : '';
+  renderHtml(
+    replies,
+    supportsReplies
+      ? html`${group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true)}${group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp, true)}`
+      : emptyHtml(),
+  );
   loadPlaybook(detailsForm, saved);
   for (const input of editableFields(fields)) {
     const value = saved[input.name];
@@ -800,26 +992,25 @@ function showDirectoryStatus(message: string) {
 
 function renderList(records: ListedRule[]) {
   const sorted = [...records].sort((a, b) => collator.compare(a.name, b.name));
-  list.innerHTML = sorted
-    .map(
-      (rule) => `<tr role="row">
-    <th scope="row" role="rowheader">
-      <button class="pazo-rule-name" type="button" data-rule-id="${escapeHtml(rule.id)}">${escapeHtml(rule.name)}</button>
-    </th>
-    <td role="cell">${ruleDescriptions[rule.objective_type].label}</td>
-    <td role="cell"><div class="pazo-rule-channels">${
-      rule.channels.length
-        ? rule.channels
-            .map(
-              ({ channel, enabled }) =>
-                `<span><strong>${channelNames[channel]}</strong> · IA ${enabled ? 'habilitada' : 'desabilitada'}</span>`,
-            )
-            .join('')
-        : 'Sem canal vinculado'
-    }</div></td>
-  </tr>`,
-    )
-    .join('');
+  renderHtml(
+    list,
+    html`${sorted.map(
+      (rule) => html`<tr role="row">
+        <th scope="row" role="rowheader">
+          <button class="pazo-rule-name" type="button" data-rule-id="${rule.id}">${rule.name}</button>
+        </th>
+        <td role="cell">${ruleDescriptions[rule.objective_type].label}</td>
+        <td role="cell"><div class="pazo-rule-channels">${
+          rule.channels.length
+            ? rule.channels.map(
+                ({ channel, enabled }) =>
+                  html`<span><strong>${channelNames[channel]}</strong> · IA ${enabled ? 'habilitada' : 'desabilitada'}</span>`,
+              )
+            : 'Sem canal vinculado'
+        }</div></td>
+      </tr>`,
+    )}`,
+  );
   table.hidden = !records.length;
   showDirectoryStatus(records.length ? '' : 'Nenhuma regra cadastrada.');
 }

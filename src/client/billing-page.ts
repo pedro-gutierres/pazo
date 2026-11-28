@@ -967,6 +967,74 @@ async function openBillingPortal() {
   }
 }
 
+document.getElementById('planOffers')?.addEventListener('click', (event) => {
+  const button =
+    event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>('button[data-plan-action="checkout"]')
+      : null;
+  if (!button || button.disabled) return;
+  const tier = button.closest<HTMLElement>('[data-plan]')?.dataset.plan;
+  if (tier) void openPazoCheckout(tier);
+});
+
+for (const id of ['billingUpdatePaymentMethod', 'billingMigrationPayment']) {
+  const btn = document.getElementById(id) as HTMLButtonElement | null;
+  btn?.addEventListener('click', () => {
+    void openPaymentMethodModal(btn);
+  });
+}
+const billingRenewalBtn = document.getElementById(
+  'billingRenewalAction',
+) as HTMLButtonElement | null;
+billingRenewalBtn?.addEventListener('click', () => {
+  void toggleBillingRenewal(billingRenewalBtn);
+});
+document.getElementById('billingPortal')?.addEventListener('click', () => {
+  void openBillingPortal();
+});
+const billingUndoBtn = document.getElementById('billingUndoPlanChange') as HTMLButtonElement | null;
+billingUndoBtn?.addEventListener('click', () => {
+  void undoPlanChange(billingUndoBtn);
+});
+const billingAcceptBtn = document.getElementById(
+  'billingMigrationAccept',
+) as HTMLButtonElement | null;
+billingAcceptBtn?.addEventListener('click', () => {
+  void acceptPlanOffer(billingAcceptBtn);
+});
+for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="planCycle"]')) {
+  radio.addEventListener('change', () => {
+    setPlanCycle(radio.value);
+  });
+}
+
+const billingCheckoutModalEl = document.getElementById('billingCheckoutModal');
+billingCheckoutModalEl?.addEventListener('click', (event) => {
+  if (
+    event.target === billingCheckoutModalEl ||
+    (event.target instanceof Element && event.target.closest('[data-billing-close="checkout"]'))
+  ) {
+    closeBillingCheckoutModal();
+  }
+});
+document.getElementById('billingCheckoutSubmit')?.addEventListener('click', () => {
+  void submitBillingCheckout();
+});
+
+const billingPaymentMethodModalEl = document.getElementById('billingPaymentMethodModal');
+billingPaymentMethodModalEl?.addEventListener('click', (event) => {
+  if (
+    event.target === billingPaymentMethodModalEl ||
+    (event.target instanceof Element &&
+      event.target.closest('[data-billing-close="payment-method"]'))
+  ) {
+    closePaymentMethodModal();
+  }
+});
+document.getElementById('billingPaymentMethodSubmit')?.addEventListener('click', () => {
+  void submitPaymentMethodModal();
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (!document.getElementById('billingCheckoutModal')?.classList.contains('hidden'))

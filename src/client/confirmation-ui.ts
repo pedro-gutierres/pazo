@@ -1,3 +1,5 @@
+import { html, renderHtml } from './html';
+
 export interface ConfirmationOptions {
   title: string;
   message?: string;
@@ -17,13 +19,16 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
     dialog.id = 'pazoConfirmDialog';
     dialog.className = 'pazo-card pazo-confirm-dialog';
     dialog.setAttribute('aria-labelledby', 'pazoConfirmTitle');
-    dialog.innerHTML = `
+    renderHtml(
+      dialog,
+      html`
       <h2 id="pazoConfirmTitle"></h2>
       <p id="pazoConfirmMessage" class="pazo-description" hidden></p>
       <div class="pazo-confirm-actions">
         <button type="button" class="pazo-secondary" data-confirm-cancel>Cancelar</button>
         <button type="button" class="pazo-primary" data-confirm-accept></button>
-      </div>`;
+      </div>`,
+    );
     const modal = dialog;
     modal
       .querySelector('[data-confirm-cancel]')

@@ -3,10 +3,10 @@ export const INBOX_AGENDA_VIEW_HTML = `
 <main id="viewAgenda" class="hidden flex-1 overflow-y-auto relative">
   <div class="pazo-view-content max-w-7xl mx-auto space-y-6">
   <div class="flex items-center justify-between gap-2">
-    <button id="btnNewAppointmentAgenda" type="button" onclick="openAppointmentModal()" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button>
+    <button id="btnNewAppointmentAgenda" type="button" class="pazo-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i>Novo agendamento</button>
     <a id="agendaProfessionalsLink" data-manage-workspace data-team-only href="#agenda/profissionais" class="pazo-secondary">Profissionais <span id="profCountBadge" class="pazo-count">0</span></a>
   </div>
-  <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b id="agendaCrucialLockTitle" class="text-xs">Complete as informações em Configurações</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button type="button" onclick="goToTrainingAndHighlightMissing()" class="pazo-text-button">Preencher informações</button></div>
+  <div id="agendaCrucialLockBanner" class="hidden pazo-note flex flex-wrap items-center justify-between gap-3"><div><b id="agendaCrucialLockTitle" class="text-xs">Complete as informações em Configurações</b><p id="agendaCrucialLockDetails" class="pazo-field-hint"></p></div><button id="agendaCrucialLockBtn" type="button" class="pazo-text-button">Preencher informações</button></div>
       <!-- SEÇÃO CALENDÁRIO INTERATIVO & GRADE DIÁRIA (ORGANIZADO POR DIA, MÊS E ANO) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
@@ -24,13 +24,13 @@ export const INBOX_AGENDA_VIEW_HTML = `
               </div>
             </div>
             <div class="flex items-center gap-1.5">
-              <button type="button" onclick="calNavigateMonth(-1)" class="pazo-icon-button !w-8 !h-8 !border-pazo-line text-xs" title="Mês anterior" aria-label="Mês anterior">
+              <button type="button" data-cal-nav="prev" class="pazo-icon-button !w-8 !h-8 !border-pazo-line text-xs" title="Mês anterior" aria-label="Mês anterior">
                 <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
               </button>
-              <button type="button" onclick="calGoToToday()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-pazo-line bg-pazo-panel hover:bg-pazo-soft text-pazo-text transition">
+              <button type="button" data-cal-nav="today" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-pazo-line bg-pazo-panel hover:bg-pazo-soft text-pazo-text transition">
                 Hoje
               </button>
-              <button type="button" onclick="calNavigateMonth(1)" class="pazo-icon-button !w-8 !h-8 !border-pazo-line text-xs" title="Próximo mês" aria-label="Próximo mês">
+              <button type="button" data-cal-nav="next" class="pazo-icon-button !w-8 !h-8 !border-pazo-line text-xs" title="Próximo mês" aria-label="Próximo mês">
                 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
               </button>
             </div>
@@ -58,7 +58,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
           <div class="flex items-center justify-between gap-2 pb-3 border-b border-pazo-line">
             <h3 class="text-sm font-semibold text-pazo-text m-0" id="dailyScheduleTitle">Selecione uma data</h3>
             <div id="dailyProfessionalFilterWrap" data-team-only class="w-1/2 max-w-xs shrink-0">
-              <select id="dailyProfessionalFilter" aria-label="Filtrar os atendimentos do dia por profissional" onchange="renderDailySchedule()">
+              <select id="dailyProfessionalFilter" aria-label="Filtrar os atendimentos do dia por profissional">
                 <option value="">Todos os atendimentos</option>
                 <option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>
               </select>
@@ -87,10 +87,10 @@ ${INBOX_BLOCKS_VIEW_HTML}
           <div class="flex items-center gap-2 w-full sm:w-auto">
             <div class="relative w-full sm:w-64">
               <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-pazo-muted text-xs" aria-hidden="true"></i>
-              <input type="text" id="appointmentSearchInput" oninput="filterAppointments()" placeholder="Buscar por contato ou serviço..."
+              <input type="text" id="appointmentSearchInput" placeholder="Buscar por contato ou serviço..."
                 class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-pazo-panel border border-pazo-control-line text-pazo-text placeholder:text-pazo-muted focus:outline-none">
             </div>
-            <select id="appointmentStatusFilter" onchange="filterAppointments()"
+            <select id="appointmentStatusFilter"
               class="px-3 py-1.5 text-xs rounded-xl bg-pazo-panel border border-pazo-control-line text-pazo-text font-medium focus:outline-none">
               <option value="todos">Todas as situações</option>
               <option value="agendado">Agendadas</option>

@@ -205,6 +205,16 @@ async function handleChangeOwnPassword(e) {
   }
 }
 
+document.getElementById('accountEmailEdit')?.addEventListener('click', () => {
+  void editAccountEmail();
+});
+document.getElementById('ownPasswordForm')?.addEventListener('submit', (event) => {
+  void handleChangeOwnPassword(event);
+});
+document.getElementById('togglePasswordFields')?.addEventListener('click', () => {
+  togglePasswordFields();
+});
+
 // Expose on window for inbox HTML and frontend tests
 Object.assign(window, waConnect, {
   loadInstagramStatus,

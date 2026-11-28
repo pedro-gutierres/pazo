@@ -46,7 +46,7 @@ export function planCards(inbox = false, offers: Record<string, PlanOffer> | typ
       ${
         inbox
           ? `<div id="checkout-${id}" class="pazo-plan-actions">
-        <button type="button" disabled onclick="openPazoCheckout(this.closest('[data-plan]').dataset.plan)" class="${tier === 'pro' ? 'pazo-primary' : 'pazo-secondary'}">${tier === 'free' ? 'Usar plano Free' : `Escolher plano ${name}`}</button>
+        <button type="button" disabled data-plan-action="checkout" class="${tier === 'pro' ? 'pazo-primary' : 'pazo-secondary'}">${tier === 'free' ? 'Usar plano Free' : `Escolher plano ${name}`}</button>
       </div>`
           : `<a href="/register" class="${tier === 'pro' ? 'pazo-primary' : 'pazo-secondary'}">${tier === 'free' ? 'Começar com Free' : `Escolher plano ${name}`}</a>`
       }

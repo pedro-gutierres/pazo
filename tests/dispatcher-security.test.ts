@@ -341,3 +341,52 @@ test('Scheduler nomeado isola falhas não críticas, propaga falhas críticas e 
   assert.equal(updatedCheckpoint.last_run_at, t2);
   assert.equal(updatedCheckpoint.last_status, 'ok');
 });
+
+test('Respostas HTML das páginas críticas enviam CSP estrita (sem unsafe-inline em script-src) e Permissions-Policy', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createEnv(db);
+  const { ownerId } = await seedOwnerAndTeam(db);
+  const token = await createSessionToken(
+    {
+      userId: ownerId,
+      userSlug: 'u-owner',
+      tenantId: 'ws-main',
+      activeWorkspaceSlug: 'ws-main',
+      email: 'owner@pazo.test',
+      name: 'Titular',
+      role: 'user',
+      sessionVersion: 1,
+    },
+    env.AUTH_SECRET,
+  );
+
+  const pages: Array<[string, Record<string, string>?]> = [
+    ['/'],
+    ['/login'],
+    ['/register'],
+    ['/termos'],
+    ['/u-owner/dashboard', { Cookie: `auth_session=${token}` }],
+  ];
+
+  for (const [pagePath, headers] of pages) {
+    const res = await worker.fetch(new Request(`https://pazo.dev${pagePath}`, { headers }), env);
+    assert.equal(res.status, 200, `${pagePath} deve retornar 200`);
+    const csp = res.headers.get('Content-Security-Policy') || '';
+    assert.ok(csp.includes("default-src 'self'"), `${pagePath}: default-src ausente`);
+    const scriptSrc = csp
+      .split(';')
+      .map((s) => s.trim())
+      .find((s) => s.startsWith('script-src '));
+    assert.ok(scriptSrc, `${pagePath}: script-src ausente`);
+    assert.ok(scriptSrc.includes("'self'"), `${pagePath}: script-src deve incluir 'self'`);
+    assert.ok(
+      !scriptSrc.includes("'unsafe-inline'"),
+      `${pagePath}: script-src não pode conter 'unsafe-inline'`,
+    );
+    assert.ok(
+      (res.headers.get('Permissions-Policy') || '').includes('camera=()'),
+      `${pagePath}: Permissions-Policy ausente`,
+    );
+  }
+});

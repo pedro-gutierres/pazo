@@ -84,7 +84,17 @@ export interface ClientAppointment {
   procedure_name?: string;
   start_time: string;
   end_time: string;
-  status: 'scheduled' | 'confirmed' | 'canceled' | 'completed' | 'no_show';
+  status:
+    | 'scheduled'
+    | 'confirmed'
+    | 'canceled'
+    | 'completed'
+    | 'no_show'
+    | 'agendado'
+    | 'pre_agendado'
+    | 'confirmado'
+    | 'concluido'
+    | 'cancelado';
   notes?: string | null;
   created_at?: string;
 }

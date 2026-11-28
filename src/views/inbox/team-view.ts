@@ -13,17 +13,17 @@ export const INBOX_TEAM_VIEW_HTML = `
         </p>
       </div>
 
-      <form id="teamPortalForm" onsubmit="handleSaveTeamPortal(event)" class="space-y-4">
+      <form id="teamPortalForm" class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label class="pazo-field" for="teamNameInput">
             <span>Nome da equipe *</span>
-            <input id="teamNameInput" type="text" required minlength="2" maxlength="80" placeholder="Ex: Clínica Viva" oninput="handleTeamNameInput()" class="w-full">
+            <input id="teamNameInput" type="text" required minlength="2" maxlength="80" placeholder="Ex: Clínica Viva" class="w-full">
           </label>
 
           <div class="pazo-field">
             <label for="teamSlugInput">Endereço do portal *</label>
             <div class="pazo-subdomain-field">
-              <input id="teamSlugInput" type="text" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" placeholder="clinica-viva" autocomplete="off" spellcheck="false" oninput="handleTeamSlugInput()">
+              <input id="teamSlugInput" type="text" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" placeholder="clinica-viva" autocomplete="off" spellcheck="false">
               <span id="teamDomainSuffix" class="pazo-subdomain-suffix">.pazo.dev</span>
             </div>
             <p id="teamSlugStatus" class="pazo-field-hint mt-1" role="status" aria-live="polite"></p>
@@ -43,7 +43,7 @@ export const INBOX_TEAM_VIEW_HTML = `
           <p id="teamPortalUrlText" class="text-xs font-semibold text-pazo-text truncate mt-0.5 mb-0"></p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="btnCopyTeamPortalUrl" class="pazo-secondary" onclick="copyTeamPortalUrl()">
+          <button type="button" id="btnCopyTeamPortalUrl" class="pazo-secondary">
             <i class="fa-regular fa-copy text-[11px]" aria-hidden="true"></i>
             <span>Copiar link</span>
           </button>
@@ -71,7 +71,7 @@ export const INBOX_TEAM_VIEW_HTML = `
         Configure e salve o <strong>Portal da equipe</strong> acima para começar a enviar convites.
       </div>
 
-      <form id="teamInviteForm" onsubmit="handleSendTeamInvite(event)" class="hidden space-y-4">
+      <form id="teamInviteForm" class="hidden space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label class="pazo-field" for="teamInviteName">
             <span>Nome *</span>
@@ -107,7 +107,7 @@ export const INBOX_TEAM_VIEW_HTML = `
           <fieldset class="space-y-2.5 border-0 p-0 m-0">
             <legend class="font-semibold text-pazo-text mb-1">Negócios liberados *</legend>
             <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
-              <input type="checkbox" id="teamInviteAllWorkspaces" checked onchange="syncTeamInviteWorkspaceScope()">
+              <input type="checkbox" id="teamInviteAllWorkspaces" checked>
               <span>Todos os negócios (inclui novos negócios criados no futuro)</span>
             </label>
             <div id="teamInviteWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
@@ -125,7 +125,7 @@ export const INBOX_TEAM_VIEW_HTML = `
       <div id="teamInviteLinkBanner" class="hidden p-3.5 rounded-xl bg-pazo-soft border border-pazo-line space-y-2" role="status" aria-live="polite">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <p id="teamInviteLinkMessage" class="text-xs font-semibold text-pazo-text m-0"></p>
-          <button type="button" id="btnCopyLastInviteLink" class="pazo-secondary shrink-0" onclick="copyLastTeamInviteUrl()">
+          <button type="button" id="btnCopyLastInviteLink" class="pazo-secondary shrink-0">
             <i class="fa-regular fa-copy text-[11px]" aria-hidden="true"></i>
             <span>Copiar link do convite</span>
           </button>

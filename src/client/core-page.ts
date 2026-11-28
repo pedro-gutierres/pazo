@@ -1,3 +1,5 @@
+import { html, renderHtml } from './html';
+
 type ChatChannel = import('../channels/channels').SupportedChannel;
 // Interceptor para injetar X-Requested-With (CSRF) em todas as chamadas /api/* e
 // X-Workspace-Slug dinamicamente sempre que houver um workspaceSlug ativo
@@ -1181,10 +1183,10 @@ function renderSidebarWorkspaces() {
   if (labelEl) {
     if (currentActiveWorkspace) {
       labelEl.textContent = currentActiveWorkspace.name || 'Meu negócio';
-      if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>';
+      renderHtml(iconEl, html`<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>`);
     } else {
       labelEl.textContent = 'Selecione um negócio';
-      if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
+      renderHtml(iconEl, html`<i class="fa-solid fa-layer-group"></i>`);
     }
   }
 
@@ -1194,17 +1196,22 @@ function renderSidebarWorkspaces() {
   const list = document.getElementById('sidebarWorkspacesList');
   if (!list) return;
   const workspaces = availableWorkspaces ?? [];
-  list.innerHTML = workspaces.length
-    ? workspaces
-        .map((ws) => {
+  renderHtml(
+    list,
+    workspaces.length
+      ? html`${workspaces.map((ws) => {
           const isCurrent = currentActiveWorkspace === ws;
-          return `<button type="button" class="pazo-workspace-option${isCurrent ? ' is-selected' : ''}" data-workspace-slug="${escapeHtml(ws.slug || ws.id)}">
-      <span class="min-w-0 flex-1 truncate">${escapeHtml(ws.name)}</span>
-      ${isCurrent ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}
-    </button>`;
-        })
-        .join('')
-    : '<p class="pazo-field-hint p-2">Nenhum negócio encontrado.</p>';
+          return html`<button
+            type="button"
+            class="pazo-workspace-option${isCurrent ? ' is-selected' : ''}"
+            data-workspace-slug="${ws.slug || ws.id}"
+          >
+            <span class="min-w-0 flex-1 truncate">${ws.name}</span>
+            ${isCurrent ? html`<i class="fa-solid fa-check" aria-hidden="true"></i>` : ''}
+          </button>`;
+        })}`
+      : html`<p class="pazo-field-hint p-2">Nenhum negócio encontrado.</p>`,
+  );
 }
 
 function workspaceTeamStructure(): 'solo' | 'team' | null {
@@ -1485,7 +1492,7 @@ async function handleCreateWorkspaceSubmit(event) {
   if (errorBox) errorBox.classList.add('hidden');
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Criando...</span>';
+    renderHtml(btn, html`<i class="fa-solid fa-circle-notch fa-spin"></i><span>Criando...</span>`);
   }
 
   try {
@@ -1521,7 +1528,7 @@ async function handleCreateWorkspaceSubmit(event) {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<span>Criar workspace</span>';
+      renderHtml(btn, html`<span>Criar workspace</span>`);
     }
   }
 }
@@ -1655,6 +1662,75 @@ Object.assign(window, {
   openCreateWorkspaceModal,
   closeCreateWorkspaceModal,
   handleCreateWorkspaceSubmit,
+});
+
+document.getElementById('navBackdrop')?.addEventListener('click', () => {
+  closeVerticalMenu();
+});
+document.getElementById('verticalMenuContainer')?.addEventListener('click', (event) => {
+  if (!(event.target instanceof Element)) return;
+  const brandLink = event.target.closest<HTMLAnchorElement>('a[data-nav-brand-tab]');
+  if (brandLink?.dataset.navBrandTab) {
+    event.preventDefault();
+    void selectNavigationTab(brandLink.dataset.navBrandTab);
+    return;
+  }
+  const navBtn = event.target.closest<HTMLButtonElement>('button[data-nav-tab]');
+  if (navBtn?.dataset.navTab) {
+    void selectNavigationTab(navBtn.dataset.navTab);
+  }
+});
+document.getElementById('sidebarWorkspaceBtn')?.addEventListener('click', (event) => {
+  toggleWorkspaceDropdown(event);
+});
+document.getElementById('sidebarBtnCreateWorkspace')?.addEventListener('click', (event) => {
+  triggerCreateWorkspaceFromSidebar(event);
+});
+document.getElementById('sidebarCollapseTrigger')?.addEventListener('click', () => {
+  toggleSidebarCollapse();
+});
+document.getElementById('verticalMenuTrigger')?.addEventListener('click', (event) => {
+  toggleVerticalMenu(event);
+});
+document.getElementById('accountMenuTrigger')?.addEventListener('click', () => {
+  toggleAccountMenu();
+});
+document.getElementById('accountQuickMenu')?.addEventListener('click', (event) => {
+  if (!(event.target instanceof Element)) return;
+  const navBtn = event.target.closest<HTMLButtonElement>('button[data-nav-tab]');
+  if (navBtn?.dataset.navTab) {
+    accountMenuNavigate(navBtn.dataset.navTab);
+    return;
+  }
+  const actionBtn = event.target.closest<HTMLButtonElement>('button[data-account-action]');
+  if (!actionBtn) return;
+  if (actionBtn.dataset.accountAction === 'toggle-theme') {
+    toggleTheme();
+    updateAccountThemeLabel();
+  } else if (actionBtn.dataset.accountAction === 'logout') {
+    closeAccountMenu();
+    void handleLogout();
+  }
+});
+document
+  .querySelector('.pazo-header-account [data-account-action="logout"]')
+  ?.addEventListener('click', () => {
+    void handleLogout();
+  });
+document.getElementById('btnCreateFirstWorkspace')?.addEventListener('click', () => {
+  openCreateWorkspaceModal();
+});
+const modalCreateWorkspaceEl = document.getElementById('modalCreateWorkspace');
+modalCreateWorkspaceEl?.addEventListener('click', (event) => {
+  if (
+    event.target === modalCreateWorkspaceEl ||
+    (event.target instanceof Element && event.target.closest('[data-close-create-workspace]'))
+  ) {
+    closeCreateWorkspaceModal();
+  }
+});
+document.getElementById('formCreateWorkspace')?.addEventListener('submit', (event) => {
+  void handleCreateWorkspaceSubmit(event);
 });
 
 if (typeof window !== 'undefined') {

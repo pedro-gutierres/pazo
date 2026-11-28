@@ -10,6 +10,7 @@ import {
   renderChatBubble,
   renderChatMessageBody,
 } from './chat-message-view';
+import { html, renderHtml, type TrustedHtml } from './html';
 import { startSimulationRecording } from './simulation-recording';
 
 type Media = { file: File; url: string; kind: 'audio' | 'image' | 'pdf' | 'text' };
@@ -112,7 +113,7 @@ if (root) {
 
   function renderTurn(turn: Omit<Turn, 'context'>) {
     const media = turn.attachment;
-    let bodyHtml: string;
+    let bodyHtml: TrustedHtml;
     if (media?.kind === 'audio' || media?.kind === 'image') {
       bodyHtml = renderChatMessageBody(
         {
@@ -122,18 +123,23 @@ if (root) {
           body: turn.transcript ? '[Áudio transcrito]: ' + turn.transcript : turn.content,
           caption: media.kind === 'audio' ? turn.content : undefined,
         },
-        () => escapeHtml(media.url),
+        () => media.url,
         'indisponível',
       );
     } else {
-      bodyHtml =
-        (media
-          ? `<a class="pazo-text-button" href="${escapeHtml(media.url)}" download="${escapeHtml(media.file.name)}"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>${escapeHtml(media.file.name)}</a>`
-          : '') + `<div class="whitespace-pre-wrap break-words">${escapeHtml(turn.content)}</div>`;
+      bodyHtml = html`${
+        media
+          ? html`<a class="pazo-text-button" href="${media.url}" download="${media.file.name}"
+              ><i class="fa-regular fa-file-lines" aria-hidden="true"></i>${media.file.name}</a
+            >`
+          : ''
+      }<div class="whitespace-pre-wrap break-words">${turn.content}</div>`;
     }
-    if (turn.action)
-      bodyHtml +=
-        '<p class="pazo-simulation-action">' + simulationActionLabels[turn.action] + '</p>';
+    if (turn.action) {
+      bodyHtml = html`${bodyHtml}<p class="pazo-simulation-action">
+          ${simulationActionLabels[turn.action]}
+        </p>`;
+    }
     return renderChatBubble({ isPatient: turn.role === 'user', bodyHtml, timeStr: turn.time });
   }
 
@@ -143,7 +149,7 @@ if (root) {
     previousTurns = state.turns;
     previousPending = pending;
     players.pause();
-    const content = state.turns.map(renderTurn);
+    const content: TrustedHtml[] = state.turns.map(renderTurn);
     if (pending)
       content.push(
         renderTurn({
@@ -154,9 +160,14 @@ if (root) {
           time: time(),
         }),
       );
-    messages.innerHTML = content.length
-      ? content.join('')
-      : '<div class="h-full flex items-center justify-center text-neutral-400 text-xs">Escreva como se fosse um cliente do negócio.</div>';
+    renderHtml(
+      messages,
+      content.length
+        ? html`${content}`
+        : html`<div class="h-full flex items-center justify-center text-neutral-400 text-xs">
+            Escreva como se fosse um cliente do negócio.
+          </div>`,
+    );
     players.bindAudioPlayers();
     messages.scrollTop = messages.scrollHeight;
   }

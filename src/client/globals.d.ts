@@ -179,6 +179,7 @@ declare global {
     FB?: FacebookSdk;
     fbAsyncInit?: () => void;
     Stripe?: StripeJsFactory;
+    togglePublicTheme?: () => void;
     happyDOM?: unknown;
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (value: unknown) => string;
@@ -247,6 +248,7 @@ declare global {
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;
+    loadSidebarWorkspaces?: () => Promise<void>;
     openProfessionalsModal?: (options: {
       opener: HTMLElement;
       onCreated?: (professionalId: number) => Promise<void>;
@@ -267,6 +269,7 @@ declare global {
     workspaceTeamStructure?: () => import('../shared/types').BusinessTeamStructure | null;
     syncSettingsWarningBadge?: () => void;
     syncAdaptiveTeamCopy?: () => void;
+    goToTrainingAndHighlightMissing?: () => void;
     [key: string]: unknown;
   }
 
@@ -296,7 +299,63 @@ declare global {
   const loadWorkspaceSettingsView: () => Promise<void>;
   const updateCrucialTrainingLockUI: () => void;
   const loadActiveMessages: () => Promise<void>;
+  const showToast: (message: string, type?: string) => void;
+  const selectNavigationTab: (tab: string, ...rest: unknown[]) => void | Promise<void>;
+  const parseIsoDate: (iso?: string | null) => Date | null;
+  const syncServerTime: (serverIso?: string | null) => void;
+  const startPolling: () => void;
+  const getWhatsAppDateDividerLabel: (date: Date) => string;
+  const getBrasiliaDateKey: (date: Date) => string;
+  const formatMessageTime: (iso?: string | null) => string;
+  const formatConversationItemTime: (iso?: string | null) => string;
+  const loadSidebarWorkspaces: () => Promise<void>;
+  const loadProfessionals: () => Promise<void>;
+  const loadAppointments: () => Promise<void>;
+  const renderCalendar: () => void;
+  const renderAppointmentsTable: () => void;
+  const populateAppointmentProfessionalSelects: (preferredId?: string) => void;
+  const populateDetailProfessionalSelect: (serviceId: string, selectedId: number | null) => void;
+  const openAppointmentModal: (
+    defaultProc?: string,
+    defaultDate?: string,
+    defaultTime?: string,
+    conversationId?: string,
+    channel?: 'instagram',
+  ) => void;
+  const getProfessionalBadgeHtml: (
+    profId: number | string | null | undefined,
+    profName?: string | null,
+  ) => import('./html').TrustedHtml | null;
+  const getAgendaServices: () => Array<{
+    id: string;
+    name: string;
+    duration: string;
+    professionalIds: number[];
+  }>;
+  const parseProfWorkingDays: (raw: unknown) => number[];
+  const PROF_WEEKDAY_SHORT: string[];
 
+  let currentUser:
+    | (import('./types').ClientCurrentUser & {
+        slug?: string;
+        [key: string]: unknown;
+      })
+    | null;
+  let professionals: import('../shared/types').ProfessionalRecord[];
+  let appointments: Array<
+    import('./types').ClientAppointment & {
+      scheduled_at?: string;
+      procedure?: string;
+      service_id?: string;
+      duration?: string;
+      contact_wa_id?: string;
+      confirmed_by?: string;
+      created_by_name?: string;
+      origin_conversation_id?: string;
+      origin_channel?: string;
+      [key: string]: unknown;
+    }
+  >;
   let currentTenant: import('./types').ClientAccountInfo['tenant'] | null;
   let currentWorkspaces: import('../shared/types').WorkspaceSummary[];
   let currentWorkspace: import('../shared/types').WorkspaceSummary | null;

@@ -475,6 +475,16 @@ async function handleDisconnectWhatsApp() {
   );
 }
 
+document.getElementById('btnLaunchEmbeddedSignup')?.addEventListener('click', () => {
+  void launchMetaEmbeddedSignup();
+});
+document.getElementById('btnWhatsappPin')?.addEventListener('click', () => {
+  openWhatsAppPin();
+});
+document.getElementById('btnDisconnectWhatsapp')?.addEventListener('click', () => {
+  void handleDisconnectWhatsApp();
+});
+
 export {
   loadClinicSettingsView,
   renderWhatsappSettingsCard,

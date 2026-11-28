@@ -7,6 +7,7 @@ import { conversationTab } from '../shared/dashboard-navigation';
 import type { SupportedChannel } from '../channels/channels';
 import { renderChatCrm } from './chat-crm';
 import { chatApi } from './chat-api';
+import { html, renderHtml, type TrustedHtml } from './html';
 import { dashboardState } from './state';
 import type { ConversationAttribution, ConversationConversions } from '../crm/tracking-contract';
 
@@ -124,8 +125,12 @@ function resetChatChannel(channel: SupportedChannel) {
   document.getElementById('sideProcedureDetected').replaceChildren();
   document.getElementById('messagesArea').replaceChildren();
   updateChatComposer();
-  document.getElementById('conversationList').innerHTML =
-    '<p class="p-8 text-center text-pazo-muted text-xs" role="status">Sincronizando conversas…</p>';
+  renderHtml(
+    document.getElementById('conversationList'),
+    html`<p class="p-8 text-center text-pazo-muted text-xs" role="status">
+      Sincronizando conversas…
+    </p>`,
+  );
 }
 
 // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
@@ -174,8 +179,12 @@ async function loadConversations(isAutoRefresh = false) {
     const list = dashboardState.conversations || [];
     const container = document.getElementById('conversationList');
     if (container && list.length === 0) {
-      container.innerHTML =
-        '<div class="p-8 text-center text-pazo-danger text-xs" role="alert">Erro ao sincronizar conversas. Tentando reconectar…</div>';
+      renderHtml(
+        container,
+        html`<div class="p-8 text-center text-pazo-danger text-xs" role="alert">
+          Erro ao sincronizar conversas. Tentando reconectar…
+        </div>`,
+      );
     }
   }
 }
@@ -200,87 +209,105 @@ function renderConversationList() {
         )
       : [];
   if (filtered.length === 0 && contacts.length === 0) {
-    container.innerHTML =
-      '<div class="p-8 text-center text-pazo-muted text-xs">Nenhuma conversa encontrada.</div>';
+    renderHtml(
+      container,
+      html`<div class="p-8 text-center text-pazo-muted text-xs">Nenhuma conversa encontrada.</div>`,
+    );
     return;
   }
 
   const channelAvailable = chatAiAvailable();
   const instagram = activeChatChannel() === 'instagram';
 
-  container.innerHTML =
-    filtered
-      .map((c) => {
-        const trainingComplete = channelAvailable && (!instagram || Boolean(c.can_send));
-        const isSelected = c.id === dashboardState.activeConversationId;
-        const initial = (c.contact_name || c.contact_wa_id)[0].toUpperCase();
-        const timeStr = formatConversationItemTime(c.last_created_at);
-        const isAiOn = trainingComplete && c.ai_paused === 0;
-        const statusDotClass = !trainingComplete
-          ? 'bg-rose-500'
-          : isAiOn
-            ? 'bg-[var(--pazo-accent)]'
-            : 'bg-amber-500';
-        const statusBadgeClass = !trainingComplete
-          ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40'
-          : isAiOn
-            ? 'bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] border border-[var(--pazo-accent-line)] '
-            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40';
-        const statusBadgeText = !trainingComplete
-          ? 'IA Desligada'
-          : isAiOn
-            ? 'IA respondendo'
-            : 'IA Pausada';
-        const campaign =
-          currentAccess?.modules?.tracking &&
-          (c.attribution_campaign || (c.attribution_source === 'meta_ctwa' ? 'Anúncio Meta' : ''));
+  renderHtml(
+    container,
+    html`${filtered.map((c) => {
+      const trainingComplete = channelAvailable && (!instagram || Boolean(c.can_send));
+      const isSelected = c.id === dashboardState.activeConversationId;
+      const initial = (c.contact_name || c.contact_wa_id)[0].toUpperCase();
+      const timeStr = formatConversationItemTime(c.last_created_at);
+      const isAiOn = trainingComplete && c.ai_paused === 0;
+      const statusDotClass = !trainingComplete
+        ? 'bg-rose-500'
+        : isAiOn
+          ? 'bg-[var(--pazo-accent)]'
+          : 'bg-amber-500';
+      const statusBadgeClass = !trainingComplete
+        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40'
+        : isAiOn
+          ? 'bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] border border-[var(--pazo-accent-line)] '
+          : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40';
+      const statusBadgeText = !trainingComplete
+        ? 'IA Desligada'
+        : isAiOn
+          ? 'IA respondendo'
+          : 'IA Pausada';
+      const campaign =
+        currentAccess?.modules?.tracking &&
+        (c.attribution_campaign || (c.attribution_source === 'meta_ctwa' ? 'Anúncio Meta' : ''));
 
-        return `
-          <div data-chat-id="${c.id}"
-            class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${
-              isSelected
-                ? 'bg-pazo-accent-soft border-l-2 border-pazo-accent'
-                : 'hover:bg-pazo-soft'
-            }">
-            <div class="relative shrink-0">
-              <div class="w-10 h-10 rounded-full bg-pazo-soft border border-pazo-line text-pazo-text flex items-center justify-center font-semibold text-sm uppercase">
-                ${escapeHtml(initial)}
-              </div>
-              <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-pazo-panel ${statusDotClass}"></span>
-            </div>
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between gap-2 mb-0.5">
-                <h4 class="text-xs font-semibold text-pazo-text truncate">${escapeHtml(c.contact_name || c.contact_wa_id)}</h4>
-                <span class="text-[10px] text-pazo-muted font-medium tabular-nums shrink-0">${timeStr}</span>
-              </div>
-              <p class="text-[11px] text-pazo-muted truncate">
-                ${c.last_direction === 'out' ? '<span class="text-pazo-text/70">Você: </span>' : ''}${escapeHtml((c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: '))}
-              </p>
-              <div class="flex items-center gap-1.5 mt-1.5">
-                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${statusBadgeClass}">
-                  ${statusBadgeText}
-                </span>
-                ${campaign ? `<span class="truncate rounded-md bg-pazo-soft border border-pazo-line px-1.5 py-0.5 text-[10px] font-medium text-pazo-muted">${escapeHtml(campaign)}</span>` : ''}
-              </div>
-            </div>
+      return html`<div
+        data-chat-id="${c.id}"
+        class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${
+          isSelected ? 'bg-pazo-accent-soft border-l-2 border-pazo-accent' : 'hover:bg-pazo-soft'
+        }"
+      >
+        <div class="relative shrink-0">
+          <div
+            class="w-10 h-10 rounded-full bg-pazo-soft border border-pazo-line text-pazo-text flex items-center justify-center font-semibold text-sm uppercase"
+          >
+            ${initial}
           </div>
-        `;
-      })
-      .join('') +
-    (contacts.length
-      ? '<h3 class="px-3 pt-3 text-xs font-semibold">Contatos do WhatsApp</h3>' +
-        contacts
-          .map(
-            (
-              contact,
-            ) => `<button type="button" data-imported-contact="${escapeHtml(contact.contact_id)}"
-          class="block w-full px-3 py-2 text-left text-xs hover:bg-pazo-soft">
-          ${escapeHtml(contact.name || contact.username || contact.phone || 'Contato do WhatsApp')}
-          ${contact.phone ? '<span class="block text-pazo-muted">' + escapeHtml(contact.phone) + '</span>' : ''}
-        </button>`,
-          )
-          .join('')
-      : '');
+          <span
+            class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-pazo-panel ${statusDotClass}"
+          ></span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2 mb-0.5">
+            <h4 class="text-xs font-semibold text-pazo-text truncate">
+              ${c.contact_name || c.contact_wa_id}
+            </h4>
+            <span class="text-[10px] text-pazo-muted font-medium tabular-nums shrink-0"
+              >${timeStr}</span
+            >
+          </div>
+          <p class="text-[11px] text-pazo-muted truncate">
+            ${
+              c.last_direction === 'out' ? html`<span class="text-pazo-text/70">Você: </span>` : ''
+            }${(c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: ')}
+          </p>
+          <div class="flex items-center gap-1.5 mt-1.5">
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${statusBadgeClass}">
+              ${statusBadgeText}
+            </span>
+            ${
+              campaign
+                ? html`<span
+                  class="truncate rounded-md bg-pazo-soft border border-pazo-line px-1.5 py-0.5 text-[10px] font-medium text-pazo-muted"
+                  >${campaign}</span
+                >`
+                : ''
+            }
+          </div>
+        </div>
+      </div>`;
+    })}${
+      contacts.length
+        ? html`<h3 class="px-3 pt-3 text-xs font-semibold">Contatos do WhatsApp</h3>${contacts.map(
+            (contact) => html`<button
+            type="button"
+            data-imported-contact="${contact.contact_id}"
+            class="block w-full px-3 py-2 text-left text-xs hover:bg-pazo-soft"
+          >
+            ${contact.name || contact.username || contact.phone || 'Contato do WhatsApp'}
+            ${
+              contact.phone ? html`<span class="block text-pazo-muted">${contact.phone}</span>` : ''
+            }
+          </button>`,
+          )}`
+        : ''
+    }`,
+  );
 }
 
 async function selectChat(conversationId) {
@@ -327,11 +354,16 @@ async function selectChat(conversationId) {
 
   renderConversationList();
 
-  document.getElementById('messagesArea').innerHTML = `
-        <div class="h-full flex items-center justify-center text-pazo-muted text-xs">
-          <i class="fa-solid fa-circle-notch fa-spin text-sm mr-2 text-pazo-accent" aria-hidden="true"></i> Abrindo conversa…
-        </div>
-      `;
+  renderHtml(
+    document.getElementById('messagesArea'),
+    html`<div class="h-full flex items-center justify-center text-pazo-muted text-xs">
+      <i
+        class="fa-solid fa-circle-notch fa-spin text-sm mr-2 text-pazo-accent"
+        aria-hidden="true"
+      ></i>
+      Abrindo conversa…
+    </div>`,
+  );
 
   await loadActiveMessages();
 }
@@ -647,18 +679,24 @@ async function loadOlderMessages(button: HTMLButtonElement) {
 function renderMessages(msgs, keepScroll = false) {
   const area = document.getElementById('messagesArea');
   if (msgs.length === 0) {
-    area.innerHTML =
-      '<div class="h-full flex items-center justify-center text-pazo-muted text-xs">Nenhuma mensagem nesta conversa ainda.</div>';
+    renderHtml(
+      area,
+      html`<div class="h-full flex items-center justify-center text-pazo-muted text-xs">
+        Nenhuma mensagem nesta conversa ainda.
+      </div>`,
+    );
     return;
   }
 
   const previousHeight = area.scrollHeight;
   const previousTop = area.scrollTop;
   let lastDateKey = null;
-  const htmlParts =
+  const htmlParts: TrustedHtml[] =
     olderCursor && activeChatChannel() === 'whatsapp'
       ? [
-          '<button type="button" class="pazo-secondary self-center" data-chat-action="older">Carregar mensagens anteriores</button>',
+          html`<button type="button" class="pazo-secondary self-center" data-chat-action="older">
+            Carregar mensagens anteriores
+          </button>`,
         ]
       : [];
 
@@ -669,28 +707,40 @@ function renderMessages(msgs, keepScroll = false) {
     if (d && dateKey !== lastDateKey) {
       lastDateKey = dateKey;
       const dividerLabel = getWhatsAppDateDividerLabel(d);
-      htmlParts.push(`
-            <div class="flex justify-center my-3.5 sticky top-1 z-10 select-none">
-              <span class="px-3.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-pazo-panel text-pazo-muted border border-pazo-line">
-                ${escapeHtml(dividerLabel)}
-              </span>
-            </div>
-          `);
+      htmlParts.push(html`<div class="flex justify-center my-3.5 sticky top-1 z-10 select-none">
+        <span
+          class="px-3.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-pazo-panel text-pazo-muted border border-pazo-line"
+        >
+          ${dividerLabel}
+        </span>
+      </div>`);
     }
 
     const isPatient = m.direction === 'in';
     const isHumanAgent = m.status === 'human';
     const timeStr = formatMessageTime(m.created_at);
-    const extras = (m.attachments || [])
-      .map((file) => {
-        const position = Number(file.position);
-        const url = mediaUrl(m.id, position);
-        return file.media_type === 'image'
-          ? `<img loading="lazy" src="${url}" alt="Foto da conversa" data-chat-action="image" data-msg-id="${m.id}" data-attachment="${position}" class="max-w-full max-h-64 rounded-xl cursor-zoom-in"><span class="hidden">Foto indisponível</span>`
-          : `<audio controls preload="metadata" src="${url}" class="max-w-full" aria-label="Áudio da conversa"></audio>`;
-      })
-      .join('');
-    const bodyHtml = renderChatMessageBody(m, mediaUrl) + extras;
+    const extras = (m.attachments || []).map((file) => {
+      const position = Number(file.position);
+      const url = mediaUrl(m.id, position);
+      return file.media_type === 'image'
+        ? html`<img
+              loading="lazy"
+              src="${url}"
+              alt="Foto da conversa"
+              data-chat-action="image"
+              data-msg-id="${m.id}"
+              data-attachment="${position}"
+              class="max-w-full max-h-64 rounded-xl cursor-zoom-in"
+            /><span class="hidden">Foto indisponível</span>`
+        : html`<audio
+            controls
+            preload="metadata"
+            src="${url}"
+            class="max-w-full"
+            aria-label="Áudio da conversa"
+          ></audio>`;
+    });
+    const bodyHtml = html`${renderChatMessageBody(m, mediaUrl)}${extras}`;
 
     htmlParts.push(
       renderChatBubble({
@@ -710,7 +760,7 @@ function renderMessages(msgs, keepScroll = false) {
     );
   });
 
-  area.innerHTML = htmlParts.join('');
+  renderHtml(area, html`${htmlParts}`);
   bindAudioPlayers();
   area.scrollTop = keepScroll
     ? area.scrollHeight - previousHeight + previousTop
@@ -903,12 +953,15 @@ function detectProcedureFromChat(msgs) {
 
   const found = procedures.filter((p) => allText.includes(p));
   if (found.length > 0) {
-    container.innerHTML = found
-      .map(
-        (p) =>
-          `<span class="inline-block px-2 py-0.5 rounded-md bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] font-bold text-[10px] mr-1 mb-1 capitalize border border-[var(--pazo-accent-line)] ">${p}</span>`,
-      )
-      .join('');
+    renderHtml(
+      container,
+      html`${found.map(
+        (p) => html`<span
+          class="inline-block px-2 py-0.5 rounded-md bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] font-bold text-[10px] mr-1 mb-1 capitalize border border-[var(--pazo-accent-line)] "
+          >${p}</span
+        >`,
+      )}`,
+    );
   } else {
     container.innerText = 'Em análise pela conversa...';
   }
@@ -1009,6 +1062,16 @@ attachmentInput()?.addEventListener('change', () => {
     document.getElementById('chatAttachButton')?.setAttribute('aria-label', 'Remover anexo');
   } else resetAttachment();
   updateChatComposer();
+});
+
+const imageLightboxModalEl = document.getElementById('imageLightboxModal');
+imageLightboxModalEl?.addEventListener('click', (event) => {
+  if (
+    event.target === imageLightboxModalEl ||
+    (event.target instanceof Element && event.target.closest('[data-close-image-lightbox]'))
+  ) {
+    closeImageLightbox();
+  }
 });
 
 // Bind page controls once; rendered rows use delegation so refreshes keep working.

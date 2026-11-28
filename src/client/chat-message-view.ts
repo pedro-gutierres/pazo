@@ -1,3 +1,5 @@
+import { html, type TrustedHtml } from './html';
+
 interface ChatMessageBody {
   id: number | string;
   body?: string;
@@ -138,7 +140,7 @@ export function renderChatMessageBody(
   m: ChatMessageBody,
   mediaUrl: (id: number | string, attachment?: number, download?: boolean) => string,
   unavailable = 'expirado (retenção de 30 dias)',
-) {
+): TrustedHtml {
   if (m.media_type === 'audio') {
     const rawBody = String(m.body || '');
     const transcript = rawBody.replace(/^\[Áudio transcrito\]:\s*/i, '').trim();
@@ -146,133 +148,139 @@ export function renderChatMessageBody(
       rawBody.toLowerCase().startsWith('[áudio transcrito]:') && transcript.length > 0;
     const hasMedia = !!m.media_key;
 
-    let html = '<div class="w-60 sm:w-72 max-w-full space-y-2">';
-    if (hasMedia) {
-      html +=
-        '<div id="audioControls_' +
-        m.id +
-        '" class="flex items-center gap-2.5 py-1">' +
-        '<button type="button" data-chat-action="play" data-msg-id="' +
-        m.id +
-        '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir áudio">' +
-        '<i id="audioIcon_' +
-        m.id +
-        '" class="fa-solid fa-play text-[11px] ml-0.5"></i>' +
-        '</button>' +
-        '<div class="flex-1 min-w-0">' +
-        '<input id="audioRange_' +
-        m.id +
-        '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-pazo-soft rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]">' +
-        '<div class="flex items-center justify-between text-[10px] text-pazo-muted mt-1">' +
-        '<span id="audioTime_' +
-        m.id +
-        '" class="font-mono">0:00</span>' +
-        '<span class="flex items-center gap-1.5">' +
-        '<i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i>' +
-        '<a href="' +
-        mediaUrl(m.id, undefined, true) +
-        '" download title="Baixar áudio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a>' +
-        '</span>' +
-        '</div>' +
-        '</div>' +
-        '<audio id="audioEl_' +
-        m.id +
-        '" data-msg-id="' +
-        m.id +
-        '" preload="metadata" src="' +
-        mediaUrl(m.id) +
-        '"></audio>' +
-        '</div>' +
-        '<div id="audioExpired_' +
-        m.id +
-        '" class="hidden text-[11px] text-pazo-muted italic py-1"><i class="fa-regular fa-clock mr-1"></i>Áudio ' +
-        unavailable +
-        '</div>';
-    } else {
-      html +=
-        '<div class="text-[11px] text-pazo-muted italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>Áudio indisponível</div>';
-    }
+    const mediaPart = hasMedia
+      ? html`<div id="audioControls_${m.id}" class="flex items-center gap-2.5 py-1">
+            <button
+              type="button"
+              data-chat-action="play"
+              data-msg-id="${m.id}"
+              class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95"
+              title="Reproduzir áudio"
+            >
+              <i id="audioIcon_${m.id}" class="fa-solid fa-play text-[11px] ml-0.5"></i>
+            </button>
+            <div class="flex-1 min-w-0">
+              <input
+                id="audioRange_${m.id}"
+                type="range"
+                min="0"
+                max="100"
+                value="0"
+                class="w-full h-1.5 bg-pazo-soft rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]"
+              />
+              <div class="flex items-center justify-between text-[10px] text-pazo-muted mt-1">
+                <span id="audioTime_${m.id}" class="font-mono">0:00</span>
+                <span class="flex items-center gap-1.5">
+                  <i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i>
+                  <a
+                    href="${mediaUrl(m.id, undefined, true)}"
+                    download
+                    title="Baixar áudio"
+                    class="hover:text-[var(--pazo-accent)] transition"
+                    ><i class="fa-solid fa-download"></i
+                  ></a>
+                </span>
+              </div>
+            </div>
+            <audio
+              id="audioEl_${m.id}"
+              data-msg-id="${m.id}"
+              preload="metadata"
+              src="${mediaUrl(m.id)}"
+            ></audio>
+          </div>
+          <div id="audioExpired_${m.id}" class="hidden text-[11px] text-pazo-muted italic py-1">
+            <i class="fa-regular fa-clock mr-1"></i>Áudio ${unavailable}
+          </div>`
+      : html`<div class="text-[11px] text-pazo-muted italic py-1">
+          <i class="fa-solid fa-microphone-slash mr-1"></i>Áudio indisponível
+        </div>`;
 
-    if (hasTranscript) {
-      html +=
-        '<button type="button" data-chat-action="transcript" data-msg-id="' +
-        m.id +
-        '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-[11px] font-semibold text-pazo-text transition">' +
-        '<i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i>' +
-        '<span id="btnTranscriptText_' +
-        m.id +
-        '">Exibir transcrição</span>' +
-        '</button>' +
-        '<div id="transcriptBox_' +
-        m.id +
-        '" class="hidden p-2.5 rounded-xl bg-pazo-soft border border-pazo-line text-[11px] text-pazo-text leading-relaxed whitespace-pre-wrap break-words">' +
-        escapeHtml(transcript) +
-        '</div>';
-    } else if (
-      m.channel === 'instagram' &&
-      rawBody &&
-      !rawBody.startsWith('[Mensagem de áudio recebida]')
-    ) {
-      html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(rawBody) + '</div>';
-    }
-    if (m.caption)
-      html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.caption) + '</div>';
-    html += '</div>';
-    return html;
+    const transcriptPart = hasTranscript
+      ? html`<button
+            type="button"
+            data-chat-action="transcript"
+            data-msg-id="${m.id}"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-[11px] font-semibold text-pazo-text transition"
+          >
+            <i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i>
+            <span id="btnTranscriptText_${m.id}">Exibir transcrição</span>
+          </button>
+          <div
+            id="transcriptBox_${m.id}"
+            class="hidden p-2.5 rounded-xl bg-pazo-soft border border-pazo-line text-[11px] text-pazo-text leading-relaxed whitespace-pre-wrap break-words"
+          >
+            ${transcript}
+          </div>`
+      : m.channel === 'instagram' && rawBody && !rawBody.startsWith('[Mensagem de áudio recebida]')
+        ? html`<div class="whitespace-pre-wrap break-words">${rawBody}</div>`
+        : '';
+
+    return html`<div class="w-60 sm:w-72 max-w-full space-y-2">
+      ${mediaPart}${transcriptPart}${
+        m.caption ? html`<div class="whitespace-pre-wrap break-words">${m.caption}</div>` : ''
+      }
+    </div>`;
   }
 
   if (m.media_type === 'image') {
     const caption = String(m.body || '').trim();
     const showCaption = caption && caption !== '[Imagem enviada pelo paciente]';
-    let html = '<div class="space-y-2 max-w-[260px] sm:max-w-[300px]">';
-    if (m.media_key) {
-      html +=
-        '<div class="relative group">' +
-        '<img src="' +
-        mediaUrl(m.id) +
-        '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' +
-        m.id +
-        '" ' +
-        'class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft">' +
-        '<div class="hidden px-3 py-2 rounded-lg bg-pazo-soft border border-pazo-line text-[11px] text-pazo-muted italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' +
-        (unavailable.startsWith('expirado') ? 'expirada (retenção de 30 dias)' : 'indisponível') +
-        '</div>' +
-        '</div>' +
-        '<div class="flex items-center justify-between gap-2 text-[11px]">' +
-        '<button type="button" data-chat-action="image" data-msg-id="' +
-        m.id +
-        '" class="inline-flex items-center gap-1 text-pazo-muted hover:text-[var(--pazo-accent)] font-semibold transition">' +
-        '<i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span>' +
-        '</button>' +
-        '<a href="' +
-        mediaUrl(m.id, undefined, true) +
-        '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-pazo-text font-semibold transition">' +
-        '<i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span>' +
-        '</a>' +
-        '</div>';
-    } else {
-      html += '<div class="text-[11px] text-pazo-muted italic">[Imagem indisponível]</div>';
-    }
-    if (showCaption) {
-      html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(caption) + '</div>';
-    }
-    html += '</div>';
-    return html;
+    const imagePart = m.media_key
+      ? html`<div class="relative group">
+            <img
+              src="${mediaUrl(m.id)}"
+              alt="Foto enviada pelo paciente"
+              data-chat-action="image"
+              data-msg-id="${m.id}"
+              class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft"
+            />
+            <div
+              class="hidden px-3 py-2 rounded-lg bg-pazo-soft border border-pazo-line text-[11px] text-pazo-muted italic"
+            >
+              <i class="fa-regular fa-clock mr-1"></i>Foto
+              ${
+                unavailable.startsWith('expirado')
+                  ? 'expirada (retenção de 30 dias)'
+                  : 'indisponível'
+              }
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <button
+              type="button"
+              data-chat-action="image"
+              data-msg-id="${m.id}"
+              class="inline-flex items-center gap-1 text-pazo-muted hover:text-[var(--pazo-accent)] font-semibold transition"
+            >
+              <i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span>
+            </button>
+            <a
+              href="${mediaUrl(m.id, undefined, true)}"
+              download
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-pazo-text font-semibold transition"
+            >
+              <i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i
+              ><span>Baixar foto</span>
+            </a>
+          </div>`
+      : html`<div class="text-[11px] text-pazo-muted italic">[Imagem indisponível]</div>`;
+
+    return html`<div class="space-y-2 max-w-[260px] sm:max-w-[300px]">
+      ${imagePart}${
+        showCaption ? html`<div class="whitespace-pre-wrap break-words">${caption}</div>` : ''
+      }
+    </div>`;
   }
 
   if (m.media_key && (m.media_type === 'document' || m.media_type === 'video')) {
     const label = m.media_type === 'video' ? 'Baixar vídeo' : 'Baixar arquivo';
-    return (
-      '<div class="space-y-1"><div class="whitespace-pre-wrap break-words">' +
-      escapeHtml(m.body ?? '') +
-      '</div><a href="' +
-      mediaUrl(m.id, undefined, true) +
-      '" download class="underline">' +
-      label +
-      '</a></div>'
-    );
+    return html`<div class="space-y-1">
+      <div class="whitespace-pre-wrap break-words">${m.body ?? ''}</div>
+      <a href="${mediaUrl(m.id, undefined, true)}" download class="underline">${label}</a>
+    </div>`;
   }
-  return '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? '') + '</div>';
+  return html`<div class="whitespace-pre-wrap break-words">${m.body ?? ''}</div>`;
 }
 
 export function renderChatBubble({
@@ -284,39 +292,52 @@ export function renderChatBubble({
 }: {
   isPatient: boolean;
   isHumanAgent?: boolean;
-  bodyHtml: string;
+  bodyHtml: TrustedHtml;
   timeStr: string;
   delivery?: string;
-}) {
+}): TrustedHtml {
   if (isPatient) {
-    return `
-      <div class="flex flex-col items-start max-w-[85%] md:max-w-[70%]">
-        <div class="bg-pazo-panel text-pazo-text p-3 rounded-2xl rounded-tl-sm border border-pazo-line text-xs leading-relaxed">
-          ${bodyHtml}
-          <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums">${timeStr}</div>
+    return html`<div class="flex flex-col items-start max-w-[85%] md:max-w-[70%]">
+      <div
+        class="bg-pazo-panel text-pazo-text p-3 rounded-2xl rounded-tl-sm border border-pazo-line text-xs leading-relaxed"
+      >
+        ${bodyHtml}
+        <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums">
+          ${timeStr}
         </div>
       </div>
-    `;
-  } else {
-    return `
-      <div class="flex flex-col items-end max-w-[85%] md:max-w-[70%] ml-auto">
-        <div class="${
-          isHumanAgent
-            ? 'bg-pazo-soft border-pazo-line text-pazo-text'
-            : 'bg-pazo-accent-soft border-pazo-accent-line text-pazo-text'
-        } p-3 rounded-2xl rounded-tr-sm border text-xs leading-relaxed">
-          <div class="text-[10px] font-semibold mb-1 ${
-            isHumanAgent ? 'text-pazo-muted' : 'text-pazo-accent'
-          }">
-            ${isHumanAgent ? 'Você' : 'Atendente IA'}
-          </div>
-          ${bodyHtml}
-          <div class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums flex items-center justify-end gap-1">
-            <span>${timeStr}</span>
-            ${delivery ? `<i class="fa-solid fa-check-double text-[9px] text-pazo-accent" title="${delivery}" aria-hidden="true"></i>` : ''}
-          </div>
-        </div>
-      </div>
-    `;
+    </div>`;
   }
+  return html`<div class="flex flex-col items-end max-w-[85%] md:max-w-[70%] ml-auto">
+    <div
+      class="${
+        isHumanAgent
+          ? 'bg-pazo-soft border-pazo-line text-pazo-text'
+          : 'bg-pazo-accent-soft border-pazo-accent-line text-pazo-text'
+      } p-3 rounded-2xl rounded-tr-sm border text-xs leading-relaxed"
+    >
+      <div
+        class="text-[10px] font-semibold mb-1 ${
+          isHumanAgent ? 'text-pazo-muted' : 'text-pazo-accent'
+        }"
+      >
+        ${isHumanAgent ? 'Você' : 'Atendente IA'}
+      </div>
+      ${bodyHtml}
+      <div
+        class="text-[10px] text-pazo-muted text-right mt-1 font-mono tabular-nums flex items-center justify-end gap-1"
+      >
+        <span>${timeStr}</span>
+        ${
+          delivery
+            ? html`<i
+              class="fa-solid fa-check-double text-[9px] text-pazo-accent"
+              title="${delivery}"
+              aria-hidden="true"
+            ></i>`
+            : ''
+        }
+      </div>
+    </div>
+  </div>`;
 }

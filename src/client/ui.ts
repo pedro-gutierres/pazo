@@ -7,6 +7,7 @@ import {
   validateField,
   validateForm,
 } from './form-ui';
+import { appendHtml, raw } from './html';
 
 /* Shared controls. Native fields retain form values, validation and existing change handlers. */
 (() => {
@@ -443,9 +444,9 @@ import {
     const trigger = button('', 'pazo-control-trigger');
     const text = node('span');
     trigger.append(text);
-    trigger.insertAdjacentHTML(
-      'beforeend',
-      kind === 'date' ? calendarIcon : kind === 'time' ? clockIcon : chevron,
+    appendHtml(
+      trigger,
+      raw(kind === 'date' ? calendarIcon : kind === 'time' ? clockIcon : chevron),
     );
     trigger.setAttribute('aria-label', label);
     trigger.setAttribute('aria-haspopup', 'dialog');

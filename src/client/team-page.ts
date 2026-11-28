@@ -1,4 +1,5 @@
 import { slugifyTeamName } from '../account/team-slug';
+import { html, renderHtml, type TrustedHtml } from './html';
 import type {
   AccountTeamRecord,
   TeamInviteSummary,
@@ -60,11 +61,17 @@ function workspaceLabels(allWorkspaces: boolean, workspaceIds: string[]): string
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
-function roleBadgeHtml(role: TeamRole): string {
+function roleBadgeHtml(role: TeamRole): TrustedHtml {
   if (role === 'admin') {
-    return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">Gestor</span>';
+    return html`<span
+      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"
+      >Gestor</span
+    >`;
   }
-  return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">Atendente</span>';
+  return html`<span
+    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
+    >Atendente</span
+  >`;
 }
 
 function renderWorkspaceCheckboxes(containerId: string, nameAttr: string, selectedIds: string[]) {
@@ -72,21 +79,29 @@ function renderWorkspaceCheckboxes(containerId: string, nameAttr: string, select
   if (!container) return;
   const workspaces = teamState?.workspaces ?? [];
   if (!workspaces.length) {
-    container.innerHTML =
-      '<p class="pazo-field-hint col-span-full m-0">Nenhum negócio ativo cadastrado ainda.</p>';
+    renderHtml(
+      container,
+      html`<p class="pazo-field-hint col-span-full m-0">Nenhum negócio ativo cadastrado ainda.</p>`,
+    );
     return;
   }
   const selectedSet = new Set(selectedIds);
-  container.innerHTML = workspaces
-    .map(
-      (ws) => `
-      <label class="pazo-checkbox-line cursor-pointer text-pazo-text p-2 rounded-lg border border-pazo-line bg-pazo-soft/50">
-        <input type="checkbox" name="${nameAttr}" value="${escapeHtml(ws.id)}"${selectedSet.has(ws.id) ? ' checked' : ''}>
-        <span class="truncate">${escapeHtml(ws.name)}</span>
-      </label>
-    `,
-    )
-    .join('');
+  renderHtml(
+    container,
+    html`${workspaces.map((ws) => {
+      const checked = selectedSet.has(ws.id);
+      return html`<label
+        class="pazo-checkbox-line cursor-pointer text-pazo-text p-2 rounded-lg border border-pazo-line bg-pazo-soft/50"
+      >
+        ${
+          checked
+            ? html`<input type="checkbox" name="${nameAttr}" value="${ws.id}" checked />`
+            : html`<input type="checkbox" name="${nameAttr}" value="${ws.id}" />`
+        }
+        <span class="truncate">${ws.name}</span>
+      </label>`;
+    })}`,
+  );
 }
 
 function syncTeamInviteWorkspaceScope() {
@@ -116,54 +131,97 @@ function renderTeamDirectory() {
   if (membersCount) membersCount.textContent = String(members.length);
   if (membersBody) {
     if (!members.length) {
-      membersBody.innerHTML =
-        '<tr><td colspan="4" class="py-6 text-center text-pazo-muted">Nenhum membro ativo na equipe ainda.</td></tr>';
+      renderHtml(
+        membersBody,
+        html`<tr>
+          <td colspan="4" class="py-6 text-center text-pazo-muted">
+            Nenhum membro ativo na equipe ainda.
+          </td>
+        </tr>`,
+      );
     } else {
-      membersBody.innerHTML = members
-        .map(
-          (m) => `
-        <tr class="hover:bg-pazo-soft/60 transition">
-          <td class="py-3 px-4">
-            <div class="font-semibold text-pazo-text">${escapeHtml(m.name || '—')}</div>
-            <div class="text-[11px] text-pazo-muted">${escapeHtml(m.email)}</div>
-          </td>
-          <td class="py-3 px-4">${roleBadgeHtml(m.role)}</td>
-          <td class="py-3 px-4 text-pazo-muted">${escapeHtml(workspaceLabels(m.all_workspaces, m.workspace_ids))}</td>
-          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-            <button type="button" class="pazo-secondary py-1 px-2.5 text-[11px]" onclick="openTeamEditMemberModal('${escapeHtml(m.id)}')">Editar</button>
-            <button type="button" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition" onclick="handleRevokeTeamMember('${escapeHtml(m.id)}')">Revogar</button>
-          </td>
-        </tr>
-      `,
-        )
-        .join('');
+      renderHtml(
+        membersBody,
+        html`${members.map(
+          (m) => html`<tr class="hover:bg-pazo-soft/60 transition">
+            <td class="py-3 px-4">
+              <div class="font-semibold text-pazo-text">${m.name || '—'}</div>
+              <div class="text-[11px] text-pazo-muted">${m.email}</div>
+            </td>
+            <td class="py-3 px-4">${roleBadgeHtml(m.role)}</td>
+            <td class="py-3 px-4 text-pazo-muted">
+              ${workspaceLabels(m.all_workspaces, m.workspace_ids)}
+            </td>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+              <button
+                type="button"
+                class="pazo-secondary py-1 px-2.5 text-[11px]"
+                data-team-action="edit-member"
+                data-member-id="${m.id}"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition"
+                data-team-action="revoke-member"
+                data-member-id="${m.id}"
+              >
+                Revogar
+              </button>
+            </td>
+          </tr>`,
+        )}`,
+      );
     }
   }
 
   if (invitesCount) invitesCount.textContent = String(invites.length);
   if (invitesSection) invitesSection.classList.toggle('hidden', invites.length === 0);
   if (invitesBody) {
-    invitesBody.innerHTML = invites
-      .map(
-        (inv) => `
-      <tr class="hover:bg-pazo-soft/60 transition">
-        <td class="py-3 px-4">
-          <div class="font-semibold text-pazo-text flex items-center gap-2">
-            <span>${escapeHtml(inv.name || '—')}</span>
-            ${inv.expired ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">Expirado</span>' : ''}
-          </div>
-          <div class="text-[11px] text-pazo-muted">${escapeHtml(inv.email)}</div>
-        </td>
-        <td class="py-3 px-4">${roleBadgeHtml(inv.role)}</td>
-        <td class="py-3 px-4 text-pazo-muted">${escapeHtml(workspaceLabels(inv.all_workspaces, inv.workspace_ids))}</td>
-        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-          <button type="button" class="pazo-secondary py-1 px-2.5 text-[11px]" onclick="handleResendTeamInvite('${escapeHtml(inv.id)}')">Reenviar</button>
-          <button type="button" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition" onclick="handleCancelTeamInvite('${escapeHtml(inv.id)}')">Cancelar</button>
-        </td>
-      </tr>
-    `,
-      )
-      .join('');
+    renderHtml(
+      invitesBody,
+      html`${invites.map(
+        (inv) => html`<tr class="hover:bg-pazo-soft/60 transition">
+          <td class="py-3 px-4">
+            <div class="font-semibold text-pazo-text flex items-center gap-2">
+              <span>${inv.name || '—'}</span>
+              ${
+                inv.expired
+                  ? html`<span
+                    class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
+                    >Expirado</span
+                  >`
+                  : ''
+              }
+            </div>
+            <div class="text-[11px] text-pazo-muted">${inv.email}</div>
+          </td>
+          <td class="py-3 px-4">${roleBadgeHtml(inv.role)}</td>
+          <td class="py-3 px-4 text-pazo-muted">
+            ${workspaceLabels(inv.all_workspaces, inv.workspace_ids)}
+          </td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+            <button
+              type="button"
+              class="pazo-secondary py-1 px-2.5 text-[11px]"
+              data-team-action="resend-invite"
+              data-invite-id="${inv.id}"
+            >
+              Reenviar
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition"
+              data-team-action="cancel-invite"
+              data-invite-id="${inv.id}"
+            >
+              Cancelar
+            </button>
+          </td>
+        </tr>`,
+      )}`,
+    );
   }
 }
 
@@ -571,6 +629,59 @@ async function handleRevokeTeamMember(memberId: string) {
     },
   );
 }
+
+document.getElementById('teamPortalForm')?.addEventListener('submit', (event) => {
+  void handleSaveTeamPortal(event);
+});
+document.getElementById('teamNameInput')?.addEventListener('input', () => {
+  handleTeamNameInput();
+});
+document.getElementById('teamSlugInput')?.addEventListener('input', () => {
+  handleTeamSlugInput();
+});
+document.getElementById('btnCopyTeamPortalUrl')?.addEventListener('click', () => {
+  void copyTeamPortalUrl();
+});
+document.getElementById('teamInviteForm')?.addEventListener('submit', (event) => {
+  void handleSendTeamInvite(event);
+});
+document.getElementById('teamInviteAllWorkspaces')?.addEventListener('change', () => {
+  syncTeamInviteWorkspaceScope();
+});
+document.getElementById('btnCopyLastInviteLink')?.addEventListener('click', () => {
+  void copyLastTeamInviteUrl();
+});
+
+const teamEditMemberModalEl = document.getElementById('teamEditMemberModal');
+teamEditMemberModalEl?.addEventListener('click', (event) => {
+  if (
+    event.target === teamEditMemberModalEl ||
+    (event.target instanceof Element && event.target.closest('[data-close-team-edit-modal]'))
+  ) {
+    closeTeamEditMemberModal();
+  }
+});
+document.getElementById('teamEditMemberForm')?.addEventListener('submit', (event) => {
+  void handleSaveTeamMemberEdit(event);
+});
+document.getElementById('teamEditAllWorkspaces')?.addEventListener('change', () => {
+  syncTeamEditWorkspaceScope();
+});
+
+document.addEventListener('click', (event) => {
+  const button =
+    event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>('[data-team-action]')
+      : null;
+  if (!button) return;
+  const action = button.dataset.teamAction;
+  const memberId = button.dataset.memberId;
+  const inviteId = button.dataset.inviteId;
+  if (action === 'edit-member' && memberId) openTeamEditMemberModal(memberId);
+  else if (action === 'revoke-member' && memberId) void handleRevokeTeamMember(memberId);
+  else if (action === 'resend-invite' && inviteId) void handleResendTeamInvite(inviteId);
+  else if (action === 'cancel-invite' && inviteId) void handleCancelTeamInvite(inviteId);
+});
 
 Object.assign(window, {
   loadTeamView,

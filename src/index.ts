@@ -59,7 +59,7 @@ export default {
   <div class="card">
     <h1>Instabilidade temporária</h1>
     <p>Ocorreu uma falha ao processar a solicitação. Nossa equipe de monitoramento foi notificada. Por favor, tente novamente em alguns instantes.</p>
-    <button class="btn" onclick="location.reload()">Recarregar página</button>
+    <a class="btn" href="">Recarregar página</a>
   </div>
 </body>
 </html>`,

@@ -1,3 +1,5 @@
+import { emptyHtml, html, renderHtml, type TrustedHtml } from './html';
+
 // 5. GESTÃO DA AGENDA DE CONSULTAS & CALENDÁRIO INTERATIVO
 let calCurrentYear = new Date().getFullYear();
 let calCurrentMonth = new Date().getMonth();
@@ -75,14 +77,12 @@ function formatScheduleDateTime(dateStr) {
 function populateProcedureSelect(selectedId = '') {
   const select = document.getElementById('appProcedure');
   const services = getAgendaServices();
-  select.innerHTML =
-    '<option value="">Selecione o serviço</option>' +
-    services
-      .map(
-        (item) =>
-          '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.name) + '</option>',
-      )
-      .join('');
+  renderHtml(
+    select,
+    html`<option value="">Selecione o serviço</option>${services.map(
+      (item) => html`<option value="${item.id}">${item.name}</option>`,
+    )}`,
+  );
   if (services.some((item) => item.id === selectedId)) select.value = selectedId;
   document.getElementById('appointmentServicesEmpty').hidden = services.length > 0;
   document.getElementById('appointmentServicesManager').hidden = !currentUser?.canManageWorkspace;
@@ -143,11 +143,13 @@ function renderCalendar() {
   const totalDays = new Date(calCurrentYear, calCurrentMonth + 1, 0).getDate();
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  const cells = [];
+  const cells: TrustedHtml[] = [];
 
   for (let i = 0; i < firstDayIndex; i++) {
     cells.push(
-      '<div class="p-1 min-h-[64px] rounded-xl bg-neutral-50/40 dark:bg-neutral-800/20 opacity-30 select-none"></div>',
+      html`<div
+        class="p-1 min-h-[64px] rounded-xl bg-neutral-50/40 dark:bg-neutral-800/20 opacity-30 select-none"
+      ></div>`,
     );
   }
 
@@ -179,7 +181,7 @@ function renderCalendar() {
         'border-neutral-500 dark:border-neutral-500 bg-neutral-50/30 dark:bg-neutral-950/20';
     }
 
-    let badgeHtml = '';
+    let badgeHtml: TrustedHtml | '' = '';
     if (dayAppointments.length > 0) {
       const count = dayAppointments.length;
       const label = count + (count === 1 ? ' atendimento' : ' atendimentos');
@@ -187,29 +189,68 @@ function renderCalendar() {
       if (hasConfirmed && !hasScheduled) {
         color = 'bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-300';
       }
-      badgeHtml = `
-            <div class="mt-1 flex flex-col items-center gap-1">
-              <span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${color} truncate max-w-full">${label}</span>
-            </div>
-          `;
+      badgeHtml = html`<div class="mt-1 flex flex-col items-center gap-1">
+        <span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${color} truncate max-w-full"
+          >${label}</span
+        >
+      </div>`;
     }
 
-    cells.push(`
-          <div onclick="calSelectDay('${dateKey}')" 
-            class="p-1.5 sm:p-2 min-h-[64px] rounded-xl border ${borderClass} bg-white dark:bg-[#171717] cursor-pointer transition flex flex-col justify-between">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold ${isToday ? 'w-5 h-5 rounded-full bg-neutral-500 text-white flex items-center justify-center text-[10px]' : isSelected ? 'text-neutral-600 dark:text-neutral-400' : 'text-neutral-700 dark:text-neutral-300'}">
-                ${day}
-              </span>
-              ${isToday ? '<span class="text-[9px] font-bold text-neutral-600 dark:text-neutral-400 hidden sm:inline">Hoje</span>' : ''}
-            </div>
-            ${badgeHtml}
-          </div>
-        `);
+    cells.push(html`<div
+      data-cal-date="${dateKey}"
+      class="p-1.5 sm:p-2 min-h-[64px] rounded-xl border ${borderClass} bg-white dark:bg-[#171717] cursor-pointer transition flex flex-col justify-between"
+    >
+      <div class="flex items-center justify-between">
+        <span
+          class="text-xs font-bold ${
+            isToday
+              ? 'w-5 h-5 rounded-full bg-neutral-500 text-white flex items-center justify-center text-[10px]'
+              : isSelected
+                ? 'text-neutral-600 dark:text-neutral-400'
+                : 'text-neutral-700 dark:text-neutral-300'
+          }"
+        >
+          ${day}
+        </span>
+        ${
+          isToday
+            ? html`<span class="text-[9px] font-bold text-neutral-600 dark:text-neutral-400 hidden sm:inline"
+              >Hoje</span
+            >`
+            : ''
+        }
+      </div>
+      ${badgeHtml}
+    </div>`);
   }
 
-  gridEl.innerHTML = cells.join('');
+  renderHtml(gridEl, html`${cells}`);
   renderDailySchedule();
+}
+
+function appointmentStatusBadge(status: string): TrustedHtml {
+  if (status === 'confirmado') {
+    return html`<span
+      class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-400 font-bold text-[10px] border border-neutral-200 dark:border-neutral-800/60"
+      >Confirmado</span
+    >`;
+  }
+  if (status === 'concluido') {
+    return html`<span
+      class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-400 font-bold text-[10px] border border-neutral-200 dark:border-neutral-800/60"
+      >Concluído</span
+    >`;
+  }
+  if (status === 'cancelado') {
+    return html`<span
+      class="px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 font-bold text-[10px]"
+      >Cancelado</span
+    >`;
+  }
+  return html`<span
+    class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 font-bold text-[10px] border border-amber-200 dark:border-amber-800/60"
+    >Agendado</span
+  >`;
 }
 
 function renderDailySchedule() {
@@ -232,104 +273,116 @@ function renderDailySchedule() {
   });
 
   if (dayAppointments.length === 0) {
-    container.innerHTML =
-      '<div class="p-8 text-center text-neutral-400 space-y-2">' +
-      '<div class="w-12 h-12 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-400 flex items-center justify-center text-xl mx-auto">' +
-      '<i class="fa-regular fa-calendar-check"></i>' +
-      '</div>' +
-      '<p class="text-xs font-medium">Nenhum agendamento neste dia.</p>' +
-      '</div>';
+    renderHtml(
+      container,
+      html`<div class="p-8 text-center text-neutral-400 space-y-2">
+        <div
+          class="w-12 h-12 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-400 flex items-center justify-center text-xl mx-auto"
+        >
+          <i class="fa-regular fa-calendar-check"></i>
+        </div>
+        <p class="text-xs font-medium">Nenhum agendamento neste dia.</p>
+      </div>`,
+    );
     return;
   }
 
-  container.innerHTML = dayAppointments
-    .map((a) => {
+  renderHtml(
+    container,
+    html`${dayAppointments.map((a) => {
       const timePart = a.scheduled_at.includes(' ') ? a.scheduled_at.split(' ')[1] : a.scheduled_at;
-      const isConfirmed = a.status === 'confirmado';
       const isDone = a.status === 'concluido';
-
-      let statusBadge = '';
-      if (isConfirmed) {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-400 font-bold text-[10px] border border-neutral-200 dark:border-neutral-800/60">Confirmado</span>';
-      } else if (isDone) {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-400 font-bold text-[10px] border border-neutral-200 dark:border-neutral-800/60">Concluído</span>';
-      } else if (a.status === 'cancelado') {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 font-bold text-[10px]">Cancelado</span>';
-      } else {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 font-bold text-[10px] border border-amber-200 dark:border-amber-800/60">Agendado</span>';
-      }
-
+      const statusBadge = appointmentStatusBadge(a.status);
       const profBadge = getProfessionalBadgeHtml(a.professional_id, a.professional_name);
-      const noteHtml = a.notes
-        ? '<p class="text-[11px] text-neutral-500 dark:text-neutral-400 italic">“' +
-          escapeHtml(a.notes) +
-          '”</p>'
-        : '';
-      const conclBtn =
-        !isDone && a.status !== 'cancelado'
-          ? '<button onclick="handleConcludeAppointment(' +
-            a.id +
-            ')" class="px-2 py-1 rounded-lg bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 text-neutral-700 dark:text-neutral-200 text-[10px] font-bold transition">Concluir</button>'
-          : '';
 
-      return [
-        '<div class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-2 hover:border-neutral-300 dark:hover:border-neutral-600 transition">',
-        '<div class="flex items-start justify-between gap-2">',
-        '<div class="flex items-center gap-2">',
-        '<span class="px-2 py-1 rounded-lg bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 font-black text-xs font-mono">' +
-          escapeHtml(timePart) +
-          '</span>',
-        '<div>',
-        '<h4 class="font-bold text-xs text-neutral-900 dark:text-white leading-tight">' +
-          escapeHtml(a.patient_name) +
-          '</h4>',
-        '<span class="text-[10px] text-neutral-400 font-mono">' +
-          escapeHtml(a.contact_wa_id) +
-          '</span>',
-        '</div>',
-        '</div>',
-        '<div>' + statusBadge + '</div>',
-        '</div>',
-        '<div class="flex items-center justify-between gap-2 text-xs pt-1 border-t border-neutral-200/60 dark:border-neutral-700/40 text-neutral-600 dark:text-neutral-300">',
-        '<div class="flex items-center gap-1.5 truncate">',
-        '<i aria-hidden="true" class="fa-solid fa-calendar text-neutral-400 text-[10px]"></i>',
-        '<span class="font-medium">' + escapeHtml(appointmentLabel(a, 'Consulta')) + '</span>',
-        '</div>',
-        profBadge ? '<div class="shrink-0">' + profBadge + '</div>' : '',
-        '</div>',
-        noteHtml,
-        '<div class="flex items-center justify-end gap-1.5 pt-1">',
-        '<button type="button" onclick="openAppointmentDetailsModal(' +
-          a.id +
-          ')" class="px-2 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 text-[10px] font-bold transition flex items-center gap-1" title="Ver mais informações e editar">',
-        '<i class="fa-solid fa-file-lines text-[var(--pazo-accent)] dark:text-neutral-400"></i>',
-        '<span>Ver mais</span>',
-        '</button>',
-        a.origin_conversation_id || a.contact_wa_id
-          ? '<button type="button" onclick="openAppointmentConversation(' +
-            a.id +
-            ')" class="pazo-secondary" title="Abrir conversa">' +
-            '<i class="fa-brands fa-' +
-            (a.origin_channel === 'instagram' ? 'instagram' : 'whatsapp') +
-            '"></i> ' +
-            (a.origin_channel === 'instagram' ? 'Instagram' : 'WhatsApp') +
-            '</button>'
-          : '',
-        conclBtn,
-        '<button onclick="handleDeleteAppointment(' +
-          a.id +
-          ')" class="p-1 rounded-lg text-neutral-400 hover:text-rose-500 transition" title="Excluir agendamento">',
-        '<i class="fa-regular fa-trash-can text-xs"></i>',
-        '</button>',
-        '</div>',
-        '</div>',
-      ].join('');
-    })
-    .join('');
+      return html`<div
+        class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 space-y-2 hover:border-neutral-300 dark:hover:border-neutral-600 transition"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span
+              class="px-2 py-1 rounded-lg bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 font-black text-xs font-mono"
+              >${timePart}</span
+            >
+            <div>
+              <h4 class="font-bold text-xs text-neutral-900 dark:text-white leading-tight">
+                ${a.patient_name}
+              </h4>
+              <span class="text-[10px] text-neutral-400 font-mono">${a.contact_wa_id}</span>
+            </div>
+          </div>
+          <div>${statusBadge}</div>
+        </div>
+        <div
+          class="flex items-center justify-between gap-2 text-xs pt-1 border-t border-neutral-200/60 dark:border-neutral-700/40 text-neutral-600 dark:text-neutral-300"
+        >
+          <div class="flex items-center gap-1.5 truncate">
+            <i aria-hidden="true" class="fa-solid fa-calendar text-neutral-400 text-[10px]"></i>
+            <span class="font-medium">${appointmentLabel(a, 'Consulta')}</span>
+          </div>
+          ${profBadge ? html`<div class="shrink-0">${profBadge}</div>` : ''}
+        </div>
+        ${
+          a.notes
+            ? html`<p class="text-[11px] text-neutral-500 dark:text-neutral-400 italic">
+              “${a.notes}”
+            </p>`
+            : ''
+        }
+        <div class="flex items-center justify-end gap-1.5 pt-1">
+          <button
+            type="button"
+            data-agenda-action="details"
+            data-app-id="${a.id}"
+            class="px-2 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 text-[10px] font-bold transition flex items-center gap-1"
+            title="Ver mais informações e editar"
+          >
+            <i class="fa-solid fa-file-lines text-[var(--pazo-accent)] dark:text-neutral-400"></i>
+            <span>Ver mais</span>
+          </button>
+          ${
+            a.origin_conversation_id || a.contact_wa_id
+              ? html`<button
+                type="button"
+                data-agenda-action="conversation"
+                data-app-id="${a.id}"
+                class="pazo-secondary"
+                title="Abrir conversa"
+              >
+                <i
+                  class="fa-brands fa-${
+                    a.origin_channel === 'instagram' ? 'instagram' : 'whatsapp'
+                  }"
+                ></i>
+                ${a.origin_channel === 'instagram' ? 'Instagram' : 'WhatsApp'}
+              </button>`
+              : ''
+          }
+          ${
+            !isDone && a.status !== 'cancelado'
+              ? html`<button
+                type="button"
+                data-agenda-action="conclude"
+                data-app-id="${a.id}"
+                class="px-2 py-1 rounded-lg bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 text-neutral-700 dark:text-neutral-200 text-[10px] font-bold transition"
+              >
+                Concluir
+              </button>`
+              : ''
+          }
+          <button
+            type="button"
+            data-agenda-action="delete"
+            data-app-id="${a.id}"
+            class="p-1 rounded-lg text-neutral-400 hover:text-rose-500 transition"
+            title="Excluir agendamento"
+          >
+            <i class="fa-regular fa-trash-can text-xs"></i>
+          </button>
+        </div>
+      </div>`;
+    })}`,
+  );
 }
 
 function renderAppointmentsTable() {
@@ -354,66 +407,54 @@ function renderAppointmentsTable() {
   });
 
   if (filtered.length === 0) {
-    tbody.innerHTML =
-      '<tr><td colspan="6" class="p-8 text-center text-neutral-400">Nenhum agendamento encontrado para os filtros selecionados.</td></tr>';
+    renderHtml(
+      tbody,
+      html`<tr>
+        <td colspan="6" class="p-8 text-center text-neutral-400">
+          Nenhum agendamento encontrado para os filtros selecionados.
+        </td>
+      </tr>`,
+    );
     return;
   }
 
-  tbody.innerHTML = filtered
-    .map((a) => {
-      let statusBadge = '';
-      if (a.status === 'confirmado') {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-400 font-bold text-[10px] border border-neutral-200 dark:border-neutral-800/60">Confirmado</span>';
-      } else if (a.status === 'concluido') {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-950/80 text-neutral-800 dark:text-neutral-400 font-bold text-[10px] border border-neutral-200 dark:border-neutral-800/60">Concluído</span>';
-      } else if (a.status === 'cancelado') {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 font-bold text-[10px]">Cancelado</span>';
-      } else {
-        statusBadge =
-          '<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 font-bold text-[10px] border border-amber-200 dark:border-amber-800/60">Agendado</span>';
-      }
-
+  renderHtml(
+    tbody,
+    html`${filtered.map((a) => {
+      const statusBadge = appointmentStatusBadge(a.status);
       const formattedDate = formatScheduleDateTime(a.scheduled_at);
       const profBadge = getProfessionalBadgeHtml(a.professional_id, a.professional_name);
 
-      return [
-        '<tr class="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/30 transition">',
-        '<td class="py-3 px-4">',
-        '<div class="font-bold text-neutral-900 dark:text-white">' +
-          escapeHtml(a.patient_name) +
-          '</div>',
-        '<div class="text-[10px] text-neutral-400 font-mono">' +
-          escapeHtml(a.contact_wa_id) +
-          '</div>',
-        '</td>',
-        '<td class="py-3 px-4">',
-        '<div class="font-semibold text-neutral-800 dark:text-neutral-200">' +
-          escapeHtml(appointmentLabel(a, 'Avaliação Inicial')) +
-          '</div>',
-        profBadge ? '<div class="mt-1">' + profBadge + '</div>' : '',
-        '</td>',
-        '<td class="py-3 px-4 font-medium text-neutral-700 dark:text-neutral-300">',
-        '<i class="fa-regular fa-clock mr-1 text-neutral-400"></i>' + escapeHtml(formattedDate),
-        '</td>',
-        '<td class="py-3 px-4">',
-        statusBadge,
-        '</td>',
-        '<td class="py-3 px-4">' + escapeHtml(a.created_by_name || 'Não informado') + '</td>',
-        '<td class="py-3 px-4 text-center whitespace-nowrap">',
-        '<button type="button" onclick="openAppointmentDetailsModal(' +
-          a.id +
-          ')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-neutral-500 hover:bg-neutral-50/40 dark:hover:bg-neutral-800 text-[var(--pazo-accent)] dark:text-neutral-400 font-bold text-xs transition shadow-sm">',
-        '<i class="fa-solid fa-file-lines text-xs"></i>',
-        '<span>Ver mais / Editar</span>',
-        '</button>',
-        '</td>',
-        '</tr>',
-      ].join('');
-    })
-    .join('');
+      return html`<tr class="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/30 transition">
+        <td class="py-3 px-4">
+          <div class="font-bold text-neutral-900 dark:text-white">${a.patient_name}</div>
+          <div class="text-[10px] text-neutral-400 font-mono">${a.contact_wa_id}</div>
+        </td>
+        <td class="py-3 px-4">
+          <div class="font-semibold text-neutral-800 dark:text-neutral-200">
+            ${appointmentLabel(a, 'Avaliação Inicial')}
+          </div>
+          ${profBadge ? html`<div class="mt-1">${profBadge}</div>` : ''}
+        </td>
+        <td class="py-3 px-4 font-medium text-neutral-700 dark:text-neutral-300">
+          <i class="fa-regular fa-clock mr-1 text-neutral-400"></i>${formattedDate}
+        </td>
+        <td class="py-3 px-4">${statusBadge}</td>
+        <td class="py-3 px-4">${a.created_by_name || 'Não informado'}</td>
+        <td class="py-3 px-4 text-center whitespace-nowrap">
+          <button
+            type="button"
+            data-agenda-action="details"
+            data-app-id="${a.id}"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-neutral-500 hover:bg-neutral-50/40 dark:hover:bg-neutral-800 text-[var(--pazo-accent)] dark:text-neutral-400 font-bold text-xs transition shadow-sm"
+          >
+            <i class="fa-solid fa-file-lines text-xs"></i>
+            <span>Ver mais / Editar</span>
+          </button>
+        </td>
+      </tr>`;
+    })}`,
+  );
 }
 
 function filterAppointments() {
@@ -490,13 +531,13 @@ function getProcedureDuration(serviceId: string) {
 function populateHourSelect(selectedHour = '09') {
   const select = document.getElementById('appHourSelect');
   if (!select) return;
-  let html = '';
-  for (let h = 0; h < 24; h++) {
+  const options = Array.from({ length: 24 }, (_, h) => {
     const hh = String(h).padStart(2, '0');
-    const isSel = hh === selectedHour ? 'selected' : '';
-    html += '<option value="' + hh + '" ' + isSel + '>' + hh + ':00h</option>';
-  }
-  select.innerHTML = html;
+    return hh === selectedHour
+      ? html`<option value="${hh}" selected>${hh}:00h</option>`
+      : html`<option value="${hh}">${hh}:00h</option>`;
+  });
+  renderHtml(select, html`${options}`);
 }
 
 function parseLocalHmMinutes(hm) {
@@ -518,7 +559,7 @@ function checkLocalConflict(
   if (targetProfId) {
     const prof = professionals.find((p) => Number(p.id) === targetProfId);
     if (prof) {
-      const isActive = Number(prof.active) === 1 || prof.active === true;
+      const isActive = Boolean(prof.active);
       if (!isActive) {
         return {
           conflict: true,
@@ -681,10 +722,13 @@ function onAppointmentTimeOrProcChange() {
     startHStr + ':' + startMStr + ' às ' + endHStr + ':' + endMStr + ' (' + durMin + ' min)';
 
   if (!dateVal) {
-    feedbackEl.innerHTML =
-      '<span class="text-neutral-500 dark:text-neutral-400">Duração prevista: <strong>' +
-      timeSlotText +
-      '</strong>. Selecione uma data para verificar conflitos.</span>';
+    renderHtml(
+      feedbackEl,
+      html`<span class="text-neutral-500 dark:text-neutral-400"
+        >Duração prevista: <strong>${timeSlotText}</strong>. Selecione uma data para verificar
+        conflitos.</span
+      >`,
+    );
     feedbackEl.className =
       'mt-2 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/70 dark:bg-neutral-900/40 text-[11px] transition-all';
     if (submitBtn) submitBtn.disabled = false;
@@ -694,37 +738,40 @@ function onAppointmentTimeOrProcChange() {
   const check = checkLocalConflict(dateVal, startTotalMin, endTotalMin, null, profId);
   if (check.conflict) {
     const conflictDetail = check.reason
-      ? '<span>' + escapeHtml(check.reason) + '</span>'
-      : '<span>Já existe consulta para <strong>' +
-        escapeHtml(check.patientName) +
-        '</strong> agendada das <strong>' +
-        check.startStr +
-        ' às ' +
-        check.endStr +
-        '</strong>. Escolha outro horário, profissional ou data.</span>';
+      ? html`<span>${check.reason}</span>`
+      : html`<span
+          >Já existe consulta para <strong>${check.patientName}</strong> agendada das
+          <strong>${check.startStr} às ${check.endStr}</strong>. Escolha outro horário, profissional
+          ou data.</span
+        >`;
 
-    feedbackEl.innerHTML = [
-      '<div class="flex items-start gap-2 text-rose-600 dark:text-rose-400 font-medium">',
-      '<i class="fa-solid fa-triangle-exclamation text-rose-500 mt-0.5"></i>',
-      '<div>',
-      '<span class="font-bold block">Horário indisponível</span>',
-      conflictDetail,
-      '</div>',
-      '</div>',
-    ].join('');
+    renderHtml(
+      feedbackEl,
+      html`<div class="flex items-start gap-2 text-rose-600 dark:text-rose-400 font-medium">
+        <i class="fa-solid fa-triangle-exclamation text-rose-500 mt-0.5"></i>
+        <div>
+          <span class="font-bold block">Horário indisponível</span>
+          ${conflictDetail}
+        </div>
+      </div>`,
+    );
     feedbackEl.className =
       'mt-2 p-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 text-[11px] transition-all';
     if (submitBtn) submitBtn.disabled = true;
   } else {
-    feedbackEl.innerHTML = [
-      '<div class="flex items-center justify-between text-neutral-700 dark:text-neutral-300">',
-      '<div class="flex items-center gap-2">',
-      '<i class="fa-solid fa-circle-check text-neutral-500"></i>',
-      '<span>Duração prevista: <strong>' + timeSlotText + '</strong></span>',
-      '</div>',
-      '<span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-500/20 text-neutral-800 dark:text-neutral-300">Disponível</span>',
-      '</div>',
-    ].join('');
+    renderHtml(
+      feedbackEl,
+      html`<div class="flex items-center justify-between text-neutral-700 dark:text-neutral-300">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-circle-check text-neutral-500"></i>
+          <span>Duração prevista: <strong>${timeSlotText}</strong></span>
+        </div>
+        <span
+          class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-500/20 text-neutral-800 dark:text-neutral-300"
+          >Disponível</span
+        >
+      </div>`,
+    );
     feedbackEl.className =
       'mt-2 p-2.5 rounded-xl border border-neutral-300 dark:border-neutral-900/60 bg-neutral-50/80 dark:bg-neutral-950/30 text-[11px] transition-all';
     if (submitBtn) submitBtn.disabled = false;
@@ -797,7 +844,7 @@ async function handleSaveAppointment(e) {
   const serviceId = document.getElementById('appProcedure').value;
   const profRaw = document.getElementById('appProfessional')?.value || '';
   const soloActiveProf = window.isSoloWorkspace?.()
-    ? professionals.find((p) => Number(p.active) === 1 || p.active === true)
+    ? professionals.find((p) => Boolean(p.active))
     : null;
   const professionalId = profRaw
     ? Number(profRaw)
@@ -906,12 +953,15 @@ function openAppointmentDetailsModal(id) {
   const confirmBadge = document.getElementById('detConfirmationBadge');
   if (confirmBadge) {
     if (app.status === 'confirmado') {
-      confirmBadge.innerHTML =
-        '<span class="text-neutral-600 dark:text-neutral-400 font-bold"><i class="fa-solid fa-circle-check mr-1"></i>Confirmado ' +
-        (app.confirmed_by === 'ai' ? 'pela IA' : '') +
-        '</span>';
+      renderHtml(
+        confirmBadge,
+        html`<span class="text-neutral-600 dark:text-neutral-400 font-bold"
+          ><i class="fa-solid fa-circle-check mr-1"></i>Confirmado
+          ${app.confirmed_by === 'ai' ? 'pela IA' : ''}</span
+        >`,
+      );
     } else {
-      confirmBadge.innerHTML = '';
+      renderHtml(confirmBadge, emptyHtml());
     }
   }
 
@@ -1024,6 +1074,86 @@ async function handleDeleteDetailAppointment() {
       }
     },
   );
+}
+
+document.getElementById('btnNewAppointmentAgenda')?.addEventListener('click', () => {
+  openAppointmentModal();
+});
+document.getElementById('agendaCrucialLockBtn')?.addEventListener('click', () => {
+  window.goToTrainingAndHighlightMissing?.();
+});
+document.getElementById('viewAgenda')?.addEventListener('click', (event) => {
+  const navBtn =
+    event.target instanceof Element ? event.target.closest<HTMLElement>('[data-cal-nav]') : null;
+  if (!navBtn) return;
+  const nav = navBtn.dataset.calNav;
+  if (nav === 'prev') calNavigateMonth(-1);
+  else if (nav === 'today') calGoToToday();
+  else if (nav === 'next') calNavigateMonth(1);
+});
+document.getElementById('dailyProfessionalFilter')?.addEventListener('change', () => {
+  renderDailySchedule();
+});
+document.getElementById('appointmentSearchInput')?.addEventListener('input', () => {
+  filterAppointments();
+});
+document.getElementById('appointmentStatusFilter')?.addEventListener('change', () => {
+  filterAppointments();
+});
+
+document.getElementById('appointmentModal')?.addEventListener('click', (event) => {
+  if (event.target instanceof Element && event.target.closest('[data-close-appointment-modal]')) {
+    closeAppointmentModal();
+  }
+});
+document.getElementById('appointmentForm')?.addEventListener('submit', (event) => {
+  void handleSaveAppointment(event);
+});
+document.getElementById('appProcedure')?.addEventListener('change', () => {
+  onAppointmentServiceChange();
+});
+for (const id of ['appProfessional', 'appDate', 'appHourSelect', 'appMinuteSelect']) {
+  document.getElementById(id)?.addEventListener('change', () => {
+    onAppointmentTimeOrProcChange();
+  });
+}
+
+document.getElementById('appointmentDetailsModal')?.addEventListener('click', (event) => {
+  if (event.target instanceof Element && event.target.closest('[data-close-appointment-details]')) {
+    closeAppointmentDetailsModal();
+  }
+});
+document.getElementById('detBtnOpenChat')?.addEventListener('click', () => {
+  handleDetailOpenChat();
+});
+document.getElementById('btnDeleteAppointmentDetails')?.addEventListener('click', () => {
+  void handleDeleteDetailAppointment();
+});
+document.getElementById('btnSaveAppointmentDetails')?.addEventListener('click', () => {
+  void handleSaveAppointmentDetails();
+});
+
+document.getElementById('calendarGrid')?.addEventListener('click', (event) => {
+  const cell =
+    event.target instanceof Element ? event.target.closest<HTMLElement>('[data-cal-date]') : null;
+  if (cell?.dataset.calDate) calSelectDay(cell.dataset.calDate);
+});
+
+for (const containerId of ['dailyScheduleList', 'appointmentTableBody']) {
+  document.getElementById(containerId)?.addEventListener('click', (event) => {
+    const button =
+      event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('[data-agenda-action]')
+        : null;
+    if (!button) return;
+    const id = Number(button.dataset.appId);
+    if (!Number.isFinite(id)) return;
+    const action = button.dataset.agendaAction;
+    if (action === 'details') openAppointmentDetailsModal(id);
+    else if (action === 'conversation') openAppointmentConversation(id);
+    else if (action === 'conclude') void handleConcludeAppointment(id);
+    else if (action === 'delete') void handleDeleteAppointment(id);
+  });
 }
 
 Object.assign(window, {

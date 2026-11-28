@@ -2,6 +2,7 @@ import { groupSupportHistory } from '../src/client/support-history';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { Window } from 'happy-dom';
 import { INBOX_HTML, inboxHtml } from '../src/views/inbox';
 import { INBOX_BLOCKS_VIEW_HTML } from '../src/views/inbox/blocks-view';
@@ -9,7 +10,13 @@ import { REGISTER_HTML } from '../src/views/register';
 import { LOGIN_HTML } from '../src/views/login';
 import { LANDING_HTML } from '../src/views/landing';
 import { ADMIN_HTML } from '../src/views/admin';
-import { escapeHtml } from '../src/shared/http';
+import {
+  CONTENT_SECURITY_POLICY,
+  SECURITY_HEADERS,
+  escapeHtml,
+  safeJsonForScript,
+} from '../src/shared/http';
+import { html as safeHtml, raw as rawHtml, renderHtml } from '../src/client/html';
 import { workspaceSettingsMissing } from '../src/shared/business-rules';
 import { ruleObjectiveSummary } from '../src/rules/contract';
 import type { Env } from '../src/shared/types';
@@ -32,7 +39,9 @@ async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
     throw new Error('Network is disabled in frontend unit tests');
   }) as any;
   window.document.write(
-    html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<link\b[^>]*>/gi, ''),
+    html
+      .replace(/<script\b(?![^>]*type=["']application\/json["'])[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<link\b[^>]*>/gi, ''),
   );
   // The emulator has no layout. Fixed rectangles test popup logic, not visual appearance.
   window.HTMLElement.prototype.getClientRects = () => [new window.DOMRect(30, 30, 220, 40)] as any;
@@ -1020,10 +1029,8 @@ test('Pages no longer publish demo credentials or imply signup starts the trial'
 });
 
 test('Registration sends a code, verifies email, then creates an empty account', async () => {
-  const window = await dom(REGISTER_HTML);
+  const window = await dom(REGISTER_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {
-    for (const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))
-      window.eval(script[1]);
     const field = (id: string) => window.document.getElementById(id) as any;
     const calls: { url: string; body: any }[] = [];
     window.fetch = (async (url: string, options: any) => {
@@ -1067,10 +1074,8 @@ test('Registration sends a code, verifies email, then creates an empty account',
 });
 
 test('Login reports invalid credentials and restores its submit button', async () => {
-  const window = await dom(LOGIN_HTML);
+  const window = await dom(LOGIN_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {
-    for (const script of LOGIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))
-      window.eval(script[1]);
     (window.document.getElementById('email') as any).value = 'pessoa@example.test';
     (window.document.getElementById('password') as any).value = 'senha-de-teste';
     window.fetch = (async (url: any, options: any) => {
@@ -1094,11 +1099,8 @@ test('Login reports invalid credentials and restores its submit button', async (
 });
 
 test('Login page supports forgot password and reset password transitions and validation', async () => {
-  const window = await dom(LOGIN_HTML);
+  const window = await dom(LOGIN_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {
-    for (const script of LOGIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))
-      window.eval(script[1]);
-
     // Initial state: loginForm visible, forgotForm hidden, resetForm hidden
     assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), false);
     assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), true);
@@ -2204,14 +2206,12 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
     assert.equal(savedMode, 'dynamic');
 
     const html = inboxHtml(undefined, 'u_test', 'loja');
-    const bootstrap = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((match) =>
-      match[1].includes(sidebarModeStorageKey),
-    );
-    assert.ok(bootstrap);
+    assert.ok(html.includes('/js/inbox/boot-body.js'));
+    const bootBody = fs.readFileSync('public/js/inbox/boot-body.js', 'utf8');
     const workspace = await dom(html, []);
     try {
       workspace.localStorage.setItem(sidebarModeStorageKey, savedMode);
-      workspace.eval(bootstrap[1]);
+      workspace.eval(bootBody);
       assert.ok(workspace.document.body.classList.contains('pazo-sidebar-collapsed'));
       workspace.eval(core);
       assert.equal(modeButton(workspace).getAttribute('aria-expanded'), 'false');
@@ -2237,10 +2237,8 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
 test('Suporte restaura a abertura em outra página e respeita o estado atualizado ao voltar', async () => {
   const key = 'pazo_support_open:u_test';
   const html = inboxHtml(undefined, 'u_test', 'loja');
-  const bootstrap = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((match) =>
-    match[1].includes(key.split(':')[0]),
-  );
-  assert.ok(bootstrap);
+  assert.ok(html.includes('/js/inbox/boot-body.js'));
+  const bootBody = fs.readFileSync('public/js/inbox/boot-body.js', 'utf8');
   const window = await dom(html, []);
   try {
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'loja' };
@@ -2249,7 +2247,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
       'pazo_support_selection:u_test',
       JSON.stringify({ threadId: 'existing', history: true }),
     );
-    window.eval(bootstrap[1]);
+    window.eval(bootBody);
     assert.ok(window.document.body.classList.contains('pazo-support-open'));
 
     const requests: string[] = [];
@@ -2542,10 +2540,8 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
     assert.ok(!window.document.documentElement.classList.contains('pazo-entry-revealing'));
     window.matchMedia = (() => ({ matches: true })) as any;
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
-    const bootstrap = [...INBOX_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((m) =>
-      m[1].includes('pazo_entry_reveal'),
-    )![1];
-    window.eval(bootstrap);
+    assert.ok(INBOX_HTML.includes('/js/theme-init.js'));
+    window.eval(fs.readFileSync('public/js/theme-init.js', 'utf8'));
     assert.ok(!window.document.documentElement.classList.contains('pazo-entry-pending'));
     window.revealAccountEntry();
     assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'), null);
@@ -3049,10 +3045,8 @@ test('Automatic status refresh handles transport failures without false save err
 });
 
 test('Returning to email requires a new code before setting a password', async () => {
-  const window = await dom(REGISTER_HTML);
+  const window = await dom(REGISTER_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {
-    for (const script of REGISTER_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))
-      window.eval(script[1]);
     window.fetch = (async (url: string) =>
       new window.Response(
         JSON.stringify(
@@ -3088,8 +3082,10 @@ test('Account popover opens below the header button and contains the theme contr
     assert.equal(menu.style.top, '50px');
     assert.equal(menu.style.right, '12px');
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
-    assert.ok(menu.querySelector('[onclick*="toggleTheme"]'));
-    assert.ok(!window.document.querySelector('.pazo-sidebar-footer [onclick*="toggleTheme"]'));
+    assert.ok(menu.querySelector('[data-account-action="toggle-theme"]'));
+    assert.ok(
+      !window.document.querySelector('.pazo-sidebar-footer [data-account-action="toggle-theme"]'),
+    );
     window.document.documentElement.classList.remove('dark');
     window.updateAccountThemeLabel();
     assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo escuro');
@@ -3159,7 +3155,7 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     assert.ok(!node('checkout-ultra').classList.contains('hidden'));
     const ultraActions = node('checkout-ultra').querySelectorAll('button');
     assert.equal(ultraActions.length, 1);
-    assert.match(ultraActions[0].getAttribute('onclick') || '', /openPazoCheckout.*dataset.plan/);
+    assert.equal(ultraActions[0].getAttribute('data-plan-action'), 'checkout');
     assert.equal(ultraActions[0].disabled, false);
     assert.equal(node('planOffers').dataset.cycle, 'yearly');
     const ultraPrice = window.document.querySelector('[data-plan="ultra"] [data-yearly]')!;
@@ -5866,10 +5862,8 @@ test('paleta adaptável acompanha o canal em Ativação e no Simulador mantendo 
 });
 
 test('Landing alterna prévia entre WhatsApp e Instagram e sincroniza tema claro e escuro', async () => {
-  const window = await dom(LANDING_HTML);
+  const window = await dom(LANDING_HTML, ['public/js/theme-init.js', 'public/js/landing.js']);
   try {
-    for (const script of LANDING_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g))
-      window.eval(script[1]);
     const doc = window.document;
     const stage = doc.getElementById('heroStage')!;
     assert.equal(stage.getAttribute('data-channel-theme'), 'whatsapp');
@@ -6361,4 +6355,101 @@ test('Todos os data-pazo-help em INBOX_HTML têm texto completo sem truncamento 
   } finally {
     await window.happyDOM.close();
   }
+});
+
+test('Template html`` auto-escapa payloads XSS, preserva TrustedHtml composto e safeJsonForScript protege tag script', async () => {
+  const xssName = '"><img src=x onerror=alert(1)><script>evil()</script>';
+  const badge = safeHtml`<span class="badge">${xssName}</span>`;
+  const rendered = safeHtml`<div data-user="${xssName}">${badge}${[safeHtml`<b>ok</b>`, '<svg onload=1>']}</div>`;
+
+  const window = await dom('<!DOCTYPE html><div id="root"></div>', []);
+  try {
+    const root = window.document.getElementById('root')!;
+    renderHtml(root, rendered);
+    assert.equal(root.querySelector('img'), null);
+    assert.equal(root.querySelector('script'), null);
+    assert.equal(root.querySelector('svg'), null);
+    assert.equal(root.querySelector('.badge')?.textContent, xssName);
+    assert.equal(root.querySelector('b')?.textContent, 'ok');
+    assert.equal(root.querySelector('[data-user]')?.getAttribute('data-user'), xssName);
+    assert.ok(root.textContent?.includes('<svg onload=1>'));
+
+    renderHtml(root, rawHtml('<em data-trusted="1">seguro</em>'));
+    assert.equal(root.querySelector('em')?.getAttribute('data-trusted'), '1');
+  } finally {
+    await window.happyDOM.close();
+  }
+
+  const serialized = safeJsonForScript({
+    userName: '</script><script>alert(1)</script>&\u2028\u2029',
+  });
+  assert.ok(!serialized.includes('</script>'));
+  assert.ok(!serialized.includes('<'));
+  assert.ok(!serialized.includes('>'));
+  assert.ok(!serialized.includes('&'));
+  assert.deepEqual(JSON.parse(serialized), {
+    userName: '</script><script>alert(1)</script>&\u2028\u2029',
+  });
+});
+
+test('Guarda estática Fase 6: zero .innerHTML fora de html.ts, zero script JS inline e zero atributos on*= em src/', () => {
+  const walkTs = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walkTs(full) : entry.name.endsWith('.ts') ? [full] : [];
+    });
+
+  const clientFiles = walkTs('src/client');
+  for (const file of clientFiles) {
+    if (path.normalize(file) === path.normalize('src/client/html.ts')) continue;
+    const content = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      content,
+      /\.innerHTML\b|\binsertAdjacentHTML\b/,
+      `Uso direto de .innerHTML/insertAdjacentHTML proibido em ${file}: use renderHtml/appendHtml + html\`\``,
+    );
+  }
+
+  const allSrcFiles = walkTs('src');
+  const inlineHandlerRe =
+    /\bon(click|change|input|submit|keydown|keyup|keypress|focus|blur|error|load|mousedown|mouseup|mouseover)=/i;
+  for (const file of allSrcFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      content,
+      inlineHandlerRe,
+      `Handler inline on*= proibido (CSP estrita) em ${file}`,
+    );
+    for (const match of content.matchAll(/<script\b([^>]*)>/gi)) {
+      const attrs = match[1] || '';
+      const allowed = /\bsrc=/.test(attrs) || /type=["']application\/json["']/.test(attrs);
+      assert.ok(
+        allowed,
+        `Tag <script> inline JS proibida (CSP estrita) em ${file}: <script${attrs}>`,
+      );
+    }
+  }
+});
+
+test('CSP estrita remove unsafe-inline de script-src e public/_headers protege assets estáticos', () => {
+  const csp = SECURITY_HEADERS['Content-Security-Policy'];
+  assert.equal(csp, CONTENT_SECURITY_POLICY);
+  const scriptDirective = csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('script-src '));
+  assert.ok(scriptDirective, 'Diretiva script-src deve existir na CSP');
+  assert.ok(scriptDirective.includes("'self'"));
+  assert.ok(!scriptDirective.includes("'unsafe-inline'"));
+  assert.ok(!scriptDirective.includes("'unsafe-eval'"));
+  assert.ok(csp.includes("object-src 'none'"));
+  assert.ok(csp.includes("base-uri 'self'"));
+  assert.ok(csp.includes("frame-ancestors 'none'"));
+  assert.ok(SECURITY_HEADERS['Permissions-Policy']?.includes('microphone=(self)'));
+
+  const headersFile = fs.readFileSync('public/_headers', 'utf8');
+  for (const prefix of ['/js/*', '/css/*', '/brand/*']) {
+    assert.ok(headersFile.includes(prefix), `public/_headers deve configurar ${prefix}`);
+  }
+  assert.ok(headersFile.includes('X-Content-Type-Options: nosniff'));
 });

@@ -465,7 +465,7 @@ async function loadAgendaBlocks() {
   select.replaceChildren();
   for (const professional of professionals.filter((p) => p.active)) {
     const option = document.createElement('option');
-    option.value = professional.id;
+    option.value = String(professional.id);
     option.textContent = professional.name;
     select.append(option);
   }
@@ -616,6 +616,25 @@ function formatBlockPeriod(start, end) {
   return start.slice(0, 10) === end.slice(0, 10)
     ? format(start) + '–' + end.slice(11, 16)
     : format(start) + ' até ' + format(end);
+}
+
+document.getElementById('btnOpenBlockEditor')?.addEventListener('click', () => {
+  openBlockEditor();
+});
+document.getElementById('agendaBlockForm')?.addEventListener('submit', (event) => {
+  void saveAgendaBlock(event);
+});
+for (const id of [
+  'blockDate',
+  'blockStartTime',
+  'blockEndTime',
+  'blockMultipleDays',
+  'blockEndDate',
+  'blockEndDayTime',
+]) {
+  document.getElementById(id)?.addEventListener('change', () => {
+    syncBlockPeriod();
+  });
 }
 
 Object.defineProperty(window, 'currentAccess', {

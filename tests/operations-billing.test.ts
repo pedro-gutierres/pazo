@@ -2528,13 +2528,28 @@ test('Webhook não aceita trocar negócio nem preço pelo metadata', async () =>
   assert.equal((await getTenantById(env.DB, b.id))!.commercial_status, 'free');
 });
 
-test('Scripts públicos e scripts das páginas são JavaScript válido', () => {
-  for (const name of fs.readdirSync('public/js/inbox').filter((name) => name.endsWith('.js')))
-    new vm.Script(fs.readFileSync('public/js/inbox/' + name, 'utf8'), { filename: name });
-  new vm.Script(fs.readFileSync('public/js/ui.js', 'utf8'));
-  for (const html of [REGISTER_HTML, LOGIN_HTML, INBOX_HTML])
-    for (const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))
-      if (match[1].trim()) new vm.Script(match[1]);
+test('Scripts públicos compilados são JS válido e páginas SSR não têm script JS inline', () => {
+  const collectJs = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? collectJs(full) : entry.name.endsWith('.js') ? [full] : [];
+    });
+  const bundles = collectJs('public/js');
+  assert.ok(bundles.length >= 20);
+  for (const file of bundles) new vm.Script(fs.readFileSync(file, 'utf8'), { filename: file });
+  for (const html of [REGISTER_HTML, LOGIN_HTML, INBOX_HTML]) {
+    for (const match of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+      const attrs = match[1] || '';
+      const body = match[2].trim();
+      if (!body) continue;
+      assert.match(
+        attrs,
+        /type="application\/json"/,
+        `Script inline JS inesperado em página SSR: ${body.slice(0, 80)}`,
+      );
+      assert.doesNotThrow(() => JSON.parse(body));
+    }
+  }
 });
 
 test('Schema e sequência de migrações garantem integridade, chaves estrangeiras e seeds obrigatórios', () => {

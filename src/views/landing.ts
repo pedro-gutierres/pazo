@@ -2,7 +2,6 @@ import {
   PAZO_FONT_LINK,
   PAZO_PUBLIC_THEME_BUTTON,
   PAZO_PUBLIC_THEME_INIT,
-  PAZO_PUBLIC_THEME_SCRIPT,
   PAZO_STYLE_LINKS,
 } from './brand';
 import { planCards } from './plan-cards';
@@ -200,49 +199,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
 
 ${LEGAL_FOOTER}
 
-${PAZO_PUBLIC_THEME_SCRIPT}
-<script>
-(function(){
-  var stage=document.getElementById('heroStage');
-  var tabs=document.querySelectorAll('[data-preview-channel]');
-  var meta={
-    whatsapp:{title:'Atendimento WhatsApp',subtitle:'Agenda sincronizada · Resposta imediata',time:'21:42'},
-    instagram:{title:'Direct Instagram',subtitle:'Funil comercial · Qualificação e link',time:'19:18'}
-  };
-  function selectPreview(ch,focus){
-    if(!stage||!meta[ch])return;
-    stage.setAttribute('data-channel-theme',ch);
-    document.getElementById('heroStageTitle').textContent=meta[ch].title;
-    document.getElementById('heroStageSubtitle').textContent=meta[ch].subtitle;
-    document.getElementById('heroStageTime').textContent=meta[ch].time;
-    document.getElementById('previewPanelWhatsapp').hidden=ch!=='whatsapp';
-    document.getElementById('previewPanelInstagram').hidden=ch!=='instagram';
-    tabs.forEach(function(tab){
-      var active=tab.getAttribute('data-preview-channel')===ch;
-      tab.setAttribute('aria-selected',String(active));
-      tab.tabIndex=active?0:-1;
-      if(active&&focus)tab.focus();
-    });
-  }
-  tabs.forEach(function(tab){
-    tab.addEventListener('click',function(){selectPreview(tab.getAttribute('data-preview-channel'),false);});
-    tab.addEventListener('keydown',function(e){
-      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
-        e.preventDefault();
-        selectPreview(tab.getAttribute('data-preview-channel')==='whatsapp'?'instagram':'whatsapp',true);
-      }
-    });
-  });
-})();
-fetch('/api/auth/me').then(function(r){return r.ok?r.json():null;}).then(function(data){
-  if(data&&data.authenticated){
-    var button=document.getElementById('navRegisterBtn');
-    button.href='/home';
-    button.textContent='Abrir painel';
-    document.getElementById('navLoginBtn').classList.add('hidden');
-  }
-}).catch(function(){});
-</script>
+<script src="/js/landing.js?v=1"></script>
 </body>
 </html>`;
 }

@@ -17,6 +17,7 @@ import {
 } from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
 import { confirmRuleAction, ruleWorkspace } from './rules-api';
+import { html, renderHtml, type TrustedHtml } from './html';
 import type { ProcedureItem } from '../shared/types';
 
 const node = (id: string) => document.getElementById(id);
@@ -55,12 +56,25 @@ function storeCatalog(result: CatalogData) {
   dashboardState.currentConfig = { ...dashboardState.currentConfig, procedure_items: items };
 }
 
-function usageStatus(item: CatalogEntry) {
+function usageStatus(item: CatalogEntry): TrustedHtml {
   if (item.pending.length)
-    return '<span class="pazo-catalog-item-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informações incompletas</span></span>';
+    return html`<span class="pazo-catalog-item-status"
+      ><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i
+      ><span>Informações incompletas</span></span
+    >`;
   if (item.eligible)
-    return '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para regras" title="Pronto para regras"></span>';
-  return '<span class="fa-solid fa-ban" role="img" aria-label="Fora das regras" title="Fora das regras"></span>';
+    return html`<span
+      class="fa-solid fa-circle-check pazo-catalog-ready"
+      role="img"
+      aria-label="Pronto para regras"
+      title="Pronto para regras"
+    ></span>`;
+  return html`<span
+    class="fa-solid fa-ban"
+    role="img"
+    aria-label="Fora das regras"
+    title="Fora das regras"
+  ></span>`;
 }
 
 function renderDirectory() {
@@ -69,17 +83,16 @@ function renderDirectory() {
   const items = data.items
     .filter((item) => (!item.kind || item.kind === 'service') === service)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  rows.innerHTML = items
-    .map((item) => {
-      const name = `<th scope="row" role="rowheader"><button class="pazo-rule-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
+  renderHtml(
+    rows,
+    html`${items.map((item) => {
+      const name = html`<th scope="row" role="rowheader"><button class="pazo-rule-name" data-catalog-id="${item.id}" type="button">${item.name}</button></th>`;
       const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? '—';
       const type = item.kind === 'digital' ? 'Digital' : 'Físico';
       const details = service ? [item.duration ?? '—', price] : [price, type];
-      return `<tr role="row">${name}
-      ${details.map((detail) => `<td role="cell">${escapeHtml(detail)}</td>`).join('')}
-      <td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-actions"><span class="pazo-catalog-action-status">${usageStatus(item)}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir ${label}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
-    })
-    .join('');
+      return html`<tr role="row">${name}${details.map((detail) => html`<td role="cell">${detail}</td>`)}<td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-actions"><span class="pazo-catalog-action-status">${usageStatus(item)}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${item.id}" aria-label="Excluir ${item.name}" title="Excluir ${label}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
+    })}`,
+  );
   table.hidden = !items.length;
   setStatus(
     items.length ? '' : service ? 'Nenhum serviço cadastrado.' : 'Nenhum produto cadastrado.',
@@ -115,20 +128,40 @@ function fieldWithHelp(
   name: string,
   label: string,
   help: string,
-  control: (id: string) => string,
+  control: (id: string) => TrustedHtml,
   icon = '?',
-) {
+): TrustedHtml {
   const id = `catalog-${kind}-${name}`;
-  return `<div class="pazo-field">
-    <div><label for="${id}">${escapeHtml(label)}</label><button type="button" class="pazo-inline-help" aria-label="${escapeHtml(`Ajuda sobre ${label.toLocaleLowerCase('pt-BR')}`)}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>${icon}</button></div>
+  return html`<div class="pazo-field">
+    <div>
+      <label for="${id}">${label}</label
+      ><button
+        type="button"
+        class="pazo-inline-help"
+        aria-label="${`Ajuda sobre ${label.toLocaleLowerCase('pt-BR')}`}"
+        data-pazo-help="${help}"
+        data-pazo-help-hover
+      >${icon}</button>
+    </div>
     ${control(id)}
   </div>`;
 }
 
-function priceFields() {
-  return `<div class="pazo-catalog-price-fields">
-    <label class="pazo-field">Preço<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
-    <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join('')}</select></label>
+function priceFields(): TrustedHtml {
+  return html`<div class="pazo-catalog-price-fields">
+    <label class="pazo-field"
+      >Preço<input
+        type="text"
+        name="price"
+        inputmode="decimal"
+        pattern="[0-9]+([.,][0-9]{1,2})?"
+        maxlength="300"
+    /></label>
+    <label class="pazo-field"
+      >Moeda<select name="currency">
+        ${catalogCurrencies.map((currency) => html`<option>${currency}</option>`)}
+      </select></label
+    >
   </div>`;
 }
 
@@ -143,15 +176,20 @@ function numericInput(input: HTMLInputElement, allowedCharacters: RegExp, allowe
   });
 }
 
-function professionalChoices(selected?: Set<number>) {
+function professionalChoices(selected?: Set<number>): TrustedHtml {
   if (!data.professionals.length)
-    return '<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>';
-  return data.professionals
-    .map(
-      (pro) =>
-        `<label class="pazo-checkbox-line"><input type="checkbox" name="professional" value="${pro.id}"${(selected?.has(pro.id) ?? pro.all_services) ? ' checked' : ''}> ${escapeHtml(pro.name)}</label>`,
-    )
-    .join('');
+    return html`<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>`;
+  return html`${data.professionals.map((pro) => {
+    const checked = selected?.has(pro.id) ?? pro.all_services;
+    return html`<label class="pazo-checkbox-line"
+      >${
+        checked
+          ? html`<input type="checkbox" name="professional" value="${pro.id}" checked />`
+          : html`<input type="checkbox" name="professional" value="${pro.id}" />`
+      }
+      ${pro.name}</label
+    >`;
+  })}`;
 }
 
 function openProfessionalFromService(opener: HTMLElement) {
@@ -190,7 +228,7 @@ function openProfessionalFromService(opener: HTMLElement) {
         }
         storeCatalog(result);
         selected.add(professionalId);
-        picker.innerHTML = professionalChoices(selected);
+        renderHtml(picker, professionalChoices(selected));
         dirty = true;
         window.pazoUI?.refresh();
       } catch {
@@ -204,70 +242,149 @@ function openProfessionalFromService(opener: HTMLElement) {
   });
 }
 
-function dataFields(item?: CatalogEntry) {
+function dataFields(item?: CatalogEntry): TrustedHtml {
   if (kind === 'product') {
     const productType = item?.kind === 'digital' ? 'digital' : 'physical';
-    return `<div class="pazo-catalog-fields">
-      <label class="pazo-field">Tipo<select name="kind"><option value="physical">Produto físico</option><option value="digital">Produto digital</option></select></label>
+    return html`<div class="pazo-catalog-fields">
+      <label class="pazo-field"
+        >Tipo<select name="kind">
+          <option value="physical">Produto físico</option>
+          <option value="digital">Produto digital</option>
+        </select></label
+      >
       ${priceFields()}
       <div class="pazo-field">
         <div class="pazo-catalog-payment-heading">
           <label for="catalog-product-checkout">Link de pagamento</label>
-          <label class="pazo-checkbox-line"><input type="checkbox" name="no_checkout_url">O produto não possui link de pagamento</label>
+          <label class="pazo-checkbox-line"
+            ><input type="checkbox" name="no_checkout_url" />O produto não possui link de
+            pagamento</label
+          >
         </div>
-        <input id="catalog-product-checkout" type="url" name="checkout_url" maxlength="2048">
-        <label class="pazo-field pazo-catalog-payment-instructions" hidden>${productPaymentInstructionsLabel}<textarea name="payment_instructions" maxlength="${productPaymentInstructionsLimit}" rows="3" disabled></textarea></label>
+        <input id="catalog-product-checkout" type="url" name="checkout_url" maxlength="2048" />
+        <label class="pazo-field pazo-catalog-payment-instructions" hidden
+          >${productPaymentInstructionsLabel}<textarea
+            name="payment_instructions"
+            maxlength="${productPaymentInstructionsLimit}"
+            rows="3"
+            disabled
+          ></textarea
+        ></label>
       </div>
       ${fieldWithHelp(
         'fulfillment',
         productFulfillmentLabel(productType),
         productHelp[productType],
-        (id) => `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`,
+        (id) => html`<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`,
       )}
     </div>`;
   }
-  return `<div class="pazo-catalog-fields pazo-service-fields">
-    <label class="pazo-field">Duração em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
-    <label class="pazo-field">Modalidade<select name="modality" required data-required-message="Selecione a modalidade do serviço."><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option><option value="ambos">Presencial e Online</option></select></label>
-    ${fieldWithHelp(
-      'pricing',
-      'Condição de pagamento',
-      serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()),
-      (id) =>
-        `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`,
-      'i',
-    )}
-    ${priceFields()}
-  </div>
-  <section class="pazo-rule-section space-y-3" data-service-payment hidden>
-    <label class="pazo-field">O pagamento deste serviço é feito de forma antecipada?
-      <select name="advance_payment" class="w-full max-w-md" disabled><option value="no">Não</option><option value="yes">Sim</option></select>
-    </label>
-    <div class="space-y-3" data-service-payment-details hidden>
-      <fieldset class="space-y-2">
-        <legend>Formas de pagamento antecipado</legend>
-        <div class="flex flex-wrap gap-3">
-          ${servicePaymentMethods.map((method) => `<label class="pazo-checkbox-line"><input type="checkbox" name="payment_methods" value="${method}"${item?.payment_methods?.includes(method) ? ' checked' : ''} disabled>${method}</label>`).join('')}
-        </div>
-      </fieldset>
-      <label class="pazo-field">Detalhe como funciona esse pagamento
-        <textarea name="payment_instructions" maxlength="${servicePaymentInstructionsLimit}" rows="3"
-          placeholder="Ex.: cobramos 30% por Pix para reservar. O restante é pago no dia do atendimento." disabled></textarea>
-      </label>
+  return html`<div class="pazo-catalog-fields pazo-service-fields">
+      <label class="pazo-field"
+        >Duração em minutos<input
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]{1,3}"
+          maxlength="3"
+          name="duration"
+          required
+      /></label>
+      <label class="pazo-field"
+        >Modalidade<select
+          name="modality"
+          required
+          data-required-message="Selecione a modalidade do serviço."
+        >
+          <option value="">Selecione</option>
+          <option value="presencial">Presencial</option>
+          <option value="online">Online</option>
+          <option value="ambos">Presencial e Online</option>
+        </select></label
+      >
+      ${fieldWithHelp(
+        'pricing',
+        'Condição de pagamento',
+        serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()),
+        (id) =>
+          html`<select id="${id}" name="pricing">
+            <option value="">Selecione</option>
+            <option value="paid">Pago</option>
+            <option value="free">Gratuito</option>
+          </select>`,
+        'i',
+      )}
+      ${priceFields()}
     </div>
-  </section>
-  ${
-    data.team_structure === 'solo'
-      ? ''
-      : `<fieldset class="pazo-rule-section space-y-2"><legend>Profissionais que atendem</legend>
-    <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : undefined)}</div>
+    <section class="pazo-rule-section space-y-3" data-service-payment hidden>
+      <label class="pazo-field"
+        >O pagamento deste serviço é feito de forma antecipada?
+        <select name="advance_payment" class="w-full max-w-md" disabled>
+          <option value="no">Não</option>
+          <option value="yes">Sim</option>
+        </select>
+      </label>
+      <div class="space-y-3" data-service-payment-details hidden>
+        <fieldset class="space-y-2">
+          <legend>Formas de pagamento antecipado</legend>
+          <div class="flex flex-wrap gap-3">
+            ${servicePaymentMethods.map((method) => {
+              const checked = item?.payment_methods?.includes(method) === true;
+              return html`<label class="pazo-checkbox-line"
+                >${
+                  checked
+                    ? html`<input
+                      type="checkbox"
+                      name="payment_methods"
+                      value="${method}"
+                      checked
+                      disabled
+                    />`
+                    : html`<input
+                      type="checkbox"
+                      name="payment_methods"
+                      value="${method}"
+                      disabled
+                    />`
+                }${method}</label
+              >`;
+            })}
+          </div>
+        </fieldset>
+        <label class="pazo-field"
+          >Detalhe como funciona esse pagamento
+          <textarea
+            name="payment_instructions"
+            maxlength="${servicePaymentInstructionsLimit}"
+            rows="3"
+            placeholder="Ex.: cobramos 30% por Pix para reservar. O restante é pago no dia do atendimento."
+            disabled
+          ></textarea>
+        </label>
+      </div>
+    </section>
     ${
-      data.agenda
-        ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
-        : '<p class="pazo-field-hint">Habilite a Agenda em Configurações para cadastrar profissionais.</p>'
-    }
-  </fieldset>`
-  }`;
+      data.team_structure === 'solo'
+        ? ''
+        : html`<fieldset class="pazo-rule-section space-y-2">
+          <legend>Profissionais que atendem</legend>
+          <div id="catalogProfessionals" class="pazo-catalog-options">
+            ${professionalChoices(item ? new Set(item.professional_ids) : undefined)}
+          </div>
+          ${
+            data.agenda
+              ? html`<button
+                id="catalogCreateProfessional"
+                type="button"
+                class="pazo-text-button"
+              >
+                Cadastrar profissional
+              </button>`
+              : html`<p class="pazo-field-hint">
+                Habilite a Agenda em Configurações para cadastrar profissionais.
+              </p>`
+          }
+        </fieldset>`
+    }`;
 }
 
 function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
@@ -276,10 +393,28 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   title.textContent =
     item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto');
   const helpText = kind === 'service' ? serviceHelp : productHelp;
-  node('catalogFields').innerHTML = `
-    ${fieldWithHelp('name', 'Nome', helpText.name, (id) => `<input id="${id}" type="text" name="name" maxlength="120" required class="w-full max-w-md">`)}
-    ${fieldWithHelp('note', 'Descrição', helpText.description, (id) => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}
-    ${dataFields(item)}`;
+  renderHtml(
+    node('catalogFields'),
+    html`${fieldWithHelp(
+      'name',
+      'Nome',
+      helpText.name,
+      (id) =>
+        html`<input
+          id="${id}"
+          type="text"
+          name="name"
+          maxlength="120"
+          required
+          class="w-full max-w-md"
+        />`,
+    )}${fieldWithHelp(
+      'note',
+      'Descrição',
+      helpText.description,
+      (id) => html`<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`,
+    )}${dataFields(item)}`,
+  );
   const createProfessional = node('catalogCreateProfessional');
   createProfessional?.addEventListener('click', () =>
     openProfessionalFromService(createProfessional),

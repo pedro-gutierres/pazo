@@ -4,6 +4,7 @@ import { businessDataBlockers } from '../shared/business-rules';
 import type { BotConfig } from '../shared/types';
 import { configApi } from './config-api';
 import { byId, getInput, getSelect, getTrimmedValue, isChecked, queryAll } from './dom';
+import { html, renderHtml, type TrustedHtml } from './html';
 import { dashboardState } from './state';
 
 function requiresSchedulingData(channel?: SupportedChannel) {
@@ -717,24 +718,19 @@ const TRAINING_DAYS = [
   [0, 'Domingo'],
 ];
 let unstructuredHours = null;
-function trainingOptions(values, current, empty = 'Não especificar') {
-  return (
-    '<option value="">' +
-    empty +
-    '</option>' +
-    [...new Set([...values, ...(current && !values.includes(current) ? [current] : [])])]
-      .map(
-        (v) =>
-          '<option value="' +
-          escapeHtml(v) +
-          '"' +
-          (v === current ? ' selected' : '') +
-          '>' +
-          escapeHtml(v) +
-          '</option>',
-      )
-      .join('')
-  );
+function trainingOptions(
+  values: string[],
+  current: string,
+  empty = 'Não especificar',
+): TrustedHtml {
+  const unique = [
+    ...new Set([...values, ...(current && !values.includes(current) ? [current] : [])]),
+  ];
+  return html`<option value="">${empty}</option>${unique.map((v) =>
+    v === current
+      ? html`<option value="${v}" selected>${v}</option>`
+      : html`<option value="${v}">${v}</option>`,
+  )}`;
 }
 interface TrainingScheduleDay {
   day: number;
@@ -799,59 +795,45 @@ function renderTrainingSchedule(config) {
     minutes = ['00', '10', '20', '30', '40', '50'];
   const stored = Array.isArray(config.schedule_days) ? config.schedule_days : null;
   const hasStandardHours = /^Segunda a Sexta, das 08:00 às 18:00$/i.test(config.hours || '');
-  schedEl.innerHTML = TRAINING_DAYS.map(([day, label]) => {
-    const value = stored?.find((d) => d.day === day) || {
-      enabled: hasStandardHours && Number(day) > 0 && Number(day) < 6,
-      startHour: '08',
-      startMinute: '00',
-      endHour: '18',
-      endMinute: '00',
-    };
-    const fields = ['startHour', 'startMinute', 'endHour', 'endMinute'].map(
-      (part, i) =>
-        '<label><span class="pazo-sr-only">' +
-        label +
-        ' ' +
-        part +
-        '</span><select data-part="' +
-        part +
-        '" aria-label="' +
-        label +
-        ' ' +
-        part +
-        '" onchange="syncTrainingSchedule()">' +
-        (part.endsWith('Hour') ? hours : minutes)
-          .map(
-            (v) =>
-              '<option value="' +
-              v +
-              '"' +
-              (v === value[part] ? ' selected' : '') +
-              '>' +
-              v +
-              '</option>',
-          )
-          .join('') +
-        '</select></label>',
-    );
-    return (
-      '<div class="pazo-training-day" data-training-day="' +
-      day +
-      '"><label class="pazo-day-label"><input type="checkbox" onchange="syncTrainingSchedule()" ' +
-      (value.enabled ? 'checked' : '') +
-      '> ' +
-      label +
-      '</label><div class="pazo-day-times"><span>Das</span>' +
-      fields[0] +
-      ':' +
-      fields[1] +
-      '<span>às</span>' +
-      fields[2] +
-      ':' +
-      fields[3] +
-      '</div></div>'
-    );
-  }).join('');
+  renderHtml(
+    schedEl,
+    html`${TRAINING_DAYS.map(([day, label]) => {
+      const value = stored?.find((d) => d.day === day) || {
+        enabled: hasStandardHours && Number(day) > 0 && Number(day) < 6,
+        startHour: '08',
+        startMinute: '00',
+        endHour: '18',
+        endMinute: '00',
+      };
+      const fields = ['startHour', 'startMinute', 'endHour', 'endMinute'].map((part) => {
+        const list = part.endsWith('Hour') ? hours : minutes;
+        return html`<label
+          ><span class="pazo-sr-only">${label} ${part}</span
+          ><select data-part="${part}" aria-label="${label} ${part}">
+            ${list.map((v) =>
+              v === value[part]
+                ? html`<option value="${v}" selected>${v}</option>`
+                : html`<option value="${v}">${v}</option>`,
+            )}
+          </select></label
+        >`;
+      });
+      return html`<div class="pazo-training-day" data-training-day="${day}">
+        <label class="pazo-day-label">
+          ${
+            value.enabled
+              ? html`<input type="checkbox" checked />`
+              : html`<input type="checkbox" />`
+          }
+          ${label}
+        </label>
+        <div class="pazo-day-times">
+          <span>Das</span>${fields[0]}:${fields[1]}<span>às</span>${fields[2]}:${fields[3]}
+        </div>
+      </div>`;
+    })}`,
+  );
+  schedEl.onchange = () => syncTrainingSchedule();
   for (const row of document.querySelectorAll('[data-training-day]')) {
     const d = stored?.find((d) => d.day === Number(row.dataset.trainingDay));
     for (const select of row.querySelectorAll('select'))
@@ -882,18 +864,20 @@ function renderTrainingChecks(container, options, current, target) {
   const saved = (current || '').split(' | ');
   const known = options.filter((v) => saved.includes(v));
   const extra = saved.filter((v) => v && !options.includes(v));
-  box.innerHTML = [...options, ...extra]
-    .map(
-      (v) =>
-        '<label class="pazo-quick-choice"><input type="checkbox" value="' +
-        escapeHtml(v) +
-        '" ' +
-        (known.includes(v) || extra.includes(v) ? 'checked' : '') +
-        '> ' +
-        escapeHtml(v) +
-        '</label>',
-    )
-    .join('');
+  renderHtml(
+    box,
+    html`${[...options, ...extra].map((v) => {
+      const checked = known.includes(v) || extra.includes(v);
+      return html`<label class="pazo-quick-choice"
+        >${
+          checked
+            ? html`<input type="checkbox" value="${v}" checked />`
+            : html`<input type="checkbox" value="${v}" />`
+        }
+        ${v}</label
+      >`;
+    })}`,
+  );
   box.onchange = () => {
     const targetEl = document.getElementById(target) as HTMLInputElement | null;
     if (targetEl)
@@ -910,15 +894,18 @@ function loadStructuredTraining(config) {
   if (parkEl) parkEl.value = config.parking || '';
   const delayEl = el('cfgDelayTolerance');
   if (delayEl) {
-    delayEl.innerHTML = trainingOptions(
-      [
-        'Tolerância de 10 minutos',
-        'Tolerância de 15 minutos',
-        'Tolerância de 20 minutos',
-        'Tolerância de 30 minutos',
-        'Sem tolerância para atrasos (sujeito a reagendamento)',
-      ],
-      config.delay_tolerance || '',
+    renderHtml(
+      delayEl,
+      trainingOptions(
+        [
+          'Tolerância de 10 minutos',
+          'Tolerância de 15 minutos',
+          'Tolerância de 20 minutos',
+          'Tolerância de 30 minutos',
+          'Sem tolerância para atrasos (sujeito a reagendamento)',
+        ],
+        config.delay_tolerance || '',
+      ),
     );
     delayEl.value = config.delay_tolerance || '';
   }
@@ -927,23 +914,32 @@ function loadStructuredTraining(config) {
   if (councilEl) {
     const cro = config.doctor_cro || '',
       match = cro.match(/^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/);
-    councilEl.innerHTML =
-      '<div class="pazo-council-fields"><label>Conselho<select id="trainingCouncilType">' +
-      trainingOptions(
-        ['CRO', 'CRM', 'CRBM', 'COREN', 'COFFITO'],
-        match?.[1] || '',
-        'Não informar',
-      ) +
-      '</select></label><label>UF<select id="trainingCouncilState">' +
-      trainingOptions(
-        'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
-          ' ',
-        ),
-        match?.[2] || 'SP',
-      ) +
-      '</select></label><label>Número<input id="trainingCouncilNumber" maxlength="30" value="' +
-      escapeHtml(match?.[3] || '') +
-      '"></label></div><p id="unstructuredCouncil" class="pazo-field-hint"></p>';
+    renderHtml(
+      councilEl,
+      html`<div class="pazo-council-fields">
+          <label
+            >Conselho<select id="trainingCouncilType">
+              ${trainingOptions(
+                ['CRO', 'CRM', 'CRBM', 'COREN', 'COFFITO'],
+                match?.[1] || '',
+                'Não informar',
+              )}
+            </select></label
+          ><label
+            >UF<select id="trainingCouncilState">
+              ${trainingOptions(
+                'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
+                  ' ',
+                ),
+                match?.[2] || 'SP',
+              )}
+            </select></label
+          ><label
+            >Número<input id="trainingCouncilNumber" maxlength="30" value="${match?.[3] || ''}"
+          /></label>
+        </div>
+        <p id="unstructuredCouncil" class="pazo-field-hint"></p>`,
+    );
     document.getElementById('trainingCouncilType').value = match?.[1] || '';
     document.getElementById('trainingCouncilState').value = match?.[2] || 'SP';
     const cfgDocCro = document.getElementById('cfgDoctorCro') as HTMLInputElement | null;
@@ -987,16 +983,23 @@ function loadStructuredTraining(config) {
     ];
     const insurance = config.insurance || '',
       mode = insuranceOptions.find((v) => insurance.startsWith(v)) || insurance;
-    insuranceEl.innerHTML =
-      '<label>Modalidade<select id="trainingInsuranceMode">' +
-      trainingOptions(insuranceOptions, mode) +
-      '</select></label><label id="trainingInsuranceNamesLabel">Nomes dos convênios<input id="trainingInsuranceNames" maxlength="500" value="' +
-      escapeHtml(
-        insurance.startsWith(insuranceOptions[2] + ': ')
-          ? insurance.slice(insuranceOptions[2].length + 2)
-          : '',
-      ) +
-      '"></label>';
+    renderHtml(
+      insuranceEl,
+      html`<label
+          >Modalidade<select id="trainingInsuranceMode">
+            ${trainingOptions(insuranceOptions, mode)}
+          </select></label
+        ><label id="trainingInsuranceNamesLabel"
+          >Nomes dos convênios<input
+            id="trainingInsuranceNames"
+            maxlength="500"
+            value="${
+              insurance.startsWith(insuranceOptions[2] + ': ')
+                ? insurance.slice(insuranceOptions[2].length + 2)
+                : ''
+            }"
+        /></label>`,
+    );
     document.getElementById('trainingInsuranceMode').value = mode;
     const syncInsurance = () => {
       const selectedMode = getSelect('trainingInsuranceMode')?.value || '';
@@ -1030,6 +1033,21 @@ function loadStructuredTraining(config) {
   }
   window.pazoUI?.refresh();
 }
+
+const businessConfigFormEl = document.getElementById('businessConfigForm');
+businessConfigFormEl?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void saveBusinessConfig();
+});
+businessConfigFormEl?.addEventListener('input', () => {
+  updateTrainingValidationHighlights();
+});
+businessConfigFormEl?.addEventListener('change', (event) => {
+  if (event.target instanceof Element && event.target.hasAttribute('data-business-flow-trigger')) {
+    syncBusinessSettingsFlow();
+  }
+  updateTrainingValidationHighlights();
+});
 
 Object.assign(window, {
   getMissingListFromConfig,

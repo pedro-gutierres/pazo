@@ -1,6 +1,7 @@
 import { channelNames, connectionTab } from '../shared/dashboard-navigation';
 import type { SupportedChannel } from '../channels/channels';
 import type { accountOverview } from '../account/overview-repo';
+import { html, renderHtml, type TrustedHtml } from './html';
 
 type Overview = Awaited<ReturnType<typeof accountOverview>>;
 type Workspace = Overview['workspaces'][number];
@@ -61,12 +62,18 @@ function workspacePath(slug: string, tab?: string) {
   );
 }
 
-function quotaMeter(used: number, limit: number | null, state = 'ok') {
+function quotaMeter(used: number, limit: number | null, state = 'ok'): TrustedHtml {
   const bar =
     limit === null
       ? ''
-      : `<progress class="pazo-overview-meter" data-state="${state}" value="${limit === 0 ? 1 : Math.min(used, limit)}" max="${Math.max(limit, 1)}" aria-label="Uso de respostas"></progress>`;
-  return `<span>${number.format(used)} / ${limit === null ? 'sem teto' : number.format(limit)}</span>${bar}`;
+      : html`<progress
+          class="pazo-overview-meter"
+          data-state="${state}"
+          value="${limit === 0 ? 1 : Math.min(used, limit)}"
+          max="${Math.max(limit, 1)}"
+          aria-label="Uso de respostas"
+        ></progress>`;
+  return html`<span>${number.format(used)} / ${limit === null ? 'sem teto' : number.format(limit)}</span>${bar}`;
 }
 
 const channels = ['whatsapp', 'instagram'] as const;
@@ -75,27 +82,22 @@ function connectionPath(slug: string, channel: SupportedChannel) {
   return workspacePath(slug, connectionTab(channel));
 }
 
-function channelHealth(row: Workspace, channel: SupportedChannel) {
+function channelHealth(row: Workspace, channel: SupportedChannel): TrustedHtml {
   const state = row[channel] ?? 'unconfigured';
   const updatedAt = channel === 'whatsapp' ? row.health_updated_at : row.instagram_updated_at;
   const failure = state === 'disconnected' || state === 'error';
-  return (
-    `<span class="${failure ? 'pazo-overview-critical' : ''}"><span class="pazo-channel-pill" data-channel-theme="${channel}"><i class="fa-brands fa-${channel}" aria-hidden="true"></i>${channelNames[channel]}</span> · ${states[state]}</span>` +
-    (updatedAt
-      ? '<small>' +
-        dateTime.format(
-          new Date(updatedAt.replace(' ', 'T') + (updatedAt.includes('T') ? '' : 'Z')),
-        ) +
-        '</small>'
-      : '')
-  );
+  return html`<span class="${failure ? 'pazo-overview-critical' : ''}"><span class="pazo-channel-pill" data-channel-theme="${channel}"><i class="fa-brands fa-${channel}" aria-hidden="true"></i>${channelNames[channel]}</span> · ${states[state]}</span>${
+    updatedAt
+      ? html`<small>${dateTime.format(new Date(updatedAt.replace(' ', 'T') + (updatedAt.includes('T') ? '' : 'Z')))}</small>`
+      : ''
+  }`;
 }
 
-function channelActions(row: Workspace, channel: SupportedChannel) {
+function channelActions(row: Workspace, channel: SupportedChannel): TrustedHtml {
   const state = row[channel] ?? 'unconfigured';
   const label =
     state === 'unconfigured' ? 'Conectar' : state === 'connected' ? 'Ver conexão' : 'Reconectar';
-  return `<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">${label} ${channelNames[channel]}</a>`;
+  return html`<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">${label} ${channelNames[channel]}</a>`;
 }
 
 function renderRows() {
@@ -110,23 +112,37 @@ function renderRows() {
       (filter !== 'connected' || channels.some((channel) => row[channel] === 'connected')) &&
       (filter !== 'paused' || row.ai_paused),
   );
-  node('overviewRows').innerHTML = rows
-    .map((row) => {
-      const slug = escapeHtml(row.slug);
-      return `<tr><th scope="row"><a class="pazo-text-button" href="${workspacePath(row.slug)}">${escapeHtml(row.name)}</a>
-      ${row.ai_paused ? '<small>IA pausada</small>' : ''}</th>
-      <td>${channels.map((channel) => `<div>${channelHealth(row, channel)}</div>`).join('')}</td>
-      <td>${number.format(row.metrics.leads)}<small>${number.format(row.metrics.paid)} via anúncio</small></td>
-      <td>${number.format(row.metrics.appointments)}<small>${number.format(row.metrics.confirmed)} confirmados</small></td>
-      <td>${money.format(row.metrics.revenue_cents / 100)}<small>${number.format(row.metrics.sales)} vendas</small></td>
-      <td>${quotaMeter(row.quota.used, row.quota.limit, row.quota.state)}
-        ${row.quota.state !== 'ok' ? '<small>' + states[row.quota.state] + '</small>' : ''}</td>
-      <td><div class="pazo-overview-actions">
-        ${channels.map((channel) => channelActions(row, channel)).join('')}
-        ${row.owns ? `<button class="pazo-text-button" type="button" data-overview-quota="${slug}">Editar teto</button>` : ''}
-      </div></td></tr>`;
-    })
-    .join('');
+  renderHtml(
+    node('overviewRows'),
+    html`${rows.map(
+      (row) => html`<tr>
+        <th scope="row">
+          <a class="pazo-text-button" href="${workspacePath(row.slug)}">${row.name}</a>
+          ${row.ai_paused ? html`<small>IA pausada</small>` : ''}
+        </th>
+        <td>${channels.map((channel) => html`<div>${channelHealth(row, channel)}</div>`)}</td>
+        <td>
+          ${number.format(row.metrics.leads)}<small>${number.format(row.metrics.paid)} via anúncio</small>
+        </td>
+        <td>
+          ${number.format(row.metrics.appointments)}<small>${number.format(row.metrics.confirmed)} confirmados</small>
+        </td>
+        <td>
+          ${money.format(row.metrics.revenue_cents / 100)}<small>${number.format(row.metrics.sales)} vendas</small>
+        </td>
+        <td>
+          ${quotaMeter(row.quota.used, row.quota.limit, row.quota.state)}
+          ${row.quota.state !== 'ok' ? html`<small>${states[row.quota.state]}</small>` : ''}
+        </td>
+        <td>
+          <div class="pazo-overview-actions">
+            ${channels.map((channel) => channelActions(row, channel))}
+            ${row.owns ? html`<button class="pazo-text-button" type="button" data-overview-quota="${row.slug}">Editar teto</button>` : ''}
+          </div>
+        </td>
+      </tr>`,
+    )}`,
+  );
   status(
     'overviewStatus',
     rows.length
@@ -141,42 +157,46 @@ function renderOverview() {
   if (!overview) return;
   const totals = overview.totals;
   const metric = (label: string, value: string) =>
-    `<div><dl><dt>${label}</dt><dd>${value}</dd></dl></div>`;
-  node('overviewMetrics').innerHTML =
-    metric('Leads recebidos', number.format(totals.leads)) +
-    metric('Leads de anúncios', number.format(totals.paid)) +
-    metric('Orgânicos identificados', number.format(totals.organic)) +
-    metric('Agendamentos criados', number.format(totals.appointments)) +
-    metric('Confirmações', number.format(totals.confirmed)) +
-    metric('Vendas registradas', number.format(totals.sales)) +
-    metric('Receita registrada', money.format(totals.revenue_cents / 100));
+    html`<div><dl><dt>${label}</dt><dd>${value}</dd></dl></div>`;
+  renderHtml(
+    node('overviewMetrics'),
+    html`${metric('Leads recebidos', number.format(totals.leads))}${metric('Leads de anúncios', number.format(totals.paid))}${metric('Orgânicos identificados', number.format(totals.organic))}${metric('Agendamentos criados', number.format(totals.appointments))}${metric('Confirmações', number.format(totals.confirmed))}${metric('Vendas registradas', number.format(totals.sales))}${metric('Receita registrada', money.format(totals.revenue_cents / 100))}`,
+  );
   const pool = overview.pool;
   node('overviewPoolPanel').hidden = !pool;
   if (pool) {
-    node('overviewPool').innerHTML =
-      quotaMeter(pool.used, pool.limit) +
-      `<p class="pazo-field-hint">${number.format(pool.allocated)} respostas em tetos configurados${pool.available !== null ? ' · ' + number.format(pool.available) + ' disponíveis' : ''}
-       ${pool.reset_at ? ' · Renova em ' + date.format(new Date(pool.reset_at)) : ''}</p>`;
+    renderHtml(
+      node('overviewPool'),
+      html`${quotaMeter(pool.used, pool.limit)}<p class="pazo-field-hint">
+          ${number.format(pool.allocated)} respostas em tetos configurados${pool.available !== null ? ' · ' + number.format(pool.available) + ' disponíveis' : ''}${pool.reset_at ? ' · Renova em ' + date.format(new Date(pool.reset_at)) : ''}
+        </p>`,
+    );
   }
   const workspaces = new Map(overview.workspaces.map((row) => [row.slug, row]));
   node('overviewAlertPanel').hidden = !overview.alerts.length;
-  node('overviewAlerts').innerHTML = overview.alerts
-    .map((alert) => {
+  renderHtml(
+    node('overviewAlerts'),
+    html`${overview.alerts.map((alert) => {
       const row = workspaces.get(alert.slug);
       if (!row) return '';
       const connection = alert.kind === 'error' || alert.kind === 'disconnected';
       const channel =
         'channel' in alert && alert.channel === 'instagram' ? 'instagram' : 'whatsapp';
-      return `<li><strong>${escapeHtml(row.name)}</strong><span class="${connection ? 'pazo-overview-critical' : ''}">${connection ? channelNames[channel] + ' · ' : ''}${states[alert.kind]}</span>
-      ${
-        connection
-          ? `<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">Reconectar ${channelNames[channel]}</a>`
-          : row.owns
-            ? `<button class="pazo-text-button" type="button" data-overview-quota="${escapeHtml(row.slug)}">Editar teto</button>`
-            : ''
-      }</li>`;
-    })
-    .join('');
+      return html`<li>
+        <strong>${row.name}</strong>
+        <span class="${connection ? 'pazo-overview-critical' : ''}"
+          >${connection ? channelNames[channel] + ' · ' : ''}${states[alert.kind]}</span
+        >
+        ${
+          connection
+            ? html`<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">Reconectar ${channelNames[channel]}</a>`
+            : row.owns
+              ? html`<button class="pazo-text-button" type="button" data-overview-quota="${row.slug}">Editar teto</button>`
+              : ''
+        }
+      </li>`;
+    })}`,
+  );
   renderRows();
 }
 

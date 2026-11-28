@@ -2,7 +2,6 @@ import {
   PAZO_FONT_LINK,
   PAZO_PUBLIC_THEME_BUTTON,
   PAZO_PUBLIC_THEME_INIT,
-  PAZO_PUBLIC_THEME_SCRIPT,
   PAZO_STYLE_LINKS,
 } from './brand';
 
@@ -136,7 +135,6 @@ export function legalPageHtml(path: string): string | null {
     </article>
   </main>
   ${LEGAL_FOOTER}
-  ${PAZO_PUBLIC_THEME_SCRIPT}
 </body>
 </html>`;
 }

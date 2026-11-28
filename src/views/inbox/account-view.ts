@@ -4,17 +4,17 @@ export const INBOX_ACCOUNT_VIEW_HTML = `
   <label for="accountEmail" class="block font-semibold text-pazo-text mb-1.5">E-mail de acesso</label>
   <div class="flex items-start gap-3 max-w-lg">
     <div class="flex-1 min-w-0"><input id="accountEmail" type="email" required disabled class="w-full px-3 py-2"></div>
-    <button type="button" id="accountEmailEdit" class="pazo-secondary" onclick="editAccountEmail()">Editar</button>
+    <button type="button" id="accountEmailEdit" class="pazo-secondary">Editar</button>
   </div>
 </section>
-<form id="ownPasswordForm" onsubmit="handleChangeOwnPassword(event)"
+<form id="ownPasswordForm"
           class="pazo-card space-y-4 text-xs self-start">
           <div class="pb-3 border-b border-pazo-line">
             <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
               <i class="fa-solid fa-shield-halved text-pazo-muted" aria-hidden="true"></i>
               <span>Senha</span>
             </h3>
-            <div class="flex items-center gap-3 mt-3 max-w-lg"><input type="password" value="password" disabled aria-label="Senha protegida" class="w-full px-3 py-2"><button type="button" class="pazo-secondary whitespace-nowrap" onclick="togglePasswordFields()" aria-expanded="false" aria-controls="passwordFields" id="togglePasswordFields">Alterar senha</button></div>
+            <div class="flex items-center gap-3 mt-3 max-w-lg"><input type="password" value="password" disabled aria-label="Senha protegida" class="w-full px-3 py-2"><button type="button" class="pazo-secondary whitespace-nowrap" aria-expanded="false" aria-controls="passwordFields" id="togglePasswordFields">Alterar senha</button></div>
           </div>
 
           <div id="passwordFields" class="space-y-4 max-w-md" hidden>

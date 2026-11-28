@@ -1,3 +1,5 @@
+import { html, renderHtml, type TrustedHtml } from './html';
+
 const PROF_WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 function parseProfWorkingDays(raw) {
@@ -13,22 +15,20 @@ function sanitizeHexColor(hex) {
   return /^#[0-9a-fA-F]{3,8}$/.test(String(hex || '').trim()) ? String(hex).trim() : '#10b981';
 }
 
-function getProfessionalBadgeHtml(profId, profName) {
-  if (window.isSoloWorkspace?.()) return '';
+function getProfessionalBadgeHtml(profId, profName): TrustedHtml | null {
+  if (window.isSoloWorkspace?.()) return null;
   const prof = profId ? professionals.find((p) => Number(p.id) === Number(profId)) : null;
   const name = prof ? prof.name : profName || '';
-  if (!name) return '';
+  if (!name) return null;
   const color = sanitizeHexColor(prof ? prof.color : '#0ea5e9');
-  return (
-    '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-[10px] font-semibold text-neutral-700 dark:text-neutral-200 max-w-full">' +
-    '<span class="w-2 h-2 rounded-full shrink-0 pazo-professional-dot" style="background-color:' +
-    color +
-    '"></span>' +
-    '<span class="truncate">' +
-    escapeHtml(name) +
-    '</span>' +
-    '</span>'
-  );
+  return html`<span
+    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-[10px] font-semibold text-neutral-700 dark:text-neutral-200 max-w-full"
+    ><span
+      class="w-2 h-2 rounded-full shrink-0 pazo-professional-dot"
+      style="background-color:${color}"
+    ></span
+    ><span class="truncate">${name}</span></span
+  >`;
 }
 
 type AgendaService = { id: string; name: string; duration: string; professionalIds: number[] };
@@ -64,9 +64,7 @@ async function loadProfessionals() {
 
     const badge = document.getElementById('profCountBadge');
     if (badge) {
-      badge.innerText = String(
-        professionals.filter((p) => Number(p.active) === 1 || p.active === true).length,
-      );
+      badge.innerText = String(professionals.filter((p) => Boolean(p.active)).length);
     }
 
     window.refreshAppointmentServiceOptions?.();
@@ -98,22 +96,20 @@ function renderProfessionalsFilter() {
   const select = document.getElementById('dailyProfessionalFilter');
   if (!select) return;
   const selected = window.isSoloWorkspace?.() ? '' : select.value;
-  const options = professionals
-    .map(
-      (professional, index) =>
-        '<option value="' +
-        Number(professional.id) +
-        '"' +
-        (index === 0 ? ' data-divider-before' : '') +
-        '>' +
-        escapeHtml(professional.name) +
-        '</option>',
-    )
-    .join('');
-  select.innerHTML =
-    '<option value="">Todos os atendimentos</option>' +
-    (options ||
-      '<option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>');
+  renderHtml(
+    select,
+    html`<option value="">Todos os atendimentos</option>${
+      professionals.length
+        ? professionals.map((professional, index) =>
+            index === 0
+              ? html`<option value="${Number(professional.id)}" data-divider-before>
+                ${professional.name}
+              </option>`
+              : html`<option value="${Number(professional.id)}">${professional.name}</option>`,
+          )
+        : html`<option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>`
+    }`,
+  );
   select.value = professionals.some((p) => String(p.id) === selected) ? selected : '';
   window.pazoUI?.refresh();
 }
@@ -122,20 +118,16 @@ function getAgendaServices() {
   return agendaServices;
 }
 
-function appointmentProfessionalOptions(serviceId: string, currentId = '') {
+function appointmentProfessionalOptions(serviceId: string, currentId = ''): TrustedHtml[] {
   const eligible = agendaServices.find((item) => item.id === serviceId)?.professionalIds ?? [];
   return professionals
     .filter((p) => String(p.id) === currentId || eligible.includes(Number(p.id)))
     .map(
       (p) =>
-        '<option value="' +
-        Number(p.id) +
-        '">' +
-        escapeHtml(p.name) +
-        (Number(p.active) === 1 ? '' : ' (Pausado)') +
-        '</option>',
-    )
-    .join('');
+        html`<option value="${Number(p.id)}">
+          ${p.name}${Number(p.active) === 1 ? '' : ' (Pausado)'}
+        </option>`,
+    );
 }
 
 function populateAppointmentProfessionalSelects(preferredId?: string) {
@@ -145,11 +137,12 @@ function populateAppointmentProfessionalSelects(preferredId?: string) {
     (document.getElementById('appProcedure') as HTMLSelectElement | null)?.value || '';
   const selected = preferredId ?? select.value;
   const options = appointmentProfessionalOptions(serviceId);
-  select.innerHTML =
-    '<option value="">' +
-    (serviceId && !options ? 'Nenhum profissional habilitado' : 'Selecione o profissional') +
-    '</option>' +
-    options;
+  renderHtml(
+    select,
+    html`<option value="">
+        ${serviceId && !options.length ? 'Nenhum profissional habilitado' : 'Selecione o profissional'}
+      </option>${options}`,
+  );
   const optionList = Array.from(select.options);
   if (optionList.some((option) => option.value === selected && selected)) {
     select.value = selected;
@@ -165,9 +158,10 @@ function populateAppointmentProfessionalSelects(preferredId?: string) {
 function populateDetailProfessionalSelect(serviceId: string, selectedId: number | null) {
   const select = document.getElementById('detProfessional');
   const selected = selectedId ? String(selectedId) : '';
-  select.innerHTML =
-    '<option value="">Selecione o profissional</option>' +
-    appointmentProfessionalOptions(serviceId, selected);
+  renderHtml(
+    select,
+    html`<option value="">Selecione o profissional</option>${appointmentProfessionalOptions(serviceId, selected)}`,
+  );
   select.value = selected;
   window.pazoUI?.refresh();
 }
@@ -188,27 +182,39 @@ function populateProfProceduresCheckboxes(prof?: import('../shared/types').Profe
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
   const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: '' });
   const scope = prof ? professionalScope(prof, services) : { mode: 'only' as const, ids: [] };
-  container.innerHTML =
-    services
-      .map(({ name, id }) => {
-        const selected = professionalOffers(scope, id);
-        return (
-          '<label class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]">' +
-          '<input type="checkbox" name="profProcedureItem" value="' +
-          escapeHtml(name) +
-          '"' +
-          ' data-service-id="' +
-          escapeHtml(id) +
-          '"' +
-          (selected ? ' checked' : '') +
-          ' class="rounded">' +
-          '<span class="truncate">' +
-          escapeHtml(name) +
-          '</span></label>'
-        );
-      })
-      .join('') ||
-    '<p class="pazo-empty-options col-span-full min-h-20 grid place-content-center">Não há serviços cadastrados. Cadastre um serviço para poder selecioná-lo.</p>';
+  renderHtml(
+    container,
+    services.length
+      ? html`${services.map(({ name, id }) => {
+          const selected = professionalOffers(scope, id);
+          return html`<label
+            class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]"
+          >
+            ${
+              selected
+                ? html`<input
+                  type="checkbox"
+                  name="profProcedureItem"
+                  value="${name}"
+                  data-service-id="${id}"
+                  checked
+                  class="rounded"
+                />`
+                : html`<input
+                  type="checkbox"
+                  name="profProcedureItem"
+                  value="${name}"
+                  data-service-id="${id}"
+                  class="rounded"
+                />`
+            }
+            <span class="truncate">${name}</span>
+          </label>`;
+        })}`
+      : html`<p class="pazo-empty-options col-span-full min-h-20 grid place-content-center">
+          Não há serviços cadastrados. Cadastre um serviço para poder selecioná-lo.
+        </p>`,
+  );
 }
 
 type ProfessionalDialogOptions = {
@@ -306,9 +312,10 @@ function renderProfessionalsList() {
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
   const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: '' });
-  list.innerHTML = professionals
-    .map((p) => {
-      const isActive = Number(p.active) === 1 || p.active === true;
+  renderHtml(
+    list,
+    html`${professionals.map((p) => {
+      const isActive = Boolean(p.active);
       const color = sanitizeHexColor(p.color);
       const days = parseProfWorkingDays(p.working_days)
         .map((d) => PROF_WEEKDAY_SHORT[d] || '')
@@ -330,27 +337,50 @@ function renderProfessionalsList() {
               : 'Nenhum serviço';
       const id = Number(p.id);
 
-      return `<article class="pazo-card space-y-3">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <h3 class="font-semibold break-words"><span class="inline-block w-2.5 h-2.5 rounded-full pazo-professional-dot mr-2" style="background-color:${color}"></span>${escapeHtml(p.name)}</h3>
-              ${p.cro_crm ? '<p class="pazo-field-hint">' + escapeHtml(p.cro_crm) + '</p>' : ''}
-            </div>
-            <span class="pazo-count shrink-0">${isActive ? 'Ativo' : 'Pausado'}</span>
+      return html`<article class="pazo-card space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="font-semibold break-words">
+              <span
+                class="inline-block w-2.5 h-2.5 rounded-full pazo-professional-dot mr-2"
+                style="background-color:${color}"
+              ></span
+              >${p.name}
+            </h3>
+            ${p.cro_crm ? html`<p class="pazo-field-hint">${p.cro_crm}</p>` : ''}
           </div>
-          <div class="pazo-description space-y-1">
-            <p>${escapeHtml(days || 'Dias não definidos')}</p>
-            <p>${escapeHtml((p.start_hour || '08:00') + ' às ' + (p.end_hour || '18:00') + breakText)}</p>
-            <p>${escapeHtml(servicesText)}</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <button type="button" id="editProfessional-${id}" onclick="openProfessionalsModal({ opener: this, professionalId: ${id} })" class="pazo-text-button">Editar</button>
-            <button type="button" onclick="toggleProfessionalActive(${id}, ${!isActive})" class="pazo-text-button">${isActive ? 'Pausar' : 'Reativar'}</button>
-            <button type="button" onclick="handleDeleteProfessional(${id})" class="pazo-text-button text-rose-500">Excluir</button>
-          </div>
-        </article>`;
-    })
-    .join('');
+          <span class="pazo-count shrink-0">${isActive ? 'Ativo' : 'Pausado'}</span>
+        </div>
+        <div class="pazo-description space-y-1">
+          <p>${days || 'Dias não definidos'}</p>
+          <p>${(p.start_hour || '08:00') + ' às ' + (p.end_hour || '18:00') + breakText}</p>
+          <p>${servicesText}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button
+            type="button"
+            id="editProfessional-${id}"
+            data-prof-action="edit"
+            data-prof-id="${id}"
+            class="pazo-text-button"
+          >Editar</button>
+          <button
+            type="button"
+            data-prof-action="toggle"
+            data-prof-id="${id}"
+            data-prof-next="${String(!isActive)}"
+            class="pazo-text-button"
+          >${isActive ? 'Pausar' : 'Reativar'}</button>
+          <button
+            type="button"
+            data-prof-action="delete"
+            data-prof-id="${id}"
+            class="pazo-text-button text-rose-500"
+          >Excluir</button>
+        </div>
+      </article>`;
+    })}`,
+  );
 }
 
 async function toggleProfessionalActive(id, nextActive) {
@@ -555,7 +585,48 @@ Object.assign(window, {
   handleDeleteProfessional,
 });
 
+const createProfBtn = document.getElementById('createProfessional') as HTMLButtonElement | null;
+createProfBtn?.addEventListener('click', () => {
+  openProfessionalsModal({ opener: createProfBtn });
+});
+document.getElementById('btnRetryProfessionals')?.addEventListener('click', () => {
+  void loadProfessionals();
+});
+document.getElementById('professionalsModal')?.addEventListener('click', (event) => {
+  if (event.target instanceof Element && event.target.closest('[data-dismiss-professional]')) {
+    closeProfessionalsModal();
+  }
+});
+document.getElementById('professionalForm')?.addEventListener('submit', (event) => {
+  void handleSaveProfessional(event);
+});
+document.getElementById('profColorSwatches')?.addEventListener('click', (event) => {
+  const swatch =
+    event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>('button[data-color]')
+      : null;
+  if (swatch?.dataset.color) selectProfColor(swatch.dataset.color);
+});
+
 document.getElementById('profHasBreak')?.addEventListener('change', syncProfessionalBreak);
+
+document.getElementById('professionalsList')?.addEventListener('click', (event) => {
+  const button =
+    event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>('[data-prof-action]')
+      : null;
+  if (!button) return;
+  const id = Number(button.dataset.profId);
+  if (!Number.isFinite(id)) return;
+  const action = button.dataset.profAction;
+  if (action === 'edit') {
+    openProfessionalsModal({ opener: button, professionalId: id });
+  } else if (action === 'toggle') {
+    void toggleProfessionalActive(id, button.dataset.profNext === 'true');
+  } else if (action === 'delete') {
+    void handleDeleteProfessional(id);
+  }
+});
 
 document.getElementById('professionalsModal')?.addEventListener('keydown', (event) => {
   if (!professionalDialog) return;

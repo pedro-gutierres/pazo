@@ -6,9 +6,9 @@ export const INBOX_SETTINGS_VIEW_HTML = `
     <p id="settingsWhatsappStatus" class="text-sm font-semibold">Verificando conexão…</p>
     <p id="settingsWhatsappNotice" class="pazo-field-hint" role="status"></p>
     <div class="flex flex-wrap gap-2">
-      <button type="button" id="btnLaunchEmbeddedSignup" class="pazo-primary" onclick="launchMetaEmbeddedSignup()" disabled>Conectar WhatsApp</button>
-      <button type="button" id="btnWhatsappPin" class="pazo-secondary" onclick="openWhatsAppPin()" hidden>Ver PIN de registro</button>
-      <button type="button" id="btnDisconnectWhatsapp" class="pazo-secondary" onclick="handleDisconnectWhatsApp()" hidden>Desconectar</button>
+      <button type="button" id="btnLaunchEmbeddedSignup" class="pazo-primary" disabled>Conectar WhatsApp</button>
+      <button type="button" id="btnWhatsappPin" class="pazo-secondary" hidden>Ver PIN de registro</button>
+      <button type="button" id="btnDisconnectWhatsapp" class="pazo-secondary" hidden>Desconectar</button>
     </div>
     <p id="settingsWhatsappHint" class="pazo-field-hint">Use um número novo ou conecte o número que você já usa no WhatsApp Business.</p>
     <p id="settingsWhatsappSync" class="pazo-field-hint" role="status" hidden></p>

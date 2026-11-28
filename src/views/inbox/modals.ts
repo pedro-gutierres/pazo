@@ -2,7 +2,7 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL: LIGHTBOX DE VISUALIZAÇÃO & DOWNLOAD DE FOTO                      -->
   <!-- ======================================================================= -->
-  <div id="imageLightboxModal" onclick="if (event.target === this) closeImageLightbox()" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
+  <div id="imageLightboxModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
     <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
       <div class="w-full flex items-center justify-between text-white text-xs px-1">
         <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-pazo-accent" aria-hidden="true"></i> Imagem da conversa</span>
@@ -10,7 +10,7 @@ export const INBOX_MODALS_HTML = `
           <a id="lightboxDownloadBtn" href="#" download class="px-3 py-1.5 rounded-lg pazo-filled font-semibold flex items-center gap-1.5 transition">
             <i class="fa-solid fa-download text-[11px]" aria-hidden="true"></i> Baixar foto
           </a>
-          <button type="button" onclick="closeImageLightbox()" aria-label="Fechar imagem" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
+          <button type="button" data-close-image-lightbox aria-label="Fechar imagem" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
           </button>
         </div>
@@ -29,10 +29,10 @@ export const INBOX_MODALS_HTML = `
           <i class="fa-solid fa-calendar-plus text-pazo-muted" aria-hidden="true"></i>
           <span>Registrar agendamento</span>
         </h3>
-        <button type="button" onclick="closeAppointmentModal()" aria-label="Fechar modal de agendamento" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <button type="button" data-close-appointment-modal aria-label="Fechar modal de agendamento" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
-      <form id="appointmentForm" onsubmit="handleSaveAppointment(event)" class="pazo-modal-body overflow-y-auto custom-scroll space-y-3.5 text-xs">
+      <form id="appointmentForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-3.5 text-xs">
         <div class="pazo-field">
           <label for="appPatientName">Nome do contato</label>
           <input type="text" id="appPatientName" required placeholder="Ex: Mariana Silveira" class="w-full">
@@ -43,25 +43,25 @@ export const INBOX_MODALS_HTML = `
         </div>
         <div class="pazo-field">
           <label for="appProcedure">Serviço</label>
-          <select id="appProcedure" required onchange="onAppointmentServiceChange()" class="w-full"></select>
+          <select id="appProcedure" required class="w-full"></select>
           <p id="appointmentServicesEmpty" class="pazo-field-hint mt-1" hidden>
-            <span id="appointmentServicesManager">Cadastre um serviço com duração em <a href="#catalogo/servicos" onclick="closeAppointmentModal()" class="underline">Serviços</a>.</span>
+            <span id="appointmentServicesManager">Cadastre um serviço com duração em <a href="#catalogo/servicos" data-close-appointment-modal class="underline">Serviços</a>.</span>
             <span id="appointmentServicesMember" hidden>Peça à administração do negócio para cadastrar um serviço com duração.</span>
           </p>
         </div>
 
         <div id="appProfessionalField" data-team-only class="pazo-field">
           <label for="appProfessional">Profissional</label>
-          <select id="appProfessional" required onchange="onAppointmentTimeOrProcChange()" class="w-full">
+          <select id="appProfessional" required class="w-full">
             <option value="">Selecione o profissional</option>
           </select>
         </div>
 
         <div>
           <div class="grid grid-cols-2 gap-3">
-            <label class="pazo-field col-span-2" for="appDate">Dia da consulta<input type="date" id="appDate" required onchange="onAppointmentTimeOrProcChange()"></label>
-            <label class="pazo-field" for="appHourSelect">Hora<select id="appHourSelect" onchange="onAppointmentTimeOrProcChange()"></select></label>
-            <label class="pazo-field" for="appMinuteSelect">Minutos<select id="appMinuteSelect" onchange="onAppointmentTimeOrProcChange()"><option value="00">00</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="50">50</option></select></label>
+            <label class="pazo-field col-span-2" for="appDate">Dia da consulta<input type="date" id="appDate" required></label>
+            <label class="pazo-field" for="appHourSelect">Hora<select id="appHourSelect"></select></label>
+            <label class="pazo-field" for="appMinuteSelect">Minutos<select id="appMinuteSelect"><option value="00">00</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="50">50</option></select></label>
           </div>
           <!-- FEEDBACK DE CONSUMO DE TEMPO & VERIFICAÇÃO DE CONFLITO EM TEMPO REAL -->
           <div id="appTimeSlotFeedback" class="mt-2 p-2.5 rounded-xl border border-pazo-line bg-pazo-soft text-[11px] transition-all">
@@ -84,7 +84,7 @@ export const INBOX_MODALS_HTML = `
         </div>
 
         <div class="pazo-modal-foot">
-          <button type="button" onclick="closeAppointmentModal()" class="pazo-secondary">Cancelar</button>
+          <button type="button" data-close-appointment-modal class="pazo-secondary">Cancelar</button>
           <button type="submit" id="btnSaveAppointmentModal" class="pazo-primary">Salvar consulta</button>
         </div>
       </form>
@@ -101,7 +101,7 @@ export const INBOX_MODALS_HTML = `
           <i class="fa-solid fa-notes-medical text-pazo-muted" aria-hidden="true"></i>
           <span>Informações do atendimento</span>
         </h3>
-        <button type="button" onclick="closeAppointmentDetailsModal()" aria-label="Fechar detalhes do atendimento" class="pazo-icon-button">
+        <button type="button" data-close-appointment-details aria-label="Fechar detalhes do atendimento" class="pazo-icon-button">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
@@ -116,7 +116,7 @@ export const INBOX_MODALS_HTML = `
             <div class="font-semibold text-sm text-pazo-text truncate" id="detPatientName">-</div>
             <div class="flex items-center justify-between pt-1">
               <span class="text-[11px] font-mono text-pazo-muted" id="detPatientPhone">-</span>
-              <button id="detBtnOpenChat" type="button" onclick="handleDetailOpenChat()" class="pazo-text-button !min-h-0 !py-0 text-[11px] font-semibold flex items-center gap-1">
+              <button id="detBtnOpenChat" type="button" class="pazo-text-button !min-h-0 !py-0 text-[11px] font-semibold flex items-center gap-1">
                 <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Conversar
               </button>
             </div>
@@ -171,13 +171,13 @@ export const INBOX_MODALS_HTML = `
 
         <!-- RODAPÉ DE AÇÕES -->
         <div class="pazo-modal-foot justify-between">
-          <button type="button" onclick="handleDeleteDetailAppointment()" class="px-3 py-2 text-pazo-danger hover:bg-pazo-soft rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+          <button id="btnDeleteAppointmentDetails" type="button" class="px-3 py-2 text-pazo-danger hover:bg-pazo-soft rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
             <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
             <span>Excluir</span>
           </button>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="closeAppointmentDetailsModal()" class="pazo-secondary">Fechar</button>
-            <button type="button" onclick="handleSaveAppointmentDetails()" id="btnSaveAppointmentDetails" class="pazo-primary">
+            <button type="button" data-close-appointment-details class="pazo-secondary">Fechar</button>
+            <button type="button" id="btnSaveAppointmentDetails" class="pazo-primary">
               <span>Salvar alterações</span>
             </button>
           </div>
@@ -193,19 +193,19 @@ export const INBOX_MODALS_HTML = `
     <div class="pazo-modal-card w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="professionalsModalHeading" class="text-sm font-semibold">Cadastrar profissional</h3>
-        <button type="button" aria-label="Fechar cadastro de profissional" data-dismiss-professional onclick="closeProfessionalsModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <button type="button" aria-label="Fechar cadastro de profissional" data-dismiss-professional class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
-      <form id="professionalForm" onsubmit="handleSaveProfessional(event)" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
+      <form id="professionalForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
         <div class="flex items-center justify-between pb-3 border-b border-pazo-line">
           <span id="profColorLabel" class="text-xs font-semibold text-pazo-text">Cor na agenda</span>
           <div class="flex items-center gap-1.5" id="profColorSwatches" role="group" aria-labelledby="profColorLabel">
-            <button type="button" onclick="selectProfColor('#10b981')" data-color="#10b981" aria-label="Tom de cinza 1 de 6" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-900 border border-neutral-500"></button>
-            <button type="button" onclick="selectProfColor('#0ea5e9')" data-color="#0ea5e9" aria-label="Tom de cinza 2 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-700 border border-neutral-500"></button>
-            <button type="button" onclick="selectProfColor('#8b5cf6')" data-color="#8b5cf6" aria-label="Tom de cinza 3 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-600 border border-neutral-500"></button>
-            <button type="button" onclick="selectProfColor('#f59e0b')" data-color="#f59e0b" aria-label="Tom de cinza 4 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-500 border border-neutral-500"></button>
-            <button type="button" onclick="selectProfColor('#ec4899')" data-color="#ec4899" aria-label="Tom de cinza 5 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-400 border border-neutral-500"></button>
-            <button type="button" onclick="selectProfColor('#14b8a6')" data-color="#14b8a6" aria-label="Tom de cinza 6 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-300 border border-neutral-500"></button>
+            <button type="button" data-color="#10b981" aria-label="Tom de cinza 1 de 6" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-900 border border-neutral-500"></button>
+            <button type="button" data-color="#0ea5e9" aria-label="Tom de cinza 2 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-700 border border-neutral-500"></button>
+            <button type="button" data-color="#8b5cf6" aria-label="Tom de cinza 3 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-600 border border-neutral-500"></button>
+            <button type="button" data-color="#f59e0b" aria-label="Tom de cinza 4 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-500 border border-neutral-500"></button>
+            <button type="button" data-color="#ec4899" aria-label="Tom de cinza 5 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-400 border border-neutral-500"></button>
+            <button type="button" data-color="#14b8a6" aria-label="Tom de cinza 6 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-300 border border-neutral-500"></button>
           </div>
           <input type="hidden" id="profColor" value="#10b981">
         </div>
@@ -273,7 +273,7 @@ export const INBOX_MODALS_HTML = `
         </div>
 
         <div class="pazo-modal-foot">
-          <button type="button" data-dismiss-professional onclick="closeProfessionalsModal()" class="pazo-secondary">Cancelar</button>
+          <button type="button" data-dismiss-professional class="pazo-secondary">Cancelar</button>
           <button type="submit" id="btnSaveProfessional" class="pazo-primary">Salvar profissional</button>
         </div>
       </form>
@@ -283,14 +283,14 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 5: CRIAR NOVO WORKSPACE                                           -->
   <!-- ======================================================================= -->
-  <div id="modalCreateWorkspace" role="dialog" aria-modal="true" aria-labelledby="createWorkspaceTitle" onclick="if (event.target === this) closeCreateWorkspaceModal()" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+  <div id="modalCreateWorkspace" role="dialog" aria-modal="true" aria-labelledby="createWorkspaceTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
     <div class="pazo-modal-card w-full max-w-md overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="createWorkspaceTitle" class="text-sm font-semibold flex items-center gap-2">
           <i class="fa-solid fa-cube text-pazo-accent" aria-hidden="true"></i>
           <span>Criar novo workspace</span>
         </h3>
-        <button type="button" onclick="closeCreateWorkspaceModal()" class="pazo-icon-button" aria-label="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <button type="button" data-close-create-workspace class="pazo-icon-button" aria-label="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
 
       <div class="pazo-modal-body space-y-4">
@@ -304,7 +304,7 @@ export const INBOX_MODALS_HTML = `
           <a id="createWsPlanLink" class="hidden font-semibold underline" href="#plan">Ver meu plano</a>
         </div>
 
-        <form id="formCreateWorkspace" onsubmit="handleCreateWorkspaceSubmit(event)" class="space-y-4 text-xs">
+        <form id="formCreateWorkspace" class="space-y-4 text-xs">
           <div class="pazo-field">
             <label for="newWorkspaceName">Nome do workspace *</label>
             <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="w-full">
@@ -312,7 +312,7 @@ export const INBOX_MODALS_HTML = `
           </div>
 
           <div class="pazo-modal-foot">
-            <button type="button" onclick="closeCreateWorkspaceModal()" class="pazo-secondary">Cancelar</button>
+            <button type="button" data-close-create-workspace class="pazo-secondary">Cancelar</button>
             <button type="submit" id="btnSubmitCreateWorkspace" class="pazo-primary">Criar workspace</button>
           </div>
         </form>
@@ -323,14 +323,14 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 6: CHECKOUT FLUTUANTE DO PLANO (STRIPE ELEMENTS)                  -->
   <!-- ======================================================================= -->
-  <div id="billingCheckoutModal" onclick="if (event.target === this) closeBillingCheckoutModal()" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+  <div id="billingCheckoutModal" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
     <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="pazo-modal-head">
         <div class="flex items-center gap-2.5 min-w-0">
           <h3 id="billingCheckoutTitle" class="text-sm font-semibold truncate">Confirmar plano</h3>
           <span id="billingCheckoutCycleBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-pazo-soft text-pazo-muted border border-pazo-line shrink-0"></span>
         </div>
-        <button type="button" aria-label="Fechar pagamento" onclick="closeBillingCheckoutModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <button type="button" aria-label="Fechar pagamento" data-billing-close="checkout" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
       <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
         <div id="billingCheckoutSummaryBox" class="p-3.5 rounded-xl bg-pazo-soft border border-pazo-line space-y-1 hidden">
@@ -342,8 +342,8 @@ export const INBOX_MODALS_HTML = `
           <div id="billingPaymentElement" class="pazo-stripe-element"></div>
         </div>
         <div class="pazo-modal-foot">
-          <button type="button" onclick="closeBillingCheckoutModal()" class="pazo-secondary">Cancelar</button>
-          <button type="button" id="billingCheckoutSubmit" onclick="submitBillingCheckout()" class="pazo-primary" disabled>Concluir pagamento</button>
+          <button type="button" data-billing-close="checkout" class="pazo-secondary">Cancelar</button>
+          <button type="button" id="billingCheckoutSubmit" class="pazo-primary" disabled>Concluir pagamento</button>
         </div>
       </div>
     </div>
@@ -352,11 +352,11 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 7: ATUALIZAR MEIO DE PAGAMENTO (STRIPE SETUP INTENT)              -->
   <!-- ======================================================================= -->
-  <div id="billingPaymentMethodModal" onclick="if (event.target === this) closePaymentMethodModal()" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+  <div id="billingPaymentMethodModal" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
     <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="billingPaymentMethodTitle" class="text-sm font-semibold">Atualizar meio de pagamento</h3>
-        <button type="button" aria-label="Fechar atualização de cartão" onclick="closePaymentMethodModal()" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <button type="button" aria-label="Fechar atualização de cartão" data-billing-close="payment-method" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
       <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
         <p id="billingPaymentMethodStatus" class="text-xs text-pazo-muted" role="status">Carregando formulário seguro da Stripe…</p>
@@ -364,8 +364,8 @@ export const INBOX_MODALS_HTML = `
           <div id="billingSetupElement" class="pazo-stripe-element"></div>
         </div>
         <div class="pazo-modal-foot">
-          <button type="button" onclick="closePaymentMethodModal()" class="pazo-secondary">Cancelar</button>
-          <button type="button" id="billingPaymentMethodSubmit" onclick="submitPaymentMethodModal()" class="pazo-primary" disabled>Salvar cartão</button>
+          <button type="button" data-billing-close="payment-method" class="pazo-secondary">Cancelar</button>
+          <button type="button" id="billingPaymentMethodSubmit" class="pazo-primary" disabled>Salvar cartão</button>
         </div>
       </div>
     </div>
@@ -374,19 +374,19 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 8: EDITAR ACESSO DO MEMBRO DA EQUIPE                              -->
   <!-- ======================================================================= -->
-  <div id="teamEditMemberModal" onclick="if (event.target === this) closeTeamEditMemberModal()" role="dialog" aria-modal="true" aria-labelledby="teamEditMemberTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+  <div id="teamEditMemberModal" role="dialog" aria-modal="true" aria-labelledby="teamEditMemberTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
     <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="pazo-modal-head">
         <div class="min-w-0">
           <h3 id="teamEditMemberTitle" class="text-sm font-semibold text-pazo-text m-0">Editar acesso do membro</h3>
           <p id="teamEditMemberSubtitle" class="text-[11px] text-pazo-muted mt-0.5 mb-0 truncate"></p>
         </div>
-        <button type="button" class="pazo-icon-button shrink-0" aria-label="Fechar" onclick="closeTeamEditMemberModal()">
+        <button type="button" class="pazo-icon-button shrink-0" aria-label="Fechar" data-close-team-edit-modal>
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
 
-      <form id="teamEditMemberForm" onsubmit="handleSaveTeamMemberEdit(event)" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-xs">
+      <form id="teamEditMemberForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-xs">
         <input type="hidden" id="teamEditMemberId">
 
         <fieldset class="space-y-2 border-0 p-0 m-0">
@@ -413,7 +413,7 @@ export const INBOX_MODALS_HTML = `
           <fieldset class="space-y-2 border-0 p-0 m-0">
             <legend class="font-semibold text-pazo-text mb-1">Negócios liberados</legend>
             <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
-              <input type="checkbox" id="teamEditAllWorkspaces" onchange="syncTeamEditWorkspaceScope()">
+              <input type="checkbox" id="teamEditAllWorkspaces">
               <span>Todos os negócios (inclui futuros)</span>
             </label>
             <div id="teamEditWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 max-h-48 overflow-y-auto custom-scroll"></div>
@@ -421,7 +421,7 @@ export const INBOX_MODALS_HTML = `
         </div>
 
         <div class="pazo-modal-foot">
-          <button type="button" class="pazo-secondary" onclick="closeTeamEditMemberModal()">Cancelar</button>
+          <button type="button" class="pazo-secondary" data-close-team-edit-modal>Cancelar</button>
           <button type="submit" id="btnSaveTeamMemberEdit" class="pazo-primary">Salvar alterações</button>
         </div>
       </form>

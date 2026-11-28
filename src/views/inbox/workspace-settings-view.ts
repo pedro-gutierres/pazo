@@ -15,7 +15,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
   <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
     <section id="businessConfiguration" class="space-y-6">
-      <form id="businessConfigForm" onsubmit="event.preventDefault(); saveBusinessConfig();" oninput="updateTrainingValidationHighlights()" onchange="updateTrainingValidationHighlights()" class="space-y-6">
+      <form id="businessConfigForm" class="space-y-6">
         <!-- Faixa superior: Nome do workspace (identificação organizacional) -->
         <section id="wsWorkspaceIdentityCard" class="pazo-card space-y-3 text-xs">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -50,11 +50,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsTeamStructure" value="solo" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsTeamStructure" value="solo" data-business-flow-trigger>
                   <span>Trabalho sozinho</span>
                 </label>
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsTeamStructure" value="team" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsTeamStructure" value="team" data-business-flow-trigger>
                   <span>Possui equipe</span>
                 </label>
               </div>
@@ -69,11 +69,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHealthMode" value="yes" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsHealthMode" value="yes" data-business-flow-trigger>
                   <span id="wsHealthYesLabel">Sim, faz parte da área de saúde</span>
                 </label>
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHealthMode" value="no" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsHealthMode" value="no" data-business-flow-trigger>
                   <span>Não</span>
                 </label>
               </div>
@@ -86,15 +86,15 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsServiceMode" value="in_person" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsServiceMode" value="in_person" data-business-flow-trigger>
                   <span>Presencial</span>
                 </label>
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsServiceMode" value="online" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsServiceMode" value="online" data-business-flow-trigger>
                   <span>Online</span>
                 </label>
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsServiceMode" value="hybrid" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsServiceMode" value="hybrid" data-business-flow-trigger>
                   <span>Híbrido (presencial e online)</span>
                 </label>
               </div>
@@ -108,11 +108,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHasPhysicalAddress" value="yes" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsHasPhysicalAddress" value="yes" data-business-flow-trigger>
                   <span id="wsPhysicalYesLabel">Sim, possui endereço físico</span>
                 </label>
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHasPhysicalAddress" value="no" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsHasPhysicalAddress" value="no" data-business-flow-trigger>
                   <span id="wsPhysicalNoLabel">Não possui endereço físico</span>
                 </label>
               </div>
@@ -125,11 +125,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
               </legend>
               <div class="flex flex-wrap gap-3">
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHoursMode" value="scheduled" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsHoursMode" value="scheduled" data-business-flow-trigger>
                   <span>Horários definidos</span>
                 </label>
                 <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHoursMode" value="always" onchange="syncBusinessSettingsFlow()">
+                  <input type="radio" name="wsHoursMode" value="always" data-business-flow-trigger>
                   <span>Todos os dias / 24 horas</span>
                 </label>
               </div>
@@ -149,11 +149,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
             </legend>
             <div class="flex flex-wrap gap-3">
               <label class="pazo-quick-choice cursor-pointer">
-                <input type="radio" name="wsSoloIdentityMode" value="personal" checked onchange="syncBusinessSettingsFlow()">
+                <input type="radio" name="wsSoloIdentityMode" value="personal" checked data-business-flow-trigger>
                 <span>Com o meu próprio nome (marca pessoal)</span>
               </label>
               <label class="pazo-quick-choice cursor-pointer">
-                <input type="radio" name="wsSoloIdentityMode" value="brand" onchange="syncBusinessSettingsFlow()">
+                <input type="radio" name="wsSoloIdentityMode" value="brand" data-business-flow-trigger>
                 <span>Com uma marca / nome comercial</span>
               </label>
             </div>
@@ -187,7 +187,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 
           <div id="soloBreakBlock" class="hidden space-y-2.5 pt-2 border-t border-pazo-line/60" hidden>
             <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
-              <input type="checkbox" id="cfgSoloBreakEnabled" onchange="syncBusinessSettingsFlow()">
+              <input type="checkbox" id="cfgSoloBreakEnabled" data-business-flow-trigger>
               <span>Você faz pausa para almoço?</span>
             </label>
             <div id="soloBreakFields" class="hidden grid grid-cols-2 gap-3 max-w-xs" hidden>

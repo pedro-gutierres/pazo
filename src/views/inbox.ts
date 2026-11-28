@@ -1,4 +1,5 @@
 import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from './brand';
+import { safeJsonForScript } from '../shared/http';
 import { inboxPlanView } from './inbox/plan-view';
 import type { PlanOffer } from '../billing/plans';
 import type { PortalContextSummary } from '../shared/types';
@@ -40,21 +41,20 @@ export function inboxHtml(
       : hasWorkspace
         ? 'Regras'
         : 'Visão geral';
+  const contextPayload = safeJsonForScript({
+    userSlug: userSlug || '',
+    workspaceSlug: workspaceSlug || '',
+    userName: userName || '',
+    portal: effectivePortal,
+  });
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>${initialTitle} | Pazo</title>
-  <script>
-    window.__PAZO_CONTEXT__ = {
-      userSlug: ${JSON.stringify(userSlug || '')},
-      workspaceSlug: ${JSON.stringify(workspaceSlug || '')},
-      userName: ${JSON.stringify(userName || '')},
-      portal: ${JSON.stringify(effectivePortal)}
-    };
-    try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}
-  </script>
+  <script id="pazo-context" type="application/json">${contextPayload}</script>
+  <script src="/js/theme-init.js?v=${ASSET_VERSION}"></script>
   <link rel="stylesheet" href="/css/tailwind.css?v=10">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -63,17 +63,7 @@ export function inboxHtml(
   ${PAZO_STYLE_LINKS}
 </head>
 <body class="pazo-dashboard h-dvh flex flex-col overflow-hidden">
-  <script>
-    try {
-      document.body.classList.toggle('pazo-sidebar-collapsed', localStorage.getItem('pazo_sidebar_mode') === 'dynamic');
-    } catch {}
-    try {
-      const accountSlug = window.__PAZO_CONTEXT__.userSlug;
-      if (accountSlug && sessionStorage.getItem('pazo_support_open:' + accountSlug) === '1') {
-        document.body.classList.add('pazo-support-open');
-      }
-    } catch {}
-  </script>
+  <script src="/js/inbox/boot-body.js?v=${ASSET_VERSION}"></script>
 ${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle, effectivePortal)}
 <div class="pazo-dashboard-layout">
 <div class="pazo-dashboard-content">
