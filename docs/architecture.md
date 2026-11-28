@@ -152,7 +152,7 @@ WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes.
 
 Consulte também o mapa completo e as regras de evolução em `AGENTS.md`.
 
-- `src/index.ts` despacha entradas HTTP, fila e tarefas agendadas. `src/db.ts` consolida a superfície pública de consultas.
+- `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/account/csrf.ts`), processa filas e delega crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/shared/scheduler.ts`. `src/db.ts` consolida a superfície pública de consultas.
 - Os módulos de backend ficam organizados por domínio:
   - `src/attendance/`: atendimento por IA (`prompt/` modular, `engine.ts` motor único de atendimento, `tools.ts` ferramentas nativas do Claude, `reply-engine.ts` adaptador de produção, `simulation.ts`, `simulation-ai.ts`, `actions.ts`, `activation.ts`, `text.ts`).
   - `src/rules/`: contrato dos 4 objetivos oficiais (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), validação, impacto de mudanças e repositório D1.

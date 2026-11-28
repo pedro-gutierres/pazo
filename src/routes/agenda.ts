@@ -25,6 +25,7 @@ import {
   deleteProfessional,
 } from '../db';
 import { requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
 import { ensureSoloProfessionalId } from '../agenda/solo';
 import { jsonResponse } from '../shared/http';
@@ -101,12 +102,13 @@ export async function handleAgendaRoutes(
   env: Env,
   url: URL,
   ctx?: ExecutionContext,
+  portal?: RequestPortalContext,
 ): Promise<Response | null> {
   // -------------------------------------------------------------------------
   // APIS DE PROFISSIONAIS (DENTISTAS / ESTETICISTAS DA CLÍNICA LOGADA)
   // -------------------------------------------------------------------------
   if (url.pathname === '/api/professionals') {
-    const auth = await requireSession(request, env);
+    const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;
     const tenantId = auth.session.tenantId;
     if (request.method === 'GET') {
@@ -347,7 +349,7 @@ export async function handleAgendaRoutes(
   // APIS DO CRM DE AGENDAMENTOS E PRÉ-AGENDAMENTOS (AUTENTICADAS)
   // -------------------------------------------------------------------------
   if (url.pathname === '/api/appointments') {
-    const auth = await requireSession(request, env);
+    const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;
     const tenantId = auth.session.tenantId;
 
@@ -575,7 +577,7 @@ export async function handleAgendaRoutes(
 
   // DISPARO MANUAL DAS CONFIRMAÇÕES DE VÉSPERA (RESTRITO À CLÍNICA LOGADA)
   if (url.pathname === '/api/appointments/run-confirmations' && request.method === 'POST') {
-    const auth = await requireSession(request, env);
+    const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;
 
     try {

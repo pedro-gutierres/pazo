@@ -35,7 +35,7 @@ async function api(env: Env, url: string, cookie = '', body?: unknown, method?: 
   return worker.fetch(
     new Request('https://pazo.test' + url, {
       method: method || (body ? 'POST' : 'GET'),
-      headers: { cookie, 'content-type': 'application/json' },
+      headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
     }),
     env,

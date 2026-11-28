@@ -1,5 +1,6 @@
 import type { Env } from '../shared/types';
 import { authenticateAccount, requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import { getMessageMediaForTenant } from '../db';
 import { mimeToExtension } from '../shared/media';
 import { jsonResponse } from '../shared/http';
@@ -8,12 +9,13 @@ export async function handleMediaRoutes(
   request: Request,
   env: Env,
   url: URL,
+  portal?: RequestPortalContext,
 ): Promise<Response | null> {
   // -------------------------------------------------------------------------
   // APIS DO ATENDIMENTO WHATSAPP MULTI-CHAT (AUTENTICADAS)
   // -------------------------------------------------------------------------
   if (url.pathname === '/api/time') {
-    const auth = await authenticateAccount(request, env);
+    const auth = await authenticateAccount(request, env, portal);
     if ('response' in auth) return auth.response;
     return jsonResponse(
       {
@@ -27,7 +29,7 @@ export async function handleMediaRoutes(
 
   // Entrega segura e isolada por clínica de fotos/áudios armazenados no R2 (com suporte a Range e download)
   if (url.pathname === '/api/media' && request.method === 'GET') {
-    const auth = await requireSession(request, env);
+    const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;
 
     const msgId = parseInt(url.searchParams.get('msg_id') || '0', 10);

@@ -1,6 +1,7 @@
 import { isSupportedChannel } from '../channels/channels';
 import type { Env } from '../shared/types';
 import { requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import {
   ConfigChangedError,
   getTenantConfig,
@@ -20,13 +21,14 @@ export async function handleConfigRoutes(
   request: Request,
   env: Env,
   url: URL,
+  portal?: RequestPortalContext,
 ): Promise<Response | null> {
   // -------------------------------------------------------------------------
   // APIS DE CONFIGURAÇÃO & TREINAMENTO DA IA (AUTENTICADAS)
   // -------------------------------------------------------------------------
   const channelConfigMatch = url.pathname.match(/^\/api\/channels\/([a-z][a-z0-9_-]*)\/config$/);
   if (url.pathname === '/api/business/config' || channelConfigMatch) {
-    const auth = await requireSession(request, env);
+    const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;
     if (!auth.canManageWorkspace)
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);

@@ -77,8 +77,11 @@
     ]
   },
 
-  // Agendador: executa confirmações automáticas às 20h de Brasília (23:00 UTC)
+  // Agendadores:
+  // - * * * * * : despacho operacional (Stripe inbox, webhooks, follow-ups, alertas/sync WhatsApp)
+  // - 0 * * * * : manutenção horária e purgas de retenção (com checkpoint auto-recuperável no D1)
+  // - 0 23 * * *: confirmações automáticas de véspera às 20h de Brasília (23:00 UTC)
   "triggers": {
-    "crons": ["* * * * *", "0 23 * * *"]
+    "crons": ["* * * * *", "0 * * * *", "0 23 * * *"]
   }
 }

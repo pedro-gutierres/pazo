@@ -77,7 +77,14 @@ async function api(
   body?: BodyInit,
   origin = 'https://pazo.test',
 ) {
-  return worker.fetch(new Request(origin + path, { headers, method, body }), env);
+  const normalizedHeaders = new Headers(headers);
+  if (method !== 'GET' && method !== 'HEAD' && !normalizedHeaders.has('X-Requested-With')) {
+    normalizedHeaders.set('X-Requested-With', 'Pazo');
+  }
+  return worker.fetch(
+    new Request(origin + path, { headers: normalizedHeaders, method, body }),
+    env,
+  );
 }
 const json = (body: unknown) => JSON.stringify(body);
 const quotaUrl = (workspace: string) => '/api/overview/workspaces/' + workspace + '/quota';

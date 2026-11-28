@@ -288,7 +288,7 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
   const shortPwd = await worker.fetch(
     new Request('https://pazo.dev/api/clinic/password', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', Cookie: cookieA },
+      headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', Cookie: cookieA },
       body: JSON.stringify({ currentPassword: 'SenhaOriginal123', newPassword: 'curta' }),
     }),
     env,
@@ -299,7 +299,7 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
   const changeRes = await worker.fetch(
     new Request('https://pazo.dev/api/clinic/password', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', Cookie: cookieA },
+      headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', Cookie: cookieA },
       body: JSON.stringify({
         currentPassword: 'SenhaOriginal123',
         newPassword: 'NovaSenhaForte99',
@@ -312,19 +312,25 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
   assert.match(refreshedCookieA, /^auth_session=/);
 
   const checkB = await worker.fetch(
-    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: cookieB } }),
+    new Request('https://pazo.dev/api/auth/me', {
+      headers: { 'X-Requested-With': 'Pazo', Cookie: cookieB },
+    }),
     env,
   );
   assert.equal(checkB.status, 401);
 
   const checkOldA = await worker.fetch(
-    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: cookieA } }),
+    new Request('https://pazo.dev/api/auth/me', {
+      headers: { 'X-Requested-With': 'Pazo', Cookie: cookieA },
+    }),
     env,
   );
   assert.equal(checkOldA.status, 401);
 
   const checkNewA = await worker.fetch(
-    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: refreshedCookieA } }),
+    new Request('https://pazo.dev/api/auth/me', {
+      headers: { 'X-Requested-With': 'Pazo', Cookie: refreshedCookieA },
+    }),
     env,
   );
   assert.equal(checkNewA.status, 200);
@@ -333,14 +339,16 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
   const logoutAll = await worker.fetch(
     new Request('https://pazo.dev/api/auth/logout-all', {
       method: 'POST',
-      headers: { Cookie: refreshedCookieA },
+      headers: { 'X-Requested-With': 'Pazo', Cookie: refreshedCookieA },
     }),
     env,
   );
   assert.equal(logoutAll.status, 200);
 
   const checkAfterLogoutAll = await worker.fetch(
-    new Request('https://pazo.dev/api/auth/me', { headers: { Cookie: refreshedCookieA } }),
+    new Request('https://pazo.dev/api/auth/me', {
+      headers: { 'X-Requested-With': 'Pazo', Cookie: refreshedCookieA },
+    }),
     env,
   );
   assert.equal(checkAfterLogoutAll.status, 401);

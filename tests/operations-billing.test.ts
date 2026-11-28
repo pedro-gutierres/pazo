@@ -117,7 +117,7 @@ async function api(env: Env, url: string, cookie = '', body?: unknown, method?: 
   return worker.fetch(
     new Request('https://pazo.test' + url, {
       method: method || (body ? 'POST' : 'GET'),
-      headers: { cookie, 'content-type': 'application/json' },
+      headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
     }),
     env,
@@ -1044,7 +1044,7 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
     );
     const teamPage = await worker.fetch(
       new Request(`https://equipe-another.pazo.dev/${user.userSlug}/${another.slug}`, {
-        headers: { cookie: `auth_session=${teamToken}` },
+        headers: { 'X-Requested-With': 'Pazo', cookie: `auth_session=${teamToken}` },
       }),
       env,
     );
@@ -1052,7 +1052,7 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
     const teamCookie = teamPage.headers.get('set-cookie')!.split(';')[0];
     const teamSupport = await worker.fetch(
       new Request(`https://equipe-another.pazo.dev/api/support?threadId=${state.threadId}`, {
-        headers: { cookie: teamCookie },
+        headers: { 'X-Requested-With': 'Pazo', cookie: teamCookie },
       }),
       env,
     );
@@ -1211,7 +1211,7 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
     return worker.fetch(
       new Request('https://pazo.test' + path, {
         method: 'POST',
-        headers: { cookie: user.cookie },
+        headers: { 'X-Requested-With': 'Pazo', cookie: user.cookie },
         body: data,
       }),
       env,
@@ -1552,6 +1552,7 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
         new Request('https://equipe-sim.pazo.dev' + path, {
           method: body ? 'POST' : 'GET',
           headers: {
+            'X-Requested-With': 'Pazo',
             cookie: `auth_session=${memberTeamToken}`,
             'content-type': 'application/json',
             'X-Workspace-Id': user.id,

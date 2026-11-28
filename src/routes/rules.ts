@@ -8,6 +8,7 @@ import { listProfessionals } from '../agenda/repository';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { tenantConfig } from '../account/access';
 import { requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import { channelConfig } from '../channels/config';
 import {
   attendanceChannels,
@@ -36,10 +37,15 @@ import {
 import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
 import type { Env } from '../shared/types';
 
-export async function handleRuleRoutes(request: Request, env: Env, url: URL) {
+export async function handleRuleRoutes(
+  request: Request,
+  env: Env,
+  url: URL,
+  portal?: RequestPortalContext,
+) {
   const match = url.pathname.match(/^\/api\/rules(?:\/([a-zA-Z0-9_-]{1,80}))?$/);
   if (!match) return null;
-  const auth = await requireSession(request, env);
+  const auth = await requireSession(request, env, portal);
   if ('response' in auth) return auth.response;
   if (!auth.canManageWorkspace)
     return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);

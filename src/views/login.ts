@@ -158,7 +158,7 @@ async function handleLogin(event){
   try{
     const response=await fetch('/api/auth/login',{
       method:'POST',
-      headers:{'content-type':'application/json'},
+      headers:{'content-type':'application/json','X-Requested-With':'Pazo'},
       body:JSON.stringify({email:document.getElementById('email').value.trim(),password:document.getElementById('password').value})
     });
     const data=await response.json();
@@ -182,7 +182,7 @@ async function handleForgotPassword(event){
   try{
     const response=await fetch('/api/auth/forgot-password',{
       method:'POST',
-      headers:{'content-type':'application/json'},
+      headers:{'content-type':'application/json','X-Requested-With':'Pazo'},
       body:JSON.stringify({email})
     });
     const data=await response.json();
@@ -220,7 +220,7 @@ async function handleResetPassword(event){
     const payload=activeResetToken?{email,token:activeResetToken,newPassword}:{email,code,newPassword};
     const response=await fetch('/api/auth/reset-password',{
       method:'POST',
-      headers:{'content-type':'application/json'},
+      headers:{'content-type':'application/json','X-Requested-With':'Pazo'},
       body:JSON.stringify(payload)
     });
     const data=await response.json();

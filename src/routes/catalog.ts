@@ -1,6 +1,7 @@
 import { tenantConfig } from '../account/access';
 import { refreshAgendaAfterProfessionalChange } from '../agenda/readiness';
 import { requireSession } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
 import { catalogPriceAmount, isCatalogCurrency } from '../catalog/price';
 import {
   catalogMigrationMessage,
@@ -312,10 +313,15 @@ async function writeCatalog(
   return Boolean(saved.meta.changes);
 }
 
-export async function handleCatalogRoutes(request: Request, env: Env, url: URL) {
+export async function handleCatalogRoutes(
+  request: Request,
+  env: Env,
+  url: URL,
+  portal?: RequestPortalContext,
+) {
   const match = url.pathname.match(/^\/api\/catalog(?:\/([A-Za-z0-9_-]{1,80}))?$/);
   if (!match) return null;
-  const auth = await requireSession(request, env);
+  const auth = await requireSession(request, env, portal);
   if ('response' in auth) return auth.response;
   if (!auth.canManageWorkspace)
     return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);

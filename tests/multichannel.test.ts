@@ -193,7 +193,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     worker.fetch(
       new Request('https://pazo.test' + path, {
         method,
-        headers: { cookie, 'content-type': 'application/json' },
+        headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),
       env,
@@ -271,7 +271,11 @@ test('channel conversation API uses IDs and rejects another business or channel'
     worker.fetch(
       new Request('https://pazo.test' + path, {
         method,
-        headers: { cookie: 'auth_session=' + token, 'content-type': 'application/json' },
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: 'auth_session=' + token,
+          'content-type': 'application/json',
+        },
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),
       env,
@@ -343,7 +347,11 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
     worker.fetch(
       new Request(`https://pazo.test/api/channels/whatsapp/conversations/${id}/${action}`, {
         method: 'POST',
-        headers: { cookie: 'auth_session=' + token, 'content-type': 'application/json' },
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: 'auth_session=' + token,
+          'content-type': 'application/json',
+        },
         body: JSON.stringify(body),
       }),
       env,
@@ -525,7 +533,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     worker.fetch(
       new Request(origin + '/api/channels/instagram' + part, {
         method,
-        headers: { cookie: session, 'X-Workspace-Slug': workspace },
+        headers: { 'X-Requested-With': 'Pazo', cookie: session, 'X-Workspace-Slug': workspace },
       }),
       env,
     );
@@ -737,6 +745,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       new Request('https://pazo.test' + path, {
         ...init,
         headers: {
+          'X-Requested-With': 'Pazo',
           cookie: 'auth_session=' + token,
           'X-Workspace-Slug': workspace,
           ...init?.headers,

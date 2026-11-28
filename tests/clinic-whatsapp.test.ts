@@ -100,13 +100,15 @@ async function loginAndGetCookie(
   const cookie = `auth_session=${match[1]}`;
   const data = (await res.json()) as any;
   const list = await worker.fetch(
-    new Request(`${origin}/api/workspaces`, { headers: { cookie } }),
+    new Request(`${origin}/api/workspaces`, { headers: { 'X-Requested-With': 'Pazo', cookie } }),
     env,
   );
   const { workspaces } = (await list.json()) as any;
   if (!workspaces?.length) return cookie;
   const page = await worker.fetch(
-    new Request(`${origin}/${data.user.slug}/${workspaces[0].slug}`, { headers: { cookie } }),
+    new Request(`${origin}/${data.user.slug}/${workspaces[0].slug}`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie },
+    }),
     env,
   );
   return page.headers.get('set-cookie')?.split(';')[0] || cookie;
@@ -137,7 +139,9 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
 
   // GET /api/clinic/profile
   const getRes = await worker.fetch(
-    new Request('https://pazo.test/api/clinic/profile', { headers: { cookie: adminCookie } }),
+    new Request('https://pazo.test/api/clinic/profile', {
+      headers: { 'X-Requested-With': 'Pazo', cookie: adminCookie },
+    }),
     env,
   );
   assert.equal(getRes.status, 200);
@@ -151,7 +155,11 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   const staffPatchRes = await worker.fetch(
     new Request(`${staffOrigin}/api/clinic/profile`, {
       method: 'PATCH',
-      headers: { cookie: staffCookie, 'content-type': 'application/json' },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: staffCookie,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({ name: 'Tentativa Indevida' }),
     }),
     env,
@@ -162,7 +170,11 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   const patchRes = await worker.fetch(
     new Request('https://pazo.test/api/clinic/profile', {
       method: 'PATCH',
-      headers: { cookie: adminCookie, 'content-type': 'application/json' },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: adminCookie,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({
         name: 'Clínica Alpha Premium',
         legal_name: 'Alpha Odontologia LTDA',
@@ -189,7 +201,11 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   const badPwdRes = await worker.fetch(
     new Request(`${staffOrigin}/api/clinic/password`, {
       method: 'POST',
-      headers: { cookie: staffCookie, 'content-type': 'application/json' },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: staffCookie,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({ currentPassword: 'wrong', newPassword: 'newpassword123' }),
     }),
     env,
@@ -199,7 +215,11 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   const okPwdRes = await worker.fetch(
     new Request(`${staffOrigin}/api/clinic/password`, {
       method: 'POST',
-      headers: { cookie: staffCookie, 'content-type': 'application/json' },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: staffCookie,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({ currentPassword: 'staff123', newPassword: 'newpassword123' }),
     }),
     env,
@@ -226,7 +246,7 @@ test('Account email update validates identity and preserves tenant isolation', a
     worker.fetch(
       new Request(`${origin}/api/clinic/email`, {
         method: 'PATCH',
-        headers: { cookie, 'content-type': 'application/json' },
+        headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ email }),
       }),
       env,
@@ -257,8 +277,14 @@ test('Staff access is restricted and appointments retain their creator', async (
     '/api/billing',
   ]) {
     assert.equal(
-      (await worker.fetch(new Request(staffOrigin + url, { headers: { cookie: staff } }), env))
-        .status,
+      (
+        await worker.fetch(
+          new Request(staffOrigin + url, {
+            headers: { 'X-Requested-With': 'Pazo', cookie: staff },
+          }),
+          env,
+        )
+      ).status,
       403,
     );
   }
@@ -282,7 +308,9 @@ test('Staff access is restricted and appointments retain their creator', async (
     )
     .run();
   const choices = await worker.fetch(
-    new Request(`${staffOrigin}/api/professionals`, { headers: { cookie: staff } }),
+    new Request(`${staffOrigin}/api/professionals`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie: staff },
+    }),
     env,
   );
   assert.deepEqual(((await choices.json()) as any).services, [
@@ -291,7 +319,7 @@ test('Staff access is restricted and appointments retain their creator', async (
   const created = await worker.fetch(
     new Request(`${staffOrigin}/api/appointments`, {
       method: 'POST',
-      headers: { cookie: staff, 'content-type': 'application/json' },
+      headers: { 'X-Requested-With': 'Pazo', cookie: staff, 'content-type': 'application/json' },
       body: JSON.stringify({
         patientName: 'Pessoa',
         serviceId: 'consulta',
@@ -305,7 +333,9 @@ test('Staff access is restricted and appointments retain their creator', async (
   assert.equal(created.status, 200);
   const data = (await (
     await worker.fetch(
-      new Request('https://pazo.test/api/appointments', { headers: { cookie: admin } }),
+      new Request('https://pazo.test/api/appointments', {
+        headers: { 'X-Requested-With': 'Pazo', cookie: admin },
+      }),
       env,
     )
   ).json()) as any;
@@ -323,7 +353,11 @@ test('WhatsApp v5 registers new numbers, recovers failures, and protects the gen
     worker.fetch(
       new Request('https://pazo.test/api/clinic/whatsapp/' + action, {
         method: action === 'status' ? 'GET' : 'POST',
-        headers: { cookie: session, 'content-type': 'application/json' },
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: session,
+          'content-type': 'application/json',
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
       env,
@@ -471,14 +505,16 @@ test('WhatsApp v5 registers new numbers, recovers failures, and protects the gen
   }
 
   const inbox = await worker.fetch(
-    new Request('https://pazo.test/inbox', { headers: { cookie } }),
+    new Request('https://pazo.test/inbox', { headers: { 'X-Requested-With': 'Pazo', cookie } }),
     env,
   );
   const target = inbox.headers.get('location');
   assert.ok(target);
   const html = await (
     await worker.fetch(
-      new Request(new URL(target, 'https://pazo.test'), { headers: { cookie } }),
+      new Request(new URL(target, 'https://pazo.test'), {
+        headers: { 'X-Requested-With': 'Pazo', cookie },
+      }),
       env,
     )
   ).text();
@@ -523,7 +559,11 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     worker.fetch(
       new Request('https://pazo.test' + path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { cookie: session, 'content-type': 'application/json' },
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: session,
+          'content-type': 'application/json',
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
       env,

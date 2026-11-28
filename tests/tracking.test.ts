@@ -132,6 +132,7 @@ async function login(
         method,
         body: body && JSON.stringify(body),
         headers: {
+          'X-Requested-With': 'Pazo',
           cookie: 'auth_session=' + token,
           'content-type': 'application/json',
           'X-Workspace-Id': tenant,

@@ -129,6 +129,7 @@ async function login(db: MockD1Database, env: Env, role: 'owner' | 'member', wor
         method,
         body: body ? JSON.stringify(body) : undefined,
         headers: {
+          'X-Requested-With': 'Pazo',
           cookie: 'auth_session=' + token,
           'Content-Type': 'application/json',
           'X-Workspace-Id': workspace,

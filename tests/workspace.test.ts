@@ -184,7 +184,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
 
   // Visiting /home redirects to /:userSlug/dashboard
   const homeRedirect = await worker.fetch(
-    new Request('https://pazo.test/home', { headers: { cookie } }),
+    new Request('https://pazo.test/home', { headers: { 'X-Requested-With': 'Pazo', cookie } }),
     env,
   );
   assert.equal(homeRedirect.status, 302);
@@ -195,7 +195,9 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
 
   // Visiting /:userSlug/dashboard renders the home page HTML
   const homeRes = await worker.fetch(
-    new Request(`https://pazo.test/${regData.userSlug}/dashboard`, { headers: { cookie } }),
+    new Request(`https://pazo.test/${regData.userSlug}/dashboard`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie },
+    }),
     env,
   );
   assert.equal(homeRes.status, 200);
@@ -219,7 +221,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
 
   // Visiting /login while authenticated redirects to /:userSlug/dashboard
   const loginVisit = await worker.fetch(
-    new Request('https://pazo.test/login', { headers: { cookie } }),
+    new Request('https://pazo.test/login', { headers: { 'X-Requested-With': 'Pazo', cookie } }),
     env,
   );
   assert.equal(loginVisit.status, 302);
@@ -245,7 +247,11 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const createWs1 = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({
         name: 'Odonto Matriz',
         modules: { agenda: true, tracking: false, health: true },
@@ -281,7 +287,11 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const createWs2 = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({
         name: 'Estética Harmonização',
         modules: { followup: true },
@@ -297,7 +307,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   // 4. List workspaces for Owner
   const listWs = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
-      headers: { cookie: ownerCookie },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ownerCookie },
     }),
     env,
   );
@@ -317,7 +327,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   // 5. Access Workspace 1 via slug route: /:ownerSlug/:ws1Slug
   const ws1Access = await worker.fetch(
     new Request(`https://pazo.test/${ownerSlug}/${ws1Slug}`, {
-      headers: { cookie: ownerCookie },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ownerCookie },
     }),
     env,
   );
@@ -330,7 +340,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   // 6. Check /api/clinic/profile for Workspace 1
   const profileWs1 = await worker.fetch(
     new Request('https://pazo.test/api/clinic/profile', {
-      headers: { cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
     }),
     env,
   );
@@ -345,6 +355,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
     new Request('https://pazo.test/api/workspace/settings', {
       method: 'PATCH',
       headers: {
+        'X-Requested-With': 'Pazo',
         'content-type': 'application/json',
         cookie: ws1Cookie,
         'X-Workspace-Slug': ws1Slug,
@@ -361,7 +372,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   // 8. Owner gets Workspace 1 settings
   const getSettings = await worker.fetch(
     new Request('https://pazo.test/api/workspace/settings', {
-      headers: { cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
     }),
     env,
   );
@@ -391,7 +402,9 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
 
   // User 2 initially has 0 workspaces
   const user2ListBefore = await worker.fetch(
-    new Request('https://pazo.test/api/workspaces', { headers: { cookie: user2Cookie } }),
+    new Request('https://pazo.test/api/workspaces', {
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2Cookie },
+    }),
     env,
   );
   assert.equal(user2ListBefore.status, 200);
@@ -399,7 +412,9 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
 
   // User 2 cannot access Workspace 1 yet (403)
   const user2Forbidden = await worker.fetch(
-    new Request(`https://pazo.test/${user2Slug}/${ws1Slug}`, { headers: { cookie: user2Cookie } }),
+    new Request(`https://pazo.test/${user2Slug}/${ws1Slug}`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2Cookie },
+    }),
     env,
   );
   assert.equal(user2Forbidden.status, 403);
@@ -408,7 +423,11 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const createTeam = await worker.fetch(
     new Request('https://pazo.test/api/team', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', cookie: ws1Cookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ws1Cookie,
+      },
       body: JSON.stringify({ name: 'Odonto Matriz', slug: 'odonto-matriz' }),
     }),
     env,
@@ -418,7 +437,11 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const inviteRes = await worker.fetch(
     new Request('https://pazo.test/api/team/invites', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ws1Cookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ws1Cookie,
+      },
       body: JSON.stringify({
         name: 'Dra. Carla',
         email: 'dra.carla@parceira.com',
@@ -437,7 +460,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   // Rotas legadas de membros/convites por workspace foram removidas
   const legacyMembers = await worker.fetch(
     new Request('https://pazo.test/api/workspace/members', {
-      headers: { cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
     }),
     env,
   );
@@ -469,14 +492,18 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
 
   // No domínio principal (pazo.dev), User 2 continua vendo apenas negócios próprios (0)
   const mainList = await worker.fetch(
-    new Request('https://pazo.test/api/workspaces', { headers: { cookie: user2Cookie } }),
+    new Request('https://pazo.test/api/workspaces', {
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2Cookie },
+    }),
     env,
   );
   assert.equal(((await mainList.json()) as any).workspaces.length, 0);
 
   // No subdomínio da equipe, User 2 lista e acessa Workspace 1
   const user2ListAfter = await worker.fetch(
-    new Request(`${teamOrigin}/api/workspaces`, { headers: { cookie: user2TeamCookie } }),
+    new Request(`${teamOrigin}/api/workspaces`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2TeamCookie },
+    }),
     env,
   );
   assert.equal(user2ListAfter.status, 200);
@@ -487,7 +514,9 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(u2WsList[0].role, 'member');
 
   const user2Access = await worker.fetch(
-    new Request(`${teamOrigin}/${user2Slug}/${ws1Slug}`, { headers: { cookie: user2TeamCookie } }),
+    new Request(`${teamOrigin}/${user2Slug}/${ws1Slug}`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2TeamCookie },
+    }),
     env,
   );
   assert.equal(user2Access.status, 200);
@@ -503,7 +532,11 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   ]) {
     const response = await worker.fetch(
       new Request(teamOrigin + route, {
-        headers: { cookie: user2ActiveCookie, 'X-Workspace-Slug': ws1Slug },
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: user2ActiveCookie,
+          'X-Workspace-Slug': ws1Slug,
+        },
       }),
       env,
     );
@@ -513,7 +546,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   // User 2 cannot access Workspace 2 (Estética) owned by Owner
   const user2Ws2Blocked = await worker.fetch(
     new Request(`${teamOrigin}/${user2Slug}/${ws2Slug}`, {
-      headers: { cookie: user2ActiveCookie },
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2ActiveCookie },
     }),
     env,
   );
@@ -521,7 +554,9 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
 
   // 11. Owner revokes User 2 in /api/team
   const teamDetailsRes = await worker.fetch(
-    new Request('https://pazo.test/api/team', { headers: { cookie: ws1Cookie } }),
+    new Request('https://pazo.test/api/team', {
+      headers: { 'X-Requested-With': 'Pazo', cookie: ws1Cookie },
+    }),
     env,
   );
   assert.equal(teamDetailsRes.status, 200);
@@ -532,7 +567,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const revokeRes = await worker.fetch(
     new Request(`https://pazo.test/api/team/members/${user2Member.id}`, {
       method: 'DELETE',
-      headers: { cookie: ws1Cookie },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ws1Cookie },
     }),
     env,
   );
@@ -540,7 +575,9 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
 
   // Revocation takes effect immediately on the next request
   const user2RevokedApi = await worker.fetch(
-    new Request(`${teamOrigin}/api/workspaces`, { headers: { cookie: user2ActiveCookie } }),
+    new Request(`${teamOrigin}/api/workspaces`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie: user2ActiveCookie },
+    }),
     env,
   );
   assert.equal(user2RevokedApi.status, 401);
@@ -560,7 +597,11 @@ test('Gestor accepted via team portal manages granted workspaces without billing
   const created = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({ name: 'Clínica Convites' }),
     }),
     env,
@@ -575,7 +616,11 @@ test('Gestor accepted via team portal manages granted workspaces without billing
       await worker.fetch(
         new Request('https://pazo.test/api/team', {
           method: 'PUT',
-          headers: { 'content-type': 'application/json', cookie: ownerCookie },
+          headers: {
+            'X-Requested-With': 'Pazo',
+            'content-type': 'application/json',
+            cookie: ownerCookie,
+          },
           body: JSON.stringify({ name: 'Clínica Convites', slug: 'clinica-convites' }),
         }),
         env,
@@ -587,7 +632,11 @@ test('Gestor accepted via team portal manages granted workspaces without billing
   const sendAdm = await worker.fetch(
     new Request('https://pazo.test/api/team/invites', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({
         name: 'Bruno Gestor',
         email: 'admin-invites@test.com',
@@ -603,7 +652,9 @@ test('Gestor accepted via team portal manages granted workspaces without billing
 
   const adminMainCookie = await register('admin-invites@test.com');
   const before = await worker.fetch(
-    new Request('https://pazo.test/api/workspaces', { headers: { cookie: adminMainCookie } }),
+    new Request('https://pazo.test/api/workspaces', {
+      headers: { 'X-Requested-With': 'Pazo', cookie: adminMainCookie },
+    }),
     env,
   );
   assert.equal(
@@ -635,7 +686,9 @@ test('Gestor accepted via team portal manages granted workspaces without billing
   const adminTeamCookie = accepted.headers.get('set-cookie')!.split(';')[0];
 
   const after = await worker.fetch(
-    new Request(`${teamOrigin}/api/workspaces`, { headers: { cookie: adminTeamCookie } }),
+    new Request(`${teamOrigin}/api/workspaces`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie: adminTeamCookie },
+    }),
     env,
   );
   assert.equal(((await after.json()) as any).workspaces[0].role, 'admin');
@@ -651,7 +704,12 @@ test('Gestor accepted via team portal manages granted workspaces without billing
     worker.fetch(
       new Request(origin + route, {
         method,
-        headers: { cookie, 'X-Workspace-Slug': slug, 'content-type': 'application/json' },
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie,
+          'X-Workspace-Slug': slug,
+          'content-type': 'application/json',
+        },
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),
       env,
@@ -735,7 +793,11 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
   const createWsA = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({ name: 'Unidade A' }),
     }),
     env,
@@ -758,7 +820,11 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
   const createWsB = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({ name: 'Unidade B' }),
     }),
     env,
@@ -773,7 +839,11 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
       await worker.fetch(
         new Request('https://pazo.test/api/team', {
           method: 'PUT',
-          headers: { 'content-type': 'application/json', cookie: ownerCookie },
+          headers: {
+            'X-Requested-With': 'Pazo',
+            'content-type': 'application/json',
+            cookie: ownerCookie,
+          },
           body: JSON.stringify({ name: 'Clinica Pagante', slug: 'clinica-pagante' }),
         }),
         env,
@@ -785,7 +855,11 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
   const memberInviteRes = await worker.fetch(
     new Request('https://pazo.test/api/team/invites', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: ownerCookie },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        'content-type': 'application/json',
+        cookie: ownerCookie,
+      },
       body: JSON.stringify({
         name: 'Atendente',
         email: 'atendente@clinica.com',
@@ -851,14 +925,14 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
 
   const member = await worker.fetch(
     new Request('https://clinica-pagante.pazo.dev/api/billing', {
-      headers: { cookie: memberCookie, 'X-Workspace-Slug': wsASlug },
+      headers: { 'X-Requested-With': 'Pazo', cookie: memberCookie, 'X-Workspace-Slug': wsASlug },
     }),
     env,
   );
   assert.equal(member.status, 403);
   const billing = await worker.fetch(
     new Request('https://pazo.test/api/billing', {
-      headers: { cookie: ownerCookie, 'X-Workspace-Slug': wsASlug },
+      headers: { 'X-Requested-With': 'Pazo', cookie: ownerCookie, 'X-Workspace-Slug': wsASlug },
     }),
     env,
   );
@@ -882,7 +956,9 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
 
   // 1. Visit /:userSlug/dashboard
   const homeRes = await worker.fetch(
-    new Request(`https://pazo.test/${userSlug}/dashboard`, { headers: { cookie } }),
+    new Request(`https://pazo.test/${userSlug}/dashboard`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie },
+    }),
     env,
   );
   assert.equal(homeRes.status, 200);
@@ -911,7 +987,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   const createWs = await worker.fetch(
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie },
+      headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
       body: JSON.stringify({
         name: 'Consultório Júlia',
       }),
@@ -924,7 +1000,9 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
 
   // 3. Visit /:userSlug/:workspaceSlug
   const wsRes = await worker.fetch(
-    new Request(`https://pazo.test/${userSlug}/${wsSlug}`, { headers: { cookie } }),
+    new Request(`https://pazo.test/${userSlug}/${wsSlug}`, {
+      headers: { 'X-Requested-With': 'Pazo', cookie },
+    }),
     env,
   );
   assert.equal(wsRes.status, 200);
@@ -942,7 +1020,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   const accountStatus = async (slug: string) => {
     const res = await worker.fetch(
       new Request('https://pazo.test/api/auth/me', {
-        headers: { cookie: workspaceCookie, 'X-Workspace-Slug': slug },
+        headers: { 'X-Requested-With': 'Pazo', cookie: workspaceCookie, 'X-Workspace-Slug': slug },
       }),
       env,
     );
@@ -981,7 +1059,7 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
     worker.fetch(
       new Request('https://pazo.test/api/workspaces', {
         method: 'POST',
-        headers: { cookie, 'content-type': 'application/json' },
+        headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ name }),
       }),
       env,
@@ -1095,6 +1173,7 @@ test('Global error boundary catches unhandled worker exceptions and returns frie
   const apiRes = await worker.fetch(
     new Request('https://pazo.test/api/business/config', {
       headers: {
+        'X-Requested-With': 'Pazo',
         cookie: makeSessionCookie(token, false),
         'X-Workspace-Slug': 'ws1',
       },
@@ -1147,7 +1226,7 @@ test('Auth fails closed when AUTH_SECRET is missing or blank (no hardcoded fallb
 
   const meRes = await worker.fetch(
     new Request('https://pazo.test/api/auth/me', {
-      headers: { cookie: makeSessionCookie(legacyForged, false) },
+      headers: { 'X-Requested-With': 'Pazo', cookie: makeSessionCookie(legacyForged, false) },
     }),
     envWithoutSecret,
   );

@@ -664,6 +664,12 @@ CREATE TABLE support_chat_attempts (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   at INTEGER NOT NULL
 );
+-- [9. Shared Infrastructure]
+CREATE TABLE maintenance_checkpoints (
+  task_name TEXT PRIMARY KEY,
+  last_run_at INTEGER NOT NULL,
+  last_status TEXT NOT NULL CHECK(last_status IN ('ok','error'))
+);
 
 -- ============================================================================
 -- INDEXES
