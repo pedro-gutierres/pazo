@@ -23,7 +23,9 @@ export function buildMediaConductSection(health: boolean): string[] {
     '- Responda naturalmente ao conteúdo de áudios transcritos. Use apenas dados relevantes das imagens.',
   ];
   if (health) {
-    lines.push('- Em fotos clínicas, evite diagnósticos, indicação de tratamento e orçamento fechado.');
+    lines.push(
+      '- Em fotos clínicas, evite diagnósticos, indicação de tratamento e orçamento fechado.',
+    );
   }
   return lines;
 }

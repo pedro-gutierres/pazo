@@ -5,7 +5,9 @@ export function whatsappContactPhone(value: unknown): string | null {
 }
 
 export function whatsappBsuid(value: unknown): string | null {
-  return typeof value === 'string' && /^[A-Z]{2}\.(?:ENT\.)?[a-zA-Z0-9]{1,128}$/.test(value) ? value : null;
+  return typeof value === 'string' && /^[A-Z]{2}\.(?:ENT\.)?[a-zA-Z0-9]{1,128}$/.test(value)
+    ? value
+    : null;
 }
 
 export function whatsappRecipient(address: string) {

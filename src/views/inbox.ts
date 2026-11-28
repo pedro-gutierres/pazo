@@ -1,26 +1,29 @@
-import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from "./brand";
-import { inboxPlanView } from "./inbox/plan-view";
-import type { PlanOffer } from "../billing/plans";
-import type { PortalContextSummary } from "../shared/types";
-import { INBOX_ACCOUNT_VIEW_HTML } from "./inbox/account-view";
-import { INBOX_TEAM_VIEW_HTML } from "./inbox/team-view";
-import { inboxAccountActionsHtml, inboxHeaderHtml } from "./inbox/header";
-import { INBOX_CHAT_VIEW_HTML } from "./inbox/chat-view";
-import { INBOX_AGENDA_VIEW_HTML } from "./inbox/agenda-view";
-import { INBOX_PROFESSIONALS_VIEW_HTML } from "./inbox/professionals-view";
-import { INBOX_INSTAGRAM_SETTINGS_VIEW_HTML, INBOX_SETTINGS_VIEW_HTML } from "./inbox/settings-view";
-import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from "./inbox/workspace-settings-view";
-import { INBOX_OFFERS_VIEW_HTML } from "./inbox/offers-view";
+import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from './brand';
+import { inboxPlanView } from './inbox/plan-view';
+import type { PlanOffer } from '../billing/plans';
+import type { PortalContextSummary } from '../shared/types';
+import { INBOX_ACCOUNT_VIEW_HTML } from './inbox/account-view';
+import { INBOX_TEAM_VIEW_HTML } from './inbox/team-view';
+import { inboxAccountActionsHtml, inboxHeaderHtml } from './inbox/header';
+import { INBOX_CHAT_VIEW_HTML } from './inbox/chat-view';
+import { INBOX_AGENDA_VIEW_HTML } from './inbox/agenda-view';
+import { INBOX_PROFESSIONALS_VIEW_HTML } from './inbox/professionals-view';
+import {
+  INBOX_INSTAGRAM_SETTINGS_VIEW_HTML,
+  INBOX_SETTINGS_VIEW_HTML,
+} from './inbox/settings-view';
+import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from './inbox/workspace-settings-view';
+import { INBOX_OFFERS_VIEW_HTML } from './inbox/offers-view';
 import { ACTIVATION_CHANNELS_HTML } from './inbox/activation-view';
-import { INBOX_RULES_VIEW_HTML } from "./inbox/rules-view";
-import { INBOX_SUPPORT_PANEL_HTML } from "./inbox/support-panel";
-import { INBOX_MODALS_HTML } from "./inbox/modals";
-import { INBOX_TRACKING_VIEW_HTML } from "./inbox/tracking-view";
-import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from "./inbox/crm-view";
+import { INBOX_RULES_VIEW_HTML } from './inbox/rules-view';
+import { INBOX_SUPPORT_PANEL_HTML } from './inbox/support-panel';
+import { INBOX_MODALS_HTML } from './inbox/modals';
+import { INBOX_TRACKING_VIEW_HTML } from './inbox/tracking-view';
+import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from './inbox/crm-view';
 
-import { inboxOverviewViewHtml } from "./inbox/overview-view";
+import { inboxOverviewViewHtml } from './inbox/overview-view';
 
-const ASSET_VERSION = "118";
+const ASSET_VERSION = '118';
 
 export function inboxHtml(
   offers?: Record<string, PlanOffer>,
@@ -31,9 +34,12 @@ export function inboxHtml(
 ) {
   const effectivePortal: PortalContextSummary = portal ?? { kind: 'main' };
   const hasWorkspace = Boolean(workspaceSlug);
-  const initialTitle = effectivePortal.kind === 'team' && effectivePortal.teamRole === 'member'
-    ? 'Conversas'
-    : (hasWorkspace ? 'Regras' : 'Visão geral');
+  const initialTitle =
+    effectivePortal.kind === 'team' && effectivePortal.teamRole === 'member'
+      ? 'Conversas'
+      : hasWorkspace
+        ? 'Regras'
+        : 'Visão geral';
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -42,9 +48,9 @@ export function inboxHtml(
   <title>${initialTitle} | Pazo</title>
   <script>
     window.__PAZO_CONTEXT__ = {
-      userSlug: ${JSON.stringify(userSlug || "")},
-      workspaceSlug: ${JSON.stringify(workspaceSlug || "")},
-      userName: ${JSON.stringify(userName || "")},
+      userSlug: ${JSON.stringify(userSlug || '')},
+      workspaceSlug: ${JSON.stringify(workspaceSlug || '')},
+      userName: ${JSON.stringify(userName || '')},
       portal: ${JSON.stringify(effectivePortal)}
     };
     try{if(sessionStorage.getItem('pazo_entry_reveal')==='1'){if(!localStorage.getItem('pazo_theme'))localStorage.setItem('pazo_theme','light');document.documentElement.classList.toggle('dark',localStorage.getItem('pazo_theme')!=='light');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('pazo-entry-pending');setTimeout(()=>{document.documentElement.classList.remove('pazo-entry-pending','pazo-entry-revealing');sessionStorage.removeItem('pazo_entry_reveal');},12000);}}catch{}

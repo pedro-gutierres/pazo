@@ -1,18 +1,18 @@
 export const SECURITY_HEADERS: Record<string, string> = {
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
 };
 
 export function htmlResponse(
   html: string,
   status = 200,
-  extraHeaders: Record<string, string> = {}
+  extraHeaders: Record<string, string> = {},
 ): Response {
   return new Response(html, {
     status,
     headers: {
-      "content-type": "text/html; charset=utf-8",
+      'content-type': 'text/html; charset=utf-8',
       ...SECURITY_HEADERS,
       ...extraHeaders,
     },
@@ -22,12 +22,12 @@ export function htmlResponse(
 export function jsonResponse(
   data: unknown,
   status = 200,
-  extraHeaders: Record<string, string> = {}
+  extraHeaders: Record<string, string> = {},
 ): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "content-type": "application/json; charset=utf-8",
+      'content-type': 'application/json; charset=utf-8',
       ...SECURITY_HEADERS,
       ...extraHeaders,
     },
@@ -35,9 +35,12 @@ export function jsonResponse(
 }
 
 export function escapeHtml(value: unknown): string {
-  if (value == null) return "";
-  return String(value).replace(/[&<>"']/g, character =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
+  if (value == null) return '';
+  return String(value).replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!,
+  );
 }
 
 /**
@@ -47,8 +50,8 @@ export function escapeHtml(value: unknown): string {
 export async function timingSafeEqual(a: string, b: string): Promise<boolean> {
   const encoder = new TextEncoder();
   const [hashA, hashB] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(a)),
-    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+    crypto.subtle.digest('SHA-256', encoder.encode(a)),
+    crypto.subtle.digest('SHA-256', encoder.encode(b)),
   ]);
   const bytesA = new Uint8Array(hashA);
   const bytesB = new Uint8Array(hashB);
@@ -69,7 +72,10 @@ export async function verifyWebhookToken(
   return timingSafeEqual(actual, configured);
 }
 
-export async function readBounded(body: ReadableStream<Uint8Array> | null, max: number): Promise<ArrayBuffer> {
+export async function readBounded(
+  body: ReadableStream<Uint8Array> | null,
+  max: number,
+): Promise<ArrayBuffer> {
   const reader = body?.getReader();
   if (!reader) return new ArrayBuffer(0);
   const chunks: Uint8Array[] = [];
@@ -85,7 +91,9 @@ export async function readBounded(body: ReadableStream<Uint8Array> | null, max: 
       }
       chunks.push(value);
     }
-  } finally { reader.releaseLock(); }
+  } finally {
+    reader.releaseLock();
+  }
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) {

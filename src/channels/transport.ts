@@ -1,8 +1,19 @@
 import type { SupportedChannel } from './channels';
 import type { Env, InboundJob, InstagramMessage } from '../shared/types';
-import { downloadWhatsAppMedia, extractJobs, sendAudio, sendText, verifySignature } from './whatsapp';
+import {
+  downloadWhatsAppMedia,
+  extractJobs,
+  sendAudio,
+  sendText,
+  verifySignature,
+} from './whatsapp';
 
-import { downloadInstagramMedia, extractInstagramJobs, sendInstagramMedia, sendInstagramText } from './instagram';
+import {
+  downloadInstagramMedia,
+  extractInstagramJobs,
+  sendInstagramMedia,
+  sendInstagramText,
+} from './instagram';
 
 export interface ChannelInboundEnvelope<Job = unknown> {
   channel: SupportedChannel;
@@ -16,14 +27,23 @@ export interface ChannelAdapter<Job> {
   channel: SupportedChannel;
   extractJobs(payload: unknown): Job[];
   identify(job: Job): ChannelInboundEnvelope<Job>;
-  sendText(env: Env, accountId: string, credential: string, contactId: string, text: string): Promise<string | null>;
+  sendText(
+    env: Env,
+    accountId: string,
+    credential: string,
+    contactId: string,
+    text: string,
+  ): Promise<string | null>;
   verifySignature?(raw: ArrayBuffer, header: string | null, secrets: string): Promise<boolean>;
 }
 
 export function whatsappEnvelope(job: InboundJob): ChannelInboundEnvelope<InboundJob> {
   return {
-    channel: 'whatsapp', externalAccountId: job.phoneNumberId,
-    externalContactId: job.from, externalMessageId: job.waMessageId, job,
+    channel: 'whatsapp',
+    externalAccountId: job.phoneNumberId,
+    externalContactId: job.from,
+    externalMessageId: job.waMessageId,
+    job,
   };
 }
 
@@ -43,8 +63,11 @@ export const whatsappTransport = {
 export const instagramTransport = {
   channel: 'instagram' as const,
   identify: (job: InstagramMessage) => ({
-    channel: job.channel, externalAccountId: job.externalAccountId, externalContactId: job.externalContactId,
-    externalMessageId: job.externalMessageId, job,
+    channel: job.channel,
+    externalAccountId: job.externalAccountId,
+    externalContactId: job.externalContactId,
+    externalMessageId: job.externalMessageId,
+    job,
   }),
   extractJobs: extractInstagramJobs,
   verifySignature,

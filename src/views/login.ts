@@ -5,7 +5,7 @@ import {
   PAZO_PUBLIC_THEME_SCRIPT,
   PAZO_STYLE_LINKS,
   PAZO_UI_SCRIPT,
-} from "./brand";
+} from './brand';
 
 export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar | Pazo</title>${PAZO_PUBLIC_THEME_INIT}${PAZO_STYLE_LINKS}${PAZO_FONT_LINK}</head>
 <body class="pazo-public">

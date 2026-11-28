@@ -6,27 +6,53 @@ import type { Tenant } from '../shared/types';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
 
-export function liveRuleImpact(tenant: Tenant, instagram: InstagramAccount | null,
-  channel: SupportedChannel, rule: ResolvedRule | null): RuleImpact[] {
-  const enabled = channel === 'whatsapp' ? tenant.whatsapp_ai_enabled === 1
-    : instagram?.status === 'connected' && instagram.ai_enabled === 1;
+export function liveRuleImpact(
+  tenant: Tenant,
+  instagram: InstagramAccount | null,
+  channel: SupportedChannel,
+  rule: ResolvedRule | null,
+): RuleImpact[] {
+  const enabled =
+    channel === 'whatsapp'
+      ? tenant.whatsapp_ai_enabled === 1
+      : instagram?.status === 'connected' && instagram.ai_enabled === 1;
   if (!enabled) return [];
-  return [{ channel, pauses: !commercialAccess(tenant, Date.now(), channel, instagram, rule).ready }];
+  return [
+    { channel, pauses: !commercialAccess(tenant, Date.now(), channel, instagram, rule).ready },
+  ];
 }
 
 export async function ruleConfirmation(values: unknown[]) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(values)));
-  return Array.from(new Uint8Array(hash), part => part.toString(16).padStart(2, '0')).join('');
+  const hash = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(values)),
+  );
+  return Array.from(new Uint8Array(hash), (part) => part.toString(16).padStart(2, '0')).join('');
 }
 
 // Compare the same inputs used for preview and recheck them inside the write.
 export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount | null) {
   const account = instagram?.status === 'connected' ? instagram : null;
   return [
-    tenant.bot_config, tenant.modules_json ?? null, tenant.agenda_ready_at ?? null, tenant.schedule_mode ?? null,
-    tenant.whatsapp_ai_version ?? 0, tenant.whatsapp_ai_enabled ?? 0, tenant.whatsapp_diagnosed_at ?? null,
-    tenant.phone_number_id ?? null, tenant.wa_health_status ?? null, tenant.access_token_enc ?? null,
-    account ? JSON.stringify([account.id, account.ai_version, account.ai_enabled, account.connection_version, account.access_token_enc]) : null,
+    tenant.bot_config,
+    tenant.modules_json ?? null,
+    tenant.agenda_ready_at ?? null,
+    tenant.schedule_mode ?? null,
+    tenant.whatsapp_ai_version ?? 0,
+    tenant.whatsapp_ai_enabled ?? 0,
+    tenant.whatsapp_diagnosed_at ?? null,
+    tenant.phone_number_id ?? null,
+    tenant.wa_health_status ?? null,
+    tenant.access_token_enc ?? null,
+    account
+      ? JSON.stringify([
+          account.id,
+          account.ai_version,
+          account.ai_enabled,
+          account.connection_version,
+          account.access_token_enc,
+        ])
+      : null,
   ] as const;
 }
 

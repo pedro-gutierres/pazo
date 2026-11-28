@@ -23,8 +23,12 @@ export const INBOX_TRACKING_VIEW_HTML = `
         </div>
         <fieldset class="space-y-2">
           <legend class="font-semibold">Eventos enviados à Meta</legend>
-          <div class="grid gap-2 sm:grid-cols-2">${capiEvents.map(([value, label]) => `
-            <label class="flex items-center gap-2"><input type="checkbox" name="${value}"> ${label}</label>`).join('')}
+          <div class="grid gap-2 sm:grid-cols-2">${capiEvents
+            .map(
+              ([value, label]) => `
+            <label class="flex items-center gap-2"><input type="checkbox" name="${value}"> ${label}</label>`,
+            )
+            .join('')}
           </div>
         </fieldset>
         <p id="trackingDoubleCount" hidden class="rounded-lg border border-pazo-warning-line bg-pazo-warning-soft text-pazo-warning p-3 text-xs">Com estes dois gatilhos ligados, a Meta pode contar a mensagem e o agendamento como dois eventos LeadSubmitted.</p>
@@ -64,8 +68,12 @@ export const INBOX_TRACKING_VIEW_HTML = `
         <label id="trackingRemoveSecretLabel" hidden><input type="checkbox" name="remove_secret"> Remover segredo salvo</label>
         <fieldset class="space-y-2">
           <legend class="font-semibold">Eventos assinados</legend>
-          <div class="grid gap-2 sm:grid-cols-2">${trackingWebhookEvents.map(event => `
-            <label class="flex items-center gap-2"><input type="checkbox" name="events" value="${event}"> ${event}</label>`).join('')}
+          <div class="grid gap-2 sm:grid-cols-2">${trackingWebhookEvents
+            .map(
+              (event) => `
+            <label class="flex items-center gap-2"><input type="checkbox" name="events" value="${event}"> ${event}</label>`,
+            )
+            .join('')}
           </div>
         </fieldset>
         <div class="flex gap-2">

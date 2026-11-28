@@ -4,7 +4,13 @@ import { audioSeconds } from './audio-duration';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
-export async function prepareVoice(env: Env, tenant: Tenant, requestId: string, text: string, selectedVoiceId?: string) {
+export async function prepareVoice(
+  env: Env,
+  tenant: Tenant,
+  requestId: string,
+  text: string,
+  selectedVoiceId?: string,
+) {
   const { ELEVENLABS_API_KEY, MEDIA_BUCKET } = env;
   if (!ELEVENLABS_API_KEY || !MEDIA_BUCKET) return null;
   const usage = await planUsage(env, tenant);
@@ -12,20 +18,23 @@ export async function prepareVoice(env: Env, tenant: Tenant, requestId: string, 
 
   const voiceId = selectedVoiceId || env.ELEVENLABS_VOICE_ID;
   if (!voiceId) return null;
-  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: {
-      'xi-api-key': ELEVENLABS_API_KEY,
-      'content-type': 'application/json',
-      accept: 'audio/mpeg',
+  const response = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
+    {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'xi-api-key': ELEVENLABS_API_KEY,
+        'content-type': 'application/json',
+        accept: 'audio/mpeg',
+      },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        text: text.replace(/[*_~`]/g, ''),
+        model_id: env.ELEVENLABS_MODEL_ID || 'eleven_flash_v2_5',
+      }),
     },
-    signal: AbortSignal.timeout(15000),
-    body: JSON.stringify({
-      text: text.replace(/[*_~`]/g, ''),
-      model_id: env.ELEVENLABS_MODEL_ID || 'eleven_flash_v2_5',
-    }),
-  });
+  );
   if (!response.ok || !response.body) return null;
 
   const reader = response.body.getReader();

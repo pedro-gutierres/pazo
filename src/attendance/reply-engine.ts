@@ -1,22 +1,35 @@
 import { commercialAccess, tenantConfig } from '../account/access';
 import { finishPlanUsage, reservePlanUsage } from '../billing/plans';
 import {
-  formatBookingTime, futureCatalogSlot, professionalOffersService, selectedCatalogItems,
+  formatBookingTime,
+  futureCatalogSlot,
+  professionalOffersService,
+  selectedCatalogItems,
 } from '../catalog/catalog';
 import { channelConfig } from '../channels/config';
 import { splitInstagramText } from '../channels/instagram';
 import { currentReply, replyHistory, type Delivery } from '../channels/reply-context';
 import { arrayBufferToBase64 } from '../channels/whatsapp';
 import {
-  lastMeetingOffer, recordReplyOptOut, replyKey,
-  type InboundRow, type MeetingOffer, type ReplyRun,
+  lastMeetingOffer,
+  recordReplyOptOut,
+  replyKey,
+  type InboundRow,
+  type MeetingOffer,
+  type ReplyRun,
 } from '../channels/whatsapp-replies-repo';
 import {
-  confirmUpcomingAppointmentForContact, createAppointment, findNextMeetingSlot,
-  getUpcomingAppointments, listProfessionals,
+  confirmUpcomingAppointmentForContact,
+  createAppointment,
+  findNextMeetingSlot,
+  getUpcomingAppointments,
+  listProfessionals,
 } from '../db';
 import {
-  ruleMeeting, meetingAllowsProfessional, resolveAttendance, type ResolvedRule,
+  ruleMeeting,
+  meetingAllowsProfessional,
+  resolveAttendance,
+  type ResolvedRule,
 } from '../rules/contract';
 import type { ImageAttachment } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
@@ -24,15 +37,23 @@ import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared
 import { prepareVoice } from '../shared/voice';
 import { runAttendanceEngine, type AttendanceRuntime, type MeetingProposalOutcome } from './engine';
 
-const UNSUPPORTED_MESSAGE = 'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
+const UNSUPPORTED_MESSAGE =
+  'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
 const WAIT_FOR_TEAM = 'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.';
 
-function findProfessional(professionals: ProfessionalRecord[], id?: number, name?: string, strict = false) {
+function findProfessional(
+  professionals: ProfessionalRecord[],
+  id?: number,
+  name?: string,
+  strict = false,
+) {
   const lowered = name?.trim().toLowerCase() ?? '';
-  return (id != null ? professionals.find(pro => pro.id === id) : undefined)
-    ?? (lowered ? professionals.find(pro => pro.name.toLowerCase() === lowered) : undefined)
-    ?? (!strict && professionals.length === 1 ? professionals[0] : undefined);
+  return (
+    (id != null ? professionals.find((pro) => pro.id === id) : undefined) ??
+    (lowered ? professionals.find((pro) => pro.name.toLowerCase() === lowered) : undefined) ??
+    (!strict && professionals.length === 1 ? professionals[0] : undefined)
+  );
 }
 
 async function proposeMeetingSlot(
@@ -53,20 +74,35 @@ async function proposeMeetingSlot(
   const offer = selectedCatalogItems(config, rule)?.[0];
   if (!offer?.duration) return { ok: false, message: SCHEDULING_UNAVAILABLE };
 
-  const eligible = (await listProfessionals(env.DB, tenant.id, true)).filter(pro =>
-    meetingAllowsProfessional(meeting, pro.id) && professionalOffersService(pro, config, offer.id));
+  const eligible = (await listProfessionals(env.DB, tenant.id, true)).filter(
+    (pro) =>
+      meetingAllowsProfessional(meeting, pro.id) &&
+      professionalOffersService(pro, config, offer.id),
+  );
   const now = Date.now();
-  const received = Date.parse(row.provider_received_at ?? (row.created_at.includes(' ') ? row.created_at.replace(' ', 'T') + 'Z' : row.created_at));
-  const agreedAt = proactive ? previous?.agreedAt ?? (Number.isFinite(received) ? Math.min(now, received) : now) : undefined;
-  const requestedAt = validLocalDate(preferred) && (!proactive || previous)
-    ? Date.parse(preferred.replace(' ', 'T') + ':00-03:00') : now;
-  const earliest = Math.max(now, requestedAt, agreedAt === undefined ? now : agreedAt + 3 * 60 * 60_000);
+  const received = Date.parse(
+    row.provider_received_at ??
+      (row.created_at.includes(' ') ? row.created_at.replace(' ', 'T') + 'Z' : row.created_at),
+  );
+  const agreedAt = proactive
+    ? (previous?.agreedAt ?? (Number.isFinite(received) ? Math.min(now, received) : now))
+    : undefined;
+  const requestedAt =
+    validLocalDate(preferred) && (!proactive || previous)
+      ? Date.parse(preferred.replace(' ', 'T') + ':00-03:00')
+      : now;
+  const earliest = Math.max(
+    now,
+    requestedAt,
+    agreedAt === undefined ? now : agreedAt + 3 * 60 * 60_000,
+  );
 
   const next = await findNextMeetingSlot(env.DB, tenant.id, eligible, offer.duration, earliest);
   if (!next) {
     return {
       ok: false,
-      message: 'Não encontrei disponibilidade nas próximas duas semanas a partir desse horário. Qual outro dia funciona para você?',
+      message:
+        'Não encontrei disponibilidade nas próximas duas semanas a partir desse horário. Qual outro dia funciona para você?',
     };
   }
   const formattedTime = formatBookingTime(next.scheduledAt);
@@ -101,13 +137,16 @@ export async function generateReplyDelivery(
   const access = commercialAccess(tenant);
   const allowCatalogActions = channelConfig(config, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
-    access.modules.agenda && tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
+    access.modules.agenda &&
+      tenant.agenda_ready_at &&
+      tenant.schedule_mode &&
+      tenant.schedule_mode !== 'request',
   );
   const attendance = resolveAttendance(rule, access.modules.agenda);
   const canBookAny = attendance.canSchedule || (allowCatalogActions && canBookCatalog);
 
   let image: ImageAttachment | undefined;
-  const newestImage = rows.filter(row => row.media_type === 'image' && row.media_key).at(-1);
+  const newestImage = rows.filter((row) => row.media_type === 'image' && row.media_key).at(-1);
   if (env.MEDIA_BUCKET && newestImage?.media_key) {
     const object = await env.MEDIA_BUCKET.get(newestImage.media_key);
     if (object) {
@@ -121,24 +160,31 @@ export async function generateReplyDelivery(
     }
   }
 
-  const usefulText = rows.some(row =>
-    row.body?.trim() && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()));
+  const usefulText = rows.some(
+    (row) =>
+      row.body?.trim() &&
+      !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()),
+  );
   if (!image && !usefulText) {
     return formatDelivery(env, job, tenant, rule, rows, expected, { reply: UNSUPPORTED_MESSAGE });
   }
 
   const history = await replyHistory(env, job, rows);
   const [appointments, professionals] = canBookAny
-    ? await Promise.all([getUpcomingAppointments(env.DB, tenant.id), listProfessionals(env.DB, tenant.id, true)])
+    ? await Promise.all([
+        getUpcomingAppointments(env.DB, tenant.id),
+        listProfessionals(env.DB, tenant.id, true),
+      ])
     : [[], []];
 
   const meeting = ruleMeeting(rule);
   let loadedOffer: MeetingOffer | null | undefined;
   const getPreviousOffer = async () => {
     if (loadedOffer !== undefined) return loadedOffer;
-    loadedOffer = rule && meeting
-      ? await lastMeetingOffer(env.DB, job, run.reply_epoch, rule.id, rule.updated_at)
-      : null;
+    loadedOffer =
+      rule && meeting
+        ? await lastMeetingOffer(env.DB, job, run.reply_epoch, rule.id, rule.updated_at)
+        : null;
     return loadedOffer;
   };
 
@@ -152,12 +198,28 @@ export async function generateReplyDelivery(
       proposeMeeting: async ({ preferredAt }) => {
         if (!rule) return { ok: false, message: SCHEDULING_UNAVAILABLE };
         const previous = await getPreviousOffer();
-        const proposal = await proposeMeetingSlot(env, tenant, rule, rows.at(-1)!, preferredAt, previous);
+        const proposal = await proposeMeetingSlot(
+          env,
+          tenant,
+          rule,
+          rows.at(-1)!,
+          preferredAt,
+          previous,
+        );
         if (proposal.meetingOffer) loadedOffer = proposal.meetingOffer;
         return proposal;
       },
 
-      bookAppointment: async ({ offer, inRule, isMeeting, scheduledAt, customerName, professionalId, professionalName, notes }) => {
+      bookAppointment: async ({
+        offer,
+        inRule,
+        isMeeting,
+        scheduledAt,
+        customerName,
+        professionalId,
+        professionalName,
+        notes,
+      }) => {
         if (!rule) return { ok: false, message: SCHEDULING_UNAVAILABLE };
         const context = await currentReply(env, job, run, expected);
         if (!context) return { ok: false, aborted: true, message: '' };
@@ -168,10 +230,21 @@ export async function generateReplyDelivery(
 
         if (isMeeting && meeting) {
           const previous = await getPreviousOffer();
-          confirmedOffer = previous && previous.scheduledAt === scheduledAt && futureCatalogSlot(previous.scheduledAt)
-            ? previous : null;
+          confirmedOffer =
+            previous &&
+            previous.scheduledAt === scheduledAt &&
+            futureCatalogSlot(previous.scheduledAt)
+              ? previous
+              : null;
           if (!confirmedOffer) {
-            const nextOffer = await proposeMeetingSlot(env, tenant, rule, rows.at(-1)!, scheduledAt, previous);
+            const nextOffer = await proposeMeetingSlot(
+              env,
+              tenant,
+              rule,
+              rows.at(-1)!,
+              scheduledAt,
+              previous,
+            );
             if (nextOffer.meetingOffer) loadedOffer = nextOffer.meetingOffer;
             return {
               ok: false,
@@ -182,24 +255,32 @@ export async function generateReplyDelivery(
           finalScheduledAt = confirmedOffer.scheduledAt;
           assignedProfessionalId = confirmedOffer.professionalId;
         } else if (!inRule && !futureCatalogSlot(scheduledAt)) {
-          return { ok: false, message: 'Informe um dia e horário futuro válido para o agendamento.' };
+          return {
+            ok: false,
+            message: 'Informe um dia e horário futuro válido para o agendamento.',
+          };
         }
 
         const activeProfessionals = await listProfessionals(env.DB, tenant.id, true);
-        const eligible = activeProfessionals.filter(pro =>
-          (!isMeeting || meetingAllowsProfessional(meeting, pro.id))
-          && professionalOffersService(pro, config, offer.id));
+        const eligible = activeProfessionals.filter(
+          (pro) =>
+            (!isMeeting || meetingAllowsProfessional(meeting, pro.id)) &&
+            professionalOffersService(pro, config, offer.id),
+        );
 
         const requestedSpecific = professionalId != null || Boolean(professionalName);
-        const professional = assignedProfessionalId != null
-          ? eligible.find(pro => pro.id === assignedProfessionalId)
-          : findProfessional(eligible, professionalId, professionalName, requestedSpecific);
+        const professional =
+          assignedProfessionalId != null
+            ? eligible.find((pro) => pro.id === assignedProfessionalId)
+            : findProfessional(eligible, professionalId, professionalName, requestedSpecific);
 
         if (!professional) {
           return {
             ok: false,
             message: eligible.length
-              ? 'Qual profissional você prefere? As opções disponíveis são ' + eligible.map(item => item.name).join(', ') + '.'
+              ? 'Qual profissional você prefere? As opções disponíveis são ' +
+                eligible.map((item) => item.name).join(', ') +
+                '.'
               : SCHEDULING_UNAVAILABLE,
           };
         }
@@ -225,7 +306,8 @@ export async function generateReplyDelivery(
           offer.name,
           finalScheduledAt,
           'agendado',
-          notes || (channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp'),
+          notes ||
+            (channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp'),
           offer.duration!,
           professional.id,
           professional.name,
@@ -242,7 +324,14 @@ export async function generateReplyDelivery(
 
         if (!created.success) {
           if (isMeeting && confirmedOffer) {
-            const nextOffer = await proposeMeetingSlot(env, tenant, rule, rows.at(-1)!, finalScheduledAt, confirmedOffer);
+            const nextOffer = await proposeMeetingSlot(
+              env,
+              tenant,
+              rule,
+              rows.at(-1)!,
+              finalScheduledAt,
+              confirmedOffer,
+            );
             if (nextOffer.meetingOffer) loadedOffer = nextOffer.meetingOffer;
             return {
               ok: false,
@@ -253,10 +342,13 @@ export async function generateReplyDelivery(
           return {
             ok: false,
             outsideHours: created.outsideHours,
-            outsideHoursInstruction: created.outsideHours ? meeting?.outside_hours_instruction : undefined,
-            message: created.outsideHours && meeting?.outside_hours_instruction
-              ? `Horário fora do expediente. Siga esta orientação: ${meeting.outside_hours_instruction}`
-              : 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?',
+            outsideHoursInstruction: created.outsideHours
+              ? meeting?.outside_hours_instruction
+              : undefined,
+            message:
+              created.outsideHours && meeting?.outside_hours_instruction
+                ? `Horário fora do expediente. Siga esta orientação: ${meeting.outside_hours_instruction}`
+                : 'Esse horário ficou indisponível. Qual outro dia ou horário funciona para você?',
           };
         }
 
@@ -285,7 +377,13 @@ export async function generateReplyDelivery(
         };
         const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
         const contactWaId = job.channel === 'instagram' ? '' : job.from;
-        const confirmed = await confirmUpcomingAppointmentForContact(env.DB, tenant.id, contactWaId, phoneId, source);
+        const confirmed = await confirmUpcomingAppointmentForContact(
+          env.DB,
+          tenant.id,
+          contactWaId,
+          phoneId,
+          source,
+        );
         return confirmed
           ? { ok: true, message: 'Agendamento confirmado com sucesso.' }
           : { ok: false, message: 'A equipe pode ajudar a verificar o agendamento.' };
@@ -310,7 +408,7 @@ export async function generateReplyDelivery(
       scheduleMode: tenant.schedule_mode,
       returningCustomer,
       nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
-      existingAppointments: appointments.map(item => ({
+      existingAppointments: appointments.map((item) => ({
         scheduled_at: item.scheduled_at,
         duration: item.duration || '30 min',
         professional_id: item.professional_id,
@@ -328,7 +426,7 @@ export async function generateReplyDelivery(
   }
 
   if (!engineResult) return null;
-  if (!await currentReply(env, job, run, expected)) return null;
+  if (!(await currentReply(env, job, run, expected))) return null;
 
   return formatDelivery(env, job, tenant, rule, rows, expected, engineResult);
 }
@@ -356,20 +454,30 @@ async function formatDelivery(
   const followUpLink = result.followUpLink;
 
   let voiceKey: string | undefined;
-  const shouldUseVoice = format.voice_replies && (
-    typeof format.voice_reply_percentage === 'number'
+  const shouldUseVoice =
+    format.voice_replies &&
+    (typeof format.voice_reply_percentage === 'number'
       ? Math.random() * 100 < format.voice_reply_percentage
-      : rows.some(row => row.body?.startsWith('[Áudio transcrito]:'))
-  );
+      : rows.some((row) => row.body?.startsWith('[Áudio transcrito]:')));
   if (job.channel !== 'instagram' && !followUpLink && shouldUseVoice) {
-    try { voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key; }
-    catch { console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id }); }
+    try {
+      voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key;
+    } catch {
+      console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id });
+    }
   }
 
-  const paragraphs = format.split_messages && !voiceKey
-    ? text.split(/\r?\n(?:[ \t]*\r?\n)+/).map(part => part.trim()).filter(Boolean)
-    : [text];
-  const parts = paragraphs.length <= 3 ? paragraphs : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
+  const paragraphs =
+    format.split_messages && !voiceKey
+      ? text
+          .split(/\r?\n(?:[ \t]*\r?\n)+/)
+          .map((part) => part.trim())
+          .filter(Boolean)
+      : [text];
+  const parts =
+    paragraphs.length <= 3
+      ? paragraphs
+      : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
 
   if (job.channel === 'instagram') {
     const instagramParts = parts.flatMap(splitInstagramText);
@@ -388,7 +496,8 @@ async function formatDelivery(
 
   if (followUpLink) {
     const last = parts.length - 1;
-    parts[last] = parts[last].slice(0, 4000 - followUpLink.length - 2).trim() + '\n\n' + followUpLink;
+    parts[last] =
+      parts[last].slice(0, 4000 - followUpLink.length - 2).trim() + '\n\n' + followUpLink;
   }
 
   return {

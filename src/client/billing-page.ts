@@ -23,8 +23,13 @@ let activeSetupState: {
 } | null = null;
 
 const planDate = (value: string | number | Date) =>
-  new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) + ' (Brasília)';
-const planMoney = (value: number) => (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  new Date(value).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }) + ' (Brasília)';
+const planMoney = (value: number) =>
+  (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const quotaLabels: Record<string, string> = {
   responses: 'Respostas com IA',
   transcription: 'Transcrição',
@@ -35,7 +40,8 @@ const quotaLabels: Record<string, string> = {
 function quotaAmount(metric: string, value: number | null) {
   if (value === null) return 'Ilimitado';
   if (metric === 'transcription' || metric === 'voice') {
-    const minutes = Math.floor(value / 60), seconds = value % 60;
+    const minutes = Math.floor(value / 60),
+      seconds = value % 60;
     return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
   }
   return value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -81,7 +87,9 @@ function renderBillingUsage(data: any, _canManage: boolean) {
   if (resetEl) {
     resetEl.textContent = usage.reset_at
       ? 'Próxima reposição das cotas em ' + planDate(usage.reset_at)
-      : 'Reposição após confirmação do pagamento. Tolerância até ' + planDate(usage.grace_until) + '.';
+      : 'Reposição após confirmação do pagamento. Tolerância até ' +
+        planDate(usage.grace_until) +
+        '.';
   }
   const rows = Object.entries(quotaLabels).map(([metric, label]) => {
     const row = document.createElement('div');
@@ -97,22 +105,40 @@ function renderBillingUsage(data: any, _canManage: boolean) {
 
 function renderBillingMigration(migration: any, canManage: boolean) {
   billingMigration = migration;
-  document.getElementById('billingMigration')?.classList.toggle('hidden', !migration?.source || !migration?.target);
+  document
+    .getElementById('billingMigration')
+    ?.classList.toggle('hidden', !migration?.source || !migration?.target);
   if (!migration?.source || !migration?.target) return;
-  const describe = (offer: any) => `${offer.name} · ${planMoney(offer[migration.cycle])}${migration.cycle === 'yearly' ? '/ano' : '/mês'}`
-    + ` · ${Object.entries(quotaLabels).map(([metric, label]) => `${label} ${quotaAmount(metric, offer[metric])}`).join(' · ')}`
-    + ' · Agendas ilimitadas';
-  document.getElementById('billingMigrationOld')!.textContent = 'Oferta atual · ' + describe(migration.source);
-  document.getElementById('billingMigrationNew')!.textContent = 'Nova oferta · ' + describe(migration.target);
-  document.getElementById('billingMigrationDates')!.textContent = migration.status === 'accepted'
-    ? 'Aceite registrado. Renovação prevista para ' + planDate(migration.effective_at) + '.'
-    : migration.status === 'review'
-      ? 'A atualização está em análise.'
-      : `Mudança prevista para ${planDate(migration.effective_at)}. Aceite até ${planDate(migration.accept_by)}. Sem aceite, o plano passa ao Free ao fim do período pago.`;
-  document.getElementById('billingMigrationAccept')?.classList.toggle('hidden', !canManage || migration.status !== 'offered' || Date.parse(migration.accept_by) <= Date.now());
+  const describe = (offer: any) =>
+    `${offer.name} · ${planMoney(offer[migration.cycle])}${migration.cycle === 'yearly' ? '/ano' : '/mês'}` +
+    ` · ${Object.entries(quotaLabels)
+      .map(([metric, label]) => `${label} ${quotaAmount(metric, offer[metric])}`)
+      .join(' · ')}` +
+    ' · Agendas ilimitadas';
+  document.getElementById('billingMigrationOld')!.textContent =
+    'Oferta atual · ' + describe(migration.source);
+  document.getElementById('billingMigrationNew')!.textContent =
+    'Nova oferta · ' + describe(migration.target);
+  document.getElementById('billingMigrationDates')!.textContent =
+    migration.status === 'accepted'
+      ? 'Aceite registrado. Renovação prevista para ' + planDate(migration.effective_at) + '.'
+      : migration.status === 'review'
+        ? 'A atualização está em análise.'
+        : `Mudança prevista para ${planDate(migration.effective_at)}. Aceite até ${planDate(migration.accept_by)}. Sem aceite, o plano passa ao Free ao fim do período pago.`;
+  document
+    .getElementById('billingMigrationAccept')
+    ?.classList.toggle(
+      'hidden',
+      !canManage || migration.status !== 'offered' || Date.parse(migration.accept_by) <= Date.now(),
+    );
 }
 
-async function changeBilling(button: HTMLButtonElement | null, path: string, body: unknown, message: string) {
+async function changeBilling(
+  button: HTMLButtonElement | null,
+  path: string,
+  body: unknown,
+  message: string,
+) {
   if (button) button.disabled = true;
   try {
     const response = await fetch('/api/billing/' + path, {
@@ -147,13 +173,20 @@ async function acceptPlanOffer(button: HTMLButtonElement) {
     });
     const quote = await response.json();
     if (!response.ok) throw new Error(quote.error);
-    if (await window.pazoUI?.confirmAction?.({
-      title: 'Aceitar nova oferta?',
-      message: `${migration.target.name} será cobrado por ${planMoney(quote.next_amount)} em ${planDate(quote.effective_at)}.`,
-      action: 'Aceitar oferta',
-      opener: button,
-    })) {
-      await changeBilling(button, 'accept-offer', { id: migration.id, offer_id: migration.target.id, fingerprint: quote.fingerprint }, 'Nova oferta confirmada.');
+    if (
+      await window.pazoUI?.confirmAction?.({
+        title: 'Aceitar nova oferta?',
+        message: `${migration.target.name} será cobrado por ${planMoney(quote.next_amount)} em ${planDate(quote.effective_at)}.`,
+        action: 'Aceitar oferta',
+        opener: button,
+      })
+    ) {
+      await changeBilling(
+        button,
+        'accept-offer',
+        { id: migration.id, offer_id: migration.target.id, fingerprint: quote.fingerprint },
+        'Nova oferta confirmada.',
+      );
     }
   } catch (error: any) {
     showToast?.(error.message || 'Não foi possível consultar a cobrança.', 'rose');
@@ -180,7 +213,8 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       const returningSessionId = search.get('checkout_session_id');
       if (returningSessionId && returningSessionId.startsWith('cs_')) {
         search.delete('checkout_session_id');
-        const nextUrl = location.pathname + (search.toString() ? '?' + search.toString() : '') + location.hash;
+        const nextUrl =
+          location.pathname + (search.toString() ? '?' + search.toString() : '') + location.hash;
         history.replaceState(null, '', nextUrl);
         try {
           const confirmed = await confirmStripeSessionOnServer(returningSessionId);
@@ -196,27 +230,44 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
     if (!response.ok) throw new Error();
     latestBillingData = data;
 
-    const canManage = window.currentUser?.canManageBilling === true || (typeof currentUser !== 'undefined' && currentUser?.canManageBilling === true);
-    document.getElementById('billingAvailability')!.textContent = data.environment === 'sandbox' && data.enabled
-      ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
-      : !data.enabled ? 'Pagamento temporariamente indisponível.' : '';
+    const canManage =
+      window.currentUser?.canManageBilling === true ||
+      (typeof currentUser !== 'undefined' && currentUser?.canManageBilling === true);
+    document.getElementById('billingAvailability')!.textContent =
+      data.environment === 'sandbox' && data.enabled
+        ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
+        : !data.enabled
+          ? 'Pagamento temporariamente indisponível.'
+          : '';
     const currentPlan = data.current_offer?.name || data.plans[data.plan]?.name || data.plan;
     document.getElementById('billingCurrentPlan')!.textContent = 'Plano ' + currentPlan;
-    document.getElementById('billingValidity')!.textContent = data.plan === 'free'
-      ? 'Sem cobrança'
-      : data.usage?.grace_until
-        ? 'Acesso temporário até ' + planDate(data.usage.grace_until)
-        : data.ends_at
-          ? 'Acesso pago até ' + planDate(data.ends_at)
-          : 'Acesso ativo';
+    document.getElementById('billingValidity')!.textContent =
+      data.plan === 'free'
+        ? 'Sem cobrança'
+        : data.usage?.grace_until
+          ? 'Acesso temporário até ' + planDate(data.usage.grace_until)
+          : data.ends_at
+            ? 'Acesso pago até ' + planDate(data.ends_at)
+            : 'Acesso ativo';
 
     renderBillingUsage(data, canManage);
     renderBillingMigration(data.migration, canManage);
     document.getElementById('billingReview')?.classList.toggle('hidden', !data.review);
-    document.getElementById('billingChangeActions')?.classList.toggle('hidden', !canManage || data.canceling_change || data.pending?.status !== 'applied' || data.pending.plan === 'free');
+    document
+      .getElementById('billingChangeActions')
+      ?.classList.toggle(
+        'hidden',
+        !canManage ||
+          data.canceling_change ||
+          data.pending?.status !== 'applied' ||
+          data.pending.plan === 'free',
+      );
 
-    const nextPlan = data.pending ? data.pending.name || data.plans[data.pending.plan]?.name : currentPlan;
-    let nextLabel = '', nextDetails = '';
+    const nextPlan = data.pending
+      ? data.pending.name || data.plans[data.pending.plan]?.name
+      : currentPlan;
+    let nextLabel = '',
+      nextDetails = '';
     if (data.canceling_change) {
       nextLabel = 'Renovação desativada';
       nextDetails = 'A Stripe está confirmando o cancelamento da troca para o ' + nextPlan + '.';
@@ -231,10 +282,17 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       nextDetails = 'Atualize seu cartão ou confira a cobrança na Stripe.';
     } else if (data.plan !== 'free' && data.renewal_canceled) {
       nextLabel = 'Renovação desativada';
-      nextDetails = 'O plano termina ao fim do período pago, sem nova cobrança automática.' + (data.ends_at ? ' O Free começa em ' + planDate(data.ends_at) + '.' : '');
+      nextDetails =
+        'O plano termina ao fim do período pago, sem nova cobrança automática.' +
+        (data.ends_at ? ' O Free começa em ' + planDate(data.ends_at) + '.' : '');
     } else if (data.pending && data.auto_renew) {
       nextLabel = 'Troca agendada para o ' + nextPlan;
-      nextDetails = 'Cobrança prevista ' + (data.pending.amount == null ? '' : 'de ' + planMoney(data.pending.amount) + ' ') + 'para ' + planDate(data.pending.effective_at) + '. O acesso muda após o pagamento.';
+      nextDetails =
+        'Cobrança prevista ' +
+        (data.pending.amount == null ? '' : 'de ' + planMoney(data.pending.amount) + ' ') +
+        'para ' +
+        planDate(data.pending.effective_at) +
+        '. O acesso muda após o pagamento.';
     } else if (data.auto_renew && data.ends_at && data.plan !== 'free') {
       nextLabel = 'Próxima renovação do ' + currentPlan;
       nextDetails = planDate(data.next_charge_at || data.ends_at);
@@ -249,9 +307,15 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
 
     const portalActions = document.getElementById('billingPortalActions');
     const portalButton = document.getElementById('billingPortal') as HTMLButtonElement | null;
-    const pmButton = document.getElementById('billingUpdatePaymentMethod') as HTMLButtonElement | null;
-    const renewalButton = document.getElementById('billingRenewalAction') as HTMLButtonElement | null;
-    const canManageCustomer = Boolean(canManage && (data.can_open_portal || data.can_manage_payment_method));
+    const pmButton = document.getElementById(
+      'billingUpdatePaymentMethod',
+    ) as HTMLButtonElement | null;
+    const renewalButton = document.getElementById(
+      'billingRenewalAction',
+    ) as HTMLButtonElement | null;
+    const canManageCustomer = Boolean(
+      canManage && (data.can_open_portal || data.can_manage_payment_method),
+    );
     portalActions?.classList.toggle('hidden', !canManageCustomer);
     if (portalButton) portalButton.disabled = !data.can_open_portal || openingBillingPortal;
     if (pmButton) {
@@ -259,32 +323,65 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       pmButton.disabled = !data.can_manage_payment_method || paymentMethodBusy;
     }
     if (renewalButton) {
-      const showRenewal = Boolean(canManage && data.plan !== 'free' && data.has_subscription && data.enabled && !data.canceling_change);
+      const showRenewal = Boolean(
+        canManage &&
+          data.plan !== 'free' &&
+          data.has_subscription &&
+          data.enabled &&
+          !data.canceling_change,
+      );
       renewalButton.classList.toggle('hidden', !showRenewal);
-      renewalButton.textContent = data.renewal_canceled ? 'Reativar renovação' : 'Desativar renovação';
+      renewalButton.textContent = data.renewal_canceled
+        ? 'Reativar renovação'
+        : 'Desativar renovação';
       renewalButton.disabled = !showRenewal;
     }
 
-    for (const card of document.querySelectorAll('#planOffers [data-plan]') as Iterable<HTMLElement>) {
-      const tier = card.dataset.plan!, plan = data.plans[tier];
-      if (!plan) { card.hidden = true; continue; }
+    for (const card of document.querySelectorAll(
+      '#planOffers [data-plan]',
+    ) as Iterable<HTMLElement>) {
+      const tier = card.dataset.plan!,
+        plan = data.plans[tier];
+      if (!plan) {
+        card.hidden = true;
+        continue;
+      }
       const current = tier === data.plan && data.selected;
       const scheduled = data.pending?.plan === tier && data.pending.status === 'applied';
-      const freeUnavailable = tier === 'free' && (data.can_select_free === false || (data.can_select_free === undefined && data.plan !== 'free'));
+      const freeUnavailable =
+        tier === 'free' &&
+        (data.can_select_free === false ||
+          (data.can_select_free === undefined && data.plan !== 'free'));
       const actions = card.querySelector('.pazo-plan-actions') as any;
       const blocked = Boolean(scheduled || freeUnavailable || (current && tier === 'free'));
       actions.dataset.blocked = String(blocked);
-      actions.dataset.currentCycle = current && data.current_offer?.id === plan.id
-        ? data.billing_cycle || 'all'
-        : current && !data.current_offer ? 'all' : '';
-      const hidden = blocked || actions.dataset.currentCycle === 'all' || actions.dataset.currentCycle === document.getElementById('planOffers')?.dataset.cycle;
+      actions.dataset.currentCycle =
+        current && data.current_offer?.id === plan.id
+          ? data.billing_cycle || 'all'
+          : current && !data.current_offer
+            ? 'all'
+            : '';
+      const hidden =
+        blocked ||
+        actions.dataset.currentCycle === 'all' ||
+        actions.dataset.currentCycle === document.getElementById('planOffers')?.dataset.cycle;
       actions.classList.toggle('hidden', hidden);
       for (const button of actions.querySelectorAll('button')) {
-        button.disabled = blocked || !canManage || (tier !== 'free' && !data.enabled) || Boolean(data.pending) || Boolean(data.migration) || data.review;
+        button.disabled =
+          blocked ||
+          !canManage ||
+          (tier !== 'free' && !data.enabled) ||
+          Boolean(data.pending) ||
+          Boolean(data.migration) ||
+          data.review;
       }
       const badge = card.querySelector('.pazo-price-badge') as any;
       badge.classList.toggle('hidden', !current && !scheduled);
-      badge.textContent = current ? 'Plano atual' : data.canceling_change ? 'Cancelando troca' : 'Troca agendada';
+      badge.textContent = current
+        ? 'Plano atual'
+        : data.canceling_change
+          ? 'Cancelando troca'
+          : 'Troca agendada';
     }
 
     if (typeof location !== 'undefined' && location.search) {
@@ -294,17 +391,22 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       if (requestedPlan) {
         search.delete('checkout_plan');
         search.delete('checkout_cycle');
-        const nextUrl = location.pathname + (search.toString() ? '?' + search.toString() : '') + location.hash;
+        const nextUrl =
+          location.pathname + (search.toString() ? '?' + search.toString() : '') + location.hash;
         history.replaceState(null, '', nextUrl);
-        if (requestedCycle === 'monthly' || requestedCycle === 'yearly') setPlanCycle(requestedCycle);
+        if (requestedCycle === 'monthly' || requestedCycle === 'yearly')
+          setPlanCycle(requestedCycle);
         void openPazoCheckout(requestedPlan);
       }
     }
   } catch (err: any) {
     if (signal?.aborted || err?.name === 'AbortError') return;
     const avail = document.getElementById('billingAvailability');
-    if (avail) avail.textContent = 'Não foi possível atualizar o plano. Recarregue para tentar novamente.';
-    for (const button of document.querySelectorAll('.pazo-plan-actions button, #billingPortal') as Iterable<HTMLButtonElement>) {
+    if (avail)
+      avail.textContent = 'Não foi possível atualizar o plano. Recarregue para tentar novamente.';
+    for (const button of document.querySelectorAll(
+      '.pazo-plan-actions button, #billingPortal',
+    ) as Iterable<HTMLButtonElement>) {
       button.disabled = true;
     }
   }
@@ -315,20 +417,33 @@ function setPlanCycle(cycle: string) {
   if (!offers || offers.dataset.cycle === cycle) return;
   offers.dataset.cycle = cycle;
   for (const actions of offers.querySelectorAll('.pazo-plan-actions') as Iterable<HTMLElement>) {
-    actions.classList.toggle('hidden', actions.dataset.blocked === 'true' || actions.dataset.currentCycle === 'all' || actions.dataset.currentCycle === cycle);
+    actions.classList.toggle(
+      'hidden',
+      actions.dataset.blocked === 'true' ||
+        actions.dataset.currentCycle === 'all' ||
+        actions.dataset.currentCycle === cycle,
+    );
   }
   if (typeof cancelAnimationFrame === 'function' && planPriceFrame !== undefined) {
     cancelAnimationFrame(planPriceFrame);
   }
 
-  const prices = Array.from(offers.querySelectorAll('[data-yearly][data-monthly]'), (element: any) => ({
-    element, start: Number(element.dataset.value), end: Number(element.dataset[cycle]),
-  }));
+  const prices = Array.from(
+    offers.querySelectorAll('[data-yearly][data-monthly]'),
+    (element: any) => ({
+      element,
+      start: Number(element.dataset.value),
+      end: Number(element.dataset[cycle]),
+    }),
+  );
   const display = (element: any, value: number) => {
     element.dataset.value = String(value);
     element.textContent = value.toLocaleString('pt-BR');
   };
-  if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
     for (const { element, end } of prices) display(element, end);
     return;
   }
@@ -337,15 +452,20 @@ function setPlanCycle(cycle: string) {
     startedAt ??= now;
     const progress = Math.min((now - startedAt) / 320, 1);
     const eased = 1 - (1 - progress) ** 2;
-    for (const { element, start, end } of prices) display(element, progress === 1 ? end : Math.round(start + (end - start) * eased));
+    for (const { element, start, end } of prices)
+      display(element, progress === 1 ? end : Math.round(start + (end - start) * eased));
     if (progress < 1) planPriceFrame = requestAnimationFrame(animate);
   }
   planPriceFrame = requestAnimationFrame(animate);
 }
 
 function destroyCheckoutElement() {
-  try { activeCheckoutState?.paymentElement?.destroy?.(); } catch {}
-  try { activeCheckoutState?.paymentElement?.unmount?.(); } catch {}
+  try {
+    activeCheckoutState?.paymentElement?.destroy?.();
+  } catch {}
+  try {
+    activeCheckoutState?.paymentElement?.unmount?.();
+  } catch {}
   const container = document.getElementById('billingPaymentElement');
   if (container) container.replaceChildren();
 }
@@ -369,7 +489,9 @@ async function billingPost(path: string, body: unknown) {
   });
   const result = await response.json();
   if (!response.ok) {
-    throw Object.assign(new Error(result.error || 'Não foi possível preparar o pagamento.'), { code: result.code });
+    throw Object.assign(new Error(result.error || 'Não foi possível preparar o pagamento.'), {
+      code: result.code,
+    });
   }
   return result;
 }
@@ -384,7 +506,17 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
   const statusEl = document.getElementById('billingCheckoutStatus');
   const paymentWrap = document.getElementById('billingPaymentElementWrap');
   const submitBtn = document.getElementById('billingCheckoutSubmit') as HTMLButtonElement | null;
-  if (!modal || !titleEl || !statusEl || !submitBtn || !summaryBox || !summaryEl || !effectiveEl || !paymentWrap) return;
+  if (
+    !modal ||
+    !titleEl ||
+    !statusEl ||
+    !submitBtn ||
+    !summaryBox ||
+    !summaryEl ||
+    !effectiveEl ||
+    !paymentWrap
+  )
+    return;
 
   checkoutOpener = opener || (document.activeElement as unknown as HTMLElement | null);
   destroyCheckoutElement();
@@ -402,7 +534,8 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
   submitBtn.disabled = true;
   submitBtn.classList.remove('hidden');
   submitBtn.textContent = plan === 'free' ? 'Confirmar plano Free' : 'Concluir pagamento';
-  statusEl.textContent = plan === 'free' ? 'Conferindo condições...' : 'Preparando pagamento seguro...';
+  statusEl.textContent =
+    plan === 'free' ? 'Conferindo condições...' : 'Preparando pagamento seguro...';
   modal.classList.remove('hidden');
 
   activeCheckoutState = { plan, cycle };
@@ -419,12 +552,18 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
   checkoutBusy = true;
   try {
     const conditions = await billingPost('/api/billing/preview', { plan, cycle });
-    if (!activeCheckoutState || activeCheckoutState.plan !== plan || activeCheckoutState.cycle !== cycle) return;
+    if (
+      !activeCheckoutState ||
+      activeCheckoutState.plan !== plan ||
+      activeCheckoutState.cycle !== cycle
+    )
+      return;
     activeCheckoutState.preview = conditions;
 
-    summaryEl.textContent = conditions.cycle === 'yearly'
-      ? `${planMoney(conditions.amount)} por ano (${planMoney(conditions.amount / 12)}/mês)`
-      : `${planMoney(conditions.amount)} por mês`;
+    summaryEl.textContent =
+      conditions.cycle === 'yearly'
+        ? `${planMoney(conditions.amount)} por ano (${planMoney(conditions.amount / 12)}/mês)`
+        : `${planMoney(conditions.amount)} por mês`;
     effectiveEl.textContent = conditions.scheduled
       ? `Seu plano atual permanece até ${planDate(conditions.effective_at)}. Próxima cobrança prevista: ${planMoney(conditions.next_amount)} nessa data.`
       : 'O plano começa após a confirmação do pagamento e renova automaticamente até o cancelamento.';
@@ -457,9 +596,10 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
     activeCheckoutState.sdk = sdk;
     activeCheckoutState.paymentElement = paymentElement;
     paymentWrap.classList.remove('hidden');
-    statusEl.textContent = session.environment === 'sandbox'
-      ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
-      : 'Informe os dados de pagamento para liberar seu plano na hora.';
+    statusEl.textContent =
+      session.environment === 'sandbox'
+        ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
+        : 'Informe os dados de pagamento para liberar seu plano na hora.';
     submitBtn.disabled = false;
   } catch (error: any) {
     if (error.code === 'PAYMENT_PENDING') {
@@ -490,17 +630,25 @@ async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: st
       const res = await fetch('/api/billing', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (data.plan === plan && data.ends_at && (!data.billing_cycle || data.billing_cycle === cycle)) {
+        if (
+          data.plan === plan &&
+          data.ends_at &&
+          (!data.billing_cycle || data.billing_cycle === cycle)
+        ) {
           closeBillingCheckoutModal(false);
           showToast?.('Plano confirmado e ativo!');
           await loadBilling();
           return;
         }
       }
-    } catch { /* Retry on transient network failure. */ }
-    await new Promise(resolve => setTimeout(resolve, 2500));
+    } catch {
+      /* Retry on transient network failure. */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2500));
   }
-  if (statusEl) statusEl.textContent = 'O pagamento está em confirmação. Você pode acompanhar o status na página Plano.';
+  if (statusEl)
+    statusEl.textContent =
+      'O pagamento está em confirmação. Você pode acompanhar o status na página Plano.';
 }
 
 async function submitBillingCheckout() {
@@ -529,7 +677,11 @@ async function submitBillingCheckout() {
         fingerprint: preview.fingerprint,
       });
       closeBillingCheckoutModal(false);
-      showToast?.(result.effective_at ? 'Troca agendada para ' + planDate(result.effective_at) + '.' : 'Troca agendada.');
+      showToast?.(
+        result.effective_at
+          ? 'Troca agendada para ' + planDate(result.effective_at) + '.'
+          : 'Troca agendada.',
+      );
       await loadBilling();
       return;
     }
@@ -541,7 +693,10 @@ async function submitBillingCheckout() {
     }
     const result = await loaded.actions.confirm({ redirect: 'if_required' });
     if (result?.error || result?.type === 'error') {
-      throw new Error(result?.error?.message || 'Não foi possível concluir o pagamento. Confira os dados informados.');
+      throw new Error(
+        result?.error?.message ||
+          'Não foi possível concluir o pagamento. Confira os dados informados.',
+      );
     }
     statusEl.textContent = 'Verificando confirmação na Stripe...';
     const confirmed = await confirmStripeSessionOnServer(sessionId);
@@ -562,8 +717,12 @@ async function submitBillingCheckout() {
 }
 
 function destroySetupElement() {
-  try { activeSetupState?.paymentElement?.destroy?.(); } catch {}
-  try { activeSetupState?.paymentElement?.unmount?.(); } catch {}
+  try {
+    activeSetupState?.paymentElement?.destroy?.();
+  } catch {}
+  try {
+    activeSetupState?.paymentElement?.unmount?.();
+  } catch {}
   const container = document.getElementById('billingSetupElement');
   if (container) container.replaceChildren();
 }
@@ -582,7 +741,9 @@ async function openPaymentMethodModal(opener?: HTMLElement | null) {
   const modal = document.getElementById('billingPaymentMethodModal');
   const statusEl = document.getElementById('billingPaymentMethodStatus');
   const wrap = document.getElementById('billingSetupElementWrap');
-  const submitBtn = document.getElementById('billingPaymentMethodSubmit') as HTMLButtonElement | null;
+  const submitBtn = document.getElementById(
+    'billingPaymentMethodSubmit',
+  ) as HTMLButtonElement | null;
   if (!modal || !statusEl || !wrap || !submitBtn) return;
 
   paymentMethodOpener = opener || (document.activeElement as unknown as HTMLElement | null);
@@ -607,9 +768,10 @@ async function openPaymentMethodModal(opener?: HTMLElement | null) {
     paymentElement.mount('#billingSetupElement');
     activeSetupState = { setupIntentId: data.setupIntentId, stripe, elements, paymentElement };
     wrap.classList.remove('hidden');
-    statusEl.textContent = data.environment === 'sandbox'
-      ? 'Ambiente de testes da Stripe. Informe um cartão de teste.'
-      : 'Informe o novo cartão para futuras cobranças.';
+    statusEl.textContent =
+      data.environment === 'sandbox'
+        ? 'Ambiente de testes da Stripe. Informe um cartão de teste.'
+        : 'Informe o novo cartão para futuras cobranças.';
     submitBtn.disabled = false;
   } catch (error: any) {
     statusEl.textContent = error.message || 'Não foi possível carregar o formulário.';
@@ -620,7 +782,9 @@ async function openPaymentMethodModal(opener?: HTMLElement | null) {
 
 async function submitPaymentMethodModal() {
   if (paymentMethodBusy || !activeSetupState) return;
-  const submitBtn = document.getElementById('billingPaymentMethodSubmit') as HTMLButtonElement | null;
+  const submitBtn = document.getElementById(
+    'billingPaymentMethodSubmit',
+  ) as HTMLButtonElement | null;
   const statusEl = document.getElementById('billingPaymentMethodStatus');
   if (!submitBtn || !statusEl) return;
 
@@ -634,8 +798,11 @@ async function submitPaymentMethodModal() {
       redirect: 'if_required',
       confirmParams: { return_url: location.href },
     });
-    if (result?.error) throw new Error(result.error.message || 'Não foi possível validar o cartão.');
-    await billingPost('/api/billing/payment-method/confirm', { setup_intent_id: result?.setupIntent?.id || setupIntentId });
+    if (result?.error)
+      throw new Error(result.error.message || 'Não foi possível validar o cartão.');
+    await billingPost('/api/billing/payment-method/confirm', {
+      setup_intent_id: result?.setupIntent?.id || setupIntentId,
+    });
     closePaymentMethodModal(false);
     showToast?.('Meio de pagamento atualizado.');
     await loadBilling();
@@ -652,7 +819,8 @@ async function toggleBillingRenewal(button: HTMLButtonElement) {
   if (!enable && window.pazoUI?.confirmAction) {
     const confirmed = await window.pazoUI.confirmAction({
       title: 'Desativar renovação automática?',
-      message: 'Seu acesso pago continua ativo até o fim do período atual e nenhuma nova cobrança será feita.',
+      message:
+        'Seu acesso pago continua ativo até o fim do período atual e nenhuma nova cobrança será feita.',
       action: 'Desativar renovação',
       opener: button,
     });
@@ -678,7 +846,8 @@ async function openBillingPortal() {
       body: '{}',
     });
     const data = await response.json();
-    if (!response.ok || !data.url) throw new Error(data.error || 'Não foi possível abrir o gerenciamento na Stripe.');
+    if (!response.ok || !data.url)
+      throw new Error(data.error || 'Não foi possível abrir o gerenciamento na Stripe.');
     window.location.assign(data.url);
   } catch (error: any) {
     showToast?.(error.message, 'rose');
@@ -688,19 +857,25 @@ async function openBillingPortal() {
   }
 }
 
-document.addEventListener('keydown', event => {
+document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if (!document.getElementById('billingCheckoutModal')?.classList.contains('hidden')) closeBillingCheckoutModal();
-  if (!document.getElementById('billingPaymentMethodModal')?.classList.contains('hidden')) closePaymentMethodModal();
+  if (!document.getElementById('billingCheckoutModal')?.classList.contains('hidden'))
+    closeBillingCheckoutModal();
+  if (!document.getElementById('billingPaymentMethodModal')?.classList.contains('hidden'))
+    closePaymentMethodModal();
 });
 
-window.addEventListener('pageshow', event => {
+window.addEventListener('pageshow', (event) => {
   if (event.persisted && document.body.dataset.view === 'plan') void loadBilling();
 });
 
 Object.assign(window, {
-  get openingBillingPortal() { return openingBillingPortal; },
-  set openingBillingPortal(v) { openingBillingPortal = v; },
+  get openingBillingPortal() {
+    return openingBillingPortal;
+  },
+  set openingBillingPortal(v) {
+    openingBillingPortal = v;
+  },
   quotaAmount,
   renderBillingUsage,
   renderBillingMigration,

@@ -1,7 +1,11 @@
 import type { Env, Tenant } from '../shared/types';
 
 export class StripeApiError extends Error {
-  constructor(public status: number, public code?: string, public type?: string) {
+  constructor(
+    public status: number,
+    public code?: string,
+    public type?: string,
+  ) {
     super(`STRIPE_${status}${code ? '_' + code : ''}`);
   }
 }
@@ -92,10 +96,12 @@ export async function stripeRequest<T = any>(
     ...(body !== undefined ? { body } : {}),
   });
   if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: { code?: string; type?: string } } | null;
+    const payload = (await response.json().catch(() => null)) as {
+      error?: { code?: string; type?: string };
+    } | null;
     throw new StripeApiError(response.status, payload?.error?.code, payload?.error?.type);
   }
-  return await response.json() as T;
+  return (await response.json()) as T;
 }
 
 export function stripeId(value: unknown): string | null {
@@ -113,12 +119,18 @@ export function subscriptionItem(sub: any): any | null {
 
 export function subscriptionPeriod(sub: any): { start: number | null; end: number | null } {
   const item = subscriptionItem(sub);
-  const start = typeof sub?.current_period_start === 'number'
-    ? sub.current_period_start
-    : typeof item?.current_period_start === 'number' ? item.current_period_start : null;
-  const end = typeof sub?.current_period_end === 'number'
-    ? sub.current_period_end
-    : typeof item?.current_period_end === 'number' ? item.current_period_end : null;
+  const start =
+    typeof sub?.current_period_start === 'number'
+      ? sub.current_period_start
+      : typeof item?.current_period_start === 'number'
+        ? item.current_period_start
+        : null;
+  const end =
+    typeof sub?.current_period_end === 'number'
+      ? sub.current_period_end
+      : typeof item?.current_period_end === 'number'
+        ? item.current_period_end
+        : null;
   return { start, end };
 }
 
@@ -135,11 +147,14 @@ export function invoiceLineQuantity(line: any): number {
 }
 
 export function unixToIso(seconds: number | null | undefined): string | null {
-  return typeof seconds === 'number' && Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString() : null;
+  return typeof seconds === 'number' && Number.isFinite(seconds)
+    ? new Date(seconds * 1000).toISOString()
+    : null;
 }
 
 export async function ownedSubscription(env: Env, tenant: Tenant) {
-  if (!tenant.stripe_subscription_id || !tenant.stripe_customer_id) throw new Error('PLAN_NOT_LINKED');
+  if (!tenant.stripe_subscription_id || !tenant.stripe_customer_id)
+    throw new Error('PLAN_NOT_LINKED');
   const sub = await stripeRequest(
     env,
     `/subscriptions/${encodeURIComponent(tenant.stripe_subscription_id)}`,
@@ -147,9 +162,9 @@ export async function ownedSubscription(env: Env, tenant: Tenant) {
     'GET',
   );
   if (
-    sub.id !== tenant.stripe_subscription_id
-    || stripeId(sub.customer) !== tenant.stripe_customer_id
-    || sub.metadata?.tenant_id !== tenant.id
+    sub.id !== tenant.stripe_subscription_id ||
+    stripeId(sub.customer) !== tenant.stripe_customer_id ||
+    sub.metadata?.tenant_id !== tenant.id
   ) {
     throw new Error('PLAN_NOT_OWNED');
   }
@@ -157,14 +172,21 @@ export async function ownedSubscription(env: Env, tenant: Tenant) {
 }
 
 export async function withBillingLock<T>(env: Env, tenantId: string, action: () => Promise<T>) {
-  const token = crypto.randomUUID(), now = Date.now();
-  const lock = await env.DB.prepare('UPDATE tenants SET billing_lock_token=?2,billing_lock_until=?3 WHERE id=?1 AND billing_lock_until<=?4')
-    .bind(tenantId, token, now + 120000, now).run();
+  const token = crypto.randomUUID(),
+    now = Date.now();
+  const lock = await env.DB.prepare(
+    'UPDATE tenants SET billing_lock_token=?2,billing_lock_until=?3 WHERE id=?1 AND billing_lock_until<=?4',
+  )
+    .bind(tenantId, token, now + 120000, now)
+    .run();
   if (!lock.meta.changes) throw new Error('BILLING_BUSY');
   try {
     return await action();
   } finally {
-    await env.DB.prepare('UPDATE tenants SET billing_lock_until=0,billing_lock_token=NULL WHERE id=?1 AND billing_lock_token=?2')
-      .bind(tenantId, token).run();
+    await env.DB.prepare(
+      'UPDATE tenants SET billing_lock_until=0,billing_lock_token=NULL WHERE id=?1 AND billing_lock_token=?2',
+    )
+      .bind(tenantId, token)
+      .run();
   }
 }

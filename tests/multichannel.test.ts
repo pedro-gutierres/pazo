@@ -1,227 +1,483 @@
-import { serviceRule, handoffRule, seedRule, claudeText, claudeToolUse, lastToolResult } from './helpers/rule-fixtures';
+import {
+  serviceRule,
+  handoffRule,
+  seedRule,
+  claudeText,
+  claudeToolUse,
+  lastToolResult,
+} from './helpers/rule-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from './helpers/d1-mock';
-import { patchTenantConfig, getTenantConfig, isCrucialConfigComplete, createAppointmentFromConversation } from '../src/db';
+import {
+  patchTenantConfig,
+  getTenantConfig,
+  isCrucialConfigComplete,
+  createAppointmentFromConversation,
+} from '../src/db';
 import { channelConfig } from '../src/channels/config';
 import { loadChannelRule } from '../src/rules/repository';
-import { ensureConversation, claimChannelInbound, channelMessages, listChannelConversations,
-  channelSyncState, setChannelAiPaused, conversationForTenant } from '../src/channels/conversations';
+import {
+  ensureConversation,
+  claimChannelInbound,
+  channelMessages,
+  listChannelConversations,
+  channelSyncState,
+  setChannelAiPaused,
+  conversationForTenant,
+} from '../src/channels/conversations';
 import { buildSystemPromptParts } from '../src/attendance/prompt';
 import worker, { runDayBeforeConfirmations } from '../src/index';
-import { createSessionToken, decryptEncryptedTenantTokenForEnv, encryptTenantTokenForEnv } from '../src/account/auth';
+import {
+  createSessionToken,
+  decryptEncryptedTenantTokenForEnv,
+  encryptTenantTokenForEnv,
+} from '../src/account/auth';
 import type { Env, QueueJob } from '../src/shared/types';
 
-import { extractInstagramJobs, hexBytes, instagramWindowMs, splitInstagramText } from '../src/channels/instagram';
+import {
+  extractInstagramJobs,
+  hexBytes,
+  instagramWindowMs,
+  splitInstagramText,
+} from '../src/channels/instagram';
 
 const migrations = path.resolve('migrations');
-function setup() { const db=new MockD1Database(); db.applyMigrations(migrations); return db; }
+function setup() {
+  const db = new MockD1Database();
+  db.applyMigrations(migrations);
+  return db;
+}
 
-test('business and channel saves preserve each other and the prompt uses funnel behavior',async()=>{
-  const db=setup();
-  const initial={clinic_name:'Uma clínica',hours:'Segunda 09h',
-    initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}],future:{keep:true}};
-  await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-    .bind('a','Uma clínica','phone-a',JSON.stringify(initial)).run();
-  const ruleId = await seedRule(db as any, 'a', { ...handoffRule, behavior: { tone: 'clinico', voice_replies: true } });
-  await patchTenantConfig(db as any,'a','channel',{rule_id:ruleId});
-  const afterBusiness=await patchTenantConfig(db as any,'a','business',{address:'Rua Nova',clinic_name:'Novo nome'});
-  assert.deepEqual(channelConfig(afterBusiness,'whatsapp'),{ rule_id: ruleId });
-  assert.equal(afterBusiness.address,'Rua Nova');
-  assert.deepEqual((afterBusiness as any).future,{keep:true});
-  assert.equal(afterBusiness.clinic_name,'Novo nome');
-  assert.equal((await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,'Uma clínica');
-  assert.equal(isCrucialConfigComplete(afterBusiness),true);
+test('business and channel saves preserve each other and the prompt uses funnel behavior', async () => {
+  const db = setup();
+  const initial = {
+    clinic_name: 'Uma clínica',
+    hours: 'Segunda 09h',
+    initial_consultation: { duration: '30 min' },
+    procedure_items: [{ name: 'Consulta', duration: '30 min' }],
+    future: { keep: true },
+  };
+  await db
+    .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
+    .bind('a', 'Uma clínica', 'phone-a', JSON.stringify(initial))
+    .run();
+  const ruleId = await seedRule(db as any, 'a', {
+    ...handoffRule,
+    behavior: { tone: 'clinico', voice_replies: true },
+  });
+  await patchTenantConfig(db as any, 'a', 'channel', { rule_id: ruleId });
+  const afterBusiness = await patchTenantConfig(db as any, 'a', 'business', {
+    address: 'Rua Nova',
+    clinic_name: 'Novo nome',
+  });
+  assert.deepEqual(channelConfig(afterBusiness, 'whatsapp'), { rule_id: ruleId });
+  assert.equal(afterBusiness.address, 'Rua Nova');
+  assert.deepEqual((afterBusiness as any).future, { keep: true });
+  assert.equal(afterBusiness.clinic_name, 'Novo nome');
+  assert.equal(
+    (await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,
+    'Uma clínica',
+  );
+  assert.equal(isCrucialConfigComplete(afterBusiness), true);
   const rule = await loadChannelRule(db as any, 'a', afterBusiness, 'whatsapp');
-  const prompt=buildSystemPromptParts(afterBusiness,{nowBrasiliaStr:'agora', rule}).staticPrompt;
-  assert.ok(prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') < prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DA REGRA'));
+  const prompt = buildSystemPromptParts(afterBusiness, {
+    nowBrasiliaStr: 'agora',
+    rule,
+  }).staticPrompt;
+  assert.ok(
+    prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') <
+      prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DA REGRA'),
+  );
   assert.ok(prompt.includes('Rua Nova'));
   assert.ok(prompt.includes('Técnico, seguro e objetivo'));
   assert.ok(!prompt.includes('future'));
-  assert.equal(rule?.behavior?.voice_replies,true);
+  assert.equal(rule?.behavior?.voice_replies, true);
 });
 
-test('conversation identity isolates businesses, channels and two accounts of one channel',async()=>{
-  const db=setup();
-  for(const [id,phone] of [['a','phone-a'],['b','phone-b']])
-    await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-      .bind(id,id,phone,JSON.stringify({clinic_name:id})).run();
-  const a1=await ensureConversation(db as any,'a','whatsapp','phone-a','same');
-  const a2=await ensureConversation(db as any,'a','whatsapp','phone-a2','same');
-  const ig=await ensureConversation(db as any,'a','instagram','ig-a','same');
-  const b=await ensureConversation(db as any,'b','whatsapp','phone-b','same');
-  assert.equal(new Set([a1.id,a2.id,ig.id,b.id]).size,4);
-  assert.equal(await claimChannelInbound(db as any,a1,'wa-1','WhatsApp A1'),'new');
-  assert.equal(await claimChannelInbound(db as any,a2,'wa-2','WhatsApp A2'),'new');
-  assert.equal(await claimChannelInbound(db as any,ig,'provider-1','Instagram'),'new');
-  assert.equal(await claimChannelInbound(db as any,ig,'provider-1','Instagram'),'retry');
-  assert.equal(await claimChannelInbound(db as any,b,'wa-3','WhatsApp B'),'new');
-  assert.equal((await channelMessages(db as any,'a','whatsapp',a1.id))?.messages.length,1);
-  assert.equal((await channelMessages(db as any,'a','whatsapp',a2.id))?.messages.length,1);
-  assert.equal((await listChannelConversations(db as any,'a','whatsapp')).length,2);
-  assert.equal((await listChannelConversations(db as any,'a','instagram')).length,1);
-  assert.equal(await conversationForTenant(db as any,'b','whatsapp',a1.id),null);
-  assert.equal(await channelMessages(db as any,'a','whatsapp',ig.id),null);
-  assert.equal(await setChannelAiPaused(db as any,'a','whatsapp',a1.id,true),true);
-  assert.equal((await conversationForTenant(db as any,'a','whatsapp',a2.id))?.ai_paused,0);
-  assert.ok((await channelSyncState(db as any,'a','whatsapp',a1.id))!.active_latest_id>0);
-  assert.equal(await channelSyncState(db as any,'a','whatsapp',ig.id),null);
-  const professional = await db.prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
-    VALUES ('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`).run();
-  assert.equal((await createAppointmentFromConversation(db as any,'a',ig.id,'Pessoa','Consulta','2027-01-01 09:00',
-    'agendado','','30 min',professional.meta.last_row_id,'Equipe')).success,true);
-  const appointment=await db.prepare("SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE tenant_id='a'").first<any>();
-  assert.equal(appointment.contact_wa_id,null);
-  assert.equal(appointment.origin_channel,'instagram');
-  assert.equal(appointment.origin_conversation_id,ig.id);
+test('conversation identity isolates businesses, channels and two accounts of one channel', async () => {
+  const db = setup();
+  for (const [id, phone] of [
+    ['a', 'phone-a'],
+    ['b', 'phone-b'],
+  ])
+    await db
+      .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
+      .bind(id, id, phone, JSON.stringify({ clinic_name: id }))
+      .run();
+  const a1 = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a', 'same');
+  const a2 = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a2', 'same');
+  const ig = await ensureConversation(db as any, 'a', 'instagram', 'ig-a', 'same');
+  const b = await ensureConversation(db as any, 'b', 'whatsapp', 'phone-b', 'same');
+  assert.equal(new Set([a1.id, a2.id, ig.id, b.id]).size, 4);
+  assert.equal(await claimChannelInbound(db as any, a1, 'wa-1', 'WhatsApp A1'), 'new');
+  assert.equal(await claimChannelInbound(db as any, a2, 'wa-2', 'WhatsApp A2'), 'new');
+  assert.equal(await claimChannelInbound(db as any, ig, 'provider-1', 'Instagram'), 'new');
+  assert.equal(await claimChannelInbound(db as any, ig, 'provider-1', 'Instagram'), 'retry');
+  assert.equal(await claimChannelInbound(db as any, b, 'wa-3', 'WhatsApp B'), 'new');
+  assert.equal((await channelMessages(db as any, 'a', 'whatsapp', a1.id))?.messages.length, 1);
+  assert.equal((await channelMessages(db as any, 'a', 'whatsapp', a2.id))?.messages.length, 1);
+  assert.equal((await listChannelConversations(db as any, 'a', 'whatsapp')).length, 2);
+  assert.equal((await listChannelConversations(db as any, 'a', 'instagram')).length, 1);
+  assert.equal(await conversationForTenant(db as any, 'b', 'whatsapp', a1.id), null);
+  assert.equal(await channelMessages(db as any, 'a', 'whatsapp', ig.id), null);
+  assert.equal(await setChannelAiPaused(db as any, 'a', 'whatsapp', a1.id, true), true);
+  assert.equal((await conversationForTenant(db as any, 'a', 'whatsapp', a2.id))?.ai_paused, 0);
+  assert.ok((await channelSyncState(db as any, 'a', 'whatsapp', a1.id))!.active_latest_id > 0);
+  assert.equal(await channelSyncState(db as any, 'a', 'whatsapp', ig.id), null);
+  const professional = await db
+    .prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
+    VALUES ('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`)
+    .run();
+  assert.equal(
+    (
+      await createAppointmentFromConversation(
+        db as any,
+        'a',
+        ig.id,
+        'Pessoa',
+        'Consulta',
+        '2027-01-01 09:00',
+        'agendado',
+        '',
+        '30 min',
+        professional.meta.last_row_id,
+        'Equipe',
+      )
+    ).success,
+    true,
+  );
+  const appointment = await db
+    .prepare(
+      "SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE tenant_id='a'",
+    )
+    .first<any>();
+  assert.equal(appointment.contact_wa_id, null);
+  assert.equal(appointment.origin_channel, 'instagram');
+  assert.equal(appointment.origin_conversation_id, ig.id);
 });
 
-test('separate authenticated save routes preserve business and WhatsApp values',async()=>{
-  const db=setup();
-  const initial={clinic_name:'Teste',unknown:{value:7},hours:'Segunda 09h',
-    initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min'}]};
-  await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-    .bind('tenant','Teste','phone-tenant',JSON.stringify(initial)).run();
-  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('tenant','admin@test.com','hash','Admin','user')").run();
-  const userId=inserted.meta.last_row_id;
+test('separate authenticated save routes preserve business and WhatsApp values', async () => {
+  const db = setup();
+  const initial = {
+    clinic_name: 'Teste',
+    unknown: { value: 7 },
+    hours: 'Segunda 09h',
+    initial_consultation: { duration: '30 min' },
+    procedure_items: [{ name: 'Consulta', duration: '30 min' }],
+  };
+  await db
+    .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
+    .bind('tenant', 'Teste', 'phone-tenant', JSON.stringify(initial))
+    .run();
+  const inserted = await db
+    .prepare(
+      "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('tenant','admin@test.com','hash','Admin','user')",
+    )
+    .run();
+  const userId = inserted.meta.last_row_id;
   await db.prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='tenant'").bind(userId).run();
-  const env={DB:db as any,AUTH_SECRET:'test-secret-long-enough',INBOX:{send:async()=>{}},META_APP_SECRETS:'secret'} as Env;
-  const session=await createSessionToken({userId,tenantId:'tenant',email:'admin@test.com',name:'Admin',role:'user'},env.AUTH_SECRET);
-  const cookie='auth_session='+session;
-  const request=(path:string,method:string,body?:unknown)=>worker.fetch(new Request('https://pazo.test'+path,{
-    method,headers:{cookie,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})
-  }),env);
+  const env = {
+    DB: db as any,
+    AUTH_SECRET: 'test-secret-long-enough',
+    INBOX: { send: async () => {} },
+    META_APP_SECRETS: 'secret',
+  } as Env;
+  const session = await createSessionToken(
+    { userId, tenantId: 'tenant', email: 'admin@test.com', name: 'Admin', role: 'user' },
+    env.AUTH_SECRET,
+  );
+  const cookie = 'auth_session=' + session;
+  const request = (path: string, method: string, body?: unknown) =>
+    worker.fetch(
+      new Request('https://pazo.test' + path, {
+        method,
+        headers: { cookie, 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+      env,
+    );
   const ruleId = await seedRule(db as any, 'tenant', handoffRule);
-  const channel=await request('/api/channels/whatsapp/config','PATCH',{rule_id:ruleId});
-  assert.equal(channel.status,200);
-  const business=await request('/api/business/config','PATCH',{address:'Rua Um',clinic_name:'Teste Novo'});
-  assert.equal(business.status,200);
-  const config=(await (await request('/api/business/config','GET')).json() as any).config;
-  const whatsapp=(await (await request('/api/channels/whatsapp/config','GET')).json() as any).config;
-  assert.equal(config.address,'Rua Um');
-  assert.deepEqual(whatsapp,{rule_id:ruleId});
-  assert.deepEqual(config.channels.whatsapp,whatsapp);
-  assert.deepEqual(config.unknown,{value:7});
-  assert.equal(config.clinic_name,'Teste Novo');
-  assert.equal((await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,'Teste');
-  assert.equal((await request('/api/channels/whatsapp/config','PATCH',{clinical_rules:'Canal contraditório'})).status,400);
-  assert.equal((await request('/api/business/config','PATCH',{tone:'clinico'})).status,400);
-
+  const channel = await request('/api/channels/whatsapp/config', 'PATCH', { rule_id: ruleId });
+  assert.equal(channel.status, 200);
+  const business = await request('/api/business/config', 'PATCH', {
+    address: 'Rua Um',
+    clinic_name: 'Teste Novo',
+  });
+  assert.equal(business.status, 200);
+  const config = ((await (await request('/api/business/config', 'GET')).json()) as any).config;
+  const whatsapp = ((await (await request('/api/channels/whatsapp/config', 'GET')).json()) as any)
+    .config;
+  assert.equal(config.address, 'Rua Um');
+  assert.deepEqual(whatsapp, { rule_id: ruleId });
+  assert.deepEqual(config.channels.whatsapp, whatsapp);
+  assert.deepEqual(config.unknown, { value: 7 });
+  assert.equal(config.clinic_name, 'Teste Novo');
+  assert.equal(
+    (await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,
+    'Teste',
+  );
+  assert.equal(
+    (
+      await request('/api/channels/whatsapp/config', 'PATCH', {
+        clinical_rules: 'Canal contraditório',
+      })
+    ).status,
+    400,
+  );
+  assert.equal((await request('/api/business/config', 'PATCH', { tone: 'clinico' })).status, 400);
 });
 
-test('channel conversation API uses IDs and rejects another business or channel',async()=>{
-  const db=setup();
-  for (const id of ['a','b']) await db.prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?1,?2,?3)')
-    .bind(id,'phone-'+id,JSON.stringify({clinic_name:id})).run();
-  const a=await ensureConversation(db as any,'a','whatsapp','phone-a','same');
-  const ig=await ensureConversation(db as any,'a','instagram','ig-a','same');
-  const other=await ensureConversation(db as any,'b','whatsapp','phone-b','same');
-  await claimChannelInbound(db as any,a,'wa-a','Olá');
-  await claimChannelInbound(db as any,ig,'ig-a-1','Direct');
-  await claimChannelInbound(db as any,other,'wa-b','Privado');
-  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','user')").run();
-  await db.prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'").bind(inserted.meta.last_row_id).run();
-  const env={DB:db as any,AUTH_SECRET:'test-secret-long-enough',INBOX:{send:async()=>{}},META_APP_SECRETS:'secret'} as Env;
-  const token=await createSessionToken({userId:inserted.meta.last_row_id,tenantId:'a',email:'a@test.com',name:'A',role:'user'},env.AUTH_SECRET);
-  const call=(path:string,method='GET',body?:unknown)=>worker.fetch(new Request('https://pazo.test'+path,{
-    method,headers:{cookie:'auth_session='+token,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})
-  }),env);
-  const list=await call('/api/channels/whatsapp/conversations');
-  assert.equal(list.status,200);
-  assert.deepEqual(((await list.json()) as any).conversations.map((c:any)=>c.id),[a.id]);
-  const detail=await call(`/api/channels/whatsapp/conversations/${a.id}/messages`);
-  assert.equal(((await detail.json()) as any).messages[0].body,'Olá');
-  assert.equal((await call(`/api/channels/whatsapp/conversations/${ig.id}/messages`)).status,404);
-  assert.equal((await call(`/api/channels/whatsapp/conversations/${other.id}/messages`)).status,404);
-  const sync=await call(`/api/channels/whatsapp/conversations/sync?active_conversation_id=${a.id}&last_id=0`);
-  assert.equal(((await sync.json()) as any).has_new_global,true);
-  const pause=await call(`/api/channels/whatsapp/conversations/${a.id}/pause`,'POST',{paused:true});
-  assert.equal(pause.status,200);
-  assert.equal((await conversationForTenant(db as any,'a','whatsapp',a.id))?.ai_paused,1);
+test('channel conversation API uses IDs and rejects another business or channel', async () => {
+  const db = setup();
+  for (const id of ['a', 'b'])
+    await db
+      .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?1,?2,?3)')
+      .bind(id, 'phone-' + id, JSON.stringify({ clinic_name: id }))
+      .run();
+  const a = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a', 'same');
+  const ig = await ensureConversation(db as any, 'a', 'instagram', 'ig-a', 'same');
+  const other = await ensureConversation(db as any, 'b', 'whatsapp', 'phone-b', 'same');
+  await claimChannelInbound(db as any, a, 'wa-a', 'Olá');
+  await claimChannelInbound(db as any, ig, 'ig-a-1', 'Direct');
+  await claimChannelInbound(db as any, other, 'wa-b', 'Privado');
+  const inserted = await db
+    .prepare(
+      "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','user')",
+    )
+    .run();
+  await db
+    .prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'")
+    .bind(inserted.meta.last_row_id)
+    .run();
+  const env = {
+    DB: db as any,
+    AUTH_SECRET: 'test-secret-long-enough',
+    INBOX: { send: async () => {} },
+    META_APP_SECRETS: 'secret',
+  } as Env;
+  const token = await createSessionToken(
+    {
+      userId: inserted.meta.last_row_id,
+      tenantId: 'a',
+      email: 'a@test.com',
+      name: 'A',
+      role: 'user',
+    },
+    env.AUTH_SECRET,
+  );
+  const call = (path: string, method = 'GET', body?: unknown) =>
+    worker.fetch(
+      new Request('https://pazo.test' + path, {
+        method,
+        headers: { cookie: 'auth_session=' + token, 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+      env,
+    );
+  const list = await call('/api/channels/whatsapp/conversations');
+  assert.equal(list.status, 200);
+  assert.deepEqual(
+    ((await list.json()) as any).conversations.map((c: any) => c.id),
+    [a.id],
+  );
+  const detail = await call(`/api/channels/whatsapp/conversations/${a.id}/messages`);
+  assert.equal(((await detail.json()) as any).messages[0].body, 'Olá');
+  assert.equal((await call(`/api/channels/whatsapp/conversations/${ig.id}/messages`)).status, 404);
+  assert.equal(
+    (await call(`/api/channels/whatsapp/conversations/${other.id}/messages`)).status,
+    404,
+  );
+  const sync = await call(
+    `/api/channels/whatsapp/conversations/sync?active_conversation_id=${a.id}&last_id=0`,
+  );
+  assert.equal(((await sync.json()) as any).has_new_global, true);
+  const pause = await call(`/api/channels/whatsapp/conversations/${a.id}/pause`, 'POST', {
+    paused: true,
+  });
+  assert.equal(pause.status, 200);
+  assert.equal((await conversationForTenant(db as any, 'a', 'whatsapp', a.id))?.ai_paused, 1);
 });
 
-test('WhatsApp conversation API sends, pauses and clears only the selected account',async()=>{
-  const db=setup();
-  await db.prepare(`INSERT INTO tenants(id,name,phone_number_id,bot_config,access_token_enc)
-    VALUES('a','A','phone-current','{"clinic_name":"A"}','token-test')`).run();
-  const current=await ensureConversation(db as any,'a','whatsapp','phone-current','same');
-  const previous=await ensureConversation(db as any,'a','whatsapp','phone-previous','same');
-  await claimChannelInbound(db as any,current,'in-current','Oi');
-  await claimChannelInbound(db as any,previous,'in-previous','Antigo');
-  const inserted=await db.prepare("INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','user')").run();
-  await db.prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'").bind(inserted.meta.last_row_id).run();
-  const env={DB:db as any,AUTH_SECRET:'test-secret-long-enough',INBOX:{send:async()=>{}},META_APP_SECRETS:'secret',GRAPH_VERSION:'v26.0'} as Env;
-  const token=await createSessionToken({userId:inserted.meta.last_row_id,tenantId:'a',email:'a@test.com',name:'A',role:'user'},env.AUTH_SECRET);
-  const call=(id:string,action:string,body:unknown)=>worker.fetch(new Request(`https://pazo.test/api/channels/whatsapp/conversations/${id}/${action}`,{
-    method:'POST',headers:{cookie:'auth_session='+token,'content-type':'application/json'},body:JSON.stringify(body)
-  }),env);
-  const original=globalThis.fetch;
-  const calls:string[]=[];
-  globalThis.fetch=async input=>{calls.push(String(input));return new Response(JSON.stringify({messages:[{id:'out-current'}]}),{status:200});};
+test('WhatsApp conversation API sends, pauses and clears only the selected account', async () => {
+  const db = setup();
+  await db
+    .prepare(`INSERT INTO tenants(id,name,phone_number_id,bot_config,access_token_enc)
+    VALUES('a','A','phone-current','{"clinic_name":"A"}','token-test')`)
+    .run();
+  const current = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-current', 'same');
+  const previous = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-previous', 'same');
+  await claimChannelInbound(db as any, current, 'in-current', 'Oi');
+  await claimChannelInbound(db as any, previous, 'in-previous', 'Antigo');
+  const inserted = await db
+    .prepare(
+      "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('a','a@test.com','hash','A','user')",
+    )
+    .run();
+  await db
+    .prepare("UPDATE tenants SET owner_user_id=?1 WHERE id='a'")
+    .bind(inserted.meta.last_row_id)
+    .run();
+  const env = {
+    DB: db as any,
+    AUTH_SECRET: 'test-secret-long-enough',
+    INBOX: { send: async () => {} },
+    META_APP_SECRETS: 'secret',
+    GRAPH_VERSION: 'v26.0',
+  } as Env;
+  const token = await createSessionToken(
+    {
+      userId: inserted.meta.last_row_id,
+      tenantId: 'a',
+      email: 'a@test.com',
+      name: 'A',
+      role: 'user',
+    },
+    env.AUTH_SECRET,
+  );
+  const call = (id: string, action: string, body: unknown) =>
+    worker.fetch(
+      new Request(`https://pazo.test/api/channels/whatsapp/conversations/${id}/${action}`, {
+        method: 'POST',
+        headers: { cookie: 'auth_session=' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+  const original = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = async (input) => {
+    calls.push(String(input));
+    return new Response(JSON.stringify({ messages: [{ id: 'out-current' }] }), { status: 200 });
+  };
   try {
-    const sent=await call(current.id,'send',{text:'Olá'});
-    assert.equal(sent.status,200);
-    assert.equal(((await sent.json()) as any).whatsapp_sent,true);
-    assert.equal(calls.length,1);
+    const sent = await call(current.id, 'send', { text: 'Olá' });
+    assert.equal(sent.status, 200);
+    assert.equal(((await sent.json()) as any).whatsapp_sent, true);
+    assert.equal(calls.length, 1);
     assert.ok(calls[0].includes('/phone-current/messages'));
-    assert.equal((await conversationForTenant(db as any,'a','whatsapp',current.id))?.ai_paused,1);
-    const old=await call(previous.id,'send',{text:'Teste'});
-    assert.equal(((await old.json()) as any).whatsapp_sent,false);
-    assert.equal(calls.length,1);
-    assert.equal((await channelMessages(db as any,'a','whatsapp',previous.id))?.messages.length,2);
-    assert.equal((await call(current.id,'clear',{})).status,200);
-    assert.equal((await channelMessages(db as any,'a','whatsapp',current.id))?.messages.length,0);
-    assert.equal((await channelMessages(db as any,'a','whatsapp',previous.id))?.messages.length,2);
-  } finally { globalThis.fetch=original; }
+    assert.equal(
+      (await conversationForTenant(db as any, 'a', 'whatsapp', current.id))?.ai_paused,
+      1,
+    );
+    const old = await call(previous.id, 'send', { text: 'Teste' });
+    assert.equal(((await old.json()) as any).whatsapp_sent, false);
+    assert.equal(calls.length, 1);
+    assert.equal(
+      (await channelMessages(db as any, 'a', 'whatsapp', previous.id))?.messages.length,
+      2,
+    );
+    assert.equal((await call(current.id, 'clear', {})).status, 200);
+    assert.equal(
+      (await channelMessages(db as any, 'a', 'whatsapp', current.id))?.messages.length,
+      0,
+    );
+    assert.equal(
+      (await channelMessages(db as any, 'a', 'whatsapp', previous.id))?.messages.length,
+      2,
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
-function instagramPayload(now: number, ...events: Record<string,unknown>[]) {
-  return { object:'instagram',entry:[{ id:'1001',messaging:events.map(event => ({
-    sender:{ id:'2001' },recipient:{ id:'1001' },timestamp:now,...event,
-  })) }] };
+function instagramPayload(now: number, ...events: Record<string, unknown>[]) {
+  return {
+    object: 'instagram',
+    entry: [
+      {
+        id: '1001',
+        messaging: events.map((event) => ({
+          sender: { id: '2001' },
+          recipient: { id: '1001' },
+          timestamp: now,
+          ...event,
+        })),
+      },
+    ],
+  };
 }
 
-test('Instagram normalizes DMs, rejects non-inbound events and splits text by UTF-8 bytes',()=>{
-  const events = extractInstagramJobs(instagramPayload(Date.now(),
-    { message:{ mid:'text',text:'Olá' } },
-    { message:{ mid:'media',attachments:[
-      { type:'image',payload:{ url:'https://scontent.cdninstagram.com/photo.jpg' } },
-      { type:'audio',payload:{ url:'https://cdn.fbsbx.com/audio.m4a' } },
-      { type:'image',payload:{ url:'https://cdninstagram.com.example.test/private' } },
-    ] } },
-    { message:{ mid:'echo',is_echo:true,text:'Oi' } },
-    { message:{ mid:'delete',is_deleted:true,text:'Oi' } },
-    { message:{ mid:'self',text:'Oi' },sender:{ id:'1001' } },
-    { message:{ mid:'recipient',text:'Oi' },recipient:{ id:'9999' } },
-    { message:{ mid:'story',attachments:[{ type:'story_mention',payload:{ url:'https://scontent.cdninstagram.com/story.jpg' } }] } },
-    { read:{ mid:'read' } },{ delivery:{ mids:['delivery'] } },
-  ));
-  assert.deepEqual(events.map(event=>event.externalMessageId),['text','media']);
-  assert.deepEqual(events[1].attachments.map(file=>file.type),['image','audio']);
+test('Instagram normalizes DMs, rejects non-inbound events and splits text by UTF-8 bytes', () => {
+  const events = extractInstagramJobs(
+    instagramPayload(
+      Date.now(),
+      { message: { mid: 'text', text: 'Olá' } },
+      {
+        message: {
+          mid: 'media',
+          attachments: [
+            { type: 'image', payload: { url: 'https://scontent.cdninstagram.com/photo.jpg' } },
+            { type: 'audio', payload: { url: 'https://cdn.fbsbx.com/audio.m4a' } },
+            { type: 'image', payload: { url: 'https://cdninstagram.com.example.test/private' } },
+          ],
+        },
+      },
+      { message: { mid: 'echo', is_echo: true, text: 'Oi' } },
+      { message: { mid: 'delete', is_deleted: true, text: 'Oi' } },
+      { message: { mid: 'self', text: 'Oi' }, sender: { id: '1001' } },
+      { message: { mid: 'recipient', text: 'Oi' }, recipient: { id: '9999' } },
+      {
+        message: {
+          mid: 'story',
+          attachments: [
+            {
+              type: 'story_mention',
+              payload: { url: 'https://scontent.cdninstagram.com/story.jpg' },
+            },
+          ],
+        },
+      },
+      { read: { mid: 'read' } },
+      { delivery: { mids: ['delivery'] } },
+    ),
+  );
+  assert.deepEqual(
+    events.map((event) => event.externalMessageId),
+    ['text', 'media'],
+  );
+  assert.deepEqual(
+    events[1].attachments.map((file) => file.type),
+    ['image', 'audio'],
+  );
   const original = 'ç🙂'.repeat(500);
   const parts = splitInstagramText(original);
-  assert.equal(parts.join(''),original);
-  assert.ok(parts.every(part=>new TextEncoder().encode(part).byteLength<=1000));
+  assert.equal(parts.join(''), original);
+  assert.ok(parts.every((part) => new TextEncoder().encode(part).byteLength <= 1000));
 });
 
-test('preserves WhatsApp account aliases and enforces ownership of connected Instagram accounts',()=>{
+test('preserves WhatsApp account aliases and enforces ownership of connected Instagram accounts', () => {
   const db = setup();
   db.sqlite.exec(`INSERT INTO tenants(id,name,phone_number_id,access_token_enc) VALUES ('a','A','wa-a','old-token'),('b','B','wa-b',NULL);
     INSERT INTO channel_accounts(tenant_id,channel,external_account_id)
     VALUES ('a','whatsapp','historical'),('b','whatsapp','historical');`);
-  assert.equal(db.sqlite.prepare("SELECT access_token_enc FROM tenants WHERE id='a'").get()!.access_token_enc,'old-token');
-  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM channel_accounts WHERE external_account_id='historical'").get()!.n,2);
-  const connect = db.sqlite.prepare("INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status) VALUES (?,'instagram',?,?)");
-  connect.run('a','1001','connected');
-  assert.throws(()=>connect.run('b','1001','connected'),/UNIQUE/);
-  assert.throws(()=>connect.run('a','1002','connected'),/UNIQUE/);
-  connect.run('b','1001','disconnected');
-  db.sqlite.exec("UPDATE channel_accounts SET status='disconnected' WHERE tenant_id='a' AND channel='instagram'");
-  db.sqlite.exec("UPDATE channel_accounts SET status='connected' WHERE tenant_id='b' AND channel='instagram'");
+  assert.equal(
+    db.sqlite.prepare("SELECT access_token_enc FROM tenants WHERE id='a'").get()!.access_token_enc,
+    'old-token',
+  );
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT COUNT(*) AS n FROM channel_accounts WHERE external_account_id='historical'")
+      .get()!.n,
+    2,
+  );
+  const connect = db.sqlite.prepare(
+    "INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status) VALUES (?,'instagram',?,?)",
+  );
+  connect.run('a', '1001', 'connected');
+  assert.throws(() => connect.run('b', '1001', 'connected'), /UNIQUE/);
+  assert.throws(() => connect.run('a', '1002', 'connected'), /UNIQUE/);
+  connect.run('b', '1001', 'disconnected');
+  db.sqlite.exec(
+    "UPDATE channel_accounts SET status='disconnected' WHERE tenant_id='a' AND channel='instagram'",
+  );
+  db.sqlite.exec(
+    "UPDATE channel_accounts SET status='connected' WHERE tenant_id='b' AND channel='instagram'",
+  );
 });
 
-test('Unified Login protects state, binds the initiating workspace and stores only an encrypted token',async()=>{
+test('Unified Login protects state, binds the initiating workspace and stores only an encrypted token', async () => {
   const db = setup();
   db.sqlite.exec(`INSERT INTO tenants(id,name,slug,phone_number_id) VALUES ('a','A','a','wa-a'),('b','B','b','wa-b');
     INSERT INTO users(id,tenant_id,email,password_hash,name,role,slug)
@@ -232,158 +488,325 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES ('tm-a','team-a',2,'member',0);
     INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-a','a');`);
   const env = {
-    DB: db, AUTH_SECRET:'instagram-test-secret', META_APP_ID:'100',META_IG_CONFIG_ID:'500',
-    META_APP_SECRETS:'meta-secret',IG_VERIFY_TOKEN:'verify',
-    META_IG_REDIRECT_URI:'https://pazo.test/api/channels/instagram/callback',
+    DB: db,
+    AUTH_SECRET: 'instagram-test-secret',
+    META_APP_ID: '100',
+    META_IG_CONFIG_ID: '500',
+    META_APP_SECRETS: 'meta-secret',
+    IG_VERIFY_TOKEN: 'verify',
+    META_IG_REDIRECT_URI: 'https://pazo.test/api/channels/instagram/callback',
   } as unknown as Env;
-  const cookie = async (id:number, teamId?: string) => 'auth_session=' + await createSessionToken({
-    userId:id,tenantId:'b',...(teamId?{teamId}:{}),email:id===1?'owner@example.test':'member@example.test',name:'Test',role:'user',
-  },env.AUTH_SECRET);
-  const owner = await cookie(1), member = await cookie(2, 'team-a');
-  const call = (part:string, session=owner, method='GET', workspace='a', origin = 'https://pazo.test') => worker.fetch(new Request(
-    origin + '/api/channels/instagram'+part,{ method, headers:{ cookie:session,'X-Workspace-Slug':workspace } }),env);
-  assert.equal((await call('/connect/start',member,'GET','a','https://equipe-a.pazo.dev')).status,403);
-  assert.equal((await call('/disconnect',member,'POST','a','https://equipe-a.pazo.dev')).status,403);
+  const cookie = async (id: number, teamId?: string) =>
+    'auth_session=' +
+    (await createSessionToken(
+      {
+        userId: id,
+        tenantId: 'b',
+        ...(teamId ? { teamId } : {}),
+        email: id === 1 ? 'owner@example.test' : 'member@example.test',
+        name: 'Test',
+        role: 'user',
+      },
+      env.AUTH_SECRET,
+    ));
+  const owner = await cookie(1),
+    member = await cookie(2, 'team-a');
+  const call = (
+    part: string,
+    session = owner,
+    method = 'GET',
+    workspace = 'a',
+    origin = 'https://pazo.test',
+  ) =>
+    worker.fetch(
+      new Request(origin + '/api/channels/instagram' + part, {
+        method,
+        headers: { cookie: session, 'X-Workspace-Slug': workspace },
+      }),
+      env,
+    );
+  assert.equal(
+    (await call('/connect/start', member, 'GET', 'a', 'https://equipe-a.pazo.dev')).status,
+    403,
+  );
+  assert.equal(
+    (await call('/disconnect', member, 'POST', 'a', 'https://equipe-a.pazo.dev')).status,
+    403,
+  );
   const start = await call('/connect/start');
-  const { url } = await start.json() as { url:string };
+  const { url } = (await start.json()) as { url: string };
   const loginUrl = new URL(url);
-  assert.equal(loginUrl.searchParams.get('config_id'),'500');
+  assert.equal(loginUrl.searchParams.get('config_id'), '500');
   const state = loginUrl.searchParams.get('state')!;
-  assert.ok(state && !db.sqlite.prepare('SELECT * FROM oauth_states WHERE state_hash=?').get(state));
+  assert.ok(
+    state && !db.sqlite.prepare('SELECT * FROM oauth_states WHERE state_hash=?').get(state),
+  );
   const original = globalThis.fetch;
-  const calls:string[] = [];
+  const calls: string[] = [];
   let disconnectDuringSubscription = false;
-  globalThis.fetch = async (input,init) => {
+  globalThis.fetch = async (input, init) => {
     const target = new URL(String(input));
     calls.push(target.pathname);
     if (target.pathname.endsWith('/oauth/access_token')) {
-      assert.equal(target.searchParams.get('client_secret'),'meta-secret');
-      return Response.json({ access_token:'portfolio-secret' });
+      assert.equal(target.searchParams.get('client_secret'), 'meta-secret');
+      return Response.json({ access_token: 'portfolio-secret' });
     }
-    assert.equal(new Headers(init?.headers).get('authorization'),'Bearer portfolio-secret');
-    if (target.pathname.endsWith('/me')) return Response.json({ client_business_id:'77' });
-    if (target.pathname.endsWith('/assigned_instagram_accounts')) return Response.json({ data:[{ id:'1001',username:'pazo' }] });
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer portfolio-secret');
+    if (target.pathname.endsWith('/me')) return Response.json({ client_business_id: '77' });
+    if (target.pathname.endsWith('/assigned_instagram_accounts'))
+      return Response.json({ data: [{ id: '1001', username: 'pazo' }] });
     if (target.pathname.endsWith('/subscribed_apps')) {
-      assert.equal(String(init?.body),'subscribed_fields=messages');
-      if (disconnectDuringSubscription) await call('/disconnect',owner,'POST');
-      return Response.json({ success:true });
+      assert.equal(String(init?.body), 'subscribed_fields=messages');
+      if (disconnectDuringSubscription) await call('/disconnect', owner, 'POST');
+      return Response.json({ success: true });
     }
     assert.ok(target.pathname.endsWith('/1001'));
-    return Response.json({ name:'Pazo',username:'pazo' });
+    return Response.json({ name: 'Pazo', username: 'pazo' });
   };
   try {
-    assert.equal((await call('/callback?state=invalid&code=123')).status,400);
-    assert.equal((await call('/callback?state='+state+'&code=123',member)).status,401);
-    assert.equal(calls.length,0);
-    const result = await call('/callback?state='+state+'&code=123',owner,'GET','b');
-    assert.match(result.headers.get('location')!,/\/account\/a\?instagram_connection=connected#instagram-conexao$/);
-    const account = db.sqlite.prepare("SELECT * FROM channel_accounts WHERE channel='instagram'").get()!;
-    assert.equal(account.tenant_id,'a');
-    assert.equal(account.business_portfolio_id,'77');
-    assert.notEqual(account.access_token_enc,'portfolio-secret');
-    assert.equal(await decryptEncryptedTenantTokenForEnv(String(account.access_token_enc),env),'portfolio-secret');
-    assert.equal((await call('/callback?state='+state+'&code=123')).status,400);
-    assert.equal(calls.filter(path=>path.endsWith('/oauth/access_token')).length,1);
-    const other = await call('/connect/start',owner,'GET','b');
-    const otherState = new URL((await other.json() as {url:string}).url).searchParams.get('state');
-    assert.match((await call('/callback?state='+otherState+'&code=other')).headers.get('location')!,/instagram_connection=conflict/);
-    const stopped = await call('/disconnect',owner,'POST');
-    assert.equal(stopped.status,200);
-    assert.equal(db.sqlite.prepare('SELECT access_token_enc FROM channel_accounts WHERE id=?').get(account.id)?.access_token_enc,null);
+    assert.equal((await call('/callback?state=invalid&code=123')).status, 400);
+    assert.equal((await call('/callback?state=' + state + '&code=123', member)).status, 401);
+    assert.equal(calls.length, 0);
+    const result = await call('/callback?state=' + state + '&code=123', owner, 'GET', 'b');
+    assert.match(
+      result.headers.get('location')!,
+      /\/account\/a\?instagram_connection=connected#instagram-conexao$/,
+    );
+    const account = db.sqlite
+      .prepare("SELECT * FROM channel_accounts WHERE channel='instagram'")
+      .get()!;
+    assert.equal(account.tenant_id, 'a');
+    assert.equal(account.business_portfolio_id, '77');
+    assert.notEqual(account.access_token_enc, 'portfolio-secret');
+    assert.equal(
+      await decryptEncryptedTenantTokenForEnv(String(account.access_token_enc), env),
+      'portfolio-secret',
+    );
+    assert.equal((await call('/callback?state=' + state + '&code=123')).status, 400);
+    assert.equal(calls.filter((path) => path.endsWith('/oauth/access_token')).length, 1);
+    const other = await call('/connect/start', owner, 'GET', 'b');
+    const otherState = new URL(((await other.json()) as { url: string }).url).searchParams.get(
+      'state',
+    );
+    assert.match(
+      (await call('/callback?state=' + otherState + '&code=other')).headers.get('location')!,
+      /instagram_connection=conflict/,
+    );
+    const stopped = await call('/disconnect', owner, 'POST');
+    assert.equal(stopped.status, 200);
+    assert.equal(
+      db.sqlite.prepare('SELECT access_token_enc FROM channel_accounts WHERE id=?').get(account.id)
+        ?.access_token_enc,
+      null,
+    );
     const reconnect = await call('/connect/start');
-    const reconnectState = new URL((await reconnect.json() as {url:string}).url).searchParams.get('state')!;
+    const reconnectState = new URL(
+      ((await reconnect.json()) as { url: string }).url,
+    ).searchParams.get('state')!;
     disconnectDuringSubscription = true;
-    const interrupted = await call('/callback?state='+reconnectState+'&code=valid');
-    assert.match(interrupted.headers.get('location')!,/instagram_connection=failed/);
-    assert.equal(db.sqlite.prepare('SELECT status FROM channel_accounts WHERE id=?').get(account.id)?.status,'disconnected');
-  } finally { globalThis.fetch=original; }
+    const interrupted = await call('/callback?state=' + reconnectState + '&code=valid');
+    assert.match(interrupted.headers.get('location')!, /instagram_connection=failed/);
+    assert.equal(
+      db.sqlite.prepare('SELECT status FROM channel_accounts WHERE id=?').get(account.id)?.status,
+      'disconnected',
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
-test('Instagram webhook feeds the shared queue, agenda, manual media and disconnect without crossing channels',async()=>{
+test('Instagram webhook feeds the shared queue, agenda, manual media and disconnect without crossing channels', async () => {
   const db = setup();
   const config = {
-    clinic_name:'Pazo',hours:'Todos os dias das 08:00 às 18:00.',
-    initial_consultation:{ duration:'30 min' },procedure_items:[
-      { id:'consulta', kind:'service', modality:'presencial', checked:true, name:'Consulta', duration:'30 min', pricing:'paid', price:'R$ 125', note:'Consulta inicial.' },
-      { id:'outro', kind:'service', modality:'online', checked:true, name:'Serviço fora da regra', duration:'45 min', pricing:'paid', price:'R$ 190' },
+    clinic_name: 'Pazo',
+    hours: 'Todos os dias das 08:00 às 18:00.',
+    initial_consultation: { duration: '30 min' },
+    procedure_items: [
+      {
+        id: 'consulta',
+        kind: 'service',
+        modality: 'presencial',
+        checked: true,
+        name: 'Consulta',
+        duration: '30 min',
+        pricing: 'paid',
+        price: 'R$ 125',
+        note: 'Consulta inicial.',
+      },
+      {
+        id: 'outro',
+        kind: 'service',
+        modality: 'online',
+        checked: true,
+        name: 'Serviço fora da regra',
+        duration: '45 min',
+        pricing: 'paid',
+        price: 'R$ 190',
+      },
     ],
-    channels:{ whatsapp:{ rule_id:'a-whatsapp' }, instagram:{ rule_id:'a-schedule_service' } },
+    channels: { whatsapp: { rule_id: 'a-whatsapp' }, instagram: { rule_id: 'a-schedule_service' } },
   };
-  db.sqlite.prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
-    .run(JSON.stringify(config),JSON.stringify(config));
+    .run(JSON.stringify(config), JSON.stringify(config));
   db.sqlite.exec(`INSERT INTO users(id,tenant_id,email,password_hash,name,role)
     VALUES (1,'a','integration@example.test','hash','Owner','user');
     UPDATE tenants SET owner_user_id=1;
     INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
       VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
-  await seedRule(db as unknown as D1Database, 'a', { objective_type:'schedule_service',
-    steps:{ service_ids:['consulta'] },
-    behavior: { custom_instructions:'MARCADOR_INSTAGRAM',response_delay_seconds:0,voice_replies:true } });
-  await seedRule(db as unknown as D1Database, 'a', { ...serviceRule,
-    steps:{ service_ids:['consulta'] },
-    behavior: { custom_instructions:'MARCADOR_WHATSAPP' } }, 'whatsapp');
-  const queue: QueueJob[] = [];
-  const objects = new Map<string,{ bytes:ArrayBuffer; contentType:string }>();
-  const env = {
-    DB:db, AUTH_SECRET:'instagram-test-secret', META_APP_SECRETS:'meta-secret', IG_VERIFY_TOKEN:'verify',
-    META_IG_REDIRECT_URI:'https://pazo.test/api/channels/instagram/callback',
-    ANTHROPIC_API_KEY:'ai-secret',
-    INBOX:{
-      send:async (body:QueueJob)=>{ queue.push(body); },
-      sendBatch:async (batch: { body:QueueJob }[])=>{ queue.push(...batch.map(item=>item.body)); },
+  await seedRule(db as unknown as D1Database, 'a', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['consulta'] },
+    behavior: {
+      custom_instructions: 'MARCADOR_INSTAGRAM',
+      response_delay_seconds: 0,
+      voice_replies: true,
     },
-    MEDIA_BUCKET:{
-      put:async (key:string, bytes:ArrayBuffer, info:{ httpMetadata:{ contentType:string } })=>{
-        objects.set(key,{ bytes,contentType:info.httpMetadata.contentType });
+  });
+  await seedRule(
+    db as unknown as D1Database,
+    'a',
+    {
+      ...serviceRule,
+      steps: { service_ids: ['consulta'] },
+      behavior: { custom_instructions: 'MARCADOR_WHATSAPP' },
+    },
+    'whatsapp',
+  );
+  const queue: QueueJob[] = [];
+  const objects = new Map<string, { bytes: ArrayBuffer; contentType: string }>();
+  const env = {
+    DB: db,
+    AUTH_SECRET: 'instagram-test-secret',
+    META_APP_SECRETS: 'meta-secret',
+    IG_VERIFY_TOKEN: 'verify',
+    META_IG_REDIRECT_URI: 'https://pazo.test/api/channels/instagram/callback',
+    ANTHROPIC_API_KEY: 'ai-secret',
+    INBOX: {
+      send: async (body: QueueJob) => {
+        queue.push(body);
       },
-      delete:async (key:string)=>{ objects.delete(key); },
-      get:async (key:string)=>{
+      sendBatch: async (batch: { body: QueueJob }[]) => {
+        queue.push(...batch.map((item) => item.body));
+      },
+    },
+    MEDIA_BUCKET: {
+      put: async (
+        key: string,
+        bytes: ArrayBuffer,
+        info: { httpMetadata: { contentType: string } },
+      ) => {
+        objects.set(key, { bytes, contentType: info.httpMetadata.contentType });
+      },
+      delete: async (key: string) => {
+        objects.delete(key);
+      },
+      get: async (key: string) => {
         const item = objects.get(key);
-        return item ? { body:new Response(item.bytes).body, size:item.bytes.byteLength,
-          httpMetadata:{ contentType:item.contentType }, arrayBuffer:async()=>item.bytes } : null;
+        return item
+          ? {
+              body: new Response(item.bytes).body,
+              size: item.bytes.byteLength,
+              httpMetadata: { contentType: item.contentType },
+              arrayBuffer: async () => item.bytes,
+            }
+          : null;
       },
     },
   } as unknown as Env;
-  db.sqlite.prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
-    VALUES ('a','instagram','1001',?,?,1)`).run(await encryptTenantTokenForEnv('portfolio-secret',env),new Date(Date.now()-instagramWindowMs*2).toISOString());
-  const token = await createSessionToken({userId:1,tenantId:'a',email:'integration@example.test',name:'Owner',role:'user'},env.AUTH_SECRET);
-  const call = (path:string,init?:RequestInit,workspace='a') => worker.fetch(new Request('https://pazo.test'+path,{
-    ...init, headers:{ cookie:'auth_session='+token,'X-Workspace-Slug':workspace,...init?.headers },
-  }),env);
-  const hook = async (payload:unknown,key='meta-secret') => {
+  db.sqlite
+    .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
+    VALUES ('a','instagram','1001',?,?,1)`)
+    .run(
+      await encryptTenantTokenForEnv('portfolio-secret', env),
+      new Date(Date.now() - instagramWindowMs * 2).toISOString(),
+    );
+  const token = await createSessionToken(
+    { userId: 1, tenantId: 'a', email: 'integration@example.test', name: 'Owner', role: 'user' },
+    env.AUTH_SECRET,
+  );
+  const call = (path: string, init?: RequestInit, workspace = 'a') =>
+    worker.fetch(
+      new Request('https://pazo.test' + path, {
+        ...init,
+        headers: {
+          cookie: 'auth_session=' + token,
+          'X-Workspace-Slug': workspace,
+          ...init?.headers,
+        },
+      }),
+      env,
+    );
+  const hook = async (payload: unknown, key = 'meta-secret') => {
     const body = JSON.stringify(payload);
     const encoder = new TextEncoder();
-    const hmac = await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-    const signature = hexBytes(await crypto.subtle.sign('HMAC',hmac,encoder.encode(body)));
-    return call('/webhook/instagram',{method:'POST',headers:{'x-hub-signature-256':'sha256='+signature},body});
+    const hmac = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(key),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const signature = hexBytes(await crypto.subtle.sign('HMAC', hmac, encoder.encode(body)));
+    return call('/webhook/instagram', {
+      method: 'POST',
+      headers: { 'x-hub-signature-256': 'sha256=' + signature },
+      body,
+    });
   };
   const drain = async () => {
     while (queue.length) {
       const body = queue.shift()!;
       let acked = false;
-      await worker.queue({ messages:[{ body, attempts:1, ack:()=>{ acked=true; }, retry:()=>{} }] } as unknown as MessageBatch<QueueJob>,env);
+      await worker.queue(
+        {
+          messages: [
+            {
+              body,
+              attempts: 1,
+              ack: () => {
+                acked = true;
+              },
+              retry: () => {},
+            },
+          ],
+        } as unknown as MessageBatch<QueueJob>,
+        env,
+      );
       assert.ok(acked);
     }
   };
-  assert.equal(await (await call('/webhook/instagram?hub.mode=subscribe&hub.verify_token=verify&hub.challenge=sample')).text(),'sample');
+  assert.equal(
+    await (
+      await call(
+        '/webhook/instagram?hub.mode=subscribe&hub.verify_token=verify&hub.challenge=sample',
+      )
+    ).text(),
+    'sample',
+  );
   const review = await call('/api/workspace/operational?channel=instagram');
-  assert.equal(review.status,200);
-  const { review: { id: reviewId } } = await review.json() as { review: { id: string } };
-  const activate = await call('/api/workspace/operational',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({enabled:true,channel:'instagram',reviewId})});
-  const activation = await activate.json() as any;
-  assert.equal(activate.status,200,JSON.stringify(activation));
-  assert.equal(activation.access.channels.instagram.can_operate,true);
+  assert.equal(review.status, 200);
+  const {
+    review: { id: reviewId },
+  } = (await review.json()) as { review: { id: string } };
+  const activate = await call('/api/workspace/operational', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled: true, channel: 'instagram', reviewId }),
+  });
+  const activation = (await activate.json()) as any;
+  assert.equal(activate.status, 200, JSON.stringify(activation));
+  assert.equal(activation.access.channels.instagram.can_operate, true);
   const original = globalThis.fetch;
   let aiCalls = 0;
   let profileCalls = 0;
-  const sentTypes:string[] = [];
+  const sentTypes: string[] = [];
   let failNext = 0;
   let rejectSecond = false;
   let supportTurn = false;
-  globalThis.fetch = async (input,init) => {
+  globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.hostname === 'api.anthropic.com') {
       const body = JSON.parse(String(init?.body));
@@ -401,140 +824,265 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
         return Response.json(claudeText('Agendamento anotado.'));
       }
       aiCalls++;
-      assert.match(prompt,/MARCADOR_INSTAGRAM/);
-      assert.match(prompt,/Instagram Direct/);
-      assert.doesNotMatch(prompt,/MARCADOR_WHATSAPP/);
-      assert.match(prompt,/Ações fora da regra DESATIVADAS/);
-      assert.match(prompt,/Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125\]/);
-      return Response.json(claudeToolUse('agendar_horario', {
-        customer_name: 'Contato',
-        service_name: 'Consulta',
-        scheduled_at: '2030-01-02 09:00',
-        professional_id: 1,
-      }));
+      assert.match(prompt, /MARCADOR_INSTAGRAM/);
+      assert.match(prompt, /Instagram Direct/);
+      assert.doesNotMatch(prompt, /MARCADOR_WHATSAPP/);
+      assert.match(prompt, /Ações fora da regra DESATIVADAS/);
+      assert.match(prompt, /Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125\]/);
+      return Response.json(
+        claudeToolUse('agendar_horario', {
+          customer_name: 'Contato',
+          service_name: 'Consulta',
+          scheduled_at: '2030-01-02 09:00',
+          professional_id: 1,
+        }),
+      );
     }
-    if (url.hostname === 'scontent.cdninstagram.com') return new Response(new Uint8Array([255,216,255,0]),{ headers:{'content-type':'image/jpeg'} });
-    if (url.hostname === 'cdn.fbsbx.com') return new Response('audio',{ headers:{'content-type':'audio/mp4'} });
-    assert.equal(url.hostname,'graph.facebook.com');
-    assert.equal(new Headers(init?.headers).get('authorization'),'Bearer portfolio-secret');
+    if (url.hostname === 'scontent.cdninstagram.com')
+      return new Response(new Uint8Array([255, 216, 255, 0]), {
+        headers: { 'content-type': 'image/jpeg' },
+      });
+    if (url.hostname === 'cdn.fbsbx.com')
+      return new Response('audio', { headers: { 'content-type': 'audio/mp4' } });
+    assert.equal(url.hostname, 'graph.facebook.com');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer portfolio-secret');
     if (url.pathname.endsWith('/2001')) {
       profileCalls++;
-      return Response.json({ name:'Contato',username:'contato.ig' });
+      return Response.json({ name: 'Contato', username: 'contato.ig' });
     }
-    assert.equal(url.pathname,'/v27.0/1001/messages');
-    const { recipient,message } = JSON.parse(String(init?.body));
-    assert.equal(recipient.id,'2001');
-    if (rejectSecond && ++failNext === 2) return Response.json({ error:{ code:100 } },{ status:400 });
+    assert.equal(url.pathname, '/v27.0/1001/messages');
+    const { recipient, message } = JSON.parse(String(init?.body));
+    assert.equal(recipient.id, '2001');
+    if (rejectSecond && ++failNext === 2)
+      return Response.json({ error: { code: 100 } }, { status: 400 });
     if (message.attachment) {
-      const media = await worker.fetch(new Request(message.attachment.payload.url),env);
-      assert.equal(media.status,200);
+      const media = await worker.fetch(new Request(message.attachment.payload.url), env);
+      assert.equal(media.status, 200);
       assert.ok((await media.arrayBuffer()).byteLength);
       sentTypes.push(message.attachment.type);
     } else {
-      assert.ok(new TextEncoder().encode(message.text).byteLength<=1000);
+      assert.ok(new TextEncoder().encode(message.text).byteLength <= 1000);
       sentTypes.push('text');
     }
-    return Response.json({ message_id:'sent-'+sentTypes.length });
+    return Response.json({ message_id: 'sent-' + sentTypes.length });
   };
   try {
-    const payload = instagramPayload(Date.now(),{ message:{ mid:'inbound',text:'Quero agendar',attachments:[
-      { type:'image',payload:{ url:'https://scontent.cdninstagram.com/photo.jpg' } },
-      { type:'audio',payload:{ url:'https://cdn.fbsbx.com/audio.m4a' } },
-    ] } }, { message:{ mid:'echo',text:'oi',is_echo:true } });
-    assert.equal((await hook(payload,'wrong-key')).status,401);
-    assert.equal(queue.length,0);
-    assert.equal((await hook(payload)).status,200);
-    assert.equal((await hook(payload)).status,200);
+    const payload = instagramPayload(
+      Date.now(),
+      {
+        message: {
+          mid: 'inbound',
+          text: 'Quero agendar',
+          attachments: [
+            { type: 'image', payload: { url: 'https://scontent.cdninstagram.com/photo.jpg' } },
+            { type: 'audio', payload: { url: 'https://cdn.fbsbx.com/audio.m4a' } },
+          ],
+        },
+      },
+      { message: { mid: 'echo', text: 'oi', is_echo: true } },
+    );
+    assert.equal((await hook(payload, 'wrong-key')).status, 401);
+    assert.equal(queue.length, 0);
+    assert.equal((await hook(payload)).status, 200);
+    assert.equal((await hook(payload)).status, 200);
     await drain();
-    assert.equal(aiCalls,1);
-    assert.equal(profileCalls,1);
-    assert.deepEqual(sentTypes,['text']);
-    const convo = db.sqlite.prepare("SELECT id,contact_username FROM conversations WHERE channel='instagram'").get()!;
+    assert.equal(aiCalls, 1);
+    assert.equal(profileCalls, 1);
+    assert.deepEqual(sentTypes, ['text']);
+    const convo = db.sqlite
+      .prepare("SELECT id,contact_username FROM conversations WHERE channel='instagram'")
+      .get()!;
     const id = String(convo.id);
-    const base = '/api/channels/instagram/conversations/'+id;
-    assert.equal(convo.contact_username,'contato.ig');
-    const appointment = db.sqlite.prepare('SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments').get()!;
-    assert.equal(appointment.origin_channel,'instagram');
-    assert.equal(appointment.contact_wa_id,null);
-    assert.equal(appointment.origin_conversation_id,id);
-    const tomorrow = new Intl.DateTimeFormat('en-CA',{ timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit' })
-      .format(new Date(Date.now()+instagramWindowMs));
-    const manualAppointment = await call('/api/appointments',{ method:'POST',
-      body:JSON.stringify({ patientName:'Outro contato',serviceId:'consulta',conversationId:id,scheduledAt:tomorrow+' 10:00',professionalId:1 }) });
-    assert.equal(manualAppointment.status,200);
-    const manual = db.sqlite.prepare("SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE patient_name='Outro contato'").get()!;
-    assert.equal(manual.origin_channel,'instagram');
-    assert.equal(manual.contact_wa_id,null);
-    assert.equal(manual.origin_conversation_id,id);
-    assert.deepEqual(await runDayBeforeConfirmations(env,'a'),{ total:1,sent:0,skipped:1,failed:0 });
-    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE channel='instagram' AND wa_message_id IS NULL").get()!.n,2);
-    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM followup_jobs').get()!.n,0);
-    const messages = await call(base+'/messages');
-    const [inbound] = (await messages.json() as any).messages;
-    assert.equal(inbound.media_type,'image');
-    assert.equal(inbound.attachments[0].media_type,'audio');
-    const attachment = '/api/media?msg_id='+inbound.id+'&attachment='+inbound.attachments[0].position;
-    assert.equal(await (await call(attachment)).text(),'audio');
-    assert.equal((await call(attachment,{},'b')).status,404);
-    assert.equal((await call(base+'/messages',{},'b')).status,404);
-    assert.equal((await call('/api/channels/whatsapp/conversations/'+id+'/messages')).status,404);
+    const base = '/api/channels/instagram/conversations/' + id;
+    assert.equal(convo.contact_username, 'contato.ig');
+    const appointment = db.sqlite
+      .prepare('SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments')
+      .get()!;
+    assert.equal(appointment.origin_channel, 'instagram');
+    assert.equal(appointment.contact_wa_id, null);
+    assert.equal(appointment.origin_conversation_id, id);
+    const tomorrow = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(Date.now() + instagramWindowMs));
+    const manualAppointment = await call('/api/appointments', {
+      method: 'POST',
+      body: JSON.stringify({
+        patientName: 'Outro contato',
+        serviceId: 'consulta',
+        conversationId: id,
+        scheduledAt: tomorrow + ' 10:00',
+        professionalId: 1,
+      }),
+    });
+    assert.equal(manualAppointment.status, 200);
+    const manual = db.sqlite
+      .prepare(
+        "SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE patient_name='Outro contato'",
+      )
+      .get()!;
+    assert.equal(manual.origin_channel, 'instagram');
+    assert.equal(manual.contact_wa_id, null);
+    assert.equal(manual.origin_conversation_id, id);
+    assert.deepEqual(await runDayBeforeConfirmations(env, 'a'), {
+      total: 1,
+      sent: 0,
+      skipped: 1,
+      failed: 0,
+    });
+    assert.equal(
+      db.sqlite
+        .prepare(
+          "SELECT count(*) AS n FROM messages WHERE channel='instagram' AND wa_message_id IS NULL",
+        )
+        .get()!.n,
+      2,
+    );
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM followup_jobs').get()!.n, 0);
+    const messages = await call(base + '/messages');
+    const [inbound] = ((await messages.json()) as any).messages;
+    assert.equal(inbound.media_type, 'image');
+    assert.equal(inbound.attachments[0].media_type, 'audio');
+    const attachment =
+      '/api/media?msg_id=' + inbound.id + '&attachment=' + inbound.attachments[0].position;
+    assert.equal(await (await call(attachment)).text(), 'audio');
+    assert.equal((await call(attachment, {}, 'b')).status, 404);
+    assert.equal((await call(base + '/messages', {}, 'b')).status, 404);
+    assert.equal(
+      (await call('/api/channels/whatsapp/conversations/' + id + '/messages')).status,
+      404,
+    );
 
-    for (const [name,body,type] of [
-      ['photo.jpg',new Uint8Array([255,216,255,0]),'image/jpeg'],
-      ['audio.wav','RIFF0000WAVE','audio/wav'],
+    for (const [name, body, type] of [
+      ['photo.jpg', new Uint8Array([255, 216, 255, 0]), 'image/jpeg'],
+      ['audio.wav', 'RIFF0000WAVE', 'audio/wav'],
     ] as const) {
       const form = new FormData();
-      form.set('file',new File([body],name,{ type }));
-      assert.equal((await call(base+'/send',{ method:'POST',body:form })).status,200);
+      form.set('file', new File([body], name, { type }));
+      assert.equal((await call(base + '/send', { method: 'POST', body: form })).status, 200);
     }
-    assert.deepEqual(sentTypes,['text','image','audio']);
-    const mark = { method:'PATCH', body:JSON.stringify({ returning_customer:true }) };
-    assert.equal((await call(base+'/customer-status',mark,'b')).status,404);
-    assert.equal((await call('/api/channels/whatsapp/conversations/'+id+'/customer-status',mark)).status,404);
-    assert.deepEqual(await (await call(base+'/customer-status',mark)).json(), { returning_customer:1 });
-    const sync = await call('/api/channels/instagram/conversations/sync?active_conversation_id='+id);
-    assert.equal((await sync.json() as { active_returning_customer:boolean }).active_returning_customer,true);
-    await call(base+'/pause',{ method:'POST',body:'{"paused":false}' });
+    assert.deepEqual(sentTypes, ['text', 'image', 'audio']);
+    const mark = { method: 'PATCH', body: JSON.stringify({ returning_customer: true }) };
+    assert.equal((await call(base + '/customer-status', mark, 'b')).status, 404);
+    assert.equal(
+      (await call('/api/channels/whatsapp/conversations/' + id + '/customer-status', mark)).status,
+      404,
+    );
+    assert.deepEqual(await (await call(base + '/customer-status', mark)).json(), {
+      returning_customer: 1,
+    });
+    const sync = await call(
+      '/api/channels/instagram/conversations/sync?active_conversation_id=' + id,
+    );
+    assert.equal(
+      ((await sync.json()) as { active_returning_customer: boolean }).active_returning_customer,
+      true,
+    );
+    await call(base + '/pause', { method: 'POST', body: '{"paused":false}' });
     supportTurn = true;
-    await hook(instagramPayload(Date.now(),{ message:{ mid:'support',text:'Preciso de ajuda com meu agendamento' } }));
+    await hook(
+      instagramPayload(Date.now(), {
+        message: { mid: 'support', text: 'Preciso de ajuda com meu agendamento' },
+      }),
+    );
     await drain();
-    assert.equal(aiCalls,2);
-    assert.equal(db.sqlite.prepare("SELECT body FROM messages WHERE direction='out' ORDER BY id DESC LIMIT 1").get()?.body,
-      'A equipe pode consultar seu agendamento.');
-    await call(base+'/pause',{ method:'POST',body:'{"paused":true}' });
-    await hook(instagramPayload(Date.now(),{ message:{ mid:'support-paused',text:'Meu agendamento ainda está confirmado?' } }));
+    assert.equal(aiCalls, 2);
+    assert.equal(
+      db.sqlite
+        .prepare("SELECT body FROM messages WHERE direction='out' ORDER BY id DESC LIMIT 1")
+        .get()?.body,
+      'A equipe pode consultar seu agendamento.',
+    );
+    await call(base + '/pause', { method: 'POST', body: '{"paused":true}' });
+    await hook(
+      instagramPayload(Date.now(), {
+        message: { mid: 'support-paused', text: 'Meu agendamento ainda está confirmado?' },
+      }),
+    );
     await drain();
-    assert.equal(aiCalls,2);
+    assert.equal(aiCalls, 2);
     supportTurn = false;
     rejectSecond = true;
-    const partial = await call(base+'/send',{method:'POST',body:JSON.stringify({text:'🙂'.repeat(300)})});
-    assert.equal(partial.status,200);
-    assert.equal((await partial.json() as {sent_parts:number}).sent_parts,1);
-    db.sqlite.prepare("UPDATE messages SET provider_received_at=? WHERE direction='in'").run(new Date(Date.now()-instagramWindowMs-1000).toISOString());
-    assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"tarde"}'})).status,409);
-    await call(base+'/pause',{method:'POST',body:'{"paused":false}'});
+    const partial = await call(base + '/send', {
+      method: 'POST',
+      body: JSON.stringify({ text: '🙂'.repeat(300) }),
+    });
+    assert.equal(partial.status, 200);
+    assert.equal(((await partial.json()) as { sent_parts: number }).sent_parts, 1);
+    db.sqlite
+      .prepare("UPDATE messages SET provider_received_at=? WHERE direction='in'")
+      .run(new Date(Date.now() - instagramWindowMs - 1000).toISOString());
+    assert.equal(
+      (await call(base + '/send', { method: 'POST', body: '{"text":"tarde"}' })).status,
+      409,
+    );
+    await call(base + '/pause', { method: 'POST', body: '{"paused":false}' });
     const funnelUrl = '/api/rules/a-schedule_service';
-    const { rule } = await (await call(funnelUrl)).json() as any;
-    const patch = { updated_at: rule.updated_at, behavior: { ...rule.behavior, response_delay_seconds: 90 } };
-    const preview = await call(funnelUrl,{method:'PATCH',body:JSON.stringify(patch)});
+    const { rule } = (await (await call(funnelUrl)).json()) as any;
+    const patch = {
+      updated_at: rule.updated_at,
+      behavior: { ...rule.behavior, response_delay_seconds: 90 },
+    };
+    const preview = await call(funnelUrl, { method: 'PATCH', body: JSON.stringify(patch) });
     assert.equal(preview.status, 409);
-    const { confirmation } = await preview.json() as any;
-    assert.equal((await call(funnelUrl,{method:'PATCH',body:JSON.stringify({ ...patch, confirmation })})).status, 200);
-    await hook(instagramPayload(Date.now(),{ message:{ mid:'scheduled',text:'mensagem antes de sair' } }));
+    const { confirmation } = (await preview.json()) as any;
+    assert.equal(
+      (await call(funnelUrl, { method: 'PATCH', body: JSON.stringify({ ...patch, confirmation }) }))
+        .status,
+      200,
+    );
+    await hook(
+      instagramPayload(Date.now(), {
+        message: { mid: 'scheduled', text: 'mensagem antes de sair' },
+      }),
+    );
     const scheduled = queue.shift()!;
-    await worker.queue({ messages:[{ body:scheduled,attempts:1,ack:()=>{},retry:()=>assert.fail('Inbound retry') }] } as unknown as MessageBatch<QueueJob>,env);
-    assert.equal(queue.length,1);
-    assert.equal('kind' in queue[0] && queue[0].kind,'reply');
-    await hook(instagramPayload(Date.now(),{ message:{ mid:'queued',text:'mensagem em trânsito' } }));
-    assert.equal(queue.length,2);
-    assert.equal((await call('/api/channels/instagram/disconnect',{method:'POST'})).status,200);
+    await worker.queue(
+      {
+        messages: [
+          {
+            body: scheduled,
+            attempts: 1,
+            ack: () => {},
+            retry: () => assert.fail('Inbound retry'),
+          },
+        ],
+      } as unknown as MessageBatch<QueueJob>,
+      env,
+    );
+    assert.equal(queue.length, 1);
+    assert.equal('kind' in queue[0] && queue[0].kind, 'reply');
+    await hook(
+      instagramPayload(Date.now(), { message: { mid: 'queued', text: 'mensagem em trânsito' } }),
+    );
+    assert.equal(queue.length, 2);
+    assert.equal(
+      (await call('/api/channels/instagram/disconnect', { method: 'POST' })).status,
+      200,
+    );
     await drain();
-    assert.equal(aiCalls,2);
-    assert.equal(db.sqlite.prepare("SELECT status FROM messages WHERE external_message_id='scheduled'").get()!.status,'answered');
-    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE external_message_id='queued'").get()!.n,0);
-    assert.equal((await call(base+'/send',{method:'POST',body:'{"text":"off"}'})).status,409);
-    assert.ok((await call(base+'/messages')).ok);
-  } finally { globalThis.fetch=original; }
+    assert.equal(aiCalls, 2);
+    assert.equal(
+      db.sqlite.prepare("SELECT status FROM messages WHERE external_message_id='scheduled'").get()!
+        .status,
+      'answered',
+    );
+    assert.equal(
+      db.sqlite
+        .prepare("SELECT count(*) AS n FROM messages WHERE external_message_id='queued'")
+        .get()!.n,
+      0,
+    );
+    assert.equal(
+      (await call(base + '/send', { method: 'POST', body: '{"text":"off"}' })).status,
+      409,
+    );
+    assert.ok((await call(base + '/messages')).ok);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('3-screen independent configuration generates accurate prompt', async () => {
@@ -546,15 +1094,23 @@ test('3-screen independent configuration generates accurate prompt', async () =>
       { name: 'Limpeza Dental', checked: true, duration: '40 min', category: 'Odontologia' },
     ],
   };
-  await db.prepare('INSERT INTO tenants(id, name, phone_number_id, bot_config) VALUES(?1, ?2, ?3, ?4)')
-    .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(initialConfig)).run();
+  await db
+    .prepare('INSERT INTO tenants(id, name, phone_number_id, bot_config) VALUES(?1, ?2, ?3, ?4)')
+    .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(initialConfig))
+    .run();
 
   // 1. Tela 1 (Dados do Negócio): Atualiza dados factuais sem alterar playbook nem canal
   const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {
     address: 'Av. Paulista, 1000',
     extra: 'Estacionamento com manobrista no subsolo.',
     procedure_items: [
-      { name: 'Consultoria Premium', checked: true, duration: '60 min', price: 'R$ 500', category: 'Estratégia' },
+      {
+        name: 'Consultoria Premium',
+        checked: true,
+        duration: '60 min',
+        price: 'R$ 500',
+        category: 'Estratégia',
+      },
     ],
   });
   assert.equal(afterTela1.address, 'Av. Paulista, 1000');
@@ -562,7 +1118,11 @@ test('3-screen independent configuration generates accurate prompt', async () =>
 
   const funnel = {
     ...handoffRule,
-    behavior: { tone: 'acolhedor' as const, response_delay_seconds: 15, custom_instructions: 'Sempre mencione o café na recepção.' },
+    behavior: {
+      tone: 'acolhedor' as const,
+      response_delay_seconds: 15,
+      custom_instructions: 'Sempre mencione o café na recepção.',
+    },
     steps: {
       ...handoffRule.steps,
       qualification_questions: ['Qual é o seu objetivo principal?'],
@@ -570,7 +1130,10 @@ test('3-screen independent configuration generates accurate prompt', async () =>
       faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
     },
   };
-  const promptParts = buildSystemPromptParts(afterTela1, { nowBrasiliaStr: '2026-11-20 10:00', rule: funnel });
+  const promptParts = buildSystemPromptParts(afterTela1, {
+    nowBrasiliaStr: '2026-11-20 10:00',
+    rule: funnel,
+  });
   const fullPrompt = promptParts.staticPrompt;
   assert.ok(fullPrompt.includes('Av. Paulista, 1000'));
   assert.ok(fullPrompt.includes('Consultoria Premium'));

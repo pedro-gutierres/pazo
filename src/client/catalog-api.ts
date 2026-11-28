@@ -4,7 +4,8 @@ export type CatalogData = CatalogDirectory & { revision: string; item?: CatalogE
 
 async function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogData> {
   const response = await fetch('/api/catalog' + path, {
-    ...init, headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
+    ...init,
+    headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Não foi possível acessar o catálogo.');
@@ -13,8 +14,14 @@ async function request(workspace: string, path: string, init?: RequestInit): Pro
 
 export const catalogApi = {
   list: (workspace: string) => request(workspace, ''),
-  save: (workspace: string, id: string | undefined, data: object) => request(workspace, id ? '/' + encodeURIComponent(id) : '',
-    { method: id ? 'PATCH' : 'POST', body: JSON.stringify(data) }),
-  remove: (workspace: string, id: string, revision: string) => request(workspace, '/' + encodeURIComponent(id),
-    { method: 'DELETE', body: JSON.stringify({ revision }) }),
+  save: (workspace: string, id: string | undefined, data: object) =>
+    request(workspace, id ? '/' + encodeURIComponent(id) : '', {
+      method: id ? 'PATCH' : 'POST',
+      body: JSON.stringify(data),
+    }),
+  remove: (workspace: string, id: string, revision: string) =>
+    request(workspace, '/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      body: JSON.stringify({ revision }),
+    }),
 };

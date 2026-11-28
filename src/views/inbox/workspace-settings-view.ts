@@ -1,9 +1,15 @@
 import { escapeHtml } from '../../shared/http';
 
 // Visual da Página de Configurações
-const HEALTH_HELP = escapeHtml('Atendimentos na área da saúde (consultórios, clínicas, psicologia, odontologia, estética clínica etc.) exigem cuidados extras: a IA evita dar diagnósticos ou prescrições e solicita seu registro profissional e convênios.');
-const PHYSICAL_ADDRESS_HELP = escapeHtml('Informe se existe um local físico (consultório, loja, escritório ou sede). Se o atendimento presencial for a domicílio ou apenas online sem sede física, selecione Não.');
-const SOLO_IDENTITY_HELP = escapeHtml('Define como a IA se refere a você nas conversas — por exemplo, "Dra. Ana" (marca pessoal) ou "Estúdio Bela Forma" (marca comercial).');
+const HEALTH_HELP = escapeHtml(
+  'Atendimentos na área da saúde (consultórios, clínicas, psicologia, odontologia, estética clínica etc.) exigem cuidados extras: a IA evita dar diagnósticos ou prescrições e solicita seu registro profissional e convênios.',
+);
+const PHYSICAL_ADDRESS_HELP = escapeHtml(
+  'Informe se existe um local físico (consultório, loja, escritório ou sede). Se o atendimento presencial for a domicílio ou apenas online sem sede física, selecione Não.',
+);
+const SOLO_IDENTITY_HELP = escapeHtml(
+  'Define como a IA se refere a você nas conversas — por exemplo, "Dra. Ana" (marca pessoal) ou "Estúdio Bela Forma" (marca comercial).',
+);
 
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
 <main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">

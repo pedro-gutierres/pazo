@@ -28,9 +28,16 @@ export function parseDailyHours(raw?: string | null): DailyHoursMap | null {
     let count = 0;
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       const day = Number(key);
-      if (!Number.isInteger(day) || day < 0 || day > 6 || !value || typeof value !== 'object') continue;
+      if (!Number.isInteger(day) || day < 0 || day > 6 || !value || typeof value !== 'object')
+        continue;
       const { start, end } = value as { start?: unknown; end?: unknown };
-      if (typeof start === 'string' && typeof end === 'string' && TIME_PATTERN.test(start) && TIME_PATTERN.test(end) && start < end) {
+      if (
+        typeof start === 'string' &&
+        typeof end === 'string' &&
+        TIME_PATTERN.test(start) &&
+        TIME_PATTERN.test(end) &&
+        start < end
+      ) {
         map[day] = { start, end };
         count++;
       }
@@ -41,19 +48,27 @@ export function parseDailyHours(raw?: string | null): DailyHoursMap | null {
   }
 }
 
-export function dayShiftForProfessional(professional: Pick<ProfessionalRecord, 'start_hour' | 'end_hour' | 'daily_hours_json'>, dayOfWeek: number): DailyShift {
+export function dayShiftForProfessional(
+  professional: Pick<ProfessionalRecord, 'start_hour' | 'end_hour' | 'daily_hours_json'>,
+  dayOfWeek: number,
+): DailyShift {
   const daily = parseDailyHours(professional.daily_hours_json);
   if (daily?.[dayOfWeek]) return daily[dayOfWeek]!;
   return { start: professional.start_hour, end: professional.end_hour };
 }
 
-export function formatProfessionalDailySchedule(professional: Pick<ProfessionalRecord, 'working_days' | 'start_hour' | 'end_hour' | 'daily_hours_json'>): string {
+export function formatProfessionalDailySchedule(
+  professional: Pick<
+    ProfessionalRecord,
+    'working_days' | 'start_hour' | 'end_hour' | 'daily_hours_json'
+  >,
+): string {
   const daily = parseDailyHours(professional.daily_hours_json);
   if (daily) {
-    const orderedDays = [1, 2, 3, 4, 5, 6, 0].filter(day => daily[day]);
+    const orderedDays = [1, 2, 3, 4, 5, 6, 0].filter((day) => daily[day]);
     if (orderedDays.length > 0) {
       return orderedDays
-        .map(day => `${DAY_SHORT_PT[day]} ${daily[day]!.start} às ${daily[day]!.end}`)
+        .map((day) => `${DAY_SHORT_PT[day]} ${daily[day]!.start} às ${daily[day]!.end}`)
         .join(', ');
     }
   }
@@ -62,13 +77,19 @@ export function formatProfessionalDailySchedule(professional: Pick<ProfessionalR
     const parsed = JSON.parse(professional.working_days);
     if (Array.isArray(parsed) && parsed.length > 0) days = parsed.map(Number);
   } catch {}
-  const daysLabel = days.map(d => DAY_SHORT_PT[d] ?? '').filter(Boolean).join(', ') || 'Seg a Sex';
+  const daysLabel =
+    days
+      .map((d) => DAY_SHORT_PT[d] ?? '')
+      .filter(Boolean)
+      .join(', ') || 'Seg a Sex';
   return `${daysLabel} das ${professional.start_hour} às ${professional.end_hour}`;
 }
 
 export async function validateSoloTransition(db: D1Database, tenantId: string): Promise<void> {
-  const proRow = await db.prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
-    .bind(tenantId).first<{ total: number }>();
+  const proRow = await db
+    .prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
+    .bind(tenantId)
+    .first<{ total: number }>();
 
   if (Number(proRow?.total ?? 0) > 1) {
     throw new SoloTransitionError(
@@ -85,8 +106,13 @@ export async function syncSoloProfessional(
 ): Promise<number> {
   await validateSoloTransition(db, tenantId);
 
-  const name = (config.solo_profile_name || (isHealth ? config.doctor_name : '') || config.clinic_name || 'Responsável').trim();
-  const croCrm = isHealth ? (config.doctor_cro?.trim() || null) : null;
+  const name = (
+    config.solo_profile_name ||
+    (isHealth ? config.doctor_name : '') ||
+    config.clinic_name ||
+    'Responsável'
+  ).trim();
+  const croCrm = isHealth ? config.doctor_cro?.trim() || null : null;
 
   let workingDays: number[];
   let startHour: string;
@@ -101,7 +127,7 @@ export async function syncSoloProfessional(
     endHour = '23:59';
   } else {
     const enabledDays = Array.isArray(config.schedule_days)
-      ? config.schedule_days.filter(d => d && d.enabled)
+      ? config.schedule_days.filter((d) => d && d.enabled)
       : [];
     if (enabledDays.length > 0) {
       const dailyMap: Record<string, DailyShift> = {};
@@ -139,7 +165,7 @@ export async function syncSoloProfessional(
   }
 
   const all = await listProfessionals(db, tenantId, false);
-  const active = all.filter(pro => pro.active === 1);
+  const active = all.filter((pro) => pro.active === 1);
   if (active.length === 1) {
     await updateProfessional(db, tenantId, active[0].id, {
       name,
@@ -171,7 +197,10 @@ export async function syncSoloProfessional(
   });
 }
 
-export async function ensureSoloProfessionalId(db: D1Database, tenantId: string): Promise<number | null> {
+export async function ensureSoloProfessionalId(
+  db: D1Database,
+  tenantId: string,
+): Promise<number | null> {
   const active = await listProfessionals(db, tenantId, true);
   if (active.length === 1) return active[0].id;
   return active[0]?.id ?? null;

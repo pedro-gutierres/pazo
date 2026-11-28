@@ -1,6 +1,7 @@
 import { planCards } from '../plan-cards';
 import type { PlanOffer } from '../../billing/plans';
-export function inboxPlanView(offers?:Record<string,PlanOffer>) { return `
+export function inboxPlanView(offers?: Record<string, PlanOffer>) {
+  return `
 <main id="viewPlan" class="hidden flex-1 overflow-y-auto relative">
   <div class="pazo-view-content max-w-6xl mx-auto space-y-6">
   <div class="pazo-page-heading"><h2>Seu plano</h2></div>
@@ -30,8 +31,9 @@ export function inboxPlanView(offers?:Record<string,PlanOffer>) { return `
       <label><input type="radio" name="planCycle" value="yearly" checked onchange="setPlanCycle(this.value)"><span>Anual</span></label>
       <label><input type="radio" name="planCycle" value="monthly" onchange="setPlanCycle(this.value)"><span>Mensal</span></label>
     </fieldset>
-    ${planCards(true,offers)}
+    ${planCards(true, offers)}
     <p id="billingAvailability" class="pazo-field-hint mt-3" role="status"></p>
     <p class="pazo-field-hint mt-3">O saldo expira na reposição. Ao trocar de plano, o uso já registrado no ciclo conta no novo limite.</p>
   </section>
-</div></main>`; }
+</div></main>`;
+}

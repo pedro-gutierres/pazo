@@ -1,12 +1,32 @@
-export const CHAT_HEADER_CLASS = 'h-14 bg-pazo-panel border-b border-pazo-line px-4 flex items-center justify-between shrink-0 transition-colors';
-export const CHAT_AVATAR_CLASS = 'w-9 h-9 rounded-full bg-pazo-accent-soft border border-pazo-accent-line text-pazo-accent flex items-center justify-center font-semibold text-xs uppercase';
-export const CHAT_LOG_CLASS = 'flex-1 overflow-y-auto custom-scroll p-4 md:p-6 space-y-3 bg-pazo-bg transition-colors';
+export const CHAT_HEADER_CLASS =
+  'h-14 bg-pazo-panel border-b border-pazo-line px-4 flex items-center justify-between shrink-0 transition-colors';
+export const CHAT_AVATAR_CLASS =
+  'w-9 h-9 rounded-full bg-pazo-accent-soft border border-pazo-accent-line text-pazo-accent flex items-center justify-center font-semibold text-xs uppercase';
+export const CHAT_LOG_CLASS =
+  'flex-1 overflow-y-auto custom-scroll p-4 md:p-6 space-y-3 bg-pazo-bg transition-colors';
 
 export function chatComposerHtml({
-  bar, form, input, attach, file, send, status, accept, attachmentLabel, hideAttachment = false,
-  extraControls = '', footer = '', maxLength,
-}: Record<'bar' | 'form' | 'input' | 'attach' | 'file' | 'send' | 'status' | 'accept' | 'attachmentLabel', string> & {
-  hideAttachment?: boolean; extraControls?: string; footer?: string; maxLength?: number;
+  bar,
+  form,
+  input,
+  attach,
+  file,
+  send,
+  status,
+  accept,
+  attachmentLabel,
+  hideAttachment = false,
+  extraControls = '',
+  footer = '',
+  maxLength,
+}: Record<
+  'bar' | 'form' | 'input' | 'attach' | 'file' | 'send' | 'status' | 'accept' | 'attachmentLabel',
+  string
+> & {
+  hideAttachment?: boolean;
+  extraControls?: string;
+  footer?: string;
+  maxLength?: number;
 }) {
   return `
     <div id="${bar}" class="bg-pazo-panel border-t border-pazo-line p-3 shrink-0 flex flex-col gap-1.5 transition-colors">

@@ -1,4 +1,4 @@
-import type { Env } from "../shared/types";
+import type { Env } from '../shared/types';
 
 export interface SendEmailOptions {
   to: string | string[];
@@ -24,7 +24,7 @@ function resolveSender(env: Env, customFrom?: string): string {
   if (customFrom?.trim()) return customFrom.trim();
   if (env.EMAIL_FROM?.trim()) return env.EMAIL_FROM.trim();
   if (env.BILLING_EMAIL_FROM?.trim()) return env.BILLING_EMAIL_FROM.trim();
-  return "Pazo <seguranca@pazo.dev>";
+  return 'Pazo <seguranca@pazo.dev>';
 }
 
 /**
@@ -36,19 +36,19 @@ export async function sendTransactionalEmail(
 ): Promise<EmailSendResult> {
   const apiKey = resolveApiKey(env);
   if (!apiKey) {
-    return { success: false, error: "RESEND_API_KEY_NOT_CONFIGURED" };
+    return { success: false, error: 'RESEND_API_KEY_NOT_CONFIGURED' };
   }
 
   const from = resolveSender(env, options.from);
   const recipients = Array.isArray(options.to) ? options.to : [options.to];
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
+        'Content-Type': 'application/json',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       },
       signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
@@ -79,7 +79,7 @@ export async function sendTransactionalEmail(
 /**
  * Template base profissional do Pazo para e-mails institucionais e transacionais.
  */
-function renderEmailLayout(title: string, contentHtml: string, badgeLabel = "Segurança"): string {
+function renderEmailLayout(title: string, contentHtml: string, badgeLabel = 'Segurança'): string {
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -156,7 +156,7 @@ export async function sendVerificationEmail(
   return sendTransactionalEmail(env, {
     to: toEmail,
     subject: `Seu código de confirmação Pazo: ${code}`,
-    html: renderEmailLayout("Código de confirmação", content),
+    html: renderEmailLayout('Código de confirmação', content),
     text: `Seu código de confirmação do Pazo é: ${code}. Válido por 15 minutos.`,
   });
 }
@@ -170,8 +170,8 @@ export async function sendPasswordResetEmail(
   resetUrlOrCode: string,
   code?: string,
 ): Promise<EmailSendResult> {
-  const isUrl = resetUrlOrCode.startsWith("http");
-  let actionBlock = "";
+  const isUrl = resetUrlOrCode.startsWith('http');
+  let actionBlock = '';
   if (code && isUrl) {
     actionBlock = `
       <p style="margin: 0 0 10px 0; font-size: 14px; font-weight: 600; color: #0c0d0e;">Código de verificação de 6 dígitos:</p>
@@ -210,9 +210,11 @@ export async function sendPasswordResetEmail(
 
   return sendTransactionalEmail(env, {
     to: toEmail,
-    subject: code ? `Código de recuperação Pazo: ${code}` : "Redefinição de senha da sua conta Pazo",
-    html: renderEmailLayout("Redefinição de senha", content),
-    text: `Recebemos um pedido de redefinição de senha para sua conta Pazo.${code ? ` Código: ${code}.` : ""} Link: ${resetUrlOrCode}`,
+    subject: code
+      ? `Código de recuperação Pazo: ${code}`
+      : 'Redefinição de senha da sua conta Pazo',
+    html: renderEmailLayout('Redefinição de senha', content),
+    text: `Recebemos um pedido de redefinição de senha para sua conta Pazo.${code ? ` Código: ${code}.` : ''} Link: ${resetUrlOrCode}`,
   });
 }
 
@@ -241,8 +243,8 @@ export async function sendWelcomeEmail(
 
   return sendTransactionalEmail(env, {
     to: toEmail,
-    subject: "Bem-vindo(a) ao Pazo",
-    html: renderEmailLayout("Bem-vindo(a) ao Pazo", content),
+    subject: 'Bem-vindo(a) ao Pazo',
+    html: renderEmailLayout('Bem-vindo(a) ao Pazo', content),
     text: `Olá ${name}! Sua conta no Pazo foi criada com sucesso. Acesse: https://pazo.dev/login`,
   });
 }
@@ -262,7 +264,9 @@ export async function sendSubscriptionConfirmedEmail(
   env: Env,
   options: SubscriptionEmailOptions,
 ): Promise<EmailSendResult> {
-  const endsText = options.endsAt ? `<p style="margin: 0; font-size: 13px; color: #666;">Válido até: <strong>${options.endsAt}</strong></p>` : "";
+  const endsText = options.endsAt
+    ? `<p style="margin: 0; font-size: 13px; color: #666;">Válido até: <strong>${options.endsAt}</strong></p>`
+    : '';
 
   const content = `
     <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Assinatura confirmada!</h1>
@@ -282,7 +286,7 @@ export async function sendSubscriptionConfirmedEmail(
           </td>
         </tr>
       </table>
-      ${endsText ? `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">${endsText}</div>` : ""}
+      ${endsText ? `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">${endsText}</div>` : ''}
     </div>
 
     <h2 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0c0d0e; text-transform: uppercase; letter-spacing: 0.5px;">O que está liberado:</h2>
@@ -307,7 +311,7 @@ export async function sendSubscriptionConfirmedEmail(
   return sendTransactionalEmail(env, {
     to: options.to,
     subject: `Assinatura confirmada: ${options.planName} · Pazo`,
-    html: renderEmailLayout("Assinatura confirmada", content),
+    html: renderEmailLayout('Assinatura confirmada', content),
     text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Acesse: https://pazo.dev/home`,
   });
 }
@@ -366,7 +370,7 @@ export async function sendTeamInviteEmail(
   return sendTransactionalEmail(env, {
     to: options.to,
     subject: `Convite para a equipe ${options.teamName} · Pazo`,
-    html: renderEmailLayout(`Convite para ${safeTeam}`, content, "Convite"),
+    html: renderEmailLayout(`Convite para ${safeTeam}`, content, 'Convite'),
     text: `Olá ${options.inviteeName}! ${options.inviterName} convidou você para a equipe ${options.teamName} como ${options.roleLabel}. Aceite seu convite em: ${options.inviteUrl} (válido por 7 dias).`,
   });
 }

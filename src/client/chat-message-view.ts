@@ -42,7 +42,10 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
           icon.className = 'fa-solid fa-play text-[11px] ml-0.5';
-          showToast('Não foi possível reproduzir este formato diretamente; use o ícone de download.', 'amber');
+          showToast(
+            'Não foi possível reproduzir este formato diretamente; use o ícone de download.',
+            'amber',
+          );
         });
       }
     } else {
@@ -67,7 +70,7 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
 
   function bindAudioPlayers() {
     const audios = getRoot()?.querySelectorAll('audio[data-msg-id]');
-    audios?.forEach(audio => {
+    audios?.forEach((audio) => {
       const msgId = audio.getAttribute('data-msg-id');
       const range = find('audioRange_' + msgId);
       const timeLbl = find('audioTime_' + msgId);
@@ -86,7 +89,9 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
           range.value = String(Math.round((audio.currentTime / audio.duration) * 100));
         }
         if (timeLbl) {
-          const totalStr = isFinite(audio.duration) ? ' / ' + formatAudioSeconds(audio.duration) : '';
+          const totalStr = isFinite(audio.duration)
+            ? ' / ' + formatAudioSeconds(audio.duration)
+            : '';
           timeLbl.innerText = formatAudioSeconds(audio.currentTime) + totalStr;
         }
       });
@@ -119,54 +124,99 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
   }
 
   function pause() {
-    getRoot()?.querySelectorAll('audio').forEach(audio => { if (!audio.paused) audio.pause(); });
+    getRoot()
+      ?.querySelectorAll('audio')
+      .forEach((audio) => {
+        if (!audio.paused) audio.pause();
+      });
     currentlyPlayingAudioId = null;
   }
   return { bindAudioPlayers, toggleAudioPlayback, toggleAudioTranscript, pause };
 }
 
-export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number | string, attachment?: number, download?: boolean) => string, unavailable = 'expirado (retenção de 30 dias)') {
+export function renderChatMessageBody(
+  m: ChatMessageBody,
+  mediaUrl: (id: number | string, attachment?: number, download?: boolean) => string,
+  unavailable = 'expirado (retenção de 30 dias)',
+) {
   if (m.media_type === 'audio') {
     const rawBody = String(m.body || '');
     const transcript = rawBody.replace(/^\[Áudio transcrito\]:\s*/i, '').trim();
-    const hasTranscript = rawBody.toLowerCase().startsWith('[áudio transcrito]:') && transcript.length > 0;
+    const hasTranscript =
+      rawBody.toLowerCase().startsWith('[áudio transcrito]:') && transcript.length > 0;
     const hasMedia = !!m.media_key;
 
     let html = '<div class="w-60 sm:w-72 max-w-full space-y-2">';
     if (hasMedia) {
-      html += '<div id="audioControls_' + m.id + '" class="flex items-center gap-2.5 py-1">' +
-        '<button type="button" data-chat-action="play" data-msg-id="' + m.id + '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir áudio">' +
-          '<i id="audioIcon_' + m.id + '" class="fa-solid fa-play text-[11px] ml-0.5"></i>' +
+      html +=
+        '<div id="audioControls_' +
+        m.id +
+        '" class="flex items-center gap-2.5 py-1">' +
+        '<button type="button" data-chat-action="play" data-msg-id="' +
+        m.id +
+        '" class="w-9 h-9 rounded-full pazo-filled flex items-center justify-center shrink-0 shadow-sm transition active:scale-95" title="Reproduzir áudio">' +
+        '<i id="audioIcon_' +
+        m.id +
+        '" class="fa-solid fa-play text-[11px] ml-0.5"></i>' +
         '</button>' +
         '<div class="flex-1 min-w-0">' +
-          '<input id="audioRange_' + m.id + '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-pazo-soft rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]">' +
-          '<div class="flex items-center justify-between text-[10px] text-pazo-muted mt-1">' +
-            '<span id="audioTime_' + m.id + '" class="font-mono">0:00</span>' +
-            '<span class="flex items-center gap-1.5">' +
-              '<i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i>' +
-              '<a href="' + mediaUrl(m.id,undefined,true) + '" download title="Baixar áudio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a>' +
-            '</span>' +
-          '</div>' +
+        '<input id="audioRange_' +
+        m.id +
+        '" type="range" min="0" max="100" value="0" class="w-full h-1.5 bg-pazo-soft rounded-lg appearance-none cursor-pointer accent-[var(--pazo-accent)]">' +
+        '<div class="flex items-center justify-between text-[10px] text-pazo-muted mt-1">' +
+        '<span id="audioTime_' +
+        m.id +
+        '" class="font-mono">0:00</span>' +
+        '<span class="flex items-center gap-1.5">' +
+        '<i class="fa-solid fa-microphone text-[var(--pazo-accent)]"></i>' +
+        '<a href="' +
+        mediaUrl(m.id, undefined, true) +
+        '" download title="Baixar áudio" class="hover:text-[var(--pazo-accent)] transition"><i class="fa-solid fa-download"></i></a>' +
+        '</span>' +
         '</div>' +
-        '<audio id="audioEl_' + m.id + '" data-msg-id="' + m.id + '" preload="metadata" src="' + mediaUrl(m.id) + '"></audio>' +
-      '</div>' +
-      '<div id="audioExpired_' + m.id + '" class="hidden text-[11px] text-pazo-muted italic py-1"><i class="fa-regular fa-clock mr-1"></i>Áudio ' + unavailable + '</div>';
+        '</div>' +
+        '<audio id="audioEl_' +
+        m.id +
+        '" data-msg-id="' +
+        m.id +
+        '" preload="metadata" src="' +
+        mediaUrl(m.id) +
+        '"></audio>' +
+        '</div>' +
+        '<div id="audioExpired_' +
+        m.id +
+        '" class="hidden text-[11px] text-pazo-muted italic py-1"><i class="fa-regular fa-clock mr-1"></i>Áudio ' +
+        unavailable +
+        '</div>';
     } else {
-      html += '<div class="text-[11px] text-pazo-muted italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>Áudio indisponível</div>';
+      html +=
+        '<div class="text-[11px] text-pazo-muted italic py-1"><i class="fa-solid fa-microphone-slash mr-1"></i>Áudio indisponível</div>';
     }
 
     if (hasTranscript) {
-      html += '<button type="button" data-chat-action="transcript" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-[11px] font-semibold text-pazo-text transition">' +
+      html +=
+        '<button type="button" data-chat-action="transcript" data-msg-id="' +
+        m.id +
+        '" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-[11px] font-semibold text-pazo-text transition">' +
         '<i class="fa-regular fa-file-lines text-[10px] text-[var(--pazo-accent)]"></i>' +
-        '<span id="btnTranscriptText_' + m.id + '">Exibir transcrição</span>' +
-      '</button>' +
-      '<div id="transcriptBox_' + m.id + '" class="hidden p-2.5 rounded-xl bg-pazo-soft border border-pazo-line text-[11px] text-pazo-text leading-relaxed whitespace-pre-wrap break-words">' +
+        '<span id="btnTranscriptText_' +
+        m.id +
+        '">Exibir transcrição</span>' +
+        '</button>' +
+        '<div id="transcriptBox_' +
+        m.id +
+        '" class="hidden p-2.5 rounded-xl bg-pazo-soft border border-pazo-line text-[11px] text-pazo-text leading-relaxed whitespace-pre-wrap break-words">' +
         escapeHtml(transcript) +
-      '</div>';
-    } else if (m.channel === 'instagram' && rawBody && !rawBody.startsWith('[Mensagem de áudio recebida]')) {
+        '</div>';
+    } else if (
+      m.channel === 'instagram' &&
+      rawBody &&
+      !rawBody.startsWith('[Mensagem de áudio recebida]')
+    ) {
       html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(rawBody) + '</div>';
     }
-    if (m.caption) html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.caption) + '</div>';
+    if (m.caption)
+      html += '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.caption) + '</div>';
     html += '</div>';
     return html;
   }
@@ -176,19 +226,30 @@ export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number 
     const showCaption = caption && caption !== '[Imagem enviada pelo paciente]';
     let html = '<div class="space-y-2 max-w-[260px] sm:max-w-[300px]">';
     if (m.media_key) {
-      html += '<div class="relative group">' +
-        '<img src="' + mediaUrl(m.id) + '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' + m.id + '" ' +
-          'class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft">' +
-        '<div class="hidden px-3 py-2 rounded-lg bg-pazo-soft border border-pazo-line text-[11px] text-pazo-muted italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' + (unavailable.startsWith('expirado') ? 'expirada (retenção de 30 dias)' : 'indisponível') + '</div>' +
-      '</div>' +
-      '<div class="flex items-center justify-between gap-2 text-[11px]">' +
-        '<button type="button" data-chat-action="image" data-msg-id="' + m.id + '" class="inline-flex items-center gap-1 text-pazo-muted hover:text-[var(--pazo-accent)] font-semibold transition">' +
-          '<i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span>' +
+      html +=
+        '<div class="relative group">' +
+        '<img src="' +
+        mediaUrl(m.id) +
+        '" alt="Foto enviada pelo paciente" data-chat-action="image" data-msg-id="' +
+        m.id +
+        '" ' +
+        'class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft">' +
+        '<div class="hidden px-3 py-2 rounded-lg bg-pazo-soft border border-pazo-line text-[11px] text-pazo-muted italic"><i class="fa-regular fa-clock mr-1"></i>Foto ' +
+        (unavailable.startsWith('expirado') ? 'expirada (retenção de 30 dias)' : 'indisponível') +
+        '</div>' +
+        '</div>' +
+        '<div class="flex items-center justify-between gap-2 text-[11px]">' +
+        '<button type="button" data-chat-action="image" data-msg-id="' +
+        m.id +
+        '" class="inline-flex items-center gap-1 text-pazo-muted hover:text-[var(--pazo-accent)] font-semibold transition">' +
+        '<i class="fa-solid fa-magnifying-glass-plus text-[10px]"></i><span>Ampliar</span>' +
         '</button>' +
-        '<a href="' + mediaUrl(m.id,undefined,true) + '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-pazo-text font-semibold transition">' +
-          '<i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span>' +
+        '<a href="' +
+        mediaUrl(m.id, undefined, true) +
+        '" download class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pazo-soft hover:bg-pazo-accent-soft border border-pazo-line text-pazo-text font-semibold transition">' +
+        '<i class="fa-solid fa-download text-[10px] text-[var(--pazo-accent)]"></i><span>Baixar foto</span>' +
         '</a>' +
-      '</div>';
+        '</div>';
     } else {
       html += '<div class="text-[11px] text-pazo-muted italic">[Imagem indisponível]</div>';
     }
@@ -201,14 +262,31 @@ export function renderChatMessageBody(m: ChatMessageBody, mediaUrl: (id: number 
 
   if (m.media_key && (m.media_type === 'document' || m.media_type === 'video')) {
     const label = m.media_type === 'video' ? 'Baixar vídeo' : 'Baixar arquivo';
-    return '<div class="space-y-1"><div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? '') + '</div><a href="' +
-      mediaUrl(m.id, undefined, true) + '" download class="underline">' + label + '</a></div>';
+    return (
+      '<div class="space-y-1"><div class="whitespace-pre-wrap break-words">' +
+      escapeHtml(m.body ?? '') +
+      '</div><a href="' +
+      mediaUrl(m.id, undefined, true) +
+      '" download class="underline">' +
+      label +
+      '</a></div>'
+    );
   }
   return '<div class="whitespace-pre-wrap break-words">' + escapeHtml(m.body ?? '') + '</div>';
 }
 
-export function renderChatBubble({ isPatient, isHumanAgent = false, bodyHtml, timeStr, delivery }: {
-  isPatient: boolean; isHumanAgent?: boolean; bodyHtml: string; timeStr: string; delivery?: string;
+export function renderChatBubble({
+  isPatient,
+  isHumanAgent = false,
+  bodyHtml,
+  timeStr,
+  delivery,
+}: {
+  isPatient: boolean;
+  isHumanAgent?: boolean;
+  bodyHtml: string;
+  timeStr: string;
+  delivery?: string;
 }) {
   if (isPatient) {
     return `

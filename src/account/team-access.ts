@@ -71,10 +71,12 @@ export async function findFirstAccessibleWorkspaceSlugInTeam(
 ): Promise<string | null> {
   if (team.owner_user_id === userId) {
     const row = await db
-      .prepare('SELECT id, slug FROM tenants WHERE owner_user_id = ?1 AND active = 1 ORDER BY created_at ASC, id LIMIT 1')
+      .prepare(
+        'SELECT id, slug FROM tenants WHERE owner_user_id = ?1 AND active = 1 ORDER BY created_at ASC, id LIMIT 1',
+      )
       .bind(userId)
       .first<{ id: string; slug: string | null }>();
-    return row ? (row.slug || row.id) : null;
+    return row ? row.slug || row.id : null;
   }
   const row = await db
     .prepare(`
@@ -85,7 +87,7 @@ export async function findFirstAccessibleWorkspaceSlugInTeam(
     `)
     .bind(team.owner_user_id, userId, team.id)
     .first<{ id: string; slug: string | null }>();
-  return row ? (row.slug || row.id) : null;
+  return row ? row.slug || row.id : null;
 }
 
 export async function resolvePortalLandingPath(

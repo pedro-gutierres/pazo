@@ -4,397 +4,767 @@ import path from 'node:path';
 import test from 'node:test';
 import worker from '../src/index';
 import { createSessionToken, encryptTenantTokenForEnv } from '../src/account/auth';
-import { freeTextWindow, metaDay, nextBusinessTime, scheduleFollowup } from '../src/crm/followup-contract';
+import {
+  freeTextWindow,
+  metaDay,
+  nextBusinessTime,
+  scheduleFollowup,
+} from '../src/crm/followup-contract';
 import { listMetaTemplates, renderTemplate, templateMatches } from '../src/crm/followup-whatsapp';
 import { processFollowups } from '../src/crm/followup-processing';
 import { ensureConversation, setChannelAiPaused } from '../src/channels/channel-conversations-repo';
-import { confirmReplyPart, finishReply, recordWhatsAppInbound, type ReplyRun } from '../src/channels/whatsapp-replies-repo';
+import {
+  confirmReplyPart,
+  finishReply,
+  recordWhatsAppInbound,
+  type ReplyRun,
+} from '../src/channels/whatsapp-replies-repo';
 import { MockD1Database } from './helpers/d1-mock';
 import type { Env, InboundJob } from '../src/shared/types';
 
-const crm='/api/workspace/crm';
-const follow='/api/workspace/followup';
-const conversations='/api/channels/whatsapp/conversations';
-const phone='10101';
-const patient='5511910000000';
-const waba='30303';
-const fakeTime=Date.parse('2026-11-23T15:00:00Z');
+const crm = '/api/workspace/crm';
+const follow = '/api/workspace/followup';
+const conversations = '/api/channels/whatsapp/conversations';
+const phone = '10101';
+const patient = '5511910000000';
+const waba = '30303';
+const fakeTime = Date.parse('2026-11-23T15:00:00Z');
 
 function setup() {
-  const db=new MockD1Database();
+  const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  const env={DB:db as unknown as D1Database,AUTH_SECRET:'auth-for-crm-tests-32-characters',GRAPH_VERSION:'v26.0'} as Env;
-  return {db,env};
+  const env = {
+    DB: db as unknown as D1Database,
+    AUTH_SECRET: 'auth-for-crm-tests-32-characters',
+    GRAPH_VERSION: 'v26.0',
+  } as Env;
+  return { db, env };
 }
 
-async function tenant(db:MockD1Database,env:Env,id='a',tracking=true,activationColumn='whatsapp_ai_enabled') {
-  const config={clinic_name:'Estúdio',hours:'Segunda 09h',services:[{name:'Avaliação'}],
-    channels:{whatsapp:{tone:'acolhedor',...(activationColumn === 'whatsapp_ai_enabled' ? { rule_id: id + '-qualify_handoff' } : {})}},
-    initial_consultation:{duration:'30 min'},procedure_items:[{name:'Consulta',duration:'30 min',note:'Primeiro atendimento.'}]};
-  db.sqlite.prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
-    VALUES(?,'Estúdio',?, ?,1,?, ?,datetime('now'),?)`).run(id,id==='a'?phone:'20202',waba,
-      JSON.stringify({agenda:false,crm:true,followup:true,tracking}),JSON.stringify(config),await encryptTenantTokenForEnv('dev-token',env));
+async function tenant(
+  db: MockD1Database,
+  env: Env,
+  id = 'a',
+  tracking = true,
+  activationColumn = 'whatsapp_ai_enabled',
+) {
+  const config = {
+    clinic_name: 'Estúdio',
+    hours: 'Segunda 09h',
+    services: [{ name: 'Avaliação' }],
+    channels: {
+      whatsapp: {
+        tone: 'acolhedor',
+        ...(activationColumn === 'whatsapp_ai_enabled' ? { rule_id: id + '-qualify_handoff' } : {}),
+      },
+    },
+    initial_consultation: { duration: '30 min' },
+    procedure_items: [{ name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' }],
+  };
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
+    VALUES(?,'Estúdio',?, ?,1,?, ?,datetime('now'),?)`)
+    .run(
+      id,
+      id === 'a' ? phone : '20202',
+      waba,
+      JSON.stringify({ agenda: false, crm: true, followup: true, tracking }),
+      JSON.stringify(config),
+      await encryptTenantTokenForEnv('dev-token', env),
+    );
   if (activationColumn === 'whatsapp_ai_enabled') await seedRule(env.DB, id, handoffRule);
 }
 
-async function login(db:MockD1Database,env:Env,role:'owner'|'member',workspace='a') {
-  const email=role+workspace+'@pazo.example';
-  const userId=Number(db.sqlite.prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
-    VALUES(?,?,'hash',?,'user')`).run(workspace,email,role).lastInsertRowid);
+async function login(db: MockD1Database, env: Env, role: 'owner' | 'member', workspace = 'a') {
+  const email = role + workspace + '@pazo.example';
+  const userId = Number(
+    db.sqlite
+      .prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
+    VALUES(?,?,'hash',?,'user')`)
+      .run(workspace, email, role).lastInsertRowid,
+  );
   let teamId: string | undefined;
   let origin = 'https://pazo.test';
-  if(role==='owner') {
-    db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId,workspace);
+  if (role === 'owner') {
+    db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId, workspace);
   } else {
-    let ownerId = (db.sqlite.prepare('SELECT owner_user_id FROM tenants WHERE id=?').get(workspace) as any)?.owner_user_id;
+    let ownerId = (
+      db.sqlite.prepare('SELECT owner_user_id FROM tenants WHERE id=?').get(workspace) as any
+    )?.owner_user_id;
     if (!ownerId) {
-      ownerId = Number(db.sqlite.prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,?,'hash','Owner','user')`)
-        .run(workspace, `owner-${workspace}@pazo.example`).lastInsertRowid);
+      ownerId = Number(
+        db.sqlite
+          .prepare(
+            `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,?,'hash','Owner','user')`,
+          )
+          .run(workspace, `owner-${workspace}@pazo.example`).lastInsertRowid,
+      );
       db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(ownerId, workspace);
     }
     const slug = `equipe-${workspace}`;
-    db.sqlite.prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?,?,?,?)')
+    db.sqlite
+      .prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?,?,?,?)')
       .run(`team-${ownerId}`, ownerId, 'Equipe ' + workspace, slug);
-    const team = db.sqlite.prepare('SELECT id, slug FROM account_teams WHERE owner_user_id=?').get(ownerId) as { id: string; slug: string };
+    const team = db.sqlite
+      .prepare('SELECT id, slug FROM account_teams WHERE owner_user_id=?')
+      .get(ownerId) as { id: string; slug: string };
     teamId = team.id;
     const memberId = `tm-${teamId}-${userId}`;
-    db.sqlite.prepare('INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?,?,?,?,0)')
+    db.sqlite
+      .prepare('INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?,?,?,?,0)')
       .run(memberId, teamId, userId, role);
-    db.sqlite.prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?,?)')
+    db.sqlite
+      .prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?,?)')
       .run(memberId, workspace);
     origin = `https://${team.slug}.pazo.dev`;
   }
-  const token=await createSessionToken({ userId,tenantId:workspace,...(teamId?{teamId}:{}),email,name:role,role:'user' },env.AUTH_SECRET);
-  return (path:string,method='GET',body?:object,key?:string)=>worker.fetch(new Request(origin+path,
-    {method,body:body?JSON.stringify(body):undefined,headers:{cookie:'auth_session='+token,'Content-Type':'application/json',
-      'X-Workspace-Id':workspace,...(key?{'Idempotency-Key':key}:{})}}),env);
+  const token = await createSessionToken(
+    { userId, tenantId: workspace, ...(teamId ? { teamId } : {}), email, name: role, role: 'user' },
+    env.AUTH_SECRET,
+  );
+  return (path: string, method = 'GET', body?: object, key?: string) =>
+    worker.fetch(
+      new Request(origin + path, {
+        method,
+        body: body ? JSON.stringify(body) : undefined,
+        headers: {
+          cookie: 'auth_session=' + token,
+          'Content-Type': 'application/json',
+          'X-Workspace-Id': workspace,
+          ...(key ? { 'Idempotency-Key': key } : {}),
+        },
+      }),
+      env,
+    );
 }
 
-async function inbound(env:Env,id:string,fields:Partial<InboundJob>={},eligible=true) {
-  const job={phoneNumberId:phone,from:patient,contactName:'Marina',waMessageId:id,type:'text',text:'Tenho interesse',
-    timestamp:Math.floor(fakeTime/1000)-60,...fields};
-  const conversation=await ensureConversation(env.DB,'a','whatsapp',phone,job.from);
-  const row=await recordWhatsAppInbound(env.DB,conversation,job,job.text,0,eligible,0);
-  return {conversationId:conversation.id,messageId:row!.id};
+async function inbound(env: Env, id: string, fields: Partial<InboundJob> = {}, eligible = true) {
+  const job = {
+    phoneNumberId: phone,
+    from: patient,
+    contactName: 'Marina',
+    waMessageId: id,
+    type: 'text',
+    text: 'Tenho interesse',
+    timestamp: Math.floor(fakeTime / 1000) - 60,
+    ...fields,
+  };
+  const conversation = await ensureConversation(env.DB, 'a', 'whatsapp', phone, job.from);
+  const row = await recordWhatsAppInbound(env.DB, conversation, job, job.text, 0, eligible, 0);
+  return { conversationId: conversation.id, messageId: row!.id };
 }
 
-function seedRun(db:MockD1Database,conversationId:string,messageId:number):ReplyRun {
-  const now=Date.now();
-  db.sqlite.prepare(`INSERT INTO whatsapp_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
-    VALUES(?,?,0,'reply-lease',?,?)`).run(conversationId,messageId,now+120_000,now);
-  return {lease_token:'reply-lease',reply_epoch:0,delivery_json:null,confirmed_parts:0,sending_part:null};
+function seedRun(db: MockD1Database, conversationId: string, messageId: number): ReplyRun {
+  const now = Date.now();
+  db.sqlite
+    .prepare(`INSERT INTO whatsapp_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
+    VALUES(?,?,0,'reply-lease',?,?)`)
+    .run(conversationId, messageId, now + 120_000, now);
+  return {
+    lease_token: 'reply-lease',
+    reply_epoch: 0,
+    delivery_json: null,
+    confirmed_parts: 0,
+    sending_part: null,
+  };
 }
 
-const textStep={enabled:true,delay_minutes:2,window_mode:'within_24h',message_mode:'fixed',message_body:'Olá, {{nome}}! Aqui é {{negocio}}.',
-  active_hours_start:'00:00',active_hours_end:'23:59',active_days:[0,1,2,3,4,5,6],allowed_stage_ids:[]};
-async function consentAndDraft(db:MockD1Database,env:Env,messageId='inbound',steps:object[]=[textStep]) {
-  const owner=await login(db,env,'owner');
-  const config=await owner(follow+'/config','PUT',{steps});
-  assert.equal(config.status,200,await config.clone().text());
-  const incoming=await inbound(env,messageId);
-  const target=conversations+'/'+incoming.conversationId+'/crm';
-  assert.equal((await owner(target,'PATCH',{followup_consent_source:'Formulário autorizado'})).status,200);
-  const run=seedRun(db,incoming.conversationId,incoming.messageId);
-  const reply={kind:'reply' as const,tenantId:'a',conversationId:incoming.conversationId,triggerMessageId:incoming.messageId,
-    phoneNumberId:phone,from:patient};
-  await confirmReplyPart(env.DB,reply,run,0,'sent_'+messageId,'Como posso ajudar?');
-  await finishReply(env.DB,reply,run,{throughTrigger:true,confirmed:true,followup:true,tags:[' Interessado ','interessado','urgente','retorno','quarta']});
-  return {...incoming, owner,target,reply,run};
+const textStep = {
+  enabled: true,
+  delay_minutes: 2,
+  window_mode: 'within_24h',
+  message_mode: 'fixed',
+  message_body: 'Olá, {{nome}}! Aqui é {{negocio}}.',
+  active_hours_start: '00:00',
+  active_hours_end: '23:59',
+  active_days: [0, 1, 2, 3, 4, 5, 6],
+  allowed_stage_ids: [],
+};
+async function consentAndDraft(
+  db: MockD1Database,
+  env: Env,
+  messageId = 'inbound',
+  steps: object[] = [textStep],
+) {
+  const owner = await login(db, env, 'owner');
+  const config = await owner(follow + '/config', 'PUT', { steps });
+  assert.equal(config.status, 200, await config.clone().text());
+  const incoming = await inbound(env, messageId);
+  const target = conversations + '/' + incoming.conversationId + '/crm';
+  assert.equal(
+    (await owner(target, 'PATCH', { followup_consent_source: 'Formulário autorizado' })).status,
+    200,
+  );
+  const run = seedRun(db, incoming.conversationId, incoming.messageId);
+  const reply = {
+    kind: 'reply' as const,
+    tenantId: 'a',
+    conversationId: incoming.conversationId,
+    triggerMessageId: incoming.messageId,
+    phoneNumberId: phone,
+    from: patient,
+  };
+  await confirmReplyPart(env.DB, reply, run, 0, 'sent_' + messageId, 'Como posso ajudar?');
+  await finishReply(env.DB, reply, run, {
+    throughTrigger: true,
+    confirmed: true,
+    followup: true,
+    tags: [' Interessado ', 'interessado', 'urgente', 'retorno', 'quarta'],
+  });
+  return { ...incoming, owner, target, reply, run };
 }
 
-test('seeds default CRM stages on new workspaces and keeps conversations without follow-up anchor jobless',async()=>{
-  const {db,env}=setup();
-  await tenant(db,env,'a',true,'whatsapp_ai_enabled');
+test('seeds default CRM stages on new workspaces and keeps conversations without follow-up anchor jobless', async () => {
+  const { db, env } = setup();
+  await tenant(db, env, 'a', true, 'whatsapp_ai_enabled');
   db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','10101');
     INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_at) VALUES('old','a','whatsapp',1,'5511910000000','2026-11-01 14:00:00');
     INSERT INTO messages(tenant_id,channel,conversation_id,contact_wa_id,direction,created_at)
       VALUES('a','whatsapp','old','5511910000000','in','2026-11-01 14:00:00')`);
-  await tenant(db,env,'b',true,'whatsapp_ai_enabled');
-  assert.deepEqual(db.sqlite.prepare("SELECT name FROM crm_stages WHERE tenant_id='a' ORDER BY position").all().map(row=>row.name),
-    ['Novo','Qualificando','Agendado','Fechado','Perdido']);
-  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM crm_stages WHERE tenant_id='b'").get()?.n,5);
-  const initialStageId=db.sqlite.prepare("SELECT id FROM crm_stages WHERE tenant_id='a' AND is_default_initial=1").get()?.id;
-  const row=db.sqlite.prepare("SELECT last_inbound_at,followup_anchor_msg_id,crm_stage_id FROM conversations WHERE id='old'").get();
-  assert.deepEqual({...row},{last_inbound_at:'2026-11-01 14:00:00',followup_anchor_msg_id:null,crm_stage_id:initialStageId});
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM followup_jobs').get()?.n,0);
+  await tenant(db, env, 'b', true, 'whatsapp_ai_enabled');
+  assert.deepEqual(
+    db.sqlite
+      .prepare("SELECT name FROM crm_stages WHERE tenant_id='a' ORDER BY position")
+      .all()
+      .map((row) => row.name),
+    ['Novo', 'Qualificando', 'Agendado', 'Fechado', 'Perdido'],
+  );
+  assert.equal(
+    db.sqlite.prepare("SELECT count(*) AS n FROM crm_stages WHERE tenant_id='b'").get()?.n,
+    5,
+  );
+  const initialStageId = db.sqlite
+    .prepare("SELECT id FROM crm_stages WHERE tenant_id='a' AND is_default_initial=1")
+    .get()?.id;
+  const row = db.sqlite
+    .prepare(
+      "SELECT last_inbound_at,followup_anchor_msg_id,crm_stage_id FROM conversations WHERE id='old'",
+    )
+    .get();
+  assert.deepEqual(
+    { ...row },
+    {
+      last_inbound_at: '2026-11-01 14:00:00',
+      followup_anchor_msg_id: null,
+      crm_stage_id: initialStageId,
+    },
+  );
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM followup_jobs').get()?.n, 0);
 });
 
-test('members can move cards and register sales with tracking disabled, while stage management is transactional',async()=>{
-  const {db,env}=setup(); await tenant(db,env,'a',false);await tenant(db,env,'b');
-  const owner=await login(db,env,'owner');
-  const member=await login(db,env,'member');
-  const other=await login(db,env,'owner','b');
-  const {conversationId}=await inbound(env,'deal');
-  const path=conversations+'/'+conversationId;
-  const pipeline=await member(crm+'/pipeline');
-  assert.equal(pipeline.status,200);
-  const state=await pipeline.json() as any;
-  const initial=state.stages.find((s:any)=>s.is_default_initial);
-  const qualifying=state.stages.find((s:any)=>s.name==='Qualificando');
-  const won=state.stages.find((s:any)=>s.kind==='won');
-  const lost=state.stages.find((s:any)=>s.kind==='lost');
-  assert.equal(state.cards[0].stage_id,initial.id);
-  assert.equal((await member(crm+'/stages','PUT',{})).status,403);
-  assert.equal((await member(follow+'/config','GET')).status,403);
-  assert.equal((await member(path+'/crm','PATCH',{followup_paused:true})).status,200);
-  assert.equal((await other(path+'/crm','PATCH',{stage_id:won.id})).status,404);
-  assert.equal((await member(path+'/crm','PATCH',{stage_id:lost.id})).status,400);
-  const stages=state.stages.filter((stage:any)=>stage.id!==initial.id).map((stage:any)=>({...stage,
-    is_default_initial:stage.id===qualifying.id,is_system_booking:Boolean(stage.is_system_booking)}));
-  const remove={revision:state.revision,stages};
-  assert.equal((await owner(crm+'/stages','PUT',remove)).status,409);
-  assert.equal((await owner(crm+'/stages','PUT',{...remove,target_stage_ids:{[initial.id]:qualifying.id}})).status,200);
-  const results=await Promise.all([
-    member(path+'/crm','PATCH',{stage_id:won.id,record_sale:true,sale_value:50,tags:['Lead']},'kanban-sale'),
-    member(path+'/conversion','POST',{value:50,expected_count:0},'chat-sale'),
+test('members can move cards and register sales with tracking disabled, while stage management is transactional', async () => {
+  const { db, env } = setup();
+  await tenant(db, env, 'a', false);
+  await tenant(db, env, 'b');
+  const owner = await login(db, env, 'owner');
+  const member = await login(db, env, 'member');
+  const other = await login(db, env, 'owner', 'b');
+  const { conversationId } = await inbound(env, 'deal');
+  const path = conversations + '/' + conversationId;
+  const pipeline = await member(crm + '/pipeline');
+  assert.equal(pipeline.status, 200);
+  const state = (await pipeline.json()) as any;
+  const initial = state.stages.find((s: any) => s.is_default_initial);
+  const qualifying = state.stages.find((s: any) => s.name === 'Qualificando');
+  const won = state.stages.find((s: any) => s.kind === 'won');
+  const lost = state.stages.find((s: any) => s.kind === 'lost');
+  assert.equal(state.cards[0].stage_id, initial.id);
+  assert.equal((await member(crm + '/stages', 'PUT', {})).status, 403);
+  assert.equal((await member(follow + '/config', 'GET')).status, 403);
+  assert.equal((await member(path + '/crm', 'PATCH', { followup_paused: true })).status, 200);
+  assert.equal((await other(path + '/crm', 'PATCH', { stage_id: won.id })).status, 404);
+  assert.equal((await member(path + '/crm', 'PATCH', { stage_id: lost.id })).status, 400);
+  const stages = state.stages
+    .filter((stage: any) => stage.id !== initial.id)
+    .map((stage: any) => ({
+      ...stage,
+      is_default_initial: stage.id === qualifying.id,
+      is_system_booking: Boolean(stage.is_system_booking),
+    }));
+  const remove = { revision: state.revision, stages };
+  assert.equal((await owner(crm + '/stages', 'PUT', remove)).status, 409);
+  assert.equal(
+    (
+      await owner(crm + '/stages', 'PUT', {
+        ...remove,
+        target_stage_ids: { [initial.id]: qualifying.id },
+      })
+    ).status,
+    200,
+  );
+  const results = await Promise.all([
+    member(
+      path + '/crm',
+      'PATCH',
+      { stage_id: won.id, record_sale: true, sale_value: 50, tags: ['Lead'] },
+      'kanban-sale',
+    ),
+    member(path + '/conversion', 'POST', { value: 50, expected_count: 0 }, 'chat-sale'),
   ]);
-  assert.ok(results.some(response=>response.ok));
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n,1);
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM integration_deliveries').get()?.n,0);
-  assert.equal((await member(path+'/conversion','POST',{value:25,expected_count:1},'another-sale')).status,201);
-  const details=await (await member(path+'/messages')).json() as any;
-  assert.equal(details.crm.stage_kind,'won');
-  assert.equal(details.crm.sales_total_cents,7500);
-  assert.equal(details.conversions.count,2);
-  assert.equal(details.attribution,null);
-  assert.equal((await member(path+'/crm','PATCH',{stage_id:lost.id,lost_reason:'Preço',lost_notes:'Orçamento'})).status,200);
-  assert.equal((await member(path+'/conversion','POST',{value:5,expected_count:2},'third-sale')).status,201);
-  assert.equal((await (await member(path+'/messages')).json() as any).crm.stage_kind,'lost');
+  assert.ok(results.some((response) => response.ok));
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 1);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM integration_deliveries').get()?.n, 0);
+  assert.equal(
+    (await member(path + '/conversion', 'POST', { value: 25, expected_count: 1 }, 'another-sale'))
+      .status,
+    201,
+  );
+  const details = (await (await member(path + '/messages')).json()) as any;
+  assert.equal(details.crm.stage_kind, 'won');
+  assert.equal(details.crm.sales_total_cents, 7500);
+  assert.equal(details.conversions.count, 2);
+  assert.equal(details.attribution, null);
+  assert.equal(
+    (
+      await member(path + '/crm', 'PATCH', {
+        stage_id: lost.id,
+        lost_reason: 'Preço',
+        lost_notes: 'Orçamento',
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await member(path + '/conversion', 'POST', { value: 5, expected_count: 2 }, 'third-sale'))
+      .status,
+    201,
+  );
+  assert.equal(((await (await member(path + '/messages')).json()) as any).crm.stage_kind, 'lost');
 });
 
-test('confirmed AI reply promotes once, applies three tags and creates a single cycle; new and late inbound cancel it',async t=>{
-  t.mock.method(Date,'now',()=>fakeTime);
-  const {db,env}=setup();await tenant(db,env);
-  const draft=await consentAndDraft(db,env);
-  const next=db.sqlite.prepare('SELECT scheduled_for,status,cycle_anchor_msg_id FROM followup_jobs').get();
-  assert.deepEqual({...next},{scheduled_for:fakeTime+120000,status:'pending',cycle_anchor_msg_id:draft.messageId});
-  assert.equal(db.sqlite.prepare("SELECT s.name FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id").get()?.name,'Qualificando');
-  assert.deepEqual(db.sqlite.prepare('SELECT name FROM crm_tags ORDER BY name').all().map(row=>row.name),['interessado','retorno','urgente']);
-  await finishReply(env.DB,draft.reply,draft.run,{throughTrigger:true,confirmed:true,followup:true,tags:['replay']});
-  await inbound(env,'inbound');
-  assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status,'pending');
-  await inbound(env,'late',{timestamp:fakeTime/1000-3600});
-  assert.equal(db.sqlite.prepare('SELECT cancel_reason FROM followup_jobs').get()?.cancel_reason,'contact_replied');
-  const updated=db.sqlite.prepare('SELECT last_inbound_at,followup_anchor_msg_id FROM conversations').get();
-  assert.equal(updated?.last_inbound_at,new Date(fakeTime-60_000).toISOString());
-  assert.equal(updated?.followup_anchor_msg_id,null);
-  await setChannelAiPaused(env.DB,'a','whatsapp',draft.conversationId,true);
-  await inbound(env,'stop',{text:'Não quero mais receber mensagens',timestamp:fakeTime/1000});
-  assert.equal(db.sqlite.prepare('SELECT followup_opt_out FROM conversations').get()?.followup_opt_out,1);
-});
-
-test('uses São Paulo business hours and exact window boundaries',()=>{
-  const all={active_days_json:'[0,1,2,3,4,5,6]',active_hours_start:'00:00',active_hours_end:'23:59'};
-  const inbound=Date.parse('2026-11-23T12:00:00Z');
-  const rule={...all,delay_minutes:1,window_mode:'within_24h'} as any;
-  assert.deepEqual(scheduleFollowup(rule,inbound,inbound+freeTextWindow-60_000),{outside:false,when:inbound+freeTextWindow});
-  assert.equal(scheduleFollowup(rule,inbound,inbound+freeTextWindow-59_999).outside,true);
-  assert.equal(scheduleFollowup({...rule,window_mode:'template_after_24h'},inbound,inbound).when,inbound+metaDay+1);
-  assert.equal(nextBusinessTime(Date.parse('2026-11-21T00:00:00Z'),{active_days_json:'[1,2,3,4,5]',
-    active_hours_start:'09:00',active_hours_end:'18:00'}),inbound);
-});
-
-test('claims atomically and records accepted messages even when the team pauses during the send',async t=>{
-  let now=fakeTime;t.mock.method(Date,'now',()=>now);
-  const {db,env}=setup();await tenant(db,env);
-  const draft=await consentAndDraft(db,env,'send',[textStep,{...textStep,delay_minutes:5}]);
-  let requests=0;
-  t.mock.method(globalThis,'fetch',async(_url:string,options:RequestInit)=>{
-    requests++;
-    const payload=JSON.parse(String(options.body));
-    assert.equal(payload.text.body,'Olá, Marina! Aqui é Estúdio.');
-    await setChannelAiPaused(env.DB,'a','whatsapp',draft.conversationId,true);
-    return Response.json({messages:[{id:'wamid.followup'}]});
+test('confirmed AI reply promotes once, applies three tags and creates a single cycle; new and late inbound cancel it', async (t) => {
+  t.mock.method(Date, 'now', () => fakeTime);
+  const { db, env } = setup();
+  await tenant(db, env);
+  const draft = await consentAndDraft(db, env);
+  const next = db.sqlite
+    .prepare('SELECT scheduled_for,status,cycle_anchor_msg_id FROM followup_jobs')
+    .get();
+  assert.deepEqual(
+    { ...next },
+    { scheduled_for: fakeTime + 120000, status: 'pending', cycle_anchor_msg_id: draft.messageId },
+  );
+  assert.equal(
+    db.sqlite
+      .prepare('SELECT s.name FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id')
+      .get()?.name,
+    'Qualificando',
+  );
+  assert.deepEqual(
+    db.sqlite
+      .prepare('SELECT name FROM crm_tags ORDER BY name')
+      .all()
+      .map((row) => row.name),
+    ['interessado', 'retorno', 'urgente'],
+  );
+  await finishReply(env.DB, draft.reply, draft.run, {
+    throughTrigger: true,
+    confirmed: true,
+    followup: true,
+    tags: ['replay'],
   });
-  now+=120_000;
-  await Promise.all([processFollowups(env,undefined,()=>now),processFollowups(env,undefined,()=>now)]);
-  assert.equal(requests,1);
-  const job=db.sqlite.prepare('SELECT status,cancel_reason,sent_message_id FROM followup_jobs').get();
-  assert.deepEqual({...job},{status:'sent',cancel_reason:'ai_paused',sent_message_id:'wamid.followup'});
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM followup_jobs').get()?.n,1);
-  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE status='followup'").get()?.n,1);
-  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM plan_usage WHERE metric='responses'").get()?.n,0);
+  await inbound(env, 'inbound');
+  assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status, 'pending');
+  await inbound(env, 'late', { timestamp: fakeTime / 1000 - 3600 });
+  assert.equal(
+    db.sqlite.prepare('SELECT cancel_reason FROM followup_jobs').get()?.cancel_reason,
+    'contact_replied',
+  );
+  const updated = db.sqlite
+    .prepare('SELECT last_inbound_at,followup_anchor_msg_id FROM conversations')
+    .get();
+  assert.equal(updated?.last_inbound_at, new Date(fakeTime - 60_000).toISOString());
+  assert.equal(updated?.followup_anchor_msg_id, null);
+  await setChannelAiPaused(env.DB, 'a', 'whatsapp', draft.conversationId, true);
+  await inbound(env, 'stop', {
+    text: 'Não quero mais receber mensagens',
+    timestamp: fakeTime / 1000,
+  });
+  assert.equal(
+    db.sqlite.prepare('SELECT followup_opt_out FROM conversations').get()?.followup_opt_out,
+    1,
+  );
 });
 
-test('retries confirmed rejection and ends uncertain delivery without resending',async t=>{
-  let now=fakeTime;t.mock.method(Date,'now',()=>now);
-  const {db,env}=setup();await tenant(db,env);
-  await consentAndDraft(db,env,'retry');
-  let sends=0;
-  t.mock.method(globalThis,'fetch',async()=>{
-    if (++sends===1) return Response.json({error:{code:130429,is_transient:true}},{status:429});
+test('uses São Paulo business hours and exact window boundaries', () => {
+  const all = {
+    active_days_json: '[0,1,2,3,4,5,6]',
+    active_hours_start: '00:00',
+    active_hours_end: '23:59',
+  };
+  const inbound = Date.parse('2026-11-23T12:00:00Z');
+  const rule = { ...all, delay_minutes: 1, window_mode: 'within_24h' } as any;
+  assert.deepEqual(scheduleFollowup(rule, inbound, inbound + freeTextWindow - 60_000), {
+    outside: false,
+    when: inbound + freeTextWindow,
+  });
+  assert.equal(scheduleFollowup(rule, inbound, inbound + freeTextWindow - 59_999).outside, true);
+  assert.equal(
+    scheduleFollowup({ ...rule, window_mode: 'template_after_24h' }, inbound, inbound).when,
+    inbound + metaDay + 1,
+  );
+  assert.equal(
+    nextBusinessTime(Date.parse('2026-11-21T00:00:00Z'), {
+      active_days_json: '[1,2,3,4,5]',
+      active_hours_start: '09:00',
+      active_hours_end: '18:00',
+    }),
+    inbound,
+  );
+});
+
+test('claims atomically and records accepted messages even when the team pauses during the send', async (t) => {
+  let now = fakeTime;
+  t.mock.method(Date, 'now', () => now);
+  const { db, env } = setup();
+  await tenant(db, env);
+  const draft = await consentAndDraft(db, env, 'send', [
+    textStep,
+    { ...textStep, delay_minutes: 5 },
+  ]);
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
+    requests++;
+    const payload = JSON.parse(String(options.body));
+    assert.equal(payload.text.body, 'Olá, Marina! Aqui é Estúdio.');
+    await setChannelAiPaused(env.DB, 'a', 'whatsapp', draft.conversationId, true);
+    return Response.json({ messages: [{ id: 'wamid.followup' }] });
+  });
+  now += 120_000;
+  await Promise.all([
+    processFollowups(env, undefined, () => now),
+    processFollowups(env, undefined, () => now),
+  ]);
+  assert.equal(requests, 1);
+  const job = db.sqlite
+    .prepare('SELECT status,cancel_reason,sent_message_id FROM followup_jobs')
+    .get();
+  assert.deepEqual(
+    { ...job },
+    { status: 'sent', cancel_reason: 'ai_paused', sent_message_id: 'wamid.followup' },
+  );
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM followup_jobs').get()?.n, 1);
+  assert.equal(
+    db.sqlite.prepare("SELECT count(*) AS n FROM messages WHERE status='followup'").get()?.n,
+    1,
+  );
+  assert.equal(
+    db.sqlite.prepare("SELECT count(*) AS n FROM plan_usage WHERE metric='responses'").get()?.n,
+    0,
+  );
+});
+
+test('retries confirmed rejection and ends uncertain delivery without resending', async (t) => {
+  let now = fakeTime;
+  t.mock.method(Date, 'now', () => now);
+  const { db, env } = setup();
+  await tenant(db, env);
+  await consentAndDraft(db, env, 'retry');
+  let sends = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++sends === 1)
+      return Response.json({ error: { code: 130429, is_transient: true } }, { status: 429 });
     throw new TypeError('network unavailable');
   });
-  now+=120_000;
-  await processFollowups(env,undefined,()=>now);
-  assert.deepEqual({...db.sqlite.prepare('SELECT status,attempts,next_attempt_at FROM followup_jobs').get()},{
-    status:'pending',attempts:1,next_attempt_at:now+120_000,
-  });
-  now+=120_000;
-  await processFollowups(env,undefined,()=>now);
-  assert.deepEqual({...db.sqlite.prepare('SELECT status,attempts,last_error FROM followup_jobs').get()},
-    {status:'failed',attempts:2,last_error:'delivery_uncertain'});
-  now+=900_000;await processFollowups(env,undefined,()=>now);assert.equal(sends,2);
+  now += 120_000;
+  await processFollowups(env, undefined, () => now);
+  assert.deepEqual(
+    { ...db.sqlite.prepare('SELECT status,attempts,next_attempt_at FROM followup_jobs').get() },
+    {
+      status: 'pending',
+      attempts: 1,
+      next_attempt_at: now + 120_000,
+    },
+  );
+  now += 120_000;
+  await processFollowups(env, undefined, () => now);
+  assert.deepEqual(
+    { ...db.sqlite.prepare('SELECT status,attempts,last_error FROM followup_jobs').get() },
+    { status: 'failed', attempts: 2, last_error: 'delivery_uncertain' },
+  );
+  now += 900_000;
+  await processFollowups(env, undefined, () => now);
+  assert.equal(sends, 2);
 });
 
-test('lists approved templates by cursor and keeps positional mappings scoped by component',async()=>{
-  const {env}=setup();
-  let queries=0;
-  const templates=await listMetaTemplates(env,waba,'secret',async url=>{
-    const request=new URL(url);
-    assert.equal(request.hostname,'graph.facebook.com');
-    const row={name:'retomar',language:'pt_BR',status:'APPROVED',category:'MARKETING',parameter_format:'POSITIONAL',
-      components:[{type:'HEADER',format:'TEXT',text:'Olá {{1}}'},{type:'BODY',text:'Aqui é {{1}}.'}]};
-    return ++queries===1?Response.json({data:[{...row,status:'PENDING'}],paging:{next:'ignored',cursors:{after:'next'}}})
-      :Response.json({data:[row]});
+test('lists approved templates by cursor and keeps positional mappings scoped by component', async () => {
+  const { env } = setup();
+  let queries = 0;
+  const templates = await listMetaTemplates(env, waba, 'secret', async (url) => {
+    const request = new URL(url);
+    assert.equal(request.hostname, 'graph.facebook.com');
+    const row = {
+      name: 'retomar',
+      language: 'pt_BR',
+      status: 'APPROVED',
+      category: 'MARKETING',
+      parameter_format: 'POSITIONAL',
+      components: [
+        { type: 'HEADER', format: 'TEXT', text: 'Olá {{1}}' },
+        { type: 'BODY', text: 'Aqui é {{1}}.' },
+      ],
+    };
+    return ++queries === 1
+      ? Response.json({
+          data: [{ ...row, status: 'PENDING' }],
+          paging: { next: 'ignored', cursors: { after: 'next' } },
+        })
+      : Response.json({ data: [row] });
   });
-  assert.equal(queries,2);assert.equal(templates.length,1);
-  const [template]=templates;
-  const params=[{component:'header',position:1,source:'contact_name',fallback:'cliente'},{component:'body',position:1,source:'business_name',fallback:'equipe'}] as const;
-  assert.equal(templateMatches(template,[...params]),true);
-  assert.equal(templateMatches(template,[params[0],params[0]]),false);
-  const send=renderTemplate(template,[...params],null,'Estúdio');
-  assert.equal(send.body,'Olá cliente\nAqui é Estúdio.');
-  assert.deepEqual(send.payload.template.components.map(component=>component.parameters[0].text),['cliente','Estúdio']);
+  assert.equal(queries, 2);
+  assert.equal(templates.length, 1);
+  const [template] = templates;
+  const params = [
+    { component: 'header', position: 1, source: 'contact_name', fallback: 'cliente' },
+    { component: 'body', position: 1, source: 'business_name', fallback: 'equipe' },
+  ] as const;
+  assert.equal(templateMatches(template, [...params]), true);
+  assert.equal(templateMatches(template, [params[0], params[0]]), false);
+  const send = renderTemplate(template, [...params], null, 'Estúdio');
+  assert.equal(send.body, 'Olá cliente\nAqui é Estúdio.');
+  assert.deepEqual(
+    send.payload.template.components.map((component) => component.parameters[0].text),
+    ['cliente', 'Estúdio'],
+  );
 });
 
-test('advances expired text to approved official template and sends a template after the 24 hour boundary', async t=>{
-  let now=fakeTime;t.mock.method(Date,'now',()=>now);
-  const {db,env}=setup();await tenant(db,env);
-  const requests:{url:string;data?:any}[]=[];
-  t.mock.method(globalThis,'fetch',async(url:string,init:RequestInit)=>{
-    requests.push({url,data:init.body?JSON.parse(String(init.body)):undefined});
-    if (url.includes('message_templates')) return Response.json({data:[{
-      name:'retomar',language:'pt_BR',status:'APPROVED',parameter_format:'POSITIONAL',category:'MARKETING',
-      components:[{type:'BODY',text:'Olá {{1}}, podemos retomar?'}],
-    }]});
-    return Response.json({messages:[{id:'wamid.model-approved'}]});
+test('advances expired text to approved official template and sends a template after the 24 hour boundary', async (t) => {
+  let now = fakeTime;
+  t.mock.method(Date, 'now', () => now);
+  const { db, env } = setup();
+  await tenant(db, env);
+  const requests: { url: string; data?: any }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    requests.push({ url, data: init.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.includes('message_templates'))
+      return Response.json({
+        data: [
+          {
+            name: 'retomar',
+            language: 'pt_BR',
+            status: 'APPROVED',
+            parameter_format: 'POSITIONAL',
+            category: 'MARKETING',
+            components: [{ type: 'BODY', text: 'Olá {{1}}, podemos retomar?' }],
+          },
+        ],
+      });
+    return Response.json({ messages: [{ id: 'wamid.model-approved' }] });
   });
-  await consentAndDraft(db,env,'official',[
-    {...textStep,delay_minutes:1440},
-    {...textStep,delay_minutes:1},
-    {...textStep,window_mode:'template_after_24h',message_mode:'meta_template',template_name:'retomar',template_language:'pt_BR',
-      template_params:[{component:'body',position:1,source:'contact_name',fallback:'cliente'}]},
+  await consentAndDraft(db, env, 'official', [
+    { ...textStep, delay_minutes: 1440 },
+    { ...textStep, delay_minutes: 1 },
+    {
+      ...textStep,
+      window_mode: 'template_after_24h',
+      message_mode: 'meta_template',
+      template_name: 'retomar',
+      template_language: 'pt_BR',
+      template_params: [
+        { component: 'body', position: 1, source: 'contact_name', fallback: 'cliente' },
+      ],
+    },
   ]);
-  assert.deepEqual(db.sqlite.prepare('SELECT status,cancel_reason FROM followup_jobs ORDER BY step_position').all().map(row=>({...row})),[
-    {status:'canceled',cancel_reason:'outside_24h_window'},{status:'canceled',cancel_reason:'outside_24h_window'},
-    {status:'pending',cancel_reason:null},
-  ]);
-  now=fakeTime-60_000+metaDay;
-  await processFollowups(env,undefined,()=>now);
-  assert.equal(requests.filter(req=>req.data).length,0);
+  assert.deepEqual(
+    db.sqlite
+      .prepare('SELECT status,cancel_reason FROM followup_jobs ORDER BY step_position')
+      .all()
+      .map((row) => ({ ...row })),
+    [
+      { status: 'canceled', cancel_reason: 'outside_24h_window' },
+      { status: 'canceled', cancel_reason: 'outside_24h_window' },
+      { status: 'pending', cancel_reason: null },
+    ],
+  );
+  now = fakeTime - 60_000 + metaDay;
+  await processFollowups(env, undefined, () => now);
+  assert.equal(requests.filter((req) => req.data).length, 0);
   now++;
-  await processFollowups(env,undefined,()=>now);
-  const sent=requests.filter(req=>req.data);
-  assert.equal(sent.length,1);
-  assert.equal(sent[0].data.type,'template');
-  assert.deepEqual(sent[0].data.template,{name:'retomar',language:{code:'pt_BR'},
-    components:[{type:'body',parameters:[{type:'text',text:'Marina'}]}]});
+  await processFollowups(env, undefined, () => now);
+  const sent = requests.filter((req) => req.data);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].data.type, 'template');
+  assert.deepEqual(sent[0].data.template, {
+    name: 'retomar',
+    language: { code: 'pt_BR' },
+    components: [{ type: 'body', parameters: [{ type: 'text', text: 'Marina' }] }],
+  });
 });
 
-test('pausing operational mode cancels the cycle and reactivating does not reinstate it',async t=>{
-  t.mock.method(Date,'now',()=>fakeTime);
-  const {db,env}=setup();await tenant(db,env);
-  const draft=await consentAndDraft(db,env,'pause');
+test('pausing operational mode cancels the cycle and reactivating does not reinstate it', async (t) => {
+  t.mock.method(Date, 'now', () => fakeTime);
+  const { db, env } = setup();
+  await tenant(db, env);
+  const draft = await consentAndDraft(db, env, 'pause');
   db.sqlite.exec("UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id='a'");
-  assert.equal(db.sqlite.prepare('SELECT cancel_reason FROM followup_jobs').get()?.cancel_reason,'workspace_paused');
-  assert.equal((await draft.owner(draft.target,'PATCH',{followup_paused:true})).status,200);
-  assert.equal((await draft.owner(draft.target,'PATCH',{followup_paused:false})).status,200);
+  assert.equal(
+    db.sqlite.prepare('SELECT cancel_reason FROM followup_jobs').get()?.cancel_reason,
+    'workspace_paused',
+  );
+  assert.equal((await draft.owner(draft.target, 'PATCH', { followup_paused: true })).status, 200);
+  assert.equal((await draft.owner(draft.target, 'PATCH', { followup_paused: false })).status, 200);
   db.sqlite.exec("UPDATE tenants SET whatsapp_ai_enabled=1 WHERE id='a'");
-  await processFollowups(env,undefined,()=>fakeTime+120_000);
-  assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status,'canceled');
+  await processFollowups(env, undefined, () => fakeTime + 120_000);
+  assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status, 'canceled');
 });
 
-test('an appointment promotes an open opportunity, and its creation does not override a lost opportunity', async ()=>{
-  const {db,env}=setup();await tenant(db,env);
-  const owner=await login(db,env,'owner');
-  const incoming=await inbound(env,'book');
-  const id=incoming.conversationId;
-  const path=conversations+'/'+id+'/crm';
-  const professional=Number(db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
-    VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`).run().lastInsertRowid);
-  const book=(slot:string)=>db.sqlite.prepare(`INSERT INTO appointments(tenant_id,patient_name,scheduled_at,status,
+test('an appointment promotes an open opportunity, and its creation does not override a lost opportunity', async () => {
+  const { db, env } = setup();
+  await tenant(db, env);
+  const owner = await login(db, env, 'owner');
+  const incoming = await inbound(env, 'book');
+  const id = incoming.conversationId;
+  const path = conversations + '/' + id + '/crm';
+  const professional = Number(
+    db.sqlite
+      .prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
+    VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`)
+      .run().lastInsertRowid,
+  );
+  const book = (slot: string) =>
+    db.sqlite
+      .prepare(`INSERT INTO appointments(tenant_id,patient_name,scheduled_at,status,
     origin_conversation_id,origin_channel,professional_id,ends_at)
-    VALUES('a','Contato',?,'agendado',?,'whatsapp',?,datetime(?,'+30 minutes'))`).run(slot,id,professional,slot);
+    VALUES('a','Contato',?,'agendado',?,'whatsapp',?,datetime(?,'+30 minutes'))`)
+      .run(slot, id, professional, slot);
   book('2031-01-06 09:00:00');
-  assert.equal(db.sqlite.prepare('SELECT s.name FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id').get()?.name,'Agendado');
-  const lost=db.sqlite.prepare("SELECT id FROM crm_stages WHERE kind='lost'").get()?.id;
-  assert.equal((await owner(path,'PATCH',{stage_id:lost,lost_reason:'Preço'})).status,200);
+  assert.equal(
+    db.sqlite
+      .prepare('SELECT s.name FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id')
+      .get()?.name,
+    'Agendado',
+  );
+  const lost = db.sqlite.prepare("SELECT id FROM crm_stages WHERE kind='lost'").get()?.id;
+  assert.equal((await owner(path, 'PATCH', { stage_id: lost, lost_reason: 'Preço' })).status, 200);
   book('2031-01-06 11:00:00');
-  assert.equal(db.sqlite.prepare('SELECT s.kind FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id').get()?.kind,'lost');
+  assert.equal(
+    db.sqlite
+      .prepare('SELECT s.kind FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id')
+      .get()?.kind,
+    'lost',
+  );
 });
 
-test('one Kanban purchase creates one CAPI and webhook delivery and is idempotent',async()=>{
-  const {db,env}=setup();await tenant(db,env);
-  const member=await login(db,env,'member');
-  const secret=await encryptTenantTokenForEnv('meta-token',env);
-  db.sqlite.prepare(`INSERT INTO workspace_tracking_configs(tenant_id,meta_capi_enabled,meta_dataset_id,meta_page_id,meta_access_token_enc)
-    VALUES('a',1,'456','88',?)`).run(secret);
+test('one Kanban purchase creates one CAPI and webhook delivery and is idempotent', async () => {
+  const { db, env } = setup();
+  await tenant(db, env);
+  const member = await login(db, env, 'member');
+  const secret = await encryptTenantTokenForEnv('meta-token', env);
+  db.sqlite
+    .prepare(`INSERT INTO workspace_tracking_configs(tenant_id,meta_capi_enabled,meta_dataset_id,meta_page_id,meta_access_token_enc)
+    VALUES('a',1,'456','88',?)`)
+    .run(secret);
   db.sqlite.exec(`INSERT INTO workspace_webhooks(id,tenant_id,name,url,events_json)
     VALUES('hook','a','Hook','https://8.8.8.8','["conversion.recorded"]')`);
-  const incoming=await inbound(env,'sale-inbound',{timestamp:Math.floor(Date.now()/1000)});
-  const won=db.sqlite.prepare("SELECT id FROM crm_stages WHERE tenant_id='a' AND kind='won'").get()?.id;
-  const path=conversations+'/'+incoming.conversationId+'/crm';
-  const sale={stage_id:won,record_sale:true,sale_value:79.9};
-  assert.equal((await member(path,'PATCH',sale,'same-sale')).status,200);
-  assert.equal((await member(path,'PATCH',sale,'same-sale')).status,200);
-  assert.equal((await member(path,'PATCH',{...sale,sale_value:80},'same-sale')).status,409);
-  assert.deepEqual(db.sqlite.prepare('SELECT event_name FROM integration_deliveries ORDER BY event_name').all().map(row=>row.event_name),['Purchase','conversion.recorded']);
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n,1);
+  const incoming = await inbound(env, 'sale-inbound', { timestamp: Math.floor(Date.now() / 1000) });
+  const won = db.sqlite
+    .prepare("SELECT id FROM crm_stages WHERE tenant_id='a' AND kind='won'")
+    .get()?.id;
+  const path = conversations + '/' + incoming.conversationId + '/crm';
+  const sale = { stage_id: won, record_sale: true, sale_value: 79.9 };
+  assert.equal((await member(path, 'PATCH', sale, 'same-sale')).status, 200);
+  assert.equal((await member(path, 'PATCH', sale, 'same-sale')).status, 200);
+  assert.equal((await member(path, 'PATCH', { ...sale, sale_value: 80 }, 'same-sale')).status, 409);
+  assert.deepEqual(
+    db.sqlite
+      .prepare('SELECT event_name FROM integration_deliveries ORDER BY event_name')
+      .all()
+      .map((row) => row.event_name),
+    ['Purchase', 'conversion.recorded'],
+  );
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 1);
 });
 
-test('only contextual copy consumes a response allowance and it is reused after confirmed rejection',async t=>{
-  let now=fakeTime;t.mock.method(Date,'now',()=>now);
-  const {db,env}=setup();await tenant(db,env);
-  await consentAndDraft(db,env,'context',[{...textStep,message_mode:'ai_contextual',message_body:'Pergunte se ainda tem interesse.'}]);
-  let generations=0,sends=0;
-  t.mock.method(globalThis,'fetch',async(url:string)=>{
+test('only contextual copy consumes a response allowance and it is reused after confirmed rejection', async (t) => {
+  let now = fakeTime;
+  t.mock.method(Date, 'now', () => now);
+  const { db, env } = setup();
+  await tenant(db, env);
+  await consentAndDraft(db, env, 'context', [
+    {
+      ...textStep,
+      message_mode: 'ai_contextual',
+      message_body: 'Pergunte se ainda tem interesse.',
+    },
+  ]);
+  let generations = 0,
+    sends = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
     if (url.startsWith('https://api.anthropic.com/')) {
       generations++;
-      return Response.json({content:[{type:'text',text:'Podemos ajudar com sua escolha?'}]});
+      return Response.json({
+        content: [{ type: 'text', text: 'Podemos ajudar com sua escolha?' }],
+      });
     }
     sends++;
-    if (sends===1) return Response.json({error:{code:130429,is_transient:true}},{status:429});
-    return Response.json({messages:[{id:'wamid.ai-followup'}]});
+    if (sends === 1)
+      return Response.json({ error: { code: 130429, is_transient: true } }, { status: 429 });
+    return Response.json({ messages: [{ id: 'wamid.ai-followup' }] });
   });
-  now+=120_000;
-  await processFollowups(env,undefined,()=>now);
-  now+=120_000;
-  await processFollowups(env,undefined,()=>now);
-  assert.equal(generations,1);
-  assert.equal(sends,2);
-  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM plan_usage WHERE metric='responses' AND status='completed'").get()?.n,1);
-  assert.equal(db.sqlite.prepare("SELECT body FROM messages WHERE status='followup'").get()?.body,'Podemos ajudar com sua escolha?');
+  now += 120_000;
+  await processFollowups(env, undefined, () => now);
+  now += 120_000;
+  await processFollowups(env, undefined, () => now);
+  assert.equal(generations, 1);
+  assert.equal(sends, 2);
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT count(*) AS n FROM plan_usage WHERE metric='responses' AND status='completed'",
+      )
+      .get()?.n,
+    1,
+  );
+  assert.equal(
+    db.sqlite.prepare("SELECT body FROM messages WHERE status='followup'").get()?.body,
+    'Podemos ajudar com sua escolha?',
+  );
 });
 
-test('Kanban pages one column independently and keeps totals for all matching cards',async()=>{
-  const {db,env}=setup();await tenant(db,env);
-  const owner=await login(db,env,'owner');
-  for(let i=0;i<24;i++) await inbound(env,'card-'+i,{from:'55119100'+String(i).padStart(5,'0')},false);
-  const response=await owner(crm+'/pipeline?view=kanban');
-  assert.equal(response.status,200);
-  const board=await response.json() as any;
-  assert.equal(board.cards.length,20);
-  assert.equal(board.totals[0].count,24);
-  const pages=new URLSearchParams({view:'kanban',stage_pages:JSON.stringify({[board.totals[0].stage_id]:2})});
-  const next=await (await owner(crm+'/pipeline?'+pages)).json() as any;
-  assert.equal(next.cards.length,4);
-  assert.equal(next.totals[0].count,24);
-  assert.equal(next.cards.some((card:any)=>board.cards.some((other:any)=>other.id===card.id)),false);
+test('Kanban pages one column independently and keeps totals for all matching cards', async () => {
+  const { db, env } = setup();
+  await tenant(db, env);
+  const owner = await login(db, env, 'owner');
+  for (let i = 0; i < 24; i++)
+    await inbound(env, 'card-' + i, { from: '55119100' + String(i).padStart(5, '0') }, false);
+  const response = await owner(crm + '/pipeline?view=kanban');
+  assert.equal(response.status, 200);
+  const board = (await response.json()) as any;
+  assert.equal(board.cards.length, 20);
+  assert.equal(board.totals[0].count, 24);
+  const pages = new URLSearchParams({
+    view: 'kanban',
+    stage_pages: JSON.stringify({ [board.totals[0].stage_id]: 2 }),
+  });
+  const next = (await (await owner(crm + '/pipeline?' + pages)).json()) as any;
+  assert.equal(next.cards.length, 4);
+  assert.equal(next.totals[0].count, 24);
+  assert.equal(
+    next.cards.some((card: any) => board.cards.some((other: any) => other.id === card.id)),
+    false,
+  );
 });
 
-test('sub-cota esgotada encerra follow-up contextual antes de chamar IA ou WhatsApp',async t=>{
-  let now=fakeTime;
-  t.mock.method(Date,'now',()=>now);
-  const {db,env}=setup();
-  await tenant(db,env);
-  await consentAndDraft(db,env,'context-limit',[{...textStep,message_mode:'ai_contextual',message_body:'Pergunte se ainda tem interesse.'}]);
+test('sub-cota esgotada encerra follow-up contextual antes de chamar IA ou WhatsApp', async (t) => {
+  let now = fakeTime;
+  t.mock.method(Date, 'now', () => now);
+  const { db, env } = setup();
+  await tenant(db, env);
+  await consentAndDraft(db, env, 'context-limit', [
+    {
+      ...textStep,
+      message_mode: 'ai_contextual',
+      message_body: 'Pergunte se ainda tem interesse.',
+    },
+  ]);
   db.sqlite.exec("UPDATE tenants SET monthly_responses_limit=0 WHERE id='a'");
-  const fetch = t.mock.method(globalThis,'fetch',async () => { throw new Error('Unexpected provider call'); });
-  now+=120_000;
-  await processFollowups(env,undefined,()=>now);
-  await processFollowups(env,undefined,()=>now+120_000);
-  assert.equal(fetch.mock.callCount(),0);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Unexpected provider call');
+  });
+  now += 120_000;
+  await processFollowups(env, undefined, () => now);
+  await processFollowups(env, undefined, () => now + 120_000);
+  assert.equal(fetch.mock.callCount(), 0);
   const job = db.sqlite.prepare('SELECT status,last_error FROM followup_jobs').get();
-  assert.deepEqual({...job},{status:'failed',last_error:'workspace_response_quota'});
+  assert.deepEqual({ ...job }, { status: 'failed', last_error: 'workspace_response_quota' });
 });

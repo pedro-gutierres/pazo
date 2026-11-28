@@ -1,5 +1,5 @@
 // Módulo de Autenticação, Sessões e Criptografia de Tokens (Web Crypto API / Cloudflare Workers)
-import type { Env, Tenant } from "../shared/types";
+import type { Env, Tenant } from '../shared/types';
 
 export interface SessionUser {
   userId: number;
@@ -13,14 +13,16 @@ export interface SessionUser {
 }
 
 const PBKDF2_ITERATIONS = 100_000;
-const ENCRYPTED_TOKEN_PREFIX = "enc:v1:";
+const ENCRYPTED_TOKEN_PREFIX = 'enc:v1:';
 
 let loggedMissingAuthSecret = false;
 
 function logMissingAuthSecret(context: string): void {
   if (!loggedMissingAuthSecret) {
     loggedMissingAuthSecret = true;
-    console.error(`[SECURITY] AUTH_SECRET não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put AUTH_SECRET`);
+    console.error(
+      `[SECURITY] AUTH_SECRET não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put AUTH_SECRET`,
+    );
   }
 }
 
@@ -31,8 +33,8 @@ export function hasAuthSecret(secret?: string): boolean {
 export function requireAuthSecret(secret?: string): string {
   const trimmed = secret?.trim();
   if (trimmed) return trimmed;
-  logMissingAuthSecret("session");
-  throw new Error("AUTH_SECRET_MISSING");
+  logMissingAuthSecret('session');
+  throw new Error('AUTH_SECRET_MISSING');
 }
 
 function resolveTokenEncryptionSecret(env: Env): string | null {
@@ -41,8 +43,8 @@ function resolveTokenEncryptionSecret(env: Env): string | null {
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function hexToBytes(hex: string): Uint8Array | null {
@@ -55,16 +57,16 @@ function hexToBytes(hex: string): Uint8Array | null {
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = "";
+  let binary = '';
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function base64UrlToBytes(str: string): Uint8Array | null {
   try {
-    const base64 = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+    const base64 = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
     const binary = atob(base64);
     const out = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) {
@@ -88,16 +90,16 @@ function timingSafeEqualString(a: string, b: string): boolean {
 export async function hashPassword(password: string): Promise<string> {
   const saltBytes = crypto.getRandomValues(new Uint8Array(16));
   const baseKey = await crypto.subtle.importKey(
-    "raw",
+    'raw',
     new TextEncoder().encode(password),
-    "PBKDF2",
+    'PBKDF2',
     false,
-    ["deriveBits"]
+    ['deriveBits'],
   );
   const derived = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    { name: 'PBKDF2', salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
     baseKey,
-    256
+    256,
   );
   return `pbkdf2_v1:${PBKDF2_ITERATIONS}:${bytesToHex(saltBytes)}:${bytesToHex(new Uint8Array(derived))}`;
 }
@@ -112,20 +114,28 @@ export async function verifyPassword(password: string, expectedHash: string): Pr
   const expectedHex = parts[3];
   if (!Number.isSafeInteger(iterations) || iterations <= 0 || !salt || !expectedHex) return false;
 
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
   const derived = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' }, key, 256
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
+    key,
+    256,
   );
   return timingSafeEqualString(bytesToHex(new Uint8Array(derived)), expectedHex);
 }
 
 async function getHmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey(
-    "raw",
+    'raw',
     new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
+    { name: 'HMAC', hash: 'SHA-256' },
     false,
-    ["sign", "verify"]
+    ['sign', 'verify'],
   );
 }
 
@@ -136,28 +146,36 @@ export async function createSessionToken(user: SessionUser, secret?: string): Pr
   const payloadB64 = bytesToBase64Url(new TextEncoder().encode(payload));
 
   const key = await getHmacKey(effectiveSecret);
-  const sigBuffer = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  const sigBuffer = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadB64));
   const sigHex = bytesToHex(new Uint8Array(sigBuffer));
 
   return `${payloadB64}.${sigHex}`;
 }
 
-export async function verifySessionToken(token: string, secret?: string): Promise<SessionUser | null> {
+export async function verifySessionToken(
+  token: string,
+  secret?: string,
+): Promise<SessionUser | null> {
   try {
     const effectiveSecret = secret?.trim();
     if (!effectiveSecret) {
-      logMissingAuthSecret("verify");
+      logMissingAuthSecret('verify');
       return null;
     }
 
-    const parts = token.split(".");
+    const parts = token.split('.');
     if (parts.length !== 2) return null;
     const [payloadB64, sigHex] = parts;
     const sigBytes = hexToBytes(sigHex);
     if (!sigBytes) return null;
 
     const key = await getHmacKey(effectiveSecret);
-    const validSig = await crypto.subtle.verify("HMAC", key, sigBytes as BufferSource, new TextEncoder().encode(payloadB64));
+    const validSig = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      sigBytes as BufferSource,
+      new TextEncoder().encode(payloadB64),
+    );
     if (!validSig) return null;
 
     let payloadJson: string;
@@ -187,24 +205,27 @@ export async function verifySessionToken(token: string, secret?: string): Promis
   }
 }
 
-export async function getSessionFromRequest(request: Request, secret?: string): Promise<SessionUser | null> {
+export async function getSessionFromRequest(
+  request: Request,
+  secret?: string,
+): Promise<SessionUser | null> {
   // 1. Header Authorization: Bearer <token>
-  const authHeader = request.headers.get("Authorization");
-  if (authHeader && authHeader.startsWith("Bearer ")) {
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     const user = await verifySessionToken(token, secret);
     if (user) return user;
   }
 
   // 2. Cookie "auth_session"
-  const cookieHeader = request.headers.get("Cookie");
+  const cookieHeader = request.headers.get('Cookie');
   if (!cookieHeader) return null;
 
-  for (const part of cookieHeader.split(";")) {
-    const eqIdx = part.indexOf("=");
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
     if (eqIdx === -1) continue;
     const name = part.slice(0, eqIdx).trim();
-    if (name === "auth_session") {
+    if (name === 'auth_session') {
       const value = part.slice(eqIdx + 1).trim();
       if (value) return await verifySessionToken(value, secret);
     }
@@ -215,38 +236,41 @@ export async function getSessionFromRequest(request: Request, secret?: string): 
 
 export function makeSessionCookie(token: string, isSecure = false): string {
   // 7 dias, HttpOnly, SameSite=Lax, Path=/ (+ Secure em HTTPS)
-  return `auth_session=${token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax${isSecure ? "; Secure" : ""}`;
+  return `auth_session=${token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax${isSecure ? '; Secure' : ''}`;
 }
 
 export function makeLogoutCookie(isSecure = false): string {
-  return `auth_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${isSecure ? "; Secure" : ""}`;
+  return `auth_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${isSecure ? '; Secure' : ''}`;
 }
 
 // -----------------------------------------------------------------------------
 // CRIPTOGRAFIA E RESOLUÇÃO DE ACCESS TOKENS POR CLÍNICA (MULTI-TENANT)
 // -----------------------------------------------------------------------------
 async function deriveAesKey(masterSecret: string): Promise<CryptoKey> {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(masterSecret));
-  return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(masterSecret));
+  return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
 export async function encryptTenantToken(plaintext: string, masterSecret: string): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveAesKey(masterSecret);
   const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
+    { name: 'AES-GCM', iv },
     key,
-    new TextEncoder().encode(plaintext.trim())
+    new TextEncoder().encode(plaintext.trim()),
   );
   return `${ENCRYPTED_TOKEN_PREFIX}${bytesToBase64Url(iv)}:${bytesToBase64Url(new Uint8Array(ciphertext))}`;
 }
 
-export async function decryptTenantToken(stored: string, masterSecret: string): Promise<string | null> {
+export async function decryptTenantToken(
+  stored: string,
+  masterSecret: string,
+): Promise<string | null> {
   if (!stored.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
     return stored.trim() || null;
   }
   const rest = stored.slice(ENCRYPTED_TOKEN_PREFIX.length);
-  const parts = rest.split(":");
+  const parts = rest.split(':');
   if (parts.length !== 2) return null;
 
   const iv = base64UrlToBytes(parts[0]);
@@ -255,10 +279,14 @@ export async function decryptTenantToken(stored: string, masterSecret: string): 
 
   try {
     const key = await deriveAesKey(masterSecret);
-    const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, ciphertext as BufferSource);
+    const decrypted = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: iv as BufferSource },
+      key,
+      ciphertext as BufferSource,
+    );
     return new TextDecoder().decode(decrypted).trim() || null;
   } catch (err) {
-    console.error("[AUTH] Falha ao descriptografar access_token_enc da clínica:", String(err));
+    console.error('[AUTH] Falha ao descriptografar access_token_enc da clínica:', String(err));
     return null;
   }
 }
@@ -266,28 +294,31 @@ export async function decryptTenantToken(stored: string, masterSecret: string): 
 export async function encryptTenantTokenForEnv(plaintext: string, env: Env): Promise<string> {
   const masterSecret = resolveTokenEncryptionSecret(env);
   if (!masterSecret) {
-    logMissingAuthSecret("encrypt_token");
-    throw new Error("AUTH_SECRET_MISSING");
+    logMissingAuthSecret('encrypt_token');
+    throw new Error('AUTH_SECRET_MISSING');
   }
   return encryptTenantToken(plaintext, masterSecret);
 }
 
-export function decryptEncryptedTenantTokenForEnv(stored: string | null, env: Env): Promise<string | null> {
+export function decryptEncryptedTenantTokenForEnv(
+  stored: string | null,
+  env: Env,
+): Promise<string | null> {
   if (!stored || !isEncryptedTenantToken(stored)) return Promise.resolve(null);
   const masterSecret = resolveTokenEncryptionSecret(env);
   if (!masterSecret) {
-    logMissingAuthSecret("decrypt_token");
+    logMissingAuthSecret('decrypt_token');
     return Promise.resolve(null);
   }
   return decryptTenantToken(stored, masterSecret);
 }
 
 export function isSuperAdminAuthorized(email: string, role: string, env: Env): boolean {
-  if (role !== "superadmin") return false;
+  if (role !== 'superadmin') return false;
   const allowlistRaw = env.SUPERADMIN_EMAILS?.trim();
   if (!allowlistRaw) return true;
   const allowed = allowlistRaw
-    .split(",")
+    .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   if (allowed.length === 0) return true;
@@ -297,8 +328,8 @@ export function isSuperAdminAuthorized(email: string, role: string, env: Env): b
 export function getPrimaryMetaAppSecret(env: Env): string | null {
   const dedicated = env.META_APP_SECRET?.trim();
   if (dedicated) return dedicated;
-  const firstFromList = (env.META_APP_SECRETS ?? "")
-    .split(",")
+  const firstFromList = (env.META_APP_SECRETS ?? '')
+    .split(',')
     .map((s) => s.trim())
     .find(Boolean);
   return firstFromList || null;
@@ -309,15 +340,15 @@ export function isEncryptedTenantToken(stored?: string | null): boolean {
 }
 
 export async function resolveTenantAccessToken(
-  tenant: Pick<Tenant, "access_token_enc"> | null | undefined,
-  env: Env
+  tenant: Pick<Tenant, 'access_token_enc'> | null | undefined,
+  env: Env,
 ): Promise<string | null> {
   const raw = tenant?.access_token_enc?.trim();
   if (raw) {
     if (raw.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
       const masterSecret = resolveTokenEncryptionSecret(env);
       if (!masterSecret) {
-        logMissingAuthSecret("resolve_token");
+        logMissingAuthSecret('resolve_token');
         return null;
       }
       const decrypted = await decryptTenantToken(raw, masterSecret);

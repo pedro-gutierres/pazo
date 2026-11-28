@@ -1,4 +1,5 @@
-export function inboxOverviewViewHtml(isHidden: boolean) { return `
+export function inboxOverviewViewHtml(isHidden: boolean) {
+  return `
 <main id="viewOverview" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto p-4 lg:p-8">
   <div id="overviewEmptyState" class="pazo-workspace-picker pazo-card" hidden>
     <p>Você ainda não tem negócios.</p>
@@ -42,4 +43,5 @@ export function inboxOverviewViewHtml(isHidden: boolean) { return `
       <div class="pazo-overview-actions"><button class="pazo-secondary" id="overviewQuotaCancel" type="button">Cancelar</button><button class="pazo-primary" type="submit">Salvar teto</button></div>
     </form>
   </dialog>
-</main>`; }
+</main>`;
+}

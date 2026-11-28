@@ -13,14 +13,14 @@ export interface Env {
   // Segredos (guardados na Cloudflare, nunca no código)
   META_APP_SECRETS: string; // um ou mais "app secrets" da Meta, separados por vírgula
   META_APP_SECRET?: string; // app secret específico para troca OAuth do Embedded Signup (fallback: primeiro item de META_APP_SECRETS)
-  WA_VERIFY_TOKEN: string;  // frase que você inventa; a Meta devolve na verificação do webhook
+  WA_VERIFY_TOKEN: string; // frase que você inventa; a Meta devolve na verificação do webhook
   ANTHROPIC_API_KEY: string;
   ANTHROPIC_SUPPORT_API_KEY?: string;
   ELEVENLABS_API_KEY?: string;
   SUPPORT_CLAUDE_MODEL?: string;
   SUPPORT_SIMULATION_MODEL?: string;
-  WA_LAB_TOKEN?: string;    // token fallback / laboratório da Meta (quando a clínica não tem access_token_enc)
-  AUTH_SECRET?: string;     // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)
+  WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando a clínica não tem access_token_enc)
+  AUTH_SECRET?: string; // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)
   TOKEN_ENCRYPTION_KEY?: string; // chave opcional para criptografia AES-GCM de tokens por clínica (fallback: AUTH_SECRET)
 
   // Variáveis comuns (wrangler.jsonc ou dashboard)
@@ -30,7 +30,7 @@ export interface Env {
   ELEVENLABS_VOICE_ID?: string;
   ELEVENLABS_MODEL_ID?: string;
   SUPERADMIN_EMAILS?: string; // lista separada por vírgula de e-mails autorizados no /admin
-  META_APP_ID?: string;       // App ID público da Meta para inicializar o SDK JS (Embedded Signup)
+  META_APP_ID?: string; // App ID público da Meta para inicializar o SDK JS (Embedded Signup)
   META_IG_CONFIG_ID?: string;
   META_IG_REDIRECT_URI?: string;
   IG_VERIFY_TOKEN?: string;
@@ -58,15 +58,15 @@ export interface InboundJob {
   channel?: 'whatsapp';
   wabaId?: string;
   phoneNumberId: string; // número da clínica que recebeu (chave de roteamento)
-  from: string;          // telefone ou BSUID do contato
+  from: string; // telefone ou BSUID do contato
   fromUserId?: string;
   contactName?: string;
   contactUsername?: string;
   waMessageId: string;
-  type: string;          // "text", "image", "audio", "voice"...
-  text: string | null;   // texto ou legenda da imagem
-  mediaId?: string;      // ID da mídia na Meta Cloud API (para baixar áudio/imagem)
-  mimeType?: string;     // mime type informado no webhook
+  type: string; // "text", "image", "audio", "voice"...
+  text: string | null; // texto ou legenda da imagem
+  mediaId?: string; // ID da mídia na Meta Cloud API (para baixar áudio/imagem)
+  mimeType?: string; // mime type informado no webhook
   timestamp?: number;
   referral?: WhatsAppReferral;
 }
@@ -181,11 +181,11 @@ export interface Tenant {
   wa_registration_pin_enc?: string | null;
   monthly_responses_limit?: number | null;
   created_at?: string;
-  plan_status?: "active" | "past_due" | "canceled" | string;
-  billing_cycle?: "monthly" | "yearly" | string | null;
+  plan_status?: 'active' | 'past_due' | 'canceled' | string;
+  billing_cycle?: 'monthly' | 'yearly' | string | null;
 }
 
-export type WorkspaceRole = "owner" | "admin" | "member";
+export type WorkspaceRole = 'owner' | 'admin' | 'member';
 
 export interface WorkspaceSummary {
   id: string;
@@ -250,7 +250,7 @@ export interface ClinicWhatsAppStatus {
   raw_phone_number_id: string;
   waba_id: string | null;
   has_custom_token: boolean;
-  token_source: "custom_encrypted" | "custom_plain" | "lab_fallback" | "none";
+  token_source: 'custom_encrypted' | 'custom_plain' | 'lab_fallback' | 'none';
   display_phone_number: string | null;
   verified_name: string | null;
   connected_at: string | null;
@@ -306,7 +306,14 @@ export type BusinessHoursMode = 'scheduled' | 'always';
 export type SoloIdentityMode = 'personal' | 'brand';
 
 export interface BotConfig {
-  schedule_days?: Array<{day:number;enabled:boolean;startHour:string;startMinute:string;endHour:string;endMinute:string}>;
+  schedule_days?: Array<{
+    day: number;
+    enabled: boolean;
+    startHour: string;
+    startMinute: string;
+    endHour: string;
+    endMinute: string;
+  }>;
   clinic_name: string;
   team_structure?: BusinessTeamStructure;
   solo_identity_mode?: SoloIdentityMode;
@@ -342,8 +349,8 @@ export interface ProfessionalRecord {
   name: string;
   cro_crm: string | null;
   working_days: string; // JSON array de dias 0..6
-  start_hour: string;   // HH:MM
-  end_hour: string;     // HH:MM
+  start_hour: string; // HH:MM
+  end_hour: string; // HH:MM
   break_start: string | null;
   break_end: string | null;
   daily_hours_json?: string | null;

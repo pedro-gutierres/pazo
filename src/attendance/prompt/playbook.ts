@@ -5,7 +5,7 @@ import type { BotConfig } from '../../shared/types';
 export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | null): string[] {
   if (!rule) return [];
   const items = catalogItems(cfg);
-  const targetName = (id?: string) => id ? (items.find(item => item.id === id)?.name || id) : '';
+  const targetName = (id?: string) => (id ? items.find((item) => item.id === id)?.name || id : '');
   const lines: string[] = [];
 
   if (rule.objective_type === 'qualify_handoff' && rule.steps.qualification_questions.length > 0) {
@@ -19,7 +19,9 @@ export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | nul
   if (objections && objections.length > 0) {
     lines.push('', 'OBJEÇÕES');
     for (const { trigger, response, target_id } of objections) {
-      lines.push(`- ${target_id ? `Sobre: ${targetName(target_id)} | ` : ''}Objeção: ${trigger} | Resposta: ${response}`);
+      lines.push(
+        `- ${target_id ? `Sobre: ${targetName(target_id)} | ` : ''}Objeção: ${trigger} | Resposta: ${response}`,
+      );
     }
   }
 
@@ -27,7 +29,9 @@ export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | nul
   if (faq && faq.length > 0) {
     lines.push('', 'BASE DE CONHECIMENTO');
     for (const { question, answer, target_id } of faq) {
-      lines.push(`- ${target_id ? `Sobre: ${targetName(target_id)} | ` : ''}Pergunta: ${question} | Resposta: ${answer}`);
+      lines.push(
+        `- ${target_id ? `Sobre: ${targetName(target_id)} | ` : ''}Pergunta: ${question} | Resposta: ${answer}`,
+      );
     }
   }
 

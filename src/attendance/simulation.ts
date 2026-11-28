@@ -1,6 +1,12 @@
 import {
-  ASSISTANT_REQUEST_LEASE_MS, MAX_ASSISTANT_MESSAGE_LENGTH, assistantDigest, assistantRequestMismatch,
-  assistantRequestPending, assistantResponse, assistantTemporarilyLimited, assistantUnavailable,
+  ASSISTANT_REQUEST_LEASE_MS,
+  MAX_ASSISTANT_MESSAGE_LENGTH,
+  assistantDigest,
+  assistantRequestMismatch,
+  assistantRequestPending,
+  assistantResponse,
+  assistantTemporarilyLimited,
+  assistantUnavailable,
   isAssistantRequestId,
 } from '../shared/assistant-http';
 import { isSupportedChannel } from '../channels/channels';
@@ -8,7 +14,11 @@ import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
 import { findRule, ruleReference } from '../rules/repository';
 import { askPatientSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
-import { prepareSimulationMedia, readSimulationInput, SimulationMediaError } from './simulation-upload';
+import {
+  prepareSimulationMedia,
+  readSimulationInput,
+  SimulationMediaError,
+} from './simulation-upload';
 import { teamMemberHasWorkspaceSql } from '../account/team-access';
 import type { Env, Tenant } from '../shared/types';
 
@@ -25,30 +35,51 @@ const ACTIVE_WORKSPACE_ADMIN = `EXISTS(SELECT 1 FROM users u JOIN tenants t ON t
   WHERE u.id=?2 AND u.active=1 AND t.active=1 AND (t.owner_user_id=u.id OR ${teamMemberHasWorkspaceSql('t', 'u.id', "'admin'")}))`;
 
 function readRequest(db: D1Database, tenantId: string, userId: number, requestId: string) {
-  return db.prepare(`SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${REQUEST_KEY}`)
-    .bind(tenantId, userId, requestId).first<SimulationRequest>();
+  return db
+    .prepare(
+      `SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${REQUEST_KEY}`,
+    )
+    .bind(tenantId, userId, requestId)
+    .first<SimulationRequest>();
 }
 
-export async function handleAttendanceSimulation(request: Request, env: Env, business: SimulationBusiness) {
-  if (!business.canManageWorkspace) return assistantResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
+export async function handleAttendanceSimulation(
+  request: Request,
+  env: Env,
+  business: SimulationBusiness,
+) {
+  if (!business.canManageWorkspace)
+    return assistantResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
   if (request.method !== 'POST') return assistantResponse({ error: 'Método não permitido.' }, 405);
   try {
     return await simulateAttendance(request, env, business);
   } catch {
     console.error('[SIMULATION] request could not be completed');
-    return assistantResponse({ error: 'Não foi possível acessar o simulador agora. Tente novamente.' }, 503);
+    return assistantResponse(
+      { error: 'Não foi possível acessar o simulador agora. Tente novamente.' },
+      503,
+    );
   }
 }
 
-async function simulateAttendance(request: Request, env: Env, { tenant, user }: SimulationBusiness) {
+async function simulateAttendance(
+  request: Request,
+  env: Env,
+  { tenant, user }: SimulationBusiness,
+) {
   const parsed = await readSimulationInput(request);
   if (parsed instanceof Response) return parsed;
   const { body, file } = parsed;
   const requestId = body.requestId;
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   const requestedThread = body.threadId ?? null;
-  if (!isAssistantRequestId(requestId) || (!message && !file) || message.length > MAX_ASSISTANT_MESSAGE_LENGTH
-    || (requestedThread !== null && (typeof requestedThread !== 'string' || requestedThread.length > 100))) {
+  if (
+    !isAssistantRequestId(requestId) ||
+    (!message && !file) ||
+    message.length > MAX_ASSISTANT_MESSAGE_LENGTH ||
+    (requestedThread !== null &&
+      (typeof requestedThread !== 'string' || requestedThread.length > 100))
+  ) {
     return assistantResponse({ error: 'Envie uma mensagem válida com até 2.000 caracteres.' }, 400);
   }
   const channel = body.channel ?? 'whatsapp';
@@ -60,90 +91,155 @@ async function simulateAttendance(request: Request, env: Env, { tenant, user }: 
   }
   const rule = await findRule(env.DB, tenant.id, body.ruleId);
   if (!rule) return assistantResponse({ error: 'Regra não encontrada.' }, 404);
-  if (rule.catalog_ready === false) return assistantResponse({ error: 'Revise os itens do catálogo nesta regra antes de simular.' }, 409);
+  if (rule.catalog_ready === false)
+    return assistantResponse(
+      { error: 'Revise os itens do catálogo nesta regra antes de simular.' },
+      409,
+    );
 
   const db = env.DB;
   const safeMessage = redactAssistantText(message);
   const history: ChatTurn[] = Array.isArray(body.history)
-    ? body.history.slice(-12).flatMap(turn => turn && (turn.role === 'user' || turn.role === 'assistant')
-      && typeof turn.content === 'string' && turn.content.trim()
-      ? [{ role: turn.role, content: redactAssistantText(turn.content.trim().slice(0, MAX_ASSISTANT_MESSAGE_LENGTH)) }] : [])
+    ? body.history.slice(-12).flatMap((turn) =>
+        turn &&
+        (turn.role === 'user' || turn.role === 'assistant') &&
+        typeof turn.content === 'string' &&
+        turn.content.trim()
+          ? [
+              {
+                role: turn.role,
+                content: redactAssistantText(
+                  turn.content.trim().slice(0, MAX_ASSISTANT_MESSAGE_LENGTH),
+                ),
+              },
+            ]
+          : [],
+      )
     : [];
   const metadata: unknown[] = ['simulation', requestedThread, safeMessage, history, channel];
   if (file) metadata.push([file.mime, await assistantDigest(file.bytes)]);
   metadata.push('attendance-rule', ruleReference(rule));
-  if (rule.catalog_ready !== undefined) metadata.push(await assistantDigest(new TextEncoder().encode(tenant.bot_config)));
+  if (rule.catalog_ready !== undefined)
+    metadata.push(await assistantDigest(new TextEncoder().encode(tenant.bot_config)));
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
   const existing = await readRequest(db, ...key);
   if (existing && existing.payload_hash !== hash) return assistantRequestMismatch();
   if (requestedThread) {
-    return assistantResponse({ error: 'A conversa mudou. Abra a conversa atual e tente novamente.', code: 'SUPPORT_THREAD_CHANGED' }, 409);
+    return assistantResponse(
+      {
+        error: 'A conversa mudou. Abra a conversa atual e tente novamente.',
+        code: 'SUPPORT_THREAD_CHANGED',
+      },
+      409,
+    );
   }
-  if (existing?.status === 'completed') return assistantResponse(JSON.parse(existing.reply ?? '{}'));
+  if (existing?.status === 'completed')
+    return assistantResponse(JSON.parse(existing.reply ?? '{}'));
 
   const now = Date.now();
-  if (existing?.status === 'pending' && existing.lease_until > now) return assistantRequestPending();
+  if (existing?.status === 'pending' && existing.lease_until > now)
+    return assistantRequestPending();
   const lease = crypto.randomUUID();
   const leaseUntil = now + (file?.kind === 'audio' ? 90_000 : ASSISTANT_REQUEST_LEASE_MS);
   try {
     const operation = existing
-      ? db.prepare(`UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6
+      ? db
+          .prepare(`UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6
           WHERE ${REQUEST_KEY} AND (status='failed' OR (status='pending' AND lease_until<=?6))
-          AND ${ACTIVE_WORKSPACE_ADMIN}`).bind(...key, lease, leaseUntil, now)
-      : db.prepare(`INSERT INTO attendance_simulation_requests
+          AND ${ACTIVE_WORKSPACE_ADMIN}`)
+          .bind(...key, lease, leaseUntil, now)
+      : db
+          .prepare(`INSERT INTO attendance_simulation_requests
           (tenant_id,user_id,request_id,payload_hash,status,lease,lease_until,updated_at)
           VALUES(?1,?2,?3,?4,'pending',?5,?6,?7)
-          ON CONFLICT(tenant_id,user_id,request_id) DO NOTHING`).bind(...key, hash, lease, leaseUntil, now);
+          ON CONFLICT(tenant_id,user_id,request_id) DO NOTHING`)
+          .bind(...key, hash, lease, leaseUntil, now);
     if (!(await operation.run()).meta.changes) return assistantRequestPending();
   } catch (error) {
     const reason = String(error);
     if (reason.includes('SIMULATION_BUSY')) {
-      return await readRequest(db, ...key) ? assistantRequestPending() : assistantTemporarilyLimited(3);
+      return (await readRequest(db, ...key))
+        ? assistantRequestPending()
+        : assistantTemporarilyLimited(3);
     }
     if (reason.includes('SIMULATION_RATE_LIMIT')) return assistantTemporarilyLimited(60);
-    if (reason.includes('SIMULATION_ACCESS_CHANGED')) return assistantResponse({ error: 'A sessão ou o acesso mudou.' }, 403);
+    if (reason.includes('SIMULATION_ACCESS_CHANGED'))
+      return assistantResponse({ error: 'A sessão ou o acesso mudou.' }, 403);
     throw error;
   }
 
   try {
     const media = await prepareSimulationMedia(env, file);
-    const mediaLabel = file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
+    const mediaLabel =
+      file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
     const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
-    const simulation = await askPatientSimulation(env, tenant, [...history, { role: 'user', content: userContext }],
-      channel, media.attachment, rule);
+    const simulation = await askPatientSimulation(
+      env,
+      tenant,
+      [...history, { role: 'user', content: userContext }],
+      channel,
+      media.attachment,
+      rule,
+    );
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
-    const result = { ...simulation, userContext: userContext.slice(0, MAX_ASSISTANT_MESSAGE_LENGTH), transcript: media.transcript };
-    const updated = await db.prepare(`UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6
+    const result = {
+      ...simulation,
+      userContext: userContext.slice(0, MAX_ASSISTANT_MESSAGE_LENGTH),
+      transcript: media.transcript,
+    };
+    const updated = await db
+      .prepare(`UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6
       WHERE ${REQUEST_KEY} AND lease=?4 AND status='pending' AND ${ACTIVE_WORKSPACE_ADMIN}`)
-      .bind(...key, lease, Date.now(), JSON.stringify(result)).run();
+      .bind(...key, lease, Date.now(), JSON.stringify(result))
+      .run();
     if (updated.meta.changes) return assistantResponse(result);
   } catch (error) {
     await failRequest(db, key, lease);
-    if (error instanceof SimulationMediaError) return assistantResponse({ error: error.message }, error.status);
-    if (file && (file.kind === 'pdf' || file.kind === 'image') && error instanceof ClaudeRequestError
-      && [400, 413, 422].includes(error.status ?? 0)) {
-      const message = file.kind === 'pdf' ? 'Não foi possível ler o PDF. Envie um PDF válido e sem senha.'
-        : 'Não foi possível ler a imagem. Envie outro JPEG ou PNG.';
+    if (error instanceof SimulationMediaError)
+      return assistantResponse({ error: error.message }, error.status);
+    if (
+      file &&
+      (file.kind === 'pdf' || file.kind === 'image') &&
+      error instanceof ClaudeRequestError &&
+      [400, 413, 422].includes(error.status ?? 0)
+    ) {
+      const message =
+        file.kind === 'pdf'
+          ? 'Não foi possível ler o PDF. Envie um PDF válido e sem senha.'
+          : 'Não foi possível ler a imagem. Envie outro JPEG ou PNG.';
       return assistantResponse({ error: message }, 422);
     }
     console.warn('[SIMULATION] assistant response unavailable');
     return assistantUnavailable(false);
   }
   await failRequest(db, key, lease);
-  return assistantResponse({ error: 'A conversa mudou. Abra a conversa atual e tente novamente.', code: 'SUPPORT_THREAD_CHANGED' }, 409);
+  return assistantResponse(
+    {
+      error: 'A conversa mudou. Abra a conversa atual e tente novamente.',
+      code: 'SUPPORT_THREAD_CHANGED',
+    },
+    409,
+  );
 }
 
 function failRequest(db: D1Database, key: readonly [string, number, string], lease: string) {
-  return db.prepare(`UPDATE attendance_simulation_requests SET status='failed',updated_at=?5
-    WHERE ${REQUEST_KEY} AND status='pending' AND lease=?4`).bind(...key, lease, Date.now()).run();
+  return db
+    .prepare(`UPDATE attendance_simulation_requests SET status='failed',updated_at=?5
+    WHERE ${REQUEST_KEY} AND status='pending' AND lease=?4`)
+    .bind(...key, lease, Date.now())
+    .run();
 }
 
 export async function purgeExpiredSimulationData(db: D1Database, now = Date.now()) {
   await db.batch([
-    db.prepare(`DELETE FROM attendance_simulation_attempts WHERE rowid IN (
-      SELECT rowid FROM attendance_simulation_attempts WHERE at<?1 LIMIT 1000)`).bind(now - 10 * 60_000),
-    db.prepare(`DELETE FROM attendance_simulation_requests WHERE rowid IN (
-      SELECT rowid FROM attendance_simulation_requests WHERE updated_at<?1 LIMIT 1000)`).bind(now - 24 * 60 * 60_000),
+    db
+      .prepare(`DELETE FROM attendance_simulation_attempts WHERE rowid IN (
+      SELECT rowid FROM attendance_simulation_attempts WHERE at<?1 LIMIT 1000)`)
+      .bind(now - 10 * 60_000),
+    db
+      .prepare(`DELETE FROM attendance_simulation_requests WHERE rowid IN (
+      SELECT rowid FROM attendance_simulation_requests WHERE updated_at<?1 LIMIT 1000)`)
+      .bind(now - 24 * 60 * 60_000),
   ]);
 }

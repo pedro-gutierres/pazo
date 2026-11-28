@@ -4,9 +4,10 @@ export function createRequestLimiter(capacity = 5) {
   let available = capacity;
   async function run<T>(task: () => Promise<T>): Promise<T> {
     if (available > 0) available--;
-    else await new Promise<void>(resolve => waiters.push(resolve));
-    try { return await task(); }
-    finally {
+    else await new Promise<void>((resolve) => waiters.push(resolve));
+    try {
+      return await task();
+    } finally {
       const next = waiters.shift();
       if (next) next();
       else available++;
@@ -14,9 +15,10 @@ export function createRequestLimiter(capacity = 5) {
   }
   return {
     run,
-    request: (url: string, init: RequestInit) => run(() => {
-      init.signal?.throwIfAborted();
-      return fetch(url,init);
-    }),
+    request: (url: string, init: RequestInit) =>
+      run(() => {
+        init.signal?.throwIfAborted();
+        return fetch(url, init);
+      }),
   };
 }

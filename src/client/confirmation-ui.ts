@@ -25,9 +25,13 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
         <button type="button" class="pazo-primary" data-confirm-accept></button>
       </div>`;
     const modal = dialog;
-    modal.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => modal.close('cancel'));
-    modal.querySelector('[data-confirm-accept]')?.addEventListener('click', () => modal.close('confirm'));
-    modal.addEventListener('cancel', event => {
+    modal
+      .querySelector('[data-confirm-cancel]')
+      ?.addEventListener('click', () => modal.close('cancel'));
+    modal
+      .querySelector('[data-confirm-accept]')
+      ?.addEventListener('click', () => modal.close('confirm'));
+    modal.addEventListener('cancel', (event) => {
       event.preventDefault();
       if (modal.open) modal.close('cancel');
     });
@@ -49,14 +53,19 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
 
   if (typeof modal.showModal !== 'function') return Promise.resolve(false);
   confirming = true;
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const finish = () => {
       confirming = false;
       resolve(modal.returnValue === 'confirm');
       // Let callers release a disabled opener before restoring focus.
       queueMicrotask(() => {
-        if (!confirming && (document.activeElement?.tagName === 'BODY' || modal.contains(document.activeElement))
-          && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+        if (
+          !confirming &&
+          (document.activeElement?.tagName === 'BODY' || modal.contains(document.activeElement)) &&
+          opener instanceof HTMLElement &&
+          opener.isConnected
+        )
+          opener.focus({ preventScroll: true });
       });
     };
     modal.addEventListener('close', finish, { once: true });
@@ -71,7 +80,10 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
   });
 }
 
-export async function runConfirmedAction(options: ConfirmationOptions, perform: () => Promise<void>) {
+export async function runConfirmedAction(
+  options: ConfirmationOptions,
+  perform: () => Promise<void>,
+) {
   const key = options.title;
   if (pending.has(key)) return;
   pending.add(key);

@@ -6,7 +6,10 @@ import { channelConfig, validateConfigPatch } from '../channels/config';
 import { isCrucialConfigComplete } from '../shared/business-rules';
 import { parseWorkspaceModules } from './workspace-modules';
 
-export async function getTenantByPhoneNumberId(db: D1Database, phoneNumberId: string): Promise<Tenant | null> {
+export async function getTenantByPhoneNumberId(
+  db: D1Database,
+  phoneNumberId: string,
+): Promise<Tenant | null> {
   return db
     .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.phone_number_id = ?1`)
     .bind(phoneNumberId)
@@ -22,12 +25,12 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
 
 export function isConfiguredPhoneNumberId(phoneNumberId?: string | null): boolean {
   const trimmed = phoneNumberId?.trim();
-  return Boolean(trimmed && !trimmed.startsWith("unconfigured:"));
+  return Boolean(trimmed && !trimmed.startsWith('unconfigured:'));
 }
 
 export async function getTenantConfig(db: D1Database, tenantId: string): Promise<BotConfig | null> {
   const row = await db
-    .prepare("SELECT bot_config FROM tenants WHERE id = ?1")
+    .prepare('SELECT bot_config FROM tenants WHERE id = ?1')
     .bind(tenantId)
     .first<{ bot_config: string }>();
   if (!row || !row.bot_config) return null;
@@ -48,7 +51,9 @@ export interface ChannelConfigGuard {
 }
 
 export class ConfigChangedError extends Error {
-  constructor() { super('A configuração ou a regra mudou. Revise a seleção antes de salvar.'); }
+  constructor() {
+    super('A configuração ou a regra mudou. Revise a seleção antes de salvar.');
+  }
 }
 
 export async function patchTenantConfig(
@@ -61,10 +66,17 @@ export async function patchTenantConfig(
 ): Promise<BotConfig> {
   validateConfigPatch(patch, area);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const row = await db.prepare('SELECT name, bot_config, modules_json FROM tenants WHERE id=?1').bind(tenantId).first<{name:string;bot_config:string;modules_json:string}>();
+    const row = await db
+      .prepare('SELECT name, bot_config, modules_json FROM tenants WHERE id=?1')
+      .bind(tenantId)
+      .first<{ name: string; bot_config: string; modules_json: string }>();
     if (!row) throw new Error('Negócio não encontrado.');
     let old: BotConfig;
-    try { old = JSON.parse(row.bot_config) as BotConfig; } catch { old = { clinic_name: row.name }; }
+    try {
+      old = JSON.parse(row.bot_config) as BotConfig;
+    } catch {
+      old = { clinic_name: row.name };
+    }
     if (area === 'business' && old.catalog_revision && Object.hasOwn(patch, 'procedure_items')) {
       throw new ConfigChangedError();
     }
@@ -76,37 +88,67 @@ export async function patchTenantConfig(
       }
     } else {
       const settings = channelConfig(old, channel);
-      const ruleId = patch.rule_id === undefined ? settings.rule_id : patch.rule_id as string | null;
+      const ruleId =
+        patch.rule_id === undefined ? settings.rule_id : (patch.rule_id as string | null);
       const allow = patch.allow_catalog_actions ?? settings.allow_catalog_actions;
-      next.channels = { ...next.channels, [channel]: {
-        ...(ruleId ? { rule_id: ruleId } : {}),
-        ...(allow ? { allow_catalog_actions: true } : {}),
-      } };
+      next.channels = {
+        ...next.channels,
+        [channel]: {
+          ...(ruleId ? { rule_id: ruleId } : {}),
+          ...(allow ? { allow_catalog_actions: true } : {}),
+        },
+      };
     }
-    if (patch.clinic_name !== undefined && patch.clinic_name !== null
-      && (typeof patch.clinic_name !== 'string' || patch.clinic_name.trim().length < 2 || patch.clinic_name.trim().length > 120)) {
+    if (
+      patch.clinic_name !== undefined &&
+      patch.clinic_name !== null &&
+      (typeof patch.clinic_name !== 'string' ||
+        patch.clinic_name.trim().length < 2 ||
+        patch.clinic_name.trim().length > 120)
+    ) {
       throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
     }
-    const clinicName = typeof next.clinic_name === 'string' && next.clinic_name.trim() ? next.clinic_name.trim() : row.name;
+    const clinicName =
+      typeof next.clinic_name === 'string' && next.clinic_name.trim()
+        ? next.clinic_name.trim()
+        : row.name;
     next.clinic_name = clinicName;
     if (guard) {
-      const pause = guard.pauseWhatsApp ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1' : '';
-      const statements = [db.prepare(`UPDATE tenants AS t SET bot_config=?1${pause}
+      const pause = guard.pauseWhatsApp
+        ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1'
+        : '';
+      const statements = [
+        db
+          .prepare(`UPDATE tenants AS t SET bot_config=?1${pause}
         WHERE t.id=?2 AND (?3 IS NULL OR EXISTS (
           SELECT 1 FROM rules r WHERE r.tenant_id=?2 AND r.id=?3 AND r.updated_at=?4
           AND (?5=0 OR ${allRuleClosersActiveSql('r.steps_json', '?2')})))
-        AND ${sameAttendanceSnapshot(6)}`).bind(JSON.stringify(next), tenantId,
-          guard.ruleId, guard.ruleVersion, +guard.closersActive, ...guard.snapshot)];
-      if (guard.pauseInstagramId !== null) statements.push(db.prepare(`UPDATE channel_accounts
+        AND ${sameAttendanceSnapshot(6)}`)
+          .bind(
+            JSON.stringify(next),
+            tenantId,
+            guard.ruleId,
+            guard.ruleVersion,
+            +guard.closersActive,
+            ...guard.snapshot,
+          ),
+      ];
+      if (guard.pauseInstagramId !== null)
+        statements.push(
+          db
+            .prepare(`UPDATE channel_accounts
         SET ai_enabled=0,ai_version=ai_version+1 WHERE id=?1 AND tenant_id=?2 AND changes()=1`)
-        .bind(guard.pauseInstagramId, tenantId));
+            .bind(guard.pauseInstagramId, tenantId),
+        );
       const [result] = await db.batch(statements);
       if (!result.meta.changes) throw new ConfigChangedError();
       return next;
     }
-    const result = await db.prepare(`UPDATE tenants SET bot_config=?1
+    const result = await db
+      .prepare(`UPDATE tenants SET bot_config=?1
       WHERE id=?2 AND bot_config=?3 AND modules_json=?4`)
-      .bind(JSON.stringify(next), tenantId, row.bot_config, row.modules_json).run();
+      .bind(JSON.stringify(next), tenantId, row.bot_config, row.modules_json)
+      .run();
     if ((result.meta?.changes ?? 0) === 1) return next;
   }
   throw new Error('Configuração alterada por outra sessão. Tente novamente.');
@@ -116,30 +158,39 @@ export async function patchTenantConfig(
 // SUPER ADMIN (VISÃO GLOBAL DO SAAS E GESTÃO DE CLÍNICAS/USUÁRIOS)
 // -----------------------------------------------------------------------------
 export async function listAdminOverview(db: D1Database) {
-  const { results } = await db.prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
+  const { results } = await db
+    .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,
     (t.whatsapp_ai_enabled=1 OR EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
       AND a.channel='instagram' AND a.status='connected' AND a.ai_enabled=1)) AS ai_enabled,
     u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
-    WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`).all<Record<string, any>>();
-  const tenants: Array<Record<string, any>> = results.map(({ bot_config, phone_number_id, modules_json, ...row }) => {
-    let config: BotConfig | null = null;
-    try { config = JSON.parse(bot_config); } catch {}
-    return {
-      ...row,
-      modules: parseWorkspaceModules({ modules_json }),
-      whatsapp_configured: isConfiguredPhoneNumberId(phone_number_id),
-      training_complete: isCrucialConfigComplete(config, parseWorkspaceModules({ modules_json })),
-    };
-  });
-  return { tenants, stats: {
-    tenants_total: tenants.length,
-    preparing: tenants.filter(t => !t.ai_enabled).length,
-    active: tenants.filter(t => t.commercial_status === 'active').length,
-    tenants_whatsapp_connected: tenants.filter(t => t.whatsapp_configured).length,
-  } };
+    WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`)
+    .all<Record<string, any>>();
+  const tenants: Array<Record<string, any>> = results.map(
+    ({ bot_config, phone_number_id, modules_json, ...row }) => {
+      let config: BotConfig | null = null;
+      try {
+        config = JSON.parse(bot_config);
+      } catch {}
+      return {
+        ...row,
+        modules: parseWorkspaceModules({ modules_json }),
+        whatsapp_configured: isConfiguredPhoneNumberId(phone_number_id),
+        training_complete: isCrucialConfigComplete(config, parseWorkspaceModules({ modules_json })),
+      };
+    },
+  );
+  return {
+    tenants,
+    stats: {
+      tenants_total: tenants.length,
+      preparing: tenants.filter((t) => !t.ai_enabled).length,
+      active: tenants.filter((t) => t.commercial_status === 'active').length,
+      tenants_whatsapp_connected: tenants.filter((t) => t.whatsapp_configured).length,
+    },
+  };
 }
 
 export async function updateClinicProfile(
@@ -152,10 +203,10 @@ export async function updateClinicProfile(
     adminPhone?: string | null;
     responsibleName?: string | null;
     contactEmail?: string | null;
-  }
+  },
 ): Promise<boolean> {
   const existing = await db
-    .prepare("SELECT id FROM tenants WHERE id = ?1")
+    .prepare('SELECT id FROM tenants WHERE id = ?1')
     .bind(tenantId)
     .first<{ id: string }>();
   if (!existing) return false;
@@ -164,33 +215,35 @@ export async function updateClinicProfile(
   const bindings: (string | number | null)[] = [];
   let idx = 1;
 
-  if (typeof updates.name === "string" && updates.name.trim()) {
+  if (typeof updates.name === 'string' && updates.name.trim()) {
     const cleanName = updates.name.trim();
     sets.push(`name = ?${idx++}`);
     bindings.push(cleanName);
 
     // Atualiza somente a chave do nome no JSON, preservando edições de canal concorrentes.
-    sets.push(`bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?${idx++})`);
+    sets.push(
+      `bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?${idx++})`,
+    );
     bindings.push(cleanName);
   }
 
-  if (typeof updates.legalName !== "undefined") {
+  if (typeof updates.legalName !== 'undefined') {
     sets.push(`legal_name = ?${idx++}`);
     bindings.push(updates.legalName?.trim() || null);
   }
-  if (typeof updates.cnpj !== "undefined") {
+  if (typeof updates.cnpj !== 'undefined') {
     sets.push(`cnpj = ?${idx++}`);
     bindings.push(updates.cnpj?.trim() || null);
   }
-  if (typeof updates.adminPhone !== "undefined") {
+  if (typeof updates.adminPhone !== 'undefined') {
     sets.push(`admin_phone = ?${idx++}`);
     bindings.push(updates.adminPhone?.trim() || null);
   }
-  if (typeof updates.responsibleName !== "undefined") {
+  if (typeof updates.responsibleName !== 'undefined') {
     sets.push(`responsible_name = ?${idx++}`);
     bindings.push(updates.responsibleName?.trim() || null);
   }
-  if (typeof updates.contactEmail !== "undefined") {
+  if (typeof updates.contactEmail !== 'undefined') {
     sets.push(`contact_email = ?${idx++}`);
     bindings.push(updates.contactEmail?.trim().toLowerCase() || null);
   }
@@ -199,7 +252,7 @@ export async function updateClinicProfile(
 
   bindings.push(tenantId);
   const res = await db
-    .prepare(`UPDATE tenants SET ${sets.join(", ")} WHERE id = ?${idx}`)
+    .prepare(`UPDATE tenants SET ${sets.join(', ')} WHERE id = ?${idx}`)
     .bind(...bindings)
     .run();
   return (res.meta?.changes ?? 0) > 0;
@@ -208,10 +261,10 @@ export async function updateClinicProfile(
 export async function isPhoneNumberIdTakenByOtherTenant(
   db: D1Database,
   phoneNumberId: string,
-  currentTenantId: string
+  currentTenantId: string,
 ): Promise<boolean> {
   const row = await db
-    .prepare("SELECT id FROM tenants WHERE phone_number_id = ?1 AND id != ?2")
+    .prepare('SELECT id FROM tenants WHERE phone_number_id = ?1 AND id != ?2')
     .bind(phoneNumberId.trim(), currentTenantId)
     .first<{ id: string }>();
   return Boolean(row?.id);
@@ -228,40 +281,40 @@ export async function updateTenantWhatsAppConnection(
     waVerifiedName?: string | null;
     markConnected?: boolean;
     healthError?: string;
-  }
+  },
 ): Promise<boolean> {
-  const sets: string[] = ["phone_number_id = ?1"];
+  const sets: string[] = ['phone_number_id = ?1'];
   const bindings: (string | number | null)[] = [data.phoneNumberId.trim()];
   let idx = 2;
 
-  if (typeof data.wabaId !== "undefined") {
+  if (typeof data.wabaId !== 'undefined') {
     sets.push(`waba_id = ?${idx++}`);
     bindings.push(data.wabaId?.trim() || null);
   }
-  if (typeof data.accessTokenEnc === "string" && data.accessTokenEnc.trim()) {
+  if (typeof data.accessTokenEnc === 'string' && data.accessTokenEnc.trim()) {
     sets.push(`access_token_enc = ?${idx++}`);
     bindings.push(data.accessTokenEnc.trim());
   }
-  if (typeof data.waDisplayPhone !== "undefined") {
+  if (typeof data.waDisplayPhone !== 'undefined') {
     sets.push(`wa_display_phone = ?${idx++}`);
     bindings.push(data.waDisplayPhone?.trim() || null);
   }
-  if (typeof data.waVerifiedName !== "undefined") {
+  if (typeof data.waVerifiedName !== 'undefined') {
     sets.push(`wa_verified_name = ?${idx++}`);
     bindings.push(data.waVerifiedName?.trim() || null);
   }
-  if (data.markConnected || typeof data.accessTokenEnc === "string") {
-    sets.push("whatsapp_diagnosed_at = NULL");
+  if (data.markConnected || typeof data.accessTokenEnc === 'string') {
+    sets.push('whatsapp_diagnosed_at = NULL');
   }
   if (data.markConnected) {
     sets.push(`wa_connected_at=datetime('now'), wa_health_status=?${idx++}, wa_health_error=?${idx++},
       wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), wa_alert_sent_at=NULL, wa_health_failures=0`);
-    bindings.push(data.healthError ? 'error' : 'connected',data.healthError ?? null);
+    bindings.push(data.healthError ? 'error' : 'connected', data.healthError ?? null);
   }
 
   bindings.push(tenantId);
   const res = await db
-    .prepare(`UPDATE tenants SET ${sets.join(", ")} WHERE id = ?${idx}`)
+    .prepare(`UPDATE tenants SET ${sets.join(', ')} WHERE id = ?${idx}`)
     .bind(...bindings)
     .run();
   return (res.meta?.changes ?? 0) > 0;
@@ -269,7 +322,8 @@ export async function updateTenantWhatsAppConnection(
 
 export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string): Promise<boolean> {
   const placeholder = `unconfigured:${tenantId}`;
-  const disconnect = db.prepare(
+  const disconnect = db
+    .prepare(
       `UPDATE tenants
        SET phone_number_id = ?1,
            waba_id = NULL,
@@ -283,14 +337,16 @@ export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string)
            wa_registration_pin_enc = NULL,
            wa_health_status='disconnected', wa_health_error='manual_disconnect', wa_health_failures=0,
            wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-       WHERE id = ?2 AND phone_number_id<>?1`
+       WHERE id = ?2 AND phone_number_id<>?1`,
     )
     .bind(placeholder, tenantId);
   const [result] = await db.batch([
     disconnect,
     db.prepare('DELETE FROM whatsapp_signup_attempts WHERE tenant_id=?1').bind(tenantId),
-    db.prepare(`UPDATE whatsapp_sync SET status='canceled',updated_at=?2 WHERE tenant_id=?1
-      AND status IN ('pending','requesting','syncing')`).bind(tenantId, Date.now()),
+    db
+      .prepare(`UPDATE whatsapp_sync SET status='canceled',updated_at=?2 WHERE tenant_id=?1
+      AND status IN ('pending','requesting','syncing')`)
+      .bind(tenantId, Date.now()),
   ]);
   return (result.meta?.changes ?? 0) > 0;
 }

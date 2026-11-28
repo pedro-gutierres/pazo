@@ -3,42 +3,71 @@ import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/htt
 import { connectedInstagramByExternalId } from '../channels/instagram-accounts-repo';
 import type { Env, InstagramInboundJob } from '../shared/types';
 
-export async function handleInstagramWebhook(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function handleInstagramWebhook(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
   if (url.pathname.replace(/\/+$/, '') !== '/webhook/instagram') return null;
-  const reply = (body: string, status = 200) => new Response(body, {
-    status, headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain' },
-  });
+  const reply = (body: string, status = 200) =>
+    new Response(body, {
+      status,
+      headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain' },
+    });
   if (request.method === 'GET') {
     const token = url.searchParams.get('hub.verify_token');
     const challenge = url.searchParams.get('hub.challenge');
-    return url.searchParams.get('hub.mode') === 'subscribe' && challenge && await verifyWebhookToken(token, env.IG_VERIFY_TOKEN)
-      ? reply(challenge) : reply('forbidden', 403);
+    return url.searchParams.get('hub.mode') === 'subscribe' &&
+      challenge &&
+      (await verifyWebhookToken(token, env.IG_VERIFY_TOKEN))
+      ? reply(challenge)
+      : reply('forbidden', 403);
   }
   if (request.method !== 'POST') return reply('method not allowed', 405);
   let raw: ArrayBuffer;
-  try { raw = await readBounded(request.body, 4 * 1024 * 1024); }
-  catch { return reply('invalid body', 413); }
+  try {
+    raw = await readBounded(request.body, 4 * 1024 * 1024);
+  } catch {
+    return reply('invalid body', 413);
+  }
   const secrets = [env.META_APP_SECRETS, env.META_APP_SECRET].filter(Boolean).join(',');
-  if (!await instagramTransport.verifySignature(raw,request.headers.get('x-hub-signature-256'),secrets)) {
+  if (
+    !(await instagramTransport.verifySignature(
+      raw,
+      request.headers.get('x-hub-signature-256'),
+      secrets,
+    ))
+  ) {
     return reply('invalid signature', 401);
   }
 
   let payload: unknown;
-  try { payload = JSON.parse(new TextDecoder().decode(raw)); }
-  catch { return reply('bad json', 400); }
+  try {
+    payload = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return reply('bad json', 400);
+  }
   const jobs = instagramTransport.extractJobs(payload);
-  const knownAccounts = new Map<string, Awaited<ReturnType<typeof connectedInstagramByExternalId>>>();
+  const knownAccounts = new Map<
+    string,
+    Awaited<ReturnType<typeof connectedInstagramByExternalId>>
+  >();
   const encoder = new TextEncoder();
   let batch: { body: InstagramInboundJob }[] = [];
   let bytes = 0;
   try {
     for (const job of jobs) {
       const accountId = job.externalAccountId;
-      if (!knownAccounts.has(accountId)) knownAccounts.set(accountId,await connectedInstagramByExternalId(env.DB,accountId));
+      if (!knownAccounts.has(accountId))
+        knownAccounts.set(accountId, await connectedInstagramByExternalId(env.DB, accountId));
       const account = knownAccounts.get(accountId);
       if (!account?.connected_at || job.timestampMs < Date.parse(account.connected_at)) continue;
-      const body: InstagramInboundJob = { ...job, tenantId: account.tenant_id, channelAccountId: account.id,
-        connectionVersion: account.connection_version };
+      const body: InstagramInboundJob = {
+        ...job,
+        tenantId: account.tenant_id,
+        channelAccountId: account.id,
+        connectionVersion: account.connection_version,
+      };
       const size = encoder.encode(JSON.stringify(body)).byteLength + 200;
       if (batch.length === 100 || bytes + size > 250_000) {
         await env.INBOX.sendBatch(batch);

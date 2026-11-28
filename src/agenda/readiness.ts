@@ -1,4 +1,5 @@
-const time = (column: string) => "(" + column + " GLOB '[0-2][0-9]:[0-5][0-9]' AND " + column + " <= '23:59')";
+const time = (column: string) =>
+  '(' + column + " GLOB '[0-2][0-9]:[0-5][0-9]' AND " + column + " <= '23:59')";
 
 const activeProfessionals = 'FROM professionals p WHERE p.tenant_id=tenants.id AND p.active=1';
 export const validAgendaAvailability = `EXISTS (SELECT 1 ${activeProfessionals}) AND NOT EXISTS (
@@ -16,7 +17,9 @@ export const validAgendaAvailability = `EXISTS (SELECT 1 ${activeProfessionals})
 )`;
 
 export function refreshAgendaAfterProfessionalChange(db: D1Database, tenantId: string) {
-  return db.prepare(`UPDATE tenants SET agenda_ready_at=CASE WHEN (${validAgendaAvailability})
+  return db
+    .prepare(`UPDATE tenants SET agenda_ready_at=CASE WHEN (${validAgendaAvailability})
     AND (schedule_mode='pazo' OR agenda_reviewed_at IS NOT NULL) THEN ?2 ELSE NULL END
-    WHERE id=?1 AND changes()=1`).bind(tenantId, new Date().toISOString());
+    WHERE id=?1 AND changes()=1`)
+    .bind(tenantId, new Date().toISOString());
 }

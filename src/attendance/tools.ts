@@ -1,6 +1,12 @@
 import {
-  allRuleServicesFree, catalogItems, catalogPending, catalogProducts,
-  itemBelongsToRule, normalizeCatalogText, selectedCatalogItems, serviceAdvancePayment,
+  allRuleServicesFree,
+  catalogItems,
+  catalogPending,
+  catalogProducts,
+  itemBelongsToRule,
+  normalizeCatalogText,
+  selectedCatalogItems,
+  serviceAdvancePayment,
   type CatalogItem,
 } from '../catalog/catalog';
 import { formatCatalogPrice, formatServicePrice } from '../catalog/price';
@@ -22,14 +28,20 @@ export interface AttendanceToolOptions {
 }
 
 const cleanText = (value: string | undefined, limit = 600) =>
-  withoutActionTags(redactSecrets(value ?? '')).replace(/\s+/g, ' ').trim().slice(0, limit);
+  withoutActionTags(redactSecrets(value ?? ''))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
 
 export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool[] {
-  const { config, rule, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } = options;
+  const { config, rule, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } =
+    options;
   const attendance = resolveAttendance(rule, modules.agenda);
   const meeting = ruleMeeting(rule);
-  const activeCatalog = catalogItems(config).filter(item => item.id && item.checked !== false && item.name?.trim());
-  const hasProducts = catalogProducts(config).some(item => item.checked !== false);
+  const activeCatalog = catalogItems(config).filter(
+    (item) => item.id && item.checked !== false && item.name?.trim(),
+  );
+  const hasProducts = catalogProducts(config).some((item) => item.checked !== false);
   const canScheduleRule = attendance.canSchedule && scheduleMode !== 'request';
   const canScheduleAny = canScheduleRule || (allowCatalogActions && canBookCatalog);
 
@@ -38,12 +50,20 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   if (activeCatalog.length > 0) {
     tools.push({
       name: 'consultar_catalogo',
-      description: 'Consulta detalhes oficiais de serviços e produtos do catálogo do negócio (descrição, duração, preço conforme política, modalidade, entrega e condições de pagamento antecipado).',
+      description:
+        'Consulta detalhes oficiais de serviços e produtos do catálogo do negócio (descrição, duração, preço conforme política, modalidade, entrega e condições de pagamento antecipado).',
       input_schema: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Nome ou termo do serviço ou produto procurado (opcional).' },
-          kind: { type: 'string', enum: ['service', 'product'], description: 'Filtrar por serviço ou produto (opcional).' },
+          query: {
+            type: 'string',
+            description: 'Nome ou termo do serviço ou produto procurado (opcional).',
+          },
+          kind: {
+            type: 'string',
+            enum: ['service', 'product'],
+            description: 'Filtrar por serviço ou produto (opcional).',
+          },
         },
       },
     });
@@ -52,12 +72,19 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   if (rule?.objective_type === 'sell_link' || (allowCatalogActions && hasProducts)) {
     tools.push({
       name: 'obter_link_compra',
-      description: 'Obtém o link de pagamento oficial ou as instruções de pagamento cadastradas para um produto específico escolhido pelo contato.',
+      description:
+        'Obtém o link de pagamento oficial ou as instruções de pagamento cadastradas para um produto específico escolhido pelo contato.',
       input_schema: {
         type: 'object',
         properties: {
-          product_id: { type: 'string', description: 'ID do produto no catálogo (quando conhecido).' },
-          product_name: { type: 'string', description: 'Nome exato do produto escolhido pelo contato.' },
+          product_id: {
+            type: 'string',
+            description: 'ID do produto no catálogo (quando conhecido).',
+          },
+          product_name: {
+            type: 'string',
+            description: 'Nome exato do produto escolhido pelo contato.',
+          },
         },
       },
     });
@@ -66,13 +93,24 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   if (meeting && canScheduleRule) {
     tools.push({
       name: 'oferecer_horario_reuniao',
-      description: 'Consulta a agenda real dos closers selecionados para obter o próximo horário disponível da reunião. Use somente após concluir que o lead se qualifica.',
+      description:
+        'Consulta a agenda real dos closers selecionados para obter o próximo horário disponível da reunião. Use somente após concluir que o lead se qualifica.',
       input_schema: {
         type: 'object',
         properties: {
-          qualified: { type: 'boolean', description: 'Deve ser true somente após concluir a qualificação do lead.' },
-          agreed: { type: 'boolean', description: 'true quando o lead aceitou prosseguir para a reunião (estratégia earliest_available).' },
-          preferred_at: { type: 'string', description: 'Data e hora de preferência no formato YYYY-MM-DD HH:MM.' },
+          qualified: {
+            type: 'boolean',
+            description: 'Deve ser true somente após concluir a qualificação do lead.',
+          },
+          agreed: {
+            type: 'boolean',
+            description:
+              'true quando o lead aceitou prosseguir para a reunião (estratégia earliest_available).',
+          },
+          preferred_at: {
+            type: 'string',
+            description: 'Data e hora de preferência no formato YYYY-MM-DD HH:MM.',
+          },
         },
         required: ['qualified'],
       },
@@ -82,18 +120,34 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   if (canScheduleAny) {
     tools.push({
       name: 'agendar_horario',
-      description: 'Registra um agendamento na Agenda após o contato confirmar nome, serviço, dia e horário (e aceitar a oferta de horário, quando for reunião).',
+      description:
+        'Registra um agendamento na Agenda após o contato confirmar nome, serviço, dia e horário (e aceitar a oferta de horário, quando for reunião).',
       input_schema: {
         type: 'object',
         properties: {
           customer_name: { type: 'string', description: 'Nome do contato.' },
-          service_id: { type: 'string', description: 'ID do serviço no catálogo (quando conhecido).' },
+          service_id: {
+            type: 'string',
+            description: 'ID do serviço no catálogo (quando conhecido).',
+          },
           service_name: { type: 'string', description: 'Nome do serviço a agendar.' },
           scheduled_at: { type: 'string', description: 'Data e hora no formato YYYY-MM-DD HH:MM.' },
-          professional_id: { type: 'number', description: 'ID do profissional escolhido (quando aplicável).' },
-          professional_name: { type: 'string', description: 'Nome do profissional escolhido (quando aplicável).' },
-          notes: { type: 'string', description: 'Observações curtas sobre o agendamento (opcional).' },
-          qualified: { type: 'boolean', description: 'Obrigatório ser true em regras de qualificação.' },
+          professional_id: {
+            type: 'number',
+            description: 'ID do profissional escolhido (quando aplicável).',
+          },
+          professional_name: {
+            type: 'string',
+            description: 'Nome do profissional escolhido (quando aplicável).',
+          },
+          notes: {
+            type: 'string',
+            description: 'Observações curtas sobre o agendamento (opcional).',
+          },
+          qualified: {
+            type: 'boolean',
+            description: 'Obrigatório ser true em regras de qualificação.',
+          },
         },
         required: ['scheduled_at'],
       },
@@ -115,13 +169,24 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
 
   tools.push({
     name: 'transferir_para_equipe',
-    description: 'Encaminha a conversa para atendimento humano da equipe (ou envia o contato de WhatsApp cadastrado em qualificação). Use em encaminhamentos qualificados, escalonamento de suporte ou quando não houver informação cadastrada e a regra exigir especialista.',
+    description:
+      'Encaminha a conversa para atendimento humano da equipe (ou envia o contato de WhatsApp cadastrado em qualificação). Use em encaminhamentos qualificados, escalonamento de suporte ou quando não houver informação cadastrada e a regra exigir especialista.',
     input_schema: {
       type: 'object',
       properties: {
-        reason: { type: 'string', description: 'Resumo curto e objetivo do motivo do encaminhamento.' },
-        qualified: { type: 'boolean', description: 'Deve ser true em encaminhamento comercial de regra de qualificação.' },
-        support: { type: 'boolean', description: 'true quando se tratar de dúvida ou suporte de cliente existente (sem qualificação comercial).' },
+        reason: {
+          type: 'string',
+          description: 'Resumo curto e objetivo do motivo do encaminhamento.',
+        },
+        qualified: {
+          type: 'boolean',
+          description: 'Deve ser true em encaminhamento comercial de regra de qualificação.',
+        },
+        support: {
+          type: 'boolean',
+          description:
+            'true quando se tratar de dúvida ou suporte de cliente existente (sem qualificação comercial).',
+        },
       },
       required: ['reason'],
     },
@@ -130,7 +195,8 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   if (!simulation && (modules.crm || modules.followup)) {
     tools.push({
       name: 'registrar_crm',
-      description: 'Registra silenciosamente até 3 tags comerciais curtas (sem dados pessoais) e/ou sinaliza opt_out se o contato pedir explicitamente para parar de receber mensagens.',
+      description:
+        'Registra silenciosamente até 3 tags comerciais curtas (sem dados pessoais) e/ou sinaliza opt_out se o contato pedir explicitamente para parar de receber mensagens.',
       input_schema: {
         type: 'object',
         properties: {
@@ -140,7 +206,11 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
             maxItems: 3,
             description: 'Até 3 tags curtas sobre o assunto comercial.',
           },
-          opt_out: { type: 'boolean', description: 'true apenas se o contato pediu explicitamente para parar de receber mensagens.' },
+          opt_out: {
+            type: 'boolean',
+            description:
+              'true apenas se o contato pediu explicitamente para parar de receber mensagens.',
+          },
         },
       },
     });
@@ -160,28 +230,40 @@ export function executeCatalogLookup(
   const allFree = allRuleServicesFree(config, rule);
   const priceNever = rule?.behavior?.price_strategy === 'nunca';
 
-  const active = catalogItems(config).filter((item): item is CatalogItem => Boolean(
-    item?.id && item.name?.trim() && item.checked !== false
-    && (!kind || (kind === 'service' ? (!item.kind || item.kind === 'service') : (item.kind === 'physical' || item.kind === 'digital'))),
-  ));
+  const active = catalogItems(config).filter((item): item is CatalogItem =>
+    Boolean(
+      item?.id &&
+        item.name?.trim() &&
+        item.checked !== false &&
+        (!kind ||
+          (kind === 'service'
+            ? !item.kind || item.kind === 'service'
+            : item.kind === 'physical' || item.kind === 'digital')),
+    ),
+  );
 
-  const ruleOrder = new Map((selectedCatalogItems(config, rule) ?? []).map((item, idx) => [item.id, idx]));
+  const ruleOrder = new Map(
+    (selectedCatalogItems(config, rule) ?? []).map((item, idx) => [item.id, idx]),
+  );
   const ordered = [...active].sort((a, b) => {
     const aPos = ruleOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
     const bPos = ruleOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
     return aPos - bPos;
   });
 
-  const matched = !query ? ordered : (() => {
-    const exact = ordered.filter(item => normalizeCatalogText(item.name) === query);
-    if (exact.length) return exact;
-    const contains = ordered.filter(item =>
-      (' ' + normalizeCatalogText(item.name) + ' ').includes(' ' + query + ' ')
-      || normalizeCatalogText(item.name).includes(query)
-      || normalizeCatalogText(item.note ?? '').includes(query),
-    );
-    return contains;
-  })();
+  const matched = !query
+    ? ordered
+    : (() => {
+        const exact = ordered.filter((item) => normalizeCatalogText(item.name) === query);
+        if (exact.length) return exact;
+        const contains = ordered.filter(
+          (item) =>
+            (' ' + normalizeCatalogText(item.name) + ' ').includes(' ' + query + ' ') ||
+            normalizeCatalogText(item.name).includes(query) ||
+            normalizeCatalogText(item.note ?? '').includes(query),
+        );
+        return contains;
+      })();
 
   if (!matched.length) {
     return {
@@ -196,12 +278,16 @@ export function executeCatalogLookup(
     ok: true,
     found: matched.length,
     allow_catalog_actions: allowCatalogActions,
-    items: matched.slice(0, 12).map(item => {
+    items: matched.slice(0, 12).map((item) => {
       const inRule = itemBelongsToRule(rule, item.id);
       const isService = !item.kind || item.kind === 'service';
       const isFree = isService && item.pricing === 'free';
       const hidePrice = !isFree && (priceNever || (allFree && inRule));
-      const price = hidePrice ? undefined : (isService ? formatServicePrice(item) : formatCatalogPrice(item) ?? item.price);
+      const price = hidePrice
+        ? undefined
+        : isService
+          ? formatServicePrice(item)
+          : (formatCatalogPrice(item) ?? item.price);
       return {
         id: item.id,
         name: cleanText(item.name, 160),
@@ -226,17 +312,21 @@ export function executeGetCheckoutLink(
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
-  const products = catalogProducts(config).filter(item => item.checked !== false);
+  const products = catalogProducts(config).filter((item) => item.checked !== false);
   const productId = typeof input.product_id === 'string' ? input.product_id.trim() : '';
-  const query = typeof input.product_name === 'string' ? normalizeCatalogText(input.product_name) : '';
+  const query =
+    typeof input.product_name === 'string' ? normalizeCatalogText(input.product_name) : '';
 
   let item: CatalogItem | undefined;
   if (productId) {
-    item = products.find(entry => entry.id === productId);
+    item = products.find((entry) => entry.id === productId);
   }
   if (!item && query) {
-    item = products.find(entry => normalizeCatalogText(entry.name) === query)
-      ?? products.find(entry => (' ' + normalizeCatalogText(entry.name) + ' ').includes(' ' + query + ' '));
+    item =
+      products.find((entry) => normalizeCatalogText(entry.name) === query) ??
+      products.find((entry) =>
+        (' ' + normalizeCatalogText(entry.name) + ' ').includes(' ' + query + ' '),
+      );
   }
   if (!item && rule?.objective_type === 'sell_link') {
     const selected = selectedCatalogItems(config, rule);
@@ -247,7 +337,8 @@ export function executeGetCheckoutLink(
     return {
       ok: false as const,
       error: 'product_not_found',
-      message: 'Não encontrei esse produto no catálogo. Pergunte ao cliente qual produto ele deseja.',
+      message:
+        'Não encontrei esse produto no catálogo. Pergunte ao cliente qual produto ele deseja.',
     };
   }
 
@@ -256,7 +347,8 @@ export function executeGetCheckoutLink(
     return {
       ok: false as const,
       error: 'outside_rule_not_allowed',
-      message: 'Este produto está fora da regra e ações fora da regra estão desativadas. Informe que a equipe humana pode ajudar a concluir a compra por aqui.',
+      message:
+        'Este produto está fora da regra e ações fora da regra estão desativadas. Informe que a equipe humana pode ajudar a concluir a compra por aqui.',
     };
   }
 
@@ -268,7 +360,10 @@ export function executeGetCheckoutLink(
     };
   }
 
-  const price = rule?.behavior?.price_strategy === 'nunca' ? undefined : (formatCatalogPrice(item) ?? item.price);
+  const price =
+    rule?.behavior?.price_strategy === 'nunca'
+      ? undefined
+      : (formatCatalogPrice(item) ?? item.price);
   if (item.no_checkout_url === true) {
     return {
       ok: true as const,

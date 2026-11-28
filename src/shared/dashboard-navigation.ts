@@ -1,6 +1,9 @@
 import type { SupportedChannel } from '../channels/channels';
 
-export const channelNames: Record<SupportedChannel,string> = { whatsapp:'WhatsApp', instagram:'Instagram' };
+export const channelNames: Record<SupportedChannel, string> = {
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+};
 export function connectionTab(channel: SupportedChannel) {
   return channel + '-conexao';
 }
@@ -13,7 +16,15 @@ export function accountOverviewPath(userSlug: string | undefined) {
   return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : '/home';
 }
 
-const retiredParameterTabs = new Set(['config', 'whatsapp-parametros', 'instagram-parametros', 'funis/whatsapp', 'funis/instagram', 'regras/whatsapp', 'regras/instagram']);
+const retiredParameterTabs = new Set([
+  'config',
+  'whatsapp-parametros',
+  'instagram-parametros',
+  'funis/whatsapp',
+  'funis/instagram',
+  'regras/whatsapp',
+  'regras/instagram',
+]);
 
 export function isRetiredParameterTab(tab: string) {
   return retiredParameterTabs.has(tab);
@@ -21,11 +32,15 @@ export function isRetiredParameterTab(tab: string) {
 
 export function canonicalDashboardTab(tab: string) {
   switch (tab) {
-    case 'offers': return 'catalogo/produtos';
+    case 'offers':
+      return 'catalogo/produtos';
     case 'painel':
     case 'attendance-base':
-    case 'funis': return 'regras';
-    case 'atendimento-ia': return 'ativacao';
-    default: return tab;
+    case 'funis':
+      return 'regras';
+    case 'atendimento-ia':
+      return 'ativacao';
+    default:
+      return tab;
   }
 }

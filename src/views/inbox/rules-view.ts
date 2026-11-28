@@ -37,17 +37,19 @@ export const INBOX_RULES_VIEW_HTML = `
       <form id="ruleObjectiveForm" class="space-y-4">
         <fieldset class="pazo-rule-objectives" data-pazo-field-group>
           <legend class="sr-only">Objetivo da regra</legend>
-          ${ruleObjectives.map(key => {
-            const title = ruleDescriptions[key].label;
-            const help = escapeHtml(ruleDescriptions[key].summary).replaceAll('\n', '&#10;');
-            return `<div class="pazo-rule-objective">
+          ${ruleObjectives
+            .map((key) => {
+              const title = ruleDescriptions[key].label;
+              const help = escapeHtml(ruleDescriptions[key].summary).replaceAll('\n', '&#10;');
+              return `<div class="pazo-rule-objective">
               <label class="flex items-start gap-3 flex-1 min-w-0 cursor-pointer">
                 <input type="radio" name="objective" value="${key}" required>
                 <strong class="block">${escapeHtml(title)}</strong>
               </label>
               <button type="button" class="pazo-inline-help shrink-0" data-rule-objective-help="${key}" aria-label="Ajuda sobre ${escapeHtml(title.toLocaleLowerCase('pt-BR'))}" data-pazo-help="${help}" data-pazo-help-hover>?</button>
             </div>`;
-          }).join('')}
+            })
+            .join('')}
         </fieldset>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <button id="cancelRuleObjective" type="button" class="pazo-text-button">Cancelar</button>

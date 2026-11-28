@@ -11,8 +11,8 @@ async function assertNodeRuntime() {
   if (major < 24) {
     console.error(
       `\n[Pazo Tests] Node.js v${process.versions.node} não é suportado.\n` +
-      `Este projeto exige Node.js 24+ (suporte nativo a "node:sqlite").\n` +
-      `Dica: execute "nvm use" na raiz do repositório (arquivo .nvmrc) ou instale o Node.js 24+.\n`,
+        `Este projeto exige Node.js 24+ (suporte nativo a "node:sqlite").\n` +
+        `Dica: execute "nvm use" na raiz do repositório (arquivo .nvmrc) ou instale o Node.js 24+.\n`,
     );
     process.exit(1);
   }
@@ -21,7 +21,7 @@ async function assertNodeRuntime() {
   } catch (err) {
     console.error(
       `\n[Pazo Tests] Falha ao carregar "node:sqlite" no Node.js v${process.versions.node}.\n` +
-      `Verifique sua instalação do Node.js 24+ (execute "nvm use").\n`,
+        `Verifique sua instalação do Node.js 24+ (execute "nvm use").\n`,
       err,
     );
     process.exit(1);
@@ -50,7 +50,9 @@ function runClientBuild() {
     stdio: 'inherit',
   });
   if (res.status !== 0) {
-    console.error('[Pazo Tests] Falha ao compilar os bundles do client (scripts/build-client.mjs).');
+    console.error(
+      '[Pazo Tests] Falha ao compilar os bundles do client (scripts/build-client.mjs).',
+    );
     process.exit(res.status ?? 1);
   }
 }
@@ -83,9 +85,12 @@ async function runSuite(testFile) {
 
 async function runAll({ filters, skipBuild }) {
   const allTests = discoverTests(path.resolve('tests'));
-  const selected = filters.length === 0
-    ? allTests
-    : allTests.filter((file) => filters.some((f) => file.toLowerCase().includes(f.toLowerCase())));
+  const selected =
+    filters.length === 0
+      ? allTests
+      : allTests.filter((file) =>
+          filters.some((f) => file.toLowerCase().includes(f.toLowerCase())),
+        );
 
   if (selected.length === 0) {
     console.error(`[Pazo Tests] Nenhuma suíte encontrada para filtro(s): ${filters.join(', ')}`);
@@ -112,7 +117,9 @@ async function runAll({ filters, skipBuild }) {
   const failed = results.filter((r) => !r.ok).length;
   const totalMs = results.reduce((sum, r) => sum + r.durationMs, 0);
   console.log(`\n────────────────────────────────────────`);
-  console.log(`Suítes executadas: ${results.length}/${selected.length} | Aprovadas: ${passed} | Falhas: ${failed} | Tempo: ${(totalMs / 1000).toFixed(2)}s`);
+  console.log(
+    `Suítes executadas: ${results.length}/${selected.length} | Aprovadas: ${passed} | Falhas: ${failed} | Tempo: ${(totalMs / 1000).toFixed(2)}s`,
+  );
   return failed === 0 && passed === selected.length;
 }
 

@@ -2,18 +2,36 @@ import { catalogApi } from './catalog-api';
 import { formatCatalogPrice, formatServicePrice } from '../catalog/price';
 import type { SupportedChannel } from '../channels/channels';
 import { channelNames } from '../shared/dashboard-navigation';
-import { ruleDescriptions, ruleTextLimits as limits, playbookLimits, type AttendanceObjective, type RuleBehavior, type RuleChannel, type RuleDetail, type ListedRule } from '../rules/contract';
+import {
+  ruleDescriptions,
+  ruleTextLimits as limits,
+  playbookLimits,
+  type AttendanceObjective,
+  type RuleBehavior,
+  type RuleChannel,
+  type RuleDetail,
+  type ListedRule,
+} from '../rules/contract';
 import { ruleWebUrl, validateRuleBehavior, validateRuleDefinition } from '../rules/validation';
 import type { FormField } from './form-ui';
 import { confirmRuleAction, confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { loadPlaybook, readPlaybook, setPlaybookTargets } from './studio-fields';
 
-type Entry = { ruleId?: string; returnChannel?: SupportedChannel; createRule?: boolean; resumeCatalog?: boolean };
+type Entry = {
+  ruleId?: string;
+  returnChannel?: SupportedChannel;
+  createRule?: boolean;
+  resumeCatalog?: boolean;
+};
 type Parts = Record<string, unknown>;
 type ServiceCondition = 'paid' | 'free' | 'both';
 
 function editableFields(root: HTMLElement) {
-  return Array.from(root.querySelectorAll('[name]')) as unknown as (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[];
+  return Array.from(root.querySelectorAll('[name]')) as unknown as (
+    | HTMLInputElement
+    | HTMLSelectElement
+    | HTMLTextAreaElement
+  )[];
 }
 
 const overview = document.getElementById('ruleOverview');
@@ -25,15 +43,21 @@ const identity = document.getElementById('ruleIdentity');
 const fields = document.getElementById('ruleDetailsFields');
 const replies = document.getElementById('ruleReplies');
 const repliesTab = document.getElementById('ruleRepliesTab');
-const tabs = Array.from(detailsForm?.querySelectorAll('[role="tab"]') ?? []) as unknown as HTMLElement[];
+const tabs = Array.from(
+  detailsForm?.querySelectorAll('[role="tab"]') ?? [],
+) as unknown as HTMLElement[];
 const behaviorFields = document.getElementById('ruleBehavior');
-const pricingHandoffCard = behaviorFields?.querySelector('[data-pricing-handoff-card]') as unknown as HTMLElement | null;
+const pricingHandoffCard = behaviorFields?.querySelector(
+  '[data-pricing-handoff-card]',
+) as unknown as HTMLElement | null;
 function digitsOnly(event: Event) {
   const input = event.target as unknown as HTMLInputElement;
   const digits = input.value.replace(/\D+/g, '');
   if (input.value !== digits) input.value = digits;
 }
-behaviorFields?.querySelector('[name="response_delay_seconds"]')?.addEventListener('input', digitsOnly);
+behaviorFields
+  ?.querySelector('[name="response_delay_seconds"]')
+  ?.addEventListener('input', digitsOnly);
 const failure = document.getElementById('ruleEditorError');
 const save = document.getElementById('saveRule') as HTMLButtonElement;
 const create = document.getElementById('createRule') as HTMLButtonElement;
@@ -70,7 +94,14 @@ function block(title: string, html: string, options: { help?: string; card?: boo
     <h3 class="flex items-center gap-1.5">${title}${options.help ? helpButton(title, options.help) : ''}</h3>${html}</section>`;
 }
 
-function group(key: keyof typeof playbookLimits, title: string, action: string, required = false, help?: string, card = false) {
+function group(
+  key: keyof typeof playbookLimits,
+  title: string,
+  action: string,
+  required = false,
+  help?: string,
+  card = false,
+) {
   const helpBtn = help ? helpButton(title, help) : '';
   const cls = `pazo-rule-section space-y-3${card ? ' ' + cardClasses : ''}`;
   return `<section data-playbook-group="${key}" data-required="${required}" class="${cls}">
@@ -93,15 +124,26 @@ function fieldsFor(key: AttendanceObjective) {
     case 'sell_link':
       return '';
     case 'qualify_handoff': {
-      const phoneBlankHint = mode === 'solo'
-        ? 'Com o número em branco, você assume neste mesmo chat.'
-        : mode === 'team'
-          ? 'Com o número em branco, a equipe assume neste mesmo chat.'
-          : 'Com o número em branco, você ou sua equipe assumem neste mesmo chat.';
-      const roomLinkHelp = 'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
-      return group('qualification_questions', 'Perguntas de qualificação', 'Adicionar pergunta', false,
-        'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.', true) + block('Encaminhamento',
-        `<div class="pazo-field"><select id="ruleAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
+      const phoneBlankHint =
+        mode === 'solo'
+          ? 'Com o número em branco, você assume neste mesmo chat.'
+          : mode === 'team'
+            ? 'Com o número em branco, a equipe assume neste mesmo chat.'
+            : 'Com o número em branco, você ou sua equipe assumem neste mesmo chat.';
+      const roomLinkHelp =
+        'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
+      return (
+        group(
+          'qualification_questions',
+          'Perguntas de qualificação',
+          'Adicionar pergunta',
+          false,
+          'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.',
+          true,
+        ) +
+        block(
+          'Encaminhamento',
+          `<div class="pazo-field"><select id="ruleAttendanceMode" name="attendance_mode" aria-label="Tipo de encaminhamento" required>
           <option value="">Selecione</option>
           <option value="chat">Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem</option>
           <option value="local_agenda_with_room_link">Agendar reunião no Google Meet ou no Zoom</option>
@@ -120,13 +162,17 @@ function fieldsFor(key: AttendanceObjective) {
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="pazo-field">
-              <div class="flex items-center gap-1.5"><label for="ruleMeetingService">Serviço</label>${helpButton('Serviço',
-                'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.')}</div>
+              <div class="flex items-center gap-1.5"><label for="ruleMeetingService">Serviço</label>${helpButton(
+                'Serviço',
+                'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.',
+              )}</div>
               <select id="ruleMeetingService" name="service_id" required><option value="">Selecione o serviço</option></select>
             </div>
             <div class="pazo-field" data-meeting-closers-field hidden>
-              <span class="flex items-center gap-1.5">Closer${helpButton('Closer',
-                'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.')}</span>
+              <span class="flex items-center gap-1.5">Closer${helpButton(
+                'Closer',
+                'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.',
+              )}</span>
               <details class="pazo-rule-closers" data-meeting-closers>
                 <summary class="pazo-control-trigger"><span data-closer-summary>Selecione os closers</span><span aria-hidden="true">⌄</span></summary>
                 <div data-closer-options class="space-y-2"><p class="pazo-field-hint">Carregando closers…</p></div>
@@ -135,19 +181,31 @@ function fieldsFor(key: AttendanceObjective) {
           </div>
           <p data-professionals-status class="pazo-field-hint" role="status"></p>
           <button type="button" class="pazo-text-button" data-refresh-professionals>${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e closers'}</button>
-        </div>`, { card: true })
-        + `<div data-meeting-schedule hidden>${block('Como definir o dia e o horário da reunião?',
+        </div>`,
+          { card: true },
+        ) +
+        `<div data-meeting-schedule hidden>${block(
+          'Como definir o dia e o horário da reunião?',
           `<div class="pazo-field"><select id="ruleMeetingPolicy" name="scheduling_policy" aria-label="Como definir o dia e o horário da reunião?" required>
             <option value="">Selecione</option>
             <option value="customer_preference">Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre se estiver ocupado</option>
             <option value="earliest_available">Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em prosseguir</option>
-          </select></div>`, { card: true })}</div>`;
+          </select></div>`,
+          { card: true },
+        )}</div>`
+      );
     }
     case 'support_triage': {
-      return group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true, undefined, true)
-        + block('Encaminhamento', `<div class="pazo-field">
+      return (
+        group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true, undefined, true) +
+        block(
+          'Encaminhamento',
+          `<div class="pazo-field">
           <textarea name="escalation_rule" rows="3" maxlength="${limits.long}" aria-label="Situações de encaminhamento (opcional)" placeholder="Ex.: quando o cliente pedir reembolso, relatar um problema ou solicitar orçamento personalizado."></textarea>
-        </div>`, { card: true });
+        </div>`,
+          { card: true },
+        )
+      );
     }
   }
 }
@@ -168,12 +226,17 @@ function setStep(step: 1 | 2) {
   const progress = document.getElementById('ruleStep');
   progress.hidden = Boolean(existing);
   progress.textContent = 'Passo ' + step + ' de 2';
-  heading.textContent = step === 1
-    ? (existing ? 'Alterar objetivo' : 'Escolha o objetivo da regra')
-    : (existing?.name || 'Configure a regra');
+  heading.textContent =
+    step === 1
+      ? existing
+        ? 'Alterar objetivo'
+        : 'Escolha o objetivo da regra'
+      : existing?.name || 'Configure a regra';
   remove.hidden = !existing || step !== 2;
   document.getElementById('cancelRuleObjective').textContent = existing ? 'Voltar' : 'Cancelar';
-  document.getElementById('continueRuleObjective').textContent = existing ? 'Aplicar objetivo' : 'Continuar';
+  document.getElementById('continueRuleObjective').textContent = existing
+    ? 'Aplicar objetivo'
+    : 'Continuar';
   document.getElementById('ruleBack').hidden = Boolean(existing);
   document.getElementById('changeRuleObjective').hidden = !existing;
   save.textContent = existing ? 'Salvar alterações' : 'Criar regra';
@@ -199,12 +262,17 @@ function meetingOption(label: string, value: string) {
 
 function selectedMeetingClosers() {
   if (isSoloMeeting) return [...soloMeetingProfessionalIds];
-  return Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map(input => Number(input.value));
+  return Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map((input) =>
+    Number(input.value),
+  );
 }
 
 function syncCloserSummary() {
-  const names = Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map(input => input.closest('label').textContent.trim());
-  fields.querySelector('[data-closer-summary]').textContent = names.join(', ') || 'Selecione os closers';
+  const names = Array.from(fields.querySelectorAll('[name="professional_ids"]:checked')).map(
+    (input) => input.closest('label').textContent.trim(),
+  );
+  fields.querySelector('[data-closer-summary]').textContent =
+    names.join(', ') || 'Selecione os closers';
 }
 
 async function refreshMeetingOptions(initialService?: string, initialClosers?: number[] | null) {
@@ -216,36 +284,57 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
   const selectedService = initialService ?? service.value;
   const preferredClosers = initialClosers === undefined ? selectedMeetingClosers() : initialClosers;
   refresh.disabled = true;
-  hint.textContent = (isSoloMeeting || window.isSoloWorkspace?.() === true) ? 'Carregando serviços…' : 'Carregando serviços e closers…';
+  hint.textContent =
+    isSoloMeeting || window.isSoloWorkspace?.() === true
+      ? 'Carregando serviços…'
+      : 'Carregando serviços e closers…';
   try {
     const data = await catalogApi.list(activeWorkspace);
     if (ruleWorkspace() !== activeWorkspace || !service.isConnected) return;
     isSoloMeeting = data.team_structure === 'solo';
-    const closersField = fields.querySelector('[data-meeting-closers-field]') as unknown as HTMLElement | null;
+    const closersField = fields.querySelector(
+      '[data-meeting-closers-field]',
+    ) as unknown as HTMLElement | null;
     if (closersField) closersField.hidden = isSoloMeeting;
-    if (refresh) refresh.textContent = isSoloMeeting ? 'Atualizar serviços' : 'Atualizar serviços e closers';
-    const choices = data.items.filter(item => item.kind === 'service' && item.eligible);
-    service.replaceChildren(meetingOption(choices.length ? 'Selecione o serviço' : 'Nenhum serviço disponível', ''), ...choices.map(item =>
-      meetingOption(item.name + ' · ' + item.duration, item.id)));
-    service.value = choices.some(item => item.id === selectedService) ? selectedService : '';
+    if (refresh)
+      refresh.textContent = isSoloMeeting ? 'Atualizar serviços' : 'Atualizar serviços e closers';
+    const choices = data.items.filter((item) => item.kind === 'service' && item.eligible);
+    service.replaceChildren(
+      meetingOption(choices.length ? 'Selecione o serviço' : 'Nenhum serviço disponível', ''),
+      ...choices.map((item) => meetingOption(item.name + ' · ' + item.duration, item.id)),
+    );
+    service.value = choices.some((item) => item.id === selectedService) ? selectedService : '';
     service.onchange = () => renderProfessionals(selectedMeetingClosers());
     function renderProfessionals(selected: number[] | null) {
-      const item = choices.find(option => option.id === service.value);
-      const options = data.professionals.filter(pro => !item || item.professional_ids.includes(pro.id));
-      soloMeetingProfessionalIds = isSoloMeeting ? options.map(pro => pro.id) : [];
-      closerOptions.innerHTML = options.length ? options.map(pro =>
-        `<label class="pazo-checkbox-line"><input type="checkbox" name="professional_ids" value="${pro.id}"${isSoloMeeting || selected === null || selected.includes(pro.id) ? ' checked' : ''}><span>${escapeHtml(pro.name)}</span></label>`).join('')
+      const item = choices.find((option) => option.id === service.value);
+      const options = data.professionals.filter(
+        (pro) => !item || item.professional_ids.includes(pro.id),
+      );
+      soloMeetingProfessionalIds = isSoloMeeting ? options.map((pro) => pro.id) : [];
+      closerOptions.innerHTML = options.length
+        ? options
+            .map(
+              (pro) =>
+                `<label class="pazo-checkbox-line"><input type="checkbox" name="professional_ids" value="${pro.id}"${isSoloMeeting || selected === null || selected.includes(pro.id) ? ' checked' : ''}><span>${escapeHtml(pro.name)}</span></label>`,
+            )
+            .join('')
         : '<p class="pazo-field-hint">Não há profissionais disponíveis.</p>';
       const hidden = fields.querySelector('[data-meeting-closers-field]').hidden;
       for (const checkbox of closerOptions.querySelectorAll('input')) checkbox.disabled = hidden;
       syncCloserSummary();
-      hint.textContent = !choices.length ? 'A reunião precisa de um serviço cadastrado.' : item && !options.length
-        ? (isSoloMeeting ? 'Configure seus horários em Configurações para agendar reuniões.' : 'Vincule pelo menos um closer ao serviço no catálogo.') : '';
+      hint.textContent = !choices.length
+        ? 'A reunião precisa de um serviço cadastrado.'
+        : item && !options.length
+          ? isSoloMeeting
+            ? 'Configure seus horários em Configurações para agendar reuniões.'
+            : 'Vincule pelo menos um closer ao serviço no catálogo.'
+          : '';
       window.pazoUI?.refresh();
     }
     renderProfessionals(preferredClosers);
   } catch (error) {
-    if (service.isConnected && ruleWorkspace() === activeWorkspace) hint.textContent = error.message;
+    if (service.isConnected && ruleWorkspace() === activeWorkspace)
+      hint.textContent = error.message;
   } finally {
     refresh.disabled = false;
   }
@@ -256,14 +345,23 @@ function catalogObjective(key?: AttendanceObjective) {
 }
 
 function readCatalogChoice(): Parts {
-  const checked = new Map(Array.from(fields.querySelectorAll('[data-catalog-choice]:checked')).map(item => [item.value, item]));
-  const ordered = selectedCatalogOrder.filter(id => checked.has(id));
+  const checked = new Map(
+    Array.from(fields.querySelectorAll('[data-catalog-choice]:checked')).map((item) => [
+      item.value,
+      item,
+    ]),
+  );
+  const ordered = selectedCatalogOrder.filter((id) => checked.has(id));
   for (const id of checked.keys()) if (!ordered.includes(id)) ordered.push(id);
   if (objective === 'schedule_service') return { service_ids: ordered };
-  return { products: ordered.map(id => ({
-    id,
-    guidance: checked.get(id).closest('li').querySelector('[data-catalog-guidance]').value.trim() || undefined,
-  })) };
+  return {
+    products: ordered.map((id) => ({
+      id,
+      guidance:
+        checked.get(id).closest('li').querySelector('[data-catalog-guidance]').value.trim() ||
+        undefined,
+    })),
+  };
 }
 
 function renderCatalogOrder(picker: Element, nameById: Map<string, string>) {
@@ -275,87 +373,147 @@ function renderCatalogOrder(picker: Element, nameById: Map<string, string>) {
     return;
   }
   container.hidden = false;
-  container.innerHTML = `<p class="pazo-field-hint font-semibold">Ordem de preferência para a IA oferecer</p>`
-    + selectedCatalogOrder.map((id, index) => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--pazo-line)] text-xs">
+  container.innerHTML =
+    `<p class="pazo-field-hint font-semibold">Ordem de preferência para a IA oferecer</p>` +
+    selectedCatalogOrder
+      .map(
+        (
+          id,
+          index,
+        ) => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--pazo-line)] text-xs">
       <span><strong>${index + 1}º</strong> ${escapeHtml(nameById.get(id) ?? id)}</span>
       <span class="flex items-center gap-1">
         <button type="button" class="pazo-secondary px-2 py-0.5 text-xs" data-order-move="-1" data-order-id="${escapeHtml(id)}" aria-label="Subir ${escapeHtml(nameById.get(id) ?? id)}"${index === 0 ? ' disabled' : ''}>↑</button>
         <button type="button" class="pazo-secondary px-2 py-0.5 text-xs" data-order-move="1" data-order-id="${escapeHtml(id)}" aria-label="Descer ${escapeHtml(nameById.get(id) ?? id)}"${index === selectedCatalogOrder.length - 1 ? ' disabled' : ''}>↓</button>
       </span>
-    </div>`).join('');
+    </div>`,
+      )
+      .join('');
 }
 
 async function renderCatalogChoices(saved: Parts) {
   const picker = fields.querySelector('[data-catalog-picker]');
   if (!picker) return;
   const service = objective === 'schedule_service';
-  const selected = new Map<string, string>(service
-    ? ((saved.service_ids as string[]) ?? []).map(id => [id, ''])
-    : ((saved.products as { id: string; guidance?: string }[]) ?? []).map(item => [item.id, item.guidance ?? '']));
+  const selected = new Map<string, string>(
+    service
+      ? ((saved.service_ids as string[]) ?? []).map((id) => [id, ''])
+      : ((saved.products as { id: string; guidance?: string }[]) ?? []).map((item) => [
+          item.id,
+          item.guidance ?? '',
+        ]),
+  );
   const activeWorkspace = workspace;
   picker.textContent = 'Carregando catálogo…';
-  const createItem = () => selectNavigationTab(service ? 'catalogo/servicos' : 'catalogo/produtos',
-    { createCatalogItem: true, returnToRule: true, servicePricing: service && serviceCondition !== 'both' ? serviceCondition : undefined });
+  const createItem = () =>
+    selectNavigationTab(service ? 'catalogo/servicos' : 'catalogo/produtos', {
+      createCatalogItem: true,
+      returnToRule: true,
+      servicePricing: service && serviceCondition !== 'both' ? serviceCondition : undefined,
+    });
   try {
     const data = await catalogApi.list(activeWorkspace);
     if (!picker.isConnected || activeWorkspace !== ruleWorkspace()) return;
     if (service && inferServiceCondition) {
       inferServiceCondition = false;
-      const savedPricings = new Set(Array.from(selected.keys())
-        .map(id => data.items.find(item => item.id === id)?.pricing)
-        .filter((pricing): pricing is 'paid' | 'free' => pricing === 'paid' || pricing === 'free'));
-      serviceCondition = savedPricings.size > 1 ? 'both' : savedPricings.has('free') ? 'free' : 'paid';
-      const pricingSelect = fields.querySelector('#ruleServicePricing') as unknown as HTMLSelectElement | null;
+      const savedPricings = new Set(
+        Array.from(selected.keys())
+          .map((id) => data.items.find((item) => item.id === id)?.pricing)
+          .filter(
+            (pricing): pricing is 'paid' | 'free' => pricing === 'paid' || pricing === 'free',
+          ),
+      );
+      serviceCondition =
+        savedPricings.size > 1 ? 'both' : savedPricings.has('free') ? 'free' : 'paid';
+      const pricingSelect = fields.querySelector(
+        '#ruleServicePricing',
+      ) as unknown as HTMLSelectElement | null;
       if (pricingSelect) pricingSelect.value = serviceCondition;
     }
     const both = service && serviceCondition === 'both';
-    const matches = data.items.filter(item => item.eligible && (service
-      ? item.kind === 'service' && (both || item.pricing === serviceCondition)
-      : item.kind === 'physical' || item.kind === 'digital'));
-    const choices = matches.map(item => ({
-      id: item.id, name: item.name, details: [service ? item.duration : item.kind === 'physical' ? 'Físico' : 'Digital',
+    const matches = data.items.filter(
+      (item) =>
+        item.eligible &&
+        (service
+          ? item.kind === 'service' && (both || item.pricing === serviceCondition)
+          : item.kind === 'physical' || item.kind === 'digital'),
+    );
+    const choices = matches.map((item) => ({
+      id: item.id,
+      name: item.name,
+      details: [
+        service ? item.duration : item.kind === 'physical' ? 'Físico' : 'Digital',
         both ? (item.pricing === 'free' ? 'Gratuito' : 'Pago') : '',
-        service ? formatServicePrice(item) : formatCatalogPrice(item)].filter(Boolean).join(' · '),
+        service ? formatServicePrice(item) : formatCatalogPrice(item),
+      ]
+        .filter(Boolean)
+        .join(' · '),
     }));
     for (const id of selected.keys()) {
-      if (!choices.some(item => item.id === id)) {
-        const entry = data.items.find(item => item.id === id);
+      if (!choices.some((item) => item.id === id)) {
+        const entry = data.items.find((item) => item.id === id);
         if (!service || !entry || !entry.eligible) {
-          choices.push({ id, name: entry?.name ?? 'Item removido', details: 'Indisponível. Desmarque para salvar.' });
+          choices.push({
+            id,
+            name: entry?.name ?? 'Item removido',
+            details: 'Indisponível. Desmarque para salvar.',
+          });
         }
       }
     }
-    const visibleIds = new Set(choices.map(item => item.id));
-    const nameById = new Map(choices.map(item => [item.id, item.name]));
-    selectedCatalogOrder = Array.from(selected.keys()).filter(id => visibleIds.has(id));
-    picker.innerHTML = (choices.length ? '<ul class="pazo-catalog-choice-list">' + choices.map(item =>
-      `<li><label class="pazo-checkbox-line"><input type="checkbox" data-catalog-choice value="${escapeHtml(item.id)}"${selected.has(item.id) ? ' checked' : ''}>
+    const visibleIds = new Set(choices.map((item) => item.id));
+    const nameById = new Map(choices.map((item) => [item.id, item.name]));
+    selectedCatalogOrder = Array.from(selected.keys()).filter((id) => visibleIds.has(id));
+    picker.innerHTML =
+      (choices.length
+        ? '<ul class="pazo-catalog-choice-list">' +
+          choices
+            .map(
+              (item) =>
+                `<li><label class="pazo-checkbox-line"><input type="checkbox" data-catalog-choice value="${escapeHtml(item.id)}"${selected.has(item.id) ? ' checked' : ''}>
         <span><strong>${escapeHtml(item.name)}</strong>${item.details ? '<small>' + escapeHtml(item.details) + '</small>' : ''}</span></label>
-      ${service ? '' : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? '' : ' hidden'}>Quando oferecer (opcional)
-         <textarea data-catalog-guidance maxlength="${limits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? '')}</textarea></label>`}</li>`
-    ).join('') + '</ul><div data-catalog-order class="space-y-1.5 mt-3" hidden></div>'
-      : '<p class="pazo-description">' + (service ? 'Nenhum serviço disponível para esta condição.' : 'Nenhum produto pronto para uso em regras.') + '</p>')
-      + (!matches.length ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? 'serviço' : 'produto'}</button>` : '');
-    const pricingById = new Map(matches.map(item => [item.id, item.pricing]));
+      ${
+        service
+          ? ''
+          : `<label class="pazo-field" data-catalog-item-instructions${selected.has(item.id) ? '' : ' hidden'}>Quando oferecer (opcional)
+         <textarea data-catalog-guidance maxlength="${limits.guidance}" rows="2">${escapeHtml(selected.get(item.id) ?? '')}</textarea></label>`
+      }</li>`,
+            )
+            .join('') +
+          '</ul><div data-catalog-order class="space-y-1.5 mt-3" hidden></div>'
+        : '<p class="pazo-description">' +
+          (service
+            ? 'Nenhum serviço disponível para esta condição.'
+            : 'Nenhum produto pronto para uso em regras.') +
+          '</p>') +
+      (!matches.length
+        ? `<button type="button" class="pazo-text-button" data-catalog-new>Cadastrar ${service ? 'serviço' : 'produto'}</button>`
+        : '');
+    const pricingById = new Map(matches.map((item) => [item.id, item.pricing]));
     const syncTargets = () => {
-      const checked = Array.from(picker.querySelectorAll('[data-catalog-choice]:checked')) as unknown as HTMLInputElement[];
-      hasOnlyFreeServices = service && (
-        (checked.length > 0 && checked.every(el => pricingById.get(el.value) === 'free'))
-        || (checked.length === 0 && serviceCondition === 'free')
-      );
+      const checked = Array.from(
+        picker.querySelectorAll('[data-catalog-choice]:checked'),
+      ) as unknown as HTMLInputElement[];
+      hasOnlyFreeServices =
+        service &&
+        ((checked.length > 0 && checked.every((el) => pricingById.get(el.value) === 'free')) ||
+          (checked.length === 0 && serviceCondition === 'free'));
       syncBehaviorVisibility();
-      setPlaybookTargets(detailsForm, checked.map(el => ({ id: el.value, name: nameById.get(el.value) ?? el.value })));
+      setPlaybookTargets(
+        detailsForm,
+        checked.map((el) => ({ id: el.value, name: nameById.get(el.value) ?? el.value })),
+      );
     };
     renderCatalogOrder(picker, nameById);
     syncTargets();
     picker.querySelector('[data-catalog-new]')?.addEventListener('click', createItem);
-    picker.addEventListener('change', event => {
+    picker.addEventListener('change', (event) => {
       const field = event.target as unknown as HTMLInputElement;
       if (field.matches('[data-catalog-choice]')) {
         if (field.checked) {
           if (!selectedCatalogOrder.includes(field.value)) selectedCatalogOrder.push(field.value);
         } else {
-          selectedCatalogOrder = selectedCatalogOrder.filter(id => id !== field.value);
+          selectedCatalogOrder = selectedCatalogOrder.filter((id) => id !== field.value);
         }
         renderCatalogOrder(picker, nameById);
         syncTargets();
@@ -363,29 +521,40 @@ async function renderCatalogChoices(saved: Parts) {
         if (instructions) instructions.hidden = !field.checked;
       }
     });
-    picker.addEventListener('click', event => {
-      const btn = (event.target as Element).closest('[data-order-move]') as unknown as HTMLElement | null;
+    picker.addEventListener('click', (event) => {
+      const btn = (event.target as Element).closest(
+        '[data-order-move]',
+      ) as unknown as HTMLElement | null;
       if (!btn) return;
       const id = btn.dataset.orderId!;
       const delta = Number(btn.dataset.orderMove);
       const index = selectedCatalogOrder.indexOf(id);
       const target = index + delta;
       if (index < 0 || target < 0 || target >= selectedCatalogOrder.length) return;
-      [selectedCatalogOrder[index], selectedCatalogOrder[target]] = [selectedCatalogOrder[target], selectedCatalogOrder[index]];
+      [selectedCatalogOrder[index], selectedCatalogOrder[target]] = [
+        selectedCatalogOrder[target],
+        selectedCatalogOrder[index],
+      ];
       dirty = true;
       renderCatalogOrder(picker, nameById);
     });
   } catch (error) {
-    if (picker.isConnected && activeWorkspace === ruleWorkspace()) picker.textContent = error.message;
+    if (picker.isConnected && activeWorkspace === ruleWorkspace())
+      picker.textContent = error.message;
   }
 }
 
 function catalogFields() {
   const service = objective === 'schedule_service';
-  return block(service ? 'Quais serviços serão oferecidos nesta regra?' : 'Quais produtos serão oferecidos?',
-    (service ? `<label class="pazo-field">Condição
+  return block(
+    service ? 'Quais serviços serão oferecidos nesta regra?' : 'Quais produtos serão oferecidos?',
+    (service
+      ? `<label class="pazo-field">Condição
       <select id="ruleServicePricing"><option value="paid">Pago</option><option value="free">Gratuito</option><option value="both">Os dois</option></select>
-    </label>` : '') + '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do catálogo"></div>');
+    </label>`
+      : '') +
+      '<div data-catalog-picker class="space-y-2" tabindex="-1" role="group" aria-label="Itens do catálogo"></div>',
+  );
 }
 
 function renderDetails(saved: Parts) {
@@ -399,7 +568,9 @@ function renderDetails(saved: Parts) {
   document.getElementById('ruleCurrentObjective').textContent = ruleDescriptions[objective].label;
   repliesTab.hidden = !supportsReplies;
   fields.innerHTML = (usesCatalog ? catalogFields() : '') + fieldsFor(objective);
-  const pricing = fields.querySelector('#ruleServicePricing') as unknown as HTMLSelectElement | null;
+  const pricing = fields.querySelector(
+    '#ruleServicePricing',
+  ) as unknown as HTMLSelectElement | null;
   if (pricing) {
     pricing.value = serviceCondition;
     pricing.addEventListener('change', () => {
@@ -411,11 +582,13 @@ function renderDetails(saved: Parts) {
     });
   }
   if (usesCatalog) void renderCatalogChoices(saved);
-  const faqHelp = 'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos desta regra.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
-  const objectionsHelp = 'Adicione objeções que podem aparecer sobre os serviços ou produtos cadastrados e descreva como você quer que sejam conduzidas.\n\nA IA usa a sua orientação como abordagem principal para responder o lead. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.';
+  const faqHelp =
+    'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos desta regra.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
+  const objectionsHelp =
+    'Adicione objeções que podem aparecer sobre os serviços ou produtos cadastrados e descreva como você quer que sejam conduzidas.\n\nA IA usa a sua orientação como abordagem principal para responder o lead. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.';
   replies.innerHTML = supportsReplies
-    ? group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true)
-      + group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp, true)
+    ? group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true) +
+      group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp, true)
     : '';
   loadPlaybook(detailsForm, saved);
   for (const input of editableFields(fields)) {
@@ -425,18 +598,28 @@ function renderDetails(saved: Parts) {
   }
   const mode = fields.querySelector('[name="attendance_mode"]') as unknown as HTMLSelectElement;
   if (mode) {
-    const phoneField = fields.querySelector('[data-qualification-phone-field]') as unknown as HTMLElement;
+    const phoneField = fields.querySelector(
+      '[data-qualification-phone-field]',
+    ) as unknown as HTMLElement;
     const phone = phoneField.querySelector('input') as unknown as HTMLInputElement;
     const meeting = fields.querySelector('[data-meeting-fields]') as unknown as HTMLElement;
     const room = meeting.querySelector('[data-room-link]') as unknown as HTMLElement;
     const closers = meeting.querySelector('[data-meeting-closers-field]') as unknown as HTMLElement;
     const schedule = fields.querySelector('[data-meeting-schedule]') as unknown as HTMLElement;
     const policy = schedule.querySelector('select') as unknown as HTMLSelectElement;
-    if (saved.attendance_mode === 'local_agenda_with_room_link' && saved.scheduling_policy === undefined) policy.value = 'customer_preference';
-    const previousChatWithoutPhone = existing?.objective_type === 'qualify_handoff'
-      && existing.steps.attendance_mode === 'chat' && !existing.steps.whatsapp_phone;
+    if (
+      saved.attendance_mode === 'local_agenda_with_room_link' &&
+      saved.scheduling_policy === undefined
+    )
+      policy.value = 'customer_preference';
+    const previousChatWithoutPhone =
+      existing?.objective_type === 'qualify_handoff' &&
+      existing.steps.attendance_mode === 'chat' &&
+      !existing.steps.whatsapp_phone;
     if (previousChatWithoutPhone) {
-      const hint = phoneField.querySelector('[data-qualification-phone-hint]') as unknown as HTMLElement;
+      const hint = phoneField.querySelector(
+        '[data-qualification-phone-hint]',
+      ) as unknown as HTMLElement;
       hint.id = 'ruleQualificationPhoneHint';
       hint.hidden = false;
       phone.setAttribute('aria-describedby', hint.id);
@@ -453,36 +636,57 @@ function renderDetails(saved: Parts) {
       for (const input of editableFields(meeting)) input.disabled = !online;
       if (online && !loaded) {
         loaded = true;
-        const initialClosers = Array.isArray(saved.professional_ids) ? saved.professional_ids : null;
-        void refreshMeetingOptions(typeof saved.service_id === 'string' ? saved.service_id : '', initialClosers);
+        const initialClosers = Array.isArray(saved.professional_ids)
+          ? saved.professional_ids
+          : null;
+        void refreshMeetingOptions(
+          typeof saved.service_id === 'string' ? saved.service_id : '',
+          initialClosers,
+        );
       }
       window.pazoUI?.refresh();
     }
     phone.addEventListener('input', digitsOnly);
     mode.addEventListener('change', syncMode);
     closers.addEventListener('change', syncCloserSummary);
-    fields.querySelector('[data-refresh-professionals]').addEventListener('click', () => void refreshMeetingOptions());
+    fields
+      .querySelector('[data-refresh-professionals]')
+      .addEventListener('click', () => void refreshMeetingOptions());
     syncMode();
   }
 }
 
 function readDetails() {
-  const steps: Parts = { ...readPlaybook(detailsForm), ...(catalogObjective(objective) ? readCatalogChoice() : {}) };
+  const steps: Parts = {
+    ...readPlaybook(detailsForm),
+    ...(catalogObjective(objective) ? readCatalogChoice() : {}),
+  };
   for (const field of editableFields(fields)) {
     if (field.disabled || field.name === 'professional_ids') continue;
     steps[field.name] = field.value.trim();
   }
-  if (objective === 'schedule_service' && existing?.objective_type === 'schedule_service' && existing.steps.delay_tolerance) {
+  if (
+    objective === 'schedule_service' &&
+    existing?.objective_type === 'schedule_service' &&
+    existing.steps.delay_tolerance
+  ) {
     steps.delay_tolerance = existing.steps.delay_tolerance;
   }
-  if (steps.attendance_mode === 'local_agenda_with_room_link') steps.professional_ids = selectedMeetingClosers();
+  if (steps.attendance_mode === 'local_agenda_with_room_link')
+    steps.professional_ids = selectedMeetingClosers();
   return steps;
 }
 
 function syncVoiceFields() {
-  const voiceSelect = behaviorFields?.querySelector('[name="voice_replies"]') as unknown as HTMLSelectElement | null;
-  const pctField = behaviorFields?.querySelector('[data-voice-percentage-field]') as unknown as HTMLElement | null;
-  const pctSelect = behaviorFields?.querySelector('[name="voice_reply_percentage"]') as unknown as HTMLSelectElement | null;
+  const voiceSelect = behaviorFields?.querySelector(
+    '[name="voice_replies"]',
+  ) as unknown as HTMLSelectElement | null;
+  const pctField = behaviorFields?.querySelector(
+    '[data-voice-percentage-field]',
+  ) as unknown as HTMLElement | null;
+  const pctSelect = behaviorFields?.querySelector(
+    '[name="voice_reply_percentage"]',
+  ) as unknown as HTMLSelectElement | null;
   if (!voiceSelect || !pctField || !pctSelect) return;
   const enabled = voiceSelect.value === 'true';
   pctField.hidden = !enabled;
@@ -495,13 +699,20 @@ function syncBehaviorVisibility() {
   const hideCard = objective === 'qualify_handoff';
   const support = objective === 'support_triage';
   pricingHandoffCard.hidden = hideCard;
-  pricingHandoffCard.querySelector('legend').textContent = support ? 'Encaminhamento' : 'Preços e encaminhamento';
-  const container = pricingHandoffCard.querySelector('[data-pricing-behavior-field]') as unknown as HTMLElement | null;
+  pricingHandoffCard.querySelector('legend').textContent = support
+    ? 'Encaminhamento'
+    : 'Preços e encaminhamento';
+  const container = pricingHandoffCard.querySelector(
+    '[data-pricing-behavior-field]',
+  ) as unknown as HTMLElement | null;
   if (!container) return;
-  const hidePricing = hideCard || support || (objective === 'schedule_service' && hasOnlyFreeServices);
+  const hidePricing =
+    hideCard || support || (objective === 'schedule_service' && hasOnlyFreeServices);
   container.hidden = hidePricing;
   const options = objective === 'sell_link' ? 'product' : 'general';
-  for (const label of Array.from(container.querySelectorAll('[data-pricing-options]')) as unknown as HTMLElement[]) {
+  for (const label of Array.from(
+    container.querySelectorAll('[data-pricing-options]'),
+  ) as unknown as HTMLElement[]) {
     label.hidden = label.dataset.pricingOptions !== options;
     label.querySelector('select').disabled = hidePricing || label.hidden;
   }
@@ -509,9 +720,15 @@ function syncBehaviorVisibility() {
 }
 
 function syncHandoffFields() {
-  const fallbackSelect = behaviorFields?.querySelector('[name="unfilled_fallback"]') as unknown as HTMLSelectElement | null;
-  const phoneField = behaviorFields?.querySelector('[data-handoff-phone-field]') as unknown as HTMLElement | null;
-  const phoneInput = phoneField?.querySelector('[name="handoff_phone"]') as unknown as HTMLInputElement | null;
+  const fallbackSelect = behaviorFields?.querySelector(
+    '[name="unfilled_fallback"]',
+  ) as unknown as HTMLSelectElement | null;
+  const phoneField = behaviorFields?.querySelector(
+    '[data-handoff-phone-field]',
+  ) as unknown as HTMLElement | null;
+  const phoneInput = phoneField?.querySelector(
+    '[name="handoff_phone"]',
+  ) as unknown as HTMLInputElement | null;
   if (!fallbackSelect || !phoneField || !phoneInput) return;
   fallbackSelect.disabled = Boolean(pricingHandoffCard?.hidden);
   const showPhone = !fallbackSelect.disabled && fallbackSelect.value === 'contato_suporte';
@@ -520,18 +737,26 @@ function syncHandoffFields() {
   phoneInput.required = showPhone;
 }
 
-behaviorFields?.querySelector('[name="voice_replies"]')?.addEventListener('change', syncVoiceFields);
-behaviorFields?.querySelector('[name="unfilled_fallback"]')?.addEventListener('change', syncHandoffFields);
+behaviorFields
+  ?.querySelector('[name="voice_replies"]')
+  ?.addEventListener('change', syncVoiceFields);
+behaviorFields
+  ?.querySelector('[name="unfilled_fallback"]')
+  ?.addEventListener('change', syncHandoffFields);
 behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener('input', digitsOnly);
 
 function loadBehavior(behavior: RuleBehavior = {}) {
   for (const field of editableFields(behaviorFields)) {
     const value = behavior[field.name as keyof RuleBehavior];
-    if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value === true;
+    if (field instanceof HTMLInputElement && field.type === 'checkbox')
+      field.checked = value === true;
     else if (field.name === 'voice_replies') field.value = value === true ? 'true' : '';
     else if (field.name === 'price_strategy' && field instanceof HTMLSelectElement) {
-      field.value = Array.from(field.options).some(option => option.value === value) ? String(value) : 'direto';
-    } else if (field.name === 'unfilled_fallback') field.value = value === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista';
+      field.value = Array.from(field.options).some((option) => option.value === value)
+        ? String(value)
+        : 'direto';
+    } else if (field.name === 'unfilled_fallback')
+      field.value = value === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista';
     else field.value = value === undefined ? '' : String(value);
   }
   syncVoiceFields();
@@ -540,10 +765,16 @@ function loadBehavior(behavior: RuleBehavior = {}) {
 
 function readBehavior() {
   const saved = existing?.behavior;
-  const values: Parts = pricingHandoffCard?.hidden && saved ? {
-    price_strategy: saved.price_strategy, unfilled_fallback: saved.unfilled_fallback, handoff_phone: saved.handoff_phone,
-  } : {};
-  if (objective === 'support_triage' && existing?.objective_type === objective) values.price_strategy = saved?.price_strategy;
+  const values: Parts =
+    pricingHandoffCard?.hidden && saved
+      ? {
+          price_strategy: saved.price_strategy,
+          unfilled_fallback: saved.unfilled_fallback,
+          handoff_phone: saved.handoff_phone,
+        }
+      : {};
+  if (objective === 'support_triage' && existing?.objective_type === objective)
+    values.price_strategy = saved?.price_strategy;
   for (const field of editableFields(behaviorFields)) {
     if (field.disabled) continue;
     if (field instanceof HTMLInputElement && field.type === 'checkbox') {
@@ -551,9 +782,12 @@ function readBehavior() {
     } else if (field.name === 'voice_replies') {
       if (field.value === 'true') values.voice_replies = true;
     } else if (field.value.trim()) {
-      values[field.name] = field.name === 'response_delay_seconds' || field.name === 'voice_reply_percentage'
-        || (field instanceof HTMLInputElement && field.type === 'number')
-        ? Number(field.value.trim()) : field.value;
+      values[field.name] =
+        field.name === 'response_delay_seconds' ||
+        field.name === 'voice_reply_percentage' ||
+        (field instanceof HTMLInputElement && field.type === 'number')
+          ? Number(field.value.trim())
+          : field.value;
     }
   }
   return validateRuleBehavior(values);
@@ -566,15 +800,26 @@ function showDirectoryStatus(message: string) {
 
 function renderList(records: ListedRule[]) {
   const sorted = [...records].sort((a, b) => collator.compare(a.name, b.name));
-  list.innerHTML = sorted.map(rule => `<tr role="row">
+  list.innerHTML = sorted
+    .map(
+      (rule) => `<tr role="row">
     <th scope="row" role="rowheader">
       <button class="pazo-rule-name" type="button" data-rule-id="${escapeHtml(rule.id)}">${escapeHtml(rule.name)}</button>
     </th>
     <td role="cell">${ruleDescriptions[rule.objective_type].label}</td>
-    <td role="cell"><div class="pazo-rule-channels">${rule.channels.length
-      ? rule.channels.map(({ channel, enabled }) => `<span><strong>${channelNames[channel]}</strong> · IA ${enabled ? 'habilitada' : 'desabilitada'}</span>`).join('')
-      : 'Sem canal vinculado'}</div></td>
-  </tr>`).join('');
+    <td role="cell"><div class="pazo-rule-channels">${
+      rule.channels.length
+        ? rule.channels
+            .map(
+              ({ channel, enabled }) =>
+                `<span><strong>${channelNames[channel]}</strong> · IA ${enabled ? 'habilitada' : 'desabilitada'}</span>`,
+            )
+            .join('')
+        : 'Sem canal vinculado'
+    }</div></td>
+  </tr>`,
+    )
+    .join('');
   table.hidden = !records.length;
   showDirectoryStatus(records.length ? '' : 'Nenhuma regra cadastrada.');
 }
@@ -591,8 +836,10 @@ async function loadDirectory(focusId?: string) {
   showDirectoryStatus('Carregando regras…');
   table.hidden = true;
   list.replaceChildren();
-  const current = () => requestVersion === revision && ruleWorkspace() === activeWorkspace
-    && document.body.dataset.view === 'regras';
+  const current = () =>
+    requestVersion === revision &&
+    ruleWorkspace() === activeWorkspace &&
+    document.body.dataset.view === 'regras';
   try {
     const result = await rulesApi.list(activeWorkspace);
     if (!current()) return;
@@ -603,14 +850,19 @@ async function loadDirectory(focusId?: string) {
     if (current()) showDirectoryStatus(error.message);
   }
   if (focusId !== undefined && current()) {
-    const opener = (Array.from(list.querySelectorAll('[data-rule-id]')) as unknown as HTMLElement[])
-      .find(button => button.dataset.ruleId === focusId);
+    const opener = (
+      Array.from(list.querySelectorAll('[data-rule-id]')) as unknown as HTMLElement[]
+    ).find((button) => button.dataset.ruleId === focusId);
     (opener || create).focus();
   }
 }
 
 function inEditor(revision: number, activeWorkspace: string) {
-  return revision === editorVersion && ruleWorkspace() === activeWorkspace && document.body.dataset.view === 'regras';
+  return (
+    revision === editorVersion &&
+    ruleWorkspace() === activeWorkspace &&
+    document.body.dataset.view === 'regras'
+  );
 }
 
 async function openEditor(options: Entry = {}) {
@@ -649,7 +901,8 @@ async function openEditor(options: Entry = {}) {
 }
 
 function showObjectivePicker() {
-  for (const input of editableFields(objectiveForm) as HTMLInputElement[]) input.checked = input.value === objective;
+  for (const input of editableFields(objectiveForm) as HTMLInputElement[])
+    input.checked = input.value === objective;
   setStep(1);
 }
 
@@ -659,7 +912,10 @@ function leaveEditor() {
     ++editorVersion;
     editor.hidden = true;
     origin = undefined;
-    selectNavigationTab('ativacao', { returnChannel: channel, focus: 'channelRule' + (channel === 'instagram' ? '-instagram' : '') });
+    selectNavigationTab('ativacao', {
+      returnChannel: channel,
+      focus: 'channelRule' + (channel === 'instagram' ? '-instagram' : ''),
+    });
     return;
   }
   return loadDirectory(existing?.id ?? '');
@@ -668,32 +924,52 @@ function leaveEditor() {
 function fieldProblem(field: FormField) {
   const value = field.value.trim();
   if (field.required && !value) return 'Preencha este campo.';
-  if (value && field instanceof HTMLInputElement && field.type === 'url' && !ruleWebUrl(value, field.maxLength)) {
+  if (
+    value &&
+    field instanceof HTMLInputElement &&
+    field.type === 'url' &&
+    !ruleWebUrl(value, field.maxLength)
+  ) {
     return 'Informe um link HTTP ou HTTPS válido.';
   }
   return '';
 }
 
 function validateDetailsForm() {
-  const inputs = Array.from(detailsForm.querySelectorAll('input, select, textarea')) as unknown as FormField[];
+  const inputs = Array.from(
+    detailsForm.querySelectorAll('input, select, textarea'),
+  ) as unknown as FormField[];
   for (const field of inputs) {
     if (!field.willValidate) continue;
     const message = fieldProblem(field);
     if (field.validity.valid && !message) continue;
     showSection(field.closest('[role="tabpanel"]').id);
     if (!field.validity.valid) return window.pazoUI.validateField(field);
-    return window.pazoUI.showFieldErrors([{ field, message, resolved: () => !fieldProblem(field) }]);
+    return window.pazoUI.showFieldErrors([
+      { field, message, resolved: () => !fieldProblem(field) },
+    ]);
   }
   return true;
 }
 
 async function confirmDeletion(rule: RuleDetail, channels: RuleChannel[]) {
   if (!channels.length) {
-    return confirmRuleAction('Excluir regra?', 'A regra “' + rule.name + '” será excluída.', 'Excluir regra', remove);
+    return confirmRuleAction(
+      'Excluir regra?',
+      'A regra “' + rule.name + '” será excluída.',
+      'Excluir regra',
+      remove,
+    );
   }
-  const names = channels.map(item => channelNames[item.channel]).join(' e ');
-  return confirmRuleAction('Excluir regra vinculada?', 'Esta regra está vinculada a ' + names
-    + '. Excluí-la vai desvincular a regra e pausar o atendimento automático nesses canais.', 'Excluir regra', remove);
+  const names = channels.map((item) => channelNames[item.channel]).join(' e ');
+  return confirmRuleAction(
+    'Excluir regra vinculada?',
+    'Esta regra está vinculada a ' +
+      names +
+      '. Excluí-la vai desvincular a regra e pausar o atendimento automático nesses canais.',
+    'Excluir regra',
+    remove,
+  );
 }
 
 window.loadRulesView = (options: Entry = {}) => {
@@ -706,10 +982,20 @@ window.loadRulesView = (options: Entry = {}) => {
     list.replaceChildren();
     showDirectoryStatus('');
   }
-  if (options.resumeCatalog && !editor.hidden && scope === workspace && fields.querySelector('[name="service_id"]')) {
+  if (
+    options.resumeCatalog &&
+    !editor.hidden &&
+    scope === workspace &&
+    fields.querySelector('[name="service_id"]')
+  ) {
     return refreshMeetingOptions();
   }
-  if (options.resumeCatalog && !editor.hidden && catalogObjective(objective) && scope === workspace) {
+  if (
+    options.resumeCatalog &&
+    !editor.hidden &&
+    catalogObjective(objective) &&
+    scope === workspace
+  ) {
     const saved = readCatalogChoice();
     const picker = fields.querySelector('[data-catalog-picker]');
     if (picker) {
@@ -722,39 +1008,65 @@ window.loadRulesView = (options: Entry = {}) => {
 };
 
 if (overview) {
-  create.addEventListener('click', () => { if (!writing) selectNavigationTab('regras', { createRule: true }); });
+  create.addEventListener('click', () => {
+    if (!writing) selectNavigationTab('regras', { createRule: true });
+  });
   for (const id of ['ruleBack', 'changeRuleObjective']) {
-    document.getElementById(id).addEventListener('click', () => { if (!writing) showObjectivePicker(); });
+    document.getElementById(id).addEventListener('click', () => {
+      if (!writing) showObjectivePicker();
+    });
   }
   for (const tab of tabs) {
     const selectTab = (next: HTMLElement) => showSection(next.getAttribute('aria-controls'));
     tab.addEventListener('click', () => selectTab(tab));
     tab.addEventListener('keydown', (event: KeyboardEvent) => {
-      const available = tabs.filter(item => !item.hidden);
+      const available = tabs.filter((item) => !item.hidden);
       const index = available.indexOf(tab);
       let next: HTMLElement;
       switch (event.key) {
-        case 'ArrowLeft': next = available[(index + available.length - 1) % available.length]; break;
-        case 'ArrowRight': next = available[(index + 1) % available.length]; break;
-        case 'Home': next = available[0]; break;
-        case 'End': next = available[available.length - 1]; break;
-        default: return;
+        case 'ArrowLeft':
+          next = available[(index + available.length - 1) % available.length];
+          break;
+        case 'ArrowRight':
+          next = available[(index + 1) % available.length];
+          break;
+        case 'Home':
+          next = available[0];
+          break;
+        case 'End':
+          next = available[available.length - 1];
+          break;
+        default:
+          return;
       }
       event.preventDefault();
       selectTab(next);
       next.focus();
     });
   }
-  detailsForm.addEventListener('input', () => { dirty = true; });
-  detailsForm.addEventListener('change', () => { dirty = true; });
-  detailsForm.addEventListener('click', event => {
-    if ((event.target as HTMLElement).closest('[data-playbook-add], [data-playbook-remove]')) dirty = true;
+  detailsForm.addEventListener('input', () => {
+    dirty = true;
+  });
+  detailsForm.addEventListener('change', () => {
+    dirty = true;
+  });
+  detailsForm.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement).closest('[data-playbook-add], [data-playbook-remove]'))
+      dirty = true;
   });
   const cancel = async () => {
     if (writing) return;
     const revision = editorVersion;
     const activeWorkspace = workspace;
-    if (dirty && !await confirmRuleAction('Descartar alterações?', 'Os dados editados nesta tela serão descartados.', 'Descartar')) return;
+    if (
+      dirty &&
+      !(await confirmRuleAction(
+        'Descartar alterações?',
+        'Os dados editados nesta tela serão descartados.',
+        'Descartar',
+      ))
+    )
+      return;
     if (inEditor(revision, activeWorkspace)) await leaveEditor();
   };
   document.getElementById('cancelRuleObjective').addEventListener('click', () => {
@@ -762,21 +1074,38 @@ if (overview) {
     else void cancel();
   });
   document.getElementById('cancelRuleDetails').addEventListener('click', () => void cancel());
-  objectiveForm.addEventListener('submit', async event => {
+  objectiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const choice = (objectiveForm.querySelector(':checked') as unknown as HTMLInputElement)?.value as AttendanceObjective;
+    const choice = (objectiveForm.querySelector(':checked') as unknown as HTMLInputElement)
+      ?.value as AttendanceObjective;
     if (!choice || writing) return;
     const revision = editorVersion;
     const activeWorkspace = workspace;
     if (choice !== objective) {
       const draft = readDetails();
-      const losesValues = Object.entries(draft).some(([key, value]) => key !== 'faq_items'
-        && (key !== 'objections' || choice === 'support_triage')
-        && (Array.isArray(value) ? value.length > 0 : Boolean(value)));
-      if (objective && losesValues && !await confirmRuleAction('Trocar objetivo?',
-        'Os campos específicos de “' + ruleDescriptions[objective].label + '” serão descartados. O nome, as perguntas frequentes e os ajustes da IA serão mantidos.'
-        + (choice === 'support_triage' && Array.isArray(draft.objections) && draft.objections.length ? ' As objeções também serão descartadas.' : ''),
-        'Trocar objetivo')) return;
+      const losesValues = Object.entries(draft).some(
+        ([key, value]) =>
+          key !== 'faq_items' &&
+          (key !== 'objections' || choice === 'support_triage') &&
+          (Array.isArray(value) ? value.length > 0 : Boolean(value)),
+      );
+      if (
+        objective &&
+        losesValues &&
+        !(await confirmRuleAction(
+          'Trocar objetivo?',
+          'Os campos específicos de “' +
+            ruleDescriptions[objective].label +
+            '” serão descartados. O nome, as perguntas frequentes e os ajustes da IA serão mantidos.' +
+            (choice === 'support_triage' &&
+            Array.isArray(draft.objections) &&
+            draft.objections.length
+              ? ' As objeções também serão descartadas.'
+              : ''),
+          'Trocar objetivo',
+        ))
+      )
+        return;
       if (!inEditor(revision, activeWorkspace)) return;
       objective = choice;
       serviceCondition = 'paid';
@@ -786,7 +1115,7 @@ if (overview) {
     }
     setStep(2);
   });
-  detailsForm.addEventListener('submit', async event => {
+  detailsForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (writing) return;
     showError('');
@@ -806,14 +1135,19 @@ if (overview) {
     remove.disabled = true;
     try {
       const definition = validateRuleDefinition(objective, readDetails());
-      const payload = { ...definition, behavior: readBehavior(), name: nameInput.value.trim(),
-        ...(previous ? { updated_at: previous.updated_at } : {}) };
-      const send = (body: unknown) => rulesApi.write(activeWorkspace, previous?.id, previous ? 'PATCH' : 'POST', body);
+      const payload = {
+        ...definition,
+        behavior: readBehavior(),
+        name: nameInput.value.trim(),
+        ...(previous ? { updated_at: previous.updated_at } : {}),
+      };
+      const send = (body: unknown) =>
+        rulesApi.write(activeWorkspace, previous?.id, previous ? 'PATCH' : 'POST', body);
       let response = await send(payload);
       let result = await response.json();
       if (!current()) return;
       if (result.code === 'RULE_CONFIRMATION') {
-        if (!await confirmRuleImpact(result) || !current()) return;
+        if (!(await confirmRuleImpact(result)) || !current()) return;
         response = await send({ ...payload, confirmation: result.confirmation });
         result = await response.json();
       }
@@ -832,8 +1166,10 @@ if (overview) {
       remove.disabled = false;
     }
   });
-  list.addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest('[data-rule-id]') as unknown as HTMLButtonElement;
+  list.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest(
+      '[data-rule-id]',
+    ) as unknown as HTMLButtonElement;
     if (button && !writing) void openEditor({ ruleId: button.dataset.ruleId });
   });
   remove.addEventListener('click', async () => {
@@ -844,7 +1180,7 @@ if (overview) {
     const current = () => inEditor(revision, activeWorkspace);
     writing = true;
     try {
-      if (!await confirmDeletion(rule, rule.channels) || !current()) return;
+      if (!(await confirmDeletion(rule, rule.channels)) || !current()) return;
       remove.disabled = true;
       save.disabled = true;
       showError('');
@@ -854,10 +1190,16 @@ if (overview) {
       if (!current()) return;
       if (result.code === 'RULE_DELETE_CONFIRMATION') {
         const serverChannels: RuleChannel[] = result.channels;
-        const changed = serverChannels.length !== rule.channels.length
-          || serverChannels.some(item => !rule.channels.some(saved => saved.channel === item.channel));
-        if (changed && (!await confirmDeletion(rule, serverChannels) || !current())) return;
-        response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', { ...payload, confirmation: result.confirmation });
+        const changed =
+          serverChannels.length !== rule.channels.length ||
+          serverChannels.some(
+            (item) => !rule.channels.some((saved) => saved.channel === item.channel),
+          );
+        if (changed && (!(await confirmDeletion(rule, serverChannels)) || !current())) return;
+        response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', {
+          ...payload,
+          confirmation: result.confirmation,
+        });
         result = await response.json();
       }
       if (!current()) return;

@@ -1,7 +1,12 @@
 import { audioSeconds } from '../shared/audio-duration';
 import type { SimulationAttachment } from '../shared/claude';
 import { readBounded } from '../shared/http';
-import { SIMULATION_AUDIO_SECONDS, SIMULATION_MEDIA_HINT, SIMULATION_MEDIA_LIMIT, simulationFileType } from './simulation-media';
+import {
+  SIMULATION_AUDIO_SECONDS,
+  SIMULATION_MEDIA_HINT,
+  SIMULATION_MEDIA_LIMIT,
+  simulationFileType,
+} from './simulation-media';
 import { redactAssistantText } from './text';
 import { sameOriginRequest, readAssistantBody, assistantResponse } from '../shared/assistant-http';
 import type { Env } from '../shared/types';
@@ -9,7 +14,12 @@ import { arrayBufferToBase64 } from '../channels/whatsapp';
 
 type SimulationFile = NonNullable<ReturnType<typeof simulationFileType>> & { bytes: ArrayBuffer };
 export class SimulationMediaError extends Error {
-  constructor(message: string, readonly status = 400) { super(message); }
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
 }
 
 export async function readSimulationInput(request: Request) {
@@ -19,7 +29,8 @@ export async function readSimulationInput(request: Request) {
     const body = await readAssistantBody(request, maxMetadata);
     return body instanceof Response ? body : { body, file: null };
   }
-  if (!sameOriginRequest(request)) return assistantResponse({ error:'Origem da solicitação inválida.' },403);
+  if (!sameOriginRequest(request))
+    return assistantResponse({ error: 'Origem da solicitação inválida.' }, 403);
   const maxBody = SIMULATION_MEDIA_LIMIT.audio + maxMetadata + 16 * 1024;
   try {
     if (Number(request.headers.get('content-length')) > maxBody) throw new RangeError();
@@ -27,42 +38,65 @@ export async function readSimulationInput(request: Request) {
     const form = await new Response(bytes, { headers: { 'content-type': contentType } }).formData();
     const data = form.get('data');
     const attachment = form.get('file');
-    if (typeof data !== 'string' || form.getAll('data').length !== 1 || data.length > maxMetadata
-      || form.getAll('file').length > 1 || typeof attachment === 'string') {
-      return assistantResponse({ error:'Envie uma mensagem e até um anexo.' },400);
+    if (
+      typeof data !== 'string' ||
+      form.getAll('data').length !== 1 ||
+      data.length > maxMetadata ||
+      form.getAll('file').length > 1 ||
+      typeof attachment === 'string'
+    ) {
+      return assistantResponse({ error: 'Envie uma mensagem e até um anexo.' }, 400);
     }
     const body: unknown = JSON.parse(data);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return assistantResponse({ error:'Mensagem inválida.' },400);
+      return assistantResponse({ error: 'Mensagem inválida.' }, 400);
     }
-    return { body: body as Record<string, unknown>, file: attachment ? await validateFile(attachment) : null };
+    return {
+      body: body as Record<string, unknown>,
+      file: attachment ? await validateFile(attachment) : null,
+    };
   } catch (error) {
-    if (error instanceof SimulationMediaError) return assistantResponse({ error:error.message },error.status);
-    if (error instanceof RangeError) return assistantResponse({ error:'Arquivo maior que o limite permitido.' },413);
-    return assistantResponse({ error:'Não foi possível ler a mensagem ou o anexo.' },400);
+    if (error instanceof SimulationMediaError)
+      return assistantResponse({ error: error.message }, error.status);
+    if (error instanceof RangeError)
+      return assistantResponse({ error: 'Arquivo maior que o limite permitido.' }, 413);
+    return assistantResponse({ error: 'Não foi possível ler a mensagem ou o anexo.' }, 400);
   }
 }
 
 async function validateFile(file: File): Promise<SimulationFile> {
   const format = simulationFileType(file);
   if (!format || !file.size) throw new SimulationMediaError(SIMULATION_MEDIA_HINT);
-  if (file.size > SIMULATION_MEDIA_LIMIT[format.kind]) throw new SimulationMediaError(SIMULATION_MEDIA_HINT, 413);
+  if (file.size > SIMULATION_MEDIA_LIMIT[format.kind])
+    throw new SimulationMediaError(SIMULATION_MEDIA_HINT, 413);
   const bytes = await file.arrayBuffer();
   const header = new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength));
   const prefix = new TextDecoder().decode(header);
-  const matches = (...signature: number[]) => signature.every((byte, index) => header[index] === byte);
-  if (format.kind === 'image' && !(format.mime === 'image/jpeg' ? matches(255,216,255) : matches(137,80,78,71,13,10,26,10))) {
+  const matches = (...signature: number[]) =>
+    signature.every((byte, index) => header[index] === byte);
+  if (
+    format.kind === 'image' &&
+    !(format.mime === 'image/jpeg'
+      ? matches(255, 216, 255)
+      : matches(137, 80, 78, 71, 13, 10, 26, 10))
+  ) {
     throw new SimulationMediaError('A imagem não corresponde ao formato selecionado.');
   }
-  if (format.kind === 'pdf' && !prefix.startsWith('%PDF-')) throw new SimulationMediaError('Envie um PDF válido.');
+  if (format.kind === 'pdf' && !prefix.startsWith('%PDF-'))
+    throw new SimulationMediaError('Envie um PDF válido.');
   if (format.kind === 'audio') {
     const duration = audioSeconds(bytes, format.mime);
-    const validFormat = format.mime.includes('wav') ? prefix.startsWith('RIFF') && prefix.slice(8,12) === 'WAVE'
-      : format.mime.endsWith('ogg') ? prefix.startsWith('OggS')
-      : format.mime === 'audio/mpeg' ? prefix.startsWith('ID3') || (header[0] === 255 && (header[1] & 224) === 224)
-      : prefix.slice(4,8) === 'ftyp';
-    if (!validFormat || duration === null) throw new SimulationMediaError('Envie um áudio válido em WAV, MP3, M4A ou OGG/Opus.');
-    if (duration > SIMULATION_AUDIO_SECONDS) throw new SimulationMediaError('O áudio deve ter até 2 minutos.',413);
+    const validFormat = format.mime.includes('wav')
+      ? prefix.startsWith('RIFF') && prefix.slice(8, 12) === 'WAVE'
+      : format.mime.endsWith('ogg')
+        ? prefix.startsWith('OggS')
+        : format.mime === 'audio/mpeg'
+          ? prefix.startsWith('ID3') || (header[0] === 255 && (header[1] & 224) === 224)
+          : prefix.slice(4, 8) === 'ftyp';
+    if (!validFormat || duration === null)
+      throw new SimulationMediaError('Envie um áudio válido em WAV, MP3, M4A ou OGG/Opus.');
+    if (duration > SIMULATION_AUDIO_SECONDS)
+      throw new SimulationMediaError('O áudio deve ter até 2 minutos.', 413);
   }
   if (format.kind === 'text') decodeText(bytes);
   return { ...format, bytes };
@@ -70,25 +104,37 @@ async function validateFile(file: File): Promise<SimulationFile> {
 
 function decodeText(bytes: ArrayBuffer) {
   try {
-    const text = new TextDecoder('utf-8', { fatal:true, ignoreBOM:false }).decode(bytes).trim();
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes).trim();
     if (text && !text.includes('\0')) return text;
   } catch {}
   throw new SimulationMediaError('Envie um TXT UTF-8 com conteúdo legível.');
 }
 
-export async function prepareSimulationMedia(env: Env, file: SimulationFile | null): Promise<{
-  attachment?: SimulationAttachment; transcript?: string; text?: string;
+export async function prepareSimulationMedia(
+  env: Env,
+  file: SimulationFile | null,
+): Promise<{
+  attachment?: SimulationAttachment;
+  transcript?: string;
+  text?: string;
 }> {
   if (!file) return {};
   if (file.kind === 'text') return { text: redactAssistantText(decodeText(file.bytes)) };
   if (file.kind === 'image' || file.kind === 'pdf') {
-    return { attachment:{ mimeType:file.mime, base64Data:arrayBufferToBase64(file.bytes) } };
+    return { attachment: { mimeType: file.mime, base64Data: arrayBufferToBase64(file.bytes) } };
   }
-  if (!env.AI) throw new SimulationMediaError('A transcrição está indisponível. Tente novamente em instantes.',503);
-  const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
-    audio:arrayBufferToBase64(file.bytes), language:'pt', vad_filter:true,
-  }) as { text?: string };
+  if (!env.AI)
+    throw new SimulationMediaError(
+      'A transcrição está indisponível. Tente novamente em instantes.',
+      503,
+    );
+  const result = (await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+    audio: arrayBufferToBase64(file.bytes),
+    language: 'pt',
+    vad_filter: true,
+  })) as { text?: string };
   const transcript = redactAssistantText(result.text?.trim() ?? '').slice(0, 4000);
-  if (!transcript) throw new SimulationMediaError('Não foi possível entender o áudio. Tente outra gravação.',422);
-  return { transcript, text:transcript };
+  if (!transcript)
+    throw new SimulationMediaError('Não foi possível entender o áudio. Tente outra gravação.', 422);
+  return { transcript, text: transcript };
 }

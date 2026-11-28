@@ -1,8 +1,20 @@
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
-import { catalogProductPending, productFulfillmentLabel, productPaymentInstructionsLabel, productPaymentInstructionsLimit,
-  servicePaymentInstructionsLimit, servicePaymentMethods, type CatalogEntry } from '../catalog/catalog';
-import { catalogCurrencies, formatCatalogPrice, formatServicePrice, readCatalogPrice } from '../catalog/price';
+import {
+  catalogProductPending,
+  productFulfillmentLabel,
+  productPaymentInstructionsLabel,
+  productPaymentInstructionsLimit,
+  servicePaymentInstructionsLimit,
+  servicePaymentMethods,
+  type CatalogEntry,
+} from '../catalog/catalog';
+import {
+  catalogCurrencies,
+  formatCatalogPrice,
+  formatServicePrice,
+  readCatalogPrice,
+} from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
 import { confirmRuleAction, ruleWorkspace } from './rules-api';
 import type { ProcedureItem } from '../shared/types';
@@ -44,39 +56,50 @@ function storeCatalog(result: CatalogData) {
 }
 
 function usageStatus(item: CatalogEntry) {
-  if (item.pending.length) return '<span class="pazo-catalog-item-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informações incompletas</span></span>';
-  if (item.eligible) return '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para regras" title="Pronto para regras"></span>';
+  if (item.pending.length)
+    return '<span class="pazo-catalog-item-status"><i class="fa-solid fa-triangle-exclamation pazo-catalog-pending" aria-hidden="true"></i><span>Informações incompletas</span></span>';
+  if (item.eligible)
+    return '<span class="fa-solid fa-circle-check pazo-catalog-ready" role="img" aria-label="Pronto para regras" title="Pronto para regras"></span>';
   return '<span class="fa-solid fa-ban" role="img" aria-label="Fora das regras" title="Fora das regras"></span>';
 }
 
 function renderDirectory() {
   const service = kind === 'service';
   const label = service ? 'serviço' : 'produto';
-  const items = data.items.filter(item => (!item.kind || item.kind === 'service') === service)
+  const items = data.items
+    .filter((item) => (!item.kind || item.kind === 'service') === service)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  rows.innerHTML = items.map(item => {
-    const name = `<th scope="row" role="rowheader"><button class="pazo-rule-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
-    const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? '—';
-    const type = item.kind === 'digital' ? 'Digital' : 'Físico';
-    const details = service ? [item.duration ?? '—', price] : [price, type];
-    return `<tr role="row">${name}
-      ${details.map(detail => `<td role="cell">${escapeHtml(detail)}</td>`).join('')}
+  rows.innerHTML = items
+    .map((item) => {
+      const name = `<th scope="row" role="rowheader"><button class="pazo-rule-name" data-catalog-id="${escapeHtml(item.id)}" type="button">${escapeHtml(item.name)}</button></th>`;
+      const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? '—';
+      const type = item.kind === 'digital' ? 'Digital' : 'Físico';
+      const details = service ? [item.duration ?? '—', price] : [price, type];
+      return `<tr role="row">${name}
+      ${details.map((detail) => `<td role="cell">${escapeHtml(detail)}</td>`).join('')}
       <td role="cell" class="pazo-catalog-state"><div class="pazo-catalog-actions"><span class="pazo-catalog-action-status">${usageStatus(item)}</span><button type="button" class="pazo-catalog-delete" data-catalog-delete="${escapeHtml(item.id)}" aria-label="Excluir ${escapeHtml(item.name)}" title="Excluir ${label}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div></td></tr>`;
-  }).join('');
+    })
+    .join('');
   table.hidden = !items.length;
-  setStatus(items.length ? '' : service ? 'Nenhum serviço cadastrado.' : 'Nenhum produto cadastrado.');
+  setStatus(
+    items.length ? '' : service ? 'Nenhum serviço cadastrado.' : 'Nenhum produto cadastrado.',
+  );
 }
 
 const productHelp = {
   name: 'Use o nome pelo qual os clientes reconhecem o produto, de forma curta e clara.',
-  description: 'Descreva o que está incluído e os detalhes que ajudam o cliente a decidir. Prefira frases curtas e diretas.',
-  physical: 'Informe se o produto está disponível para entrega, retirada ou ambas. Para entrega, indique a região atendida, o prazo e como o frete é calculado. Para retirada, informe o local e os horários disponíveis.',
-  digital: 'Informe por onde e em quanto tempo o cliente recebe o acesso após a compra. Por exemplo, por e-mail após a confirmação do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto.',
+  description:
+    'Descreva o que está incluído e os detalhes que ajudam o cliente a decidir. Prefira frases curtas e diretas.',
+  physical:
+    'Informe se o produto está disponível para entrega, retirada ou ambas. Para entrega, indique a região atendida, o prazo e como o frete é calculado. Para retirada, informe o local e os horários disponíveis.',
+  digital:
+    'Informe por onde e em quanto tempo o cliente recebe o acesso após a compra. Por exemplo, por e-mail após a confirmação do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto.',
 };
 
 const serviceHelp = {
   name: 'Use o nome pelo qual os clientes procuram o serviço, de forma curta e clara.',
-  description: 'Explique o que acontece no atendimento, para quem é indicado e o que está incluído. Prefira frases curtas e diretas.',
+  description:
+    'Explique o que acontece no atendimento, para quem é indicado e o que está incluído. Prefira frases curtas e diretas.',
   pricing(teamStructure?: string | null) {
     if (teamStructure === 'solo') {
       return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu trabalho, em um atendimento presencial ou online. Durante esse atendimento, você pode apresentar um serviço pago adequado às necessidades do cliente.';
@@ -88,7 +111,13 @@ const serviceHelp = {
   },
 };
 
-function fieldWithHelp(name: string, label: string, help: string, control: (id: string) => string, icon = '?') {
+function fieldWithHelp(
+  name: string,
+  label: string,
+  help: string,
+  control: (id: string) => string,
+  icon = '?',
+) {
   const id = `catalog-${kind}-${name}`;
   return `<div class="pazo-field">
     <div><label for="${id}">${escapeHtml(label)}</label><button type="button" class="pazo-inline-help" aria-label="${escapeHtml(`Ajuda sobre ${label.toLocaleLowerCase('pt-BR')}`)}" data-pazo-help="${escapeHtml(help)}" data-pazo-help-hover>${icon}</button></div>
@@ -99,13 +128,13 @@ function fieldWithHelp(name: string, label: string, help: string, control: (id: 
 function priceFields() {
   return `<div class="pazo-catalog-price-fields">
     <label class="pazo-field">Preço<input type="text" name="price" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="300"></label>
-    <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map(currency => `<option>${currency}</option>`).join('')}</select></label>
+    <label class="pazo-field">Moeda<select name="currency">${catalogCurrencies.map((currency) => `<option>${currency}</option>`).join('')}</select></label>
   </div>`;
 }
 
 function numericInput(input: HTMLInputElement, allowedCharacters: RegExp, allowedValue: RegExp) {
   let lastValue = input.value;
-  input.addEventListener('beforeinput', event => {
+  input.addEventListener('beforeinput', (event) => {
     if (event.data && !allowedCharacters.test(event.data)) event.preventDefault();
   });
   input.addEventListener('input', () => {
@@ -115,29 +144,47 @@ function numericInput(input: HTMLInputElement, allowedCharacters: RegExp, allowe
 }
 
 function professionalChoices(selected?: Set<number>) {
-  if (!data.professionals.length) return '<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>';
-  return data.professionals.map(pro =>
-    `<label class="pazo-checkbox-line"><input type="checkbox" name="professional" value="${pro.id}"${(selected?.has(pro.id) ?? pro.all_services) ? ' checked' : ''}> ${escapeHtml(pro.name)}</label>`
-  ).join('');
+  if (!data.professionals.length)
+    return '<p class="pazo-description">Nenhum profissional ativo cadastrado.</p>';
+  return data.professionals
+    .map(
+      (pro) =>
+        `<label class="pazo-checkbox-line"><input type="checkbox" name="professional" value="${pro.id}"${(selected?.has(pro.id) ?? pro.all_services) ? ' checked' : ''}> ${escapeHtml(pro.name)}</label>`,
+    )
+    .join('');
 }
 
 function openProfessionalFromService(opener: HTMLElement) {
   const picker = node('catalogProfessionals');
   const activeScope = scope;
-  const selected = new Set(Array.from(picker.querySelectorAll('input:checked'), input => Number(input.value)));
+  const selected = new Set(
+    Array.from(picker.querySelectorAll('input:checked'), (input) => Number(input.value)),
+  );
   const item = current;
   const base = item && JSON.stringify(item);
   window.openProfessionalsModal?.({
     opener,
-    onCreated: async professionalId => {
+    onCreated: async (professionalId) => {
       try {
         const result = await catalogApi.list(activeScope);
-        if (activeScope !== ruleWorkspace() || document.body.dataset.view !== 'catalogo/servicos' || !picker.isConnected) return;
-        const updated = item && result.items.find(entry => entry.id === item.id);
-        if (item && (!updated || base !== JSON.stringify({
-          ...updated, eligible: item.eligible, pending: item.pending,
-          professional_ids: updated.professional_ids.filter(id => id !== professionalId),
-        }))) {
+        if (
+          activeScope !== ruleWorkspace() ||
+          document.body.dataset.view !== 'catalogo/servicos' ||
+          !picker.isConnected
+        )
+          return;
+        const updated = item && result.items.find((entry) => entry.id === item.id);
+        if (
+          item &&
+          (!updated ||
+            base !==
+              JSON.stringify({
+                ...updated,
+                eligible: item.eligible,
+                pending: item.pending,
+                professional_ids: updated.professional_ids.filter((id) => id !== professionalId),
+              }))
+        ) {
           showError('O serviço mudou em outra sessão. Reabra o cadastro antes de salvar.');
           return;
         }
@@ -148,7 +195,9 @@ function openProfessionalFromService(opener: HTMLElement) {
         window.pazoUI?.refresh();
       } catch {
         if (activeScope === ruleWorkspace() && picker.isConnected) {
-          showError('O profissional foi cadastrado. Reabra o serviço para atualizar a lista de profissionais.');
+          showError(
+            'O profissional foi cadastrado. Reabra o serviço para atualizar a lista de profissionais.',
+          );
         }
       }
     },
@@ -169,15 +218,25 @@ function dataFields(item?: CatalogEntry) {
         <input id="catalog-product-checkout" type="url" name="checkout_url" maxlength="2048">
         <label class="pazo-field pazo-catalog-payment-instructions" hidden>${productPaymentInstructionsLabel}<textarea name="payment_instructions" maxlength="${productPaymentInstructionsLimit}" rows="3" disabled></textarea></label>
       </div>
-      ${fieldWithHelp('fulfillment', productFulfillmentLabel(productType), productHelp[productType], id =>
-        `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`)}
+      ${fieldWithHelp(
+        'fulfillment',
+        productFulfillmentLabel(productType),
+        productHelp[productType],
+        (id) => `<textarea id="${id}" name="fulfillment" maxlength="1000" rows="3"></textarea>`,
+      )}
     </div>`;
   }
   return `<div class="pazo-catalog-fields pazo-service-fields">
     <label class="pazo-field">Duração em minutos<input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" name="duration" required></label>
     <label class="pazo-field">Modalidade<select name="modality" required data-required-message="Selecione a modalidade do serviço."><option value="">Selecione</option><option value="presencial">Presencial</option><option value="online">Online</option><option value="ambos">Presencial e Online</option></select></label>
-    ${fieldWithHelp('pricing', 'Condição de pagamento', serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()), id =>
-      `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`, 'i')}
+    ${fieldWithHelp(
+      'pricing',
+      'Condição de pagamento',
+      serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()),
+      (id) =>
+        `<select id="${id}" name="pricing"><option value="">Selecione</option><option value="paid">Pago</option><option value="free">Gratuito</option></select>`,
+      'i',
+    )}
     ${priceFields()}
   </div>
   <section class="pazo-rule-section space-y-3" data-service-payment hidden>
@@ -188,7 +247,7 @@ function dataFields(item?: CatalogEntry) {
       <fieldset class="space-y-2">
         <legend>Formas de pagamento antecipado</legend>
         <div class="flex flex-wrap gap-3">
-          ${servicePaymentMethods.map(method => `<label class="pazo-checkbox-line"><input type="checkbox" name="payment_methods" value="${method}"${item?.payment_methods?.includes(method) ? ' checked' : ''} disabled>${method}</label>`).join('')}
+          ${servicePaymentMethods.map((method) => `<label class="pazo-checkbox-line"><input type="checkbox" name="payment_methods" value="${method}"${item?.payment_methods?.includes(method) ? ' checked' : ''} disabled>${method}</label>`).join('')}
         </div>
       </fieldset>
       <label class="pazo-field">Detalhe como funciona esse pagamento
@@ -197,27 +256,38 @@ function dataFields(item?: CatalogEntry) {
       </label>
     </div>
   </section>
-  ${data.team_structure === 'solo' ? '' : `<fieldset class="pazo-rule-section space-y-2"><legend>Profissionais que atendem</legend>
+  ${
+    data.team_structure === 'solo'
+      ? ''
+      : `<fieldset class="pazo-rule-section space-y-2"><legend>Profissionais que atendem</legend>
     <div id="catalogProfessionals" class="pazo-catalog-options">${professionalChoices(item ? new Set(item.professional_ids) : undefined)}</div>
-    ${data.agenda ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
-      : '<p class="pazo-field-hint">Habilite a Agenda em Configurações para cadastrar profissionais.</p>'}
-  </fieldset>`}`;
+    ${
+      data.agenda
+        ? '<button id="catalogCreateProfessional" type="button" class="pazo-text-button">Cadastrar profissional</button>'
+        : '<p class="pazo-field-hint">Habilite a Agenda em Configurações para cadastrar profissionais.</p>'
+    }
+  </fieldset>`
+  }`;
 }
 
 function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   current = item;
   const title = node('catalogEditorHeading');
-  title.textContent = item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto');
+  title.textContent =
+    item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto');
   const helpText = kind === 'service' ? serviceHelp : productHelp;
   node('catalogFields').innerHTML = `
-    ${fieldWithHelp('name', 'Nome', helpText.name, id => `<input id="${id}" type="text" name="name" maxlength="120" required class="w-full max-w-md">`)}
-    ${fieldWithHelp('note', 'Descrição', helpText.description, id => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}
+    ${fieldWithHelp('name', 'Nome', helpText.name, (id) => `<input id="${id}" type="text" name="name" maxlength="120" required class="w-full max-w-md">`)}
+    ${fieldWithHelp('note', 'Descrição', helpText.description, (id) => `<textarea id="${id}" name="note" rows="3" maxlength="1000"></textarea>`)}
     ${dataFields(item)}`;
   const createProfessional = node('catalogCreateProfessional');
-  createProfessional?.addEventListener('click', () => openProfessionalFromService(createProfessional));
+  createProfessional?.addEventListener('click', () =>
+    openProfessionalFromService(createProfessional),
+  );
   for (const [field, value] of Object.entries(item ?? {})) {
     const input = form.elements.namedItem(field);
-    if (input && typeof value === 'string') input.value = field === 'duration' ? String(durationMinutes(value) ?? '') : value;
+    if (input && typeof value === 'string')
+      input.value = field === 'duration' ? String(durationMinutes(value) ?? '') : value;
   }
   const price = form.elements.namedItem('price') as unknown as HTMLInputElement;
   const currency = form.elements.namedItem('currency') as unknown as HTMLSelectElement;
@@ -233,7 +303,8 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
     noCheckoutUrl.checked = item?.no_checkout_url === true;
     const syncPayment = () => {
       checkoutUrl.disabled = noCheckoutUrl.checked;
-      paymentInstructions.parentElement!.hidden = paymentInstructions.disabled = !noCheckoutUrl.checked;
+      paymentInstructions.parentElement!.hidden = paymentInstructions.disabled =
+        !noCheckoutUrl.checked;
     };
     noCheckoutUrl.addEventListener('change', syncPayment);
     syncPayment();
@@ -252,7 +323,9 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   const pricing = form.elements.namedItem('pricing') as unknown as HTMLSelectElement | null;
   if (pricing) {
     if (!item && servicePricing) pricing.value = servicePricing;
-    const modalitySelect = form.elements.namedItem('modality') as unknown as HTMLSelectElement | null;
+    const modalitySelect = form.elements.namedItem(
+      'modality',
+    ) as unknown as HTMLSelectElement | null;
     if (!item && modalitySelect && !modalitySelect.value) {
       if (data.service_mode === 'in_person') modalitySelect.value = 'presencial';
       else if (data.service_mode === 'online') modalitySelect.value = 'online';
@@ -271,7 +344,8 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
       price.required = paid;
       payment.hidden = advancePayment.disabled = !paid;
       details.hidden = !paid || advancePayment.value !== 'yes';
-      for (const field of details.querySelectorAll('input, textarea')) field.disabled = details.hidden;
+      for (const field of details.querySelectorAll('input, textarea'))
+        field.disabled = details.hidden;
       window.pazoUI?.refresh();
     };
     pricing.addEventListener('change', refresh);
@@ -298,8 +372,11 @@ function leaveEditor() {
   directory.hidden = false;
   dirty = false;
   renderDirectory();
-  (Array.from(rows.querySelectorAll('[data-catalog-id]')).find(button => button.dataset.catalogId === id)
-    ?? node(kind === 'service' ? 'createService' : 'createProduct')).focus();
+  (
+    Array.from(rows.querySelectorAll('[data-catalog-id]')).find(
+      (button) => button.dataset.catalogId === id,
+    ) ?? node(kind === 'service' ? 'createService' : 'createProduct')
+  ).focus();
 }
 
 window.loadCatalogView = async (section, options = {}) => {
@@ -329,7 +406,12 @@ window.loadCatalogView = async (section, options = {}) => {
   setStatus('Carregando catálogo…');
   try {
     const result = await catalogApi.list(nextScope);
-    if (version !== revision || nextScope !== ruleWorkspace() || !document.body.dataset.view?.startsWith('catalogo/')) return;
+    if (
+      version !== revision ||
+      nextScope !== ruleWorkspace() ||
+      !document.body.dataset.view?.startsWith('catalogo/')
+    )
+      return;
     storeCatalog(result);
     if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
     else renderDirectory();
@@ -342,15 +424,21 @@ window.loadCatalogView = async (section, options = {}) => {
 };
 
 if (directory) {
-  node('catalogReturn').addEventListener('click', () => selectNavigationTab('regras', { resumeCatalog: true }));
-  for (const id of ['createService', 'createProduct']) node(id).addEventListener('click', () => {
-    if (data && !writing && node('catalogStatus').textContent !== 'Carregando catálogo…') openEditor();
-  });
-  rows.addEventListener('click', event => {
-    const removeButton = (event.target as Element).closest('[data-catalog-delete]') as unknown as HTMLButtonElement | null;
+  node('catalogReturn').addEventListener('click', () =>
+    selectNavigationTab('regras', { resumeCatalog: true }),
+  );
+  for (const id of ['createService', 'createProduct'])
+    node(id).addEventListener('click', () => {
+      if (data && !writing && node('catalogStatus').textContent !== 'Carregando catálogo…')
+        openEditor();
+    });
+  rows.addEventListener('click', (event) => {
+    const removeButton = (event.target as Element).closest(
+      '[data-catalog-delete]',
+    ) as unknown as HTMLButtonElement | null;
     if (removeButton) {
       if (writing) return;
-      const item = data?.items.find(entry => entry.id === removeButton.dataset.catalogDelete);
+      const item = data?.items.find((entry) => entry.id === removeButton.dataset.catalogDelete);
       if (!item) return;
       const service = !item.kind || item.kind === 'service';
       const label = service ? 'serviço' : 'produto';
@@ -359,8 +447,22 @@ if (directory) {
       const workspace = scope;
       const catalogVersion = data.revision;
       void (async () => {
-        if (!await confirmRuleAction(`Excluir ${label}?`, `O ${label} “${item.name}” será excluído do catálogo.`, `Excluir ${label}`, removeButton)) return;
-        if (writing || version !== revision || workspace !== ruleWorkspace() || document.body.dataset.view !== view) return;
+        if (
+          !(await confirmRuleAction(
+            `Excluir ${label}?`,
+            `O ${label} “${item.name}” será excluído do catálogo.`,
+            `Excluir ${label}`,
+            removeButton,
+          ))
+        )
+          return;
+        if (
+          writing ||
+          version !== revision ||
+          workspace !== ruleWorkspace() ||
+          document.body.dataset.view !== view
+        )
+          return;
         writing = true;
         removeButton.disabled = true;
         try {
@@ -369,12 +471,16 @@ if (directory) {
           storeCatalog(result);
           renderDirectory();
           if (document.body.dataset.view === view) {
-            (rows.querySelector('[data-catalog-id]') ?? node(service ? 'createService' : 'createProduct')).focus();
+            (
+              rows.querySelector('[data-catalog-id]') ??
+              node(service ? 'createService' : 'createProduct')
+            ).focus();
           }
           showToast(service ? 'Serviço excluído.' : 'Produto excluído.');
           void window.loadOnboarding?.();
         } catch (err) {
-          if (version === revision && workspace === ruleWorkspace()) setStatus((err as Error).message);
+          if (version === revision && workspace === ruleWorkspace())
+            setStatus((err as Error).message);
         } finally {
           writing = false;
           removeButton.disabled = false;
@@ -383,16 +489,27 @@ if (directory) {
       return;
     }
     const id = (event.target as Element).closest('[data-catalog-id]')?.dataset.catalogId;
-    const item = data?.items.find(entry => entry.id === id);
+    const item = data?.items.find((entry) => entry.id === id);
     if (item && !writing) openEditor(item);
   });
-  for (const type of ['input', 'change']) form.addEventListener(type, () => { dirty = true; });
+  for (const type of ['input', 'change'])
+    form.addEventListener(type, () => {
+      dirty = true;
+    });
   node('cancelCatalogEdit').addEventListener('click', async () => {
     if (writing) return;
-    if (dirty && !await confirmRuleAction('Descartar alterações?', 'Os dados editados serão descartados.', 'Descartar')) return;
+    if (
+      dirty &&
+      !(await confirmRuleAction(
+        'Descartar alterações?',
+        'Os dados editados serão descartados.',
+        'Descartar',
+      ))
+    )
+      return;
     leaveEditor();
   });
-  form.addEventListener('submit', async event => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (writing || scope !== ruleWorkspace()) return;
     const values = new FormData(form);
@@ -412,19 +529,39 @@ if (directory) {
     try {
       const pending = service ? [] : catalogProductPending(body as Partial<ProcedureItem>);
       if (pending.length) {
-        const confirmed = await confirmRuleAction('Informações incompletas',
+        const confirmed = await confirmRuleAction(
+          'Informações incompletas',
           'O produto ficará indisponível para uso em regras até que você complete o cadastro.\n\n' +
-          'Falta preencher ' + pending.map(field => field.toLocaleLowerCase('pt-BR')).join(', ') + '.', 'Salvar mesmo assim', save);
-        if (!confirmed || version !== revision || workspace !== ruleWorkspace() || editor.hidden
-          || document.body.dataset.view !== 'catalogo/produtos') return;
+            'Falta preencher ' +
+            pending.map((field) => field.toLocaleLowerCase('pt-BR')).join(', ') +
+            '.',
+          'Salvar mesmo assim',
+          save,
+        );
+        if (
+          !confirmed ||
+          version !== revision ||
+          workspace !== ruleWorkspace() ||
+          editor.hidden ||
+          document.body.dataset.view !== 'catalogo/produtos'
+        )
+          return;
       }
-      const selectedProfessionals = data.team_structure === 'solo'
-        ? data.professionals.map(pro => pro.id)
-        : values.getAll('professional').map(Number);
+      const selectedProfessionals =
+        data.team_structure === 'solo'
+          ? data.professionals.map((pro) => pro.id)
+          : values.getAll('professional').map(Number);
       const result = await catalogApi.save(workspace, itemId, {
-        ...body, revision: data.revision,
-        ...(service ? { kind: 'service', professional_ids: selectedProfessionals, advance_payment: advancePayment,
-          ...(advancePayment ? { payment_methods: values.getAll('payment_methods') } : {}) } : {}),
+        ...body,
+        revision: data.revision,
+        ...(service
+          ? {
+              kind: 'service',
+              professional_ids: selectedProfessionals,
+              advance_payment: advancePayment,
+              ...(advancePayment ? { payment_methods: values.getAll('payment_methods') } : {}),
+            }
+          : {}),
         ...(pending.length ? { confirm_incomplete: true } : {}),
       });
       if (version !== revision || scope !== ruleWorkspace()) return;

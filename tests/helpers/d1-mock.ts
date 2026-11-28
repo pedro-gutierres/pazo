@@ -1,9 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
-import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite';
 
-async function loadNodeSqlite(): Promise<typeof import("node:sqlite")> {
-  const major = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
+async function loadNodeSqlite(): Promise<typeof import('node:sqlite')> {
+  const major = Number.parseInt(process.versions.node.split('.')[0] ?? '0', 10);
   if (major < 24) {
     throw new Error(
       `[Pazo Tests] Node.js v${process.versions.node} detectado, mas este projeto exige Node.js 24+ (com suporte a "node:sqlite"). ` +
@@ -11,7 +11,7 @@ async function loadNodeSqlite(): Promise<typeof import("node:sqlite")> {
     );
   }
   try {
-    return await import("node:sqlite");
+    return await import('node:sqlite');
   } catch (err) {
     throw new Error(
       `[Pazo Tests] Módulo nativo "node:sqlite" indisponível no Node.js v${process.versions.node}. ` +
@@ -41,7 +41,7 @@ class MockPreparedStatement {
   private normalizeParams(): (string | number | bigint | Uint8Array | null)[] {
     return this.params.map((v) => {
       if (v === undefined || v === null) return null;
-      if (typeof v === "boolean") return v ? 1 : 0;
+      if (typeof v === 'boolean') return v ? 1 : 0;
       return v as string | number | bigint | Uint8Array;
     });
   }
@@ -54,7 +54,11 @@ class MockPreparedStatement {
     return row as T;
   }
 
-  allSync<T = Record<string, unknown>>(): { results: T[]; success: boolean; meta: Record<string, unknown> } {
+  allSync<T = Record<string, unknown>>(): {
+    results: T[];
+    success: boolean;
+    meta: Record<string, unknown>;
+  } {
     const stmt = this.db.prepare(this.sql);
     const rows = stmt.all(...this.normalizeParams()) as T[];
     return { results: rows, success: true, meta: {} };
@@ -71,15 +75,19 @@ class MockPreparedStatement {
       },
     };
   }
-  async all<T = Record<string, unknown>>() { return this.allSync<T>(); }
-  async run() { return this.runSync(); }
+  async all<T = Record<string, unknown>>() {
+    return this.allSync<T>();
+  }
+  async run() {
+    return this.runSync();
+  }
 }
 
 export class MockD1Database {
   public readonly sqlite: NodeDatabaseSync;
 
   constructor() {
-    this.sqlite = new DatabaseSync(":memory:");
+    this.sqlite = new DatabaseSync(':memory:');
   }
 
   prepare(sql: string): MockPreparedStatement {
@@ -88,20 +96,20 @@ export class MockD1Database {
 
   async batch(statements: MockPreparedStatement[]) {
     const out = [];
-    this.sqlite.exec("BEGIN");
+    this.sqlite.exec('BEGIN');
     try {
       for (const s of statements) {
         const trimmed = (s as unknown as { sql: string }).sql.trim().toUpperCase();
-        if (trimmed.startsWith("SELECT") || trimmed.startsWith("PRAGMA")) {
+        if (trimmed.startsWith('SELECT') || trimmed.startsWith('PRAGMA')) {
           out.push(s.allSync());
         } else {
           out.push(s.runSync());
         }
       }
-      this.sqlite.exec("COMMIT");
+      this.sqlite.exec('COMMIT');
       return out;
     } catch (err) {
-      this.sqlite.exec("ROLLBACK");
+      this.sqlite.exec('ROLLBACK');
       throw err;
     }
   }
@@ -109,11 +117,11 @@ export class MockD1Database {
   applyMigrations(migrationsDir: string): void {
     const files = fs
       .readdirSync(migrationsDir)
-      .filter((f) => f.endsWith(".sql"))
+      .filter((f) => f.endsWith('.sql'))
       .sort();
 
     for (const file of files) {
-      const sql = fs.readFileSync(path.join(migrationsDir, file), "utf-8");
+      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
       this.sqlite.exec(sql);
     }
   }

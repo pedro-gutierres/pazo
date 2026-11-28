@@ -5,7 +5,8 @@ import { confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { ruleDescriptions, type ListedRule } from '../rules/contract';
 
 function mountChannelForm(channel: SupportedChannel) {
-  const field = (id: string) => document.getElementById(id + (channel === 'instagram' ? '-instagram' : ''));
+  const field = (id: string) =>
+    document.getElementById(id + (channel === 'instagram' ? '-instagram' : ''));
   const form = field('ruleBindingForm');
   if (!form) return null;
   let loadedWorkspace = '';
@@ -18,14 +19,16 @@ function mountChannelForm(channel: SupportedChannel) {
   let savedCatalogActions = false;
   let saving = false;
   const pending = () => !form.hidden && (selector.value || null) !== savedRule;
-  const hasChanges = () => !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
+  const hasChanges = () =>
+    !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
 
   function renderRuleHint() {
-    const selected = availableRules.find(rule => rule.id === selector?.value);
-    const saved = availableRules.find(rule => rule.id === savedRule);
+    const selected = availableRules.find((rule) => rule.id === selector?.value);
+    const saved = availableRules.find((rule) => rule.id === savedRule);
     const savedLabel = document.getElementById(channel + 'SavedRule');
     if (savedLabel) {
-      savedLabel.textContent = saved ? 'Em uso: ' + saved.name + ' · ' + ruleDescriptions[saved.objective_type].label
+      savedLabel.textContent = saved
+        ? 'Em uso: ' + saved.name + ' · ' + ruleDescriptions[saved.objective_type].label
         : '';
       savedLabel.hidden = !saved;
     }
@@ -35,9 +38,14 @@ function mountChannelForm(channel: SupportedChannel) {
     window.refreshAttendanceControls?.();
     const message = field('ruleBindingHint');
     if (message) {
-      const hint = selected ? ruleDescriptions[selected.objective_type].label : availableRules.length
-        ? 'Selecione uma regra para preparar o atendimento.' : '';
-      message.textContent = [hint, changed ? 'Salve a seleção para aplicar a regra.' : ''].filter(Boolean).join(' ');
+      const hint = selected
+        ? ruleDescriptions[selected.objective_type].label
+        : availableRules.length
+          ? 'Selecione uma regra para preparar o atendimento.'
+          : '';
+      message.textContent = [hint, changed ? 'Salve a seleção para aplicar a regra.' : '']
+        .filter(Boolean)
+        .join(' ');
       message.hidden = !message.textContent;
     }
     const edit = form.querySelector('[data-edit-linked-rule]') as unknown as HTMLButtonElement;
@@ -56,7 +64,7 @@ function mountChannelForm(channel: SupportedChannel) {
       option.textContent = rule.name;
       selector.append(option);
     }
-    selector.value = value && availableRules.some(rule => rule.id === value) ? value : '';
+    selector.value = value && availableRules.some((rule) => rule.id === value) ? value : '';
     renderRuleHint();
   }
 
@@ -74,13 +82,18 @@ function mountChannelForm(channel: SupportedChannel) {
     status.hidden = false;
     status.textContent = 'Carregando ativação…';
     try {
-      const [response, rules] = await Promise.all([configApi.channel(channel, workspace), directory]);
+      const [response, rules] = await Promise.all([
+        configApi.channel(channel, workspace),
+        directory,
+      ]);
       const data = await response.json();
       if (revision !== loadRevision || workspace !== ruleWorkspace()) return;
       if (!response.ok) throw new Error(data.error || 'Não foi possível carregar o canal.');
       loadedWorkspace = workspace;
-      dashboardState.currentConfig = { ...dashboardState.currentConfig,
-        channels: { ...dashboardState.currentConfig?.channels,[channel]:data.config } };
+      dashboardState.currentConfig = {
+        ...dashboardState.currentConfig,
+        channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config },
+      };
       availableRules = rules;
       savedRule = data.config.rule_id ?? null;
       savedCatalogActions = catalogActions.checked = data.config.allow_catalog_actions === true;
@@ -89,7 +102,8 @@ function mountChannelForm(channel: SupportedChannel) {
       status.hidden = true;
     } catch {
       if (revision !== loadRevision || workspace !== ruleWorkspace()) return;
-      status.textContent = 'Não foi possível carregar o vínculo deste canal. Reabra a página para tentar novamente.';
+      status.textContent =
+        'Não foi possível carregar o vínculo deste canal. Reabra a página para tentar novamente.';
     }
   }
 
@@ -101,30 +115,40 @@ function mountChannelForm(channel: SupportedChannel) {
     const current = () => revision === loadRevision && workspace === ruleWorkspace();
     const patch = {
       ...(pending() ? { rule_id: selector.value || null, previous_rule_id: savedRule } : {}),
-      ...(catalogActions.checked !== savedCatalogActions ? { allow_catalog_actions: catalogActions.checked } : {}),
+      ...(catalogActions.checked !== savedCatalogActions
+        ? { allow_catalog_actions: catalogActions.checked }
+        : {}),
     };
     saving = true;
     button.disabled = true;
     try {
-      let res = await configApi.saveChannel(channel,patch,workspace);
+      let res = await configApi.saveChannel(channel, patch, workspace);
       let data = await res.json();
       if (!current()) return;
       if (data.code === 'RULE_CONFIRMATION') {
-        if (!await confirmRuleImpact(data) || !current()) return;
-        res = await configApi.saveChannel(channel,{ ...patch, confirmation: data.confirmation },workspace);
+        if (!(await confirmRuleImpact(data)) || !current()) return;
+        res = await configApi.saveChannel(
+          channel,
+          { ...patch, confirmation: data.confirmation },
+          workspace,
+        );
         data = await res.json();
       }
       if (!current()) return;
-      if(!res.ok)throw new Error(data.error||'Não foi possível salvar o vínculo.');
-      dashboardState.currentConfig={...dashboardState.currentConfig,channels:{...dashboardState.currentConfig?.channels,[channel]:data.config}};
+      if (!res.ok) throw new Error(data.error || 'Não foi possível salvar o vínculo.');
+      dashboardState.currentConfig = {
+        ...dashboardState.currentConfig,
+        channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config },
+      };
       savedRule = data.config.rule_id ?? null;
       savedCatalogActions = data.config.allow_catalog_actions === true;
       await loadOnboarding();
       if (!current()) return;
       renderRuleHint();
-      showToast('Configurações do canal salvas.','emerald');
-    } catch(err) { if (current()) showToast(err.message,'rose'); }
-    finally {
+      showToast('Configurações do canal salvas.', 'emerald');
+    } catch (err) {
+      if (current()) showToast(err.message, 'rose');
+    } finally {
       saving = false;
       if (loadedWorkspace === ruleWorkspace() && !form.hidden) renderRuleHint();
     }
@@ -135,7 +159,7 @@ function mountChannelForm(channel: SupportedChannel) {
     if (ruleId) selectNavigationTab('regras', { ruleId, returnChannel: channel });
   });
 
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
     void saveRuleBinding();
   });
@@ -153,15 +177,21 @@ function mountChannelForm(channel: SupportedChannel) {
   };
 }
 
-const channelForms = { whatsapp: mountChannelForm('whatsapp'), instagram: mountChannelForm('instagram') };
+const channelForms = {
+  whatsapp: mountChannelForm('whatsapp'),
+  instagram: mountChannelForm('instagram'),
+};
 
 window.loadRuleChannels = async () => {
   const directory = rulesApi.list(ruleWorkspace());
-  await Promise.all([channelForms.whatsapp?.load(directory), channelForms.instagram?.load(directory)]);
+  await Promise.all([
+    channelForms.whatsapp?.load(directory),
+    channelForms.instagram?.load(directory),
+  ]);
   window.pazoUI?.refresh();
 };
 
-window.hasPendingRule = channel => channelForms[channel]?.pending() === true;
-window.refreshRuleOptions = rules => {
+window.hasPendingRule = (channel) => channelForms[channel]?.pending() === true;
+window.refreshRuleOptions = (rules) => {
   for (const form of Object.values(channelForms)) form?.refreshOptions(rules);
 };

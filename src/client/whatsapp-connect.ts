@@ -24,7 +24,10 @@ let esNotice = '';
 async function loadClinicSettingsView() {
   try {
     const res = await fetch('/api/clinic/whatsapp/status');
-    if (res.status === 401) { window.location.href = '/login'; return; }
+    if (res.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Não foi possível consultar o WhatsApp.');
     clinicWhatsappState = data.whatsapp;
@@ -33,10 +36,13 @@ async function loadClinicSettingsView() {
     esNotice = '';
     renderWhatsappSettingsCard();
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Não foi possível consultar o WhatsApp.';
+    const message =
+      error instanceof Error ? error.message : 'Não foi possível consultar o WhatsApp.';
     const noticeEl = document.getElementById('settingsWhatsappNotice');
     if (noticeEl) noticeEl.textContent = message;
-    const connectBtn = document.getElementById('btnLaunchEmbeddedSignup') as HTMLButtonElement | null;
+    const connectBtn = document.getElementById(
+      'btnLaunchEmbeddedSignup',
+    ) as HTMLButtonElement | null;
     if (connectBtn) connectBtn.disabled = true;
     showToast(message, 'rose');
   }
@@ -49,18 +55,23 @@ function renderWhatsappSettingsCard() {
   const statusEl = document.getElementById('settingsWhatsappStatus');
   const noticeEl = document.getElementById('settingsWhatsappNotice');
   const connectBtn = document.getElementById('btnLaunchEmbeddedSignup') as HTMLButtonElement | null;
-  const disconnectBtn = document.getElementById('btnDisconnectWhatsapp') as HTMLButtonElement | null;
+  const disconnectBtn = document.getElementById(
+    'btnDisconnectWhatsapp',
+  ) as HTMLButtonElement | null;
 
   const es = wa.embedded_signup;
   const esEnabled = Boolean(es?.enabled);
   const pending = wa.pending_signup_id;
-  const needsReconnect = Boolean(wa.configured && (wa.health_status === 'disconnected' || wa.health_status === 'error'));
+  const needsReconnect = Boolean(
+    wa.configured && (wa.health_status === 'disconnected' || wa.health_status === 'error'),
+  );
   const connected = Boolean(wa.configured && !needsReconnect);
 
   if (statusEl) {
     if (connected) {
       const details = [wa.display_phone_number, wa.verified_name].filter(Boolean).join(' · ');
-      const label = wa.connection_mode === 'coexistence' ? 'Conectado com Coexistência' : 'Conectado';
+      const label =
+        wa.connection_mode === 'coexistence' ? 'Conectado com Coexistência' : 'Conectado';
       statusEl.textContent = details ? label + ' · ' + details : label;
     } else if (needsReconnect) {
       statusEl.textContent = 'Reconexão necessária';
@@ -72,7 +83,11 @@ function renderWhatsappSettingsCard() {
   if (connectBtn) {
     connectBtn.textContent = esBusy
       ? 'Aguardando janela da Meta…'
-      : pending ? 'Continuar conexão' : needsReconnect ? 'Reconectar WhatsApp' : 'Conectar WhatsApp';
+      : pending
+        ? 'Continuar conexão'
+        : needsReconnect
+          ? 'Reconectar WhatsApp'
+          : 'Conectar WhatsApp';
     connectBtn.hidden = connected && !pending;
     connectBtn.disabled = esBusy || !canManageWorkspaceState || !canConnectOAuthState || !esEnabled;
   }
@@ -86,9 +101,11 @@ function renderWhatsappSettingsCard() {
     if (esNotice) {
       noticeEl.textContent = esNotice;
     } else if (!canManageWorkspaceState) {
-      noticeEl.textContent = 'Somente o responsável pela conta pode conectar ou desconectar o número.';
+      noticeEl.textContent =
+        'Somente o responsável pela conta pode conectar ou desconectar o número.';
     } else if (!canConnectOAuthState && !connected) {
-      noticeEl.textContent = 'A conexão inicial do WhatsApp com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
+      noticeEl.textContent =
+        'A conexão inicial do WhatsApp com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
     } else if (!esEnabled && !connected) {
       noticeEl.textContent = 'A conexão com o WhatsApp está indisponível neste ambiente.';
     } else if (pending) {
@@ -114,17 +131,28 @@ function renderSyncStatus(wa: ClinicWhatsAppStatus) {
   if (!status) return;
   clearTimeout(syncTimer);
   const labels: Record<string, string> = {
-    pending: 'Aguardando início', requesting: 'Solicitando à Meta', syncing: 'Sincronizando',
-    complete: 'Importação concluída', declined: 'Compartilhamento recusado', failed: 'Falha na importação',
+    pending: 'Aguardando início',
+    requesting: 'Solicitando à Meta',
+    syncing: 'Sincronizando',
+    complete: 'Importação concluída',
+    declined: 'Compartilhamento recusado',
+    failed: 'Falha na importação',
     canceled: 'Importação interrompida',
   };
   const sync = wa.sync ?? [];
   status.hidden = sync.length === 0;
-  status.textContent = sync.map(item => {
-    const name = item.kind === 'history' ? 'Histórico' : 'Contatos';
-    return name + ' · ' + (labels[item.status] ?? '') + (item.status === 'syncing' && item.progress ? ' ' + item.progress + '%' : '');
-  }).join('  |  ');
-  if (sync.some(item => ['pending','requesting','syncing'].includes(item.status))) {
+  status.textContent = sync
+    .map((item) => {
+      const name = item.kind === 'history' ? 'Histórico' : 'Contatos';
+      return (
+        name +
+        ' · ' +
+        (labels[item.status] ?? '') +
+        (item.status === 'syncing' && item.progress ? ' ' + item.progress + '%' : '')
+      );
+    })
+    .join('  |  ');
+  if (sync.some((item) => ['pending', 'requesting', 'syncing'].includes(item.status))) {
     syncTimer = setTimeout(async () => {
       if (document.getElementById('viewSettings')?.classList.contains('hidden') || esBusy) return;
       try {
@@ -133,7 +161,9 @@ function renderSyncStatus(wa: ClinicWhatsAppStatus) {
           clinicWhatsappState = (await response.json()).whatsapp;
           renderWhatsappSettingsCard();
         }
-      } catch { if (clinicWhatsappState === wa) renderSyncStatus(wa); }
+      } catch {
+        if (clinicWhatsappState === wa) renderSyncStatus(wa);
+      }
     }, 8000);
   }
 }
@@ -184,7 +214,11 @@ function ensureMetaSdkLoaded(appId: string, graphVersion?: string) {
       js.onerror = () => {
         clearTimeout(timeout);
         js.remove();
-        reject(new Error('Não foi possível baixar o SDK da Meta. Verifique bloqueadores de anúncio/popup.'));
+        reject(
+          new Error(
+            'Não foi possível baixar o SDK da Meta. Verifique bloqueadores de anúncio/popup.',
+          ),
+        );
       };
       document.head.appendChild(js);
     }
@@ -204,31 +238,54 @@ function stopSignup(message: string) {
 }
 
 function handleMetaEmbeddedMessage(event: MessageEvent) {
-  if (!esAttemptId || esExchangeStarted || !/^https:\/\/([a-z0-9-]+\.)?facebook\.com$/i.test(event.origin || '')) return;
+  if (
+    !esAttemptId ||
+    esExchangeStarted ||
+    !/^https:\/\/([a-z0-9-]+\.)?facebook\.com$/i.test(event.origin || '')
+  )
+    return;
   let data = event.data;
   if (typeof data === 'string') {
-    try { data = JSON.parse(data); } catch { return; }
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return;
+    }
   }
   if (data?.type !== 'WA_EMBEDDED_SIGNUP') return;
   if (data.event === 'CANCEL' || data.event === 'ERROR') {
-    stopSignup(data.event === 'CANCEL' ? 'Conexão cancelada.' : 'Não foi possível concluir a conexão com a Meta.');
+    stopSignup(
+      data.event === 'CANCEL'
+        ? 'Conexão cancelada.'
+        : 'Não foi possível concluir a conexão com a Meta.',
+    );
     return;
   }
   if (data.event !== 'FINISH' && data.event !== 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') return;
   const payload = data.data;
-  if (!payload || typeof payload.phone_number_id !== 'string' || !Array.isArray(payload.messaging_account_ids)
-      || typeof payload.is_on_biz_app !== 'boolean') {
+  if (
+    !payload ||
+    typeof payload.phone_number_id !== 'string' ||
+    !Array.isArray(payload.messaging_account_ids) ||
+    typeof payload.is_on_biz_app !== 'boolean'
+  ) {
     stopSignup('A Meta não retornou os dados do cadastro v5. Abra a conexão novamente.');
     return;
   }
   esSessionPayload = {
-    phone_number_id: payload.phone_number_id, messaging_account_ids: payload.messaging_account_ids,
+    phone_number_id: payload.phone_number_id,
+    messaging_account_ids: payload.messaging_account_ids,
     is_on_biz_app: payload.is_on_biz_app,
   };
-  if (esPendingAuthCode) void completeEmbeddedSignupExchange(esAttemptId, esPendingAuthCode, esSessionPayload);
+  if (esPendingAuthCode)
+    void completeEmbeddedSignupExchange(esAttemptId, esPendingAuthCode, esSessionPayload);
 }
 
-async function completeEmbeddedSignupExchange(attemptId: string, code?: string, session?: MetaSignupSession) {
+async function completeEmbeddedSignupExchange(
+  attemptId: string,
+  code?: string,
+  session?: MetaSignupSession,
+) {
   if (esExchangeStarted) return;
   clearTimeout(esGraceTimer ?? undefined);
   esExchangeStarted = true;
@@ -237,12 +294,14 @@ async function completeEmbeddedSignupExchange(attemptId: string, code?: string, 
   renderWhatsappSettingsCard();
   try {
     const res = await fetch('/api/clinic/whatsapp/embedded-signup', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ attempt_id: attemptId, code, ...session }),
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      if (clinicWhatsappState) clinicWhatsappState.pending_signup_id = data.pending_signup_id ?? null;
+      if (clinicWhatsappState)
+        clinicWhatsappState.pending_signup_id = data.pending_signup_id ?? null;
       esNotice = data.error || 'Não foi possível concluir a conexão.';
       showToast(esNotice, 'rose');
       return;
@@ -292,30 +351,42 @@ async function launchMetaEmbeddedSignup() {
   try {
     const [response] = await Promise.all([
       fetch('/api/clinic/whatsapp/embedded-signup/start', { method: 'POST' }),
-      ensureMetaSdkLoaded(es.app_id, es.graph_version).catch(error => {
+      ensureMetaSdkLoaded(es.app_id, es.graph_version).catch((error) => {
         esMetaSdkPromise = null;
         esInitializedAppId = null;
         throw error;
       }),
     ]);
     const data = await response.json();
-    if (!response.ok || typeof data.attempt_id !== 'string') throw new Error(data.error || 'Não foi possível iniciar a conexão.');
+    if (!response.ok || typeof data.attempt_id !== 'string')
+      throw new Error(data.error || 'Não foi possível iniciar a conexão.');
     const attemptId = data.attempt_id;
     esAttemptId = attemptId;
-    window.FB.login((response: { authResponse?: { code?: string } } | null) => {
-      if (esAttemptId !== attemptId) return;
-      const code = response?.authResponse?.code;
-      if (!code) {
-        stopSignup('Conexão cancelada.');
-        return;
-      }
-      esPendingAuthCode = code;
-      if (esSessionPayload) void completeEmbeddedSignupExchange(attemptId, code, esSessionPayload);
-      else esGraceTimer = setTimeout(() => stopSignup('A Meta não confirmou o número selecionado. Tente conectar novamente.'), 6000);
-    }, {
-      config_id: es.config_id, response_type: 'code', override_default_response_type: true,
-      extras: { version: 'v5' },
-    });
+    window.FB.login(
+      (response: { authResponse?: { code?: string } } | null) => {
+        if (esAttemptId !== attemptId) return;
+        const code = response?.authResponse?.code;
+        if (!code) {
+          stopSignup('Conexão cancelada.');
+          return;
+        }
+        esPendingAuthCode = code;
+        if (esSessionPayload)
+          void completeEmbeddedSignupExchange(attemptId, code, esSessionPayload);
+        else
+          esGraceTimer = setTimeout(
+            () =>
+              stopSignup('A Meta não confirmou o número selecionado. Tente conectar novamente.'),
+            6000,
+          );
+      },
+      {
+        config_id: es.config_id,
+        response_type: 'code',
+        override_default_response_type: true,
+        extras: { version: 'v5' },
+      },
+    );
   } catch (error) {
     stopSignup(error instanceof Error ? error.message : 'Não foi possível iniciar a conexão.');
     showToast(esNotice, 'rose');
@@ -337,7 +408,7 @@ pinDialog?.addEventListener('close', () => {
   pinForm?.reset();
   if (pinResult) pinResult.textContent = '';
 });
-pinForm?.addEventListener('submit', async event => {
+pinForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!pinPassword || !pinResult) return;
   const submit = document.getElementById('whatsappPinSubmit') as HTMLButtonElement | null;
@@ -349,12 +420,16 @@ pinForm?.addEventListener('submit', async event => {
   pinPassword.value = '';
   try {
     const response = await fetch('/api/clinic/whatsapp/registration-pin', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ currentPassword }),
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword }),
     });
     const data = await response.json();
-    if (view === pinView && pinDialog?.open) pinResult.textContent = response.ok ? 'PIN de registro · ' + data.pin : data.error;
+    if (view === pinView && pinDialog?.open)
+      pinResult.textContent = response.ok ? 'PIN de registro · ' + data.pin : data.error;
   } catch {
-    if (view === pinView) pinResult.textContent = 'Não foi possível consultar o PIN. Tente novamente.';
+    if (view === pinView)
+      pinResult.textContent = 'Não foi possível consultar o PIN. Tente novamente.';
   } finally {
     if (submit) submit.disabled = false;
   }
@@ -367,8 +442,8 @@ async function handleDisconnectWhatsApp() {
     {
       title: 'Desconectar o WhatsApp?',
       message: clinicWhatsappState?.has_registration_pin
-      ? 'Guarde o PIN de registro antes de desconectar. O atendimento automático será interrompido.'
-      : 'O atendimento automático será interrompido até reconectar.',
+        ? 'Guarde o PIN de registro antes de desconectar. O atendimento automático será interrompido.'
+        : 'O atendimento automático será interrompido até reconectar.',
       action: 'Desconectar WhatsApp',
       danger: true,
       opener,
@@ -396,7 +471,7 @@ async function handleDisconnectWhatsApp() {
         esBusy = false;
         renderWhatsappSettingsCard();
       }
-    }
+    },
   );
 }
 

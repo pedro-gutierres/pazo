@@ -5,7 +5,7 @@ import {
   PAZO_PUBLIC_THEME_SCRIPT,
   PAZO_STYLE_LINKS,
   PAZO_UI_SCRIPT,
-} from "./brand";
+} from './brand';
 
 export const REGISTER_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crie sua conta | Pazo</title>${PAZO_PUBLIC_THEME_INIT}${PAZO_STYLE_LINKS}${PAZO_FONT_LINK}</head><body class="pazo-public pazo-quiz-page"><div class="pazo-public-header-wrap"><header class="pazo-public-header"><a href="/" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a><div class="pazo-public-header-end">${PAZO_PUBLIC_THEME_BUTTON}<a href="/login" class="pazo-text-button">Já tenho conta</a></div></header></div>
 <main class="pazo-quiz-layout"><section class="pazo-card pazo-quiz-card" aria-label="Cadastro gratuito"><div id="errorAlert" class="hidden pazo-note pazo-auth-error" role="alert"><span id="errorMessage"></span></div>

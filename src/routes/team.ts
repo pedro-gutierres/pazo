@@ -2,7 +2,12 @@
 import type { Env } from '../shared/types';
 import { jsonResponse } from '../shared/http';
 import { authenticateAccount } from '../account/api-auth';
-import { createSessionToken, hasAuthSecret, isSuperAdminAuthorized, makeSessionCookie } from '../account/auth';
+import {
+  createSessionToken,
+  hasAuthSecret,
+  isSuperAdminAuthorized,
+  makeSessionCookie,
+} from '../account/auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { teamPortalOrigin } from '../account/portal-host';
 import { resolvePortalLandingPath } from '../account/team-access';
@@ -45,7 +50,10 @@ export async function handleTeamRoutes(
     const inviteInspectMatch = /^\/api\/team\/invite\/([^/]+)$/.exec(path);
     if (inviteInspectMatch) {
       if (portal.kind !== 'team') {
-        return jsonResponse({ error: 'Abra o link de convite pelo endereço exclusivo da equipe.' }, 404);
+        return jsonResponse(
+          { error: 'Abra o link de convite pelo endereço exclusivo da equipe.' },
+          404,
+        );
       }
       if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
       const token = decodeURIComponent(inviteInspectMatch[1]);
@@ -56,7 +64,10 @@ export async function handleTeamRoutes(
     const inviteAcceptMatch = /^\/api\/team\/invite\/([^/]+)\/accept$/.exec(path);
     if (inviteAcceptMatch) {
       if (portal.kind !== 'team') {
-        return jsonResponse({ error: 'Abra o link de convite pelo endereço exclusivo da equipe.' }, 404);
+        return jsonResponse(
+          { error: 'Abra o link de convite pelo endereço exclusivo da equipe.' },
+          404,
+        );
       }
       if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
       if (!hasAuthSecret(env.AUTH_SECRET)) {
@@ -79,16 +90,18 @@ export async function handleTeamRoutes(
         },
         env.AUTH_SECRET,
       );
-      return jsonResponse(
-        { success: true, redirect },
-        200,
-        { 'Set-Cookie': makeSessionCookie(sessionToken, isSecure), ...noStore },
-      );
+      return jsonResponse({ success: true, redirect }, 200, {
+        'Set-Cookie': makeSessionCookie(sessionToken, isSecure),
+        ...noStore,
+      });
     }
 
     // 2) Rotas de gestão de equipe (exclusivas do titular no domínio principal)
     if (portal.kind !== 'main') {
-      return jsonResponse({ error: 'A gestão da equipe está disponível apenas no painel principal do titular.' }, 403);
+      return jsonResponse(
+        { error: 'A gestão da equipe está disponível apenas no painel principal do titular.' },
+        403,
+      );
     }
 
     const account = await authenticateAccount(request, env, portal);
@@ -133,7 +146,13 @@ export async function handleTeamRoutes(
 
     const resendMatch = /^\/api\/team\/invites\/([^/]+)\/resend$/.exec(path);
     if (resendMatch && request.method === 'POST') {
-      const resent = await resendTeamInvite(env.DB, env, url, user, decodeURIComponent(resendMatch[1]));
+      const resent = await resendTeamInvite(
+        env.DB,
+        env,
+        url,
+        user,
+        decodeURIComponent(resendMatch[1]),
+      );
       return jsonResponse({ success: true, ...resent }, 200, noStore);
     }
 
@@ -161,7 +180,10 @@ export async function handleTeamRoutes(
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {
     if (error instanceof TeamError) {
-      return jsonResponse({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
+      return jsonResponse(
+        { error: error.message, ...(error.code ? { code: error.code } : {}) },
+        error.status,
+      );
     }
     console.error('[TEAM_ROUTE_ERROR]', error instanceof Error ? error.message : String(error));
     return jsonResponse({ error: 'Não foi possível concluir a operação da equipe.' }, 500);

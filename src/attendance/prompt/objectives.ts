@@ -26,17 +26,27 @@ export function buildObjectiveSection(
   ];
 
   if (context?.support) {
-    lines.push('- O contato está em assunto de suporte existente: resolva usando apenas o histórico e as informações do negócio. Não inicie venda ou nova reserva.');
+    lines.push(
+      '- O contato está em assunto de suporte existente: resolva usando apenas o histórico e as informações do negócio. Não inicie venda ou nova reserva.',
+    );
   } else if (qualifying) {
     lines.push('- Objetivo da regra: Qualificar o contato usando as perguntas da regra.');
   } else if (agenda) {
-    lines.push('- Objetivo da regra: Agendar horário. Confirme o nome, o serviço e o melhor dia e período.');
+    lines.push(
+      '- Objetivo da regra: Agendar horário. Confirme o nome, o serviço e o melhor dia e período.',
+    );
   } else if (rule?.objective_type === 'sell_link') {
-    lines.push('- Objetivo da regra: Orientar a compra dos produtos selecionados e enviar somente links ou instruções oficiais.');
+    lines.push(
+      '- Objetivo da regra: Orientar a compra dos produtos selecionados e enviar somente links ou instruções oficiais.',
+    );
   } else if (rule?.objective_type === 'support_triage') {
-    lines.push('- Objetivo da regra: Prestar suporte geral usando os dados do negócio, o catálogo completo e as perguntas frequentes.');
+    lines.push(
+      '- Objetivo da regra: Prestar suporte geral usando os dados do negócio, o catálogo completo e as perguntas frequentes.',
+    );
   } else {
-    lines.push('- Encaminhe dúvidas de disponibilidade à equipe. Evite oferecer, registrar ou confirmar horários.');
+    lines.push(
+      '- Encaminhe dúvidas de disponibilidade à equipe. Evite oferecer, registrar ou confirmar horários.',
+    );
   }
 
   switch (rule?.objective_type) {
@@ -50,7 +60,9 @@ export function buildObjectiveSection(
       break;
 
     case 'qualify_handoff': {
-      const meetingService = meeting ? catalogItems(cfg).find(item => item.id === meeting.service_id) : undefined;
+      const meetingService = meeting
+        ? catalogItems(cfg).find((item) => item.id === meeting.service_id)
+        : undefined;
       lines.push(
         '- Faça as perguntas de qualificação uma por vez e aproveite as respostas já dadas. Avalie se o perfil e a necessidade demonstrados nas respostas se encaixam no que o negócio oferece.',
         '- Só encaminhe ou ofereça uma reunião depois de concluir que o contato se qualifica. Se faltarem respostas para decidir, continue a qualificação. Receber um pedido de contato ou de horário, por si só, não qualifica o lead.',
@@ -66,42 +78,58 @@ export function buildObjectiveSection(
           '- Apresente ao lead o dia, o horário e o closer retornados pela ferramenta. Chame agendar_horario (com qualified=true) SOMENTE após o lead aceitar esse horário.',
         );
         if (meeting.outside_hours_instruction) {
-          lines.push(`- Quando o contato pedir horário fora do expediente do especialista, siga esta orientação no lugar de sugerir automaticamente outro horário: ${meeting.outside_hours_instruction}`);
+          lines.push(
+            `- Quando o contato pedir horário fora do expediente do especialista, siga esta orientação no lugar de sugerir automaticamente outro horário: ${meeting.outside_hours_instruction}`,
+          );
         }
       } else if (whatsappHandoff) {
-        lines.push('- Após qualificar, informe que o atendimento pode continuar com a equipe e chame transferir_para_equipe com qualified=true. O sistema anexa automaticamente o contato de WhatsApp cadastrado — não digite número ou link manualmente.');
+        lines.push(
+          '- Após qualificar, informe que o atendimento pode continuar com a equipe e chame transferir_para_equipe com qualified=true. O sistema anexa automaticamente o contato de WhatsApp cadastrado — não digite número ou link manualmente.',
+        );
       } else {
-        lines.push('- Após qualificar, encaminhe a conversa para a equipe assumir chamando transferir_para_equipe com qualified=true.');
+        lines.push(
+          '- Após qualificar, encaminhe a conversa para a equipe assumir chamando transferir_para_equipe com qualified=true.',
+        );
       }
       break;
     }
 
     case 'sell_link': {
       const selected = selectedCatalogItems(cfg, rule) ?? [];
-      const hasManualPayment = selected.some(item => item.no_checkout_url === true);
-      lines.push(hasManualPayment
-        ? '- Envie apenas o link de pagamento oficial cadastrado para a oferta escolhida. Se o produto não tiver link, explique como funciona o pagamento com base nas instruções cadastradas e não invente link.'
-        : '- Compartilhe somente o link de pagamento oficial cadastrado da oferta escolhida.');
+      const hasManualPayment = selected.some((item) => item.no_checkout_url === true);
+      lines.push(
+        hasManualPayment
+          ? '- Envie apenas o link de pagamento oficial cadastrado para a oferta escolhida. Se o produto não tiver link, explique como funciona o pagamento com base nas instruções cadastradas e não invente link.'
+          : '- Compartilhe somente o link de pagamento oficial cadastrado da oferta escolhida.',
+      );
       if (selected.length > 1) {
         lines.push(
           '- Ao recomendar produtos, siga a ordem de preferência das ofertas prioritárias da regra entre as opções que atendem à necessidade do contato. Respeite a escolha expressa do contato e as orientações de cada produto.',
           `- Antes de ${hasManualPayment ? 'orientar o pagamento ou enviar um link' : 'enviar qualquer link'}, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.`,
         );
       }
-      lines.push('- Use a ferramenta obter_link_compra sempre que precisar validar ou obter o link oficial ou as instruções de pagamento de um produto.');
+      lines.push(
+        '- Use a ferramenta obter_link_compra sempre que precisar validar ou obter o link oficial ou as instruções de pagamento de um produto.',
+      );
       break;
     }
 
     case 'support_triage':
-      lines.push('- Preste suporte geral usando os dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes desta regra. Adapte o próximo passo ao que o cliente precisa.');
+      lines.push(
+        '- Preste suporte geral usando os dados do negócio, o catálogo de produtos e serviços e as perguntas frequentes desta regra. Adapte o próximo passo ao que o cliente precisa.',
+      );
       if (rule.steps.escalation_rule) {
-        lines.push(`- Quando a FAQ não resolver a dúvida, encaminhe à equipe usando transferir_para_equipe conforme este critério: ${rule.steps.escalation_rule}`);
+        lines.push(
+          `- Quando a FAQ não resolver a dúvida, encaminhe à equipe usando transferir_para_equipe conforme este critério: ${rule.steps.escalation_rule}`,
+        );
       }
       break;
   }
 
   if (simulation) {
-    lines.push('- Esta é uma simulação com contato fictício: demonstre o atendimento segundo os dados cadastrados, use exemplos claramente fictícios quando necessário e nunca mencione nomes internos de ferramentas ao cliente.');
+    lines.push(
+      '- Esta é uma simulação com contato fictício: demonstre o atendimento segundo os dados cadastrados, use exemplos claramente fictícios quando necessário e nunca mencione nomes internos de ferramentas ao cliente.',
+    );
   }
 
   return lines;

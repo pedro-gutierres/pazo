@@ -5,7 +5,9 @@ export const instagramGraph = 'https://graph.facebook.com/v27.0';
 export const instagramWindowMs = 24 * 60 * 60 * 1000;
 
 function object(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 export function instagramId(value: unknown): string | null {
@@ -13,8 +15,19 @@ export function instagramId(value: unknown): string | null {
 }
 
 export function instagramMediaType(mime: string): InstagramAttachment['type'] | null {
-  if (['image/jpeg','image/png','image/gif','image/webp'].includes(mime)) return 'image';
-  if (['audio/aac', 'audio/mp4', 'audio/wav', 'audio/x-wav', 'audio/x-m4a', 'audio/mpeg', 'audio/ogg'].includes(mime)) return 'audio';
+  if (['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(mime)) return 'image';
+  if (
+    [
+      'audio/aac',
+      'audio/mp4',
+      'audio/wav',
+      'audio/x-wav',
+      'audio/x-m4a',
+      'audio/mpeg',
+      'audio/ogg',
+    ].includes(mime)
+  )
+    return 'audio';
   return null;
 }
 
@@ -27,9 +40,16 @@ function metaMediaUrl(url: string) {
   try {
     const parsed = new URL(url);
     const domains = ['fbcdn.net', 'cdninstagram.com', 'fbsbx.com'];
-    return parsed.protocol === 'https:' && !parsed.port && !parsed.username && !parsed.password
-      && domains.some(domain => parsed.hostname === domain || parsed.hostname.endsWith('.' + domain));
-  } catch { return false; }
+    return (
+      parsed.protocol === 'https:' &&
+      !parsed.port &&
+      !parsed.username &&
+      !parsed.password &&
+      domains.some((domain) => parsed.hostname === domain || parsed.hostname.endsWith('.' + domain))
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
@@ -47,11 +67,29 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
       const recipient = instagramId(object(event?.recipient)?.id);
       const timestampMs = event?.timestamp;
       const mid = message?.mid;
-      if (!event || !message || !sender || sender === account || recipient !== account
-        || event.read || event.delivery || message.is_echo || message.is_deleted || message.is_self
-        || typeof mid !== 'string' || !mid.trim() || mid.length > 512
-        || typeof timestampMs !== 'number' || !Number.isSafeInteger(timestampMs) || timestampMs <= 0) continue;
-      const text = typeof message.text === 'string' && message.text.trim() ? message.text.slice(0, 10_000) : null;
+      if (
+        !event ||
+        !message ||
+        !sender ||
+        sender === account ||
+        recipient !== account ||
+        event.read ||
+        event.delivery ||
+        message.is_echo ||
+        message.is_deleted ||
+        message.is_self ||
+        typeof mid !== 'string' ||
+        !mid.trim() ||
+        mid.length > 512 ||
+        typeof timestampMs !== 'number' ||
+        !Number.isSafeInteger(timestampMs) ||
+        timestampMs <= 0
+      )
+        continue;
+      const text =
+        typeof message.text === 'string' && message.text.trim()
+          ? message.text.slice(0, 10_000)
+          : null;
       const attachments: InstagramAttachment[] = [];
       if (Array.isArray(message.attachments)) {
         for (const rawAttachment of message.attachments.slice(0, 10)) {
@@ -59,14 +97,25 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
           const content = object(attachment?.payload);
           if (attachment?.type === 'story_mention') continue;
           const url = content?.url;
-          if ((attachment?.type === 'image' || attachment?.type === 'audio') && typeof url === 'string'
-            && url.length < 8000 && metaMediaUrl(url)) attachments.push({ type: attachment.type, url });
+          if (
+            (attachment?.type === 'image' || attachment?.type === 'audio') &&
+            typeof url === 'string' &&
+            url.length < 8000 &&
+            metaMediaUrl(url)
+          )
+            attachments.push({ type: attachment.type, url });
         }
       }
-      if (text || attachments.length) jobs.push({
-        channel: 'instagram', externalAccountId: account, externalContactId: sender,
-        externalMessageId: mid, timestampMs, text, attachments,
-      });
+      if (text || attachments.length)
+        jobs.push({
+          channel: 'instagram',
+          externalAccountId: account,
+          externalContactId: sender,
+          externalMessageId: mid,
+          timestampMs,
+          text,
+          attachments,
+        });
     }
   }
   return jobs;
@@ -96,37 +145,66 @@ export function splitInstagramText(text: string): string[] {
 }
 
 export class InstagramSendError extends Error {
-  constructor(readonly definitelyUnsent: boolean, readonly retryable: boolean, readonly accountError = false) {
+  constructor(
+    readonly definitelyUnsent: boolean,
+    readonly retryable: boolean,
+    readonly accountError = false,
+  ) {
     super('A Meta não confirmou o envio pelo Instagram.');
   }
 }
 
-async function instagramSend(accountId: string, token: string, contactId: string, message: unknown): Promise<string> {
+async function instagramSend(
+  accountId: string,
+  token: string,
+  contactId: string,
+  message: unknown,
+): Promise<string> {
   const response = await fetch(`${instagramGraph}/${encodeURIComponent(accountId)}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ recipient: { id: contactId }, message }),
     signal: AbortSignal.timeout(12_000),
   });
-  const result = await response.json<{ message_id?: string; error?: { code?: number; is_transient?: boolean } }>().catch(() => null);
+  const result = await response
+    .json<{ message_id?: string; error?: { code?: number; is_transient?: boolean } }>()
+    .catch(() => null);
   if (response.ok && result?.message_id) return result.message_id;
   const code = result?.error?.code;
   const rejected = response.status >= 400 && response.status < 500;
   const accountError = code === 190 || code === 102 || response.status === 401;
-  throw new InstagramSendError(rejected, rejected && !accountError && (response.status === 429 || result?.error?.is_transient === true), accountError);
+  throw new InstagramSendError(
+    rejected,
+    rejected && !accountError && (response.status === 429 || result?.error?.is_transient === true),
+    accountError,
+  );
 }
 
-export const sendInstagramText = (_env: Env, accountId: string, token: string, contactId: string, text: string) =>
-  instagramSend(accountId, token, contactId, { text });
+export const sendInstagramText = (
+  _env: Env,
+  accountId: string,
+  token: string,
+  contactId: string,
+  text: string,
+) => instagramSend(accountId, token, contactId, { text });
 
-export const sendInstagramMedia = (accountId: string, token: string, contactId: string, type: InstagramAttachment['type'], url: string) =>
-  instagramSend(accountId, token, contactId, { attachment: { type, payload: { url } } });
+export const sendInstagramMedia = (
+  accountId: string,
+  token: string,
+  contactId: string,
+  type: InstagramAttachment['type'],
+  url: string,
+) => instagramSend(accountId, token, contactId, { attachment: { type, payload: { url } } });
 
 export async function getInstagramContact(token: string, id: string) {
   try {
-    const response = await fetch(`${instagramGraph}/${encodeURIComponent(id)}?fields=name,username`, {
-      headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(4000),
-    });
+    const response = await fetch(
+      `${instagramGraph}/${encodeURIComponent(id)}?fields=name,username`,
+      {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(4000),
+      },
+    );
     if (response.ok) {
       const profile = await response.json<{ username?: string; name?: string }>();
       return {
@@ -134,16 +212,25 @@ export async function getInstagramContact(token: string, id: string) {
         name: typeof profile.name === 'string' ? profile.name.slice(0, 160) : null,
       };
     }
-  } catch { /* Profile access is optional. */ }
+  } catch {
+    /* Profile access is optional. */
+  }
   return { username: null, name: null };
 }
 
 export async function downloadInstagramMedia(attachment: InstagramAttachment) {
   if (!metaMediaUrl(attachment.url)) throw new Error('Origem do anexo inválida.');
   const limit = instagramMediaLimit(attachment.type);
-  const response = await fetch(attachment.url, { redirect: 'error', signal: AbortSignal.timeout(9000) });
+  const response = await fetch(attachment.url, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(9000),
+  });
   const mimeType = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
-  if (!response.ok || instagramMediaType(mimeType) !== attachment.type || Number(response.headers.get('content-length')) > limit) {
+  if (
+    !response.ok ||
+    instagramMediaType(mimeType) !== attachment.type ||
+    Number(response.headers.get('content-length')) > limit
+  ) {
     await response.body?.cancel();
     throw new Error('Anexo indisponível.');
   }
@@ -151,7 +238,7 @@ export async function downloadInstagramMedia(attachment: InstagramAttachment) {
 }
 
 export function hexBytes(buffer: ArrayBuffer) {
-  return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
+  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 const encoder = new TextEncoder();
@@ -160,7 +247,13 @@ const mediaPath = '/instagram/media';
 async function mediaKey(env: Env) {
   const secret = env.TOKEN_ENCRYPTION_KEY?.trim() || env.AUTH_SECRET?.trim();
   if (!secret) throw new Error('Assinatura de mídia indisponível.');
-  return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  return crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
 }
 
 function mediaPayload(key: string, expires: number) {
@@ -169,27 +262,56 @@ function mediaPayload(key: string, expires: number) {
 
 export async function instagramMediaUrl(env: Env, origin: string, key: string) {
   const expires = Math.floor(Date.now() / 1000) + 300;
-  const signature = await crypto.subtle.sign('HMAC', await mediaKey(env), mediaPayload(key, expires));
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    await mediaKey(env),
+    mediaPayload(key, expires),
+  );
   const url = new URL(mediaPath, origin);
-  url.search = new URLSearchParams({ key, expires: String(expires), signature: hexBytes(signature) }).toString();
+  url.search = new URLSearchParams({
+    key,
+    expires: String(expires),
+    signature: hexBytes(signature),
+  }).toString();
   return url.toString();
 }
 
-export async function serveInstagramMedia(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function serveInstagramMedia(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
   if (url.pathname !== mediaPath) return null;
   const rejected = () => new Response(null, { status: 404, headers: SECURITY_HEADERS });
   if (!['GET', 'HEAD'].includes(request.method) || !env.MEDIA_BUCKET) return rejected();
   const key = url.searchParams.get('key') || '';
   const expires = Number(url.searchParams.get('expires'));
   const signature = url.searchParams.get('signature') || '';
-  if (!/^tenants\/[^/]+\/\d{4}-\d{2}\/ig-out-[\da-f-]+$/.test(key) || !/^[0-9a-f]{64}$/.test(signature)
-    || !Number.isSafeInteger(expires) || expires <= Date.now() / 1000) return rejected();
-  if (!await crypto.subtle.verify('HMAC', await mediaKey(env), Uint8Array.from(signature.match(/../g)!, byte => parseInt(byte, 16)), mediaPayload(key, expires))) return rejected();
+  if (
+    !/^tenants\/[^/]+\/\d{4}-\d{2}\/ig-out-[\da-f-]+$/.test(key) ||
+    !/^[0-9a-f]{64}$/.test(signature) ||
+    !Number.isSafeInteger(expires) ||
+    expires <= Date.now() / 1000
+  )
+    return rejected();
+  if (
+    !(await crypto.subtle.verify(
+      'HMAC',
+      await mediaKey(env),
+      Uint8Array.from(signature.match(/../g)!, (byte) => parseInt(byte, 16)),
+      mediaPayload(key, expires),
+    ))
+  )
+    return rejected();
   const file = await env.MEDIA_BUCKET.get(key);
   if (!file) return rejected();
   if (request.method === 'HEAD') await file.body.cancel();
-  return new Response(request.method === 'HEAD' ? null : file.body, { headers: {
-    ...SECURITY_HEADERS, 'content-type': file.httpMetadata?.contentType || 'application/octet-stream',
-    'content-length': String(file.size), 'cache-control': 'private, no-store',
-  } });
+  return new Response(request.method === 'HEAD' ? null : file.body, {
+    headers: {
+      ...SECURITY_HEADERS,
+      'content-type': file.httpMetadata?.contentType || 'application/octet-stream',
+      'content-length': String(file.size),
+      'cache-control': 'private, no-store',
+    },
+  });
 }

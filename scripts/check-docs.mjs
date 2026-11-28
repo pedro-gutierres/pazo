@@ -23,9 +23,7 @@ function walkMarkdown(dir, out = []) {
 const existingMigrations = new Set(
   fs.readdirSync(path.join(ROOT, 'migrations')).filter((f) => f.endsWith('.sql')),
 );
-const existingMigrationNums = new Set(
-  [...existingMigrations].map((f) => f.slice(0, 4)),
-);
+const existingMigrationNums = new Set([...existingMigrations].map((f) => f.slice(0, 4)));
 
 const rootDocs = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md']
   .map((f) => path.join(ROOT, f))
@@ -48,7 +46,9 @@ for (const file of allDocs) {
     for (const match of line.matchAll(/\b(?:migrations\/)?(\d{4}_[a-z0-9_]+\.sql)\b/gi)) {
       const migName = match[1];
       if (!isExampleLine && !existingMigrations.has(migName)) {
-        errors.push(`${relFile}:${lineNo} referencia migração inexistente "${migName}" (disponíveis: ${[...existingMigrations].join(', ')})`);
+        errors.push(
+          `${relFile}:${lineNo} referencia migração inexistente "${migName}" (disponíveis: ${[...existingMigrations].join(', ')})`,
+        );
       }
     }
 
@@ -89,7 +89,10 @@ const activeDocs = [
 ];
 const forbiddenPatterns = [
   { regex: /\bpaddle\b/i, hint: 'use Stripe Billing (Paddle foi substituído)' },
-  { regex: /\bsrc\/funnels\b|\broutes\/funnels\b|\/api\/funnels\b|\bfunnel_id\b/i, hint: 'use rules / rule_id (funnels foi renomeado)' },
+  {
+    regex: /\bsrc\/funnels\b|\broutes\/funnels\b|\/api\/funnels\b|\bfunnel_id\b/i,
+    hint: 'use rules / rule_id (funnels foi renomeado)',
+  },
 ];
 for (const rel of activeDocs) {
   const full = path.join(ROOT, rel);
@@ -112,7 +115,15 @@ if (!fs.existsSync(devVarsExamplePath)) {
   errors.push('Arquivo obrigatório .dev.vars.example não encontrado na raiz.');
 } else if (envBlockMatch) {
   const devVarsExample = fs.readFileSync(devVarsExamplePath, 'utf8');
-  const bindings = new Set(['DB', 'INBOX', 'WA_IMPORT', 'MEDIA_BUCKET', 'AI', 'ASSETS', 'AUTH_LIMITS']);
+  const bindings = new Set([
+    'DB',
+    'INBOX',
+    'WA_IMPORT',
+    'MEDIA_BUCKET',
+    'AI',
+    'ASSETS',
+    'AUTH_LIMITS',
+  ]);
   const envKeys = [...envBlockMatch[1].matchAll(/^\s*([A-Z0-9_]+)\??\s*:/gm)].map((m) => m[1]);
 
   for (const key of envKeys) {
@@ -120,7 +131,9 @@ if (!fs.existsSync(devVarsExamplePath)) {
     const inDevVars = new RegExp(`^#?\\s*${key}=`, 'm').test(devVarsExample);
     const inWranglerVars = new RegExp(`"${key}"\\s*:`).test(wranglerSrc);
     if (!inDevVars && !inWranglerVars) {
-      errors.push(`Variável de ambiente "${key}" declarada em src/shared/types.ts não está documentada em .dev.vars.example nem em wrangler.jsonc.`);
+      errors.push(
+        `Variável de ambiente "${key}" declarada em src/shared/types.ts não está documentada em .dev.vars.example nem em wrangler.jsonc.`,
+      );
     }
   }
 }
@@ -132,4 +145,6 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`[check:docs] OK — ${allDocs.length} arquivos Markdown, ${existingMigrations.size} migração(ões) e .dev.vars.example consistentes.`);
+console.log(
+  `[check:docs] OK — ${allDocs.length} arquivos Markdown, ${existingMigrations.size} migração(ões) e .dev.vars.example consistentes.`,
+);

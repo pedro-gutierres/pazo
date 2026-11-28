@@ -1,4 +1,9 @@
-import { markWhatsAppImportExhausted, processWhatsAppImport, processWhatsAppSyncRequests, purgeWhatsAppSignupData } from './channels/whatsapp-coexistence';
+import {
+  markWhatsAppImportExhausted,
+  processWhatsAppImport,
+  processWhatsAppSyncRequests,
+  purgeWhatsAppSignupData,
+} from './channels/whatsapp-coexistence';
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
 import { stripeWebhook, processStripeInbox } from './billing/billing';
 import { purgeExpiredSupportData } from './support/store';
@@ -25,7 +30,11 @@ import { handleWhatsAppWebhook } from './routes/whatsapp-webhook';
 import { teamNotFoundHtml } from './views/team-auth';
 import { DeferredWhatsAppReply, processJob } from './channels/pipeline';
 import { runDayBeforeConfirmations } from './agenda/confirmations';
-import { processIntegrationDeliveries, purgeIntegrationDeliveries, startIntegrationDeliveries } from './crm/integration-deliveries';
+import {
+  processIntegrationDeliveries,
+  purgeIntegrationDeliveries,
+  startIntegrationDeliveries,
+} from './crm/integration-deliveries';
 import { processFollowups, purgeFollowups } from './crm/followup-processing';
 import { flushWhatsAppAlerts } from './channels/whatsapp-health';
 import { createRequestLimiter } from './shared/limited-fetch';
@@ -39,7 +48,11 @@ export default {
       const isSecure = url.protocol === 'https:';
 
       // Assets estáticos (/js/*, /css/*) servidos em qualquer host (incl. subdomínios e página 404)
-      if (env.ASSETS && (request.method === 'GET' || request.method === 'HEAD') && (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/'))) {
+      if (
+        env.ASSETS &&
+        (request.method === 'GET' || request.method === 'HEAD') &&
+        (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/'))
+      ) {
         return env.ASSETS.fetch(request);
       }
 
@@ -52,7 +65,10 @@ export default {
       const portal = await resolvePortalHost(url, env.DB, env);
       if (portal.kind === 'unknown_subdomain') {
         if (url.pathname.startsWith('/api/')) {
-          return jsonResponse({ error: 'Portal de equipe não encontrado.', code: 'TEAM_NOT_FOUND' }, 404);
+          return jsonResponse(
+            { error: 'Portal de equipe não encontrado.', code: 'TEAM_NOT_FOUND' },
+            404,
+          );
         }
         return htmlResponse(teamNotFoundHtml(portal.slug, portal.baseDomain), 404);
       }
@@ -88,7 +104,14 @@ export default {
       // -------------------------------------------------------------------------
       // APIS DE CONEXÃO E DIAGNÓSTICO DO WHATSAPP (META)
       // -------------------------------------------------------------------------
-      const waConnectResponse = await handleWhatsAppConnectRoutes(request, env, url, isSecure, portal, ctx);
+      const waConnectResponse = await handleWhatsAppConnectRoutes(
+        request,
+        env,
+        url,
+        isSecure,
+        portal,
+        ctx,
+      );
       if (waConnectResponse) return waConnectResponse;
 
       const handleAgendaRoutesResult = await handleAgendaRoutes(request, env, url, ctx);
@@ -109,7 +132,10 @@ export default {
       if (portal.kind === 'team') {
         return url.pathname.startsWith('/api/')
           ? jsonResponse({ error: 'Rota não encontrada.' }, 404)
-          : htmlResponse('<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>', 404);
+          : htmlResponse(
+              '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
+              404,
+            );
       }
 
       return await handleWhatsAppWebhook(request, env, url);
@@ -117,7 +143,10 @@ export default {
       console.error('[UNHANDLED_WORKER_ERROR]', {
         url: request.url,
         method: request.method,
-        error: err instanceof Error ? { message: err.message, stack: err.stack, name: err.name } : String(err),
+        error:
+          err instanceof Error
+            ? { message: err.message, stack: err.stack, name: err.name }
+            : String(err),
       });
 
       let isApi = false;
@@ -128,10 +157,14 @@ export default {
       } catch {}
 
       if (isApi) {
-        return jsonResponse({ error: 'Erro interno temporário no servidor.', code: 'INTERNAL_ERROR' }, 500);
+        return jsonResponse(
+          { error: 'Erro interno temporário no servidor.', code: 'INTERNAL_ERROR' },
+          500,
+        );
       }
 
-      return htmlResponse(`<!DOCTYPE html>
+      return htmlResponse(
+        `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -153,19 +186,27 @@ export default {
     <button class="btn" onclick="location.reload()">Recarregar página</button>
   </div>
 </body>
-</html>`, 500);
+</html>`,
+        500,
+      );
     }
   },
 
-  async queue(batch: MessageBatch<QueueJob | { objectKey: string }>, env: Env, ctx?: ExecutionContext): Promise<void> {
+  async queue(
+    batch: MessageBatch<QueueJob | { objectKey: string }>,
+    env: Env,
+    ctx?: ExecutionContext,
+  ): Promise<void> {
     for (const msg of batch.messages) {
       if ('objectKey' in msg.body) {
         try {
-          if (await processWhatsAppImport(env, msg.body.objectKey) === 'busy') msg.retry({ delaySeconds: 60 });
+          if ((await processWhatsAppImport(env, msg.body.objectKey)) === 'busy')
+            msg.retry({ delaySeconds: 60 });
           else msg.ack();
         } catch {
           console.error('[WA_IMPORT_BATCH_FAILED]', { attempt: msg.attempts });
-          if (msg.attempts >= 13) await markWhatsAppImportExhausted(env, msg.body.objectKey).catch(() => {});
+          if (msg.attempts >= 13)
+            await markWhatsAppImportExhausted(env, msg.body.objectKey).catch(() => {});
           msg.retry({ delaySeconds: Math.min(60 * msg.attempts, 300) });
         }
         continue;
@@ -194,17 +235,28 @@ export default {
     if (_controller.cron === '* * * * *') {
       const limiter = createRequestLimiter();
       const hourly = new Date(_controller.scheduledTime).getUTCMinutes() === 0;
-      const results = await Promise.allSettled([processStripeInbox(env), purgeExpiredSupportData(env.DB),
-        processIntegrationDeliveries(env,{ request:limiter.request }),
+      const results = await Promise.allSettled([
+        processStripeInbox(env),
+        purgeExpiredSupportData(env.DB),
+        processIntegrationDeliveries(env, { request: limiter.request }),
         hourly ? purgeIntegrationDeliveries(env.DB) : undefined,
-        processFollowups(env,limiter),hourly ? purgeFollowups(env.DB,_controller.scheduledTime) : undefined, flushWhatsAppAlerts(env),
-        purgeExpiredSimulationData(env.DB), processWhatsAppSyncRequests(env), hourly ? purgeWhatsAppSignupData(env) : undefined]);
-      if (results[8].status === 'rejected' || results[9].status === 'rejected') console.error('[WA_SYNC_MAINTENANCE_FAILED]');
-      if (results[6].status === 'rejected') console.error('[WHATSAPP_HEALTH] Falha na entrega dos alertas.');
+        processFollowups(env, limiter),
+        hourly ? purgeFollowups(env.DB, _controller.scheduledTime) : undefined,
+        flushWhatsAppAlerts(env),
+        purgeExpiredSimulationData(env.DB),
+        processWhatsAppSyncRequests(env),
+        hourly ? purgeWhatsAppSignupData(env) : undefined,
+      ]);
+      if (results[8].status === 'rejected' || results[9].status === 'rejected')
+        console.error('[WA_SYNC_MAINTENANCE_FAILED]');
+      if (results[6].status === 'rejected')
+        console.error('[WHATSAPP_HEALTH] Falha na entrega dos alertas.');
       if (results[1].status === 'rejected') console.error('[SUPPORT] maintenance failed');
       if (results[7].status === 'rejected') console.error('[SIMULATION] maintenance failed');
-      if (results[3].status === 'rejected') console.error('[INTEGRATION_DELIVERIES] Falha na limpeza do histórico.');
-      if (results[5].status === 'rejected') console.error('[FOLLOWUP] Falha na limpeza do histórico.');
+      if (results[3].status === 'rejected')
+        console.error('[INTEGRATION_DELIVERIES] Falha na limpeza do histórico.');
+      if (results[5].status === 'rejected')
+        console.error('[FOLLOWUP] Falha na limpeza do histórico.');
       if (results[0].status === 'rejected') throw results[0].reason;
       if (results[2].status === 'rejected') throw results[2].reason;
       if (results[4].status === 'rejected') throw results[4].reason;

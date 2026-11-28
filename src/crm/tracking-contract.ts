@@ -1,5 +1,9 @@
 export const trackingWebhookEvents = [
-  'lead.created', 'ai.handoff', 'appointment.created', 'appointment.confirmed', 'conversion.recorded',
+  'lead.created',
+  'ai.handoff',
+  'appointment.created',
+  'appointment.confirmed',
+  'conversion.recorded',
 ] as const;
 
 export const defaultCapiEvents = {
@@ -9,7 +13,7 @@ export const defaultCapiEvents = {
   purchase_manual: true,
 };
 
-export type TrackingWebhookEvent = typeof trackingWebhookEvents[number];
+export type TrackingWebhookEvent = (typeof trackingWebhookEvents)[number];
 export type CapiEvents = typeof defaultCapiEvents;
 
 export interface TextTrackingRule {

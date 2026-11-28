@@ -44,20 +44,33 @@ export const metaDay = 24 * 60 * 60 * 1000;
 export const freeTextWindow = metaDay - 15 * 60 * 1000;
 
 const saoPauloClock = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
 });
 
 function localParts(epoch: number) {
-  const fields = Object.fromEntries(saoPauloClock.formatToParts(epoch).map(part => [part.type, Number(part.value)]));
-  return { day: Date.UTC(fields.year, fields.month - 1, fields.day), minutes: fields.hour * 60 + fields.minute };
+  const fields = Object.fromEntries(
+    saoPauloClock.formatToParts(epoch).map((part) => [part.type, Number(part.value)]),
+  );
+  return {
+    day: Date.UTC(fields.year, fields.month - 1, fields.day),
+    minutes: fields.hour * 60 + fields.minute,
+  };
 }
 
 function minutes(time: string) {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
-export function nextBusinessTime(epoch: number, rule: Pick<FollowupRule, 'active_days_json' | 'active_hours_start' | 'active_hours_end'>) {
+export function nextBusinessTime(
+  epoch: number,
+  rule: Pick<FollowupRule, 'active_days_json' | 'active_hours_start' | 'active_hours_end'>,
+) {
   const days = JSON.parse(rule.active_days_json) as number[];
   const start = minutes(rule.active_hours_start);
   const end = minutes(rule.active_hours_end);
@@ -84,9 +97,13 @@ export function utcEpoch(value: string | null) {
 }
 
 export function scheduleFollowup(rule: FollowupRule, inbound: number, base: number) {
-  const earliest = Math.max(base + rule.delay_minutes * 60_000, rule.window_mode === 'template_after_24h' ? inbound + metaDay + 1 : inbound);
+  const earliest = Math.max(
+    base + rule.delay_minutes * 60_000,
+    rule.window_mode === 'template_after_24h' ? inbound + metaDay + 1 : inbound,
+  );
   const when = nextBusinessTime(earliest, rule);
-  const outside = when === null || (rule.window_mode === 'within_24h' && when > inbound + freeTextWindow);
+  const outside =
+    when === null || (rule.window_mode === 'within_24h' && when > inbound + freeTextWindow);
   return { when: when ?? earliest, outside };
 }
 
@@ -99,6 +116,10 @@ export function normalizedTag(value: unknown) {
 export function explicitFollowupOptOut(value: string | null | undefined) {
   const text = value?.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   if (!text) return false;
-  return /^(?:sair|stop|descadastrar|cancelar recebimento)[.!\s]*$/.test(text)
-    || /\b(?:nao (?:quero|desejo) (?:mais )?receber (?:mais )?mensagens|nao me (?:mande|envie) mais mensagens|pare(?:m)? de (?:me mandar|me enviar|enviar) mensagens|remov[ae]m? meu numero da (?:lista|cadencia))\b/.test(text);
+  return (
+    /^(?:sair|stop|descadastrar|cancelar recebimento)[.!\s]*$/.test(text) ||
+    /\b(?:nao (?:quero|desejo) (?:mais )?receber (?:mais )?mensagens|nao me (?:mande|envie) mais mensagens|pare(?:m)? de (?:me mandar|me enviar|enviar) mensagens|remov[ae]m? meu numero da (?:lista|cadencia))\b/.test(
+      text,
+    )
+  );
 }

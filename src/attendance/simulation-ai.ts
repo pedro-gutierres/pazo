@@ -8,38 +8,75 @@ import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import type { SimulationAction } from './actions';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
-import { cleanAssistantHistory, redactAssistantText, redactSecrets, withoutActionTags } from './text';
+import {
+  cleanAssistantHistory,
+  redactAssistantText,
+  redactSecrets,
+  withoutActionTags,
+} from './text';
 
 function shorten(text: unknown, max = 240): string | undefined {
-  return typeof text === 'string' ? withoutActionTags(redactAssistantText(text)).slice(0, max) || undefined : undefined;
+  return typeof text === 'string'
+    ? withoutActionTags(redactAssistantText(text)).slice(0, max) || undefined
+    : undefined;
 }
 
 function simulationConfig(config: BotConfig): BotConfig {
-  const procedures = Array.isArray(config.procedure_items) ? config.procedure_items.slice(0, 100) : [];
+  const procedures = Array.isArray(config.procedure_items)
+    ? config.procedure_items.slice(0, 100)
+    : [];
   return {
     clinic_name: shorten(config.clinic_name, 160) || 'nosso negócio',
-    team_structure: config.team_structure === 'solo' || config.team_structure === 'team' ? config.team_structure : undefined,
-    solo_identity_mode: config.solo_identity_mode === 'personal' || config.solo_identity_mode === 'brand' ? config.solo_identity_mode : undefined,
-    service_mode: config.service_mode === 'in_person' || config.service_mode === 'online' || config.service_mode === 'hybrid' ? config.service_mode : undefined,
-    has_physical_address: typeof config.has_physical_address === 'boolean' ? config.has_physical_address : undefined,
-    hours_mode: config.hours_mode === 'scheduled' || config.hours_mode === 'always' ? config.hours_mode : undefined,
+    team_structure:
+      config.team_structure === 'solo' || config.team_structure === 'team'
+        ? config.team_structure
+        : undefined,
+    solo_identity_mode:
+      config.solo_identity_mode === 'personal' || config.solo_identity_mode === 'brand'
+        ? config.solo_identity_mode
+        : undefined,
+    service_mode:
+      config.service_mode === 'in_person' ||
+      config.service_mode === 'online' ||
+      config.service_mode === 'hybrid'
+        ? config.service_mode
+        : undefined,
+    has_physical_address:
+      typeof config.has_physical_address === 'boolean' ? config.has_physical_address : undefined,
+    hours_mode:
+      config.hours_mode === 'scheduled' || config.hours_mode === 'always'
+        ? config.hours_mode
+        : undefined,
     online_service_details: shorten(config.online_service_details, 500),
     solo_profile_name: shorten(config.solo_profile_name, 120),
-    solo_break_enabled: typeof config.solo_break_enabled === 'boolean' ? config.solo_break_enabled : undefined,
+    solo_break_enabled:
+      typeof config.solo_break_enabled === 'boolean' ? config.solo_break_enabled : undefined,
     solo_break_start: shorten(config.solo_break_start, 10),
     solo_break_end: shorten(config.solo_break_end, 10),
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
-    specialties: Array.isArray(config.specialties) ? config.specialties.slice(0, 30).flatMap(value => shorten(value, 120) || []) : [],
-    procedure_items: procedures.flatMap(item => {
+    specialties: Array.isArray(config.specialties)
+      ? config.specialties.slice(0, 30).flatMap((value) => shorten(value, 120) || [])
+      : [],
+    procedure_items: procedures.flatMap((item) => {
       const name = shorten(item?.name, 160);
       if (!name) return [];
       return {
-        id: item.id, name, checked: item.checked !== false, kind: item.kind, duration: shorten(item.duration, 40),
+        id: item.id,
+        name,
+        checked: item.checked !== false,
+        kind: item.kind,
+        duration: shorten(item.duration, 40),
         modality: item.modality,
-        price: shorten(item.price, 120), currency: item.currency, note: shorten(item.note), pricing: item.pricing,
-        checkout_url: item.checkout_url, no_checkout_url: item.no_checkout_url, fulfillment: shorten(item.fulfillment, 1000),
-        advance_payment: item.advance_payment, payment_methods: item.payment_methods,
+        price: shorten(item.price, 120),
+        currency: item.currency,
+        note: shorten(item.note),
+        pricing: item.pricing,
+        checkout_url: item.checkout_url,
+        no_checkout_url: item.no_checkout_url,
+        fulfillment: shorten(item.fulfillment, 1000),
+        advance_payment: item.advance_payment,
+        payment_methods: item.payment_methods,
         payment_instructions: shorten(item.payment_instructions, 1000),
       };
     }),
@@ -47,9 +84,13 @@ function simulationConfig(config: BotConfig): BotConfig {
     address: shorten(config.address),
     parking: shorten(config.parking),
     hours: shorten(config.hours),
-    holiday_service: typeof config.holiday_service === 'boolean' ? config.holiday_service : undefined,
+    holiday_service:
+      typeof config.holiday_service === 'boolean' ? config.holiday_service : undefined,
     delay_tolerance: shorten(config.delay_tolerance),
-    emergency_contact: typeof config.emergency_contact === 'string' ? redactSecrets(config.emergency_contact).slice(0, 240) : undefined,
+    emergency_contact:
+      typeof config.emergency_contact === 'string'
+        ? redactSecrets(config.emergency_contact).slice(0, 240)
+        : undefined,
     clinical_rules: shorten(config.clinical_rules, 700),
     extra: shorten(config.extra, 700),
   };
@@ -65,7 +106,11 @@ function simulationRule(rule: RuleDefinition | null): RuleDefinition | null {
     }
     return value;
   };
-  return { objective_type: rule.objective_type, steps: sanitize(rule.steps), behavior: sanitize(rule.behavior) } as RuleDefinition;
+  return {
+    objective_type: rule.objective_type,
+    steps: sanitize(rule.steps),
+    behavior: sanitize(rule.behavior),
+  } as RuleDefinition;
 }
 
 export async function askPatientSimulation(
@@ -86,7 +131,10 @@ export async function askPatientSimulation(
   const original = tenantConfig(tenant);
   const allowCatalogActions = channelConfig(original, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
-    modules.agenda && tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
+    modules.agenda &&
+      tenant.agenda_ready_at &&
+      tenant.schedule_mode &&
+      tenant.schedule_mode !== 'request',
   );
 
   const runtime: AttendanceRuntime = {
@@ -136,9 +184,7 @@ export async function askPatientSimulation(
 
   if (!result) throw new Error('SIMULATION_ABORTED');
 
-  const reply = result.followUpLink
-    ? `${result.reply}\n\n${result.followUpLink}`
-    : result.reply;
+  const reply = result.followUpLink ? `${result.reply}\n\n${result.followUpLink}` : result.reply;
 
   return result.simulationAction ? { reply, action: result.simulationAction } : { reply };
 }

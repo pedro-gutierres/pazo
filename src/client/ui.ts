@@ -1,5 +1,12 @@
 import { confirmAction, runConfirmedAction } from './confirmation-ui';
-import { formError, initFormEvents, refreshForms, showFieldErrors, validateField, validateForm } from './form-ui';
+import {
+  formError,
+  initFormEvents,
+  refreshForms,
+  showFieldErrors,
+  validateField,
+  validateForm,
+} from './form-ui';
 
 /* Shared controls. Native fields retain form values, validation and existing change handlers. */
 (() => {
@@ -19,11 +26,16 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
   }
 
   const controls = new Map<any, CustomControl>();
-  let active: ActivePopup | null = null, refreshQueued = false, serial = 0;
+  let active: ActivePopup | null = null,
+    refreshQueued = false,
+    serial = 0;
   let helpCloseTimer: number | undefined;
-  const chevron = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m6 8 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const calendarIcon = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 3v3m7-3v3m-10 3h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-  const clockIcon = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+  const chevron =
+    '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m6 8 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const calendarIcon =
+    '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 3v3m7-3v3m-10 3h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+  const clockIcon =
+    '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 
   const node = (tag: string, className?: string, text?: string): any => {
     const element = document.createElement(tag);
@@ -40,10 +52,19 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
   };
 
   const two = (value: number | string) => String(value).padStart(2, '0');
-  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-  const dayValue = (date: Date) => date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate());
-  const fromDay = (value: string) => { const parts = value.split('-').map(Number); return new Date(parts[0], parts[1] - 1, parts[2], 12); };
-  const normalize = (text: string) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const today = () =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const dayValue = (date: Date) =>
+    date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate());
+  const fromDay = (value: string) => {
+    const parts = value.split('-').map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2], 12);
+  };
+  const normalize = (text: string) =>
+    String(text)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
 
   function labelFor(input: any): string {
     if (controls.has(input)) return controls.get(input)!.label;
@@ -51,9 +72,11 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     const label = (input.labels && input.labels[0]) || input.parentElement?.querySelector('label');
     if (label) {
       const copy = label.cloneNode(true) as any;
-      copy.querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small').forEach((element: any) => {
-        element.remove();
-      });
+      copy
+        .querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small')
+        .forEach((element: any) => {
+          element.remove();
+        });
       const text = copy.textContent?.replace(/\s+/g, ' ').trim();
       if (text) return text;
     }
@@ -68,7 +91,8 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     current.popup.remove();
     current.trigger.setAttribute('aria-expanded', 'false');
     current.trigger.removeAttribute('aria-controls');
-    if (current.trigger.getAttribute('aria-describedby') === current.popup.id) current.trigger.removeAttribute('aria-describedby');
+    if (current.trigger.getAttribute('aria-describedby') === current.popup.id)
+      current.trigger.removeAttribute('aria-describedby');
     if (restoreFocus && current.trigger.isConnected) current.trigger.focus();
   }
 
@@ -87,7 +111,8 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     popup.style.width = width + 'px';
     const height = popup.offsetHeight;
     const below = rect.bottom + 7;
-    const top = below + height <= window.innerHeight - 12 ? below : Math.max(12, rect.top - height - 7);
+    const top =
+      below + height <= window.innerHeight - 12 ? below : Math.max(12, rect.top - height - 7);
     popup.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) + 'px';
     popup.style.top = top + 'px';
     popup.style.maxHeight = Math.max(140, window.innerHeight - 24) + 'px';
@@ -95,7 +120,7 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
 
   function mount(trigger: any, popup: any, role: string, label?: string) {
     close();
-    popup.id = 'pazo-popup-' + (++serial);
+    popup.id = 'pazo-popup-' + ++serial;
     popup.setAttribute('role', role);
     if (label) popup.setAttribute('aria-label', label);
     trigger.setAttribute('aria-expanded', 'true');
@@ -142,14 +167,21 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
       list.replaceChildren();
       let count = 0;
       for (const option of Array.from(input.options) as any[]) {
-        if (option.hidden || !normalize(option.textContent || '').includes(normalize(search ? search.value : query))) continue;
+        if (
+          option.hidden ||
+          !normalize(option.textContent || '').includes(normalize(search ? search.value : query))
+        )
+          continue;
         if (option.hasAttribute('data-divider-before') && list.children.length) {
           const divider = node('hr', 'pazo-option-divider');
           divider.setAttribute('role', 'presentation');
           list.append(divider);
         }
         const item = button('', 'pazo-option', () => commit(input, option.value));
-        item.append(node('span', '', option.textContent || ''), node('span', '', option.selected ? '✓' : ''));
+        item.append(
+          node('span', '', option.textContent || ''),
+          node('span', '', option.selected ? '✓' : ''),
+        );
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(option.selected));
         item.disabled = option.disabled || option.parentElement?.disabled === true;
@@ -175,7 +207,10 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     mount(trigger, popup, 'dialog', labelFor(input));
     render();
     if (search) search.focus();
-    else (list.querySelector('[aria-selected=true]') || list.querySelector('button:not(:disabled)'))?.focus();
+    else
+      (
+        list.querySelector('[aria-selected=true]') || list.querySelector('button:not(:disabled)')
+      )?.focus();
     list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -186,15 +221,30 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     let month = fromDay(selected);
     month.setDate(1);
     const popup = node('div', 'pazo-popover pazo-picker');
-    function allowed(value: string) { return (!input.min || value >= input.min) && (!input.max || value <= input.max); }
+    function allowed(value: string) {
+      return (!input.min || value >= input.min) && (!input.max || value <= input.max);
+    }
 
     function render(focus = false) {
       popup.replaceChildren();
       const head = node('div', 'pazo-picker-head');
-      head.append(node('span', 'pazo-picker-title', month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })));
+      head.append(
+        node(
+          'span',
+          'pazo-picker-title',
+          month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }),
+        ),
+      );
       const nav = node('div', 'pazo-picker-nav');
-      for (const [step, text, label] of [[-1, '‹', 'Mês anterior'], [1, '›', 'Próximo mês']] as any[]) {
-        const control = button(text, '', () => { month.setMonth(month.getMonth() + step); focusDay = dayValue(month); render(); });
+      for (const [step, text, label] of [
+        [-1, '‹', 'Mês anterior'],
+        [1, '›', 'Próximo mês'],
+      ] as any[]) {
+        const control = button(text, '', () => {
+          month.setMonth(month.getMonth() + step);
+          focusDay = dayValue(month);
+          render();
+        });
         control.setAttribute('aria-label', label);
         nav.append(control);
       }
@@ -203,7 +253,8 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
       const grid = node('div', 'pazo-calendar-grid');
       grid.setAttribute('role', 'group');
       grid.setAttribute('aria-label', 'Dias do mês');
-      for (const day of ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']) grid.append(node('span', 'pazo-weekday', day));
+      for (const day of ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'])
+        grid.append(node('span', 'pazo-weekday', day));
       for (let index = 0; index < month.getDay(); index++) grid.append(node('span'));
       const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
       for (let day = 1; day <= last; day++) {
@@ -213,11 +264,24 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
         control.dataset.date = value;
         control.dataset.today = String(value === today());
         control.tabIndex = value === focusDay ? 0 : -1;
-        control.setAttribute('aria-label', date.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+        control.setAttribute(
+          'aria-label',
+          date.toLocaleDateString('pt-BR', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          }),
+        );
         control.setAttribute('aria-pressed', String(value === input.value));
         control.disabled = !allowed(value);
         control.addEventListener('keydown', (event: any) => {
-          const offsetMap: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+          const offsetMap: Record<string, number> = {
+            ArrowLeft: -1,
+            ArrowRight: 1,
+            ArrowUp: -7,
+            ArrowDown: 7,
+          };
           const offset = offsetMap[event.key];
           if (event.key === 'PageUp' || event.key === 'PageDown') {
             event.preventDefault();
@@ -241,10 +305,15 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
       const todayButton = button('Hoje', 'pazo-text-button', () => commit(input, today()));
       todayButton.disabled = !allowed(today());
       footer.append(todayButton);
-      if (!input.required) footer.append(button('Limpar', 'pazo-text-button', () => commit(input, '')));
+      if (!input.required)
+        footer.append(button('Limpar', 'pazo-text-button', () => commit(input, '')));
       popup.append(footer);
       position();
-      if (focus) (grid.querySelector('[data-date="' + focusDay + '"]:not(:disabled)') || grid.querySelector('button:not(:disabled)'))?.focus();
+      if (focus)
+        (
+          grid.querySelector('[data-date="' + focusDay + '"]:not(:disabled)') ||
+          grid.querySelector('button:not(:disabled)')
+        )?.focus();
     }
     mount(trigger, popup, 'dialog', 'Escolher data');
     render(true);
@@ -253,7 +322,8 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
   function openTime(input: any, trigger: any) {
     if (input.disabled) return;
     const [initialHour, initialMinute] = (input.value || '09:00').split(':').map(Number);
-    let hour = initialHour, minute = initialMinute;
+    let hour = initialHour,
+      minute = initialMinute;
     const popup = node('div', 'pazo-popover pazo-picker');
     const head = node('div', 'pazo-picker-head');
     const exact = node('input', 'pazo-time-exact');
@@ -270,19 +340,29 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
       exact.value = two(hour) + ':' + two(minute);
       for (let column = 0; column < lists.length; column++) {
         for (const item of Array.from(lists[column].querySelectorAll('button')) as any[]) {
-          item.setAttribute('aria-pressed', String(Number(item.dataset.value) === (column ? minute : hour)));
+          item.setAttribute(
+            'aria-pressed',
+            String(Number(item.dataset.value) === (column ? minute : hour)),
+          );
         }
       }
     }
 
-    for (const [title, limit] of [['Hora', 24], ['Minuto', 60]] as any[]) {
+    for (const [title, limit] of [
+      ['Hora', 24],
+      ['Minuto', 60],
+    ] as any[]) {
       const column = node('div');
       column.append(node('p', 'pazo-time-column-title', title));
       const list = node('div', 'pazo-time-list');
       list.setAttribute('role', 'group');
       list.setAttribute('aria-label', title);
       for (let value = 0; value < limit; value++) {
-        const item = button(two(value), 'pazo-time-option', () => { if (limit === 24) hour = value; else minute = value; sync(); });
+        const item = button(two(value), 'pazo-time-option', () => {
+          if (limit === 24) hour = value;
+          else minute = value;
+          sync();
+        });
         item.dataset.value = String(value);
         item.setAttribute('aria-label', value + (limit === 24 ? ' horas' : ' minutos'));
         list.append(item);
@@ -310,14 +390,24 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
       commit(input, exact.value);
     }
 
-    exact.addEventListener('keydown', (event: any) => { if (event.key === 'Enter') { event.preventDefault(); apply(); } });
+    exact.addEventListener('keydown', (event: any) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        apply();
+      }
+    });
     const footer = node('div', 'pazo-picker-footer');
-    footer.append(!input.required ? button('Limpar', 'pazo-text-button', () => commit(input, '')) : node('span'));
+    footer.append(
+      !input.required
+        ? button('Limpar', 'pazo-text-button', () => commit(input, ''))
+        : node('span'),
+    );
     footer.append(button('Usar horário', 'pazo-primary', apply));
     popup.append(footer);
     mount(trigger, popup, 'dialog', 'Escolher horário');
     sync();
-    for (const list of lists) list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' });
+    for (const list of lists)
+      list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' });
     exact.focus();
     exact.select();
   }
@@ -325,12 +415,16 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
   function upgrade(input: any) {
     if (controls.has(input) || input.multiple || input.hasAttribute('data-native')) return;
     const kind = input.tagName === 'SELECT' ? 'select' : input.type;
-    const label = labelFor(input), wrapper = node('span', 'pazo-control');
+    const label = labelFor(input),
+      wrapper = node('span', 'pazo-control');
     wrapper.dataset.for = input.id || '';
     const trigger = button('', 'pazo-control-trigger');
     const text = node('span');
     trigger.append(text);
-    trigger.insertAdjacentHTML('beforeend', kind === 'date' ? calendarIcon : kind === 'time' ? clockIcon : chevron);
+    trigger.insertAdjacentHTML(
+      'beforeend',
+      kind === 'date' ? calendarIcon : kind === 'time' ? clockIcon : chevron,
+    );
     trigger.setAttribute('aria-label', label);
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
@@ -343,13 +437,19 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     controls.set(input, control);
 
     trigger.addEventListener('click', () => {
-      if (active?.trigger === trigger) { close(true); return; }
+      if (active?.trigger === trigger) {
+        close(true);
+        return;
+      }
       if (kind === 'select') openSelect(input, trigger);
       else if (kind === 'date') openCalendar(input, trigger);
       else openTime(input, trigger);
     });
     trigger.addEventListener('keydown', (event: any) => {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); trigger.click(); }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        trigger.click();
+      }
     });
     input.addEventListener('change', () => sync(control));
     sync(control);
@@ -360,13 +460,20 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     if (trigger.disabled !== input.disabled) trigger.disabled = input.disabled;
     let value = '';
     if (kind === 'select') value = input.selectedOptions[0]?.textContent || 'Selecione';
-    else if (kind === 'date') value = input.value ? fromDay(input.value).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).replaceAll('.', '') : 'Escolher data';
+    else if (kind === 'date')
+      value = input.value
+        ? fromDay(input.value)
+            .toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+            .replaceAll('.', '')
+        : 'Escolher data';
     else value = input.value || 'Escolher horário';
     if (text.textContent !== value) text.textContent = value;
-    if (trigger.dataset.empty !== String(!input.value)) trigger.dataset.empty = String(!input.value);
+    if (trigger.dataset.empty !== String(!input.value))
+      trigger.dataset.empty = String(!input.value);
     const name = labelFor(input);
     const accessible = name + ': ' + value;
-    if (trigger.getAttribute('aria-label') !== accessible) trigger.setAttribute('aria-label', accessible);
+    if (trigger.getAttribute('aria-label') !== accessible)
+      trigger.setAttribute('aria-label', accessible);
   }
 
   function refresh() {
@@ -390,14 +497,18 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
   }
 
   document.addEventListener('pointerdown', (event: any) => {
-    if (active && !active.popup.contains(event.target) && !active.trigger.contains(event.target)) close();
+    if (active && !active.popup.contains(event.target) && !active.trigger.contains(event.target))
+      close();
   });
   document.addEventListener('focusin', (event: any) => {
-    if (active && !active.popup.contains(event.target) && !active.trigger.contains(event.target)) close();
+    if (active && !active.popup.contains(event.target) && !active.trigger.contains(event.target))
+      close();
   });
   document.addEventListener('keydown', (event: any) => {
-    if (event.key === 'Escape' && active) { event.preventDefault(); close(!active.hoverHelp); }
-    else if (event.key === 'Tab' && active && !active.popup.contains(event.target)) close();
+    if (event.key === 'Escape' && active) {
+      event.preventDefault();
+      close(!active.hoverHelp);
+    } else if (event.key === 'Tab' && active && !active.popup.contains(event.target)) close();
   });
 
   function openHelp(help: Element, hoverHelp = false) {
@@ -405,7 +516,7 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     if (active) active.hoverHelp = hoverHelp;
   }
 
-  document.addEventListener('pointerover', event => {
+  document.addEventListener('pointerover', (event) => {
     if (event.pointerType !== 'mouse' || (active && !active.hoverHelp)) return;
     const target = event.target as Element;
     if (active?.popup.contains(target)) {
@@ -417,7 +528,7 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
     window.clearTimeout(helpCloseTimer);
     if (active?.trigger !== help) openHelp(help, true);
   });
-  document.addEventListener('pointerout', event => {
+  document.addEventListener('pointerout', (event) => {
     if (event.pointerType !== 'mouse' || !active?.hoverHelp) return;
     const { trigger, popup } = active;
     if (!trigger.contains(event.target) && !popup.contains(event.target)) return;
@@ -439,16 +550,36 @@ import { formError, initFormEvents, refreshForms, showFieldErrors, validateField
   });
 
   window.addEventListener('resize', position);
-  document.addEventListener('scroll', () => {
-    if (active && !active.popup.contains(document.activeElement)) position();
-  }, true);
+  document.addEventListener(
+    'scroll',
+    () => {
+      if (active && !active.popup.contains(document.activeElement)) position();
+    },
+    true,
+  );
 
   function init() {
     refresh();
-    new MutationObserver(queueRefresh).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'selected', 'hidden', 'min', 'max'] });
+    new MutationObserver(queueRefresh).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'selected', 'hidden', 'min', 'max'],
+    });
   }
 
   initFormEvents();
-  window.pazoUI = { refresh: queueRefresh, close, today, confirmAction, runConfirmedAction, validateField, validateForm, showFieldErrors, formError };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  window.pazoUI = {
+    refresh: queueRefresh,
+    close,
+    today,
+    confirmAction,
+    runConfirmedAction,
+    validateField,
+    validateForm,
+    showFieldErrors,
+    formError,
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

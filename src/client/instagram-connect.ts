@@ -1,5 +1,5 @@
 const instagramBase = '/api/channels/instagram';
-const connectionMessages: Record<string,string> = {
+const connectionMessages: Record<string, string> = {
   connected: 'Instagram conectado.',
   canceled: 'Conexão cancelada.',
   unavailable: 'A conexão com Instagram está indisponível neste ambiente.',
@@ -9,8 +9,10 @@ const connectionMessages: Record<string,string> = {
   failed: 'Não foi possível conectar a conta. Tente novamente.',
 };
 
-const connect = () => document.getElementById('settingsInstagramConnect') as HTMLButtonElement | null;
-const disconnect = () => document.getElementById('settingsInstagramDisconnect') as HTMLButtonElement | null;
+const connect = () =>
+  document.getElementById('settingsInstagramConnect') as HTMLButtonElement | null;
+const disconnect = () =>
+  document.getElementById('settingsInstagramDisconnect') as HTMLButtonElement | null;
 const notice = () => document.getElementById('settingsInstagramNotice');
 
 interface InstagramStatus {
@@ -24,12 +26,24 @@ let canConnectOAuth = true;
 
 function showStatus(account: InstagramStatus) {
   const label = document.getElementById('settingsInstagramStatus');
-  const start = connect(), stop = disconnect();
+  const start = connect(),
+    stop = disconnect();
   if (!label || !start || !stop) return;
-  const profile = account.username ? '@' + account.username.replace(/^@/,'') : account.display_name;
-  label.textContent = account.status === 'connected' ? (profile ? 'Conectado · ' + profile : 'Conectado')
-    : account.status === 'error' ? 'Reconexão necessária' : 'Desconectado';
-  start.textContent = account.status === 'error' ? 'Reconectar com Instagram ou Facebook' : 'Conectar com Instagram ou Facebook';
+  const profile = account.username
+    ? '@' + account.username.replace(/^@/, '')
+    : account.display_name;
+  label.textContent =
+    account.status === 'connected'
+      ? profile
+        ? 'Conectado · ' + profile
+        : 'Conectado'
+      : account.status === 'error'
+        ? 'Reconexão necessária'
+        : 'Desconectado';
+  start.textContent =
+    account.status === 'error'
+      ? 'Reconectar com Instagram ou Facebook'
+      : 'Conectar com Instagram ou Facebook';
   start.hidden = account.status === 'connected';
   start.disabled = busy || !canConnectOAuth || !account.configured;
   stop.hidden = account.status !== 'connected';
@@ -48,13 +62,17 @@ export async function loadInstagramStatus() {
     const url = new URL(window.location.href);
     const result = url.searchParams.get('instagram_connection');
     if (result) {
-      message.textContent = Object.hasOwn(connectionMessages,result) ? connectionMessages[result] : connectionMessages.failed;
+      message.textContent = Object.hasOwn(connectionMessages, result)
+        ? connectionMessages[result]
+        : connectionMessages.failed;
       url.searchParams.delete('instagram_connection');
-      window.history.replaceState(null,'',url.pathname + url.search + url.hash);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     } else if (!canConnectOAuth && data.instagram.status !== 'connected') {
-      message.textContent = 'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
+      message.textContent =
+        'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
     } else if (!data.instagram.configured) message.textContent = connectionMessages.unavailable;
-    else if (data.instagram.status === 'error') message.textContent = 'Reconecte a conta para voltar a receber e enviar mensagens.';
+    else if (data.instagram.status === 'error')
+      message.textContent = 'Reconecte a conta para voltar a receber e enviar mensagens.';
   } catch {
     message.textContent = 'Não foi possível consultar o Instagram.';
     const start = connect();
@@ -63,7 +81,8 @@ export async function loadInstagramStatus() {
 }
 
 connect()?.addEventListener('click', async () => {
-  const start = connect(), message = notice();
+  const start = connect(),
+    message = notice();
   if (!start || !message || busy) return;
   busy = true;
   start.disabled = true;
@@ -81,24 +100,36 @@ connect()?.addEventListener('click', async () => {
 });
 
 disconnect()?.addEventListener('click', async () => {
-  const stop = disconnect(), message = notice();
+  const stop = disconnect(),
+    message = notice();
   if (!stop || !message || busy) return;
-  await window.pazoUI.runConfirmedAction({
-    title: 'Desconectar o Instagram?', message: 'O atendimento deste perfil pelo Pazo será interrompido.',
-    action: 'Desconectar Instagram', danger: true, opener: stop,
-  }, async () => {
-    busy = true;
-    stop.disabled = true;
-    try {
-      const response = await fetch(instagramBase + '/disconnect', { method:'POST' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Não foi possível desconectar o Instagram.');
-      busy = false;
-      showStatus(data.instagram);
-      message.textContent = 'Instagram desconectado.';
-      await loadOnboarding();
-    } catch (error) {
-      message.textContent = error instanceof Error ? error.message : 'Não foi possível desconectar o Instagram.';
-    } finally { busy = false; stop.disabled = false; }
-  });
+  await window.pazoUI.runConfirmedAction(
+    {
+      title: 'Desconectar o Instagram?',
+      message: 'O atendimento deste perfil pelo Pazo será interrompido.',
+      action: 'Desconectar Instagram',
+      danger: true,
+      opener: stop,
+    },
+    async () => {
+      busy = true;
+      stop.disabled = true;
+      try {
+        const response = await fetch(instagramBase + '/disconnect', { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.error || 'Não foi possível desconectar o Instagram.');
+        busy = false;
+        showStatus(data.instagram);
+        message.textContent = 'Instagram desconectado.';
+        await loadOnboarding();
+      } catch (error) {
+        message.textContent =
+          error instanceof Error ? error.message : 'Não foi possível desconectar o Instagram.';
+      } finally {
+        busy = false;
+        stop.disabled = false;
+      }
+    },
+  );
 });

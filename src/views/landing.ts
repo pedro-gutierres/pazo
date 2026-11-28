@@ -4,7 +4,7 @@ import {
   PAZO_PUBLIC_THEME_INIT,
   PAZO_PUBLIC_THEME_SCRIPT,
   PAZO_STYLE_LINKS,
-} from "./brand";
+} from './brand';
 import { planCards } from './plan-cards';
 import { LEGAL_FOOTER } from './legal';
 import type { PlanOffer } from '../billing/plans';

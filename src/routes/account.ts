@@ -1,12 +1,28 @@
-import { authenticateAccount, authorizeWorkspace, requireSuperAdmin, selectedWorkspace } from '../account/api-auth';
+import {
+  authenticateAccount,
+  authorizeWorkspace,
+  requireSuperAdmin,
+  selectedWorkspace,
+} from '../account/api-auth';
 import { loadWorkspaceAccess, registerAccount } from '../account/onboarding';
 import { handleRegistrationVerification } from '../account/registration-verification';
 import type { Env } from '../shared/types';
-import { getUserByEmail, listAdminOverview, createPasswordReset, findValidPasswordReset, consumePasswordReset } from '../db';
+import {
+  getUserByEmail,
+  listAdminOverview,
+  createPasswordReset,
+  findValidPasswordReset,
+  consumePasswordReset,
+} from '../db';
 import { sendPasswordResetEmail } from '../account/email';
 import {
-  createSessionToken, hasAuthSecret, hashPassword, verifyPassword,
-  makeSessionCookie, makeLogoutCookie, isSuperAdminAuthorized,
+  createSessionToken,
+  hasAuthSecret,
+  hashPassword,
+  verifyPassword,
+  makeSessionCookie,
+  makeLogoutCookie,
+  isSuperAdminAuthorized,
 } from '../account/auth';
 import { jsonResponse } from '../shared/http';
 import { billingAdmin } from '../billing/offer-migrations';
@@ -27,12 +43,17 @@ export async function handleAccountRoutes(
   // -------------------------------------------------------------------------
   // APIS DE AUTENTICAÇÃO
   // -------------------------------------------------------------------------
-  if ((url.pathname === '/api/auth/register/code' || url.pathname === '/api/auth/register/verify') && request.method === 'POST') {
-    if (portal.kind !== 'main') return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
+  if (
+    (url.pathname === '/api/auth/register/code' || url.pathname === '/api/auth/register/verify') &&
+    request.method === 'POST'
+  ) {
+    if (portal.kind !== 'main')
+      return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
     return handleRegistrationVerification(request, env, url.pathname);
   }
   if (url.pathname === '/api/auth/register' && request.method === 'POST') {
-    if (portal.kind !== 'main') return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
+    if (portal.kind !== 'main')
+      return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
     return registerAccount(request, env);
   }
 
@@ -68,7 +89,9 @@ export async function handleAccountRoutes(
       let userSlug = user.slug;
       if (!userSlug) {
         userSlug = generateUserSlug();
-        await env.DB.prepare('UPDATE users SET slug = ?1 WHERE id = ?2').bind(userSlug, user.id).run();
+        await env.DB.prepare('UPDATE users SET slug = ?1 WHERE id = ?2')
+          .bind(userSlug, user.id)
+          .run();
         user.slug = userSlug;
       }
 
@@ -78,7 +101,8 @@ export async function handleAccountRoutes(
         if (user.account_kind === 'team_only' && !isSuperAdmin) {
           return jsonResponse(
             {
-              error: 'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
+              error:
+                'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
               code: 'TEAM_ONLY_ACCOUNT',
             },
             403,
@@ -101,7 +125,13 @@ export async function handleAccountRoutes(
           {
             success: true,
             redirect: isSuperAdmin ? '/admin' : accountOverviewPath(user.slug),
-            user: { name: user.name, email: user.email, role: user.role, slug: user.slug, tenantId: '' },
+            user: {
+              name: user.name,
+              email: user.email,
+              role: user.role,
+              slug: user.slug,
+              tenantId: '',
+            },
           },
           200,
           { 'Set-Cookie': makeSessionCookie(token, isSecure) },
@@ -135,7 +165,13 @@ export async function handleAccountRoutes(
           {
             success: true,
             redirect,
-            user: { name: user.name, email: user.email, role: user.role, slug: user.slug, tenantId: '' },
+            user: {
+              name: user.name,
+              email: user.email,
+              role: user.role,
+              slug: user.slug,
+              tenantId: '',
+            },
           },
           200,
           { 'Set-Cookie': makeSessionCookie(token, isSecure) },
@@ -189,7 +225,8 @@ export async function handleAccountRoutes(
       return jsonResponse(
         {
           success: true,
-          message: 'Se o e-mail estiver cadastrado, enviamos as instruções e o código de recuperação.',
+          message:
+            'Se o e-mail estiver cadastrado, enviamos as instruções e o código de recuperação.',
         },
         200,
       );
@@ -229,7 +266,10 @@ export async function handleAccountRoutes(
       }
 
       if (new Date(reset.expires_at).getTime() < Date.now()) {
-        return jsonResponse({ error: 'Código de recuperação expirado. Solicite um novo código.' }, 400);
+        return jsonResponse(
+          { error: 'Código de recuperação expirado. Solicite um novo código.' },
+          400,
+        );
       }
 
       const newHash = await hashPassword(newPassword);
@@ -252,45 +292,55 @@ export async function handleAccountRoutes(
     const auth = await authenticateAccount(request, env, portal);
     if ('response' in auth) {
       if (auth.response.status === 401) {
-        return jsonResponse({ authenticated: false }, 401, { 'Set-Cookie': makeLogoutCookie(isSecure) });
+        return jsonResponse({ authenticated: false }, 401, {
+          'Set-Cookie': makeLogoutCookie(isSecure),
+        });
       }
       return auth.response;
     }
     const { user: dbUser, session, portal: activePortal, teamRole } = auth;
     const isSuperAdmin = isSuperAdminAuthorized(dbUser.email, dbUser.role, env);
-    const identifier = request.headers.get('X-Workspace-Slug') === '' ? null : selectedWorkspace(request, session);
-    const workspace = identifier && !isSuperAdmin
-      ? await authorizeWorkspace(env.DB, identifier, dbUser.id, activePortal) : null;
+    const identifier =
+      request.headers.get('X-Workspace-Slug') === '' ? null : selectedWorkspace(request, session);
+    const workspace =
+      identifier && !isSuperAdmin
+        ? await authorizeWorkspace(env.DB, identifier, dbUser.id, activePortal)
+        : null;
     if (workspace && 'response' in workspace) return workspace.response;
 
-    const portalSummary = activePortal.kind === 'team'
-      ? {
-          kind: 'team' as const,
-          teamId: activePortal.team.id,
-          teamName: activePortal.team.name,
-          teamSlug: activePortal.team.slug,
-          teamRole,
-        }
-      : { kind: 'main' as const };
+    const portalSummary =
+      activePortal.kind === 'team'
+        ? {
+            kind: 'team' as const,
+            teamId: activePortal.team.id,
+            teamName: activePortal.team.name,
+            teamSlug: activePortal.team.slug,
+            teamRole,
+          }
+        : { kind: 'main' as const };
 
-    return jsonResponse({
-      authenticated: true,
-      portal: portalSummary,
-      user: {
-        userId: dbUser.id,
-        slug: dbUser.slug,
-        tenantId: workspace?.tenant.id ?? '',
-        name: dbUser.name,
-        email: dbUser.email,
-        role: isSuperAdmin ? 'superadmin' : 'user',
-        accountKind: dbUser.account_kind ?? 'owner',
-        isSuperAdmin,
-        workspaceRole: workspace?.workspaceRole ?? null,
-        canManageWorkspace: workspace?.canManageWorkspace ?? false,
-        canManageBilling: workspace?.canManageBilling ?? false,
+    return jsonResponse(
+      {
+        authenticated: true,
+        portal: portalSummary,
+        user: {
+          userId: dbUser.id,
+          slug: dbUser.slug,
+          tenantId: workspace?.tenant.id ?? '',
+          name: dbUser.name,
+          email: dbUser.email,
+          role: isSuperAdmin ? 'superadmin' : 'user',
+          accountKind: dbUser.account_kind ?? 'owner',
+          isSuperAdmin,
+          workspaceRole: workspace?.workspaceRole ?? null,
+          canManageWorkspace: workspace?.canManageWorkspace ?? false,
+          canManageBilling: workspace?.canManageBilling ?? false,
+        },
+        access: workspace ? await loadWorkspaceAccess(env.DB, workspace.tenant) : null,
       },
-      access: workspace ? await loadWorkspaceAccess(env.DB, workspace.tenant) : null,
-    }, 200, { 'Cache-Control': 'no-store' });
+      200,
+      { 'Cache-Control': 'no-store' },
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -312,7 +362,8 @@ export async function handleAccountRoutes(
   if (url.pathname.startsWith('/api/admin/')) {
     const auth = await requireSuperAdmin(request, env, false, portal);
     if ('response' in auth) return auth.response;
-    if (url.pathname === '/api/admin/billing' || url.pathname.startsWith('/api/admin/billing/')) return billingAdmin(request, env);
+    if (url.pathname === '/api/admin/billing' || url.pathname.startsWith('/api/admin/billing/'))
+      return billingAdmin(request, env);
     return jsonResponse({ error: 'Painel de monitoramento somente leitura.' }, 405);
   }
 

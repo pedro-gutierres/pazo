@@ -7,12 +7,24 @@ export type RequestPortalContext =
   | { kind: 'unknown_subdomain'; baseDomain: string; slug: string };
 
 export function resolveBaseDomain(env: Pick<Env, 'APP_BASE_DOMAIN'>): string {
-  return (env.APP_BASE_DOMAIN || 'pazo.dev').trim().toLowerCase().replace(/^\.+|\.+$/g, '') || 'pazo.dev';
+  return (
+    (env.APP_BASE_DOMAIN || 'pazo.dev')
+      .trim()
+      .toLowerCase()
+      .replace(/^\.+|\.+$/g, '') || 'pazo.dev'
+  );
 }
 
 export function extractPortalSubdomain(hostname: string, baseDomain: string): string | null {
   const host = hostname.trim().toLowerCase().replace(/\.$/, '');
-  if (!host || host === baseDomain || host === `www.${baseDomain}` || host === 'localhost' || host === '127.0.0.1' || host === '::1') {
+  if (
+    !host ||
+    host === baseDomain ||
+    host === `www.${baseDomain}` ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1'
+  ) {
     return null;
   }
   if (host.endsWith('.workers.dev')) return null;
@@ -46,7 +58,9 @@ export async function resolvePortalHost(
     return { kind: 'unknown_subdomain', baseDomain, slug };
   }
   const team = await db
-    .prepare('SELECT id, owner_user_id, name, slug, created_at, updated_at FROM account_teams WHERE slug = ?1')
+    .prepare(
+      'SELECT id, owner_user_id, name, slug, created_at, updated_at FROM account_teams WHERE slug = ?1',
+    )
     .bind(slug)
     .first<AccountTeamRecord>();
   if (!team) {
@@ -55,7 +69,11 @@ export async function resolvePortalHost(
   return { kind: 'team', baseDomain, team };
 }
 
-export function teamPortalOrigin(url: URL, env: Pick<Env, 'APP_BASE_DOMAIN'>, slug: string): string {
+export function teamPortalOrigin(
+  url: URL,
+  env: Pick<Env, 'APP_BASE_DOMAIN'>,
+  slug: string,
+): string {
   const host = url.hostname.toLowerCase();
   if (host === 'localhost' || host.endsWith('.localhost')) {
     return `${url.protocol}//${slug}.localhost${url.port ? `:${url.port}` : ''}`;

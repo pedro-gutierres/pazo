@@ -18,16 +18,16 @@ interface AppointmentWithTenant extends AppointmentRecord {
 
 export async function runDayBeforeConfirmations(
   env: Env,
-  targetTenantId?: string
+  targetTenantId?: string,
 ): Promise<{ total: number; sent: number; skipped: number; failed: number }> {
   // Data de amanhã no fuso de Brasília (YYYY-MM-DD)
   const now = new Date();
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  const tomorrowDateStr = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+  const tomorrowDateStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
   }).format(tomorrow);
 
   // Busca agendamentos de amanhã ainda não confirmados de TODAS as clínicas ativas (ou de uma clínica específica)
@@ -66,38 +66,62 @@ export async function runDayBeforeConfirmations(
   for (const app of list) {
     const contact = app.origin_contact_id ?? app.contact_wa_id?.trim();
     const sendingAccount = app.origin_account_id || app.phone_number_id;
-    if (app.origin_channel !== 'whatsapp' || sendingAccount !== app.phone_number_id
-      || !contact || contact === "simulador" || !isConfiguredPhoneNumberId(sendingAccount)) {
+    if (
+      app.origin_channel !== 'whatsapp' ||
+      sendingAccount !== app.phone_number_id ||
+      !contact ||
+      contact === 'simulador' ||
+      !isConfiguredPhoneNumberId(sendingAccount)
+    ) {
       skipped++;
       continue;
     }
 
-    if (!await canStillOperate(env, app.tenant_id, true)) { skipped++; continue; }
+    if (!(await canStillOperate(env, app.tenant_id, true))) {
+      skipped++;
+      continue;
+    }
     const token = await resolveTenantAccessToken({ access_token_enc: app.access_token_enc }, env);
     if (!token) {
-      console.warn(`[CRON] Clínica ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`);
+      console.warn(
+        `[CRON] Clínica ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`,
+      );
       skipped++;
       continue;
     }
 
-    const patientName = app.patient_name || "";
-    const proc = app.procedure || "seu atendimento";
-    const timePart = app.scheduled_at.includes(" ") ? app.scheduled_at.split(" ")[1] : app.scheduled_at;
+    const patientName = app.patient_name || '';
+    const proc = app.procedure || 'seu atendimento';
+    const timePart = app.scheduled_at.includes(' ')
+      ? app.scheduled_at.split(' ')[1]
+      : app.scheduled_at;
 
-    const msgText = `Olá${patientName ? `, ${patientName}` : ""}! 😊\nPassando para confirmar seu horário de *${proc}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
+    const msgText = `Olá${patientName ? `, ${patientName}` : ''}! 😊\nPassando para confirmar seu horário de *${proc}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
 
     try {
-      if (!await canStillOperate(env, app.tenant_id, true)) { skipped++; continue; }
-      const sentId = await observeWhatsAppSend(env,{id:app.tenant_id,phone_number_id:sendingAccount,access_token_enc:app.access_token_enc},
-        () => sendText(env,sendingAccount,token,app.origin_recipient ?? contact,msgText));
+      if (!(await canStillOperate(env, app.tenant_id, true))) {
+        skipped++;
+        continue;
+      }
+      const sentId = await observeWhatsAppSend(
+        env,
+        {
+          id: app.tenant_id,
+          phone_number_id: sendingAccount,
+          access_token_enc: app.access_token_enc,
+        },
+        () => sendText(env, sendingAccount, token, app.origin_recipient ?? contact, msgText),
+      );
       await saveOutbound(env.DB, app.tenant_id, contact, msgText, sentId, sendingAccount);
       sent++;
     } catch (e) {
-      console.error(`[CRON] Falha ao enviar confirmação do agendamento ${app.id} (tenant=${app.tenant_id}):`, String(e));
+      console.error(
+        `[CRON] Falha ao enviar confirmação do agendamento ${app.id} (tenant=${app.tenant_id}):`,
+        String(e),
+      );
       failed++;
     }
   }
 
   return { total: list.length, sent, skipped, failed };
 }
-

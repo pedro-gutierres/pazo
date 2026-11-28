@@ -1,4 +1,4 @@
-import { INBOX_BLOCKS_VIEW_HTML } from "./blocks-view";
+import { INBOX_BLOCKS_VIEW_HTML } from './blocks-view';
 export const INBOX_AGENDA_VIEW_HTML = `
 <main id="viewAgenda" class="hidden flex-1 overflow-y-auto relative">
   <div class="pazo-view-content max-w-7xl mx-auto space-y-6">

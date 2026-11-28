@@ -1,4 +1,9 @@
-import { CHAT_AVATAR_CLASS, CHAT_HEADER_CLASS, CHAT_LOG_CLASS, chatComposerHtml } from './chat-surface';
+import {
+  CHAT_AVATAR_CLASS,
+  CHAT_HEADER_CLASS,
+  CHAT_LOG_CLASS,
+  chatComposerHtml,
+} from './chat-surface';
 
 export const INBOX_CHAT_VIEW_HTML = `
   <!-- ======================================================================= -->
@@ -115,11 +120,17 @@ export const INBOX_CHAT_VIEW_HTML = `
 
       <!-- INPUT DA RECEPCIONISTA (RESPOSTA MANUAL) -->
       ${chatComposerHtml({
-        bar:'inputBar', form:'chatSendForm', input:'messageInput', attach:'chatAttachButton',
-        file:'chatAttachInput', send:'sendBtn', status:'chatAttachmentStatus', hideAttachment:true,
-        accept:'.jpg,.jpeg,.png,.aac,.m4a,.wav,image/jpeg,image/png,audio/aac,audio/mp4,audio/wav',
-        attachmentLabel:'Anexar foto ou áudio',
-        footer:`<p class="text-[11px] text-pazo-muted px-1">
+        bar: 'inputBar',
+        form: 'chatSendForm',
+        input: 'messageInput',
+        attach: 'chatAttachButton',
+        file: 'chatAttachInput',
+        send: 'sendBtn',
+        status: 'chatAttachmentStatus',
+        hideAttachment: true,
+        accept: '.jpg,.jpeg,.png,.aac,.m4a,.wav,image/jpeg,image/png,audio/aac,audio/mp4,audio/wav',
+        attachmentLabel: 'Anexar foto ou áudio',
+        footer: `<p class="text-[11px] text-pazo-muted px-1">
           Ao enviar uma mensagem manual, a IA pausa neste contato até você reativar.
         </p>`,
       })}

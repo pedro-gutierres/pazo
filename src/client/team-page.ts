@@ -1,5 +1,10 @@
 import { slugifyTeamName } from '../account/team-slug';
-import type { AccountTeamRecord, TeamInviteSummary, TeamMemberSummary, TeamRole } from '../shared/types';
+import type {
+  AccountTeamRecord,
+  TeamInviteSummary,
+  TeamMemberSummary,
+  TeamRole,
+} from '../shared/types';
 
 interface TeamWorkspaceOption {
   id: string;
@@ -34,7 +39,13 @@ function setSlugStatus(message: string, tone: 'neutral' | 'ok' | 'error' = 'neut
   const el = document.getElementById('teamSlugStatus');
   if (!el) return;
   el.textContent = message;
-  el.classList.remove('text-emerald-600', 'dark:text-emerald-400', 'text-rose-600', 'dark:text-rose-400', 'text-pazo-muted');
+  el.classList.remove(
+    'text-emerald-600',
+    'dark:text-emerald-400',
+    'text-rose-600',
+    'dark:text-rose-400',
+    'text-pazo-muted',
+  );
   if (tone === 'ok') el.classList.add('text-emerald-600', 'dark:text-emerald-400');
   else if (tone === 'error') el.classList.add('text-rose-600', 'dark:text-rose-400');
   else el.classList.add('text-pazo-muted');
@@ -61,17 +72,20 @@ function renderWorkspaceCheckboxes(containerId: string, nameAttr: string, select
   if (!container) return;
   const workspaces = teamState?.workspaces ?? [];
   if (!workspaces.length) {
-    container.innerHTML = '<p class="pazo-field-hint col-span-full m-0">Nenhum negócio ativo cadastrado ainda.</p>';
+    container.innerHTML =
+      '<p class="pazo-field-hint col-span-full m-0">Nenhum negócio ativo cadastrado ainda.</p>';
     return;
   }
   const selectedSet = new Set(selectedIds);
   container.innerHTML = workspaces
-    .map((ws) => `
+    .map(
+      (ws) => `
       <label class="pazo-checkbox-line cursor-pointer text-pazo-text p-2 rounded-lg border border-pazo-line bg-pazo-soft/50">
         <input type="checkbox" name="${nameAttr}" value="${escapeHtml(ws.id)}"${selectedSet.has(ws.id) ? ' checked' : ''}>
         <span class="truncate">${escapeHtml(ws.name)}</span>
       </label>
-    `)
+    `,
+    )
     .join('');
 }
 
@@ -102,9 +116,12 @@ function renderTeamDirectory() {
   if (membersCount) membersCount.textContent = String(members.length);
   if (membersBody) {
     if (!members.length) {
-      membersBody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-pazo-muted">Nenhum membro ativo na equipe ainda.</td></tr>';
+      membersBody.innerHTML =
+        '<tr><td colspan="4" class="py-6 text-center text-pazo-muted">Nenhum membro ativo na equipe ainda.</td></tr>';
     } else {
-      membersBody.innerHTML = members.map((m) => `
+      membersBody.innerHTML = members
+        .map(
+          (m) => `
         <tr class="hover:bg-pazo-soft/60 transition">
           <td class="py-3 px-4">
             <div class="font-semibold text-pazo-text">${escapeHtml(m.name || '—')}</div>
@@ -117,14 +134,18 @@ function renderTeamDirectory() {
             <button type="button" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition" onclick="handleRevokeTeamMember('${escapeHtml(m.id)}')">Revogar</button>
           </td>
         </tr>
-      `).join('');
+      `,
+        )
+        .join('');
     }
   }
 
   if (invitesCount) invitesCount.textContent = String(invites.length);
   if (invitesSection) invitesSection.classList.toggle('hidden', invites.length === 0);
   if (invitesBody) {
-    invitesBody.innerHTML = invites.map((inv) => `
+    invitesBody.innerHTML = invites
+      .map(
+        (inv) => `
       <tr class="hover:bg-pazo-soft/60 transition">
         <td class="py-3 px-4">
           <div class="font-semibold text-pazo-text flex items-center gap-2">
@@ -140,7 +161,9 @@ function renderTeamDirectory() {
           <button type="button" class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition" onclick="handleCancelTeamInvite('${escapeHtml(inv.id)}')">Cancelar</button>
         </td>
       </tr>
-    `).join('');
+    `,
+      )
+      .join('');
   }
 }
 
@@ -168,14 +191,20 @@ function renderTeamState() {
     if (openLink && teamState.portalUrl) openLink.href = teamState.portalUrl;
     if (lockNotice) lockNotice.classList.add('hidden');
     if (inviteForm) inviteForm.classList.remove('hidden');
-    setSlugStatus(`Portal ativo em ${teamState.team.slug}${displaySuffix(teamState.baseDomain)}`, 'ok');
+    setSlugStatus(
+      `Portal ativo em ${teamState.team.slug}${displaySuffix(teamState.baseDomain)}`,
+      'ok',
+    );
   } else {
     slugEditedManually = false;
     if (saveText) saveText.textContent = 'Criar portal da equipe';
     if (linkBar) linkBar.classList.add('hidden');
     if (lockNotice) lockNotice.classList.remove('hidden');
     if (inviteForm) inviteForm.classList.add('hidden');
-    setSlugStatus('O endereço será preenchido automaticamente a partir do nome da equipe.', 'neutral');
+    setSlugStatus(
+      'O endereço será preenchido automaticamente a partir do nome da equipe.',
+      'neutral',
+    );
   }
 
   renderWorkspaceCheckboxes('teamInviteWorkspacesList', 'teamInviteWorkspaceIds', []);
@@ -191,7 +220,10 @@ async function loadTeamView() {
       return;
     }
     if (res.status === 403) {
-      showToast('A gestão da equipe está disponível apenas para o titular no painel principal.', 'amber');
+      showToast(
+        'A gestão da equipe está disponível apenas para o titular no painel principal.',
+        'amber',
+      );
       return;
     }
     const data = await res.json();
@@ -219,7 +251,11 @@ function scheduleSlugCheck(slug: string) {
     try {
       const res = await fetch('/api/team/slug-check?slug=' + encodeURIComponent(clean));
       const data = await res.json();
-      const currentInput = (document.getElementById('teamSlugInput') as HTMLInputElement | null)?.value.trim().toLowerCase();
+      const currentInput = (
+        document.getElementById('teamSlugInput') as HTMLInputElement | null
+      )?.value
+        .trim()
+        .toLowerCase();
       if (currentInput !== clean) return;
       if (data.available) {
         const suffix = displaySuffix(teamState?.baseDomain || 'pazo.dev');
@@ -265,7 +301,10 @@ async function submitTeamPortal(name: string, slug: string, confirmSlugChange: b
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Não foi possível salvar o portal da equipe.');
-    showToast(data.created ? 'Portal da equipe criado!' : 'Portal da equipe atualizado.', 'emerald');
+    showToast(
+      data.created ? 'Portal da equipe criado!' : 'Portal da equipe atualizado.',
+      'emerald',
+    );
     await loadTeamView();
   } catch (err) {
     showToast(err instanceof Error ? err.message : 'Erro ao salvar portal da equipe.', 'rose');
@@ -276,8 +315,12 @@ async function submitTeamPortal(name: string, slug: string, confirmSlugChange: b
 
 async function handleSaveTeamPortal(event: Event) {
   event.preventDefault();
-  const name = ((document.getElementById('teamNameInput') as HTMLInputElement | null)?.value || '').trim();
-  const slug = ((document.getElementById('teamSlugInput') as HTMLInputElement | null)?.value || '').trim().toLowerCase();
+  const name = (
+    (document.getElementById('teamNameInput') as HTMLInputElement | null)?.value || ''
+  ).trim();
+  const slug = ((document.getElementById('teamSlugInput') as HTMLInputElement | null)?.value || '')
+    .trim()
+    .toLowerCase();
   if (name.length < 2) {
     showToast('Informe o nome da equipe (mínimo 2 caracteres).', 'amber');
     return;
@@ -355,7 +398,9 @@ async function handleSendTeamInvite(event: Event) {
   const allWorkspaces = allCheck?.checked === true;
   const workspaceIds = allWorkspaces
     ? []
-    : Array.from(document.querySelectorAll('input[name="teamInviteWorkspaceIds"]:checked')).map((el) => String(el.value));
+    : Array.from(document.querySelectorAll('input[name="teamInviteWorkspaceIds"]:checked')).map(
+        (el) => String(el.value),
+      );
 
   if (!allWorkspaces && workspaceIds.length === 0) {
     showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
@@ -383,7 +428,10 @@ async function handleSendTeamInvite(event: Event) {
     if (nameInput) nameInput.value = '';
     if (emailInput) emailInput.value = '';
     if (data.inviteUrl) showGeneratedInviteBanner(email, data.inviteUrl, Boolean(data.emailSent));
-    showToast(data.emailSent ? 'Convite enviado por e-mail!' : 'Convite gerado com sucesso!', 'emerald');
+    showToast(
+      data.emailSent ? 'Convite enviado por e-mail!' : 'Convite gerado com sucesso!',
+      'emerald',
+    );
     await loadTeamView();
     void window.loadSidebarWorkspaces?.();
   } catch (err) {
@@ -395,7 +443,9 @@ async function handleSendTeamInvite(event: Event) {
 
 async function handleResendTeamInvite(inviteId: string) {
   try {
-    const res = await fetch('/api/team/invites/' + encodeURIComponent(inviteId) + '/resend', { method: 'POST' });
+    const res = await fetch('/api/team/invites/' + encodeURIComponent(inviteId) + '/resend', {
+      method: 'POST',
+    });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Não foi possível reenviar o convite.');
     if (data.inviteUrl && data.invite?.email) {
@@ -418,7 +468,9 @@ async function handleCancelTeamInvite(inviteId: string) {
     },
     async () => {
       try {
-        const res = await fetch('/api/team/invites/' + encodeURIComponent(inviteId), { method: 'DELETE' });
+        const res = await fetch('/api/team/invites/' + encodeURIComponent(inviteId), {
+          method: 'DELETE',
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao cancelar convite.');
         showToast('Convite cancelado.', 'emerald');
@@ -459,10 +511,13 @@ async function handleSaveTeamMemberEdit(event: Event) {
   const memberId = (document.getElementById('teamEditMemberId') as HTMLInputElement | null)?.value;
   if (!memberId) return;
   const role = document.querySelector('input[name="teamEditRole"]:checked')?.value || 'member';
-  const allWorkspaces = (document.getElementById('teamEditAllWorkspaces') as HTMLInputElement | null)?.checked === true;
+  const allWorkspaces =
+    (document.getElementById('teamEditAllWorkspaces') as HTMLInputElement | null)?.checked === true;
   const workspaceIds = allWorkspaces
     ? []
-    : Array.from(document.querySelectorAll('input[name="teamEditWorkspaceIds"]:checked')).map((el) => String(el.value));
+    : Array.from(document.querySelectorAll('input[name="teamEditWorkspaceIds"]:checked')).map(
+        (el) => String(el.value),
+      );
 
   if (!allWorkspaces && workspaceIds.length === 0) {
     showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
@@ -502,7 +557,9 @@ async function handleRevokeTeamMember(memberId: string) {
     },
     async () => {
       try {
-        const res = await fetch('/api/team/members/' + encodeURIComponent(memberId), { method: 'DELETE' });
+        const res = await fetch('/api/team/members/' + encodeURIComponent(memberId), {
+          method: 'DELETE',
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Não foi possível revogar o acesso.');
         showToast('Acesso revogado imediatamente.', 'emerald');

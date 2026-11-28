@@ -17,47 +17,83 @@ export async function preflightApi(
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
   const path = url.pathname;
-  if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/admin/')
-    || path === '/api/team' || path.startsWith('/api/team/')
-    || ['/api/time','/api/clinic/email','/api/clinic/password'].includes(path)) return null;
+  if (
+    !path.startsWith('/api/') ||
+    path.startsWith('/api/auth/') ||
+    path.startsWith('/api/admin/') ||
+    path === '/api/team' ||
+    path.startsWith('/api/team/') ||
+    ['/api/time', '/api/clinic/email', '/api/clinic/password'].includes(path)
+  )
+    return null;
 
-  if (path === '/api/support' || path.startsWith('/api/support/')) return handleSupport(request, env, url, ctx, portal);
+  if (path === '/api/support' || path.startsWith('/api/support/'))
+    return handleSupport(request, env, url, ctx, portal);
 
   const business = await authenticatedBusiness(request, env, portal);
   if ('response' in business) return business.response;
   const { tenant, access, canManageWorkspace, canManageBilling } = business;
-  const conversations = path.match(/^\/api\/channels\/([a-z][a-z0-9_-]*)\/conversations(?:\/(.*))?$/);
+  const conversations = path.match(
+    /^\/api\/channels\/([a-z][a-z0-9_-]*)\/conversations(?:\/(.*))?$/,
+  );
   const readOnly = request.method === 'GET' || request.method === 'HEAD';
-  const adminOnly = () => jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+  const adminOnly = () =>
+    jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 
   if (path.startsWith('/api/billing')) {
     if (business.portal.kind === 'team' || !canManageBilling) {
-      return jsonResponse({ error: 'A cobrança e o plano são gerenciados exclusivamente pelo titular da conta.' }, 403);
+      return jsonResponse(
+        { error: 'A cobrança e o plano são gerenciados exclusivamente pelo titular da conta.' },
+        403,
+      );
     }
-    return handleBilling(request, env, tenant, canManageBilling, tenant.owner_user_id ?? business.user.id);
+    return handleBilling(
+      request,
+      env,
+      tenant,
+      canManageBilling,
+      tenant.owner_user_id ?? business.user.id,
+    );
   }
-  if (path === '/api/attendance/simulation') return handleAttendanceSimulation(request, env, business);
+  if (path === '/api/attendance/simulation')
+    return handleAttendanceSimulation(request, env, business);
 
-  const agendaRoute = path === '/api/professionals' || path.startsWith('/api/appointments')
-    || path.startsWith('/api/agenda/') || path === '/api/onboarding/agenda';
+  const agendaRoute =
+    path === '/api/professionals' ||
+    path.startsWith('/api/appointments') ||
+    path.startsWith('/api/agenda/') ||
+    path === '/api/onboarding/agenda';
   if (agendaRoute && !access.modules.agenda) {
     return jsonResponse({ error: 'A Agenda está desativada.', code: 'MODULE_DISABLED' }, 403);
   }
   if (!canManageWorkspace) {
-    const allowed = Boolean(conversations) || path === '/api/media' || path === '/api/appointments'
-      || (readOnly && ['/api/onboarding','/api/professionals','/api/agenda/blocks'].includes(path));
+    const allowed =
+      Boolean(conversations) ||
+      path === '/api/media' ||
+      path === '/api/appointments' ||
+      (readOnly && ['/api/onboarding', '/api/professionals', '/api/agenda/blocks'].includes(path));
     if (!allowed) return adminOnly();
   }
 
   if (path === '/api/agenda/blocks') return agendaBlocks(request, env, tenant, canManageWorkspace);
-  if (path.startsWith('/api/onboarding')) return handleOnboarding(request, env, tenant, canManageWorkspace);
+  if (path.startsWith('/api/onboarding'))
+    return handleOnboarding(request, env, tenant, canManageWorkspace);
 
-  if (path === '/api/appointments/run-confirmations' && !(await loadCommercialAccess(env.DB, tenant)).can_operate) {
+  if (
+    path === '/api/appointments/run-confirmations' &&
+    !(await loadCommercialAccess(env.DB, tenant)).can_operate
+  ) {
     return jsonResponse({ error: 'Ative o atendimento automático para enviar confirmações.' }, 403);
   }
   if (conversations) {
-    return handleChannelConversationApi(request, env, tenant.id, conversations[1],
-      conversations[2]?.split('/').filter(Boolean) || [], { actor: business.user, ...access.modules, ctx });
+    return handleChannelConversationApi(
+      request,
+      env,
+      tenant.id,
+      conversations[1],
+      conversations[2]?.split('/').filter(Boolean) || [],
+      { actor: business.user, ...access.modules, ctx },
+    );
   }
   return null;
 }

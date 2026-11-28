@@ -24,23 +24,31 @@ function activationChannelFormHtml(channel: SupportedChannel) {
         </div>
     </form>
 `;
-  return channel === 'whatsapp' ? markup : markup.replace(/(id|for|aria-describedby)="([^"]+)"/g, '$1="$2-instagram"');
+  return channel === 'whatsapp'
+    ? markup
+    : markup.replace(/(id|for|aria-describedby)="([^"]+)"/g, '$1="$2-instagram"');
 }
 
 export const ACTIVATION_CHANNELS_HTML = `
   <p id="onboardingStatus" class="sr-only" aria-live="polite"></p>
   <section id="automaticServiceCard" class="space-y-4" aria-label="Ativação por canal" hidden>
     <div class="pazo-attendance-tabs" role="tablist" aria-label="Canais de ativação">
-      ${Object.entries(channelNames).map(([channel, name]) => `
+      ${Object.entries(channelNames)
+        .map(
+          ([channel, name]) => `
         <button id="${channel}AttendanceTab" class="pazo-attendance-tab" type="button" role="tab"
           data-attendance-tab="${channel}" data-channel-theme="${channel}" aria-controls="${channel}RuleCard"
           aria-selected="${channel === 'whatsapp'}" tabindex="${channel === 'whatsapp' ? 0 : -1}">
           <i class="fa-brands fa-${channel} pazo-attendance-tab-icon" aria-hidden="true"></i>
           <span>${name}</span>
           <span id="${channel}AttendanceStatus" class="pazo-readiness-badge"></span>
-        </button>`).join('')}
+        </button>`,
+        )
+        .join('')}
     </div>
-      ${Object.entries(channelNames).map(([channel, name]) => `
+      ${Object.entries(channelNames)
+        .map(
+          ([channel, name]) => `
         <div id="${channel}RuleCard" class="pazo-attendance-panel" role="tabpanel" aria-labelledby="${channel}AttendanceTab" ${channel === 'whatsapp' ? '' : 'hidden'}>
           <section class="pazo-card space-y-4" aria-labelledby="${channel}ChatHeading">
             <div class="pazo-attendance-chat-head">
@@ -56,5 +64,7 @@ export const ACTIVATION_CHANNELS_HTML = `
             <p id="${channel}SavedRule" class="pazo-attendance-current" hidden></p>
             ${activationChannelFormHtml(channel as SupportedChannel)}
           </section>
-        </div>`).join('')}
+        </div>`,
+        )
+        .join('')}
   </section>`;

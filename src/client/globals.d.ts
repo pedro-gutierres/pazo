@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 declare global {
-  var currentAccess: ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess> | null;
+  var currentAccess: ReturnType<
+    typeof import('../account/onboarding').publicWorkspaceAccess
+  > | null;
   const loadOnboarding: (options?: { background?: boolean }) => Promise<boolean>;
   const loadAgendaBlocks: () => Promise<void>;
   const applyCommercialLocks: () => void;
@@ -59,8 +61,14 @@ declare global {
     pazoState?: Record<string, any>;
     pazoData?: Record<string, any> & {
       escapeHtml: (value: unknown) => string;
-      ruleObjectiveSummary?: (key: import('../rules/contract').AttendanceObjective, teamStructure?: import('../shared/types').BusinessTeamStructure | null) => string;
-      workspaceSettingsMissing?: (cfg: import('../shared/types').BotConfig | null | undefined, modules?: { health?: boolean }) => string[];
+      ruleObjectiveSummary?: (
+        key: import('../rules/contract').AttendanceObjective,
+        teamStructure?: import('../shared/types').BusinessTeamStructure | null,
+      ) => string;
+      workspaceSettingsMissing?: (
+        cfg: import('../shared/types').BotConfig | null | undefined,
+        modules?: { health?: boolean },
+      ) => string[];
     };
     pazoUI?: any;
     __PAZO_CONTEXT__?: {
@@ -75,13 +83,28 @@ declare global {
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (value: unknown) => string;
     updateChatComposer?: () => void;
-    openChannelChat?: (channel: import('../channels/channels').SupportedChannel, conversationId?: string) => Promise<void>;
+    openChannelChat?: (
+      channel: import('../channels/channels').SupportedChannel,
+      conversationId?: string,
+    ) => Promise<void>;
     loadRuleChannels?: () => Promise<void>;
     hasPendingRule?: (channel: import('../channels/channels').SupportedChannel) => boolean;
     refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
     refreshRuleOptions?: (rules: import('../rules/contract').ListedRule[]) => void;
-    loadCatalogView?: (kind: 'service' | 'product', options?: { createCatalogItem?: boolean; returnToRule?: boolean; servicePricing?: 'paid' | 'free' }) => Promise<void>;
-    loadRulesView?: (options?: { ruleId?: string; createRule?: boolean; resumeCatalog?: boolean; returnChannel?: import('../channels/channels').SupportedChannel }) => void | Promise<void>;
+    loadCatalogView?: (
+      kind: 'service' | 'product',
+      options?: {
+        createCatalogItem?: boolean;
+        returnToRule?: boolean;
+        servicePricing?: 'paid' | 'free';
+      },
+    ) => Promise<void>;
+    loadRulesView?: (options?: {
+      ruleId?: string;
+      createRule?: boolean;
+      resumeCatalog?: boolean;
+      returnChannel?: import('../channels/channels').SupportedChannel;
+    }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
     currentUser?: any;
@@ -106,7 +129,10 @@ declare global {
     closeTeamEditMemberModal?: () => void;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
-    openCrmChat?: (id:string, channel?: import('../channels/channels').SupportedChannel) => Promise<void>;
+    openCrmChat?: (
+      id: string,
+      channel?: import('../channels/channels').SupportedChannel,
+    ) => Promise<void>;
     syncChatTrackingView?: () => void;
     leaveAttendancePage?: () => void;
     refreshAttendanceControls?: () => void;
@@ -115,7 +141,11 @@ declare global {
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
     loadProfessionals?: () => Promise<void>;
-    openProfessionalsModal?: (options: { opener: HTMLElement; onCreated?: (professionalId: number) => Promise<void>; professionalId?: number }) => void;
+    openProfessionalsModal?: (options: {
+      opener: HTMLElement;
+      onCreated?: (professionalId: number) => Promise<void>;
+      professionalId?: number;
+    }) => void;
     closeProfessionalsModal?: (restoreFocus?: boolean) => void;
     loadOnboarding?: (opts?: any) => Promise<boolean>;
     loadBilling?: (opts?: any) => Promise<void>;
@@ -133,7 +163,9 @@ declare global {
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;
   const getMissingListFromConfig: (cfg?: any) => string[];
-  const isCrucialTrainingComplete: (channel?: import('../channels/channels').SupportedChannel) => boolean;
+  const isCrucialTrainingComplete: (
+    channel?: import('../channels/channels').SupportedChannel,
+  ) => boolean;
   const goToTrainingAndHighlightMissing: () => void;
   const formatAudioSeconds: (secs: any) => string;
   const updateAiStatusUI: () => void;

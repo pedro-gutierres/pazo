@@ -1,33 +1,48 @@
 import type { SupportedChannel } from '../channels/channels';
 import type { BusinessTeamStructure } from '../shared/types';
 
-export const ruleObjectives = ['schedule_service', 'qualify_handoff', 'sell_link', 'support_triage'] as const;
-export type AttendanceObjective = typeof ruleObjectives[number];
+export const ruleObjectives = [
+  'schedule_service',
+  'qualify_handoff',
+  'sell_link',
+  'support_triage',
+] as const;
+export type AttendanceObjective = (typeof ruleObjectives)[number];
 
-export const ruleAdaptiveSummaries: Record<AttendanceObjective, { solo: string; team: string; neutral: string }> = {
+export const ruleAdaptiveSummaries: Record<
+  AttendanceObjective,
+  { solo: string; team: string; neutral: string }
+> = {
   schedule_service: {
     solo: 'Conduz o lead até um atendimento agendado com você, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os horários e agenda o serviço diretamente com você.',
     team: 'Conduz o lead até um atendimento agendado com sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
-    neutral: 'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
+    neutral:
+      'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
   },
   qualify_handoff: {
     solo: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você.',
     team: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com sua equipe.',
-    neutral: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
+    neutral:
+      'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
   },
   sell_link: {
     solo: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você confirma o pagamento antes de liberar o produto.',
     team: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.',
-    neutral: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
+    neutral:
+      'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
   },
   support_triage: {
     solo: 'A IA tira dúvidas e presta suporte aos seus clientes. Ela consulta suas Configurações e todo o seu catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
     team: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
-    neutral: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
+    neutral:
+      'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
   },
 };
 
-export function ruleObjectiveSummary(key: AttendanceObjective, teamStructure?: BusinessTeamStructure | null): string {
+export function ruleObjectiveSummary(
+  key: AttendanceObjective,
+  teamStructure?: BusinessTeamStructure | null,
+): string {
   const variant = teamStructure === 'solo' ? 'solo' : teamStructure === 'team' ? 'team' : 'neutral';
   return ruleAdaptiveSummaries[key][variant];
 }
@@ -51,15 +66,31 @@ export const ruleDescriptions = {
   },
 } satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 
-export const playbookLimits = { qualification_questions: 10, objections: 20, faq_items: 30, catalog_items: 10 } as const;
-export const ruleTextLimits = { short: 300, answer: 1000, long: 2000, guidance: 500, name: 120, url: 2048, roomUrl: 986 } as const;
+export const playbookLimits = {
+  qualification_questions: 10,
+  objections: 20,
+  faq_items: 30,
+  catalog_items: 10,
+} as const;
+export const ruleTextLimits = {
+  short: 300,
+  answer: 1000,
+  long: 2000,
+  guidance: 500,
+  name: 120,
+  url: 2048,
+  roomUrl: 986,
+} as const;
 
 type FaqItem = { question: string; answer: string; target_id?: string };
-type Playbook = { objections?: { trigger: string; response: string; target_id?: string }[]; faq_items?: FaqItem[] };
+type Playbook = {
+  objections?: { trigger: string; response: string; target_id?: string }[];
+  faq_items?: FaqItem[];
+};
 export type CatalogProductSelection = { id: string; guidance?: string };
 type Qualifying = Playbook & { qualification_questions: string[] };
 export const meetingSchedulingPolicies = ['customer_preference', 'earliest_available'] as const;
-export type MeetingSchedulingPolicy = typeof meetingSchedulingPolicies[number];
+export type MeetingSchedulingPolicy = (typeof meetingSchedulingPolicies)[number];
 
 export type MeetingSteps = Qualifying & {
   attendance_mode: 'local_agenda_with_room_link';
@@ -72,31 +103,55 @@ export type MeetingSteps = Qualifying & {
 
 export const ruleTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
 export const ruleVoicePercentages = [25, 50, 75, 100] as const;
-export const rulePriceStrategies = ['nunca', 'direto', 'avaliacao', 'a_partir_de', 'tabela_fixa', 'valor_produto'] as const;
-export const ruleFallbacks = ['aguardar_especialista', 'contato_suporte', 'avaliacao_presencial', 'contato_secundario', 'aguardar_humano'] as const;
+export const rulePriceStrategies = [
+  'nunca',
+  'direto',
+  'avaliacao',
+  'a_partir_de',
+  'tabela_fixa',
+  'valor_produto',
+] as const;
+export const ruleFallbacks = [
+  'aguardar_especialista',
+  'contato_suporte',
+  'avaliacao_presencial',
+  'contato_secundario',
+  'aguardar_humano',
+] as const;
 export const ruleBehaviorTextLimits = {
-  voice_id: 128, handoff_phone: 32, prices_note: 700, message_style: 500, emoji_style: 500,
-  booking_guidance: 500, custom_instructions: 700, advanced_prompt: 4000,
+  voice_id: 128,
+  handoff_phone: 32,
+  prices_note: 700,
+  message_style: 500,
+  emoji_style: 500,
+  booking_guidance: 500,
+  custom_instructions: 700,
+  advanced_prompt: 4000,
 } as const;
 
 export type RuleBehavior = Partial<Record<keyof typeof ruleBehaviorTextLimits, string>> & {
-  tone?: typeof ruleTones[number];
+  tone?: (typeof ruleTones)[number];
   response_delay_seconds?: number;
   voice_replies?: boolean;
-  voice_reply_percentage?: typeof ruleVoicePercentages[number];
+  voice_reply_percentage?: (typeof ruleVoicePercentages)[number];
   split_messages?: boolean;
-  price_strategy?: typeof rulePriceStrategies[number];
-  unfilled_fallback?: typeof ruleFallbacks[number];
+  price_strategy?: (typeof rulePriceStrategies)[number];
+  unfilled_fallback?: (typeof ruleFallbacks)[number];
   send_secondary_contact_on_finish?: boolean;
 };
 
 export type RuleDefinition = { behavior?: RuleBehavior } & (
-  | { objective_type: 'schedule_service'; steps: Playbook & { service_ids: string[]; delay_tolerance?: string } }
-  | { objective_type: 'qualify_handoff'; steps:
-      | (Qualifying & { attendance_mode: 'chat'; whatsapp_phone?: string })
-      | MeetingSteps }
+  | {
+      objective_type: 'schedule_service';
+      steps: Playbook & { service_ids: string[]; delay_tolerance?: string };
+    }
+  | {
+      objective_type: 'qualify_handoff';
+      steps: (Qualifying & { attendance_mode: 'chat'; whatsapp_phone?: string }) | MeetingSteps;
+    }
   | { objective_type: 'sell_link'; steps: Playbook & { products: CatalogProductSelection[] } }
-  | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } });
+  | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } }
+);
 
 export type Rule = RuleDefinition & { id: string; name: string; updated_at: string };
 export type RuleSummary = Pick<Rule, 'id' | 'name' | 'updated_at' | 'objective_type'>;
@@ -108,8 +163,10 @@ export type RuleImpact = { channel: SupportedChannel; pauses: boolean };
 export type RuleConfirmation = { confirmation: string; impact: RuleImpact[] };
 
 export function ruleMeeting(rule?: RuleDefinition | null) {
-  return rule?.objective_type === 'qualify_handoff' && rule.steps.attendance_mode === 'local_agenda_with_room_link'
-    ? rule.steps : null;
+  return rule?.objective_type === 'qualify_handoff' &&
+    rule.steps.attendance_mode === 'local_agenda_with_room_link'
+    ? rule.steps
+    : null;
 }
 
 export function meetingAllowsProfessional(meeting: ReturnType<typeof ruleMeeting>, id: number) {
@@ -137,7 +194,8 @@ export function resolveAttendance(rule: RuleDefinition | null | undefined, agend
     split_messages: attendance?.split_messages === true,
     requiresAgenda,
     canSchedule: agenda && requiresAgenda,
-    canHandoff: (rule?.objective_type === 'qualify_handoff' && rule.steps.attendance_mode === 'chat')
-      || (rule?.objective_type === 'support_triage' && Boolean(rule.steps.escalation_rule)),
+    canHandoff:
+      (rule?.objective_type === 'qualify_handoff' && rule.steps.attendance_mode === 'chat') ||
+      (rule?.objective_type === 'support_triage' && Boolean(rule.steps.escalation_rule)),
   };
 }

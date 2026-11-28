@@ -30,11 +30,14 @@ function setup() {
 }
 
 async function api(env: Env, url: string, cookie = '', body?: unknown, method?: string) {
-  return worker.fetch(new Request('https://pazo.test' + url, {
-    method: method || (body ? 'POST' : 'GET'),
-    headers: { cookie, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  }), env);
+  return worker.fetch(
+    new Request('https://pazo.test' + url, {
+      method: method || (body ? 'POST' : 'GET'),
+      headers: { cookie, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }),
+    env,
+  );
 }
 
 async function createWorkspace(
@@ -56,20 +59,23 @@ async function createWorkspace(
   const code = await createRegistrationVerification(env.DB, email, env.AUTH_SECRET!);
   const verify = await api(env, '/api/auth/register/verify', '', { email, code });
   assert.equal(verify.status, 200);
-  const { verificationToken } = await verify.json() as { verificationToken: string };
+  const { verificationToken } = (await verify.json()) as { verificationToken: string };
   const register = await api(env, '/api/auth/register', '', {
-    email, password: 'Password123!', confirmPassword: 'Password123!', verificationToken,
+    email,
+    password: 'Password123!',
+    confirmPassword: 'Password123!',
+    verificationToken,
   });
   assert.equal(register.status, 201);
   const accountCookie = register.headers.get('set-cookie')!.split(';')[0];
-  const { userSlug } = await register.json() as { userSlug: string };
+  const { userSlug } = (await register.json()) as { userSlug: string };
 
   const created = await api(env, '/api/workspaces', accountCookie, {
     name: options.botConfig.clinic_name || 'Negócio Fidelidade',
     modules: options.modules ?? { agenda: true, crm: true, tracking: true },
   });
   assert.equal(created.status, 201);
-  const { workspace } = await created.json() as { workspace: { id: string; slug: string } };
+  const { workspace } = (await created.json()) as { workspace: { id: string; slug: string } };
 
   const entered = await api(env, `/${userSlug}/${workspace.slug}`, accountCookie);
   assert.equal(entered.status, 200);
@@ -78,29 +84,38 @@ async function createWorkspace(
   const professionalIds: number[] = [];
   const pros = options.professionals ?? [{ name: 'Dra. Ana', workingDays: [0, 1, 2, 3, 4, 5, 6] }];
   for (const pro of pros) {
-    const inserted = await db.prepare(
-      `INSERT INTO professionals (tenant_id, name, working_days, start_hour, end_hour, break_start, break_end, procedures_json, catalog_scope_json, color, active)
+    const inserted = await db
+      .prepare(
+        `INSERT INTO professionals (tenant_id, name, working_days, start_hour, end_hour, break_start, break_end, procedures_json, catalog_scope_json, color, active)
        VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, '[]', ?6, '#10b981', 1)`,
-    ).bind(
-      workspace.id,
-      pro.name,
-      JSON.stringify(pro.workingDays ?? [0, 1, 2, 3, 4, 5, 6]),
-      pro.startHour ?? '08:00',
-      pro.endHour ?? '18:00',
-      pro.scope ? JSON.stringify(pro.scope) : null,
-    ).run();
+      )
+      .bind(
+        workspace.id,
+        pro.name,
+        JSON.stringify(pro.workingDays ?? [0, 1, 2, 3, 4, 5, 6]),
+        pro.startHour ?? '08:00',
+        pro.endHour ?? '18:00',
+        pro.scope ? JSON.stringify(pro.scope) : null,
+      )
+      .run();
     professionalIds.push(Number(inserted.meta.last_row_id));
   }
 
   const now = new Date().toISOString();
-  await db.prepare(
-    `UPDATE tenants
+  await db
+    .prepare(
+      `UPDATE tenants
      SET bot_config = ?2, agenda_ready_at = ?3, schedule_mode = 'pazo',
          phone_number_id = ?4, access_token_enc = 'mock-token',
          whatsapp_diagnosed_at = ?3
      WHERE id = ?1`,
-  ).bind(workspace.id, JSON.stringify(options.botConfig), now, 'phone-' + workspace.id).run();
-  await db.prepare('UPDATE tenants SET whatsapp_ai_enabled = 1 WHERE id = ?1').bind(workspace.id).run();
+    )
+    .bind(workspace.id, JSON.stringify(options.botConfig), now, 'phone-' + workspace.id)
+    .run();
+  await db
+    .prepare('UPDATE tenants SET whatsapp_ai_enabled = 1 WHERE id = ?1')
+    .bind(workspace.id)
+    .run();
 
   return { id: workspace.id, slug: workspace.slug, cookie, professionalIds };
 }
@@ -112,9 +127,14 @@ async function createRule(env: Env, cookie: string, name: string, definition: Ru
     steps: definition.steps,
     behavior: { ...immediate, ...(definition.behavior ?? {}) },
   });
-  const payload = await response.json() as any;
+  const payload = (await response.json()) as any;
   assert.equal(response.status, 201, JSON.stringify(payload));
-  return payload.rule as { id: string; objective_type: RuleDefinition['objective_type']; steps: any; behavior: any };
+  return payload.rule as {
+    id: string;
+    objective_type: RuleDefinition['objective_type'];
+    steps: any;
+    behavior: any;
+  };
 }
 
 async function setChannelFunnel(
@@ -123,29 +143,64 @@ async function setChannelFunnel(
   channel: 'whatsapp' | 'instagram',
   patch: { rule_id: string; allow_catalog_actions?: boolean },
 ) {
-  const row = await db.prepare('SELECT bot_config FROM tenants WHERE id = ?1').bind(tenantId).first<{ bot_config: string }>();
+  const row = await db
+    .prepare('SELECT bot_config FROM tenants WHERE id = ?1')
+    .bind(tenantId)
+    .first<{ bot_config: string }>();
   const config = JSON.parse(row!.bot_config) as BotConfig;
   const channels = { ...(config.channels ?? {}) };
   channels[channel] = { ...(channels[channel] ?? {}), ...patch };
-  await db.prepare('UPDATE tenants SET bot_config = ?2 WHERE id = ?1')
-    .bind(tenantId, JSON.stringify({ ...config, channels })).run();
+  await db
+    .prepare('UPDATE tenants SET bot_config = ?2 WHERE id = ?1')
+    .bind(tenantId, JSON.stringify({ ...config, channels }))
+    .run();
 }
 
-async function runInbound(env: Env, tenantId: string, text: string, from = '5511999990001', waMessageId = crypto.randomUUID()) {
-  const job: QueueJob = { phoneNumberId: 'phone-' + tenantId, from, waMessageId, type: 'text', text };
-  await worker.queue({
-    messages: [{ body: job, attempts: 1, ack() {}, retry() { throw new Error('Unexpected queue retry'); } }],
-  } as unknown as MessageBatch<QueueJob>, env);
+async function runInbound(
+  env: Env,
+  tenantId: string,
+  text: string,
+  from = '5511999990001',
+  waMessageId = crypto.randomUUID(),
+) {
+  const job: QueueJob = {
+    phoneNumberId: 'phone-' + tenantId,
+    from,
+    waMessageId,
+    type: 'text',
+    text,
+  };
+  await worker.queue(
+    {
+      messages: [
+        {
+          body: job,
+          attempts: 1,
+          ack() {},
+          retry() {
+            throw new Error('Unexpected queue retry');
+          },
+        },
+      ],
+    } as unknown as MessageBatch<QueueJob>,
+    env,
+  );
 }
 
-async function runSimulation(env: Env, cookie: string, ruleId: string, message: string, channel: 'whatsapp' | 'instagram' = 'whatsapp') {
+async function runSimulation(
+  env: Env,
+  cookie: string,
+  ruleId: string,
+  message: string,
+  channel: 'whatsapp' | 'instagram' = 'whatsapp',
+) {
   const res = await api(env, '/api/attendance/simulation', cookie, {
     requestId: crypto.randomUUID(),
     ruleId,
     channel,
     message,
   });
-  const body = await res.json() as any;
+  const body = (await res.json()) as any;
   assert.equal(res.status, 200, JSON.stringify(body));
   return body as { reply: string; action?: string };
 }
@@ -177,7 +232,9 @@ function mockExternal(handler: ClaudeMockHandler) {
   return {
     aiCalls,
     whatsappMessages,
-    restore: () => { globalThis.fetch = original; },
+    restore: () => {
+      globalThis.fetch = original;
+    },
   };
 }
 
@@ -277,7 +334,9 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
     const prompt = body.system.map((b: any) => b.text).join('\n');
     assert.match(prompt, /Tom de voz: Sofisticado, exclusivo e caloroso/);
     assert.match(prompt, /Saudações simples/);
-    return claudeText('Olá! Que prazer falar com você. Como posso auxiliar no seu agendamento na Atelier Aurora?');
+    return claudeText(
+      'Olá! Que prazer falar com você. Como posso auxiliar no seu agendamento na Atelier Aurora?',
+    );
   });
   try {
     await runInbound(env, ws.id, 'Oi, tudo bem?');
@@ -325,14 +384,20 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
   const prodMock = mockExternal((body, call) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
     assert.match(prompt, /OFERTAS PRIORITÁRIAS DESTA REGRA/);
-    assert.match(prompt, /Limpeza Profunda[^\n]*BRL 150,00[^\n]*Pagamento antecipado[^\n]*Sinal de 30%/);
+    assert.match(
+      prompt,
+      /Limpeza Profunda[^\n]*BRL 150,00[^\n]*Pagamento antecipado[^\n]*Sinal de 30%/,
+    );
     assert.match(prompt, /Consulta de Cortesia[^\n]*Gratuito/);
     assert.ok(
       prompt.indexOf('- Limpeza Profunda') < prompt.indexOf('- Consulta de Cortesia'),
       'Ordem de preferência da regra deve ser preservada no prompt',
     );
     assert.match(prompt, /confirme que o contato as aceita antes de agendar/);
-    assert.match(prompt, /Priorize oferecer os serviços na ordem de preferência configurada na regra/);
+    assert.match(
+      prompt,
+      /Priorize oferecer os serviços na ordem de preferência configurada na regra/,
+    );
 
     if (call === 1) {
       return claudeToolUse('agendar_horario', {
@@ -342,19 +407,31 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
       });
     }
     assert.equal(lastToolResult(body)?.ok, true);
-    return claudeText('Limpeza Profunda agendada para 10/04 às 10:00! Lembre do sinal de 30% via Pix.');
+    return claudeText(
+      'Limpeza Profunda agendada para 10/04 às 10:00! Lembre do sinal de 30% via Pix.',
+    );
   });
   try {
-    await runInbound(env, ws.id, 'Aceito o sinal via Pix, pode agendar Limpeza Profunda em 10/04/2030 às 10h, sou Beatriz');
-    const saved = await db.prepare(
-      'SELECT patient_name, procedure, duration, scheduled_at FROM appointments WHERE tenant_id = ?1',
-    ).bind(ws.id).first<any>();
-    assert.deepEqual({ ...saved }, {
-      patient_name: 'Beatriz',
-      procedure: 'Limpeza Profunda',
-      duration: '45 min',
-      scheduled_at: '2030-04-10 10:00',
-    });
+    await runInbound(
+      env,
+      ws.id,
+      'Aceito o sinal via Pix, pode agendar Limpeza Profunda em 10/04/2030 às 10h, sou Beatriz',
+    );
+    const saved = await db
+      .prepare(
+        'SELECT patient_name, procedure, duration, scheduled_at FROM appointments WHERE tenant_id = ?1',
+      )
+      .bind(ws.id)
+      .first<any>();
+    assert.deepEqual(
+      { ...saved },
+      {
+        patient_name: 'Beatriz',
+        procedure: 'Limpeza Profunda',
+        duration: '45 min',
+        scheduled_at: '2030-04-10 10:00',
+      },
+    );
   } finally {
     prodMock.restore();
   }
@@ -371,9 +448,20 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
     return claudeText('Consulta de Cortesia reservada como exemplo para 11/04 às 15:00.');
   });
   try {
-    const sim = await runSimulation(env, ws.cookie, funnel.id, 'Quero a Consulta de Cortesia dia 11/04 às 15h');
+    const sim = await runSimulation(
+      env,
+      ws.cookie,
+      funnel.id,
+      'Quero a Consulta de Cortesia dia 11/04 às 15h',
+    );
     assert.equal(sim.action, 'schedule');
-    assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1').bind(ws.id).first('n'), 1);
+    assert.equal(
+      await db
+        .prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1')
+        .bind(ws.id)
+        .first('n'),
+      1,
+    );
   } finally {
     simMock.restore();
   }
@@ -394,12 +482,21 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     steps: { service_ids: ['avaliacao'] },
     behavior: { tone: 'acolhedor', response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: scheduleFunnel.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: scheduleFunnel.id,
+    allow_catalog_actions: false,
+  });
 
   const prodMock = mockExternal((body, call) => {
     const toolNames = (body.tools ?? []).map((t: any) => t.name);
-    assert.ok(toolNames.includes('consultar_catalogo'), 'consultar_catalogo deve ficar disponível para tirar dúvidas');
-    assert.ok(!toolNames.includes('obter_link_compra'), 'obter_link_compra não deve ser exposta fora de sell_link quando allow_catalog_actions=false');
+    assert.ok(
+      toolNames.includes('consultar_catalogo'),
+      'consultar_catalogo deve ficar disponível para tirar dúvidas',
+    );
+    assert.ok(
+      !toolNames.includes('obter_link_compra'),
+      'obter_link_compra não deve ser exposta fora de sell_link quando allow_catalog_actions=false',
+    );
 
     if (call === 1) {
       return claudeToolUse('consultar_catalogo', { query: 'Kit Cuidados' });
@@ -425,9 +522,19 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
   });
   try {
     await runInbound(env, ws.id, 'Quanto custa o Kit Cuidados? E pode agendar Limpeza Profunda?');
-    assert.equal(await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1').bind(ws.id).first('n'), 0);
+    assert.equal(
+      await db
+        .prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1')
+        .bind(ws.id)
+        .first('n'),
+      0,
+    );
     assert.equal(prodMock.whatsappMessages.length, 1);
-    assert.doesNotMatch(prodMock.whatsappMessages[0], /https:\/\/example\.test\/kit/, 'Link de produto fora da regra não pode vazar');
+    assert.doesNotMatch(
+      prodMock.whatsappMessages[0],
+      /https:\/\/example\.test\/kit/,
+      'Link de produto fora da regra não pode vazar',
+    );
   } finally {
     prodMock.restore();
   }
@@ -438,7 +545,10 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: sellFunnel.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: sellFunnel.id,
+    allow_catalog_actions: false,
+  });
 
   const sellBlockedMock = mockExternal((body, call) => {
     if (call === 1) {
@@ -447,7 +557,9 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     const res = lastToolResult(body);
     assert.equal(res?.ok, false);
     assert.equal(res?.error, 'outside_rule_not_allowed');
-    return claudeText('Posso explicar o Guia Digital, mas para comprar esse item nossa equipe te ajuda por aqui.');
+    return claudeText(
+      'Posso explicar o Guia Digital, mas para comprar esse item nossa equipe te ajuda por aqui.',
+    );
   });
   try {
     await runInbound(env, ws.id, 'Quero comprar o Guia Digital', '5511999990002');
@@ -473,22 +585,31 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
   const [proOnlyAvaliacao, proLimpeza] = ws.professionalIds;
 
   // Bloqueia um horário já ocupado na agenda do Pro Limpeza
-  await db.prepare(
-    `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, ends_at, status, duration, professional_id, professional_name)
+  await db
+    .prepare(
+      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, ends_at, status, duration, professional_id, professional_name)
      VALUES (?1, '5511888887777', 'Outro Cliente', 'Limpeza Profunda', '2030-06-10 10:00', '2030-06-10 10:45', 'agendado', '45 min', ?2, 'Pro Limpeza')`,
-  ).bind(ws.id, proLimpeza).run();
+    )
+    .bind(ws.id, proLimpeza)
+    .run();
 
   const funnel = await createRule(env, ws.cookie, 'Funil Avaliação', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: funnel.id, allow_catalog_actions: true });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: funnel.id,
+    allow_catalog_actions: true,
+  });
 
   // A) Produto fora da regra (link oficial + instruções manuais)
   const productMock = mockExternal((body, call) => {
     const toolNames = (body.tools ?? []).map((t: any) => t.name);
-    assert.ok(toolNames.includes('obter_link_compra'), 'obter_link_compra deve estar exposta quando allow_catalog_actions=true');
+    assert.ok(
+      toolNames.includes('obter_link_compra'),
+      'obter_link_compra deve estar exposta quando allow_catalog_actions=true',
+    );
     if (call === 1) return claudeToolUse('obter_link_compra', { product_name: 'Kit Cuidados' });
     if (call === 2) {
       const kitRes = lastToolResult(body);
@@ -501,10 +622,17 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
     assert.equal(guiaRes?.ok, true);
     assert.equal(guiaRes?.mode, 'manual_instructions');
     assert.match(guiaRes?.payment_instructions ?? '', /financeiro@negocio\.test/);
-    return claudeText('Aqui está o link do Kit Cuidados: https://example.test/kit — e o Guia Digital pode ser pago via Pix na chave financeiro@negocio.test.');
+    return claudeText(
+      'Aqui está o link do Kit Cuidados: https://example.test/kit — e o Guia Digital pode ser pago via Pix na chave financeiro@negocio.test.',
+    );
   });
   try {
-    await runInbound(env, ws.id, 'Prefiro comprar o Kit Cuidados e saber como pagar o Guia Digital', '5511999990010');
+    await runInbound(
+      env,
+      ws.id,
+      'Prefiro comprar o Kit Cuidados e saber como pagar o Guia Digital',
+      '5511999990010',
+    );
     assert.match(productMock.whatsappMessages[0], /https:\/\/example\.test\/kit/);
     assert.match(productMock.whatsappMessages[0], /financeiro@negocio\.test/);
   } finally {
@@ -550,17 +678,28 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
     return claudeText('Agendado Limpeza Profunda com Pro Limpeza para 10/06 às 11:00!');
   });
   try {
-    await runInbound(env, ws.id, 'Quero agendar Limpeza Profunda em 10/06/2030 às 11h, sou Fernanda', '5511999990011');
-    const created = await db.prepare(
-      "SELECT patient_name, procedure, duration, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1 AND patient_name = 'Fernanda'",
-    ).bind(ws.id).first<any>();
-    assert.deepEqual({ ...created }, {
-      patient_name: 'Fernanda',
-      procedure: 'Limpeza Profunda',
-      duration: '45 min',
-      professional_id: proLimpeza,
-      scheduled_at: '2030-06-10 11:00',
-    });
+    await runInbound(
+      env,
+      ws.id,
+      'Quero agendar Limpeza Profunda em 10/06/2030 às 11h, sou Fernanda',
+      '5511999990011',
+    );
+    const created = await db
+      .prepare(
+        "SELECT patient_name, procedure, duration, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1 AND patient_name = 'Fernanda'",
+      )
+      .bind(ws.id)
+      .first<any>();
+    assert.deepEqual(
+      { ...created },
+      {
+        patient_name: 'Fernanda',
+        procedure: 'Limpeza Profunda',
+        duration: '45 min',
+        professional_id: proLimpeza,
+        scheduled_at: '2030-06-10 11:00',
+      },
+    );
   } finally {
     bookingMock.restore();
   }
@@ -579,17 +718,32 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { service_ids: ['limpeza', 'cortesia'] },
     behavior: { price_strategy: 'nunca' },
   };
-  const neverPrompt = buildSystemPromptParts(cfg, { rule: neverFunnel, agendaEnabled: true }).staticPrompt;
+  const neverPrompt = buildSystemPromptParts(cfg, {
+    rule: neverFunnel,
+    agendaEnabled: true,
+  }).staticPrompt;
   assert.match(neverPrompt, /NUNCA fale sobre preços ou valores no chat/);
   assert.doesNotMatch(neverPrompt, /BRL 150,00|BRL 100,00|BRL 50,00/);
 
   const neverLookup = executeCatalogLookup(cfg, neverFunnel, true, {});
-  const limpezaNever = neverLookup.items.find(i => i.id === 'limpeza');
-  const kitNever = neverLookup.items.find(i => i.id === 'kit');
-  const cortesiaNever = neverLookup.items.find(i => i.id === 'cortesia');
-  assert.equal(limpezaNever?.price, undefined, 'price_strategy=nunca não pode vazar preço pago no consultar_catalogo');
-  assert.equal(kitNever?.price, undefined, 'price_strategy=nunca não pode vazar preço de produto no consultar_catalogo');
-  assert.equal(cortesiaNever?.price, 'Gratuito', 'Serviço gratuito deve continuar identificado como Gratuito');
+  const limpezaNever = neverLookup.items.find((i) => i.id === 'limpeza');
+  const kitNever = neverLookup.items.find((i) => i.id === 'kit');
+  const cortesiaNever = neverLookup.items.find((i) => i.id === 'cortesia');
+  assert.equal(
+    limpezaNever?.price,
+    undefined,
+    'price_strategy=nunca não pode vazar preço pago no consultar_catalogo',
+  );
+  assert.equal(
+    kitNever?.price,
+    undefined,
+    'price_strategy=nunca não pode vazar preço de produto no consultar_catalogo',
+  );
+  assert.equal(
+    cortesiaNever?.price,
+    'Gratuito',
+    'Serviço gratuito deve continuar identificado como Gratuito',
+  );
 
   // B) direto: mostra valores formatados no prompt e no consultar_catalogo
   const directFunnel: RuleDefinition = {
@@ -597,10 +751,18 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { service_ids: ['limpeza'] },
     behavior: { price_strategy: 'direto' },
   };
-  const directPrompt = buildSystemPromptParts(cfg, { rule: directFunnel, agendaEnabled: true }).staticPrompt;
-  assert.match(directPrompt, /Fale abertamente sobre os preços e valores cadastrados de forma direta/);
+  const directPrompt = buildSystemPromptParts(cfg, {
+    rule: directFunnel,
+    agendaEnabled: true,
+  }).staticPrompt;
+  assert.match(
+    directPrompt,
+    /Fale abertamente sobre os preços e valores cadastrados de forma direta/,
+  );
   assert.match(directPrompt, /BRL 150,00/);
-  const directLookup = executeCatalogLookup(cfg, directFunnel, false, { query: 'Limpeza Profunda' });
+  const directLookup = executeCatalogLookup(cfg, directFunnel, false, {
+    query: 'Limpeza Profunda',
+  });
   assert.equal(directLookup.items[0]?.price, 'BRL 150,00');
 
   // C) avaliacao: instrui avaliação presencial
@@ -609,7 +771,10 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { service_ids: ['avaliacao'] },
     behavior: { price_strategy: 'avaliacao' },
   };
-  const evalPrompt = buildSystemPromptParts(cfg, { rule: evalFunnel, agendaEnabled: true }).staticPrompt;
+  const evalPrompt = buildSystemPromptParts(cfg, {
+    rule: evalFunnel,
+    agendaEnabled: true,
+  }).staticPrompt;
   assert.match(evalPrompt, /o preço depende de uma avaliação presencial/);
 
   // D) valor_produto (sell_link): instrui destacar benefícios do catálogo sem inventar promessas
@@ -618,7 +783,10 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { products: [{ id: 'kit' }] },
     behavior: { price_strategy: 'valor_produto' },
   };
-  const valuePrompt = buildSystemPromptParts(cfg, { rule: valueFunnel, agendaEnabled: false }).staticPrompt;
+  const valuePrompt = buildSystemPromptParts(cfg, {
+    rule: valueFunnel,
+    agendaEnabled: false,
+  }).staticPrompt;
   assert.match(valuePrompt, /destacando benefícios ou características descritas no catálogo/);
   const valueLookup = executeCatalogLookup(cfg, valueFunnel, false, { query: 'Kit Cuidados' });
   assert.equal(valueLookup.items[0]?.price, 'BRL 50,00');
@@ -634,12 +802,23 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
       procedure_items: baseCatalog(),
     },
     professionals: [
-      { name: 'Atendente Comum', workingDays: [0, 1, 2, 3, 4, 5, 6], startHour: '08:00', endHour: '18:00' },
-      { name: 'Closer Oficial', workingDays: [0, 1, 2, 3, 4, 5, 6], startHour: '09:00', endHour: '17:00' },
+      {
+        name: 'Atendente Comum',
+        workingDays: [0, 1, 2, 3, 4, 5, 6],
+        startHour: '08:00',
+        endHour: '18:00',
+      },
+      {
+        name: 'Closer Oficial',
+        workingDays: [0, 1, 2, 3, 4, 5, 6],
+        startHour: '09:00',
+        endHour: '17:00',
+      },
     ],
   });
   const [_regularPro, closerId] = ws.professionalIds;
-  const outsideInstruction = 'Nosso closer atende das 09h às 17h; deixe seu melhor horário dentro desse expediente.';
+  const outsideInstruction =
+    'Nosso closer atende das 09h às 17h; deixe seu melhor horário dentro desse expediente.';
 
   const meetingFunnel = await createRule(env, ws.cookie, 'Qualificação Reunião +3h', {
     objective_type: 'qualify_handoff',
@@ -660,7 +839,11 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
   const preQualMock = mockExternal((body, call) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
     assert.match(prompt, /Closer Oficial/);
-    assert.doesNotMatch(prompt, /Atendente Comum/, 'Apenas os closers selecionados devem aparecer na agenda da reunião');
+    assert.doesNotMatch(
+      prompt,
+      /Atendente Comum/,
+      'Apenas os closers selecionados devem aparecer na agenda da reunião',
+    );
     assert.ok(prompt.includes(outsideInstruction));
 
     if (call === 1) {
@@ -668,13 +851,21 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     }
     if (call === 2) {
       assert.equal(lastToolResult(body)?.error, 'not_qualified');
-      return claudeToolUse('transferir_para_equipe', { reason: 'Quis falar com humano sem qualificar', qualified: false });
+      return claudeToolUse('transferir_para_equipe', {
+        reason: 'Quis falar com humano sem qualificar',
+        qualified: false,
+      });
     }
     assert.equal(lastToolResult(body)?.error, 'not_qualified');
     return claudeText('Antes de agendar, qual é o tamanho da sua empresa?');
   });
   try {
-    await runInbound(env, ws.id, 'Quero falar com alguém ou agendar reunião agora', '5511999990020');
+    await runInbound(
+      env,
+      ws.id,
+      'Quero falar com alguém ou agendar reunião agora',
+      '5511999990020',
+    );
     assert.match(preQualMock.whatsappMessages[0], /tamanho da sua empresa/);
   } finally {
     preQualMock.restore();
@@ -695,13 +886,27 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     assert.equal(proposal?.professional_name, 'Closer Oficial');
     offeredSlot = proposal?.scheduled_at;
     const offeredMs = Date.parse(offeredSlot.replace(' ', 'T') + ':00-03:00');
-    assert.ok(offeredMs >= Date.now() + 2.9 * 60 * 60_000, `Horário ofertado (${offeredSlot}) deve respeitar mínimo de 3h após aceite`);
-    return claudeText(`Posso marcar sua reunião em ${proposal?.formatted_time} com Closer Oficial. Tudo bem?`);
+    assert.ok(
+      offeredMs >= Date.now() + 2.9 * 60 * 60_000,
+      `Horário ofertado (${offeredSlot}) deve respeitar mínimo de 3h após aceite`,
+    );
+    return claudeText(
+      `Posso marcar sua reunião em ${proposal?.formatted_time} com Closer Oficial. Tudo bem?`,
+    );
   });
   try {
-    await runInbound(env, ws.id, 'Tenho 30 pessoas e quero automatizar atendimento. Quero seguir para a reunião!', '5511999990020');
+    await runInbound(
+      env,
+      ws.id,
+      'Tenho 30 pessoas e quero automatizar atendimento. Quero seguir para a reunião!',
+      '5511999990020',
+    );
     assert.ok(offeredSlot);
-    assert.doesNotMatch(gateMock.whatsappMessages[0], /sala-vip/, 'Link da sala só deve ser anexado após confirmação da reserva');
+    assert.doesNotMatch(
+      gateMock.whatsappMessages[0],
+      /sala-vip/,
+      'Link da sala só deve ser anexado após confirmação da reserva',
+    );
   } finally {
     gateMock.restore();
   }
@@ -729,16 +934,30 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     return claudeText('Reunião confirmada com Closer Oficial! O link da sala segue abaixo.');
   });
   try {
-    await runInbound(env, ws.id, 'Pode confirmar esse horário! Meu nome é Rafael.', '5511999990020');
-    assert.match(confirmMock.whatsappMessages[0], /Link da sala: https:\/\/meet\.example\.test\/sala-vip/);
-    const appt = await db.prepare(
-      'SELECT patient_name, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1',
-    ).bind(ws.id).first<any>();
-    assert.deepEqual({ ...appt }, {
-      patient_name: 'Rafael',
-      professional_id: closerId,
-      scheduled_at: offeredSlot,
-    });
+    await runInbound(
+      env,
+      ws.id,
+      'Pode confirmar esse horário! Meu nome é Rafael.',
+      '5511999990020',
+    );
+    assert.match(
+      confirmMock.whatsappMessages[0],
+      /Link da sala: https:\/\/meet\.example\.test\/sala-vip/,
+    );
+    const appt = await db
+      .prepare(
+        'SELECT patient_name, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1',
+      )
+      .bind(ws.id)
+      .first<any>();
+    assert.deepEqual(
+      { ...appt },
+      {
+        patient_name: 'Rafael',
+        professional_id: closerId,
+        scheduled_at: offeredSlot,
+      },
+    );
   } finally {
     confirmMock.restore();
   }
@@ -765,16 +984,26 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     }
     if (call === 2) {
       assert.equal(lastToolResult(body)?.error, 'preference_required');
-      return claudeToolUse('oferecer_horario_reuniao', { qualified: true, preferred_at: '2030-07-03 14:00' });
+      return claudeToolUse('oferecer_horario_reuniao', {
+        qualified: true,
+        preferred_at: '2030-07-03 14:00',
+      });
     }
     const res = lastToolResult(body);
     assert.equal(res?.ok, true);
     assert.equal(res?.scheduled_at, '2030-07-03 14:00');
     assert.equal(res?.professional_name, 'Closer Oficial');
-    return claudeText('Temos disponibilidade em 03/07 às 14:00 com Closer Oficial. Posso confirmar?');
+    return claudeText(
+      'Temos disponibilidade em 03/07 às 14:00 com Closer Oficial. Posso confirmar?',
+    );
   });
   try {
-    await runInbound(env, ws.id, 'Quero qualificar e marcar para 03/07/2030 às 14h', '5511999990021');
+    await runInbound(
+      env,
+      ws.id,
+      'Quero qualificar e marcar para 03/07/2030 às 14h',
+      '5511999990021',
+    );
     assert.match(prefMock.whatsappMessages[0], /03\/07 às 14:00/);
   } finally {
     prefMock.restore();
@@ -791,10 +1020,13 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
     },
   });
 
-  await db.prepare(
-    `INSERT INTO workspace_webhooks (id, tenant_id, name, url, secret_enc, events_json, active)
+  await db
+    .prepare(
+      `INSERT INTO workspace_webhooks (id, tenant_id, name, url, secret_enc, events_json, active)
      VALUES ('wh-fidelity', ?1, 'Webhook Teste', 'https://hooks.example.test/handoff', 'sec', '["ai.handoff"]', 1)`,
-  ).bind(ws.id).run();
+    )
+    .bind(ws.id)
+    .run();
 
   const sellFunnel = await createRule(env, ws.cookie, 'Venda Kit', {
     objective_type: 'sell_link',
@@ -813,23 +1045,40 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
       });
     }
     assert.equal(lastToolResult(body)?.ok, true);
-    return claudeText('Entendi! Já encaminhei seu caso para nossa equipe verificar o rastreio do seu pedido.');
+    return claudeText(
+      'Entendi! Já encaminhei seu caso para nossa equipe verificar o rastreio do seu pedido.',
+    );
   });
   try {
-    await runInbound(env, ws.id, 'Comprei o Kit ontem e ainda não recebi o código de rastreio', '5511999990030');
+    await runInbound(
+      env,
+      ws.id,
+      'Comprei o Kit ontem e ainda não recebi o código de rastreio',
+      '5511999990030',
+    );
     assert.equal(supportMock.whatsappMessages.length, 1);
     assert.doesNotMatch(supportMock.whatsappMessages[0], /https:\/\/example\.test\/kit/);
 
-    const conv = await db.prepare(
-      "SELECT ai_paused, handoff_reason FROM conversations WHERE tenant_id = ?1 AND external_contact_id = '5511999990030'",
-    ).bind(ws.id).first<any>();
+    const conv = await db
+      .prepare(
+        "SELECT ai_paused, handoff_reason FROM conversations WHERE tenant_id = ?1 AND external_contact_id = '5511999990030'",
+      )
+      .bind(ws.id)
+      .first<any>();
     assert.equal(conv?.ai_paused, 1);
     assert.equal(conv?.handoff_reason, 'Cliente solicita rastreio de pedido já pago');
 
-    const qualifiedEvents = await db.prepare(
-      "SELECT count(*) AS n FROM integration_deliveries WHERE tenant_id = ?1 AND event_name IN ('ai.handoff', 'QualifiedLead')",
-    ).bind(ws.id).first<number>('n');
-    assert.equal(qualifiedEvents, 0, 'Suporte a cliente existente não deve disparar evento comercial ai.handoff/QualifiedLead');
+    const qualifiedEvents = await db
+      .prepare(
+        "SELECT count(*) AS n FROM integration_deliveries WHERE tenant_id = ?1 AND event_name IN ('ai.handoff', 'QualifiedLead')",
+      )
+      .bind(ws.id)
+      .first<number>('n');
+    assert.equal(
+      qualifiedEvents,
+      0,
+      'Suporte a cliente existente não deve disparar evento comercial ai.handoff/QualifiedLead',
+    );
   } finally {
     supportMock.restore();
   }
@@ -855,15 +1104,27 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
     }
     const res = lastToolResult(body);
     assert.equal(res?.ok, true);
-    assert.equal(res?.whatsapp_link_will_be_attached, false, 'Suporte de cliente existente não anexa link comercial de qualificação');
+    assert.equal(
+      res?.whatsapp_link_will_be_attached,
+      false,
+      'Suporte de cliente existente não anexa link comercial de qualificação',
+    );
     return claudeText('Vou encaminhar para nossa equipe enviar a segunda via da sua nota fiscal.');
   });
   try {
-    await runInbound(env, ws.id, 'Já sou cliente e preciso da segunda via da minha nota fiscal', '5511999990031');
+    await runInbound(
+      env,
+      ws.id,
+      'Já sou cliente e preciso da segunda via da minha nota fiscal',
+      '5511999990031',
+    );
     assert.doesNotMatch(qualifySupportMock.whatsappMessages[0], /wa\.me/);
-    const conv = await db.prepare(
-      "SELECT ai_paused, handoff_reason FROM conversations WHERE tenant_id = ?1 AND external_contact_id = '5511999990031'",
-    ).bind(ws.id).first<any>();
+    const conv = await db
+      .prepare(
+        "SELECT ai_paused, handoff_reason FROM conversations WHERE tenant_id = ?1 AND external_contact_id = '5511999990031'",
+      )
+      .bind(ws.id)
+      .first<any>();
     assert.equal(conv?.ai_paused, 1);
     assert.equal(conv?.handoff_reason, 'Cliente existente pediu segunda via de nota fiscal');
   } finally {
@@ -889,14 +1150,20 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   });
 
   // A) allow_catalog_actions = false: ambos expõem as mesmas ferramentas core e bloqueiam agendamento fora da regra + vazamento de link
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: schedFunnel.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: schedFunnel.id,
+    allow_catalog_actions: false,
+  });
 
   const captureToolsAndRejection = async (run: () => Promise<string>) => {
     let exposedTools: string[] = [];
     let toolError: string | undefined;
     const mock = mockExternal((body, call) => {
       if (call === 1) {
-        exposedTools = (body.tools ?? []).map((t: any) => t.name).filter((n: string) => n !== 'registrar_crm').sort();
+        exposedTools = (body.tools ?? [])
+          .map((t: any) => t.name)
+          .filter((n: string) => n !== 'registrar_crm')
+          .sort();
         return claudeToolUse('agendar_horario', {
           customer_name: 'Ana',
           service_id: 'limpeza',
@@ -917,29 +1184,45 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   let prodOutA = '';
   const prodA = await captureToolsAndRejection(async () => {
     await runInbound(env, ws.id, 'Quero agendar Limpeza Profunda', '5511999990040');
-    const row = await db.prepare(
-      "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
-    ).bind(ws.id).first<{ body: string }>();
+    const row = await db
+      .prepare(
+        "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
+      )
+      .bind(ws.id)
+      .first<{ body: string }>();
     prodOutA = row?.body ?? '';
     return prodOutA;
   });
-  const simA = await captureToolsAndRejection(async () => (await runSimulation(env, ws.cookie, schedFunnel.id, 'Quero agendar Limpeza Profunda')).reply);
+  const simA = await captureToolsAndRejection(
+    async () =>
+      (await runSimulation(env, ws.cookie, schedFunnel.id, 'Quero agendar Limpeza Profunda')).reply,
+  );
 
-  assert.deepEqual(simA.exposedTools, prodA.exposedTools, 'Ferramentas core devem ser idênticas entre Produção e Simulador');
+  assert.deepEqual(
+    simA.exposedTools,
+    prodA.exposedTools,
+    'Ferramentas core devem ser idênticas entre Produção e Simulador',
+  );
   assert.equal(prodA.toolError, 'outside_rule_not_allowed');
   assert.equal(simA.toolError, 'outside_rule_not_allowed');
   assert.doesNotMatch(prodA.reply, /https:\/\/example\.test\/kit/);
   assert.doesNotMatch(simA.reply, /https:\/\/example\.test\/kit/);
 
   // B) allow_catalog_actions = true: ambos passam a expor obter_link_compra e retornam o mesmo checkout oficial
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: schedFunnel.id, allow_catalog_actions: true });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: schedFunnel.id,
+    allow_catalog_actions: true,
+  });
 
   const captureCheckoutParity = async (run: () => Promise<string>) => {
     let exposedTools: string[] = [];
     let toolUrl: string | undefined;
     const mock = mockExternal((body, call) => {
       if (call === 1) {
-        exposedTools = (body.tools ?? []).map((t: any) => t.name).filter((n: string) => n !== 'registrar_crm').sort();
+        exposedTools = (body.tools ?? [])
+          .map((t: any) => t.name)
+          .filter((n: string) => n !== 'registrar_crm')
+          .sort();
         return claudeToolUse('obter_link_compra', { product_name: 'Kit Cuidados' });
       }
       const res = lastToolResult(body);
@@ -957,12 +1240,18 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
 
   const prodB = await captureCheckoutParity(async () => {
     await runInbound(env, ws.id, 'Quero comprar o Kit Cuidados', '5511999990041');
-    const row = await db.prepare(
-      "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
-    ).bind(ws.id).first<{ body: string }>();
+    const row = await db
+      .prepare(
+        "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
+      )
+      .bind(ws.id)
+      .first<{ body: string }>();
     return row?.body ?? '';
   });
-  const simB = await captureCheckoutParity(async () => (await runSimulation(env, ws.cookie, schedFunnel.id, 'Quero comprar o Kit Cuidados')).reply);
+  const simB = await captureCheckoutParity(
+    async () =>
+      (await runSimulation(env, ws.cookie, schedFunnel.id, 'Quero comprar o Kit Cuidados')).reply,
+  );
 
   assert.deepEqual(simB.exposedTools, prodB.exposedTools);
   assert.ok(prodB.exposedTools.includes('obter_link_compra'));
@@ -984,17 +1273,26 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
     },
     behavior: { response_delay_seconds: 0 },
   });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: qualifyMeeting.id, allow_catalog_actions: false });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: qualifyMeeting.id,
+    allow_catalog_actions: false,
+  });
 
   const checkQualificationGate = async (run: () => Promise<string>) => {
     let rejected: string | undefined;
     const mock = mockExternal((body, call) => {
       if (call === 1) {
-        return claudeToolUse('oferecer_horario_reuniao', { qualified: false, preferred_at: '2030-09-10 14:00' });
+        return claudeToolUse('oferecer_horario_reuniao', {
+          qualified: false,
+          preferred_at: '2030-09-10 14:00',
+        });
       }
       if (call === 2) {
         rejected = lastToolResult(body)?.error;
-        return claudeToolUse('oferecer_horario_reuniao', { qualified: true, preferred_at: '2030-09-10 14:00' });
+        return claudeToolUse('oferecer_horario_reuniao', {
+          qualified: true,
+          preferred_at: '2030-09-10 14:00',
+        });
       }
       if (call === 3) {
         assert.equal(lastToolResult(body)?.ok, true);
@@ -1017,14 +1315,33 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
 
   const prodC = await checkQualificationGate(async () => {
     await runInbound(env, ws.id, 'Qualifiquei e quero 10/09/2030 às 14h', '5511999990042');
-    const row = await db.prepare(
-      "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
-    ).bind(ws.id).first<{ body: string }>();
+    const row = await db
+      .prepare(
+        "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
+      )
+      .bind(ws.id)
+      .first<{ body: string }>();
     return row?.body ?? '';
   });
-  const countBeforeSim = await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1').bind(ws.id).first<number>('n');
-  const simC = await checkQualificationGate(async () => (await runSimulation(env, ws.cookie, qualifyMeeting.id, 'Qualifiquei e quero 10/09/2030 às 14h')).reply);
-  const countAfterSim = await db.prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1').bind(ws.id).first<number>('n');
+  const countBeforeSim = await db
+    .prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1')
+    .bind(ws.id)
+    .first<number>('n');
+  const simC = await checkQualificationGate(
+    async () =>
+      (
+        await runSimulation(
+          env,
+          ws.cookie,
+          qualifyMeeting.id,
+          'Qualifiquei e quero 10/09/2030 às 14h',
+        )
+      ).reply,
+  );
+  const countAfterSim = await db
+    .prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1')
+    .bind(ws.id)
+    .first<number>('n');
 
   assert.equal(prodC.rejected, 'not_qualified');
   assert.equal(simC.rejected, 'not_qualified');
@@ -1050,27 +1367,65 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     parking: 'Estacionamento próprio gratuito',
     doctor_name: 'Dr. Oculto',
     clinical_rules: 'Regra clínica antiga',
-    procedure_items: [{ id: 'srv-1', name: 'Mentoria', kind: 'service', modality: 'ambos', duration: '1h', pricing: 'paid', price: 'R$ 300' }],
+    procedure_items: [
+      {
+        id: 'srv-1',
+        name: 'Mentoria',
+        kind: 'service',
+        modality: 'ambos',
+        duration: '1h',
+        pricing: 'paid',
+        price: 'R$ 300',
+      },
+    ],
   };
   assert.deepEqual(businessDataBlockers(onlineSoloCfg, true), []);
   // Negócio em equipe não exige cfg.hours nas Configurações (horários vêm dos profissionais na Agenda)
-  assert.deepEqual(businessDataBlockers({
-    clinic_name: 'Clínica Equipe',
-    team_structure: 'team',
-    service_mode: 'in_person',
-    procedure_items: [{ id: 'srv-1', name: 'Consulta', kind: 'service', modality: 'presencial', duration: '30 min', pricing: 'paid', price: '100' }],
-  }, true), []);
+  assert.deepEqual(
+    businessDataBlockers(
+      {
+        clinic_name: 'Clínica Equipe',
+        team_structure: 'team',
+        service_mode: 'in_person',
+        procedure_items: [
+          {
+            id: 'srv-1',
+            name: 'Consulta',
+            kind: 'service',
+            modality: 'presencial',
+            duration: '30 min',
+            pricing: 'paid',
+            price: '100',
+          },
+        ],
+      },
+      true,
+    ),
+    [],
+  );
 
   // 2. Prompt da IA: modo online + solo + health=false omite endereço, estacionamento e dados clínicos, e usa bloco de responsável único
   const promptParts = buildSystemPromptParts(onlineSoloCfg, {
     channel: 'whatsapp',
     modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-    professionals: [{
-      id: 1, tenant_id: 't1', name: 'Ana Mentora', cro_crm: null,
-      working_days: '[0,1,2,3,4,5,6]', start_hour: '00:00', end_hour: '23:59',
-      break_start: null, break_end: null, procedures_json: '[]', catalog_scope_json: '{"mode":"all","ids":[]}',
-      color: '#10b981', active: 1, created_at: '2026-01-01',
-    }],
+    professionals: [
+      {
+        id: 1,
+        tenant_id: 't1',
+        name: 'Ana Mentora',
+        cro_crm: null,
+        working_days: '[0,1,2,3,4,5,6]',
+        start_hour: '00:00',
+        end_hour: '23:59',
+        break_start: null,
+        break_end: null,
+        procedures_json: '[]',
+        catalog_scope_json: '{"mode":"all","ids":[]}',
+        color: '#10b981',
+        active: 1,
+        created_at: '2026-01-01',
+      },
+    ],
     rule: {
       objective_type: 'schedule_service',
       steps: { service_ids: ['srv-1'] },
@@ -1093,37 +1448,46 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   assert.doesNotMatch(prompt, /uma pessoa da equipe entrará em contato/);
 
   // 2b. Online COM endereço físico: inclui endereço (só se perguntado), mas omite estacionamento
-  const onlineWithAddressPrompt = buildSystemPromptParts({ ...onlineSoloCfg, has_physical_address: true }, {
-    channel: 'whatsapp',
-    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-  }).staticPrompt;
+  const onlineWithAddressPrompt = buildSystemPromptParts(
+    { ...onlineSoloCfg, has_physical_address: true },
+    {
+      channel: 'whatsapp',
+      modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+    },
+  ).staticPrompt;
   assert.match(onlineWithAddressPrompt, /Rua Presencial Antiga, 999/);
   assert.match(onlineWithAddressPrompt, /sede/);
   assert.doesNotMatch(onlineWithAddressPrompt, /Estacionamento próprio gratuito/);
 
   // 2c. Presencial SEM endereço físico (ex: atendimento a domicílio): omite endereço e estacionamento
-  const inPersonMobilePrompt = buildSystemPromptParts({
-    ...onlineSoloCfg,
-    service_mode: 'in_person',
-    has_physical_address: false,
-  }, {
-    channel: 'whatsapp',
-    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-  }).staticPrompt;
+  const inPersonMobilePrompt = buildSystemPromptParts(
+    {
+      ...onlineSoloCfg,
+      service_mode: 'in_person',
+      has_physical_address: false,
+    },
+    {
+      channel: 'whatsapp',
+      modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+    },
+  ).staticPrompt;
   assert.match(inPersonMobilePrompt, /sem endereço físico fixo/);
   assert.doesNotMatch(inPersonMobilePrompt, /Rua Presencial Antiga, 999/);
   assert.doesNotMatch(inPersonMobilePrompt, /Estacionamento próprio gratuito/);
 
   // 2d. Solo com marca comercial (solo_identity_mode = 'brand'): exibe nome da marca e responsável pelo atendimento
-  const soloBrandPrompt = buildSystemPromptParts({
-    ...onlineSoloCfg,
-    clinic_name: 'Estúdio Zen',
-    solo_identity_mode: 'brand',
-    solo_profile_name: 'Carla Souza',
-  }, {
-    channel: 'whatsapp',
-    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-  }).staticPrompt;
+  const soloBrandPrompt = buildSystemPromptParts(
+    {
+      ...onlineSoloCfg,
+      clinic_name: 'Estúdio Zen',
+      solo_identity_mode: 'brand',
+      solo_profile_name: 'Carla Souza',
+    },
+    {
+      channel: 'whatsapp',
+      modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+    },
+  ).staticPrompt;
   assert.match(soloBrandPrompt, /Nome da marca \/ negócio: Estúdio Zen/);
   assert.match(soloBrandPrompt, /responsável pelo atendimento: Carla Souza/);
 
@@ -1138,68 +1502,182 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     },
   });
 
-  const soloSchedulePatch = await api(env, '/api/business/config', ws.cookie, {
-    team_structure: 'solo',
-    solo_profile_name: 'Carla Solo',
-    service_mode: 'in_person',
-    has_physical_address: true,
-    hours_mode: 'scheduled',
-    solo_break_enabled: true,
-    solo_break_start: '12:00',
-    solo_break_end: '13:00',
-    schedule_days: [
-      { day: 0, enabled: false, startHour: '08', startMinute: '00', endHour: '18', endMinute: '00' },
-      { day: 1, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
-      { day: 2, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
-      { day: 3, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
-      { day: 4, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
-      { day: 5, enabled: true, startHour: '09', startMinute: '00', endHour: '18', endMinute: '00' },
-      { day: 6, enabled: true, startHour: '08', startMinute: '00', endHour: '12', endMinute: '00' },
-    ],
-  }, 'PATCH');
+  const soloSchedulePatch = await api(
+    env,
+    '/api/business/config',
+    ws.cookie,
+    {
+      team_structure: 'solo',
+      solo_profile_name: 'Carla Solo',
+      service_mode: 'in_person',
+      has_physical_address: true,
+      hours_mode: 'scheduled',
+      solo_break_enabled: true,
+      solo_break_start: '12:00',
+      solo_break_end: '13:00',
+      schedule_days: [
+        {
+          day: 0,
+          enabled: false,
+          startHour: '08',
+          startMinute: '00',
+          endHour: '18',
+          endMinute: '00',
+        },
+        {
+          day: 1,
+          enabled: true,
+          startHour: '09',
+          startMinute: '00',
+          endHour: '18',
+          endMinute: '00',
+        },
+        {
+          day: 2,
+          enabled: true,
+          startHour: '09',
+          startMinute: '00',
+          endHour: '18',
+          endMinute: '00',
+        },
+        {
+          day: 3,
+          enabled: true,
+          startHour: '09',
+          startMinute: '00',
+          endHour: '18',
+          endMinute: '00',
+        },
+        {
+          day: 4,
+          enabled: true,
+          startHour: '09',
+          startMinute: '00',
+          endHour: '18',
+          endMinute: '00',
+        },
+        {
+          day: 5,
+          enabled: true,
+          startHour: '09',
+          startMinute: '00',
+          endHour: '18',
+          endMinute: '00',
+        },
+        {
+          day: 6,
+          enabled: true,
+          startHour: '08',
+          startMinute: '00',
+          endHour: '12',
+          endMinute: '00',
+        },
+      ],
+    },
+    'PATCH',
+  );
   assert.equal(soloSchedulePatch.status, 200);
-  const soloScheduleData = await soloSchedulePatch.json() as { success: boolean; solo_professional_id: number; config: BotConfig };
+  const soloScheduleData = (await soloSchedulePatch.json()) as {
+    success: boolean;
+    solo_professional_id: number;
+    config: BotConfig;
+  };
   assert.equal(soloScheduleData.success, true);
   assert.ok(soloScheduleData.solo_professional_id > 0);
 
   // Conflito respeita horário específico de sábado (2030-09-07 é sábado): 10:00 ok, 13:00 fora do expediente!
-  const satOk = await checkAppointmentConflict(env.DB, ws.id, '2030-09-07 10:00', '1h', undefined, soloScheduleData.solo_professional_id);
+  const satOk = await checkAppointmentConflict(
+    env.DB,
+    ws.id,
+    '2030-09-07 10:00',
+    '1h',
+    undefined,
+    soloScheduleData.solo_professional_id,
+  );
   assert.equal(satOk.conflict, false);
-  const satLate = await checkAppointmentConflict(env.DB, ws.id, '2030-09-07 13:00', '1h', undefined, soloScheduleData.solo_professional_id);
+  const satLate = await checkAppointmentConflict(
+    env.DB,
+    ws.id,
+    '2030-09-07 13:00',
+    '1h',
+    undefined,
+    soloScheduleData.solo_professional_id,
+  );
   assert.equal(satLate.conflict, true);
   assert.match(satLate.reason || '', /08:00 às 12:00/);
   // Segunda-feira 2030-09-09 às 12:15 coincide com almoço (12:00-13:00)
-  const monLunch = await checkAppointmentConflict(env.DB, ws.id, '2030-09-09 12:15', '30 min', undefined, soloScheduleData.solo_professional_id);
+  const monLunch = await checkAppointmentConflict(
+    env.DB,
+    ws.id,
+    '2030-09-09 12:15',
+    '30 min',
+    undefined,
+    soloScheduleData.solo_professional_id,
+  );
   assert.equal(monLunch.conflict, true);
   assert.match(monLunch.reason || '', /12:00 às 13:00/);
 
   // Bloqueia POST /api/professionals em modo solo
-  const blockedAddPro = await api(env, '/api/professionals', ws.cookie, { name: 'Extra', workingDays: [1, 2], startHour: '08:00', endHour: '18:00' }, 'POST');
+  const blockedAddPro = await api(
+    env,
+    '/api/professionals',
+    ws.cookie,
+    { name: 'Extra', workingDays: [1, 2], startHour: '08:00', endHour: '18:00' },
+    'POST',
+  );
   assert.equal(blockedAddPro.status, 409);
 
   // Alterna para online + always preservando endereço e schedule_days anteriores
-  const patchRes = await api(env, '/api/business/config', ws.cookie, {
-    team_structure: 'solo',
-    solo_profile_name: 'Carla Solo',
-    service_mode: 'online',
-    has_physical_address: false,
-    hours_mode: 'always',
-    online_service_details: 'Via Zoom',
-  }, 'PATCH');
+  const patchRes = await api(
+    env,
+    '/api/business/config',
+    ws.cookie,
+    {
+      team_structure: 'solo',
+      solo_profile_name: 'Carla Solo',
+      service_mode: 'online',
+      has_physical_address: false,
+      hours_mode: 'always',
+      online_service_details: 'Via Zoom',
+    },
+    'PATCH',
+  );
   assert.equal(patchRes.status, 200);
-  const patchData = await patchRes.json() as { success: boolean; config: BotConfig };
+  const patchData = (await patchRes.json()) as { success: boolean; config: BotConfig };
   assert.equal(patchData.success, true);
   assert.equal(patchData.config.service_mode, 'online');
   assert.equal(patchData.config.hours_mode, 'always');
   assert.equal(patchData.config.hours, 'Todos os dias, 24 horas');
-  assert.equal(patchData.config.address, 'Av. Paulista, 1000', 'Endereço anterior preservado no banco');
+  assert.equal(
+    patchData.config.address,
+    'Av. Paulista, 1000',
+    'Endereço anterior preservado no banco',
+  );
   assert.equal(patchData.config.schedule_days?.length, 7, 'Grade anterior preservada no banco');
 
   // Muda para equipe, adiciona 2º profissional e confirma bloqueio 409 ao tentar voltar para solo
-  const toTeam = await api(env, '/api/business/config', ws.cookie, { team_structure: 'team' }, 'PATCH');
+  const toTeam = await api(
+    env,
+    '/api/business/config',
+    ws.cookie,
+    { team_structure: 'team' },
+    'PATCH',
+  );
   assert.equal(toTeam.status, 200);
-  const addSecond = await api(env, '/api/professionals', ws.cookie, { name: 'Segundo Profissional', workingDays: [1, 2, 3], startHour: '08:00', endHour: '18:00' }, 'POST');
+  const addSecond = await api(
+    env,
+    '/api/professionals',
+    ws.cookie,
+    { name: 'Segundo Profissional', workingDays: [1, 2, 3], startHour: '08:00', endHour: '18:00' },
+    'POST',
+  );
   assert.equal(addSecond.status, 200);
-  const blockedBackToSolo = await api(env, '/api/business/config', ws.cookie, { team_structure: 'solo', solo_profile_name: 'Carla Solo' }, 'PATCH');
+  const blockedBackToSolo = await api(
+    env,
+    '/api/business/config',
+    ws.cookie,
+    { team_structure: 'solo', solo_profile_name: 'Carla Solo' },
+    'PATCH',
+  );
   assert.equal(blockedBackToSolo.status, 409);
 });

@@ -30,7 +30,7 @@ export interface ClientCurrentUser {
   role?: string;
   canManageWorkspace?: boolean;
   canManageBilling?: boolean;
-  workspaceRole?: "owner" | "admin" | "member" | null;
+  workspaceRole?: 'owner' | 'admin' | 'member' | null;
   isOwner?: boolean;
 }
 

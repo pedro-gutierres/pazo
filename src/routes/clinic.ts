@@ -1,10 +1,14 @@
-import type { Env } from "../shared/types";
-import { jsonResponse } from "../shared/http";
-import { hashPassword, verifyPassword } from "../account/auth";
-import { authenticateAccount, workspacePermissions } from "../account/api-auth";
-import type { RequestPortalContext } from "../account/portal-host";
-import { getTenantById, updateClinicProfile, resetUserPassword } from "../db";
-import { requireActiveClinicUser, serializeClinicSummary, buildClinicWhatsAppStatus } from "./clinic-common";
+import type { Env } from '../shared/types';
+import { jsonResponse } from '../shared/http';
+import { hashPassword, verifyPassword } from '../account/auth';
+import { authenticateAccount, workspacePermissions } from '../account/api-auth';
+import type { RequestPortalContext } from '../account/portal-host';
+import { getTenantById, updateClinicProfile, resetUserPassword } from '../db';
+import {
+  requireActiveClinicUser,
+  serializeClinicSummary,
+  buildClinicWhatsAppStatus,
+} from './clinic-common';
 
 export async function handleClinicRoutes(
   request: Request,
@@ -13,23 +17,28 @@ export async function handleClinicRoutes(
   isSecure: boolean,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  if (!url.pathname.startsWith("/api/clinic/")) {
+  if (!url.pathname.startsWith('/api/clinic/')) {
     return null;
   }
 
   // 1) DADOS CADASTRAIS & PERFIL DA CLÍNICA
-  if (url.pathname === "/api/clinic/profile") {
-    if (request.method === "GET") {
+  if (url.pathname === '/api/clinic/profile') {
+    if (request.method === 'GET') {
       const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
-      if ("response" in check) return check.response;
+      if ('response' in check) return check.response;
       const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
 
       const tenant = await getTenantById(env.DB, dbUser.tenant_id);
       if (!tenant) {
-        return jsonResponse({ error: "Clínica não encontrada." }, 404);
+        return jsonResponse({ error: 'Clínica não encontrada.' }, 404);
       }
 
-      const { canManageBilling: isOwner } = await workspacePermissions(env.DB, tenant, dbUser.id, activePortal);
+      const { canManageBilling: isOwner } = await workspacePermissions(
+        env.DB,
+        tenant,
+        dbUser.id,
+        activePortal,
+      );
 
       return jsonResponse({
         clinic: serializeClinicSummary(tenant),
@@ -41,9 +50,9 @@ export async function handleClinicRoutes(
       });
     }
 
-    if (request.method === "PATCH") {
+    if (request.method === 'PATCH') {
       const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
-      if ("response" in check) return check.response;
+      if ('response' in check) return check.response;
       const { dbUser } = check.auth;
 
       try {
@@ -56,20 +65,23 @@ export async function handleClinicRoutes(
           contact_email?: string | null;
         };
 
-        if (typeof body.name === "string") {
+        if (typeof body.name === 'string') {
           const cleanName = body.name.trim();
           if (!cleanName) {
-            return jsonResponse({ error: "O nome da clínica não pode ficar vazio." }, 400);
+            return jsonResponse({ error: 'O nome da clínica não pode ficar vazio.' }, 400);
           }
           if (cleanName.length > 120) {
-            return jsonResponse({ error: "Nome da clínica muito longo (máx. 120 caracteres)." }, 400);
+            return jsonResponse(
+              { error: 'Nome da clínica muito longo (máx. 120 caracteres).' },
+              400,
+            );
           }
         }
 
-        if (typeof body.contact_email === "string" && body.contact_email.trim()) {
+        if (typeof body.contact_email === 'string' && body.contact_email.trim()) {
           const em = body.contact_email.trim();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
-            return jsonResponse({ error: "E-mail administrativo inválido." }, 400);
+            return jsonResponse({ error: 'E-mail administrativo inválido.' }, 400);
           }
         }
 
@@ -83,7 +95,7 @@ export async function handleClinicRoutes(
         });
 
         if (!updated) {
-          return jsonResponse({ error: "Clínica não encontrada ou sem alterações." }, 404);
+          return jsonResponse({ error: 'Clínica não encontrada ou sem alterações.' }, 404);
         }
 
         const tenant = await getTenantById(env.DB, dbUser.tenant_id);
@@ -92,38 +104,43 @@ export async function handleClinicRoutes(
           clinic: tenant ? serializeClinicSummary(tenant) : null,
         });
       } catch (err) {
-        console.error("Erro em PATCH /api/clinic/profile:", String(err));
-        return jsonResponse({ error: "Erro ao atualizar dados cadastrais da clínica." }, 500);
+        console.error('Erro em PATCH /api/clinic/profile:', String(err));
+        return jsonResponse({ error: 'Erro ao atualizar dados cadastrais da clínica.' }, 500);
       }
     }
 
-    return jsonResponse({ error: "Método não permitido" }, 405);
+    return jsonResponse({ error: 'Método não permitido' }, 405);
   }
 
-  if (url.pathname === "/api/clinic/email" && request.method === "PATCH") {
+  if (url.pathname === '/api/clinic/email' && request.method === 'PATCH') {
     const account = await authenticateAccount(request, env, portal);
-    if ("response" in account) return account.response;
+    if ('response' in account) return account.response;
     if (account.portal.kind === 'team') {
-      return jsonResponse({ error: "A alteração de e-mail é feita pelo titular ou no painel principal." }, 403);
+      return jsonResponse(
+        { error: 'A alteração de e-mail é feita pelo titular ou no painel principal.' },
+        403,
+      );
     }
     try {
-      const body = await request.json() as { email?: unknown };
-      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const body = (await request.json()) as { email?: unknown };
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-        return jsonResponse({ error: "Informe um e-mail válido." }, 400);
-      await env.DB.prepare("UPDATE users SET email = ?1 WHERE id = ?2")
-        .bind(email, account.user.id).run();
+        return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
+      await env.DB.prepare('UPDATE users SET email = ?1 WHERE id = ?2')
+        .bind(email, account.user.id)
+        .run();
       return jsonResponse({ success: true, email });
     } catch (err) {
-      if (String(err).includes("UNIQUE")) return jsonResponse({ error: "Este e-mail já está cadastrado." }, 409);
-      return jsonResponse({ error: "Não foi possível atualizar o e-mail." }, 500);
+      if (String(err).includes('UNIQUE'))
+        return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
+      return jsonResponse({ error: 'Não foi possível atualizar o e-mail.' }, 500);
     }
   }
 
   // 2) ALTERAR PRÓPRIA SENHA (PBKDF2)
-  if (url.pathname === "/api/clinic/password" && request.method === "POST") {
+  if (url.pathname === '/api/clinic/password' && request.method === 'POST') {
     const account = await authenticateAccount(request, env, portal);
-    if ("response" in account) return account.response;
+    if ('response' in account) return account.response;
     const dbUser = account.user;
 
     try {
@@ -131,31 +148,31 @@ export async function handleClinicRoutes(
         currentPassword?: string;
         newPassword?: string;
       };
-      const currentPassword = body.currentPassword ?? "";
-      const newPassword = body.newPassword ?? "";
+      const currentPassword = body.currentPassword ?? '';
+      const newPassword = body.newPassword ?? '';
 
       if (!currentPassword || !newPassword) {
-        return jsonResponse({ error: "Informe a senha atual e a nova senha." }, 400);
+        return jsonResponse({ error: 'Informe a senha atual e a nova senha.' }, 400);
       }
       if (newPassword.length < 6 || newPassword.length > 128) {
-        return jsonResponse({ error: "A nova senha deve ter entre 6 e 128 caracteres." }, 400);
+        return jsonResponse({ error: 'A nova senha deve ter entre 6 e 128 caracteres.' }, 400);
       }
 
       const validCurrent = await verifyPassword(currentPassword, dbUser.password_hash);
       if (!validCurrent) {
-        return jsonResponse({ error: "Senha atual incorreta." }, 400);
+        return jsonResponse({ error: 'Senha atual incorreta.' }, 400);
       }
 
       const newHash = await hashPassword(newPassword);
       const ok = await resetUserPassword(env.DB, dbUser.id, newHash);
       if (!ok) {
-        return jsonResponse({ error: "Não foi possível atualizar a senha." }, 500);
+        return jsonResponse({ error: 'Não foi possível atualizar a senha.' }, 500);
       }
 
       return jsonResponse({ success: true });
     } catch (err) {
-      console.error("Erro em POST /api/clinic/password:", String(err));
-      return jsonResponse({ error: "Erro ao alterar senha." }, 500);
+      console.error('Erro em POST /api/clinic/password:', String(err));
+      return jsonResponse({ error: 'Erro ao alterar senha.' }, 500);
     }
   }
 

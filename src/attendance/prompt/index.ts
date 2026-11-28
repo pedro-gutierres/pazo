@@ -11,7 +11,10 @@ import type { PromptContext, SystemPromptParts } from './types';
 
 export type { PromptContext, SystemPromptParts } from './types';
 
-function buildSchedulingToolsGuide(context: PromptContext | undefined, canBookAny: boolean): string[] {
+function buildSchedulingToolsGuide(
+  context: PromptContext | undefined,
+  canBookAny: boolean,
+): string[] {
   if (!canBookAny) return [];
   const meeting = ruleMeeting(context?.rule);
   const simulation = context?.simulation === true;
@@ -50,21 +53,31 @@ function buildDynamicContext(context: PromptContext | undefined, canBookAny: boo
     lines.push(`- Data e Hora Atual de Brasília: ${context.nowBrasiliaStr}`);
   }
   if (context?.returningCustomer) {
-    lines.push('- Este contato já interagiu anteriormente com o negócio. Observe o histórico para identificar se precisa de suporte em um atendimento existente ou de uma nova contratação.');
+    lines.push(
+      '- Este contato já interagiu anteriormente com o negócio. Observe o histórico para identificar se precisa de suporte em um atendimento existente ou de uma nova contratação.',
+    );
   }
   if (canBookAny) {
     if (context?.existingAppointments?.length) {
-      lines.push('- HORÁRIOS JÁ OCUPADOS NA GRADE (NÃO AGENDE NESTES HORÁRIOS PARA EVITAR CONFLITOS):');
+      lines.push(
+        '- HORÁRIOS JÁ OCUPADOS NA GRADE (NÃO AGENDE NESTES HORÁRIOS PARA EVITAR CONFLITOS):',
+      );
       for (const appt of context.existingAppointments) {
-        const profLabel = appt.professional_name ? ` - Profissional: ${appt.professional_name}` : '';
-        lines.push(`  * ${appt.scheduled_at} (Ocupado - Duração: ${appt.duration || '30 min'}${profLabel})`);
+        const profLabel = appt.professional_name
+          ? ` - Profissional: ${appt.professional_name}`
+          : '';
+        lines.push(
+          `  * ${appt.scheduled_at} (Ocupado - Duração: ${appt.duration || '30 min'}${profLabel})`,
+        );
       }
     } else {
       lines.push('- Grade atual livre para novos agendamentos nos próximos dias.');
     }
   }
   if (context?.modules?.crm || context?.modules?.followup) {
-    lines.push('- Quando apropriado (sem mencionar ao cliente), use registrar_crm para classificar o assunto comercial em até 3 tags curtas ou sinalizar opt_out se o contato pedir explicitamente para parar de receber mensagens.');
+    lines.push(
+      '- Quando apropriado (sem mencionar ao cliente), use registrar_crm para classificar o assunto comercial em até 3 tags curtas ou sinalizar opt_out se o contato pedir explicitamente para parar de receber mensagens.',
+    );
   }
   return lines.join('\n');
 }
@@ -77,14 +90,17 @@ export function buildSystemPromptParts(
   const health = context?.modules?.health === true;
   const rule = context?.rule;
   const attendance = resolveAttendance(rule, context?.agendaEnabled !== false);
-  const canBookAny = attendance.canSchedule || Boolean(context?.allowCatalogActions && context?.canBookCatalog);
+  const canBookAny =
+    attendance.canSchedule || Boolean(context?.allowCatalogActions && context?.canBookCatalog);
   const allFree = allRuleServicesFree(cfg, rule);
   const singleLink = resolveSingleSalesLink(cfg, rule);
-  const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
+  const channelLabel =
+    channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.clinic_name || 'nosso negócio';
-  const doctorInfo = health && cfg.doctor_name
-    ? ` sob responsabilidade de ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`
-    : '';
+  const doctorInfo =
+    health && cfg.doctor_name
+      ? ` sob responsabilidade de ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`
+      : '';
 
   const identityLines = [
     `Você é a assistente virtual de ${businessName}${doctorInfo}. Responda em português no estilo de uma conversa de ${channelLabel}.`,

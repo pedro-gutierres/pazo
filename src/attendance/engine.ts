@@ -1,17 +1,30 @@
 import type { WorkspaceModules } from '../account/workspace-modules';
 import {
-  bookableCatalogServices, catalogBookingService, catalogCheckoutReply, catalogName,
-  formatBookingTime, itemBelongsToRule, normalizeCatalogText, selectedCatalogItems,
+  bookableCatalogServices,
+  catalogBookingService,
+  catalogCheckoutReply,
+  catalogName,
+  formatBookingTime,
+  itemBelongsToRule,
+  normalizeCatalogText,
+  selectedCatalogItems,
   type CatalogItem,
 } from '../catalog/catalog';
 import type { SupportedChannel } from '../channels/channels';
 import type { MeetingOffer } from '../channels/whatsapp-replies-repo';
 import {
-  ruleMeeting, ruleWhatsAppLink, resolveAttendance, type RuleDefinition,
+  ruleMeeting,
+  ruleWhatsAppLink,
+  resolveAttendance,
+  type RuleDefinition,
 } from '../rules/contract';
 import {
-  askClaudeTurn, buildClaudeMessages, ClaudeRequestError,
-  type ChatTurn, type ImageAttachment, type ToolResultBlock,
+  askClaudeTurn,
+  buildClaudeMessages,
+  ClaudeRequestError,
+  type ChatTurn,
+  type ImageAttachment,
+  type ToolResultBlock,
 } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { BotConfig, Env, ProfessionalRecord } from '../shared/types';
@@ -60,9 +73,14 @@ export interface AttendanceRuntime {
   beforeModel?: () => Promise<boolean>;
   beforeAction?: () => Promise<boolean>;
   hasPreviousMeetingOffer?: () => Promise<boolean>;
-  proposeMeeting: (input: { preferredAt?: string; agreed?: boolean }) => Promise<MeetingProposalOutcome>;
+  proposeMeeting: (input: {
+    preferredAt?: string;
+    agreed?: boolean;
+  }) => Promise<MeetingProposalOutcome>;
   bookAppointment: (input: BookAppointmentInput) => Promise<BookAppointmentOutcome>;
-  confirmAppointment: (input: { customerName?: string }) => Promise<{ ok: boolean; message: string }>;
+  confirmAppointment: (input: {
+    customerName?: string;
+  }) => Promise<{ ok: boolean; message: string }>;
   recordCrm?: (input: { tags?: string[]; optOut?: boolean }) => Promise<void>;
 }
 
@@ -118,27 +136,38 @@ function resolveServiceToBook(
   const serviceName = cleanString(input.service_name, 160);
   const normalizedName = normalizeCatalogText(serviceName);
   const allBookable = bookableCatalogServices(config);
-  const ruleServices = rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
-    ? selectedCatalogItems(config, rule) ?? []
-    : [];
+  const ruleServices =
+    rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
+      ? (selectedCatalogItems(config, rule) ?? [])
+      : [];
 
   const findIn = (list: CatalogItem[]) =>
-    (serviceId ? list.find(item => item.id === serviceId) : undefined)
-    ?? (serviceName ? list.find(item => catalogName(item.name) === catalogName(serviceName)) : undefined)
-    ?? (normalizedName ? list.find(item => normalizeCatalogText(item.name) === normalizedName) : undefined)
-    ?? (normalizedName ? list.find(item => (' ' + normalizeCatalogText(item.name) + ' ').includes(' ' + normalizedName + ' ')) : undefined);
+    (serviceId ? list.find((item) => item.id === serviceId) : undefined) ??
+    (serviceName
+      ? list.find((item) => catalogName(item.name) === catalogName(serviceName))
+      : undefined) ??
+    (normalizedName
+      ? list.find((item) => normalizeCatalogText(item.name) === normalizedName)
+      : undefined) ??
+    (normalizedName
+      ? list.find((item) =>
+          (' ' + normalizeCatalogText(item.name) + ' ').includes(' ' + normalizedName + ' '),
+        )
+      : undefined);
 
   if (meeting) {
-    const meetingService = ruleServices.find(item => item.id === meeting.service_id)
-      ?? allBookable.find(item => item.id === meeting.service_id);
+    const meetingService =
+      ruleServices.find((item) => item.id === meeting.service_id) ??
+      allBookable.find((item) => item.id === meeting.service_id);
     if (!serviceId && !serviceName) {
       return { offer: meetingService, inRule: true, isMeeting: true };
     }
-    const matchedMeeting = meetingService && (
-      (serviceId && meetingService.id === serviceId)
-      || (serviceName && (catalogName(meetingService.name) === catalogName(serviceName)
-        || normalizeCatalogText(meetingService.name) === normalizedName))
-    );
+    const matchedMeeting =
+      meetingService &&
+      ((serviceId && meetingService.id === serviceId) ||
+        (serviceName &&
+          (catalogName(meetingService.name) === catalogName(serviceName) ||
+            normalizeCatalogText(meetingService.name) === normalizedName)));
     if (matchedMeeting) {
       return { offer: meetingService, inRule: true, isMeeting: true };
     }
@@ -173,11 +202,26 @@ function resolveServiceToBook(
   return { inRule: false, isMeeting: false };
 }
 
-export async function runAttendanceEngine(input: AttendanceEngineInput): Promise<AttendanceEngineResult | null> {
+export async function runAttendanceEngine(
+  input: AttendanceEngineInput,
+): Promise<AttendanceEngineResult | null> {
   const {
-    env, mode, channel, config, rule, modules, allowCatalogActions, canBookCatalog,
-    scheduleMode, returningCustomer, nowBrasiliaStr, existingAppointments, professionals,
-    history, attachment, runtime,
+    env,
+    mode,
+    channel,
+    config,
+    rule,
+    modules,
+    allowCatalogActions,
+    canBookCatalog,
+    scheduleMode,
+    returningCustomer,
+    nowBrasiliaStr,
+    existingAppointments,
+    professionals,
+    history,
+    attachment,
+    runtime,
   } = input;
   const simulation = mode === 'simulation';
   const promptConfig = input.promptConfig ?? config;
@@ -186,18 +230,22 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
   const meeting = ruleMeeting(rule);
   const canScheduleRule = attendance.canSchedule && scheduleMode !== 'request';
 
-  const system = buildSystemPromptParts(promptConfig, {
-    simulation,
-    rule: promptRule,
-    allowCatalogActions,
-    canBookCatalog,
-    returningCustomer,
-    modules,
-    agendaEnabled: modules.agenda,
-    nowBrasiliaStr,
-    existingAppointments,
-    professionals,
-  }, channel);
+  const system = buildSystemPromptParts(
+    promptConfig,
+    {
+      simulation,
+      rule: promptRule,
+      allowCatalogActions,
+      canBookCatalog,
+      returningCustomer,
+      modules,
+      agendaEnabled: modules.agenda,
+      nowBrasiliaStr,
+      existingAppointments,
+      professionals,
+    },
+    channel,
+  );
 
   const tools = buildAttendanceTools({
     config,
@@ -263,26 +311,43 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
         case 'oferecer_horario_reuniao': {
           if (!meeting || !canScheduleRule) {
             isError = true;
-            payload = { ok: false, error: 'meeting_not_configured', message: SCHEDULING_UNAVAILABLE };
+            payload = {
+              ok: false,
+              error: 'meeting_not_configured',
+              message: SCHEDULING_UNAVAILABLE,
+            };
             break;
           }
           if (!hasQualifiedLead(rule, args)) {
             isError = true;
-            payload = { ok: false, error: 'not_qualified', message: 'Continue a qualificação antes de oferecer horário para a reunião.' };
+            payload = {
+              ok: false,
+              error: 'not_qualified',
+              message: 'Continue a qualificação antes de oferecer horário para a reunião.',
+            };
             break;
           }
           const preferredAt = cleanString(args.preferred_at, 32).replace('T', ' ');
           const agreed = args.agreed === true;
-          const hasPrevious = Boolean(meetingOffer) || Boolean(await runtime.hasPreviousMeetingOffer?.());
+          const hasPrevious =
+            Boolean(meetingOffer) || Boolean(await runtime.hasPreviousMeetingOffer?.());
           if (meeting.scheduling_policy === 'earliest_available' && !hasPrevious && !agreed) {
             isError = true;
-            payload = { ok: false, error: 'agreement_required', message: 'Pergunte primeiro se o lead quer prosseguir para a reunião.' };
+            payload = {
+              ok: false,
+              error: 'agreement_required',
+              message: 'Pergunte primeiro se o lead quer prosseguir para a reunião.',
+            };
             lastToolFallback = 'Você quer prosseguir para a reunião?';
             break;
           }
           if (meeting.scheduling_policy === 'customer_preference' && !validLocalDate(preferredAt)) {
             isError = true;
-            payload = { ok: false, error: 'preference_required', message: 'Pergunte qual dia e horário o lead prefere para a reunião.' };
+            payload = {
+              ok: false,
+              error: 'preference_required',
+              message: 'Pergunte qual dia e horário o lead prefere para a reunião.',
+            };
             lastToolFallback = 'Qual dia e horário você prefere para a reunião?';
             break;
           }
@@ -304,20 +369,37 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
         }
 
         case 'agendar_horario': {
-          const { offer, inRule, isMeeting } = resolveServiceToBook(config, rule, allowCatalogActions, args);
+          const { offer, inRule, isMeeting } = resolveServiceToBook(
+            config,
+            rule,
+            allowCatalogActions,
+            args,
+          );
           if (isMeeting && !hasQualifiedLead(rule, args)) {
             isError = true;
-            payload = { ok: false, error: 'not_qualified', message: 'Continue a qualificação antes de agendar a reunião.' };
+            payload = {
+              ok: false,
+              error: 'not_qualified',
+              message: 'Continue a qualificação antes de agendar a reunião.',
+            };
             break;
           }
           if (!offer) {
             isError = true;
-            payload = { ok: false, error: 'service_not_found', message: 'Informe um serviço agendável válido do catálogo.' };
+            payload = {
+              ok: false,
+              error: 'service_not_found',
+              message: 'Informe um serviço agendável válido do catálogo.',
+            };
             break;
           }
           if (inRule && !canScheduleRule) {
             isError = true;
-            payload = { ok: false, error: 'scheduling_unavailable', message: SCHEDULING_UNAVAILABLE };
+            payload = {
+              ok: false,
+              error: 'scheduling_unavailable',
+              message: SCHEDULING_UNAVAILABLE,
+            };
             break;
           }
           if (!inRule && (!allowCatalogActions || !canBookCatalog)) {
@@ -325,7 +407,8 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             payload = {
               ok: false,
               error: 'outside_rule_not_allowed',
-              message: 'Agendamentos de serviços fora da regra não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
+              message:
+                'Agendamentos de serviços fora da regra não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
             };
             break;
           }
@@ -338,7 +421,11 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
           const scheduledAt = cleanString(args.scheduled_at, 32).replace('T', ' ');
           if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(scheduledAt)) {
             isError = true;
-            payload = { ok: false, error: 'invalid_datetime', message: 'Informe scheduled_at no formato YYYY-MM-DD HH:MM.' };
+            payload = {
+              ok: false,
+              error: 'invalid_datetime',
+              message: 'Informe scheduled_at no formato YYYY-MM-DD HH:MM.',
+            };
             break;
           }
           if (runtime.beforeAction && !(await runtime.beforeAction())) {
@@ -346,8 +433,10 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             payload = { ok: false, error: 'aborted' };
             break;
           }
-          const professionalId = typeof args.professional_id === 'number' && Number.isInteger(args.professional_id)
-            ? args.professional_id : undefined;
+          const professionalId =
+            typeof args.professional_id === 'number' && Number.isInteger(args.professional_id)
+              ? args.professional_id
+              : undefined;
           const booking = await runtime.bookAppointment({
             offer: validService,
             inRule,
@@ -375,7 +464,9 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
                 ? 'Link da sala (exemplo): https://example.com/sala'
                 : 'Link da sala: ' + meeting.room_link;
             }
-            lastToolFallback = booking.message || `Horário reservado para ${validService.name} em ${formatBookingTime(booking.scheduledAt ?? scheduledAt)}.`;
+            lastToolFallback =
+              booking.message ||
+              `Horário reservado para ${validService.name} em ${formatBookingTime(booking.scheduledAt ?? scheduledAt)}.`;
           } else if (booking.message) {
             lastToolFallback = booking.message;
           }
@@ -387,12 +478,14 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             outside_hours: booking.outsideHours,
             outside_hours_instruction: booking.outsideHoursInstruction,
             room_link_will_be_attached: Boolean(booking.ok && isMeeting && meeting?.room_link),
-            next_offer: booking.nextOffer ? {
-              scheduled_at: booking.nextOffer.scheduledAt,
-              formatted_time: booking.nextOffer.formattedTime,
-              professional_name: booking.nextOffer.professionalName,
-              message: booking.nextOffer.message,
-            } : undefined,
+            next_offer: booking.nextOffer
+              ? {
+                  scheduled_at: booking.nextOffer.scheduledAt,
+                  formatted_time: booking.nextOffer.formattedTime,
+                  professional_name: booking.nextOffer.professionalName,
+                  message: booking.nextOffer.message,
+                }
+              : undefined,
             message: booking.message,
           };
           break;
@@ -424,17 +517,31 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
           const isSupport = args.support === true;
           if (!reason) {
             isError = true;
-            payload = { ok: false, error: 'reason_required', message: 'Informe o motivo curto do encaminhamento.' };
+            payload = {
+              ok: false,
+              error: 'reason_required',
+              message: 'Informe o motivo curto do encaminhamento.',
+            };
             break;
           }
-          if (rule?.objective_type === 'qualify_handoff' && !isSupport && !hasQualifiedLead(rule, args)) {
+          if (
+            rule?.objective_type === 'qualify_handoff' &&
+            !isSupport &&
+            !hasQualifiedLead(rule, args)
+          ) {
             isError = true;
-            payload = { ok: false, error: 'not_qualified', message: 'Continue a qualificação antes de transferir o contato.' };
+            payload = {
+              ok: false,
+              error: 'not_qualified',
+              message: 'Continue a qualificação antes de transferir o contato.',
+            };
             break;
           }
           const canCommercialHandoff = !isSupport && attendance.canHandoff;
-          const canFallbackHandoff = !isSupport && attendance.unfilled_fallback === 'aguardar_especialista'
-            && rule?.objective_type !== 'qualify_handoff';
+          const canFallbackHandoff =
+            !isSupport &&
+            attendance.unfilled_fallback === 'aguardar_especialista' &&
+            rule?.objective_type !== 'qualify_handoff';
           const canSupportHandoff = isSupport || rule?.objective_type === 'support_triage';
 
           if (!canCommercialHandoff && !canFallbackHandoff && !canSupportHandoff) {
@@ -442,7 +549,8 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             payload = {
               ok: false,
               error: 'handoff_not_enabled',
-              message: 'Encaminhamento automático não está configurado para este caso. Oriente o contato naturalmente.',
+              message:
+                'Encaminhamento automático não está configurado para este caso. Oriente o contato naturalmente.',
             };
             break;
           }
@@ -462,14 +570,17 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
             ok: true,
             transferred: true,
             whatsapp_link_will_be_attached: Boolean(whatsappLink),
-            message: 'Encaminhamento registrado. Escreva uma mensagem breve e amigável de transição para o contato.',
+            message:
+              'Encaminhamento registrado. Escreva uma mensagem breve e amigável de transição para o contato.',
           };
           break;
         }
 
         case 'registrar_crm': {
           const rawTags = Array.isArray(args.tags)
-            ? args.tags.filter((tag): tag is string => typeof tag === 'string' && Boolean(tag.trim())).slice(0, 3)
+            ? args.tags
+                .filter((tag): tag is string => typeof tag === 'string' && Boolean(tag.trim()))
+                .slice(0, 3)
             : undefined;
           const optOut = args.opt_out === true;
           if (rawTags?.length) tags = rawTags;
@@ -496,8 +607,10 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
     }
 
     // If the model already returned visible text alongside only non-error terminal/CRM calls and stopped naturally, no extra round needed.
-    const onlySilentTools = turn.toolUses.every(t => t.name === 'registrar_crm' || t.name === 'transferir_para_equipe');
-    const anyError = toolResults.some(res => res.is_error === true);
+    const onlySilentTools = turn.toolUses.every(
+      (t) => t.name === 'registrar_crm' || t.name === 'transferir_para_equipe',
+    );
+    const anyError = toolResults.some((res) => res.is_error === true);
     if (turn.stopReason !== 'tool_use' && turn.text && onlySilentTools && !anyError) {
       break;
     }
@@ -508,7 +621,10 @@ export async function runAttendanceEngine(input: AttendanceEngineInput): Promise
 
   let reply = withoutActionTags(finalText).trim();
   if (simulation) reply = redactSecrets(reply);
-  reply = catalogCheckoutReply(reply, config, rule, { allowCatalogActions, extraAllowedUrls }).trim();
+  reply = catalogCheckoutReply(reply, config, rule, {
+    allowCatalogActions,
+    extraAllowedUrls,
+  }).trim();
 
   if (!reply) {
     if (lastToolFallback) {

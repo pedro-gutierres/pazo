@@ -1,5 +1,5 @@
-import type { ClinicWhatsAppStatus, Env, Tenant } from "../shared/types";
-import { jsonResponse } from "../shared/http";
+import type { ClinicWhatsAppStatus, Env, Tenant } from '../shared/types';
+import { jsonResponse } from '../shared/http';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { whatsappSignupEnabled } from '../channels/whatsapp-signup';
@@ -22,7 +22,9 @@ export async function requireActiveClinicUser(
   const context = await requireSession(request, env, portal);
   if ('response' in context) return { response: context.response };
   if (adminOnly && !context.canManageWorkspace) {
-    return { response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403) };
+    return {
+      response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403),
+    };
   }
   return {
     auth: {
@@ -36,17 +38,17 @@ export async function requireActiveClinicUser(
 export function buildClinicWhatsAppStatus(
   tenant: Tenant,
   env: Env,
-  origin: string
+  origin: string,
 ): ClinicWhatsAppStatus {
   const configured = isConfiguredPhoneNumberId(tenant.phone_number_id);
   const rawToken = tenant.access_token_enc?.trim();
   const hasCustomToken = Boolean(rawToken);
 
-  let tokenSource: ClinicWhatsAppStatus["token_source"] = "none";
+  let tokenSource: ClinicWhatsAppStatus['token_source'] = 'none';
   if (hasCustomToken) {
-    tokenSource = isEncryptedTenantToken(rawToken) ? "custom_encrypted" : "custom_plain";
+    tokenSource = isEncryptedTenantToken(rawToken) ? 'custom_encrypted' : 'custom_plain';
   } else if (env.WA_LAB_TOKEN?.trim()) {
-    tokenSource = "lab_fallback";
+    tokenSource = 'lab_fallback';
   }
 
   const appId = env.META_APP_ID?.trim() || null;
@@ -54,9 +56,9 @@ export function buildClinicWhatsAppStatus(
   const appSecret = getPrimaryMetaAppSecret(env);
 
   const missingEnv: string[] = [];
-  if (!appId) missingEnv.push("META_APP_ID");
-  if (!configId) missingEnv.push("META_EMBEDDED_CONFIG_ID");
-  if (!appSecret) missingEnv.push("META_APP_SECRET / META_APP_SECRETS");
+  if (!appId) missingEnv.push('META_APP_ID');
+  if (!configId) missingEnv.push('META_EMBEDDED_CONFIG_ID');
+  if (!appSecret) missingEnv.push('META_APP_SECRET / META_APP_SECRETS');
 
   return {
     configured,
@@ -78,7 +80,7 @@ export function buildClinicWhatsAppStatus(
       enabled: missingEnv.length === 0 && whatsappSignupEnabled(env, tenant.id),
       app_id: appId,
       config_id: configId,
-      graph_version: env.GRAPH_VERSION || "v26.0",
+      graph_version: env.GRAPH_VERSION || 'v26.0',
       missing_env: missingEnv,
     },
   };
@@ -97,4 +99,3 @@ export function serializeClinicSummary(tenant: Tenant) {
     created_at: tenant.created_at ?? null,
   };
 }
-
