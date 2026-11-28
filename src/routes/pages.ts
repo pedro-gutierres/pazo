@@ -8,6 +8,7 @@ import {
 } from '../account/auth';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
 import { landingHtml } from '../views/landing';
+import { legalPageHtml } from '../views/legal';
 import { LOGIN_HTML } from '../views/login';
 import { REGISTER_HTML } from '../views/register';
 import { inboxHtml } from '../views/inbox';
@@ -86,6 +87,14 @@ export async function handlePageRoutes(
 ): Promise<Response | null> {
   if (url.pathname === '/health') {
     return new Response('ok', { headers: SECURITY_HEADERS });
+  }
+
+  if (portal.kind === 'main' && (request.method === 'GET' || request.method === 'HEAD')) {
+    const legalHtml = legalPageHtml(url.pathname);
+    if (legalHtml !== null) {
+      const response = htmlResponse(legalHtml);
+      return request.method === 'HEAD' ? new Response(null, response) : response;
+    }
   }
 
   // Convite no subdomínio da equipe (/convite/:token)

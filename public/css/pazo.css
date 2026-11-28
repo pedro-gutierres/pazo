@@ -451,9 +451,22 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-final-cta-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0}
 .pazo-final-cta-actions .pazo-primary{min-height:44px;padding:11px 20px;font-size:13px}
 .pazo-public-footer-wrap{border-top:1px solid var(--pazo-line)}
-.pazo-public-footer{padding:24px 32px;max-width:1200px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px;color:var(--pazo-muted)}
+.pazo-public-footer{padding:24px 32px;max-width:1200px;margin:auto;display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:24px;font-size:12px;color:var(--pazo-muted)}
 .pazo-public-footer a{color:var(--pazo-text);text-decoration:none;font-weight:600}
 .pazo-public-footer a:hover{text-decoration:underline;text-underline-offset:3px}
+.pazo-business-details{display:grid;gap:4px;line-height:1.6}
+.pazo-business-details h2{margin:0 0 4px;color:var(--pazo-text);font-size:14px;font-weight:650}
+.pazo-business-details p{margin:0;overflow-wrap:anywhere}
+.pazo-legal-nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+.pazo-legal-nav a{display:inline-flex;align-items:center;min-height:32px}
+.pazo-public-main.pazo-legal-main{padding-block-start:clamp(28px,6vw,72px)}
+.pazo-legal-document{max-width:72ch;margin-inline:auto;font-size:15px;line-height:1.75}
+.pazo-legal-document h1{margin:0 0 16px;font-size:clamp(30px,5vw,44px);line-height:1.2;letter-spacing:-.03em}
+.pazo-legal-document h2{margin:32px 0 8px;font-size:19px;line-height:1.35}
+.pazo-legal-document p,.pazo-legal-document ul,.pazo-legal-document ol{margin:0 0 12px}
+.pazo-legal-document ul,.pazo-legal-document ol{padding-inline-start:24px}
+.pazo-legal-document li+li{margin-block-start:8px}
+.pazo-legal-document a,.pazo-public-footer .pazo-business-details a,.pazo-public-footer .pazo-legal-nav a{text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 @keyframes pazo-pop-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:1100px){.pazo-block-layout{grid-template-columns:1fr 1fr 1fr 1fr}.pazo-block-layout>.pazo-field:first-child{grid-column:span 2}.pazo-block-layout>.pazo-primary{grid-column:span 2}.pazo-user-details{display:none}.pazo-hero{gap:36px}}
 @media(max-width:860px){.pazo-dashboard{padding-left:0}.pazo-sidebar{transform:translateX(-100%);transition:transform .2s}.pazo-nav-open .pazo-sidebar{transform:translateX(0)}.pazo-nav-open .pazo-nav-backdrop{display:block;position:fixed;inset:0;background:#0007;backdrop-filter:blur(2px);z-index:44;border:0}.pazo-menu-toggle{display:inline-grid}.pazo-topbar{height:65px;padding:0 20px}.pazo-dashboard-content>main:not(#viewChat){padding:22px 20px 32px!important}.pazo-setup-grid{gap:12px}.pazo-card{padding:20px}.pazo-hero{grid-template-columns:minmax(0,1fr);gap:36px;padding:40px 0 60px}.pazo-hero-stage{max-width:560px;width:100%}.pazo-capability-grid,.pazo-steps-track,.pazo-faq-layout{grid-template-columns:minmax(0,1fr);gap:24px}.pazo-capability-grid{gap:1px}.pazo-public-section{padding:52px 0}.pazo-final-cta-card{padding:28px}.pazo-final-cta-actions{align-items:flex-start}}

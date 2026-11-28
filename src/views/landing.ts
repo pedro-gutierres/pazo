@@ -6,6 +6,7 @@ import {
   PAZO_STYLE_LINKS,
 } from "./brand";
 import { planCards } from './plan-cards';
+import { LEGAL_FOOTER } from './legal';
 import type { PlanOffer } from '../billing/plans';
 
 export function landingHtml(offers?: Record<string, PlanOffer>) {
@@ -197,12 +198,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
   </section>
 </main>
 
-<div class="pazo-public-footer-wrap">
-  <footer class="pazo-public-footer">
-    <span>Pazo — Atendimento com IA para WhatsApp e Instagram</span>
-    <a href="/login">Entrar no painel</a>
-  </footer>
-</div>
+${LEGAL_FOOTER}
 
 ${PAZO_PUBLIC_THEME_SCRIPT}
 <script>
