@@ -104,13 +104,20 @@ export async function handleOnboarding(
   if (path === '/api/onboarding/agenda') {
     if (!parseWorkspaceModules(tenant).agenda)
       return jsonResponse({ error: 'A Agenda está desativada.' }, 403);
-    let body: any;
+    let rawBody: unknown;
     try {
-      body = await request.json();
+      rawBody = await request.json();
     } catch {
       return jsonResponse({ error: 'JSON inválido.' }, 400);
     }
-    if (!['pazo', 'dedicated', 'external_manual'].includes(body?.mode))
+    const body =
+      rawBody && typeof rawBody === 'object'
+        ? (rawBody as { mode?: unknown; maintenanceAcknowledged?: unknown })
+        : null;
+    if (
+      typeof body?.mode !== 'string' ||
+      !['pazo', 'dedicated', 'external_manual'].includes(body.mode)
+    )
       return jsonResponse({ error: 'Escolha como a agenda será utilizada.' }, 400);
     if (
       ['dedicated', 'external_manual'].includes(body.mode) &&

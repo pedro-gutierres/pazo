@@ -139,8 +139,10 @@ function appointmentProfessionalOptions(serviceId: string, currentId = '') {
 }
 
 function populateAppointmentProfessionalSelects(preferredId?: string) {
-  const select = document.getElementById('appProfessional');
-  const serviceId = document.getElementById('appProcedure').value;
+  const select = document.getElementById('appProfessional') as HTMLSelectElement | null;
+  if (!select) return;
+  const serviceId =
+    (document.getElementById('appProcedure') as HTMLSelectElement | null)?.value || '';
   const selected = preferredId ?? select.value;
   const options = appointmentProfessionalOptions(serviceId);
   select.innerHTML =
@@ -148,11 +150,12 @@ function populateAppointmentProfessionalSelects(preferredId?: string) {
     (serviceId && !options ? 'Nenhum profissional habilitado' : 'Selecione o profissional') +
     '</option>' +
     options;
-  if (Array.from(select.options).some((option: any) => option.value === selected && selected)) {
+  const optionList = Array.from(select.options);
+  if (optionList.some((option) => option.value === selected && selected)) {
     select.value = selected;
   } else if (window.isSoloWorkspace?.()) {
-    const firstReal = Array.from(select.options).find((option: any) => option.value);
-    select.value = firstReal ? (firstReal as any).value : '';
+    const firstReal = optionList.find((option) => option.value);
+    select.value = firstReal ? firstReal.value : '';
   } else {
     select.value = '';
   }

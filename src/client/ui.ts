@@ -10,22 +10,24 @@ import {
 
 /* Shared controls. Native fields retain form values, validation and existing change handlers. */
 (() => {
+  type ManagedControlInput = HTMLSelectElement | HTMLInputElement;
+
   interface CustomControl {
-    input: any;
-    wrapper: any;
-    trigger: any;
-    text: any;
+    input: ManagedControlInput;
+    wrapper: HTMLSpanElement;
+    trigger: HTMLButtonElement;
+    text: HTMLSpanElement;
     kind: string;
     label: string;
   }
 
   interface ActivePopup {
-    trigger: any;
-    popup: any;
+    trigger: HTMLElement;
+    popup: HTMLDivElement;
     hoverHelp?: boolean;
   }
 
-  const controls = new Map<any, CustomControl>();
+  const controls = new Map<ManagedControlInput, CustomControl>();
   let active: ActivePopup | null = null,
     refreshQueued = false,
     serial = 0;
@@ -37,14 +39,22 @@ import {
   const clockIcon =
     '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 
-  const node = (tag: string, className?: string, text?: string): any => {
+  const node = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string,
+    text?: string,
+  ): HTMLElementTagNameMap[K] => {
     const element = document.createElement(tag);
     if (className) element.className = className;
     if (text !== undefined) element.textContent = text;
     return element;
   };
 
-  const button = (text: string | number, className?: string, action?: (e: any) => void): any => {
+  const button = (
+    text: string | number,
+    className?: string,
+    action?: (event: MouseEvent) => void,
+  ): HTMLButtonElement => {
     const element = node('button', className, String(text));
     element.type = 'button';
     if (action) element.addEventListener('click', action);
@@ -66,15 +76,15 @@ import {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
 
-  function labelFor(input: any): string {
+  function labelFor(input: ManagedControlInput): string {
     if (controls.has(input)) return controls.get(input)!.label;
     if (input.getAttribute('aria-label')) return input.getAttribute('aria-label')!;
     const label = (input.labels && input.labels[0]) || input.parentElement?.querySelector('label');
     if (label) {
-      const copy = label.cloneNode(true) as any;
+      const copy = label.cloneNode(true) as HTMLElement;
       copy
         .querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small')
-        .forEach((element: any) => {
+        .forEach((element) => {
           element.remove();
         });
       const text = copy.textContent?.replace(/\s+/g, ' ').trim();
@@ -118,7 +128,7 @@ import {
     popup.style.maxHeight = Math.max(140, window.innerHeight - 24) + 'px';
   }
 
-  function mount(trigger: any, popup: any, role: string, label?: string) {
+  function mount(trigger: HTMLElement, popup: HTMLDivElement, role: string, label?: string) {
     close();
     popup.id = 'pazo-popup-' + ++serial;
     popup.setAttribute('role', role);
@@ -133,7 +143,7 @@ import {
     return popup;
   }
 
-  function commit(input: any, value: string) {
+  function commit(input: ManagedControlInput, value: string) {
     input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -141,10 +151,15 @@ import {
     close(true);
   }
 
-  function optionKeys(event: any, container: any) {
-    const options = [...container.querySelectorAll('button:not(:disabled)')] as any[];
+  function optionKeys(event: KeyboardEvent, container: HTMLElement) {
+    const options = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+    );
     if (!options.length) return;
-    let index = options.indexOf(document.activeElement);
+    let index =
+      document.activeElement instanceof HTMLButtonElement
+        ? options.indexOf(document.activeElement)
+        : -1;
     if (event.key === 'ArrowDown') index = Math.min(index + 1, options.length - 1);
     else if (event.key === 'ArrowUp') index = Math.max(index - 1, 0);
     else if (event.key === 'Home') index = 0;
@@ -154,19 +169,19 @@ import {
     options[index].focus();
   }
 
-  function openSelect(input: any, trigger: any, query = '') {
+  function openSelect(input: HTMLSelectElement, trigger: HTMLButtonElement, query = '') {
     if (input.disabled) return;
     const popup = node('div', 'pazo-popover');
     const list = node('div', 'pazo-option-list');
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', labelFor(input));
     const searchable = input.options.length > 7;
-    let search: any;
+    let search: HTMLInputElement | undefined;
 
     function render() {
       list.replaceChildren();
       let count = 0;
-      for (const option of Array.from(input.options) as any[]) {
+      for (const option of Array.from(input.options)) {
         if (
           option.hidden ||
           !normalize(option.textContent || '').includes(normalize(search ? search.value : query))
@@ -184,7 +199,9 @@ import {
         );
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(option.selected));
-        item.disabled = option.disabled || option.parentElement?.disabled === true;
+        const parentOptGroup =
+          option.parentElement instanceof HTMLOptGroupElement ? option.parentElement : null;
+        item.disabled = option.disabled || parentOptGroup?.disabled === true;
         list.append(item);
         count++;
       }
@@ -199,24 +216,25 @@ import {
       search.setAttribute('aria-label', 'Buscar opção');
       search.value = query;
       search.addEventListener('input', render);
-      search.addEventListener('keydown', (event: any) => optionKeys(event, list));
+      search.addEventListener('keydown', (event) => optionKeys(event, list));
       popup.append(search);
     }
     popup.append(list);
-    list.addEventListener('keydown', (event: any) => optionKeys(event, list));
+    list.addEventListener('keydown', (event) => optionKeys(event, list));
     mount(trigger, popup, 'dialog', labelFor(input));
     render();
     if (search) search.focus();
     else
       (
-        list.querySelector('[aria-selected=true]') || list.querySelector('button:not(:disabled)')
+        list.querySelector<HTMLElement>('[aria-selected=true]') ||
+        list.querySelector<HTMLElement>('button:not(:disabled)')
       )?.focus();
     list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  function openCalendar(input: any, trigger: any) {
+  function openCalendar(input: HTMLInputElement, trigger: HTMLButtonElement) {
     if (input.disabled) return;
-    let selected = input.value || today();
+    const selected = input.value || today();
     let focusDay = selected;
     let month = fromDay(selected);
     month.setDate(1);
@@ -236,10 +254,11 @@ import {
         ),
       );
       const nav = node('div', 'pazo-picker-nav');
-      for (const [step, text, label] of [
+      const monthSteps: Array<[number, string, string]> = [
         [-1, '‹', 'Mês anterior'],
         [1, '›', 'Próximo mês'],
-      ] as any[]) {
+      ];
+      for (const [step, text, label] of monthSteps) {
         const control = button(text, '', () => {
           month.setMonth(month.getMonth() + step);
           focusDay = dayValue(month);
@@ -275,7 +294,7 @@ import {
         );
         control.setAttribute('aria-pressed', String(value === input.value));
         control.disabled = !allowed(value);
-        control.addEventListener('keydown', (event: any) => {
+        control.addEventListener('keydown', (event) => {
           const offsetMap: Record<string, number> = {
             ArrowLeft: -1,
             ArrowRight: 1,
@@ -311,15 +330,15 @@ import {
       position();
       if (focus)
         (
-          grid.querySelector('[data-date="' + focusDay + '"]:not(:disabled)') ||
-          grid.querySelector('button:not(:disabled)')
+          grid.querySelector<HTMLElement>('[data-date="' + focusDay + '"]:not(:disabled)') ||
+          grid.querySelector<HTMLElement>('button:not(:disabled)')
         )?.focus();
     }
     mount(trigger, popup, 'dialog', 'Escolher data');
     render(true);
   }
 
-  function openTime(input: any, trigger: any) {
+  function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
     if (input.disabled) return;
     const [initialHour, initialMinute] = (input.value || '09:00').split(':').map(Number);
     let hour = initialHour,
@@ -334,12 +353,14 @@ import {
     head.append(node('span', 'pazo-picker-title', 'Escolher horário'), exact);
     popup.append(head);
     const columns = node('div', 'pazo-time-columns');
-    const lists: any[] = [];
+    const lists: HTMLDivElement[] = [];
 
     function sync() {
       exact.value = two(hour) + ':' + two(minute);
       for (let column = 0; column < lists.length; column++) {
-        for (const item of Array.from(lists[column].querySelectorAll('button')) as any[]) {
+        for (const item of Array.from(
+          lists[column].querySelectorAll<HTMLButtonElement>('button'),
+        )) {
           item.setAttribute(
             'aria-pressed',
             String(Number(item.dataset.value) === (column ? minute : hour)),
@@ -348,10 +369,11 @@ import {
       }
     }
 
-    for (const [title, limit] of [
+    const timeColumns: Array<[string, number]> = [
       ['Hora', 24],
       ['Minuto', 60],
-    ] as any[]) {
+    ];
+    for (const [title, limit] of timeColumns) {
       const column = node('div');
       column.append(node('p', 'pazo-time-column-title', title));
       const list = node('div', 'pazo-time-list');
@@ -367,7 +389,7 @@ import {
         item.setAttribute('aria-label', value + (limit === 24 ? ' horas' : ' minutos'));
         list.append(item);
       }
-      list.addEventListener('keydown', (event: any) => optionKeys(event, list));
+      list.addEventListener('keydown', (event) => optionKeys(event, list));
       lists.push(list);
       column.append(list);
       columns.append(column);
@@ -390,7 +412,7 @@ import {
       commit(input, exact.value);
     }
 
-    exact.addEventListener('keydown', (event: any) => {
+    exact.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
         apply();
@@ -412,9 +434,9 @@ import {
     exact.select();
   }
 
-  function upgrade(input: any) {
+  function upgrade(input: ManagedControlInput) {
     if (controls.has(input) || input.multiple || input.hasAttribute('data-native')) return;
-    const kind = input.tagName === 'SELECT' ? 'select' : input.type;
+    const kind = input instanceof HTMLSelectElement ? 'select' : input.type;
     const label = labelFor(input),
       wrapper = node('span', 'pazo-control');
     wrapper.dataset.for = input.id || '';
@@ -441,11 +463,11 @@ import {
         close(true);
         return;
       }
-      if (kind === 'select') openSelect(input, trigger);
+      if (input instanceof HTMLSelectElement) openSelect(input, trigger);
       else if (kind === 'date') openCalendar(input, trigger);
       else openTime(input, trigger);
     });
-    trigger.addEventListener('keydown', (event: any) => {
+    trigger.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         trigger.click();
@@ -459,7 +481,8 @@ import {
     const { input, trigger, text, kind } = control;
     if (trigger.disabled !== input.disabled) trigger.disabled = input.disabled;
     let value = '';
-    if (kind === 'select') value = input.selectedOptions[0]?.textContent || 'Selecione';
+    if (input instanceof HTMLSelectElement)
+      value = input.selectedOptions[0]?.textContent || 'Selecione';
     else if (kind === 'date')
       value = input.value
         ? fromDay(input.value)
@@ -478,9 +501,11 @@ import {
 
   function refresh() {
     refreshQueued = false;
-    document.querySelectorAll('select,input[type=date],input[type=time]').forEach((el: any) => {
-      upgrade(el);
-    });
+    document
+      .querySelectorAll<ManagedControlInput>('select,input[type=date],input[type=time]')
+      .forEach((el) => {
+        upgrade(el);
+      });
     for (const [input, control] of controls) {
       if (!input.isConnected) controls.delete(input);
       else sync(control);
@@ -496,48 +521,53 @@ import {
     }
   }
 
-  document.addEventListener('pointerdown', (event: any) => {
-    if (active && !active.popup.contains(event.target) && !active.trigger.contains(event.target))
-      close();
+  document.addEventListener('pointerdown', (event) => {
+    const target = event.target as Node | null;
+    if (active && !active.popup.contains(target) && !active.trigger.contains(target)) close();
   });
-  document.addEventListener('focusin', (event: any) => {
-    if (active && !active.popup.contains(event.target) && !active.trigger.contains(event.target))
-      close();
+  document.addEventListener('focusin', (event) => {
+    const target = event.target as Node | null;
+    if (active && !active.popup.contains(target) && !active.trigger.contains(target)) close();
   });
-  document.addEventListener('keydown', (event: any) => {
+  document.addEventListener('keydown', (event) => {
+    const target = event.target as Node | null;
     if (event.key === 'Escape' && active) {
       event.preventDefault();
       close(!active.hoverHelp);
-    } else if (event.key === 'Tab' && active && !active.popup.contains(event.target)) close();
+    } else if (event.key === 'Tab' && active && !active.popup.contains(target)) close();
   });
 
-  function openHelp(help: Element, hoverHelp = false) {
+  function openHelp(help: HTMLElement, hoverHelp = false) {
     mount(help, node('div', 'pazo-popover pazo-help-content', help.dataset.pazoHelp), 'tooltip');
     if (active) active.hoverHelp = hoverHelp;
   }
 
   document.addEventListener('pointerover', (event) => {
     if (event.pointerType !== 'mouse' || (active && !active.hoverHelp)) return;
-    const target = event.target as Element;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
     if (active?.popup.contains(target)) {
       window.clearTimeout(helpCloseTimer);
       return;
     }
-    const help = target.closest('[data-pazo-help][data-pazo-help-hover]');
-    if (!help || help.contains(event.relatedTarget as Node)) return;
+    const help = target.closest<HTMLElement>('[data-pazo-help][data-pazo-help-hover]');
+    if (!help || help.contains(event.relatedTarget as Node | null)) return;
     window.clearTimeout(helpCloseTimer);
     if (active?.trigger !== help) openHelp(help, true);
   });
   document.addEventListener('pointerout', (event) => {
     if (event.pointerType !== 'mouse' || !active?.hoverHelp) return;
     const { trigger, popup } = active;
-    if (!trigger.contains(event.target) && !popup.contains(event.target)) return;
-    if (trigger.contains(event.relatedTarget) || popup.contains(event.relatedTarget)) return;
+    const target = event.target as Node | null;
+    const related = event.relatedTarget as Node | null;
+    if (!trigger.contains(target) && !popup.contains(target)) return;
+    if (trigger.contains(related) || popup.contains(related)) return;
     window.clearTimeout(helpCloseTimer);
     helpCloseTimer = window.setTimeout(() => close(), 200);
   });
-  document.addEventListener('click', (event: any) => {
-    const help = event.target.closest('[data-pazo-help]');
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const help = target?.closest<HTMLElement>('[data-pazo-help]');
     if (!help) return;
     if (active?.trigger === help) {
       if (active.hoverHelp) {

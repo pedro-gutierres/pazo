@@ -26,6 +26,12 @@ import {
   subscriptionItem,
   subscriptionPeriod,
   withBillingLock,
+  type StripeBillingPortalSession,
+  type StripeCheckoutSession,
+  type StripePrice,
+  type StripeSetupIntent,
+  type StripeSubscription,
+  type StripeSubscriptionSchedule,
 } from './stripe-client';
 import { syncCheckoutSession } from './billing';
 import {
@@ -96,13 +102,17 @@ function stripePortalUrl(value: unknown) {
   return null;
 }
 
-async function releaseScheduleIfPresent(env: Env, sub: any, fallbackScheduleId?: string | null) {
+async function releaseScheduleIfPresent(
+  env: Env,
+  sub: Pick<StripeSubscription, 'schedule'> | null | undefined,
+  fallbackScheduleId?: string | null,
+) {
   const scheduleId = stripeId(sub?.schedule) || fallbackScheduleId || null;
   if (!scheduleId) return null;
   const currentSchedule =
     typeof sub?.schedule === 'object' && sub.schedule?.status
       ? sub.schedule
-      : await stripeRequest(
+      : await stripeRequest<StripeSubscriptionSchedule>(
           env,
           `/subscription_schedules/${encodeURIComponent(scheduleId)}`,
           undefined,
@@ -185,7 +195,7 @@ async function finishRenewalCancellation(
   try {
     await releaseScheduleIfPresent(env, sub);
     if (stripeId(item.price) !== paidPrice) {
-      const updated = await stripeRequest(
+      const updated = await stripeRequest<StripeSubscription>(
         env,
         `/subscriptions/${encodeURIComponent(sub.id)}`,
         {
@@ -227,7 +237,12 @@ function canSelectFree(tenant: Tenant) {
 export async function checkedPrice(env: Env, choice: Selection, priceId?: string) {
   const id = priceId || (await offerPriceId(env, choice.offer, choice.cycle));
   if (!id) throw new Error('PRICE_MISMATCH');
-  const price = await stripeRequest(env, `/prices/${encodeURIComponent(id)}`, undefined, 'GET');
+  const price = await stripeRequest<StripePrice>(
+    env,
+    `/prices/${encodeURIComponent(id)}`,
+    undefined,
+    'GET',
+  );
   if (
     price.id !== id ||
     price.active !== true ||
@@ -340,17 +355,17 @@ export async function applyPlanChange(env: Env, change: PlanChange, tenant: Tena
 
     scheduleId = stripeId(sub.schedule) || scheduleId;
     if (!scheduleId) {
-      const created = await stripeRequest(
+      const created = await stripeRequest<StripeSubscriptionSchedule>(
         env,
         '/subscription_schedules',
         { from_subscription: sub.id },
         'POST',
       );
-      scheduleId = created.id;
+      scheduleId = created.id ?? null;
     }
     if (!scheduleId) throw new Error('UNEXPECTED_PLAN_CHANGE');
 
-    const updated = await stripeRequest(
+    const updated = await stripeRequest<StripeSubscriptionSchedule>(
       env,
       `/subscription_schedules/${encodeURIComponent(scheduleId)}`,
       {
@@ -485,13 +500,16 @@ export async function handleBilling(
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
     return jsonResponse({ error: 'Envie os dados em JSON.' }, 415);
   }
-  let body: any;
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return jsonResponse({ error: 'JSON inválido.' }, 400);
   }
-  if (!body || typeof body !== 'object') return jsonResponse({ error: 'Dados inválidos.' }, 400);
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return jsonResponse({ error: 'Dados inválidos.' }, 400);
+  }
+  const body = rawBody as Record<string, unknown>;
 
   if (path === '/api/billing/portal') {
     const headers = { 'Cache-Control': 'no-store' };
@@ -508,7 +526,7 @@ export async function handleBilling(
         headers,
       );
     try {
-      const session = await stripeRequest(
+      const session = await stripeRequest<StripeBillingPortalSession>(
         env,
         '/billing_portal/sessions',
         {
@@ -597,7 +615,7 @@ export async function handleBilling(
           });
         }
         const targetUserId = userId || tenant.owner_user_id;
-        const setupIntent = await stripeRequest(
+        const setupIntent = await stripeRequest<StripeSetupIntent>(
           env,
           '/setup_intents',
           {
@@ -627,7 +645,7 @@ export async function handleBilling(
         ) {
           return jsonResponse({ error: 'Atualização de pagamento inválida.' }, 400);
         }
-        const setupIntent = await stripeRequest(
+        const setupIntent = await stripeRequest<StripeSetupIntent>(
           env,
           `/setup_intents/${encodeURIComponent(body.setup_intent_id)}`,
           undefined,
@@ -725,7 +743,7 @@ export async function handleBilling(
         if (!body.enabled) {
           const scheduled = canceled
             ? sub
-            : await stripeRequest(
+            : await stripeRequest<StripeSubscription>(
                 env,
                 `/subscriptions/${encodeURIComponent(sub.id)}`,
                 {
@@ -739,7 +757,7 @@ export async function handleBilling(
         const keepChange = Boolean(!canceled && pending && pending.plan_tier !== 'free');
         if (canceled) {
           await finishRenewalCancellation(env, tenant, sub);
-          const updated = await stripeRequest(
+          const updated = await stripeRequest<StripeSubscription>(
             env,
             `/subscriptions/${encodeURIComponent(sub.id)}`,
             {
@@ -791,7 +809,7 @@ export async function handleBilling(
       if (
         typeof body.plan !== 'string' ||
         body.plan === 'free' ||
-        !['monthly', 'yearly'].includes(body.cycle)
+        (body.cycle !== 'monthly' && body.cycle !== 'yearly')
       ) {
         return jsonResponse({ error: 'Escolha o plano mensal ou anual na página Plano.' }, 400);
       }
@@ -799,7 +817,7 @@ export async function handleBilling(
       const plans = await publishedOffers(env.DB);
       const offer = Object.hasOwn(plans, body.plan) ? plans[body.plan] : null;
       if (!offer) return jsonResponse({ error: 'Esta oferta saiu do catálogo.' }, 409);
-      if (body.offer_id && body.offer_id !== offer.id) {
+      if (typeof body.offer_id === 'string' && body.offer_id && body.offer_id !== offer.id) {
         return jsonResponse(
           { error: 'A oferta mudou. Reabra o pagamento para conferir o preço e as cotas.' },
           409,
@@ -875,7 +893,7 @@ export async function handleBilling(
 
       if (existing) {
         if (!existing.transaction_id) throw new Error('BILLING_BUSY');
-        const session = await stripeRequest(
+        const session = await stripeRequest<StripeCheckoutSession>(
           env,
           `/checkout/sessions/${encodeURIComponent(existing.transaction_id)}`,
           {
@@ -898,9 +916,9 @@ export async function handleBilling(
             existingPrice === summary.priceId &&
             (lineItem?.quantity ?? 1) === 1
           ) {
-            return checkoutResult(session);
+            return checkoutResult({ id: session.id, client_secret: session.client_secret });
           }
-          const expired = await stripeRequest(
+          const expired = await stripeRequest<StripeCheckoutSession>(
             env,
             `/checkout/sessions/${encodeURIComponent(existing.transaction_id)}/expire`,
             undefined,
@@ -1093,7 +1111,7 @@ export async function reconcilePlanChanges(env: Env) {
   for (const intent of unresolved.results) {
     try {
       await withBillingLock(env, intent.tenant_id, async () => {
-        const list = await stripeRequest<{ data: any[] }>(
+        const list = await stripeRequest<{ data?: StripeCheckoutSession[] }>(
           env,
           '/checkout/sessions',
           { limit: 100 },

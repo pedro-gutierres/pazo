@@ -157,6 +157,23 @@ export async function patchTenantConfig(
 // -----------------------------------------------------------------------------
 // SUPER ADMIN (VISÃO GLOBAL DO SAAS E GESTÃO DE CLÍNICAS/USUÁRIOS)
 // -----------------------------------------------------------------------------
+interface AdminOverviewRow {
+  id: string;
+  name: string;
+  modules_json: string | null;
+  schedule_mode: string | null;
+  is_test: number;
+  test_label: string | null;
+  created_at: string;
+  bot_config: string;
+  phone_number_id: string | null;
+  ai_enabled: number;
+  owner_name: string | null;
+  owner_email: string | null;
+  commercial_status: string | null;
+  appointments_count: number;
+}
+
 export async function listAdminOverview(db: D1Database) {
   const { results } = await db
     .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
@@ -167,21 +184,20 @@ export async function listAdminOverview(db: D1Database) {
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
     WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`)
-    .all<Record<string, any>>();
-  const tenants: Array<Record<string, any>> = results.map(
-    ({ bot_config, phone_number_id, modules_json, ...row }) => {
-      let config: BotConfig | null = null;
-      try {
-        config = JSON.parse(bot_config);
-      } catch {}
-      return {
-        ...row,
-        modules: parseWorkspaceModules({ modules_json }),
-        whatsapp_configured: isConfiguredPhoneNumberId(phone_number_id),
-        training_complete: isCrucialConfigComplete(config, parseWorkspaceModules({ modules_json })),
-      };
-    },
-  );
+    .all<AdminOverviewRow>();
+  const tenants = results.map(({ bot_config, phone_number_id, modules_json, ...row }) => {
+    let config: BotConfig | null = null;
+    try {
+      config = JSON.parse(bot_config) as BotConfig;
+    } catch {}
+    const modules = parseWorkspaceModules({ modules_json });
+    return {
+      ...row,
+      modules,
+      whatsapp_configured: isConfiguredPhoneNumberId(phone_number_id),
+      training_complete: isCrucialConfigComplete(config, modules),
+    };
+  });
   return {
     tenants,
     stats: {

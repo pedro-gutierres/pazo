@@ -63,7 +63,160 @@ export function encodeStripeForm(params: Record<string, unknown>): URLSearchPara
   return form;
 }
 
-export async function stripeRequest<T = any>(
+export type StripeExpandableId<T extends { id?: string } = { id?: string }> =
+  | string
+  | T
+  | null
+  | undefined;
+
+export interface StripeMetadata {
+  [key: string]: string | undefined;
+}
+
+export interface StripeSubscriptionItem {
+  id?: string;
+  price?: StripeExpandableId;
+  quantity?: number | null;
+  current_period_start?: number | null;
+  current_period_end?: number | null;
+}
+
+export interface StripeSubscriptionSchedulePhase {
+  items?: Array<{ price?: StripeExpandableId; quantity?: number | null }>;
+}
+
+export interface StripeSubscriptionSchedule {
+  id?: string;
+  status?: string;
+  phases?: StripeSubscriptionSchedulePhase[];
+}
+
+export interface StripeSubscription {
+  id: string;
+  status?: string;
+  customer?: StripeExpandableId;
+  metadata?: StripeMetadata;
+  cancel_at_period_end?: boolean;
+  current_period_start?: number | null;
+  current_period_end?: number | null;
+  schedule?: StripeExpandableId<StripeSubscriptionSchedule>;
+  items?: { data?: StripeSubscriptionItem[] };
+}
+
+export interface StripeInvoiceLine {
+  price?: StripeExpandableId;
+  pricing?: { price_details?: { price?: StripeExpandableId } };
+  quantity?: number | null;
+  period?: { start?: number | null; end?: number | null };
+}
+
+export interface StripeInvoice {
+  id: string;
+  status?: string;
+  billing_reason?: string;
+  customer?: StripeExpandableId;
+  subscription?: StripeExpandableId;
+  payment_intent?: StripeExpandableId;
+  parent?: {
+    subscription_details?: {
+      subscription?: StripeExpandableId;
+      metadata?: StripeMetadata;
+    };
+  };
+  amount_paid?: number | null;
+  currency?: string;
+  period_start?: number | null;
+  period_end?: number | null;
+  lines?: { data?: StripeInvoiceLine[] };
+}
+
+export interface StripeCheckoutSession {
+  id: string;
+  status?: string;
+  payment_status?: string;
+  client_secret?: string | null;
+  created?: number;
+  customer?: StripeExpandableId;
+  subscription?: StripeExpandableId;
+  invoice?: StripeExpandableId;
+  metadata?: StripeMetadata;
+  line_items?: { data?: Array<{ price?: StripeExpandableId; quantity?: number | null }> };
+}
+
+export interface StripePrice {
+  id?: string;
+  active?: boolean;
+  currency?: string;
+  unit_amount?: number | null;
+  billing_scheme?: string;
+  recurring?: {
+    interval?: string;
+    interval_count?: number | null;
+    trial_period_days?: number | null;
+  };
+}
+
+export interface StripeSetupIntent {
+  id?: string;
+  client_secret?: string | null;
+  status?: string;
+  customer?: StripeExpandableId;
+  payment_method?: StripeExpandableId;
+}
+
+export interface StripeBillingPortalSession {
+  url?: string;
+}
+
+export interface StripeCharge {
+  id?: string;
+  invoice?: StripeExpandableId;
+  payment_intent?: StripeExpandableId;
+  charge?: StripeExpandableId;
+  customer?: StripeExpandableId;
+  amount?: number;
+  amount_refunded?: number;
+  status?: string;
+  refunds?: { data?: Array<{ id?: string }> };
+}
+
+export interface StripeWebhookObject {
+  id?: string;
+  status?: string;
+  payment_status?: string;
+  customer?: StripeExpandableId;
+  subscription?: StripeExpandableId;
+  invoice?: StripeExpandableId;
+  payment_intent?: StripeExpandableId;
+  charge?: StripeExpandableId;
+  amount?: number;
+  amount_refunded?: number;
+  refunds?: { data?: Array<{ id?: string }> };
+  metadata?: StripeMetadata;
+  subscription_details?: { metadata?: StripeMetadata };
+  parent?: {
+    subscription_details?: {
+      subscription?: StripeExpandableId;
+      metadata?: StripeMetadata;
+    };
+  };
+  cancel_at_period_end?: boolean;
+  current_period_start?: number | null;
+  current_period_end?: number | null;
+  schedule?: StripeExpandableId<StripeSubscriptionSchedule>;
+  items?: { data?: StripeSubscriptionItem[] };
+}
+
+export interface StripeWebhookEvent {
+  id: string;
+  type: string;
+  created: number;
+  tenant_id?: string;
+  user_id?: number | null;
+  data?: { object?: StripeWebhookObject };
+}
+
+export async function stripeRequest<T = Record<string, unknown>>(
   env: Env,
   path: string,
   params?: Record<string, unknown>,
@@ -112,12 +265,19 @@ export function stripeId(value: unknown): string | null {
   return null;
 }
 
-export function subscriptionItem(sub: any): any | null {
+export function subscriptionItem(
+  sub: Pick<StripeSubscription, 'items'> | null | undefined,
+): StripeSubscriptionItem | null {
   const items = sub?.items?.data;
   return Array.isArray(items) && items.length === 1 ? items[0] : null;
 }
 
-export function subscriptionPeriod(sub: any): { start: number | null; end: number | null } {
+export function subscriptionPeriod(
+  sub:
+    | Pick<StripeSubscription, 'items' | 'current_period_start' | 'current_period_end'>
+    | null
+    | undefined,
+): { start: number | null; end: number | null } {
   const item = subscriptionItem(sub);
   const start =
     typeof sub?.current_period_start === 'number'
@@ -134,15 +294,17 @@ export function subscriptionPeriod(sub: any): { start: number | null; end: numbe
   return { start, end };
 }
 
-export function invoiceSubscriptionId(inv: any): string | null {
+export function invoiceSubscriptionId(
+  inv: Pick<StripeInvoice, 'subscription' | 'parent'> | null | undefined,
+): string | null {
   return stripeId(inv?.subscription) || stripeId(inv?.parent?.subscription_details?.subscription);
 }
 
-export function invoiceLinePriceId(line: any): string | null {
+export function invoiceLinePriceId(line: StripeInvoiceLine | null | undefined): string | null {
   return stripeId(line?.price) || stripeId(line?.pricing?.price_details?.price);
 }
 
-export function invoiceLineQuantity(line: any): number {
+export function invoiceLineQuantity(line: StripeInvoiceLine | null | undefined): number {
   return typeof line?.quantity === 'number' ? line.quantity : 1;
 }
 
@@ -152,10 +314,10 @@ export function unixToIso(seconds: number | null | undefined): string | null {
     : null;
 }
 
-export async function ownedSubscription(env: Env, tenant: Tenant) {
+export async function ownedSubscription(env: Env, tenant: Tenant): Promise<StripeSubscription> {
   if (!tenant.stripe_subscription_id || !tenant.stripe_customer_id)
     throw new Error('PLAN_NOT_LINKED');
-  const sub = await stripeRequest(
+  const sub = await stripeRequest<StripeSubscription>(
     env,
     `/subscriptions/${encodeURIComponent(tenant.stripe_subscription_id)}`,
     { expand: ['schedule'] },

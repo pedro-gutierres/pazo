@@ -3,6 +3,7 @@ import type { SupportedChannel } from '../channels/channels';
 import { businessDataBlockers } from '../shared/business-rules';
 import type { BotConfig } from '../shared/types';
 import { configApi } from './config-api';
+import { byId, getInput, getSelect, getTrimmedValue, isChecked, queryAll } from './dom';
 import { dashboardState } from './state';
 
 function requiresSchedulingData(channel?: SupportedChannel) {
@@ -505,8 +506,8 @@ async function saveBusinessConfig() {
   const isHealth = healthMode === 'yes';
   const hasPhysicalAddress = hasPhysicalMode === 'yes';
   const isScheduled = isSolo && hoursMode === 'scheduled';
-  const soloName = ((document.getElementById('cfgSoloName') as any)?.value || '').trim();
-  const commercialName = ((document.getElementById('cfgBusinessName') as any)?.value || '').trim();
+  const soloName = getTrimmedValue('cfgSoloName');
+  const commercialName = getTrimmedValue('cfgBusinessName');
 
   if (isSolo) {
     const blocker = soloTransitionBlockerMessage();
@@ -553,14 +554,9 @@ async function saveBusinessConfig() {
     }
   }
 
-  const soloBreakEnabled =
-    isSolo &&
-    isScheduled &&
-    (document.getElementById('cfgSoloBreakEnabled') as any)?.checked === true;
-  const soloBreakStart = (
-    (document.getElementById('cfgSoloBreakStart') as any)?.value || ''
-  ).trim();
-  const soloBreakEnd = ((document.getElementById('cfgSoloBreakEnd') as any)?.value || '').trim();
+  const soloBreakEnabled = isSolo && isScheduled && isChecked('cfgSoloBreakEnabled');
+  const soloBreakStart = getTrimmedValue('cfgSoloBreakStart');
+  const soloBreakEnd = getTrimmedValue('cfgSoloBreakEnd');
   if (soloBreakEnabled) {
     if (!soloBreakStart || !soloBreakEnd || soloBreakStart >= soloBreakEnd) {
       window.pazoUI.formError(
@@ -577,7 +573,7 @@ async function saveBusinessConfig() {
   if (btnText) btnText.innerText = 'Salvando configurações...';
   if (btn) btn.disabled = true;
 
-  const holidayService = (document.getElementById('cfgHolidayService') as any)?.checked || false;
+  const holidayService = isChecked('cfgHolidayService');
   const attendanceName = isSolo
     ? soloIdentityMode === 'brand'
       ? commercialName
@@ -590,7 +586,7 @@ async function saveBusinessConfig() {
     team_structure: teamStructure,
     service_mode: serviceMode,
     has_physical_address: hasPhysicalAddress,
-    delay_tolerance: (document.getElementById('cfgDelayTolerance') as any)?.value.trim() || null,
+    delay_tolerance: getTrimmedValue('cfgDelayTolerance') || null,
   };
 
   if (isSolo) {
@@ -605,33 +601,26 @@ async function saveBusinessConfig() {
   }
 
   if (isHealth) {
-    businessPayload.doctor_name = isSolo
-      ? soloName
-      : (document.getElementById('cfgDoctorName') as any)?.value.trim() || null;
-    businessPayload.doctor_cro =
-      (document.getElementById('cfgDoctorCro') as any)?.value.trim() || null;
-    businessPayload.insurance =
-      (document.getElementById('cfgInsurance') as any)?.value.trim() || null;
-    businessPayload.clinical_rules =
-      (document.getElementById('cfgClinicalRules') as any)?.value.trim() || null;
+    businessPayload.doctor_name = isSolo ? soloName : getTrimmedValue('cfgDoctorName') || null;
+    businessPayload.doctor_cro = getTrimmedValue('cfgDoctorCro') || null;
+    businessPayload.insurance = getTrimmedValue('cfgInsurance') || null;
+    businessPayload.clinical_rules = getTrimmedValue('cfgClinicalRules') || null;
   }
 
   if (hasPhysicalAddress) {
-    businessPayload.address = (document.getElementById('cfgAddress') as any)?.value.trim() || null;
+    businessPayload.address = getTrimmedValue('cfgAddress') || null;
     if (serviceMode === 'in_person' || serviceMode === 'hybrid') {
-      businessPayload.parking =
-        (document.getElementById('cfgParking') as any)?.value.trim() || null;
+      businessPayload.parking = getTrimmedValue('cfgParking') || null;
     }
   }
 
   if (serviceMode === 'online' || serviceMode === 'hybrid') {
-    businessPayload.online_service_details =
-      (document.getElementById('cfgOnlineServiceDetails') as any)?.value.trim() || null;
+    businessPayload.online_service_details = getTrimmedValue('cfgOnlineServiceDetails') || null;
   }
 
   if (isScheduled) {
     if (!unstructuredHours) businessPayload.schedule_days = scheduleDays;
-    businessPayload.hours = (document.getElementById('cfgHours') as any)?.value.trim() || null;
+    businessPayload.hours = getTrimmedValue('cfgHours') || null;
     businessPayload.holiday_service = holidayService;
   }
 
@@ -747,14 +736,30 @@ function trainingOptions(values, current, empty = 'Não especificar') {
       .join('')
   );
 }
-function trainingScheduleDays(): any[] {
-  return [...document.querySelectorAll('[data-training-day]')].map((row: any) => ({
-    day: Number(row.dataset.trainingDay),
-    enabled: row.querySelector('input')?.checked,
-    ...Object.fromEntries(
-      [...row.querySelectorAll('select')].map((el: any) => [el.dataset.part, el.value]),
-    ),
-  }));
+interface TrainingScheduleDay {
+  day: number;
+  enabled: boolean;
+  startHour: string;
+  startMinute: string;
+  endHour: string;
+  endMinute: string;
+}
+
+function trainingScheduleDays(): TrainingScheduleDay[] {
+  return queryAll<HTMLElement>('[data-training-day]').map((row) => {
+    const parts: Record<string, string> = {};
+    for (const el of queryAll<HTMLSelectElement>('select', row)) {
+      if (el.dataset.part) parts[el.dataset.part] = el.value;
+    }
+    return {
+      day: Number(row.dataset.trainingDay),
+      enabled: row.querySelector<HTMLInputElement>('input')?.checked === true,
+      startHour: parts.startHour || '08',
+      startMinute: parts.startMinute || '00',
+      endHour: parts.endHour || '18',
+      endMinute: parts.endMinute || '00',
+    };
+  });
 }
 function syncTrainingSchedule() {
   unstructuredHours = null;
@@ -762,12 +767,12 @@ function syncTrainingSchedule() {
   let invalid = false;
   const text = [];
   for (const day of days) {
-    const row = document.querySelector('[data-training-day="' + day.day + '"]');
+    const row = document.querySelector<HTMLElement>('[data-training-day="' + day.day + '"]');
     if (!row) continue;
     row.classList.toggle('is-disabled', !day.enabled);
-    const dt = row.querySelector('.pazo-day-times') as any;
+    const dt = row.querySelector<HTMLElement>('.pazo-day-times');
     if (dt) dt.hidden = !day.enabled;
-    for (const select of row.querySelectorAll('select')) (select as any).disabled = !day.enabled;
+    for (const select of queryAll<HTMLSelectElement>('select', row)) select.disabled = !day.enabled;
     if (day.enabled) {
       const start = day.startHour + ':' + day.startMinute,
         end = day.endHour + ':' + day.endMinute;
@@ -947,15 +952,23 @@ function loadStructuredTraining(config) {
       document.getElementById('unstructuredCouncil').textContent =
         'Registro anterior preservado: ' + cro;
     const syncCouncil = () => {
-      const type = (document.getElementById('trainingCouncilType') as any).value,
-        uf = (document.getElementById('trainingCouncilState') as any).value,
-        num = (document.getElementById('trainingCouncilNumber') as any).value.trim();
+      const councilTypeEl = getSelect('trainingCouncilType');
+      const councilStateEl = getSelect('trainingCouncilState');
+      const councilNumberEl = getInput('trainingCouncilNumber');
+      const type = councilTypeEl?.value || '';
+      const uf = councilStateEl?.value || '';
+      const num = (councilNumberEl?.value || '').trim();
       if (cfgDocCro) cfgDocCro.value = type && uf && num ? type + '-' + uf + ' ' + num : '';
-      document.getElementById('unstructuredCouncil').textContent = '';
-      (document.getElementById('trainingCouncilState') as any).disabled = !type;
-      (document.getElementById('trainingCouncilNumber') as any).disabled = !type;
-      (document.getElementById('trainingCouncilState') as any).parentElement.hidden = !type;
-      (document.getElementById('trainingCouncilNumber') as any).parentElement.hidden = !type;
+      const unstructured = byId('unstructuredCouncil');
+      if (unstructured) unstructured.textContent = '';
+      if (councilStateEl) {
+        councilStateEl.disabled = !type;
+        if (councilStateEl.parentElement) councilStateEl.parentElement.hidden = !type;
+      }
+      if (councilNumberEl) {
+        councilNumberEl.disabled = !type;
+        if (councilNumberEl.parentElement) councilNumberEl.parentElement.hidden = !type;
+      }
       window.pazoUI?.refresh();
     };
     councilEl.oninput = syncCouncil;
@@ -986,17 +999,15 @@ function loadStructuredTraining(config) {
       '"></label>';
     document.getElementById('trainingInsuranceMode').value = mode;
     const syncInsurance = () => {
-      const mode = (document.getElementById('trainingInsuranceMode') as any).value;
-      (document.getElementById('trainingInsuranceNamesLabel') as any).hidden =
-        mode !== insuranceOptions[2];
-      const cfgIns: any = document.getElementById('cfgInsurance');
+      const selectedMode = getSelect('trainingInsuranceMode')?.value || '';
+      const namesLabel = byId('trainingInsuranceNamesLabel');
+      if (namesLabel) namesLabel.hidden = selectedMode !== insuranceOptions[2];
+      const cfgIns = getInput('cfgInsurance');
+      const insuranceNames = getTrimmedValue('trainingInsuranceNames');
       if (cfgIns)
         cfgIns.value =
-          mode +
-          (mode === insuranceOptions[2] &&
-          (document.getElementById('trainingInsuranceNames') as any).value.trim()
-            ? ': ' + (document.getElementById('trainingInsuranceNames') as any).value.trim()
-            : '');
+          selectedMode +
+          (selectedMode === insuranceOptions[2] && insuranceNames ? ': ' + insuranceNames : '');
     };
     insuranceEl.onchange = syncInsurance;
     insuranceEl.oninput = syncInsurance;

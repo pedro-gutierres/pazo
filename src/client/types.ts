@@ -126,6 +126,7 @@ export interface ClientDashboardState {
   currentWorkspaces?: WorkspaceSummary[];
   currentWorkspace?: WorkspaceSummary | null;
   activeConversationId?: string | null;
+  activePhone?: string | null;
   activeChannel?: SupportedChannel;
   channelRevision?: number;
   activeAiPaused?: boolean;
@@ -135,5 +136,5 @@ export interface ClientDashboardState {
   whatsappStatus?: ClinicWhatsAppStatus;
   highestKnownMsgId?: number;
   highestActiveMsgId?: number;
-  [key: string]: any;
+  [key: string]: unknown;
 }

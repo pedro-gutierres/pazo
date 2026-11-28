@@ -1,15 +1,133 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+interface PazoDataApi {
+  readonly chat: typeof import('./chat-api').chatApi;
+  readonly config: typeof import('./config-api').configApi;
+  readonly catalogServices: typeof import('../catalog/catalog').catalogServices;
+  readonly professionalOffers: typeof import('../catalog/catalog').professionalOffers;
+  readonly professionalScope: typeof import('../catalog/catalog').professionalScope;
+  readonly ruleObjectiveSummary: typeof import('../rules/contract').ruleObjectiveSummary;
+  readonly workspaceSettingsMissing: typeof import('../shared/business-rules').workspaceSettingsMissing;
+  readonly escapeHtml: typeof import('../shared/http').escapeHtml;
+  readonly navigation: {
+    readonly canonicalDashboardTab: typeof import('../shared/dashboard-navigation').canonicalDashboardTab;
+    readonly accountOverviewPath: typeof import('../shared/dashboard-navigation').accountOverviewPath;
+    readonly channelNames: typeof import('../shared/dashboard-navigation').channelNames;
+    readonly connectionTab: typeof import('../shared/dashboard-navigation').connectionTab;
+    readonly conversationTab: typeof import('../shared/dashboard-navigation').conversationTab;
+    readonly isRetiredParameterTab: typeof import('../shared/dashboard-navigation').isRetiredParameterTab;
+  };
+}
+
+interface PazoUIApi {
+  refresh: () => void;
+  close: (restoreFocus?: boolean) => void;
+  today: () => string;
+  confirmAction: typeof import('./confirmation-ui').confirmAction;
+  runConfirmedAction: typeof import('./confirmation-ui').runConfirmedAction;
+  validateField: typeof import('./form-ui').validateField;
+  validateForm: typeof import('./form-ui').validateForm;
+  showFieldErrors: typeof import('./form-ui').showFieldErrors;
+  formError: typeof import('./form-ui').formError;
+}
+
+interface FacebookLoginResponse {
+  authResponse?: {
+    code?: string;
+    accessToken?: string;
+  };
+  status?: string;
+}
+
+interface FacebookSdk {
+  init: (params: {
+    appId: string;
+    autoLogAppEvents?: boolean;
+    xfbml?: boolean;
+    version: string;
+  }) => void;
+  login: (
+    callback: (response: FacebookLoginResponse) => void,
+    options?: Record<string, unknown>,
+  ) => void;
+}
+
+interface StripeElementHandle {
+  mount: (target: string | HTMLElement) => void;
+  unmount?: () => void;
+  destroy?: () => void;
+}
+
+interface StripeCheckoutSdk {
+  createPaymentElement: () => StripeElementHandle;
+  loadActions: () => Promise<{
+    type?: string;
+    error?: { message?: string };
+    actions?: {
+      confirm: (options?: {
+        redirect?: string;
+      }) => Promise<{ type?: string; error?: { message?: string } }>;
+    };
+  }>;
+}
+
+interface StripeElementsInstance {
+  create: (type: 'payment', options?: Record<string, unknown>) => StripeElementHandle;
+}
+
+interface StripeJsInstance {
+  initCheckoutElementsSdk: (options: {
+    clientSecret: string;
+    elementsOptions?: Record<string, unknown>;
+  }) => Promise<StripeCheckoutSdk>;
+  elements: (options: {
+    clientSecret: string;
+    appearance?: Record<string, unknown>;
+    locale?: string;
+  }) => StripeElementsInstance;
+  confirmSetup: (options: {
+    elements: StripeElementsInstance;
+    redirect?: string;
+    confirmParams?: { return_url: string };
+  }) => Promise<{ error?: { message?: string }; setupIntent?: { id?: string } }>;
+}
+
+type StripeJsFactory = (publishableKey: string) => StripeJsInstance;
 
 declare global {
+  // Stubs mínimos apenas para imports `import type` de módulos compartilhados em src/shared/
+  // sem poluir o escopo DOM do browser com @cloudflare/workers-types (HTMLRewriter.Element, etc.).
+  interface D1Database {
+    prepare(query: string): {
+      bind(...values: unknown[]): {
+        first<T = unknown>(colName?: string): Promise<T | null>;
+        all<T = unknown>(): Promise<{ results: T[] }>;
+        run(): Promise<{ meta: { changes: number; last_row_id?: number } }>;
+      };
+      first<T = unknown>(colName?: string): Promise<T | null>;
+      all<T = unknown>(): Promise<{ results: T[] }>;
+      run(): Promise<{ meta: { changes: number; last_row_id?: number } }>;
+    };
+    batch<T = unknown>(
+      statements: unknown[],
+    ): Promise<Array<{ results: T[]; meta: { changes: number; last_row_id?: number } }>>;
+  }
+  interface KVNamespace {}
+  interface Queue<Body = unknown> {
+    send(body: Body): Promise<void>;
+  }
+  interface R2Bucket {}
+  interface Ai {}
+  interface Fetcher {}
+
   var currentAccess: ReturnType<
     typeof import('../account/onboarding').publicWorkspaceAccess
   > | null;
   const loadOnboarding: (options?: { background?: boolean }) => Promise<boolean>;
+  const loadBilling: (options?: { signal?: AbortSignal }) => Promise<void>;
   const loadAgendaBlocks: () => Promise<void>;
   const applyCommercialLocks: () => void;
 
   interface HTMLElement {
-    value?: any;
+    value?: string;
     disabled?: boolean;
     checked?: boolean;
     href?: string;
@@ -22,64 +140,46 @@ declare global {
     paused?: boolean;
     src?: string;
     open?: boolean;
-    hidden?: boolean;
-    options?: any;
-    elements?: any;
-    files?: any;
-    min?: any;
-    style?: any;
-    append?: (...nodes: any[]) => void;
+    options?: HTMLOptionsCollection;
+    elements?: HTMLFormControlsCollection;
+    files?: FileList | null;
+    min?: string;
   }
 
   interface Element {
     currentTime?: number;
     duration?: number;
-    value?: any;
+    value?: string;
     checked?: boolean;
     disabled?: boolean;
-    dataset?: any;
-    focus?: (options?: any) => void;
+    dataset?: DOMStringMap;
+    focus?: (options?: FocusOptions) => void;
     open?: boolean;
-    hidden?: boolean;
-    style?: any;
-    append?: (...nodes: any[]) => void;
+    hidden?: boolean | 'until-found';
+    style?: CSSStyleDeclaration;
   }
 
   interface EventTarget {
-    closest?: (selector: string) => any;
+    closest?: <E extends Element = Element>(selector: string) => E | null;
     matches?: (selector: string) => boolean;
-    classList?: any;
-    nextElementSibling?: any;
-    value?: any;
-  }
-
-  interface Response {
-    json(): Promise<any>;
+    classList?: DOMTokenList;
+    nextElementSibling?: Element | null;
   }
 
   interface Window {
-    pazoState?: Record<string, any>;
-    pazoData?: Record<string, any> & {
-      escapeHtml: (value: unknown) => string;
-      ruleObjectiveSummary?: (
-        key: import('../rules/contract').AttendanceObjective,
-        teamStructure?: import('../shared/types').BusinessTeamStructure | null,
-      ) => string;
-      workspaceSettingsMissing?: (
-        cfg: import('../shared/types').BotConfig | null | undefined,
-        modules?: { health?: boolean },
-      ) => string[];
-    };
-    pazoUI?: any;
+    pazoState?: import('./types').ClientDashboardState;
+    pazoData?: PazoDataApi;
+    pazoUI?: PazoUIApi;
     __PAZO_CONTEXT__?: {
       workspaceSlug?: string;
       userSlug?: string;
       userName?: string;
       portal?: import('../shared/types').PortalContextSummary;
     };
-    FB?: any;
+    FB?: FacebookSdk;
     fbAsyncInit?: () => void;
-    Stripe?: any;
+    Stripe?: StripeJsFactory;
+    happyDOM?: unknown;
     showToast?: (message: string, type?: string) => void;
     escapeHtml?: (value: unknown) => string;
     updateChatComposer?: () => void;
@@ -106,19 +206,25 @@ declare global {
       returnChannel?: import('../channels/channels').SupportedChannel;
     }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
-    selectNavigationTab?: (tab: string, ...rest: any[]) => void | Promise<void>;
-    currentUser?: any;
-    currentConfig?: any;
-    currentTenant?: any;
-    currentWorkspaces?: any[];
-    currentWorkspace?: any;
+    selectNavigationTab?: (tab: string, ...rest: unknown[]) => void | Promise<void>;
+    currentUser?: import('./types').ClientCurrentUser & {
+      slug?: string;
+      [key: string]: unknown;
+    };
+    currentConfig?: import('../shared/types').BotConfig & {
+      name?: string;
+      [key: string]: unknown;
+    };
+    currentTenant?: import('./types').ClientAccountInfo['tenant'] | null;
+    currentWorkspaces?: import('../shared/types').WorkspaceSummary[];
+    currentWorkspace?: import('../shared/types').WorkspaceSummary | null;
     activeConversationId?: string | null;
     activeChannel?: import('../channels/channels').SupportedChannel;
     readonly channelRevision?: number;
     activePhone?: string | null;
-    conversations?: any[];
-    appointments?: any[];
-    professionals?: any[];
+    conversations?: import('./types').ClientConversationSummary[];
+    appointments?: import('./types').ClientAppointment[];
+    professionals?: import('../shared/types').ProfessionalRecord[];
     loadClinicConfig?: () => Promise<void>;
     updateTrainingValidationHighlights?: () => void;
     loadClinicSettingsView?: () => Promise<void>;
@@ -147,13 +253,21 @@ declare global {
       professionalId?: number;
     }) => void;
     closeProfessionalsModal?: (restoreFocus?: boolean) => void;
-    loadOnboarding?: (opts?: any) => Promise<boolean>;
-    loadBilling?: (opts?: any) => Promise<void>;
+    loadOnboarding?: (opts?: { background?: boolean }) => Promise<boolean>;
+    renderOnboarding?: () => void;
+    loadBilling?: (opts?: { signal?: AbortSignal }) => Promise<void>;
+    refreshAppointmentServiceOptions?: () => void;
+    setBusinessWorkspaceMeta?: (meta: {
+      health?: boolean;
+      modules?: Record<string, boolean>;
+      workspaceLoaded?: boolean;
+      activeProfessionalsCount?: number;
+    }) => void;
     isSoloWorkspace?: () => boolean;
     workspaceTeamStructure?: () => import('../shared/types').BusinessTeamStructure | null;
     syncSettingsWarningBadge?: () => void;
     syncAdaptiveTeamCopy?: () => void;
-    [key: string]: any;
+    [key: string]: unknown;
   }
 
   const workspaceDisplayName: (name?: string | null) => string;
@@ -162,16 +276,19 @@ declare global {
   const openModal: (id: string) => void;
   const closeModal: (id: string) => void;
   const formatDate: (dateStr?: string | null) => string;
-  const getMissingListFromConfig: (cfg?: any) => string[];
+  const getMissingListFromConfig: (
+    cfg?: import('../shared/types').BotConfig | null,
+    agenda?: boolean,
+  ) => string[];
   const isCrucialTrainingComplete: (
     channel?: import('../channels/channels').SupportedChannel,
   ) => boolean;
   const goToTrainingAndHighlightMissing: () => void;
-  const formatAudioSeconds: (secs: any) => string;
+  const formatAudioSeconds: (secs: number | string | null | undefined) => string;
   const updateAiStatusUI: () => void;
   const renderConversationList: () => void;
   const selectChat: (phone: string) => void;
-  const loadConversations: (arg?: any) => Promise<void>;
+  const loadConversations: (isAutoRefresh?: boolean) => Promise<void>;
   const loadClinicConfig: () => Promise<void>;
   const saveAttendanceBaseConfig: () => Promise<void>;
   const updateTrainingValidationHighlights: () => void;
@@ -180,11 +297,21 @@ declare global {
   const updateCrucialTrainingLockUI: () => void;
   const loadActiveMessages: () => Promise<void>;
 
-  let currentTenant: any;
-  let currentWorkspaces: any[];
-  let currentWorkspace: any;
-  let clinicWhatsappState: any;
-  let FB: any;
+  let currentTenant: import('./types').ClientAccountInfo['tenant'] | null;
+  let currentWorkspaces: import('../shared/types').WorkspaceSummary[];
+  let currentWorkspace: import('../shared/types').WorkspaceSummary | null;
+  let clinicWhatsappState: import('../shared/types').ClinicWhatsAppStatus | null;
+  let FB: FacebookSdk | undefined;
 }
 
-export {};
+export type {
+  FacebookLoginResponse,
+  FacebookSdk,
+  PazoDataApi,
+  PazoUIApi,
+  StripeCheckoutSdk,
+  StripeElementHandle,
+  StripeElementsInstance,
+  StripeJsFactory,
+  StripeJsInstance,
+};

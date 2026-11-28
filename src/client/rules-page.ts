@@ -319,7 +319,7 @@ async function refreshMeetingOptions(initialService?: string, initialClosers?: n
             )
             .join('')
         : '<p class="pazo-field-hint">Não há profissionais disponíveis.</p>';
-      const hidden = fields.querySelector('[data-meeting-closers-field]').hidden;
+      const hidden = Boolean(fields.querySelector('[data-meeting-closers-field]')?.hidden);
       for (const checkbox of closerOptions.querySelectorAll('input')) checkbox.disabled = hidden;
       syncCloserSummary();
       hint.textContent = !choices.length

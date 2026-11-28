@@ -975,8 +975,12 @@ document.addEventListener('keydown', (event) => {
     document.getElementById('accountMenuTrigger').focus();
   } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     event.preventDefault();
-    const items = [...menu.querySelectorAll('button')] as any[];
-    let i = items.indexOf(document.activeElement);
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
+    if (!items.length) return;
+    let i =
+      document.activeElement instanceof HTMLButtonElement
+        ? items.indexOf(document.activeElement)
+        : -1;
     i =
       event.key === 'Home'
         ? 0
@@ -990,7 +994,7 @@ window.addEventListener('resize', closeAccountMenu);
 
 document.addEventListener(
   'click',
-  (event: any) => {
+  (event: MouseEvent) => {
     const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
     if (summary && summary.closest('.pazo-dashboard, .pazo-view-content, main')) {
       event.preventDefault();
@@ -1001,7 +1005,7 @@ document.addEventListener(
 
 document.addEventListener(
   'keydown',
-  (event: any) => {
+  (event: KeyboardEvent) => {
     if (event.key === ' ' || event.key === 'Enter') {
       const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
       if (summary && summary.closest('.pazo-dashboard, .pazo-view-content, main')) {
@@ -1014,11 +1018,10 @@ document.addEventListener(
 
 document.addEventListener(
   'toggle',
-  (event: any) => {
-    const details = event.target as HTMLDetailsElement | null;
+  (event: Event) => {
+    const details = event.target instanceof HTMLDetailsElement ? event.target : null;
     if (
       details &&
-      details.matches &&
       details.matches('details:not([data-collapsible])') &&
       details.closest('.pazo-dashboard, .pazo-view-content, main')
     ) {
@@ -1074,7 +1077,10 @@ const connectionRows = document.querySelectorAll('[data-connection-channel]');
 for (const row of connectionRows) {
   row.addEventListener('click', () => {
     closeHeaderPopover(true);
-    selectNavigationTab(window.pazoData.navigation.connectionTab(row.dataset.connectionChannel));
+    const ch = row.dataset.connectionChannel;
+    if (ch === 'whatsapp' || ch === 'instagram') {
+      selectNavigationTab(window.pazoData.navigation.connectionTab(ch));
+    }
   });
 }
 
@@ -1253,7 +1259,14 @@ function syncAdaptiveTeamCopy() {
   if (typeof window.pazoData?.ruleObjectiveSummary === 'function') {
     for (const btn of document.querySelectorAll('[data-rule-objective-help]')) {
       const key = btn.dataset.ruleObjectiveHelp;
-      if (key) btn.dataset.pazoHelp = window.pazoData.ruleObjectiveSummary(key, mode);
+      if (
+        key === 'schedule_service' ||
+        key === 'qualify_handoff' ||
+        key === 'sell_link' ||
+        key === 'support_triage'
+      ) {
+        btn.dataset.pazoHelp = window.pazoData.ruleObjectiveSummary(key, mode);
+      }
     }
   }
 
@@ -1374,7 +1387,7 @@ function syncWorkspaceGatingUI() {
       'fa-brands fa-' + (document.body.dataset.channel === 'instagram' ? 'instagram' : 'whatsapp');
 }
 
-function toggleWorkspaceDropdown(event?: any) {
+function toggleWorkspaceDropdown(event?: Event) {
   if (event) event.stopPropagation();
   const dropdown = document.getElementById('sidebarWorkspaceDropdown');
   const chevron = document.getElementById('sidebarWsChevron');
@@ -1649,7 +1662,7 @@ if (typeof window !== 'undefined') {
     window.addEventListener('DOMContentLoaded', () => {
       void init();
     });
-  } else if (!(window as any).happyDOM) {
+  } else if (!window.happyDOM) {
     void init();
   }
 }

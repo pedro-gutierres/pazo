@@ -55,9 +55,50 @@ function readReferral(value: unknown): WhatsAppReferral | undefined {
   if (Object.keys(referral).length) return referral;
 }
 
-export function extractJobs(payload: any): InboundJob[] {
+interface WhatsAppWebhookContact {
+  wa_id?: string;
+  user_id?: string;
+  parent_user_id?: string;
+  profile?: {
+    name?: string;
+    username?: string;
+  };
+}
+
+interface WhatsAppWebhookMessage {
+  id?: string;
+  from?: string;
+  from_user_id?: string;
+  from_parent_user_id?: string;
+  type?: string;
+  timestamp?: string | number;
+  text?: { body?: string };
+  audio?: { id?: string; mime_type?: string };
+  voice?: { id?: string; mime_type?: string };
+  image?: { id?: string; mime_type?: string; caption?: string };
+  referral?: unknown;
+}
+
+interface WhatsAppWebhookPayload {
+  object?: unknown;
+  entry?: Array<{
+    id?: unknown;
+    changes?: Array<{
+      field?: unknown;
+      value?: {
+        metadata?: { phone_number_id?: string };
+        messages?: WhatsAppWebhookMessage[];
+        contacts?: WhatsAppWebhookContact[];
+      };
+    }>;
+  }>;
+}
+
+export function extractJobs(rawPayload: unknown): InboundJob[] {
   const jobs: InboundJob[] = [];
-  if (payload?.object !== 'whatsapp_business_account') return jobs;
+  if (!rawPayload || typeof rawPayload !== 'object') return jobs;
+  const payload = rawPayload as WhatsAppWebhookPayload;
+  if (payload.object !== 'whatsapp_business_account') return jobs;
 
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
@@ -66,13 +107,13 @@ export function extractJobs(payload: any): InboundJob[] {
       const phoneNumberId: string | undefined = value?.metadata?.phone_number_id;
       if (!phoneNumberId) continue;
 
-      for (const m of value.messages ?? []) {
+      for (const m of value?.messages ?? []) {
         const phone = whatsappContactPhone(m.from);
         const userId = whatsappBsuid(m.from_user_id) ?? whatsappBsuid(m.from_parent_user_id);
         const address = phone ?? userId;
         if (!address || typeof m.id !== 'string' || !m.id.trim()) continue;
-        const contact = (value.contacts ?? []).find(
-          (c: any) =>
+        const contact = (value?.contacts ?? []).find(
+          (c) =>
             (phone && whatsappContactPhone(c?.wa_id) === phone) ||
             (userId && (c?.user_id === userId || c?.parent_user_id === userId)),
         );
@@ -106,7 +147,7 @@ export function extractJobs(payload: any): InboundJob[] {
             ? { contactUsername: contact.profile.username.slice(0, 128) }
             : {}),
           waMessageId: m.id,
-          type: m.type,
+          type: m.type ?? 'unknown',
           text,
           ...(mediaId ? { mediaId } : {}),
           ...(mimeType ? { mimeType } : {}),

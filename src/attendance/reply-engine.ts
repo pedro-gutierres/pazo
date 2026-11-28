@@ -36,6 +36,7 @@ import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import { prepareVoice } from '../shared/voice';
 import { runAttendanceEngine, type AttendanceRuntime, type MeetingProposalOutcome } from './engine';
+import { shouldUseVoiceReply } from './voice-decision';
 
 const UNSUPPORTED_MESSAGE =
   'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
@@ -457,7 +458,7 @@ async function formatDelivery(
   const shouldUseVoice =
     format.voice_replies &&
     (typeof format.voice_reply_percentage === 'number'
-      ? Math.random() * 100 < format.voice_reply_percentage
+      ? await shouldUseVoiceReply(replyKey(job), format.voice_reply_percentage)
       : rows.some((row) => row.body?.startsWith('[Áudio transcrito]:')));
   if (job.channel !== 'instagram' && !followUpLink && shouldUseVoice) {
     try {

@@ -1,25 +1,112 @@
+import { errorMessage } from './dom';
+import type {
+  StripeCheckoutSdk,
+  StripeElementHandle,
+  StripeElementsInstance,
+  StripeJsInstance,
+} from './globals';
+
+type BillingMetricKey = 'responses' | 'transcription' | 'images' | 'voice';
+
+interface BillingOfferSummary {
+  id: string;
+  name: string;
+  monthly: number;
+  yearly: number;
+  responses: number | null;
+  transcription: number | null;
+  images: number | null;
+  voice: number | null;
+  [key: string]: unknown;
+}
+
+interface BillingMigrationData {
+  id: string;
+  cycle: 'monthly' | 'yearly';
+  status: string;
+  effective_at: string;
+  accept_by: string;
+  source?: BillingOfferSummary;
+  target?: BillingOfferSummary;
+}
+
+interface BillingUsageData {
+  reset_at?: string | null;
+  grace_until?: string | null;
+  used: Record<BillingMetricKey, number>;
+  available: Record<BillingMetricKey, number | null>;
+}
+
+interface BillingPayload {
+  enabled: boolean;
+  environment?: string;
+  plan: string;
+  selected?: boolean;
+  status?: string | null;
+  billing_cycle?: 'monthly' | 'yearly' | null;
+  ends_at?: string | null;
+  next_charge_at?: string | null;
+  auto_renew?: boolean;
+  renewal_canceled?: boolean;
+  canceling_change?: boolean;
+  has_subscription?: boolean;
+  can_select_free?: boolean;
+  can_open_portal?: boolean;
+  can_manage_payment_method?: boolean;
+  review?: boolean;
+  plans: Record<string, BillingOfferSummary | undefined>;
+  current_offer?: BillingOfferSummary | null;
+  usage?: BillingUsageData | null;
+  migration?: BillingMigrationData | null;
+  pending?: {
+    plan: string;
+    name?: string;
+    cycle: string;
+    effective_at: string;
+    status: string;
+    amount?: number | null;
+  } | null;
+}
+
+interface BillingPreviewData {
+  plan: string;
+  offer_id?: string;
+  cycle: 'monthly' | 'yearly';
+  amount: number;
+  next_amount?: number | null;
+  scheduled?: boolean;
+  effective_at?: string | null;
+  fingerprint?: string;
+}
+
+interface BillingErrorLike {
+  code?: string;
+  name?: string;
+  message?: string;
+}
+
 let openingBillingPortal = false;
 let planPriceFrame: number | undefined;
-let billingMigration: any;
-let latestBillingData: any = null;
+let billingMigration: BillingMigrationData | null | undefined;
+let latestBillingData: BillingPayload | null = null;
 let stripeScriptPromise: Promise<void> | null = null;
 let checkoutBusy = false;
 let checkoutOpener: HTMLElement | null = null;
 let activeCheckoutState: {
   plan: string;
   cycle: string;
-  preview?: any;
+  preview?: BillingPreviewData;
   sessionId?: string;
-  sdk?: any;
-  paymentElement?: any;
+  sdk?: StripeCheckoutSdk;
+  paymentElement?: StripeElementHandle;
 } | null = null;
 let paymentMethodBusy = false;
 let paymentMethodOpener: HTMLElement | null = null;
 let activeSetupState: {
   setupIntentId: string;
-  stripe: any;
-  elements: any;
-  paymentElement: any;
+  stripe: StripeJsInstance;
+  elements: StripeElementsInstance;
+  paymentElement: StripeElementHandle;
 } | null = null;
 
 const planDate = (value: string | number | Date) =>
@@ -79,7 +166,7 @@ function stripeAppearance() {
   };
 }
 
-function renderBillingUsage(data: any, _canManage: boolean) {
+function renderBillingUsage(data: BillingPayload, _canManage: boolean) {
   if (!data.usage) return;
   const usage = data.usage;
   document.getElementById('billingQuota')?.classList.remove('hidden');
@@ -88,30 +175,35 @@ function renderBillingUsage(data: any, _canManage: boolean) {
     resetEl.textContent = usage.reset_at
       ? 'Próxima reposição das cotas em ' + planDate(usage.reset_at)
       : 'Reposição após confirmação do pagamento. Tolerância até ' +
-        planDate(usage.grace_until) +
+        planDate(usage.grace_until ?? '') +
         '.';
   }
-  const rows = Object.entries(quotaLabels).map(([metric, label]) => {
-    const row = document.createElement('div');
-    const title = document.createElement('dt');
-    const value = document.createElement('dd');
-    title.textContent = label;
-    value.textContent = `${quotaAmount(metric, usage.used[metric] || 0)} usado · ${quotaAmount(metric, usage.available[metric])} disponível`;
-    row.append(title, value);
-    return row;
-  });
+  const rows = (Object.entries(quotaLabels) as Array<[BillingMetricKey, string]>).map(
+    ([metric, label]) => {
+      const row = document.createElement('div');
+      const title = document.createElement('dt');
+      const value = document.createElement('dd');
+      title.textContent = label;
+      value.textContent = `${quotaAmount(metric, usage.used[metric] || 0)} usado · ${quotaAmount(metric, usage.available[metric])} disponível`;
+      row.append(title, value);
+      return row;
+    },
+  );
   document.getElementById('billingQuotaList')?.replaceChildren(...rows);
 }
 
-function renderBillingMigration(migration: any, canManage: boolean) {
+function renderBillingMigration(
+  migration: BillingMigrationData | null | undefined,
+  canManage: boolean,
+) {
   billingMigration = migration;
   document
     .getElementById('billingMigration')
     ?.classList.toggle('hidden', !migration?.source || !migration?.target);
   if (!migration?.source || !migration?.target) return;
-  const describe = (offer: any) =>
+  const describe = (offer: BillingOfferSummary) =>
     `${offer.name} · ${planMoney(offer[migration.cycle])}${migration.cycle === 'yearly' ? '/ano' : '/mês'}` +
-    ` · ${Object.entries(quotaLabels)
+    ` · ${(Object.entries(quotaLabels) as Array<[BillingMetricKey, string]>)
       .map(([metric, label]) => `${label} ${quotaAmount(metric, offer[metric])}`)
       .join(' · ')}` +
     ' · Agendas ilimitadas';
@@ -146,11 +238,11 @@ async function changeBilling(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const result = await response.json();
+    const result = (await response.json()) as { error?: string };
     if (!response.ok) throw new Error(result.error);
     showToast?.(message);
-  } catch (error: any) {
-    showToast?.(error.message || 'Não foi possível concluir a operação.', 'rose');
+  } catch (error: unknown) {
+    showToast?.(errorMessage(error, 'Não foi possível concluir a operação.'), 'rose');
   } finally {
     if (button) button.disabled = false;
     await loadBilling();
@@ -163,7 +255,7 @@ function undoPlanChange(button: HTMLButtonElement) {
 
 async function acceptPlanOffer(button: HTMLButtonElement) {
   const migration = billingMigration;
-  if (!migration) return;
+  if (!migration?.target) return;
   button.disabled = true;
   try {
     const response = await fetch('/api/billing/preview-offer', {
@@ -171,7 +263,12 @@ async function acceptPlanOffer(button: HTMLButtonElement) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: migration.id }),
     });
-    const quote = await response.json();
+    const quote = (await response.json()) as {
+      error?: string;
+      next_amount: number;
+      effective_at: string;
+      fingerprint: string;
+    };
     if (!response.ok) throw new Error(quote.error);
     if (
       await window.pazoUI?.confirmAction?.({
@@ -188,8 +285,8 @@ async function acceptPlanOffer(button: HTMLButtonElement) {
         'Nova oferta confirmada.',
       );
     }
-  } catch (error: any) {
-    showToast?.(error.message || 'Não foi possível consultar a cobrança.', 'rose');
+  } catch (error: unknown) {
+    showToast?.(errorMessage(error, 'Não foi possível consultar a cobrança.'), 'rose');
   } finally {
     button.disabled = false;
   }
@@ -201,7 +298,7 @@ async function confirmStripeSessionOnServer(sessionId: string) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ session_id: sessionId }),
   });
-  const result = await response.json();
+  const result = (await response.json()) as { confirmed?: boolean; error?: string };
   if (!response.ok) throw new Error(result.error || 'Não foi possível confirmar o pagamento.');
   return result;
 }
@@ -226,7 +323,7 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
     }
 
     const response = await fetch('/api/billing', { signal });
-    const data = await response.json();
+    const data = (await response.json()) as BillingPayload;
     if (!response.ok) throw new Error();
     latestBillingData = data;
 
@@ -352,7 +449,7 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
         tier === 'free' &&
         (data.can_select_free === false ||
           (data.can_select_free === undefined && data.plan !== 'free'));
-      const actions = card.querySelector('.pazo-plan-actions') as any;
+      const actions = card.querySelector<HTMLElement>('.pazo-plan-actions')!;
       const blocked = Boolean(scheduled || freeUnavailable || (current && tier === 'free'));
       actions.dataset.blocked = String(blocked);
       actions.dataset.currentCycle =
@@ -366,16 +463,16 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
         actions.dataset.currentCycle === 'all' ||
         actions.dataset.currentCycle === document.getElementById('planOffers')?.dataset.cycle;
       actions.classList.toggle('hidden', hidden);
-      for (const button of actions.querySelectorAll('button')) {
+      for (const button of actions.querySelectorAll<HTMLButtonElement>('button')) {
         button.disabled =
           blocked ||
           !canManage ||
           (tier !== 'free' && !data.enabled) ||
           Boolean(data.pending) ||
           Boolean(data.migration) ||
-          data.review;
+          Boolean(data.review);
       }
-      const badge = card.querySelector('.pazo-price-badge') as any;
+      const badge = card.querySelector<HTMLElement>('.pazo-price-badge')!;
       badge.classList.toggle('hidden', !current && !scheduled);
       badge.textContent = current
         ? 'Plano atual'
@@ -399,8 +496,8 @@ async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
         void openPazoCheckout(requestedPlan);
       }
     }
-  } catch (err: any) {
-    if (signal?.aborted || err?.name === 'AbortError') return;
+  } catch (err: unknown) {
+    if (signal?.aborted || (err as BillingErrorLike | null)?.name === 'AbortError') return;
     const avail = document.getElementById('billingAvailability');
     if (avail)
       avail.textContent = 'Não foi possível atualizar o plano. Recarregue para tentar novamente.';
@@ -429,14 +526,14 @@ function setPlanCycle(cycle: string) {
   }
 
   const prices = Array.from(
-    offers.querySelectorAll('[data-yearly][data-monthly]'),
-    (element: any) => ({
+    offers.querySelectorAll<HTMLElement>('[data-yearly][data-monthly]'),
+    (element) => ({
       element,
       start: Number(element.dataset.value),
       end: Number(element.dataset[cycle]),
     }),
   );
-  const display = (element: any, value: number) => {
+  const display = (element: HTMLElement, value: number) => {
     element.dataset.value = String(value);
     element.textContent = value.toLocaleString('pt-BR');
   };
@@ -481,13 +578,13 @@ function closeBillingCheckoutModal(restoreFocus = true) {
   checkoutOpener = null;
 }
 
-async function billingPost(path: string, body: unknown) {
+async function billingPost<T = Record<string, unknown>>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
+  const result = (await response.json()) as { error?: string; code?: string } & T;
   if (!response.ok) {
     throw Object.assign(new Error(result.error || 'Não foi possível preparar o pagamento.'), {
       code: result.code,
@@ -551,7 +648,10 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
 
   checkoutBusy = true;
   try {
-    const conditions = await billingPost('/api/billing/preview', { plan, cycle });
+    const conditions = await billingPost<BillingPreviewData>('/api/billing/preview', {
+      plan,
+      cycle,
+    });
     if (
       !activeCheckoutState ||
       activeCheckoutState.plan !== plan ||
@@ -565,7 +665,7 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
         ? `${planMoney(conditions.amount)} por ano (${planMoney(conditions.amount / 12)}/mês)`
         : `${planMoney(conditions.amount)} por mês`;
     effectiveEl.textContent = conditions.scheduled
-      ? `Seu plano atual permanece até ${planDate(conditions.effective_at)}. Próxima cobrança prevista: ${planMoney(conditions.next_amount)} nessa data.`
+      ? `Seu plano atual permanece até ${planDate(conditions.effective_at ?? '')}. Próxima cobrança prevista: ${planMoney(conditions.next_amount ?? 0)} nessa data.`
       : 'O plano começa após a confirmação do pagamento e renova automaticamente até o cancelamento.';
     summaryBox.classList.remove('hidden');
 
@@ -576,7 +676,12 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
       return;
     }
 
-    const session = await billingPost('/api/billing/checkout', {
+    const session = await billingPost<{
+      sessionId: string;
+      clientSecret: string;
+      publishableKey: string;
+      environment?: string;
+    }>('/api/billing/checkout', {
       plan,
       cycle,
       ...(conditions.offer_id ? { offer_id: conditions.offer_id } : {}),
@@ -601,13 +706,13 @@ async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
         ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
         : 'Informe os dados de pagamento para liberar seu plano na hora.';
     submitBtn.disabled = false;
-  } catch (error: any) {
-    if (error.code === 'PAYMENT_PENDING') {
+  } catch (error: unknown) {
+    if ((error as BillingErrorLike | null)?.code === 'PAYMENT_PENDING') {
       statusEl.textContent = 'Pagamento já em processamento. Aguardando confirmação...';
       void pollLocalConfirmation(plan, cycle);
       return;
     }
-    statusEl.textContent = error.message || 'Não foi possível preparar o pagamento.';
+    statusEl.textContent = errorMessage(error, 'Não foi possível preparar o pagamento.');
     submitBtn.disabled = true;
   } finally {
     checkoutBusy = false;
@@ -629,7 +734,7 @@ async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: st
       }
       const res = await fetch('/api/billing', { cache: 'no-store' });
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as BillingPayload;
         if (
           data.plan === plan &&
           data.ends_at &&
@@ -670,7 +775,7 @@ async function submitBillingCheckout() {
       return;
     }
     if (preview?.scheduled) {
-      const result = await billingPost('/api/billing/checkout', {
+      const result = await billingPost<{ effective_at?: string }>('/api/billing/checkout', {
         plan,
         cycle,
         ...(preview.offer_id ? { offer_id: preview.offer_id } : {}),
@@ -708,8 +813,8 @@ async function submitBillingCheckout() {
     }
     statusEl.textContent = 'Aguardando confirmação final do pagamento...';
     await pollLocalConfirmation(plan, cycle, sessionId);
-  } catch (error: any) {
-    statusEl.textContent = error.message || 'Não foi possível concluir o pagamento.';
+  } catch (error: unknown) {
+    statusEl.textContent = errorMessage(error, 'Não foi possível concluir o pagamento.');
     submitBtn.disabled = false;
   } finally {
     checkoutBusy = false;
@@ -755,7 +860,12 @@ async function openPaymentMethodModal(opener?: HTMLElement | null) {
   paymentMethodBusy = true;
 
   try {
-    const data = await billingPost('/api/billing/payment-method', {});
+    const data = await billingPost<{
+      setupIntentId: string;
+      clientSecret: string;
+      publishableKey: string;
+      environment?: string;
+    }>('/api/billing/payment-method', {});
     await loadStripeJs();
     const stripe = window.Stripe?.(data.publishableKey);
     if (!stripe) throw new Error('Stripe.js indisponível.');
@@ -773,8 +883,8 @@ async function openPaymentMethodModal(opener?: HTMLElement | null) {
         ? 'Ambiente de testes da Stripe. Informe um cartão de teste.'
         : 'Informe o novo cartão para futuras cobranças.';
     submitBtn.disabled = false;
-  } catch (error: any) {
-    statusEl.textContent = error.message || 'Não foi possível carregar o formulário.';
+  } catch (error: unknown) {
+    statusEl.textContent = errorMessage(error, 'Não foi possível carregar o formulário.');
   } finally {
     paymentMethodBusy = false;
   }
@@ -806,8 +916,8 @@ async function submitPaymentMethodModal() {
     closePaymentMethodModal(false);
     showToast?.('Meio de pagamento atualizado.');
     await loadBilling();
-  } catch (error: any) {
-    statusEl.textContent = error.message || 'Não foi possível salvar o cartão.';
+  } catch (error: unknown) {
+    statusEl.textContent = errorMessage(error, 'Não foi possível salvar o cartão.');
     submitBtn.disabled = false;
   } finally {
     paymentMethodBusy = false;
@@ -845,12 +955,12 @@ async function openBillingPortal() {
       headers: { 'content-type': 'application/json' },
       body: '{}',
     });
-    const data = await response.json();
+    const data = (await response.json()) as { url?: string; error?: string };
     if (!response.ok || !data.url)
       throw new Error(data.error || 'Não foi possível abrir o gerenciamento na Stripe.');
     window.location.assign(data.url);
-  } catch (error: any) {
-    showToast?.(error.message, 'rose');
+  } catch (error: unknown) {
+    showToast?.(errorMessage(error, 'Não foi possível abrir o gerenciamento na Stripe.'), 'rose');
   } finally {
     openingBillingPortal = false;
     button.disabled = false;

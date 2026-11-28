@@ -16,6 +16,13 @@ import {
   subscriptionPeriod,
   unixToIso,
   withBillingLock,
+  type StripeCharge,
+  type StripeCheckoutSession,
+  type StripeInvoice,
+  type StripeInvoiceLine,
+  type StripeSubscription,
+  type StripeWebhookEvent,
+  type StripeWebhookObject,
 } from './stripe-client';
 import { offerForPrice, storedTier } from './plans';
 import { sendSubscriptionConfirmedEmail } from '../account/email';
@@ -121,7 +128,22 @@ export async function verifyStripeSignature(
   return (await inspectStripeSignature(raw, header, secret, now, toleranceSeconds)).valid;
 }
 
-function eventMetadata(obj: any): Record<string, string> {
+interface CheckoutIntentRow {
+  id: string;
+  tenant_id: string;
+  user_id?: number | null;
+  transaction_id?: string | null;
+  plan_tier?: string | null;
+  billing_cycle?: 'monthly' | 'yearly' | null;
+  auto_renew?: number | null;
+  offer_id?: string | null;
+  price_id?: string | null;
+  expected_amount?: number | null;
+}
+
+function eventMetadata(
+  obj: StripeWebhookObject | null | undefined,
+): Record<string, string | undefined> {
   return {
     ...(obj?.parent?.subscription_details?.metadata || {}),
     ...(obj?.subscription_details?.metadata || {}),
@@ -151,7 +173,10 @@ function mapStripeSubscriptionStatus(
   }
 }
 
-async function resolveAdjustmentTransactionId(env: Env, obj: any): Promise<string | null> {
+async function resolveAdjustmentTransactionId(
+  env: Env,
+  obj: StripeWebhookObject | null | undefined,
+): Promise<string | null> {
   const invoiceId = stripeId(obj?.invoice);
   if (invoiceId) return invoiceId;
   const paymentIntentId = stripeId(obj?.payment_intent);
@@ -166,7 +191,7 @@ async function resolveAdjustmentTransactionId(env: Env, obj: any): Promise<strin
   if (byKnown) return byKnown;
   if (chargeId && env.STRIPE_SECRET_KEY) {
     try {
-      const charge = await stripeRequest(
+      const charge = await stripeRequest<StripeCharge>(
         env,
         `/charges/${encodeURIComponent(chargeId)}`,
         undefined,
@@ -182,8 +207,8 @@ async function resolveAdjustmentTransactionId(env: Env, obj: any): Promise<strin
   return paymentIntentId || chargeId;
 }
 
-async function processRiskEvent(env: Env, event: any) {
-  const obj = event.data?.object || {};
+async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
+  const obj: StripeWebhookObject = event.data?.object || {};
   const occurredIso = new Date(
     (Number(event.created) || Math.floor(Date.now() / 1000)) * 1000,
   ).toISOString();
@@ -271,15 +296,17 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
   if (!stripeEntitlementsEnabled(env)) {
     return jsonResponse({ received: true, sandbox_access_disabled: true });
   }
-  let event: any;
+  let rawEvent: unknown;
   try {
-    event = JSON.parse(raw);
+    rawEvent = JSON.parse(raw);
   } catch {
     return jsonResponse({ error: 'JSON inválido.' }, 400);
   }
-  if (!event || typeof event !== 'object') return jsonResponse({ error: 'Evento inválido.' }, 400);
+  if (!rawEvent || typeof rawEvent !== 'object')
+    return jsonResponse({ error: 'Evento inválido.' }, 400);
+  const event = rawEvent as Partial<StripeWebhookEvent>;
 
-  const type = event.type;
+  const type = typeof event.type === 'string' ? event.type : '';
   const obj = event.data?.object;
   if (
     typeof event.id !== 'string' ||
@@ -395,8 +422,14 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
   }
 }
 
-export async function processStripeEvent(event: any, env: Env) {
-  if (riskEvents.has(event.type)) return processRiskEvent(env, event);
+export async function processStripeEvent(rawEvent: unknown, env: Env) {
+  if (!rawEvent || typeof rawEvent !== 'object') {
+    return jsonResponse({ error: 'Evento inválido.' }, 400);
+  }
+  const event = rawEvent as Partial<StripeWebhookEvent>;
+  if (typeof event.type === 'string' && riskEvents.has(event.type)) {
+    return processRiskEvent(env, event as StripeWebhookEvent);
+  }
 
   const type = String(event.type || '');
   const isCheckout =
@@ -435,12 +468,14 @@ export async function processStripeEvent(event: any, env: Env) {
   // Load or resolve checkout intent / tenant.
   const intentId = typeof objMeta.checkout_intent === 'string' ? objMeta.checkout_intent : null;
   let intent = intentId
-    ? await env.DB.prepare('SELECT * FROM checkout_intents WHERE id=?1').bind(intentId).first<any>()
+    ? await env.DB.prepare('SELECT * FROM checkout_intents WHERE id=?1')
+        .bind(intentId)
+        .first<CheckoutIntentRow>()
     : null;
   if (!intent && isCheckout && typeof obj.id === 'string') {
     intent = await env.DB.prepare('SELECT * FROM checkout_intents WHERE transaction_id=?1')
       .bind(obj.id)
-      .first<any>();
+      .first<CheckoutIntentRow>();
   }
 
   let tenant: Tenant | null = null;
@@ -466,7 +501,7 @@ export async function processStripeEvent(event: any, env: Env) {
           'SELECT * FROM checkout_intents WHERE tenant_id=?1 ORDER BY created_at DESC LIMIT 1',
         )
           .bind(tenant.id)
-          .first<any>();
+          .first<CheckoutIntentRow>();
       }
     }
   }
@@ -478,12 +513,12 @@ export async function processStripeEvent(event: any, env: Env) {
   if (duplicate) return jsonResponse({ received: true });
 
   // Always verify Subscription against Stripe API for checkout/invoice events.
-  let sub = obj;
+  let sub: StripeSubscription = obj as StripeSubscription;
   if (!isSubscription) {
     if (!env.STRIPE_SECRET_KEY)
       return jsonResponse({ error: 'Conferência de pagamento indisponível.' }, 503);
     try {
-      sub = await stripeRequest(
+      sub = await stripeRequest<StripeSubscription>(
         env,
         `/subscriptions/${encodeURIComponent(rawSubId)}`,
         undefined,
@@ -511,7 +546,7 @@ export async function processStripeEvent(event: any, env: Env) {
   if (!intent && sub.metadata?.checkout_intent) {
     intent = await env.DB.prepare('SELECT * FROM checkout_intents WHERE id=?1')
       .bind(sub.metadata.checkout_intent)
-      .first<any>();
+      .first<CheckoutIntentRow>();
     if (!intent || intent.tenant_id !== tenant.id)
       return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
   }
@@ -558,7 +593,7 @@ export async function processStripeEvent(event: any, env: Env) {
   let paidPriceId: string | null = null;
   let transactionId: string | null = null;
   let paidAmount: number | null = null;
-  let invoice: any = null;
+  let invoice: StripeInvoice | null = null;
 
   const targetInvoiceId = isInvoice ? obj.id : isCheckout ? stripeId(obj.invoice) : null;
   const shouldVerifyPaidInvoice =
@@ -569,7 +604,7 @@ export async function processStripeEvent(event: any, env: Env) {
       return jsonResponse({ error: 'Conferência de pagamento indisponível.' }, 503);
     try {
       if (targetInvoiceId) {
-        invoice = await stripeRequest(
+        invoice = await stripeRequest<StripeInvoice>(
           env,
           `/invoices/${encodeURIComponent(targetInvoiceId)}`,
           undefined,
@@ -577,17 +612,20 @@ export async function processStripeEvent(event: any, env: Env) {
           { timeoutMs: 1500 },
         );
       } else {
-        const list = await stripeRequest<{ data: any[] }>(
+        const list = await stripeRequest<{ data: StripeInvoice[] }>(
           env,
           '/invoices',
           { subscription: sub.id, status: 'paid', limit: 10 },
           'GET',
           { timeoutMs: 1500 },
         );
-        invoice = list?.data?.find(
-          (item) =>
-            item.status === 'paid' && Array.isArray(item.lines?.data) && item.lines.data.length > 0,
-        );
+        invoice =
+          list?.data?.find(
+            (item) =>
+              item.status === 'paid' &&
+              Array.isArray(item.lines?.data) &&
+              item.lines.data.length > 0,
+          ) ?? null;
       }
 
       if (
@@ -595,7 +633,9 @@ export async function processStripeEvent(event: any, env: Env) {
         invoiceSubscriptionId(invoice) === sub.id &&
         stripeId(invoice.customer) === subCustomerId
       ) {
-        const lines: any[] = Array.isArray(invoice.lines?.data) ? invoice.lines.data : [];
+        const lines: StripeInvoiceLine[] = Array.isArray(invoice.lines?.data)
+          ? invoice.lines.data
+          : [];
         const line =
           lines.length === 1
             ? lines[0]
@@ -931,7 +971,7 @@ export async function processStripeEvent(event: any, env: Env) {
 
 export async function syncCheckoutSession(env: Env, tenant: Tenant, sessionId: string) {
   if (!sessionId.startsWith('cs_')) throw new Error('INVALID_SESSION');
-  const session = await stripeRequest(
+  const session = await stripeRequest<StripeCheckoutSession>(
     env,
     `/checkout/sessions/${encodeURIComponent(sessionId)}`,
     { expand: ['subscription', 'invoice'] },
@@ -1051,7 +1091,7 @@ async function reconcileRenewals(env: Env, now: number) {
     if (!claimed.meta.changes) continue;
     try {
       await withBillingLock(env, row.id, async () => {
-        const sub = await stripeRequest(
+        const sub = await stripeRequest<StripeSubscription>(
           env,
           `/subscriptions/${encodeURIComponent(row.stripe_subscription_id)}`,
           undefined,

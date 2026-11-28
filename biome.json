@@ -34,7 +34,7 @@
     "enabled": true,
     "rules": {
       "suspicious": {
-        "noExplicitAny": "warn"
+        "noExplicitAny": "error"
       },
       "security": {
         "noGlobalEval": "error"

@@ -145,33 +145,63 @@ export async function acceptMigration(
   return jsonResponse({ success: true }, 200, noStore);
 }
 
-function validOffer(body: any) {
-  const metrics = ['responses', 'transcription', 'images', 'voice'];
+interface ValidOfferPayload {
+  plan_id: string;
+  name: string;
+  version: number;
+  workspaces: number | null;
+  responses: number | null;
+  transcription: number | null;
+  images: number | null;
+  voice: number | null;
+  monthly: number;
+  yearly: number;
+  prices: {
+    monthly: string;
+    yearly: string;
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validOffer(body: unknown): body is ValidOfferPayload {
+  if (!isRecord(body)) return false;
+  const metrics = ['responses', 'transcription', 'images', 'voice'] as const;
+  const prices = isRecord(body.prices) ? body.prices : null;
   return (
-    body &&
     typeof body.plan_id === 'string' &&
     /^[a-z][a-z0-9-]{0,38}$/.test(body.plan_id) &&
     typeof body.name === 'string' &&
     /^[\p{L}\p{N}][\p{L}\p{N} -]{0,47}$/u.test(body.name) &&
+    typeof body.version === 'number' &&
     Number.isSafeInteger(body.version) &&
     body.version >= 1 &&
-    (body.workspaces === null || (Number.isSafeInteger(body.workspaces) && body.workspaces >= 0)) &&
-    metrics.every(
-      (metric) =>
-        body[metric] === null ||
-        (Number.isSafeInteger(body[metric]) && body[metric] >= 0 && body[metric] < 2147483647),
-    ) &&
-    ['monthly', 'yearly'].every(
-      (cycle) =>
-        Number.isSafeInteger(body[cycle]) &&
-        (body.plan_id === 'free' ? body[cycle] === 0 : body[cycle] > 0),
-    ) &&
+    (body.workspaces === null ||
+      (typeof body.workspaces === 'number' &&
+        Number.isSafeInteger(body.workspaces) &&
+        body.workspaces >= 0)) &&
+    metrics.every((metric) => {
+      const val = body[metric];
+      return (
+        val === null ||
+        (typeof val === 'number' && Number.isSafeInteger(val) && val >= 0 && val < 2147483647)
+      );
+    }) &&
+    (['monthly', 'yearly'] as const).every((cycle) => {
+      const val = body[cycle];
+      return (
+        typeof val === 'number' &&
+        Number.isSafeInteger(val) &&
+        (body.plan_id === 'free' ? val === 0 : val > 0)
+      );
+    }) &&
     (body.plan_id === 'free' ||
-      ['monthly', 'yearly'].every(
-        (cycle) =>
-          typeof body.prices?.[cycle] === 'string' &&
-          /^price_[A-Za-z0-9_]+$/.test(body.prices[cycle]),
-      ))
+      (['monthly', 'yearly'] as const).every((cycle) => {
+        const priceId = prices?.[cycle];
+        return typeof priceId === 'string' && /^price_[A-Za-z0-9_]+$/.test(priceId);
+      }))
   );
 }
 
@@ -199,7 +229,7 @@ export async function billingAdmin(request: Request, env: Env) {
   ) {
     return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
   }
-  const body = (await request.json().catch(() => null)) as any;
+  const body: unknown = await request.json().catch(() => null);
   try {
     if (path === '/api/admin/billing/offers') {
       if (!validOffer(body))
@@ -244,7 +274,7 @@ export async function billingAdmin(request: Request, env: Env) {
           throw new Error('STRIPE_UNAVAILABLE');
         if (
           body.prices.monthly === body.prices.yearly ||
-          ['monthly', 'yearly'].some((cycle) => identifyPrice(env, body.prices[cycle]))
+          (['monthly', 'yearly'] as const).some((cycle) => identifyPrice(env, body.prices[cycle]))
         ) {
           return jsonResponse(
             { error: 'Cada nova versão precisa de novos IDs de preço da Stripe.' },
@@ -296,12 +326,15 @@ export async function billingAdmin(request: Request, env: Env) {
       if (!env.BILLING_EMAIL_API_KEY || !env.BILLING_EMAIL_FROM) {
         return jsonResponse({ error: 'Configure o envio de avisos por e-mail.' }, 503, noStore);
       }
-      if (typeof body?.tenant_id !== 'string' || typeof body?.target_offer_id !== 'string') {
+      const reqBody = isRecord(body) ? body : null;
+      if (typeof reqBody?.tenant_id !== 'string' || typeof reqBody?.target_offer_id !== 'string') {
         return jsonResponse({ error: 'Informe a clínica e a nova oferta.' }, 400, noStore);
       }
-      return await withBillingLock(env, body.tenant_id, async () => {
-        const tenant = await getTenantById(env.DB, body.tenant_id);
-        const target = await getOffer(env.DB, body.target_offer_id);
+      const tenantId = reqBody.tenant_id;
+      const targetOfferId = reqBody.target_offer_id;
+      return await withBillingLock(env, tenantId, async () => {
+        const tenant = await getTenantById(env.DB, tenantId);
+        const target = await getOffer(env.DB, targetOfferId);
         const source = tenant && activeOffer(tenant);
         const cycle = tenant?.billing_cycle;
         if (
@@ -361,15 +394,16 @@ export async function billingAdmin(request: Request, env: Env) {
     }
 
     if (path === '/api/admin/billing/resolve-review') {
-      if (typeof body?.id !== 'string')
+      const reviewId = isRecord(body) ? body.id : undefined;
+      if (typeof reviewId !== 'string')
         return jsonResponse({ error: 'Informe a revisão.' }, 400, noStore);
       const result = await env.DB.batch([
         env.DB.prepare(
           'UPDATE billing_reviews SET resolved_at=CURRENT_TIMESTAMP WHERE id=?1 AND resolved_at IS NULL',
-        ).bind(body.id),
+        ).bind(reviewId),
         env.DB.prepare(
           "UPDATE plan_offer_migrations SET status='deferred' WHERE id=?1 AND status='review'",
-        ).bind(body.id),
+        ).bind(reviewId),
       ]);
       return result.some((row) => row.meta.changes)
         ? jsonResponse({ success: true }, 200, noStore)

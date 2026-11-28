@@ -5,6 +5,7 @@ import { createRegistrationVerification } from '../src/account/registration-veri
 import { encryptTenantTokenForEnv } from '../src/account/auth';
 import { buildSystemPromptParts } from '../src/attendance/prompt';
 import { executeCatalogLookup } from '../src/attendance/tools';
+import { shouldUseVoiceReply } from '../src/attendance/voice-decision';
 import type { RuleDefinition } from '../src/rules/contract';
 import worker from '../src/index';
 import type { BotConfig, Env, QueueJob } from '../src/shared/types';
@@ -1689,4 +1690,38 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     'PATCH',
   );
   assert.equal(blockedBackToSolo.status, 409);
+});
+
+test('10. Decisão de resposta em áudio é determinística por semente e respeita distribuição', async () => {
+  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', 0), false);
+  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', -10), false);
+  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', Number.NaN), false);
+  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', 100), true);
+  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', 150), true);
+
+  for (let i = 0; i < 20; i++) {
+    const seed = `reply:tenant-a:conv-1:msg-${i}`;
+    const first = await shouldUseVoiceReply(seed, 50);
+    const second = await shouldUseVoiceReply(seed, 50);
+    const third = await shouldUseVoiceReply(seed, 50);
+    assert.equal(first, second, `decisão deve ser determinística para ${seed}`);
+    assert.equal(second, third, `decisão deve ser reproduzível em retry para ${seed}`);
+  }
+
+  let trueAt50 = 0;
+  let trueAt25 = 0;
+  const total = 400;
+  for (let i = 0; i < total; i++) {
+    const seed = `reply:dist:conv-${i}:msg-${i}`;
+    if (await shouldUseVoiceReply(seed, 50)) trueAt50++;
+    if (await shouldUseVoiceReply(seed, 25)) trueAt25++;
+  }
+  assert.ok(
+    trueAt50 >= total * 0.38 && trueAt50 <= total * 0.62,
+    `distribuição 50% fora do intervalo esperado: ${trueAt50}/${total}`,
+  );
+  assert.ok(
+    trueAt25 >= total * 0.15 && trueAt25 <= total * 0.35,
+    `distribuição 25% fora do intervalo esperado: ${trueAt25}/${total}`,
+  );
 });

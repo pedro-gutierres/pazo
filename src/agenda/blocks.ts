@@ -20,16 +20,22 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
       { error: 'Inicie a preparação da agenda com o acesso do responsável.' },
       403,
     );
-  let body: any;
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return jsonResponse({ error: 'JSON inválido.' }, 400);
   }
-  if (!body || typeof body !== 'object')
+  if (!rawBody || typeof rawBody !== 'object')
     return jsonResponse({ error: 'Dados de bloqueio inválidos.' }, 400);
+  const body = rawBody as {
+    id?: unknown;
+    professionalId?: unknown;
+    startsAt?: unknown;
+    endsAt?: unknown;
+  };
   if (request.method === 'DELETE') {
-    if (!Number.isSafeInteger(body.id) || body.id <= 0)
+    if (typeof body.id !== 'number' || !Number.isSafeInteger(body.id) || body.id <= 0)
       return jsonResponse({ error: 'Bloqueio inválido.' }, 400);
     await env.DB.prepare('DELETE FROM appointment_blocks WHERE tenant_id=?1 AND id=?2')
       .bind(tenant.id, body.id)
@@ -44,12 +50,14 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
   ) {
     professionalId = (await ensureSoloProfessionalId(env.DB, tenant.id)) ?? 0;
   }
+  const startsAt = typeof body.startsAt === 'string' ? body.startsAt : '';
+  const endsAt = typeof body.endsAt === 'string' ? body.endsAt : '';
   if (
     !Number.isSafeInteger(professionalId) ||
     professionalId <= 0 ||
-    !validLocalDate(body.startsAt) ||
-    !validLocalDate(body.endsAt) ||
-    body.startsAt >= body.endsAt
+    !validLocalDate(startsAt) ||
+    !validLocalDate(endsAt) ||
+    startsAt >= endsAt
   )
     return jsonResponse(
       { error: 'Informe profissional, início e término válidos (horário de Brasília).' },
@@ -61,7 +69,7 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
   const result = await env.DB.prepare(
     'INSERT INTO appointment_blocks (tenant_id,professional_id,starts_at,ends_at) VALUES (?1,?2,?3,?4)',
   )
-    .bind(tenant.id, professionalId, body.startsAt.replace('T', ' '), body.endsAt.replace('T', ' '))
+    .bind(tenant.id, professionalId, startsAt.replace('T', ' '), endsAt.replace('T', ' '))
     .run();
   return jsonResponse({ success: true, id: result.meta.last_row_id }, 201);
 }
