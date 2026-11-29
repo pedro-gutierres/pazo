@@ -5,8 +5,9 @@ import {
   PAZO_STYLE_LINKS,
 } from './brand';
 
+export const PAZO_LEGAL_NAME = '70.031.884 PEDRO HENRIQUE BARBOSA GUTIERRES';
+
 const business = {
-  name: '70.031.884 PEDRO HENRIQUE BARBOSA GUTIERRES',
   cnpj: '70.031.884/0001-27',
   address: 'Rua Engenheiro Gama Lobo, 548, bloco 5, apto. 102, Vila Isabel',
   city: 'Rio de Janeiro – RJ, CEP 20551-100, Brasil',
@@ -22,7 +23,7 @@ export const LEGAL_FOOTER = `<footer class="pazo-public-footer-wrap">
   <div class="pazo-public-footer">
     <section class="pazo-business-details" aria-labelledby="pazo-business-title">
       <h2 id="pazo-business-title">Dados da empresa</h2>
-      <p>${business.name}</p>
+      <p><strong>Razão social</strong><br>${PAZO_LEGAL_NAME}</p>
       <p>CNPJ ${business.cnpj}</p>
       <p>${business.address}<br>${business.city}</p>
       <p>${contactLink}</p>
@@ -39,7 +40,7 @@ const legalPages: Readonly<Record<string, { title: string; content: string } | u
   [termsPath]: {
     title: 'Termos de Uso',
     content: `
-      <p>O Pazo é um serviço de atendimento empresarial operado por ${business.name}, CNPJ ${business.cnpj}. A plataforma permite organizar conversas e configurar automações de atendimento no WhatsApp e no Instagram.</p>
+      <p>O Pazo é um serviço de atendimento empresarial operado por ${PAZO_LEGAL_NAME}, CNPJ ${business.cnpj}. A plataforma permite organizar conversas e configurar automações de atendimento no WhatsApp e no Instagram.</p>
 
       <h2>Conta e acesso</h2>
       <p>Use dados de cadastro corretos, proteja suas credenciais e controle o acesso da sua equipe. Conecte somente números, contas e outros ativos que você esteja autorizado a administrar.</p>
@@ -61,7 +62,7 @@ const legalPages: Readonly<Record<string, { title: string; content: string } | u
   [privacyPath]: {
     title: 'Política de Privacidade',
     content: `
-      <p>Esta política explica como o Pazo trata dados pessoais no site, no painel e nas integrações de atendimento. O serviço é operado por ${business.name}, CNPJ ${business.cnpj}. O contato para assuntos de privacidade é ${contactLink}.</p>
+      <p>Esta política explica como o Pazo trata dados pessoais no site, no painel e nas integrações de atendimento. O serviço é operado por ${PAZO_LEGAL_NAME}, CNPJ ${business.cnpj}. O contato para assuntos de privacidade é ${contactLink}.</p>
 
       <h2>Quem é responsável pelos dados</h2>
       <p>O Pazo atua como controlador dos dados que usa para administrar contas, cobrança, segurança e suporte da plataforma. Em regra, a empresa que usa o Pazo decide como atender seus clientes e é a controladora dos dados desse atendimento. Nessa atividade, o Pazo atua como operador, seguindo as instruções da empresa.</p>
@@ -90,6 +91,7 @@ const legalPages: Readonly<Record<string, { title: string; content: string } | u
     title: 'Exclusão de Dados',
     content: `
       <p>Você pode solicitar a exclusão de dados pessoais mantidos pelo Pazo, inclusive dados recebidos pela integração com WhatsApp, Instagram ou outros serviços da Meta.</p>
+      <p>O Pazo é operado por ${PAZO_LEGAL_NAME}, CNPJ ${business.cnpj}.</p>
 
       <h2>Como solicitar</h2>
       <ol>

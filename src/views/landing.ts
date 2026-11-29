@@ -1,12 +1,12 @@
+import type { PlanOffer } from '../billing/plans';
 import {
   PAZO_FONT_LINK,
   PAZO_PUBLIC_THEME_BUTTON,
   PAZO_PUBLIC_THEME_INIT,
   PAZO_STYLE_LINKS,
 } from './brand';
+import { LEGAL_FOOTER, PAZO_LEGAL_NAME } from './legal';
 import { planCards } from './plan-cards';
-import { LEGAL_FOOTER } from './legal';
-import type { PlanOffer } from '../billing/plans';
 
 export function landingHtml(offers?: Record<string, PlanOffer>) {
   return `<!DOCTYPE html>
@@ -45,7 +45,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
         <a href="/register" class="pazo-primary">Criar conta e simular</a>
         <a href="#planos" class="pazo-secondary">Ver planos</a>
       </div>
-      <p class="pazo-small-note">Simule o atendimento ao criar sua conta. Ative o WhatsApp quando estiver tudo pronto, sem precisar de cartão no plano Free.</p>
+      <p class="pazo-small-note">Simule o atendimento ao criar sua conta. Ative o WhatsApp quando estiver tudo pronto, sem precisar de cartão no plano Free.<br>Pazo é operado por <strong>${PAZO_LEGAL_NAME}</strong>.</p>
     </div>
 
     <div id="heroStage" class="pazo-hero-stage" data-channel-theme="whatsapp" aria-label="Prévia interativa de atendimento por canal">

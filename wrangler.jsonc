@@ -10,7 +10,8 @@
   // Assets estáticos públicos (JS modular do painel /inbox)
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "html_handling": "none"
   },
 
   // Valores que NÃO são secretos (pode ficar no GitHub)
