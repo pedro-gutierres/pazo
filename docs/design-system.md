@@ -14,7 +14,7 @@ O frontend do Pazo **não usa React/Next.js/shadcn**. Toda evolução visual pre
 | **Utilitários Tailwind v3.4** | `tailwind.config.cjs` + `src/styles/tailwind.css` → `public/css/tailwind.css` | Utilitários de layout/espaçamento e cores semânticas `pazo-*` (`bg-pazo-panel`, `text-pazo-muted`, `border-pazo-line`, etc.). Escaneia `src/views/**/*.ts`, `src/client/**/*.ts` e `public/js/**/*.js`. |
 | **Templates SSR** | `src/views/*.ts` e `src/views/inbox/*.ts` | HTML renderizado no servidor em TypeScript. |
 | **Comportamento cliente** | `src/client/*.ts` → `public/js/` | Controladores DOM compilados via `npm run build:client` (`esbuild`). |
-| **Testes de interface** | `tests/frontend-ui.test.ts` | Validação automatizada em `happy-dom` de fluxos e seletores críticos. |
+| **Testes de interface** | `tests/frontend/frontend-ui.test.ts` | Validação automatizada em `happy-dom` de fluxos e seletores críticos. |
 
 ---
 
@@ -66,7 +66,7 @@ Roteiro por fatias (todas concluídas):
 1. **Fatia 1 — Fundação de tokens adaptáveis + telas de canal do painel (concluída)**
    - Tokens P&B, WhatsApp e Instagram (claro/escuro) com contraste WCAG validado em `public/css/pazo.css`.
    - Fonte variável `Plus Jakarta Sans` (`wght@400..800`), `tabular-nums`, inputs `16px` no mobile e `.pazo-channel-pill`.
-   - Sincronização dinâmica em `core-page.ts`, `onboarding-page.ts` (*Atendimento por IA*), `simulation-page.ts` (*Simulador*), `overview-page.ts`, `crm-page.ts` e `header.ts`.
+   - Sincronização dinâmica nos módulos de `src/client/core/`, `onboarding-page.ts` (*Atendimento por IA*), `simulation-page.ts` (*Simulador*), `overview-page.ts`, `crm-page.ts` e `header.ts`.
 2. **Fatia 2 — Páginas públicas de conversão (concluída)**
    - Alternância claro/escuro sincronizada na Landing, Login e Cadastro.
    - Redesign anti-"cara de IA" com prévia interativa ao vivo alternando **WhatsApp ↔ Instagram** e validação visual em desktop e mobile.

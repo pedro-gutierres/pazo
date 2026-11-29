@@ -1,11 +1,8 @@
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels';
 import { getTenantById } from '../db';
 import { jsonResponse, readBounded } from '../shared/http';
 import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account/onboarding';
-import {
-  instagramAccountForWorkspace,
-  type InstagramAccount,
-} from '../channels/instagram-accounts-repo';
+import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import { tenantConfig } from '../account/access';
 import {
   allRuleClosersActiveSql,

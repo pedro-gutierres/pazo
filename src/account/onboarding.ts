@@ -1,7 +1,7 @@
 import {
   instagramAccountForWorkspace,
   type InstagramAccount,
-} from '../channels/instagram-accounts-repo';
+} from '../channels/instagram/instagram-accounts-repo';
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';

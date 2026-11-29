@@ -1,4 +1,4 @@
-import { isSupportedChannel } from '../channels/channels';
+import { isSupportedChannel } from '../channels';
 import type { Env } from '../shared/types';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
@@ -8,14 +8,14 @@ import {
   patchTenantConfig,
   type ChannelConfigGuard,
 } from '../db';
-import { channelConfig, validateConfigPatch } from '../channels/config';
+import { channelConfig, validateConfigPatch } from '../channels';
 import { jsonResponse } from '../shared/http';
 import { tenantConfig } from '../account/access';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { SoloTransitionError, syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
-import { findRule, ruleReference } from '../rules/repository';
-import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
+import { findRule, ruleReference } from '../rules';
+import { instagramAccountForWorkspace } from '../channels';
 
 export async function handleConfigRoutes(
   request: Request,

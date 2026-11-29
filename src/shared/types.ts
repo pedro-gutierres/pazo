@@ -362,4 +362,4 @@ export interface ProfessionalRecord {
   created_at: string;
 }
 
-export type { UserRecord } from '../db';
+export type { UserRecord } from '../account/users-repo';

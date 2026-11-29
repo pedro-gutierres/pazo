@@ -1,0 +1,172 @@
+import {
+  type AppointmentService,
+  getAppointmentById,
+  matchingServiceSnapshot,
+  type AiAgendaAction,
+  currentAiWindow,
+} from './appointments-repo';
+import { appointmentEnd } from '../shared/dates';
+import { whatsappConversation } from '../channels/core/conversations-repo';
+
+export async function updateAppointmentDetails(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  updates: {
+    status?: string;
+    notes?: string;
+    scheduledAt?: string;
+    professionalId?: number | null;
+    professionalName?: string | null;
+    service?: AppointmentService & {
+      professionalId: number;
+      previousProfessionalId: number | null;
+      previousScheduledAt: string;
+    };
+  },
+): Promise<boolean> {
+  const sets: string[] = [];
+  const bindings: (string | number | null)[] = [];
+  let paramIdx = 1;
+
+  if (typeof updates.status !== 'undefined') {
+    sets.push(`status = ?${paramIdx++}`);
+    bindings.push(updates.status);
+    if (updates.status === 'confirmado') {
+      sets.push(`confirmed_at = COALESCE(confirmed_at,datetime('now'))`);
+      sets.push(`confirmed_by = CASE WHEN confirmed_at IS NULL THEN 'human' ELSE confirmed_by END`);
+    }
+  }
+  if (typeof updates.notes !== 'undefined') {
+    sets.push(`notes = ?${paramIdx++}`);
+    bindings.push(updates.notes);
+  }
+  if (typeof updates.scheduledAt !== 'undefined') {
+    const current = await getAppointmentById(db, tenantId, id);
+    if (!current) return false;
+    sets.push(`scheduled_at = ?${paramIdx++}`, `ends_at = ?${paramIdx++}`);
+    bindings.push(
+      updates.scheduledAt.replace('T', ' '),
+      appointmentEnd(updates.scheduledAt, current.duration ?? '30 min'),
+    );
+  }
+  if (typeof updates.professionalId !== 'undefined') {
+    sets.push(`professional_id = ?${paramIdx++}`);
+    bindings.push(updates.professionalId);
+  }
+  if (typeof updates.professionalName !== 'undefined') {
+    sets.push(`professional_name = ?${paramIdx++}`);
+    bindings.push(updates.professionalName);
+  }
+
+  if (!sets.length) return true;
+  const tenant = `?${paramIdx + 1}`;
+  let sql = `UPDATE appointments SET ${sets.join(', ')} WHERE id = ?${paramIdx++} AND tenant_id = ?${paramIdx++}`;
+  bindings.push(id, tenantId);
+  if (updates.service) {
+    sql +=
+      ' AND ' +
+      matchingServiceSnapshot(
+        tenant,
+        `?${paramIdx++}`,
+        `?${paramIdx++}`,
+        `?${paramIdx++}`,
+        `?${paramIdx++}`,
+      );
+    sql += ` AND professional_id IS ?${paramIdx++} AND service_id IS ?${paramIdx++} AND scheduled_at IS ?${paramIdx++}`;
+    bindings.push(
+      updates.service.professionalId,
+      updates.service.config,
+      updates.service.scope,
+      updates.service.legacy,
+      updates.service.previousProfessionalId,
+      updates.service.id,
+      updates.service.previousScheduledAt,
+    );
+  }
+  return Boolean(
+    (
+      await db
+        .prepare(sql)
+        .bind(...bindings)
+        .run()
+    ).meta.changes,
+  );
+}
+
+export async function updateAppointmentStatus(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  status: string,
+  confirmedBy?: 'human' | 'ai',
+): Promise<void> {
+  if (status === 'confirmado') {
+    await db
+      .prepare(
+        `UPDATE appointments SET status=?1,confirmed_at=coalesce(confirmed_at,datetime('now')),
+          confirmed_by=CASE WHEN confirmed_at IS NULL THEN ?2 ELSE confirmed_by END WHERE id=?3 AND tenant_id=?4`,
+      )
+      .bind(status, confirmedBy || 'human', id, tenantId)
+      .run();
+  } else {
+    await db
+      .prepare('UPDATE appointments SET status = ?1 WHERE id = ?2 AND tenant_id = ?3')
+      .bind(status, id, tenantId)
+      .run();
+  }
+}
+
+export async function confirmUpcomingAppointmentForContact(
+  db: D1Database,
+  tenantId: string,
+  contactWaId: string,
+  phoneNumberId?: string,
+  aiAction?: AiAgendaAction,
+): Promise<boolean> {
+  if (aiAction) {
+    const existing = await db
+      .prepare('SELECT id FROM appointments WHERE tenant_id=?1 AND ai_confirmation_key=?2')
+      .bind(tenantId, aiAction.key)
+      .first<number>('id');
+    if (existing) return true;
+    const result = await db
+      .prepare(`UPDATE appointments SET status='confirmado',confirmed_at=coalesce(confirmed_at,datetime('now')),
+        confirmed_by=CASE WHEN confirmed_at IS NULL THEN 'ai' ELSE confirmed_by END,ai_confirmation_key=?4
+      WHERE tenant_id=?1 AND id=(SELECT id FROM appointments
+        WHERE tenant_id=?1 AND origin_channel=?7
+        AND ((?7='instagram' AND origin_conversation_id=?3)
+          OR (?7='whatsapp' AND contact_wa_id=?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)))
+        AND status IN ('agendado','pre_agendado') AND (?7='instagram' OR date(scheduled_at)=date('now','-3 hours','+1 day'))
+        AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
+        ORDER BY scheduled_at,id LIMIT 1)
+      AND ${currentAiWindow('?3', '?5', '?6', '?8', '?9')}`)
+      .bind(
+        tenantId,
+        contactWaId,
+        aiAction.conversationId,
+        aiAction.key,
+        aiAction.triggerMessageId,
+        aiAction.lease,
+        aiAction.channel ?? 'whatsapp',
+        aiAction.ruleId,
+        aiAction.ruleVersion,
+      )
+      .run();
+    return result.meta.changes > 0;
+  }
+  const origin = await whatsappConversation(db, tenantId, contactWaId, phoneNumberId);
+  const row = await db
+    .prepare(
+      `SELECT id FROM appointments
+       WHERE tenant_id = ?1 AND contact_wa_id = ?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL) AND status IN ('agendado', 'pre_agendado')
+       ORDER BY scheduled_at ASC LIMIT 1`,
+    )
+    .bind(tenantId, contactWaId, origin.conversationId)
+    .first<{ id: number }>();
+  if (row) {
+    await updateAppointmentStatus(db, tenantId, row.id, 'confirmado', 'ai');
+    return true;
+  }
+  return false;
+}

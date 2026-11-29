@@ -29,7 +29,7 @@ import {
   text,
 } from '../rules/validation';
 import { jsonResponse, readBounded } from '../shared/http';
-import { listProfessionals } from '../agenda/repository';
+import { listProfessionals } from '../agenda';
 import type { BotConfig, Env, ProcedureItem, ProfessionalRecord, Tenant } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 

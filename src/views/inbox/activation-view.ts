@@ -1,5 +1,5 @@
 import { channelNames } from '../../shared/dashboard-navigation';
-import type { SupportedChannel } from '../../channels/channels';
+import type { SupportedChannel } from '../../channels';
 
 function activationChannelFormHtml(channel: SupportedChannel) {
   const markup = `

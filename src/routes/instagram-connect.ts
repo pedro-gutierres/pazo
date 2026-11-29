@@ -7,14 +7,14 @@ import {
   isSuperAdminAuthorized,
 } from '../account/auth';
 import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
-import { hexBytes, instagramGraph, instagramId } from '../channels/instagram';
+import { hexBytes, instagramGraph, instagramId } from '../channels';
 import {
   connectedInstagramByExternalId,
   instagramAccountForWorkspace,
   saveInstagramConnection,
   disconnectWorkspaceInstagram,
   type InstagramAccount,
-} from '../channels/instagram-accounts-repo';
+} from '../channels';
 import type { Env } from '../shared/types';
 
 const base = '/api/channels/instagram';

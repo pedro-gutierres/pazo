@@ -1,15 +1,10 @@
-import {
-  catalogReady,
-  catalogSelection,
-  professionalOffersService,
-  serviceIds,
-} from '../catalog/catalog';
-import { listProfessionals } from '../agenda/repository';
+import { catalogReady, catalogSelection, professionalOffersService, serviceIds } from '../catalog';
+import { listProfessionals } from '../agenda';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { tenantConfig } from '../account/access';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
-import { channelConfig } from '../channels/config';
+import { channelConfig } from '../channels';
 import {
   attendanceChannels,
   attendanceSnapshot,
@@ -27,14 +22,8 @@ import {
   validRuleName,
 } from '../rules/validation';
 import { jsonResponse, readBounded } from '../shared/http';
-import {
-  allRuleClosersActiveSql,
-  createRule,
-  findRule,
-  ruleVersion,
-  listRules,
-} from '../rules/repository';
-import { instagramAccountForWorkspace } from '../channels/instagram-accounts-repo';
+import { allRuleClosersActiveSql, createRule, findRule, ruleVersion, listRules } from '../rules';
+import { instagramAccountForWorkspace } from '../channels';
 import type { Env } from '../shared/types';
 
 export async function handleRuleRoutes(

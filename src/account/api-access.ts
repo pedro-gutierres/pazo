@@ -1,10 +1,10 @@
 import type { Env } from '../shared/types';
 import { authenticatedBusiness, handleOnboarding } from './onboarding';
-import { handleAttendanceSimulation } from '../attendance/simulation';
+import { handleAttendanceSimulation } from '../attendance';
 import { handleSupport } from '../support/chat';
-import { handleBilling } from '../billing/billing';
+import { handleBilling } from '../billing';
 import { agendaBlocks } from '../agenda/blocks';
-import { handleChannelConversationApi } from '../channels/conversations';
+import { handleChannelConversationApi } from '../channels';
 import { jsonResponse } from '../shared/http';
 import { loadCommercialAccess } from './access';
 import type { RequestPortalContext } from './portal-host';

@@ -1,0 +1,175 @@
+// Barrel público — importadores fora de src/channels/ usam este arquivo.
+// Arquivos dentro de src/channels/{core,whatsapp,instagram}/ usam caminhos relativos diretos.
+
+export type { SupportedChannel } from './core/channels';
+export { isSupportedChannel } from './core/channels';
+
+export { channelConfig, validateConfigPatch } from './core/config';
+
+export {
+  ensureChannelAccount,
+  ensureConversation,
+  ensureWhatsAppConversation,
+  ensureInstagramConversation,
+  conversationForTenant,
+  claimChannelInbound,
+  channelMessages,
+  listChannelConversations,
+  channelSyncState,
+  setChannelAiPaused,
+  setReturningCustomer,
+  clearChannelConversation,
+  channelAccountExternalId,
+  saveHumanChannelOutbound,
+  lastInstagramInboundMs,
+  type ChannelConversation,
+  type StoredMedia,
+} from './core/channel-conversations-repo';
+
+export {
+  whatsappConversation,
+  isAiPaused,
+  getInboundMessageByWaId,
+  updateInboundMessageMediaAndBody,
+  getMessageMediaForTenant,
+  loadHistory,
+  saveOutbound,
+  markAnswered,
+} from './core/conversations-repo';
+
+export {
+  sendChannelText,
+  handleChannelConversationApi,
+} from './core/conversations';
+
+export { processJob, DeferredWhatsAppReply } from './core/pipeline';
+export { consumeDeadLetters, isDeadLetterQueue, purgeDeadLetters } from './core/dead-letters';
+export { processReply } from './core/delivery';
+export { ingestInbound } from './core/inbound';
+
+export {
+  currentReply,
+  replyHistory,
+  replySignature,
+  getReplyContext,
+  type Delivery,
+} from './core/reply-context';
+
+export {
+  whatsappTransport,
+  instagramTransport,
+  type ChannelAdapter,
+  type ChannelInboundEnvelope,
+} from './core/transport';
+
+// WhatsApp
+export {
+  verifySignature,
+  extractJobs,
+  sendText,
+  sendAudio,
+  downloadWhatsAppMedia,
+  fetchWhatsAppMedia,
+  whatsappGraphPost,
+  arrayBufferToBase64,
+  WhatsAppSendError,
+  isWhatsAppAccountError,
+  exchangeMetaOAuthCode,
+  fetchMetaPhoneNumberInfo,
+  inspectMetaWhatsAppToken,
+  registerWhatsAppNumber,
+  subscribeAppToWaba,
+  wabaHasPhoneNumber,
+} from './whatsapp/whatsapp';
+
+export {
+  whatsappContactPhone,
+  whatsappBsuid,
+  whatsappRecipient,
+} from './whatsapp/whatsapp-address';
+
+export {
+  recordWhatsAppHealth,
+  recordWhatsAppFailure,
+  observeWhatsAppSend,
+  flushWhatsAppAlerts,
+} from './whatsapp/whatsapp-health';
+
+export {
+  processWhatsAppSyncRequests,
+  whatsappSyncStatus,
+  receiveWhatsAppCoexistence,
+  processWhatsAppImport,
+  markWhatsAppImportExhausted,
+  purgeWhatsAppSignupData,
+  openWhatsAppContact,
+  searchWhatsAppContacts,
+} from './whatsapp/whatsapp-coexistence';
+
+export {
+  WhatsAppSignupError,
+  whatsappSignupEnabled,
+  startWhatsAppSignup,
+  pendingWhatsAppSignup,
+  finishWhatsAppSignup,
+  revealWhatsAppPin,
+} from './whatsapp/whatsapp-signup';
+
+export type {
+  InboundRow,
+  MeetingOffer,
+  ReplyRun,
+} from './whatsapp/whatsapp-replies-repo';
+export {
+  lastMeetingOffer,
+  claimReply,
+  beginReplyPart,
+  confirmReplyPart,
+  finishReply,
+  retryReply,
+  pendingReplyMessages,
+  releaseCanceledReplyUsage,
+  replyKey,
+  saveReplyDelivery,
+  claimMedia,
+  completeMedia,
+  releaseMedia,
+  recordWhatsAppInbound,
+  recordInstagramInbound,
+  recordReplyOptOut,
+} from './whatsapp/whatsapp-replies-repo';
+
+// Instagram
+export {
+  instagramGraph,
+  instagramWindowMs,
+  instagramId,
+  instagramMediaType,
+  instagramMediaUrl,
+  instagramMediaLimit,
+  splitInstagramText,
+  extractInstagramJobs,
+  sendInstagramText,
+  sendInstagramMedia,
+  downloadInstagramMedia,
+  getInstagramContact,
+  serveInstagramMedia,
+  hexBytes,
+  InstagramSendError,
+} from './instagram/instagram';
+
+export type { InstagramAccount } from './instagram/instagram-accounts-repo';
+export {
+  instagramAccountForWorkspace,
+  connectedInstagramForConversation,
+  connectedInstagramByExternalId,
+  instagramConnectionMatches,
+  saveInstagramConnection,
+  invalidateInstagramCredential,
+  disconnectWorkspaceInstagram,
+} from './instagram/instagram-accounts-repo';
+
+export {
+  InstagramManualError,
+  sendInstagramFromChat,
+} from './instagram/instagram-outbound';

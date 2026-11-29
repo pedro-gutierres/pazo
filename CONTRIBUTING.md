@@ -14,7 +14,7 @@ Obrigado por contribuir com o Pazo. Este guia resume o padrão de ambiente, orga
 
 - Siga rigorosamente o mapa de domínios e regras de ouro em [`AGENTS.md`](AGENTS.md).
 - **Nunca** versione artefatos de build (`public/js/` ou `public/css/tailwind.css`).
-- Helpers de teste vivem em `tests/helpers/`. Novas suítes `tests/**/*.test.ts` são descobertas automaticamente por `scripts/run-tests.mjs`.
+- Agrupe as suítes pelo domínio que exercitam e os helpers em `tests/helpers/`. `scripts/run-tests.mjs` descobre automaticamente `tests/**/*.test.ts`.
 - `skills-lock.json` na raiz é gerenciado pela CLI `skills` para skills locais em `.agents/` — não mova esse arquivo para dentro de `.agents/`.
 
 ## Padrão de Commits e Idioma

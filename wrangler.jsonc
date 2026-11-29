@@ -73,7 +73,9 @@
         "max_concurrency": 4,
         "max_retries": 12,
         "dead_letter_queue": "pazo-whatsapp-import-dlq"
-      }
+      },
+      { "queue": "pazo-inbox-dlq", "max_batch_size": 10, "max_retries": 12 },
+      { "queue": "pazo-whatsapp-import-dlq", "max_batch_size": 10, "max_retries": 12 }
     ]
   },
 

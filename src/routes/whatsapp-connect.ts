@@ -1,5 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
-import { flushWhatsAppAlerts } from '../channels/whatsapp-health';
+import { flushWhatsAppAlerts } from '../channels';
 import { jsonResponse, readBounded } from '../shared/http';
 import { disconnectTenantWhatsApp, getTenantById } from '../db';
 import {
@@ -8,8 +8,8 @@ import {
   revealWhatsAppPin,
   startWhatsAppSignup,
   WhatsAppSignupError,
-} from '../channels/whatsapp-signup';
-import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels/whatsapp-coexistence';
+} from '../channels';
+import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels';
 import { requireActiveClinicUser, buildClinicWhatsAppStatus } from './clinic-common';
 import type { RequestPortalContext } from '../account/portal-host';
 

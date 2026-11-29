@@ -1,5 +1,5 @@
 import type { SimulationAction } from '../attendance/actions';
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,

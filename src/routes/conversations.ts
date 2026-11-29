@@ -1,11 +1,11 @@
-import { openWhatsAppContact, searchWhatsAppContacts } from '../channels/whatsapp-coexistence';
-import { isSupportedChannel } from '../channels/channels';
-import { InstagramManualError, sendInstagramFromChat } from '../channels/instagram-outbound';
-import { instagramMediaLimit } from '../channels/instagram';
+import { openWhatsAppContact, searchWhatsAppContacts } from '../channels';
+import { isSupportedChannel } from '../channels';
+import { InstagramManualError, sendInstagramFromChat } from '../channels';
+import { instagramMediaLimit } from '../channels';
 import type { Env } from '../shared/types';
 import { jsonResponse, readBounded } from '../shared/http';
-import { sendChannelText } from '../channels/conversations';
-import { whatsappBsuid } from '../channels/whatsapp-address';
+import { sendChannelText } from '../channels';
+import { whatsappBsuid } from '../channels';
 import {
   conversationForTenant,
   channelMessages,
@@ -14,10 +14,10 @@ import {
   setChannelAiPaused,
   setReturningCustomer,
   clearChannelConversation,
-} from '../channels/channel-conversations-repo';
-import { connectedInstagramForConversation } from '../channels/instagram-accounts-repo';
+} from '../channels';
+import { connectedInstagramForConversation } from '../channels';
 import { conversationTracking, recordConversion } from '../crm/tracking-repo';
-import { conversationCrm } from '../crm/crm-repo';
+import { conversationCrm } from '../crm';
 import { patchConversationCrm } from './crm';
 
 export async function handleChannelConversationApi(

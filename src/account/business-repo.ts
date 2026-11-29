@@ -2,7 +2,8 @@ import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules/change
 import { allRuleClosersActiveSql } from '../rules/repository';
 import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
-import { channelConfig, validateConfigPatch } from '../channels/config';
+import { channelConfig, validateConfigPatch } from '../channels/core/config';
+import { summarizeDeadLetters } from '../channels/core/dead-letters';
 import { isCrucialConfigComplete } from '../shared/business-rules';
 import { parseWorkspaceModules } from './workspace-modules';
 
@@ -175,8 +176,9 @@ interface AdminOverviewRow {
 }
 
 export async function listAdminOverview(db: D1Database) {
-  const { results } = await db
-    .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
+  const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
+    db
+      .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,
     (t.whatsapp_ai_enabled=1 OR EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
       AND a.channel='instagram' AND a.status='connected' AND a.ai_enabled=1)) AS ai_enabled,
@@ -184,7 +186,9 @@ export async function listAdminOverview(db: D1Database) {
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
     WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`)
-    .all<AdminOverviewRow>();
+      .all<AdminOverviewRow>(),
+    summarizeDeadLetters(db),
+  ]);
   const tenants = results.map(({ bot_config, phone_number_id, modules_json, ...row }) => {
     let config: BotConfig | null = null;
     try {
@@ -200,7 +204,10 @@ export async function listAdminOverview(db: D1Database) {
   });
   return {
     tenants,
+    dead_letters: recent,
     stats: {
+      dlq_24h,
+      dlq_7d,
       tenants_total: tenants.length,
       preparing: tenants.filter((t) => !t.ai_enabled).length,
       active: tenants.filter((t) => t.commercial_status === 'active').length,

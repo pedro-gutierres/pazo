@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 import type { Env } from './types';
 import type { SystemPromptParts } from '../attendance/prompt';
 

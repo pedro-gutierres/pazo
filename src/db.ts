@@ -1,6 +1,6 @@
-// Public repository surface. Storage is grouped by domain in ./repositories.
+// Public repository surface. Storage is grouped by domain.
 export * from './account/business-repo';
-export * from './channels/conversations-repo';
-export * from './agenda/repository';
+export * from './channels/core/conversations-repo';
+export * from './agenda';
 export * from './account/users-repo';
 export { isCrucialConfigComplete } from './shared/business-rules';

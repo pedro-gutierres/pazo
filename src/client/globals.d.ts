@@ -100,11 +100,11 @@ declare global {
       bind(...values: unknown[]): {
         first<T = unknown>(colName?: string): Promise<T | null>;
         all<T = unknown>(): Promise<{ results: T[] }>;
-        run(): Promise<{ meta: { changes: number; last_row_id?: number } }>;
+        run(): Promise<{ success: boolean; meta: { changes: number; last_row_id?: number } }>;
       };
       first<T = unknown>(colName?: string): Promise<T | null>;
       all<T = unknown>(): Promise<{ results: T[] }>;
-      run(): Promise<{ meta: { changes: number; last_row_id?: number } }>;
+      run(): Promise<{ success: boolean; meta: { changes: number; last_row_id?: number } }>;
     };
     batch<T = unknown>(
       statements: unknown[],
@@ -185,11 +185,11 @@ declare global {
     escapeHtml?: (value: unknown) => string;
     updateChatComposer?: () => void;
     openChannelChat?: (
-      channel: import('../channels/channels').SupportedChannel,
+      channel: import('../channels/core/channels').SupportedChannel,
       conversationId?: string,
     ) => Promise<void>;
     loadRuleChannels?: () => Promise<void>;
-    hasPendingRule?: (channel: import('../channels/channels').SupportedChannel) => boolean;
+    hasPendingRule?: (channel: import('../channels/core/channels').SupportedChannel) => boolean;
     refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
     refreshRuleOptions?: (rules: import('../rules/contract').ListedRule[]) => void;
     loadCatalogView?: (
@@ -204,7 +204,7 @@ declare global {
       ruleId?: string;
       createRule?: boolean;
       resumeCatalog?: boolean;
-      returnChannel?: import('../channels/channels').SupportedChannel;
+      returnChannel?: import('../channels/core/channels').SupportedChannel;
     }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: unknown[]) => void | Promise<void>;
@@ -220,7 +220,7 @@ declare global {
     currentWorkspaces?: import('../shared/types').WorkspaceSummary[];
     currentWorkspace?: import('../shared/types').WorkspaceSummary | null;
     activeConversationId?: string | null;
-    activeChannel?: import('../channels/channels').SupportedChannel;
+    activeChannel?: import('../channels/core/channels').SupportedChannel;
     readonly channelRevision?: number;
     activePhone?: string | null;
     conversations?: import('./types').ClientConversationSummary[];
@@ -238,12 +238,14 @@ declare global {
     loadFollowupView?: () => Promise<void>;
     openCrmChat?: (
       id: string,
-      channel?: import('../channels/channels').SupportedChannel,
+      channel?: import('../channels/core/channels').SupportedChannel,
     ) => Promise<void>;
     syncChatTrackingView?: () => void;
     leaveAttendancePage?: () => void;
     refreshAttendanceControls?: () => void;
-    selectAttendanceChannel?: (channel: import('../channels/channels').SupportedChannel) => void;
+    selectAttendanceChannel?: (
+      channel: import('../channels/core/channels').SupportedChannel,
+    ) => void;
     refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
@@ -284,7 +286,7 @@ declare global {
     agenda?: boolean,
   ) => string[];
   const isCrucialTrainingComplete: (
-    channel?: import('../channels/channels').SupportedChannel,
+    channel?: import('../channels/core/channels').SupportedChannel,
   ) => boolean;
   const goToTrainingAndHighlightMissing: () => void;
   const formatAudioSeconds: (secs: number | string | null | undefined) => string;

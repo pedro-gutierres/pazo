@@ -10,7 +10,7 @@ import {
 import { redactAssistantText } from './text';
 import { sameOriginRequest, readAssistantBody, assistantResponse } from '../shared/assistant-http';
 import type { Env } from '../shared/types';
-import { arrayBufferToBase64 } from '../channels/whatsapp';
+import { arrayBufferToBase64 } from '../channels';
 
 type SimulationFile = NonNullable<ReturnType<typeof simulationFileType>> & { bytes: ArrayBuffer };
 export class SimulationMediaError extends Error {

@@ -3,8 +3,8 @@ import type { AppointmentRecord } from '../db';
 import { isConfiguredPhoneNumberId, saveOutbound } from '../db';
 import { canStillOperate } from '../account/access';
 import { resolveTenantAccessToken } from '../account/auth';
-import { observeWhatsAppSend } from '../channels/whatsapp-health';
-import { whatsappTransport } from '../channels/transport';
+import { observeWhatsAppSend } from '../channels';
+import { whatsappTransport } from '../channels';
 
 const { sendText } = whatsappTransport;
 

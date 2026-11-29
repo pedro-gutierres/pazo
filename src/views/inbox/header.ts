@@ -4,7 +4,7 @@ import {
   connectionTab,
 } from '../../shared/dashboard-navigation';
 import { escapeHtml } from '../../shared/http';
-import type { SupportedChannel } from '../../channels/channels';
+import type { SupportedChannel } from '../../channels';
 import type { PortalContextSummary } from '../../shared/types';
 
 function channelMenu(channel: SupportedChannel, hasWorkspace: boolean) {

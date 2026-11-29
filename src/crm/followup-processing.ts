@@ -18,7 +18,7 @@ import {
   templateMatches,
 } from './followup-whatsapp';
 import { createRequestLimiter } from '../shared/limited-fetch';
-import { observeWhatsAppSend } from '../channels/whatsapp-health';
+import { observeWhatsAppSend } from '../channels';
 import { finishPlanUsage, reservePlanUsage } from '../billing/plans';
 import {
   beginFollowupSend,

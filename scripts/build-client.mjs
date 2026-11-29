@@ -19,7 +19,7 @@ await Promise.all(
     ['followup-page.ts', 'public/js/inbox/followup.js'],
     ['billing-page.ts', 'public/js/inbox/billing.js'],
     ['onboarding-page.ts', 'public/js/inbox/onboarding.js'],
-    ['core-page.ts', 'public/js/inbox/core.js'],
+    ['core/index.ts', 'public/js/inbox/core.js'],
     ['inbox-boot-body.ts', 'public/js/inbox/boot-body.js'],
     ['theme-init.ts', 'public/js/theme-init.js'],
     ['auth-pages.ts', 'public/js/auth-pages.js'],

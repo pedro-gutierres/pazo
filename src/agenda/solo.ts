@@ -1,5 +1,5 @@
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
-import { createProfessional, listProfessionals, updateProfessional } from './repository';
+import { createProfessional, listProfessionals, updateProfessional } from './professionals-repo';
 
 export interface DailyShift {
   start: string;

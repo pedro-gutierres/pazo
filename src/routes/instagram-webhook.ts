@@ -1,6 +1,6 @@
-import { instagramTransport } from '../channels/transport';
+import { instagramTransport } from '../channels';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
-import { connectedInstagramByExternalId } from '../channels/instagram-accounts-repo';
+import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
 
 export async function handleInstagramWebhook(

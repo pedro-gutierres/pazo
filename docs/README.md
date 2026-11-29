@@ -29,3 +29,4 @@ Use este índice como ordem recomendada de leitura para entender a arquitetura, 
 
 - [Rotação de Segredos e Manutenção de Superadmin](runbooks/rotate-secrets.md)
 - [Aplicação e Recuperação de Migrações D1](runbooks/d1-migration.md)
+- [Provisionamento e Monitoramento das Filas de Falhas](runbooks/queue-dead-letters.md)

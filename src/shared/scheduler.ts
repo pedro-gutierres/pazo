@@ -1,13 +1,14 @@
 // Executor nomeado e resiliente das rotinas agendadas (Cloudflare Cron Triggers).
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
 import { purgeExpiredPasswordResets } from '../account/users-repo';
-import { purgeExpiredSimulationData } from '../attendance/simulation';
-import { processStripeInbox } from '../billing/billing';
+import { purgeExpiredSimulationData } from '../attendance';
+import { processStripeInbox } from '../billing';
 import {
+  flushWhatsAppAlerts,
   processWhatsAppSyncRequests,
+  purgeDeadLetters,
   purgeWhatsAppSignupData,
-} from '../channels/whatsapp-coexistence';
-import { flushWhatsAppAlerts } from '../channels/whatsapp-health';
+} from '../channels';
 import { processFollowups, purgeFollowups } from '../crm/followup-processing';
 import {
   processIntegrationDeliveries,
@@ -34,9 +35,8 @@ const HOURLY_CHECKPOINT_TASK = 'hourly_maintenance';
 const HOURLY_CATCHUP_INTERVAL_MS = 65 * 60 * 1000;
 
 export async function runNamedTasks(tasks: NamedScheduledTask[]): Promise<TaskRunSummary[]> {
-  const settled = await Promise.allSettled(tasks.map((task) => task.run()));
+  const settled = await Promise.allSettled(tasks.map(async (task) => task.run()));
   const summaries: TaskRunSummary[] = [];
-  let firstCriticalError: unknown;
 
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i];
@@ -57,14 +57,10 @@ export async function runNamedTasks(tasks: NamedScheduledTask[]): Promise<TaskRu
       critical: Boolean(task.critical),
       error: outcome.reason,
     });
-    if (task.critical && firstCriticalError === undefined) {
-      firstCriticalError = outcome.reason;
-    }
   }
 
-  if (firstCriticalError !== undefined) {
-    throw firstCriticalError;
-  }
+  const failedCriticalTask = summaries.find((task) => task.critical && task.status === 'rejected');
+  if (failedCriticalTask) throw failedCriticalTask.error;
 
   return summaries;
 }
@@ -114,6 +110,7 @@ export async function runHourlyMaintenance(
     { name: 'purge_support_data', run: () => purgeExpiredSupportData(env.DB) },
     { name: 'purge_simulation_data', run: () => purgeExpiredSimulationData(env.DB) },
     { name: 'purge_password_resets', run: () => purgeExpiredPasswordResets(env.DB) },
+    { name: 'purge_queue_dead_letters', run: () => purgeDeadLetters(env.DB, scheduledTime) },
   ]);
 
   const allOk = summaries.every((item) => item.status === 'fulfilled');
@@ -156,6 +153,10 @@ export async function handleScheduled(
   }
   if (controller.cron === '0 * * * *') {
     await runHourlyMaintenance(env, controller.scheduledTime);
+    return;
+  }
+  if (controller.cron !== '0 23 * * *') {
+    console.warn('[CRON_UNKNOWN_SCHEDULE]', { cron: controller.cron });
     return;
   }
   console.log('[CRON] Executando rotina de confirmações automáticas de véspera às 20h...');

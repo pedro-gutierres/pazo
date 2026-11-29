@@ -1,0 +1,88 @@
+import { activeChannel, channelRevision, coreState } from './state';
+import { syncServerTime } from './clock';
+
+let polledMedia = { conversationId: null, ready: 0 };
+export const pollingState = {
+  isPollingBusy: false,
+  pollingInterval: null,
+};
+
+// 9. POLLING DE SINCRONIZAÇÃO EM SEGUNDO PLANO (1 ROW READ)
+export function startPolling() {
+  if (pollingState.pollingInterval) clearInterval(pollingState.pollingInterval);
+  pollingState.pollingInterval = setInterval(checkSync, 3500);
+}
+
+export async function checkSync() {
+  if (pollingState.isPollingBusy || document.hidden || document.body.dataset.view !== 'chat')
+    return;
+  if (!window.currentAccess?.can_read_history) return;
+  pollingState.isPollingBusy = true;
+  try {
+    const conversationId = coreState.activeConversationId;
+    const channel = activeChannel;
+    const revision = channelRevision;
+    const res = await window.pazoData.chat.sync(
+      {
+        conversationId,
+        lastId: coreState.highestKnownMsgId,
+        activeMessageId: coreState.highestActiveMsgId,
+      },
+      channel,
+    );
+    if (!res.ok) return;
+    const data = await res.json();
+    if (revision !== channelRevision || document.body.dataset.view !== 'chat') return;
+    if (data.server_time) syncServerTime(data.server_time);
+
+    if (data.has_new_global) {
+      coreState.highestKnownMsgId = data.latest_id;
+      await loadConversations(true);
+    }
+    if (
+      revision !== channelRevision ||
+      !conversationId ||
+      conversationId !== coreState.activeConversationId
+    )
+      return;
+
+    const target = coreState.conversations.find((c) => c.id === conversationId);
+    if (
+      target &&
+      channel === 'instagram' &&
+      typeof data.active_can_send === 'boolean' &&
+      Boolean(target.can_send) !== data.active_can_send
+    ) {
+      target.can_send = data.active_can_send;
+      window.updateChatComposer?.();
+      updateAiStatusUI();
+      renderConversationList();
+    }
+    const reason = data.active_handoff_reason ?? null;
+    const pauseChanged =
+      typeof data.active_ai_paused === 'boolean' &&
+      (coreState.activeAiPaused !== data.active_ai_paused ||
+        (target?.handoff_reason ?? null) !== reason);
+    if (pauseChanged) {
+      coreState.activeAiPaused = data.active_ai_paused;
+      if (target) {
+        target.ai_paused = coreState.activeAiPaused ? 1 : 0;
+        target.handoff_reason = reason;
+        target.handoff_at = data.active_handoff_at ?? null;
+      }
+      updateAiStatusUI();
+      renderConversationList();
+    }
+
+    const previousMedia = polledMedia.conversationId === conversationId ? polledMedia.ready : 0;
+    const ready = data.active_media_ready ?? 0;
+    if (data.has_new_active || previousMedia !== ready) {
+      await loadActiveMessages();
+    }
+    polledMedia = { conversationId, ready };
+  } catch (err) {
+    // Silêncio em polling
+  } finally {
+    pollingState.isPollingBusy = false;
+  }
+}

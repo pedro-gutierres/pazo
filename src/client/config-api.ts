@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 
 const business = '/api/business/config';
 const channelPath = (channel: SupportedChannel) => `/api/channels/${channel}/config`;

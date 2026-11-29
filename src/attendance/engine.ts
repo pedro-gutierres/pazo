@@ -10,8 +10,8 @@ import {
   selectedCatalogItems,
   type CatalogItem,
 } from '../catalog/catalog';
-import type { SupportedChannel } from '../channels/channels';
-import type { MeetingOffer } from '../channels/whatsapp-replies-repo';
+import type { SupportedChannel } from '../channels';
+import type { MeetingOffer } from '../channels';
 import {
   ruleMeeting,
   ruleWhatsAppLink,

@@ -6,10 +6,10 @@ import {
   professionalOffersService,
   selectedCatalogItems,
 } from '../catalog/catalog';
-import { channelConfig } from '../channels/config';
-import { splitInstagramText } from '../channels/instagram';
-import { currentReply, replyHistory, type Delivery } from '../channels/reply-context';
-import { arrayBufferToBase64 } from '../channels/whatsapp';
+import { channelConfig } from '../channels';
+import { splitInstagramText } from '../channels';
+import { currentReply, replyHistory, type Delivery } from '../channels';
+import { arrayBufferToBase64 } from '../channels';
 import {
   lastMeetingOffer,
   recordReplyOptOut,
@@ -17,7 +17,7 @@ import {
   type InboundRow,
   type MeetingOffer,
   type ReplyRun,
-} from '../channels/whatsapp-replies-repo';
+} from '../channels';
 import {
   confirmUpcomingAppointmentForContact,
   createAppointment,

@@ -1,6 +1,6 @@
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];

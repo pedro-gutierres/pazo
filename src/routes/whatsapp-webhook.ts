@@ -1,6 +1,6 @@
 import type { Env } from '../shared/types';
-import { whatsappTransport } from '../channels/transport';
-import { receiveWhatsAppCoexistence } from '../channels/whatsapp-coexistence';
+import { whatsappTransport } from '../channels';
+import { receiveWhatsAppCoexistence } from '../channels';
 import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
 
 const { verifySignature, extractJobs } = whatsappTransport;

@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 
 const base = (channel: SupportedChannel) => `/api/channels/${channel}/conversations`;
 const conversationPath = (channel: SupportedChannel, id: string) =>

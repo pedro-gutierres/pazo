@@ -499,7 +499,7 @@ export async function handleAccountRoutes(
 
     try {
       const overview = await listAdminOverview(env.DB);
-      return jsonResponse(overview);
+      return jsonResponse(overview, 200, { 'Cache-Control': 'no-store' });
     } catch (err) {
       console.error('Erro em /api/admin/overview:', String(err));
       return jsonResponse({ error: 'Erro ao carregar visão global.' }, 500);

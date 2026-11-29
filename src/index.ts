@@ -1,9 +1,12 @@
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
 import {
+  consumeDeadLetters,
+  DeferredWhatsAppReply,
+  isDeadLetterQueue,
   markWhatsAppImportExhausted,
+  processJob,
   processWhatsAppImport,
-} from './channels/whatsapp-coexistence';
-import { DeferredWhatsAppReply, processJob } from './channels/pipeline';
+} from './channels';
 import { startIntegrationDeliveries } from './crm/integration-deliveries';
 import { dispatchRequest } from './routes/dispatcher';
 import { htmlResponse, jsonResponse } from './shared/http';
@@ -73,6 +76,10 @@ export default {
     env: Env,
     ctx?: ExecutionContext,
   ): Promise<void> {
+    if (isDeadLetterQueue(batch.queue)) {
+      await consumeDeadLetters(env.DB, batch.queue, batch.messages);
+      return;
+    }
     for (const msg of batch.messages) {
       if ('objectKey' in msg.body) {
         try {

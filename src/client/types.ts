@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 import type {
   BotConfig,
   ClinicWhatsAppStatus,

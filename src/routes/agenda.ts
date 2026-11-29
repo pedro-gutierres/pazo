@@ -1,4 +1,4 @@
-import type { AppointmentService } from '../agenda/repository';
+import type { AppointmentService } from '../agenda';
 import {
   bookableCatalogServices,
   professionalOffersService,

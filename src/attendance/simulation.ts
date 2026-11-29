@@ -9,7 +9,7 @@ import {
   assistantUnavailable,
   isAssistantRequestId,
 } from '../shared/assistant-http';
-import { isSupportedChannel } from '../channels/channels';
+import { isSupportedChannel } from '../channels';
 import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
 import { findRule, ruleReference } from '../rules/repository';
 import { askPatientSimulation } from './simulation-ai';

@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 import { configApi } from './config-api';
 import { dashboardState } from './state';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';

@@ -3,7 +3,7 @@ import { getTenantById, isConfiguredPhoneNumberId } from '../db';
 import { businessSetup, workspaceSettingsMissing } from '../shared/business-rules';
 import { bookableCatalogServices } from '../catalog/catalog';
 import { effectivePlan } from '../billing/plans';
-import type { SupportedChannel } from '../channels/channels';
+import type { SupportedChannel } from '../channels/core/channels';
 import { parseWorkspaceModules } from './workspace-modules';
 import {
   resolveAttendance,
@@ -12,7 +12,7 @@ import {
   type ResolvedRule,
 } from '../rules/contract';
 import { loadChannelRule } from '../rules/repository';
-import type { InstagramAccount } from '../channels/instagram-accounts-repo';
+import type { InstagramAccount } from '../channels/instagram/instagram-accounts-repo';
 
 type AttendanceBlocker =
   | 'business_info'

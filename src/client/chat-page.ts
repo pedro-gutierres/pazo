@@ -1,95 +1,52 @@
+import type { SupportedChannel } from '../channels/core/channels';
+import { contactSearchRef, renderConversationList, filterChats } from './chat/conversation-list';
 import {
-  createChatAudioPlayers,
-  renderChatBubble,
-  renderChatMessageBody,
-} from './chat-message-view';
-import { conversationTab } from '../shared/dashboard-navigation';
-import type { SupportedChannel } from '../channels/channels';
-import { renderChatCrm } from './chat-crm';
-import { chatApi } from './chat-api';
-import { html, renderHtml, type TrustedHtml } from './html';
+  resetMessageHistory,
+  closeImageLightbox,
+  olderMessages,
+  renderMessages,
+  combineMessages,
+  loadOlderMessages,
+  toggleAudioPlayback,
+  toggleAudioTranscript,
+  openImageLightbox,
+  messageHistory,
+} from './chat/messages';
 import { dashboardState } from './state';
-import type { ConversationAttribution, ConversationConversions } from '../crm/tracking-contract';
+import {
+  resetAttachment,
+  updateChatComposer,
+  updateAiStatusUI,
+  attachmentInput,
+  handleSendMessage,
+  handleToggleAi,
+} from './chat/composer';
+import { resetChatTracking, renderChatTracking, syncChatTrackingView } from './chat/tracking';
+import { renderHtml, html } from './html';
+import { activeChatChannel } from './chat/context';
+import { chatApi } from './chat-api';
+import { detectProcedureFromChat, openAppointmentModalForCurrentPatient } from './chat/appointment';
+import { renderChatCrm } from './chat-crm';
+import { conversationTab } from '../shared/dashboard-navigation';
 
 let listRequest = 0;
-let sending = false;
-interface ImportedContact {
+export interface ImportedContact {
   contact_id: string;
   name: string | null;
   phone: string | null;
   username: string | null;
 }
-interface MessagePageItem {
+export interface MessagePageItem {
   id: number;
   created_at: string;
 }
-let contactSearch = { query: '', results: [] as ImportedContact[] };
-let contactSearchTimer: ReturnType<typeof setTimeout> | undefined;
-let olderMessages: MessagePageItem[] = [];
-let currentMessages: MessagePageItem[] = [];
-let olderCursor: number | null = null;
-
-function resetMessageHistory() {
-  olderMessages = [];
-  currentMessages = [];
-  olderCursor = null;
-}
-
-function combineMessages(...pages: MessagePageItem[][]) {
-  const messages = new Map<number, MessagePageItem>();
-  for (const page of pages) for (const message of page) messages.set(message.id, message);
-  return [...messages.values()].sort(
-    (a, b) =>
-      (parseIsoDate(a.created_at)?.getTime() ?? 0) - (parseIsoDate(b.created_at)?.getTime() ?? 0) ||
-      a.id - b.id,
-  );
-}
-const activeChatChannel = () => dashboardState.activeChannel ?? 'whatsapp';
-const attachmentInput = () => document.getElementById('chatAttachInput') as HTMLInputElement | null;
-
-function chatAiAvailable() {
-  return (
-    currentAccess?.channels?.[activeChatChannel()]?.can_operate ??
-    currentAccess?.can_operate === true
-  );
-}
-
-function updateChatComposer() {
-  const selected = dashboardState.conversations?.find(
-    (c) => c.id === dashboardState.activeConversationId,
-  );
-  const instagram = activeChatChannel() === 'instagram';
-  const available = Boolean(selected && (!instagram || selected.can_send));
-  const input = document.getElementById('messageInput');
-  if (input) {
-    input.disabled = !available || sending || Boolean(attachmentInput()?.files?.length);
-    input.placeholder =
-      selected && !available ? 'Conta do Instagram desconectada' : 'Escreva sua mensagem';
-  }
-  const button = document.getElementById('sendBtn');
-  if (button) button.disabled = !available || sending;
-  const attach = document.getElementById('chatAttachButton') as HTMLButtonElement | null;
-  if (attach) {
-    attach.hidden = !instagram;
-    attach.disabled = !available || sending;
-  }
-}
-
-function resetAttachment() {
-  const input = attachmentInput();
-  if (input) input.value = '';
-  const button = document.getElementById('chatAttachButton');
-  button?.setAttribute('aria-label', 'Anexar foto ou áudio');
-  const status = document.getElementById('chatAttachmentStatus');
-  if (status) {
-    status.textContent = '';
-    status.hidden = true;
-  }
-}
+export const contactSearchTimerRef: { value: ReturnType<typeof setTimeout> | undefined } = {
+  value: undefined,
+};
 
 function resetChatChannel(channel: SupportedChannel) {
-  contactSearch = { query: '', results: [] };
-  clearTimeout(contactSearchTimer);
+  contactSearchRef.value = { query: '', results: [] };
+  clearTimeout(contactSearchTimerRef.value);
   resetMessageHistory();
   dashboardState.activeChannel = channel;
   dashboardState.conversations = [];
@@ -134,7 +91,7 @@ function resetChatChannel(channel: SupportedChannel) {
 }
 
 // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
-async function loadConversations(isAutoRefresh = false) {
+export async function loadConversations(isAutoRefresh = false) {
   const request = ++listRequest;
   const channel = activeChatChannel();
   const revision = dashboardState.channelRevision;
@@ -187,127 +144,6 @@ async function loadConversations(isAutoRefresh = false) {
       );
     }
   }
-}
-
-function renderConversationList() {
-  const container = document.getElementById('conversationList');
-  const search = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
-  const list = dashboardState.conversations || [];
-
-  const filtered = list.filter(
-    (c) =>
-      (c.contact_name || '').toLowerCase().includes(search) ||
-      ('@' + (c.contact_username || '')).toLowerCase().includes(search) ||
-      (c.contact_wa_id || '').includes(search) ||
-      (c.last_body || '').toLowerCase().includes(search),
-  );
-
-  const contacts =
-    activeChatChannel() === 'whatsapp' && search && search === contactSearch.query
-      ? contactSearch.results.filter(
-          (contact) => !list.some((row) => row.external_contact_id === contact.contact_id),
-        )
-      : [];
-  if (filtered.length === 0 && contacts.length === 0) {
-    renderHtml(
-      container,
-      html`<div class="p-8 text-center text-pazo-muted text-xs">Nenhuma conversa encontrada.</div>`,
-    );
-    return;
-  }
-
-  const channelAvailable = chatAiAvailable();
-  const instagram = activeChatChannel() === 'instagram';
-
-  renderHtml(
-    container,
-    html`${filtered.map((c) => {
-      const trainingComplete = channelAvailable && (!instagram || Boolean(c.can_send));
-      const isSelected = c.id === dashboardState.activeConversationId;
-      const initial = (c.contact_name || c.contact_wa_id)[0].toUpperCase();
-      const timeStr = formatConversationItemTime(c.last_created_at);
-      const isAiOn = trainingComplete && c.ai_paused === 0;
-      const statusDotClass = !trainingComplete
-        ? 'bg-rose-500'
-        : isAiOn
-          ? 'bg-[var(--pazo-accent)]'
-          : 'bg-amber-500';
-      const statusBadgeClass = !trainingComplete
-        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40'
-        : isAiOn
-          ? 'bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] border border-[var(--pazo-accent-line)] '
-          : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40';
-      const statusBadgeText = !trainingComplete
-        ? 'IA Desligada'
-        : isAiOn
-          ? 'IA respondendo'
-          : 'IA Pausada';
-      const campaign =
-        currentAccess?.modules?.tracking &&
-        (c.attribution_campaign || (c.attribution_source === 'meta_ctwa' ? 'Anúncio Meta' : ''));
-
-      return html`<div
-        data-chat-id="${c.id}"
-        class="p-3.5 flex items-center gap-3 cursor-pointer transition select-none ${
-          isSelected ? 'bg-pazo-accent-soft border-l-2 border-pazo-accent' : 'hover:bg-pazo-soft'
-        }"
-      >
-        <div class="relative shrink-0">
-          <div
-            class="w-10 h-10 rounded-full bg-pazo-soft border border-pazo-line text-pazo-text flex items-center justify-center font-semibold text-sm uppercase"
-          >
-            ${initial}
-          </div>
-          <span
-            class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-pazo-panel ${statusDotClass}"
-          ></span>
-        </div>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center justify-between gap-2 mb-0.5">
-            <h4 class="text-xs font-semibold text-pazo-text truncate">
-              ${c.contact_name || c.contact_wa_id}
-            </h4>
-            <span class="text-[10px] text-pazo-muted font-medium tabular-nums shrink-0"
-              >${timeStr}</span
-            >
-          </div>
-          <p class="text-[11px] text-pazo-muted truncate">
-            ${
-              c.last_direction === 'out' ? html`<span class="text-pazo-text/70">Você: </span>` : ''
-            }${(c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: ')}
-          </p>
-          <div class="flex items-center gap-1.5 mt-1.5">
-            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${statusBadgeClass}">
-              ${statusBadgeText}
-            </span>
-            ${
-              campaign
-                ? html`<span
-                  class="truncate rounded-md bg-pazo-soft border border-pazo-line px-1.5 py-0.5 text-[10px] font-medium text-pazo-muted"
-                  >${campaign}</span
-                >`
-                : ''
-            }
-          </div>
-        </div>
-      </div>`;
-    })}${
-      contacts.length
-        ? html`<h3 class="px-3 pt-3 text-xs font-semibold">Contatos do WhatsApp</h3>${contacts.map(
-            (contact) => html`<button
-            type="button"
-            data-imported-contact="${contact.contact_id}"
-            class="block w-full px-3 py-2 text-left text-xs hover:bg-pazo-soft"
-          >
-            ${contact.name || contact.username || contact.phone || 'Contato do WhatsApp'}
-            ${
-              contact.phone ? html`<span class="block text-pazo-muted">${contact.phone}</span>` : ''
-            }
-          </button>`,
-          )}`
-        : ''
-    }`,
-  );
 }
 
 async function selectChat(conversationId) {
@@ -368,7 +204,7 @@ async function selectChat(conversationId) {
   await loadActiveMessages();
 }
 
-async function loadActiveMessages() {
+export async function loadActiveMessages() {
   const conversationId = dashboardState.activeConversationId;
   if (!conversationId) return;
   const channel = activeChatChannel();
@@ -400,9 +236,9 @@ async function loadActiveMessages() {
 
     if (channel === 'whatsapp') {
       if (!msgs.length) resetMessageHistory();
-      currentMessages = msgs;
-      if (!olderMessages.length) olderCursor = data.before ?? null;
-      renderMessages(combineMessages(olderMessages, currentMessages));
+      messageHistory.currentMessages = msgs;
+      if (!olderMessages.length) messageHistory.olderCursor = data.before ?? null;
+      renderMessages(combineMessages(olderMessages, messageHistory.currentMessages));
     } else renderMessages(msgs);
     detectProcedureFromChat(msgs);
     renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
@@ -422,564 +258,6 @@ async function loadActiveMessages() {
   } catch (err) {
     console.error('Erro ao carregar mensagens:', err);
   }
-}
-
-const conversionForm = document.getElementById('chatConversionForm') as HTMLFormElement | null;
-const conversionToggle = document.getElementById('toggleChatConversion');
-const trackingDialog = document.getElementById('chatTrackingDialog') as HTMLDialogElement | null;
-const amountFormat = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const saleDateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-let conversionDraft:
-  | { conversationId: string; value: number; notes: string; key: string; expectedCount: number }
-  | undefined;
-let trackingConversation: string | null = null;
-let currentSaleCount = 0;
-
-function syncChatTrackingView() {
-  const modules = currentAccess?.modules;
-  const enabled = Boolean(
-    dashboardState.activeConversationId && (modules?.tracking || modules?.crm || modules?.followup),
-  );
-  const card = document.getElementById('chatTrackingCard');
-  const mobileButton = document.getElementById('openChatTracking');
-  const visible = enabled && trackingConversation === dashboardState.activeConversationId;
-  if (card) card.hidden = !visible;
-  if (mobileButton) mobileButton.hidden = !visible;
-  for (const [id, allowed] of [
-    ['chatCrmDetail', modules?.crm],
-    ['chatFollowupDetail', modules?.followup],
-    ['chatAttributionDetails', modules?.tracking],
-  ] as const) {
-    if (!allowed) document.getElementById(id)?.setAttribute('hidden', '');
-  }
-  if (!enabled && trackingDialog?.open) trackingDialog.close();
-}
-
-function resetChatTracking() {
-  trackingConversation = null;
-  conversionDraft = undefined;
-  currentSaleCount = 0;
-  renderChatCrm(null, null, null, loadActiveMessages);
-  if (conversionForm) {
-    conversionForm.reset();
-    conversionForm.hidden = true;
-  }
-  conversionToggle?.setAttribute('aria-expanded', 'false');
-  const status = document.getElementById('chatConversionStatus');
-  if (status) status.textContent = '';
-  syncChatTrackingView();
-}
-
-function renderChatTracking(
-  attribution?: ConversationAttribution | null,
-  conversions?: ConversationConversions,
-  hasCrmDetails = false,
-) {
-  const details = document.getElementById('chatAttributionDetails');
-  const total = document.getElementById('chatConversionTotal');
-  const history = document.getElementById('chatConversionList');
-  if (!details || !total || !history) return;
-  trackingConversation = conversions || hasCrmDetails ? dashboardState.activeConversationId : null;
-  currentSaleCount = conversions?.count ?? 0;
-  details.hidden = currentAccess?.modules?.tracking !== true;
-  document.getElementById('chatTrackingHeading')!.textContent = details.hidden
-    ? 'Oportunidade e follow-up'
-    : 'Origem do tráfego';
-  document.getElementById('chatSales')!.hidden = !conversions;
-  syncChatTrackingView();
-  if (!conversions) return;
-  details.replaceChildren();
-  const source = attribution?.source;
-  for (const [label, value] of [
-    [
-      'Origem',
-      source === 'meta_ctwa'
-        ? 'Anúncio Meta'
-        : source === 'text_rule'
-          ? attribution.source_label || 'Regra de mensagem'
-          : source === 'organic'
-            ? 'Orgânica'
-            : 'Sem atribuição',
-    ],
-    ['Campanha', attribution?.campaign_label],
-    ['Anúncio', attribution?.ad_headline || attribution?.ad_source_id],
-    ['Clique do WhatsApp', attribution?.has_ctwa_clid ? 'Capturado' : 'Sem identificação'],
-  ]) {
-    if (!value) continue;
-    const term = document.createElement('dt');
-    term.className = 'font-semibold';
-    term.textContent = label;
-    const description = document.createElement('dd');
-    description.textContent = value;
-    details.append(term, description);
-  }
-  total.textContent = conversions.count
-    ? conversions.count +
-      (conversions.count === 1 ? ' venda · ' : ' vendas · ') +
-      amountFormat.format(conversions.total_cents / 100)
-    : 'Nenhuma venda registrada.';
-  history.replaceChildren();
-  for (const sale of conversions.recent) {
-    const row = document.createElement('li');
-    row.className = 'rounded-lg border border-pazo-line bg-pazo-panel p-2 break-words';
-    const date = new Date(sale.created_at.replace(' ', 'T') + 'Z');
-    const description = document.createElement('strong');
-    description.textContent = amountFormat.format(sale.value_cents / 100) + ' · ' + sale.actor_name;
-    const meta = document.createElement('p');
-    meta.textContent = Number.isNaN(date.valueOf()) ? '' : saleDateFormat.format(date);
-    row.append(description, meta);
-    if (sale.notes) {
-      const note = document.createElement('p');
-      note.textContent = sale.notes;
-      row.append(note);
-    }
-    history.append(row);
-  }
-}
-
-conversionToggle?.addEventListener('click', async () => {
-  if (!conversionForm) return;
-  const id = dashboardState.activeConversationId;
-  const opening = conversionForm.hidden;
-  if (opening) await loadActiveMessages();
-  if (id !== dashboardState.activeConversationId) return;
-  conversionForm.hidden = !opening;
-  conversionToggle.setAttribute('aria-expanded', String(opening));
-  if (opening) conversionForm.querySelector('input')?.focus();
-});
-
-conversionForm?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const conversationId = dashboardState.activeConversationId;
-  const status = document.getElementById('chatConversionStatus');
-  const submit = (event as SubmitEvent).submitter as HTMLButtonElement | null;
-  if (
-    !conversationId ||
-    !status ||
-    submit?.disabled ||
-    (!currentAccess?.modules?.tracking && !currentAccess?.modules?.crm)
-  )
-    return;
-  const fields = new FormData(conversionForm);
-  const value = Number(fields.get('value'));
-  const notes = String(fields.get('notes') || '').trim();
-  if (
-    conversionDraft?.conversationId !== conversationId ||
-    conversionDraft.value !== value ||
-    conversionDraft.notes !== notes
-  ) {
-    conversionDraft = {
-      conversationId,
-      value,
-      notes,
-      key: crypto.randomUUID(),
-      expectedCount: currentSaleCount,
-    };
-  }
-  if (submit) submit.disabled = true;
-  status.textContent = 'Salvando venda…';
-  try {
-    const response = await chatApi.conversion(
-      conversationId,
-      value,
-      notes,
-      conversionDraft.key,
-      conversionDraft.expectedCount,
-      activeChatChannel(),
-    );
-    const data = await response.json();
-    if (conversationId !== dashboardState.activeConversationId) return;
-    if (!response.ok) {
-      if (response.status === 409) {
-        conversionDraft = undefined;
-        await loadActiveMessages();
-      }
-      throw new Error(data.error || 'Não foi possível salvar a venda.');
-    }
-    conversionDraft = undefined;
-    conversionForm.reset();
-    conversionForm.hidden = true;
-    conversionToggle?.setAttribute('aria-expanded', 'false');
-    status.textContent = 'Venda registrada.';
-    await loadActiveMessages();
-  } catch (error) {
-    if (conversationId === dashboardState.activeConversationId)
-      status.textContent =
-        error instanceof Error ? error.message : 'Não foi possível salvar a venda.';
-  } finally {
-    if (submit) submit.disabled = false;
-  }
-});
-
-document.getElementById('openChatTracking')?.addEventListener('click', () => {
-  const card = document.getElementById('chatTrackingCard');
-  if (!card || !trackingDialog || trackingDialog.open) return;
-  document.getElementById('chatTrackingMobile')?.append(card);
-  trackingDialog.showModal();
-});
-trackingDialog?.addEventListener('close', () => {
-  const card = document.getElementById('chatTrackingCard');
-  if (card) document.getElementById('chatTrackingHome')?.append(card);
-});
-
-const { bindAudioPlayers, toggleAudioPlayback, toggleAudioTranscript } = createChatAudioPlayers(
-  () => document.getElementById('messagesArea'),
-);
-
-function mediaUrl(id: number, attachment?: number, download = false) {
-  const query = new URLSearchParams({ msg_id: String(id) });
-  const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
-  if (workspace) query.set('w', workspace);
-  if (attachment !== undefined) query.set('attachment', String(attachment));
-  if (download) query.set('download', '1');
-  return '/api/media?' + query.toString();
-}
-
-function openImageLightbox(msgId, attachment?: number) {
-  const modal = document.getElementById('imageLightboxModal');
-  const img = document.getElementById('lightboxImg');
-  const dl = document.getElementById('lightboxDownloadBtn');
-  if (!modal || !img || !dl) return;
-  delete modal.dataset.simulation;
-  img.src = mediaUrl(msgId, attachment);
-  dl.href = mediaUrl(msgId, attachment, true);
-  modal.classList.remove('hidden');
-}
-
-function closeImageLightbox() {
-  const modal = document.getElementById('imageLightboxModal');
-  const img = document.getElementById('lightboxImg');
-  if (modal) modal.classList.add('hidden');
-  if (img) img.src = '';
-}
-
-async function loadOlderMessages(button: HTMLButtonElement) {
-  const id = dashboardState.activeConversationId;
-  const before = olderCursor;
-  if (!id || !before || activeChatChannel() !== 'whatsapp' || button.disabled) return;
-  const revision = dashboardState.channelRevision;
-  button.disabled = true;
-  try {
-    const response = await chatApi.messages(id, 'whatsapp', before);
-    const data = await response.json();
-    if (!response.ok) throw new Error();
-    if (id !== dashboardState.activeConversationId || revision !== dashboardState.channelRevision)
-      return;
-    olderMessages = combineMessages(data.messages ?? [], olderMessages);
-    olderCursor = data.before ?? null;
-    renderMessages(combineMessages(olderMessages, currentMessages), true);
-    document.querySelector('[data-chat-action="older"]')?.focus();
-  } catch {
-    showToast('Não foi possível carregar as mensagens anteriores.', 'rose');
-  } finally {
-    button.disabled = false;
-  }
-}
-
-function renderMessages(msgs, keepScroll = false) {
-  const area = document.getElementById('messagesArea');
-  if (msgs.length === 0) {
-    renderHtml(
-      area,
-      html`<div class="h-full flex items-center justify-center text-pazo-muted text-xs">
-        Nenhuma mensagem nesta conversa ainda.
-      </div>`,
-    );
-    return;
-  }
-
-  const previousHeight = area.scrollHeight;
-  const previousTop = area.scrollTop;
-  let lastDateKey = null;
-  const htmlParts: TrustedHtml[] =
-    olderCursor && activeChatChannel() === 'whatsapp'
-      ? [
-          html`<button type="button" class="pazo-secondary self-center" data-chat-action="older">
-            Carregar mensagens anteriores
-          </button>`,
-        ]
-      : [];
-
-  msgs.forEach((m) => {
-    const d = parseIsoDate(m.created_at);
-    const dateKey = d ? getBrasiliaDateKey(d) : 'sem_data';
-
-    if (d && dateKey !== lastDateKey) {
-      lastDateKey = dateKey;
-      const dividerLabel = getWhatsAppDateDividerLabel(d);
-      htmlParts.push(html`<div class="flex justify-center my-3.5 sticky top-1 z-10 select-none">
-        <span
-          class="px-3.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-pazo-panel text-pazo-muted border border-pazo-line"
-        >
-          ${dividerLabel}
-        </span>
-      </div>`);
-    }
-
-    const isPatient = m.direction === 'in';
-    const isHumanAgent = m.status === 'human';
-    const timeStr = formatMessageTime(m.created_at);
-    const extras = (m.attachments || []).map((file) => {
-      const position = Number(file.position);
-      const url = mediaUrl(m.id, position);
-      return file.media_type === 'image'
-        ? html`<img
-              loading="lazy"
-              src="${url}"
-              alt="Foto da conversa"
-              data-chat-action="image"
-              data-msg-id="${m.id}"
-              data-attachment="${position}"
-              class="max-w-full max-h-64 rounded-xl cursor-zoom-in"
-            /><span class="hidden">Foto indisponível</span>`
-        : html`<audio
-            controls
-            preload="metadata"
-            src="${url}"
-            class="max-w-full"
-            aria-label="Áudio da conversa"
-          ></audio>`;
-    });
-    const bodyHtml = html`${renderChatMessageBody(m, mediaUrl)}${extras}`;
-
-    htmlParts.push(
-      renderChatBubble({
-        isPatient,
-        isHumanAgent,
-        bodyHtml,
-        timeStr,
-        delivery:
-          m.wa_origin === 'business_app'
-            ? 'Enviada pelo celular'
-            : m.wa_origin === 'history'
-              ? 'Histórico importado'
-              : m.channel === 'instagram'
-                ? 'Envio confirmado pela Meta'
-                : 'Entregue e sincronizado',
-      }),
-    );
-  });
-
-  renderHtml(area, html`${htmlParts}`);
-  bindAudioPlayers();
-  area.scrollTop = keepScroll
-    ? area.scrollHeight - previousHeight + previousTop
-    : area.scrollHeight;
-}
-
-function updateAiStatusUI() {
-  const badge = document.getElementById('activeAiBadge');
-  const toggleBtn = document.getElementById('toggleAiBtn');
-  const toggleText = document.getElementById('toggleAiText');
-  const toggleIcon = document.getElementById('toggleAiIcon');
-  const sideText = document.getElementById('sideAiStatusText');
-  const sideBtn = document.getElementById('sideToggleAiBtn');
-
-  const target = dashboardState.conversations.find(
-    (item) => item.id === dashboardState.activeConversationId,
-  );
-  const reason = dashboardState.activeAiPaused ? target?.handoff_reason : null;
-  for (const id of ['chatHandoffNotice', 'sideHandoffNotice']) {
-    const notice = document.getElementById(id);
-    if (!notice) continue;
-    notice.classList.toggle('hidden', !reason);
-    notice.querySelector('[data-handoff-reason]').textContent =
-      typeof reason === 'string' ? reason : '';
-  }
-
-  badge.classList.remove('hidden');
-  toggleBtn.classList.remove('hidden');
-
-  if (
-    (currentAccess && !chatAiAvailable()) ||
-    (activeChatChannel() === 'instagram' && !target?.can_send)
-  ) {
-    badge.className = 'text-xs text-pazo-muted';
-    badge.textContent = 'IA indisponível neste canal';
-    toggleBtn.classList.add('hidden');
-    sideText.textContent = 'IA indisponível neste canal';
-    sideBtn.classList.add('hidden');
-    return;
-  }
-
-  if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
-    badge.className =
-      'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60';
-    badge.innerText = 'Preencha os dados do negócio';
-
-    toggleBtn.className =
-      'text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition shadow-sm';
-    toggleIcon.className = 'fa-solid fa-lock text-[10px]';
-    toggleText.innerText = 'Preencher informações';
-
-    sideText.innerText = 'Aguardando dados do negócio';
-    sideText.className = 'font-bold text-rose-600 dark:text-rose-400';
-    sideBtn.classList.add('hidden');
-    return;
-  }
-
-  sideBtn.classList.remove('hidden');
-
-  if (dashboardState.activeAiPaused) {
-    badge.className =
-      'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60';
-    badge.innerText = 'Com a equipe';
-
-    toggleBtn.className =
-      'text-xs font-semibold px-3 py-1.5 rounded-xl pazo-filled flex items-center gap-1.5 transition shadow-sm';
-    toggleIcon.className = 'fa-solid fa-play text-[10px]';
-    toggleText.innerText = 'Reativar IA neste Chat';
-
-    sideText.innerText = 'IA Pausada (Você no controle)';
-    sideText.className = 'font-bold text-amber-600 dark:text-amber-400';
-  } else {
-    badge.className =
-      'text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] border border-[var(--pazo-accent-line)] ';
-    badge.innerText = 'IA disponível';
-
-    toggleBtn.className =
-      'text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white flex items-center gap-1.5 transition shadow-sm';
-    toggleIcon.className = 'fa-solid fa-pause text-[10px]';
-    toggleText.innerText = 'Pausar IA (Assumir)';
-
-    sideText.innerText = 'IA disponível nesta conversa';
-    sideText.className = 'font-bold text-[var(--pazo-accent)] ';
-  }
-}
-
-async function handleSendMessage(e) {
-  e.preventDefault();
-  const input = document.getElementById('messageInput');
-  const conversationId = dashboardState.activeConversationId;
-  const revision = dashboardState.channelRevision;
-  const channel = activeChatChannel();
-  const message = (channel === 'instagram' && attachmentInput()?.files?.[0]) || input.value.trim();
-  if (sending || !message || !conversationId) return;
-  const isCurrent = () =>
-    revision === dashboardState.channelRevision &&
-    conversationId === dashboardState.activeConversationId;
-  sending = true;
-  updateChatComposer();
-  try {
-    const res = await chatApi.send(conversationId, message, channel);
-    if (res.status === 401) {
-      window.location.href = '/login';
-      return;
-    }
-    const data = await res.json();
-    if (!isCurrent()) return;
-    if (data.success || data.sent_parts || data.uncertain) {
-      if (typeof message === 'string') input.value = '';
-      resetAttachment();
-    }
-    if (data.ai_paused) {
-      dashboardState.activeAiPaused = true;
-      const target = dashboardState.conversations.find((c) => c.id === conversationId);
-      if (target) target.ai_paused = 1;
-      updateAiStatusUI();
-      renderConversationList();
-    }
-    if (data.warning) showToast(data.warning, 'amber');
-    else if (!res.ok || !data.success) throw new Error(data.error || 'Erro ao enviar mensagem');
-    if (data.success || data.sent_parts) await loadActiveMessages();
-    if (isCurrent()) await loadConversations(true);
-  } catch (err) {
-    if (isCurrent())
-      showToast(err instanceof Error ? err.message : 'Erro ao enviar mensagem', 'rose');
-  } finally {
-    sending = false;
-    updateChatComposer();
-  }
-}
-
-async function handleToggleAi() {
-  const conversationId = dashboardState.activeConversationId;
-  if (!conversationId) return;
-  if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
-    goToTrainingAndHighlightMissing();
-    return;
-  }
-  const targetState = !dashboardState.activeAiPaused;
-  const revision = dashboardState.channelRevision;
-
-  try {
-    const res = await chatApi.pause(conversationId, targetState, activeChatChannel());
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
-    if (
-      revision !== dashboardState.channelRevision ||
-      conversationId !== dashboardState.activeConversationId
-    )
-      return;
-
-    dashboardState.activeAiPaused = data.ai_paused ?? targetState;
-    const target = dashboardState.conversations.find((c) => c.id === conversationId);
-    if (target) {
-      target.ai_paused = dashboardState.activeAiPaused ? 1 : 0;
-      target.handoff_reason = data.handoff_reason ?? null;
-      target.handoff_at = data.handoff_at ?? null;
-    }
-    updateAiStatusUI();
-    renderConversationList();
-
-    await loadConversations(true);
-  } catch (err) {
-    showToast('Não foi possível alterar o status da IA.', 'rose');
-  }
-}
-
-function detectProcedureFromChat(msgs) {
-  const container = document.getElementById('sideProcedureDetected');
-  const allText = msgs
-    .map((m) => m.body)
-    .join(' ')
-    .toLowerCase();
-
-  const procedures = [
-    'botox',
-    'toxina botulínica',
-    'preenchimento',
-    'harmonização',
-    'clareamento',
-    'aparelho',
-    'invisalign',
-    'implante',
-    'lentes',
-    'canal',
-    'limpeza',
-    'siso',
-    'papada',
-  ];
-
-  const found = procedures.filter((p) => allText.includes(p));
-  if (found.length > 0) {
-    renderHtml(
-      container,
-      html`${found.map(
-        (p) => html`<span
-          class="inline-block px-2 py-0.5 rounded-md bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] font-bold text-[10px] mr-1 mb-1 capitalize border border-[var(--pazo-accent-line)] "
-          >${p}</span
-        >`,
-      )}`,
-    );
-  } else {
-    container.innerText = 'Em análise pela conversa...';
-  }
-}
-
-function openAppointmentModalForCurrentPatient() {
-  if (!dashboardState.activePhone) return;
-  const target = dashboardState.conversations.find(
-    (c) => c.id === dashboardState.activeConversationId,
-  );
-  const name = target?.contact_name || '';
-
-  document.getElementById('appPatientName').value = name;
-  document.getElementById('appPatientPhone').value =
-    activeChatChannel() === 'instagram' ? '' : dashboardState.activePhone;
-  if (activeChatChannel() === 'instagram') {
-    openAppointmentModal('', '', '09:00', dashboardState.activeConversationId, 'instagram');
-  } else openAppointmentModal('', '', '09:00', dashboardState.activeConversationId);
 }
 
 async function handleClearCurrentChat() {
@@ -1009,28 +287,6 @@ async function handleClearCurrentChat() {
       }
     },
   );
-}
-
-function filterChats() {
-  clearTimeout(contactSearchTimer);
-  renderConversationList();
-  const query = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
-  if (activeChatChannel() !== 'whatsapp' || query.length < 2) return;
-  const revision = dashboardState.channelRevision;
-  contactSearchTimer = setTimeout(async () => {
-    try {
-      const response = await chatApi.contacts(query);
-      if (!response.ok) return;
-      const data = await response.json();
-      if (
-        revision !== dashboardState.channelRevision ||
-        (document.getElementById('searchInput')?.value || '').toLowerCase().trim() !== query
-      )
-        return;
-      contactSearch = { query, results: data.contacts ?? [] };
-      renderConversationList();
-    } catch {}
-  }, 250);
 }
 
 async function openImportedContact(contact: string) {

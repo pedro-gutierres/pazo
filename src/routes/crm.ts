@@ -19,7 +19,7 @@ import {
   requiredText,
   type Actor,
   type Input,
-} from '../crm/crm-repo';
+} from '../crm';
 import { followupRules } from '../crm/followup-repo';
 import { conversionKey, validReais } from '../crm/tracking-repo';
 import type { Env, Tenant } from '../shared/types';

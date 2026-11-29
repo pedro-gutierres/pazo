@@ -1,0 +1,433 @@
+import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
+import { type UserRecord, getUserByEmail } from '../db';
+import { getTeamByOwner, validateWorkspaceScope, listOwnerWorkspaces } from './team-repo';
+import { TeamError, teamRoleLabel } from './team-common';
+import { teamPortalOrigin } from './portal-host';
+import { sendTeamInviteEmail } from './email';
+import { verifyPassword, hashPassword } from './auth';
+import { generateUserSlug } from '../shared/slug';
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function generateInviteToken(): string {
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+export async function hashInviteToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function parseWorkspaceIdArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createTeamInvite(
+  db: D1Database,
+  env: Env,
+  url: URL,
+  owner: Pick<UserRecord, 'id' | 'name' | 'email'>,
+  body: {
+    name?: unknown;
+    email?: unknown;
+    role?: unknown;
+    all_workspaces?: unknown;
+    workspace_ids?: unknown;
+  },
+) {
+  const team = await getTeamByOwner(db, owner.id);
+  if (!team) {
+    throw new TeamError(
+      'Configure o nome e o endereço do portal da equipe antes de enviar convites.',
+      400,
+      'TEAM_NOT_CONFIGURED',
+    );
+  }
+
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (name.length < 2 || name.length > 80) {
+    throw new TeamError('Informe o nome do convidado (entre 2 e 80 caracteres).', 400);
+  }
+
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
+    throw new TeamError('Informe um e-mail válido.', 400);
+  }
+  if (email === owner.email.trim().toLowerCase()) {
+    throw new TeamError('Você já é o titular desta conta.', 400);
+  }
+
+  const role = body.role === 'admin' || body.role === 'member' ? body.role : null;
+  if (!role) {
+    throw new TeamError('Escolha o papel do membro: Atendente ou Gestor.', 400);
+  }
+
+  const existingUser = await getUserByEmail(db, email);
+  if (existingUser) {
+    const alreadyMember = await db
+      .prepare('SELECT id FROM team_members WHERE team_id = ?1 AND user_id = ?2')
+      .bind(team.id, existingUser.id)
+      .first();
+    if (alreadyMember) {
+      throw new TeamError('Este usuário já faz parte da sua equipe.', 409, 'ALREADY_MEMBER');
+    }
+  }
+
+  const scope = await validateWorkspaceScope(db, owner.id, body.all_workspaces, body.workspace_ids);
+  const rawToken = generateInviteToken();
+  const tokenHash = await hashInviteToken(rawToken);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString();
+  const inviteId = `inv-${crypto.randomUUID()}`;
+
+  await db
+    .prepare(`
+    INSERT INTO team_invites (id, team_id, name, email, role, all_workspaces, workspace_ids_json, token_hash, invited_by_user_id, expires_at, created_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+    ON CONFLICT(team_id, email) DO UPDATE SET
+      name = excluded.name,
+      role = excluded.role,
+      all_workspaces = excluded.all_workspaces,
+      workspace_ids_json = excluded.workspace_ids_json,
+      token_hash = excluded.token_hash,
+      invited_by_user_id = excluded.invited_by_user_id,
+      expires_at = excluded.expires_at,
+      created_at = excluded.created_at
+  `)
+    .bind(
+      inviteId,
+      team.id,
+      name,
+      email,
+      role,
+      scope.allWorkspaces ? 1 : 0,
+      JSON.stringify(scope.workspaceIds),
+      tokenHash,
+      owner.id,
+      expiresAt,
+      nowIso,
+    )
+    .run();
+
+  const saved = await db
+    .prepare(
+      'SELECT id, name, email, role, all_workspaces, workspace_ids_json, expires_at, created_at FROM team_invites WHERE team_id = ?1 AND email = ?2',
+    )
+    .bind(team.id, email)
+    .first<{
+      id: string;
+      name: string;
+      email: string;
+      role: TeamRole;
+      all_workspaces: number;
+      workspace_ids_json: string;
+      expires_at: string;
+      created_at: string;
+    }>();
+
+  const portalUrl = teamPortalOrigin(url, env, team.slug);
+  const inviteUrl = `${portalUrl}/convite/${rawToken}`;
+  const emailRes = await sendTeamInviteEmail(env, {
+    to: email,
+    inviteeName: name,
+    teamName: team.name,
+    inviterName: owner.name || owner.email,
+    roleLabel: teamRoleLabel(role),
+    inviteUrl,
+    portalUrl,
+  });
+
+  return {
+    invite: {
+      id: saved?.id ?? inviteId,
+      name,
+      email,
+      role,
+      all_workspaces: scope.allWorkspaces,
+      workspace_ids: scope.workspaceIds,
+      expires_at: expiresAt,
+      created_at: saved?.created_at ?? nowIso,
+      expired: false,
+    },
+    inviteUrl,
+    emailSent: emailRes.success,
+  };
+}
+
+export async function resendTeamInvite(
+  db: D1Database,
+  env: Env,
+  url: URL,
+  owner: Pick<UserRecord, 'id' | 'name' | 'email'>,
+  inviteId: string,
+) {
+  const team = await getTeamByOwner(db, owner.id);
+  if (!team) throw new TeamError('Equipe não encontrada.', 404);
+
+  const invite = await db
+    .prepare(
+      'SELECT id, name, email, role, all_workspaces, workspace_ids_json FROM team_invites WHERE id = ?1 AND team_id = ?2',
+    )
+    .bind(inviteId, team.id)
+    .first<{
+      id: string;
+      name: string;
+      email: string;
+      role: TeamRole;
+      all_workspaces: number;
+      workspace_ids_json: string;
+    }>();
+  if (!invite) throw new TeamError('Convite não encontrado.', 404);
+
+  const rawToken = generateInviteToken();
+  const tokenHash = await hashInviteToken(rawToken);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString();
+
+  await db
+    .prepare(
+      'UPDATE team_invites SET token_hash = ?1, expires_at = ?2, created_at = ?3 WHERE id = ?4 AND team_id = ?5',
+    )
+    .bind(tokenHash, expiresAt, nowIso, invite.id, team.id)
+    .run();
+
+  const portalUrl = teamPortalOrigin(url, env, team.slug);
+  const inviteUrl = `${portalUrl}/convite/${rawToken}`;
+  const emailRes = await sendTeamInviteEmail(env, {
+    to: invite.email,
+    inviteeName: invite.name,
+    teamName: team.name,
+    inviterName: owner.name || owner.email,
+    roleLabel: teamRoleLabel(invite.role),
+    inviteUrl,
+    portalUrl,
+  });
+
+  return {
+    invite: {
+      id: invite.id,
+      name: invite.name,
+      email: invite.email,
+      role: invite.role,
+      all_workspaces: invite.all_workspaces === 1,
+      workspace_ids:
+        invite.all_workspaces === 1 ? [] : parseWorkspaceIdArray(invite.workspace_ids_json),
+      expires_at: expiresAt,
+      created_at: nowIso,
+      expired: false,
+    },
+    inviteUrl,
+    emailSent: emailRes.success,
+  };
+}
+
+export async function cancelTeamInvite(
+  db: D1Database,
+  ownerUserId: number,
+  inviteId: string,
+): Promise<void> {
+  const team = await getTeamByOwner(db, ownerUserId);
+  if (!team) throw new TeamError('Equipe não encontrada.', 404);
+  const res = await db
+    .prepare('DELETE FROM team_invites WHERE id = ?1 AND team_id = ?2')
+    .bind(inviteId, team.id)
+    .run();
+  if (!res.meta.changes) throw new TeamError('Convite não encontrado.', 404);
+}
+
+export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord, rawToken: string) {
+  const cleanToken = rawToken.trim();
+  if (!cleanToken || cleanToken.length > 200) {
+    return { valid: false as const, reason: 'not_found' as const };
+  }
+  const tokenHash = await hashInviteToken(cleanToken);
+  const invite = await db
+    .prepare(`
+    SELECT i.id, i.name, i.email, i.role, i.all_workspaces, i.expires_at,
+      u.name AS inviter_name, u.email AS inviter_email
+    FROM team_invites i
+    JOIN users u ON u.id = i.invited_by_user_id
+    WHERE i.team_id = ?1 AND i.token_hash = ?2
+  `)
+    .bind(team.id, tokenHash)
+    .first<{
+      id: string;
+      name: string;
+      email: string;
+      role: TeamRole;
+      all_workspaces: number;
+      expires_at: string;
+      inviter_name: string;
+      inviter_email: string;
+    }>();
+
+  if (!invite) {
+    return { valid: false as const, reason: 'not_found' as const };
+  }
+  if (new Date(invite.expires_at).getTime() <= Date.now()) {
+    return { valid: false as const, reason: 'expired' as const };
+  }
+  const existingUser = await getUserByEmail(db, invite.email);
+  return {
+    valid: true as const,
+    teamName: team.name,
+    teamSlug: team.slug,
+    inviterName: invite.inviter_name || invite.inviter_email,
+    hasExistingAccount: Boolean(existingUser),
+    invite: {
+      name: invite.name,
+      email: invite.email,
+      role: invite.role,
+      roleLabel: teamRoleLabel(invite.role),
+      all_workspaces: invite.all_workspaces === 1,
+      expires_at: invite.expires_at,
+    },
+  };
+}
+
+export async function acceptTeamInvite(
+  db: D1Database,
+  team: AccountTeamRecord,
+  rawToken: string,
+  body: { password?: unknown; name?: unknown },
+): Promise<{ user: UserRecord; role: TeamRole }> {
+  const cleanToken = rawToken.trim();
+  if (!cleanToken || cleanToken.length > 200) {
+    throw new TeamError('Convite inválido ou expirado.', 404);
+  }
+  const tokenHash = await hashInviteToken(cleanToken);
+  const invite = await db
+    .prepare(`
+    SELECT id, team_id, name, email, role, all_workspaces, workspace_ids_json, expires_at
+    FROM team_invites
+    WHERE team_id = ?1 AND token_hash = ?2
+  `)
+    .bind(team.id, tokenHash)
+    .first<{
+      id: string;
+      team_id: string;
+      name: string;
+      email: string;
+      role: TeamRole;
+      all_workspaces: number;
+      workspace_ids_json: string;
+      expires_at: string;
+    }>();
+
+  if (!invite) {
+    throw new TeamError('Convite não encontrado ou já utilizado.', 404);
+  }
+  if (new Date(invite.expires_at).getTime() <= Date.now()) {
+    throw new TeamError(
+      'Este convite expirou. Peça ao administrador para reenviar.',
+      410,
+      'INVITE_EXPIRED',
+    );
+  }
+
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!password) {
+    throw new TeamError('Informe a senha para continuar.', 400);
+  }
+
+  const ownerWorkspaces = await listOwnerWorkspaces(db, team.owner_user_id);
+  const ownedSet = new Set(ownerWorkspaces.map((w) => w.id));
+  const targetWorkspaceIds =
+    invite.all_workspaces === 1
+      ? []
+      : parseWorkspaceIdArray(invite.workspace_ids_json).filter((id) => ownedSet.has(id));
+
+  let user = await getUserByEmail(db, invite.email);
+  const now = new Date().toISOString();
+
+  if (user) {
+    if (user.active === 0) {
+      throw new TeamError('Sua conta está pausada. Fale com o suporte.', 403);
+    }
+    const valid = await verifyPassword(password, user.password_hash);
+    if (!valid) {
+      throw new TeamError('Senha incorreta. Informe a senha da sua conta Pazo existente.', 401);
+    }
+    if (!user.slug) {
+      const nextSlug = generateUserSlug();
+      await db.prepare('UPDATE users SET slug = ?1 WHERE id = ?2').bind(nextSlug, user.id).run();
+      user = { ...user, slug: nextSlug };
+    }
+  } else {
+    if (password.length < 8 || password.length > 256) {
+      throw new TeamError('A senha deve ter no mínimo 8 caracteres.', 400);
+    }
+    const customName = typeof body.name === 'string' ? body.name.trim() : '';
+    const displayName =
+      customName.length >= 2 && customName.length <= 80 ? customName : invite.name;
+    const userSlug = generateUserSlug();
+    const passwordHash = await hashPassword(password);
+    await db
+      .prepare(`
+      INSERT INTO users (slug, tenant_id, email, password_hash, name, role, account_kind, active, plan_tier, commercial_status, plan_status, created_at)
+      VALUES (?1, '', ?2, ?3, ?4, 'user', 'team_only', 1, 'free', 'free', 'active', ?5)
+    `)
+      .bind(userSlug, invite.email, passwordHash, displayName, now)
+      .run();
+    const created = await getUserByEmail(db, invite.email);
+    if (!created) throw new TeamError('Não foi possível criar seu acesso.', 500);
+    user = created;
+  }
+
+  const existingMember = await db
+    .prepare('SELECT id FROM team_members WHERE team_id = ?1 AND user_id = ?2')
+    .bind(team.id, user.id)
+    .first<{ id: string }>();
+
+  const memberId = existingMember?.id ?? `tm-${crypto.randomUUID()}`;
+  const statements: D1PreparedStatement[] = [];
+  if (existingMember) {
+    statements.push(
+      db
+        .prepare(
+          'UPDATE team_members SET role = ?1, all_workspaces = ?2, updated_at = ?3 WHERE id = ?4',
+        )
+        .bind(invite.role, invite.all_workspaces, now, memberId),
+      db.prepare('DELETE FROM team_member_workspaces WHERE team_member_id = ?1').bind(memberId),
+    );
+  } else {
+    statements.push(
+      db
+        .prepare(
+          'INSERT INTO team_members (id, team_id, user_id, role, all_workspaces, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)',
+        )
+        .bind(memberId, team.id, user.id, invite.role, invite.all_workspaces, now),
+    );
+  }
+  for (const wsId of targetWorkspaceIds) {
+    statements.push(
+      db
+        .prepare(
+          'INSERT OR IGNORE INTO team_member_workspaces (team_member_id, workspace_id) VALUES (?1, ?2)',
+        )
+        .bind(memberId, wsId),
+    );
+  }
+  statements.push(
+    db
+      .prepare('DELETE FROM team_invites WHERE id = ?1 AND token_hash = ?2')
+      .bind(invite.id, tokenHash),
+  );
+  await db.batch(statements);
+
+  return { user, role: invite.role };
+}

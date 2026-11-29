@@ -9,11 +9,11 @@ Atualizado em 27/11/2026.
 | 3 · Tráfego & Integrações | Pendente validar a atribuição e a CAPI com a Meta e receber um webhook assinado em um destino HTTPS de teste. |
 | 4 · Mini-CRM e Follow-up | Pendente validar o CRM no navegador e confirmar dois envios reais pelo WhatsApp em ambiente isolado, um de texto e outro de template. |
 
-Todo o schema de banco das Etapas 1 a 4 (além de Instagram, Equipes e Coexistência WhatsApp) está consolidado em [`migrations/0001_schema.sql`](../migrations/0001_schema.sql). Os cenários abaixo verificam o comportamento no navegador e nas integrações externas.
+O schema de pré-lançamento, incluindo o registro de falhas em filas, está consolidado em [`migrations/0001_schema.sql`](../migrations/0001_schema.sql). Os cenários abaixo verificam o comportamento no navegador e nas integrações externas.
 
 ## Ambiente de homologação
 
-- [ ] Preparar um Worker com D1 e fila próprios, isolados de produção. Aplicar o schema consolidado [`0001_schema.sql`](../migrations/0001_schema.sql) antes de publicar o Worker de homologação. Confirmar que os crons configurados em `wrangler.jsonc` estão ativos.
+- [ ] Preparar um Worker com D1, R2, KV (`AUTH_LIMITS`) e dois pares de filas (origem e DLQ) próprios, isolados de produção. Verificar o schema D1 antes de publicar e confirmar que os três crons do `wrangler.jsonc` estão ativos. Seguir os runbooks de [D1](runbooks/d1-migration.md) e [filas](runbooks/queue-dead-letters.md).
 - [ ] Conectar uma conta WhatsApp Business (WABA) de teste ao webhook desse Worker. Configurar as credenciais de teste via secrets e usar um número destinatário autorizado. Separar um template `APPROVED`, com nome e idioma conhecidos e variáveis posicionais de texto no corpo ou no cabeçalho.
 - [ ] Separar Dataset ID, token CAPI, Test Event Code e, para verificar o fallback sem clique, o Facebook Page ID. Preparar um anúncio Click-to-WhatsApp controlado e um receptor HTTPS de teste com acesso ao corpo bruto da requisição.
 
@@ -41,6 +41,11 @@ Se houver uma conversa de teste sem clique ou com clique vencido, verificar tamb
 - [ ] **Template após 24 horas.** Configurar um passo com template `APPROVED` da WABA de teste e preencher o mapeamento das variáveis. Usar uma conversa autorizada e elegível com mais de 24 horas desde o último inbound real. Conferir no aparelho o recebimento com o idioma e os parâmetros esperados, além do registro no chat e no histórico de **Follow-up**.
 - [ ] **Cancelamento e retomada.** Com um disparo futuro agendado, testar em conversas de teste a chegada de um novo inbound, a pausa e o descadastro. Conferir o motivo no histórico e verificar que o job cancelado não é enviado. Usar **Retomar** e verificar que um novo job depende de uma nova interação elegível e de autorização ativa.
 - [ ] **Permissões e módulos.** Verificar que member opera o funil e as conversas do próprio workspace e que a edição da cadência fica restrita a owner/admin. Em um workspace de teste com CRM ativo e tracking desligado, registrar uma venda e conferir o histórico no chat. Habilitar e desabilitar o follow-up e conferir a visibilidade dos controles.
+
+## Filas e monitoramento
+
+- [ ] Executar `npm test -- webhook-queue-reply-e2e` para validar assinatura, fila, resposta e entrega dos dois canais, além da captura e da purga de falhas, sem enviar mensagens reais.
+- [ ] No Worker isolado, verificar a captura das duas DLQs conforme o [runbook de filas](runbooks/queue-dead-letters.md). Conferir os totais e as ocorrências em `/admin` com um superadmin e confirmar que uma conta comum não acessa os indicadores.
 
 ## Registro dos resultados e piloto
 

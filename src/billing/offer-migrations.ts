@@ -17,7 +17,8 @@ import {
   type BillingCycle,
   type PlanOffer,
 } from './plans';
-import { applyPlanChange, checkedPrice, preview, saveChange } from './plan-billing';
+import { applyPlanChange, saveChange } from './plan-changes';
+import { checkedPrice, preview } from './plan-preview';
 
 const DAY = 86400000;
 const NOTICE = 30 * DAY;

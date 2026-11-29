@@ -1,4 +1,5 @@
 import { errorMessage, getInput } from './dom';
+import type { DeadLetterOccurrence } from '../channels/core/dead-letter-contract';
 
 interface AdminTenantOverview {
   owner_name?: string | null;
@@ -18,15 +19,50 @@ interface AdminTenantOverview {
 interface AdminOverviewResponse {
   tenants: AdminTenantOverview[];
   stats: Record<string, number>;
+  dead_letters: DeadLetterOccurrence[];
 }
 
 (() => {
-  let overview: AdminOverviewResponse = { tenants: [], stats: {} };
+  let overview: AdminOverviewResponse = { tenants: [], stats: {}, dead_letters: [] };
   const stages: Record<string, string> = {
     active: 'Assinante ativo',
     ended: 'Assinatura encerrada',
     free: 'Conta gratuita',
   };
+  const queueJobs: Record<DeadLetterOccurrence['job_kind'], string> = {
+    inbound: 'Mensagem recebida',
+    reply: 'Resposta automática',
+    import: 'Importação do WhatsApp',
+    unknown: 'Tarefa não identificada',
+  };
+  const occurrenceTime = new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Sao_Paulo',
+  });
+
+  function renderDeadLetters(occurrences: DeadLetterOccurrence[]) {
+    const list = document.getElementById('adminDeadLetters');
+    if (!list) return;
+    list.replaceChildren();
+    if (!occurrences.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'Nenhuma falha registrada nos últimos 30 dias.';
+      list.append(empty);
+      return;
+    }
+    for (const item of occurrences) {
+      const row = document.createElement('li');
+      const channel =
+        item.channel === 'whatsapp'
+          ? 'WhatsApp'
+          : item.channel === 'instagram'
+            ? 'Instagram'
+            : 'Canal não identificado';
+      row.textContent = `${occurrenceTime.format(item.created_at)} · ${channel} · ${queueJobs[item.job_kind]} · ${item.queue_name}`;
+      list.append(row);
+    }
+  }
 
   function cell(row: HTMLTableRowElement, text: string | number) {
     const td = document.createElement('td');
@@ -103,6 +139,8 @@ interface AdminOverviewResponse {
           ['Em Preparação', 'preparing'],
           ['Assinantes Ativos', 'active'],
           ['WhatsApps Conectados', 'tenants_whatsapp_connected'],
+          ['Falhas em filas nas últimas 24 h', 'dlq_24h'],
+          ['Falhas em filas nos últimos 7 dias', 'dlq_7d'],
         ];
         if (statsEl) {
           statsEl.replaceChildren();
@@ -118,6 +156,7 @@ interface AdminOverviewResponse {
           statusEl.textContent =
             'Dados atualizados. Contas de teste estão identificadas na tabela.';
         }
+        renderDeadLetters(data.dead_letters);
         render();
       })
       .catch((error: unknown) => {

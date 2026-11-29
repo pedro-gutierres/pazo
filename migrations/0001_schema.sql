@@ -671,6 +671,18 @@ CREATE TABLE maintenance_checkpoints (
   last_status TEXT NOT NULL CHECK(last_status IN ('ok','error'))
 );
 
+CREATE TABLE queue_dead_letters (
+  queue_name TEXT NOT NULL CHECK(queue_name IN ('pazo-inbox-dlq','pazo-whatsapp-import-dlq')),
+  message_id TEXT NOT NULL,
+  channel TEXT CHECK(channel IN ('whatsapp','instagram')),
+  job_kind TEXT NOT NULL CHECK(job_kind IN ('inbound','reply','import','unknown')),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (queue_name, message_id)
+);
+
+CREATE INDEX idx_queue_dead_letters_created_at ON queue_dead_letters(created_at);
+CREATE INDEX idx_queue_dead_letters_queue_created_at ON queue_dead_letters(queue_name, created_at);
+
 -- ============================================================================
 -- INDEXES
 -- ============================================================================

@@ -1,8 +1,8 @@
 import { tenantConfig } from '../account/access';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { formatBookingTime } from '../catalog/catalog';
-import type { SupportedChannel } from '../channels/channels';
-import { channelConfig } from '../channels/config';
+import type { SupportedChannel } from '../channels';
+import { channelConfig } from '../channels';
 import type { RuleDefinition } from '../rules/contract';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';

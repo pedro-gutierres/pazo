@@ -23,7 +23,7 @@ import {
   TeamError,
   updateTeamMember,
   upsertAccountTeam,
-} from '../account/team-repo';
+} from '../account';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
