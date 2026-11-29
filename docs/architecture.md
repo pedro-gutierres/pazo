@@ -40,6 +40,8 @@ em texto no Instagram. O painel envia texto, foto e áudio dentro da janela de 2
 Os anexos ficam no R2 privado. O envio manual de mídia concede à Meta acesso temporário
 ao arquivo assinado e o histórico serve mídia com sessão e autorização por workspace.
 
+O Worker consome `pazo-inbox` e `pazo-whatsapp-import`, além das respectivas filas de falhas (DLQs). A captura em `channels/core/dead-letters.ts` grava apenas fila, ID interno para deduplicação, canal, tipo de tarefa e horário da captura. Não guarda o corpo nem reexecuta a tarefa original. O cron horário apaga ocorrências com mais de 30 dias; `/api/admin/overview` expõe contagens e uma lista recente, sem IDs de mensagens, apenas para superadmins. Consulte o [runbook de filas](runbooks/queue-dead-letters.md).
+
 ## Homologação e liberação do WhatsApp
 
 - Usar um app Meta e um Worker de homologação com D1, R2 e filas separados de produção.
@@ -157,15 +159,16 @@ Consulte também o mapa completo e as regras de evolução em `AGENTS.md`.
   - `src/attendance/`: atendimento por IA (`prompt/` modular, `engine.ts` motor único de atendimento, `tools.ts` ferramentas nativas do Claude, `reply-engine.ts` adaptador de produção, `simulation.ts`, `simulation-ai.ts`, `actions.ts`, `activation.ts`, `text.ts`).
   - `src/rules/`: contrato dos 4 objetivos oficiais (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), validação, impacto de mudanças e repositório D1.
   - `src/catalog/`: catálogo unificado de serviços e produtos, preços e escopo de profissionais.
-  - `src/channels/`: pipeline da fila (`pipeline.ts` → `inbound.ts` → `attendance/reply-engine.ts` → `delivery.ts`), adaptadores de WhatsApp e Instagram, coexistência, configuração de canal e repositórios de conversas.
-  - `src/agenda/`: agendamentos, bloqueios, prontidão e confirmações de véspera.
+  - `src/channels/`: `core/` concentra o fluxo de fila (`pipeline.ts` → `inbound.ts` → `attendance/reply-engine.ts` → `delivery.ts`), conversas, transporte e captura de falhas. As integrações específicas ficam em `whatsapp/` (incluindo coexistência) e `instagram/`.
+  - `src/agenda/`: repositórios de agendamentos e profissionais, cálculo de disponibilidade, bloqueios e confirmações de véspera.
   - `src/crm/`: pipeline CRM, follow-ups, tracking/CAPI e entregas de webhooks.
-  - `src/billing/`: planos, cotas e integração Stripe Billing.
-  - `src/account/`: autenticação, sessão, permissões, workspaces, equipes, onboarding e e-mails.
+  - `src/billing/`: planos, cotas, checkout, sessões e processamento de webhooks Stripe em módulos separados.
+  - `src/account/`: autenticação, sessão, permissões, workspaces, onboarding, e-mails e repositórios separados de equipe e convites.
   - `src/support/`: suporte da própria plataforma Pazo.
   - `src/shared/`: utilitários transversais (`types.ts`, `claude.ts`, `http.ts`, `dates.ts`, `media.ts`, `voice.ts`, `slug.ts`, `dashboard-navigation.ts`).
 - As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `team.ts`, `clinic.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `rules.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `overview.ts`, `media.ts`).
-- `src/client/` contém os módulos TypeScript do painel compilados para `public/js/` via `npm run build:client` (esbuild, não versionados no Git).
+- `src/client/` contém os módulos TypeScript do painel. A base compartilhada fica em `core/`; regras, agenda, conversas, cobrança e treinamento têm subpastas próprias. `npm run build:client` (esbuild) mantém os bundles nas URLs de `public/js/`, fora do Git.
+- `tests/` agrupa as suítes por domínio. O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 
 ## Ajuda de preenchimento
 
@@ -180,13 +183,13 @@ campo deve conter.
 ## Banco de Dados e Migrações
 
 - O arquivo `migrations/0001_schema.sql` contém o schema consolidado do banco organizado por domínio (incluindo o seed inicial de `plan_offers`).
-- Enquanto a plataforma estiver em pré-lançamento (sem usuários reais), alterações estruturais são consolidadas diretamente em `migrations/0001_schema.sql`. Após o lançamento em produção, `0001_schema.sql` torna-se **imutável** e novas alterações passam a usar o padrão sequencial de 4 dígitos `migrations/NNNN_<dominio>_<descricao>.sql` (ex.: `migrations/0002_rules_add_tag_filter.sql`).
+- Durante o pré-lançamento, deploys públicos são testes, sem usuários reais. Alterações estruturais ficam em `migrations/0001_schema.sql`. Quando o titular confirmar o lançamento para usuários, congele a base e passe a usar migrações numeradas.
 - Mantenha `FOREIGN KEY`s, `CHECK` constraints e índices coerentes com o domínio; valide `PRAGMA foreign_key_check` na suíte de testes.
 - **Ordem obrigatória de rollout** (veja [runbook de migrações D1](runbooks/d1-migration.md)):
   1. Atualizar o schema em `migrations/`.
   2. Validar com `npm run typecheck && npm run build && npm run check:docs && npm test`.
   3. Aplicar localmente (`npm run db:migrate:local`) e testar.
-  4. Aplicar remotamente (`npm run db:migrate:remote`) **antes** de publicar o Worker (`npm run deploy`).
+  4. Confirmar que o D1 remoto tem o schema esperado **antes** de publicar o Worker. `npm run deploy` faz essa verificação e para em caso de divergência. Um banco que já aplicou `0001_schema.sql` não recebe novas edições desse arquivo automaticamente.
 
 ## Formulários, confirmações e avisos
 

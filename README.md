@@ -55,11 +55,15 @@ npm test -- clinic-whatsapp
 npm run test:watch -- overview
 ```
 
+A CI usa Node 24 e executa os mesmos seis comandos de validação exigidos pelo [`AGENTS.md`](AGENTS.md). O teste [`webhook-queue-reply-e2e`](tests/channels/webhook-queue-reply-e2e.test.ts) cobre WhatsApp e Instagram do webhook assinado até a entrega, com D1 local e dublês para a IA e a API da Meta.
+
 ## Configuração de Ambiente e Segredos
 
 Todas as variáveis e segredos suportados pelo Worker estão documentados em [`.dev.vars.example`](.dev.vars.example). Para desenvolvimento local, copie-o para `.dev.vars` (ignorado pelo Git) e preencha os valores necessários.
 
 Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em `wrangler.jsonc`). Para rotação de `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `META_APP_SECRET(S)` e manutenção de `SUPERADMIN_EMAILS`, siga o [runbook de rotação de segredos](docs/runbooks/rotate-secrets.md).
+
+Configure também o binding KV `AUTH_LIMITS` no ambiente publicado. Ele protege os fluxos de autenticação contra excesso de tentativas; sem o binding, o limitador não é aplicado.
 
 ## Dados do Negócio, Regras e Canais
 
@@ -68,11 +72,15 @@ Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em
 - `/api/rules` gerencia as regras de atendimento nos **4 objetivos oficiais** (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), sempre integradas ao catálogo (`/api/catalog`).
 - Conversas são isoladas por negócio, canal, conta conectada e contato: `GET /api/channels/<canal>/conversations`, `GET .../<id>/messages`, `.../sync`, `.../<id>/pause`, `.../<id>/send` e `.../<id>/clear` (com envio externo implementado para **WhatsApp** e **Instagram Direct**).
 
+## Filas e Monitoramento
+
+O Worker usa `INBOX` para atendimento e `WA_IMPORT` para importação do WhatsApp. Quando um job esgota as tentativas, sua fila de falhas (DLQ) registra somente metadados operacionais no D1, por 30 dias. O painel `/admin`, exclusivo para superadmins, mostra totais de 24 horas e 7 dias e até 10 ocorrências recentes. Consulte o [runbook de filas](docs/runbooks/queue-dead-letters.md) antes de configurar o ambiente ou investigar falhas.
+
 ## Banco de Dados e Migrações (D1)
 
-Enquanto a plataforma está em fase **pré-lançamento** (sem usuários em produção), o schema completo do banco fica consolidado em [`migrations/0001_schema.sql`](migrations/0001_schema.sql). Após a entrada em produção, novas alterações deverão ser adicionadas como migrações sequenciais usando [`migrations/migration.sql.template`](migrations/migration.sql.template).
+O Pazo está em **pré-lançamento, sem usuários reais**. O ambiente público serve para testes no navegador; um deploy nele não muda o status do produto. Até o titular confirmar o lançamento, o schema completo fica consolidado em [`migrations/0001_schema.sql`](migrations/0001_schema.sql), sem manter formatos legados. Depois disso, use migrações sequenciais.
 
-Consulte o [runbook de migrações D1](docs/runbooks/d1-migration.md) antes de aplicar alterações no banco remoto (`npm run db:migrate:remote`).
+`npm run db:check:remote` compara o schema remoto com o esperado, sem ler registros. `npm run deploy` faz essa verificação antes de publicar. Consulte o [runbook de migrações D1](docs/runbooks/d1-migration.md) antes de atualizar o banco alvo.
 
 ## Documentação e Convenções
 

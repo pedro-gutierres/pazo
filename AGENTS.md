@@ -2,6 +2,12 @@
 
 Este arquivo é o **mapa oficial da casa** do projeto Pazo. Qualquer agente de IA ou desenvolvedor que alterar este repositório deve seguir estas convenções para manter o código limpo, previsível e fiel às regras configuradas pelo usuário.
 
+## Status do produto: pré-lançamento
+
+O Pazo ainda **não tem usuários reais**. O titular publica no ambiente público da Cloudflare para testar no navegador; esses deploys **não são um lançamento**. O titular avisará explicitamente quando o produto for lançado para usuários.
+
+Até esse aviso, priorize código e schema limpos: substitua formatos antigos em vez de manter caminhos de retrocompatibilidade. Isso não autoriza apagar dados de teste ou recriar recursos remotos sem pedido. Quando o lançamento for confirmado, revise esta seção e passe a preservar a compatibilidade com dados e usuários reais.
+
 ## Mapa dos domínios (`src/`)
 
 Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` permanecem lá). Cada módulo pertence a um domínio claro:
@@ -11,7 +17,7 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 | `src/attendance/` | Cérebro do atendimento por IA: prompt modular (`prompt/`), motor unificado (`engine.ts`), ferramentas nativas (`tools.ts`), adaptador de produção (`reply-engine.ts`), simulador (`simulation-ai.ts`), ativação por canal e sanitização de texto. |
 | `src/rules/` | Contrato dos **4 objetivos oficiais de regras** (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), validação, impacto de alterações e repositório D1. |
 | `src/catalog/` | Catálogo de serviços e produtos (preços, moedas, elegibilidade, pagamento antecipado e escopo de profissionais). |
-| `src/channels/` | Integração multicanal (WhatsApp e Instagram): pipeline da fila (`pipeline.ts` → `inbound.ts` → `attendance/reply-engine.ts` → `delivery.ts`), transportes, coexistência WhatsApp, saúde de conexão e repositórios de conversas. |
+| `src/channels/` | `core/` concentra conversas, transporte, filas e registro de falhas; o fluxo passa por `core/pipeline.ts` → `core/inbound.ts` → `attendance/reply-engine.ts` → `core/delivery.ts`. `whatsapp/` e `instagram/` contêm as integrações específicas. |
 | `src/agenda/` | Agenda compartilhada: agendamentos, conflitos, bloqueios, prontidão, confirmações de véspera e profissionais. |
 | `src/crm/` | Pipeline CRM, follow-ups automáticos, tracking/CAPI e entregas de webhooks externos. |
 | `src/billing/` | Planos, cotas, ciclo de cobrança e integração **Stripe Billing** (incluindo sandbox). |
@@ -22,6 +28,8 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 | `src/views/` | Templates HTML renderizados no servidor (SSR). |
 | `src/client/` | Frontend TypeScript do painel compilado via `npm run build:client` para `public/js/` (não versionado no Git). |
 
+Use o `index.ts` de um domínio como sua fronteira pública para consumidores do backend. Dentro do domínio, importe o módulo responsável diretamente. O frontend deve importar apenas contratos, tipos ou funções que possam rodar no navegador, nunca um `index.ts` que traga dependências do Worker. Use `*-repo.ts` para persistência SQL/D1 e `*-contract.ts` para schemas e validações de contratos.
+
 ## Regras de ouro para evolução do projeto
 
 1. **Quatro objetivos oficiais de regra:** os únicos valores válidos de `objective_type` são `schedule_service`, `qualify_handoff`, `sell_link` e `support_triage`. Todo serviço ou produto usado em regras vem do catálogo.
@@ -29,8 +37,8 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 3. **Produção e Simulador compartilham o mesmo motor:** regras de atendimento, catálogo, prioridade da regra e `allow_catalog_actions` passam pelo mesmo motor (`attendance/engine.ts` + `attendance/tools.ts` + `attendance/prompt/`), sem divergir entre produção (`attendance/reply-engine.ts` → `channels/delivery.ts`) e simulador (`attendance/simulation-ai.ts`).
 4. **Acesso ao catálogo e prioridade da regra:** a IA conhece o catálogo do negócio para responder dúvidas com fidelidade e naturalidade, sempre priorizando as ofertas da regra selecionada. A permissão `allow_catalog_actions` controla estritamente se ela pode vender (link/instruções) ou agendar itens fora da regra — validado sempre no backend.
 5. **Rotas finas:** evite lógica complexa de IA, SQL ou regras de negócio dentro de `src/routes/`; concentre a regra no domínio correspondente.
-6. **Schema D1 limpo e previsível:** enquanto o Pazo estiver em fase pré-lançamento (sem usuários reais em produção), mantenha o schema consolidado em `migrations/0001_schema.sql`, validando `PRAGMA foreign_key_check` na suíte local. A partir do lançamento em produção, `migrations/0001_schema.sql` torna-se imutável e novas alterações seguem `migrations/NNNN_<dominio>_<descricao>.sql` (ex.: `migrations/0002_crm_add_deal_source.sql`), conforme [`docs/runbooks/d1-migration.md`](docs/runbooks/d1-migration.md).
-7. **Artefatos gerados fora do Git e helpers organizados:** nunca versione `public/js/` nem `public/css/tailwind.css`. Helpers de teste ficam em `tests/helpers/` e toda suíte `tests/**/*.test.ts` é descoberta automaticamente por `scripts/run-tests.mjs`.
+6. **Schema D1 limpo e previsível:** no pré-lançamento, mantenha o schema consolidado em `migrations/0001_schema.sql`, valide `PRAGMA foreign_key_check` na suíte local e confira o banco alvo antes de publicar. Após o lançamento confirmado pelo titular, congele a base e use migrações numeradas, conforme o [runbook D1](docs/runbooks/d1-migration.md).
+7. **Artefatos gerados fora do Git e testes por domínio:** nunca versione `public/js/` nem `public/css/tailwind.css`. Organize as suítes por domínio em `tests/` e os helpers em `tests/helpers/`. `scripts/run-tests.mjs` descobre automaticamente toda suíte `tests/**/*.test.ts`.
 8. **Validação obrigatória antes de concluir qualquer alteração:**
    ```bash
    npm run lint && npm run format:check && npm run typecheck && npm run build && npm run check:docs && npm test
