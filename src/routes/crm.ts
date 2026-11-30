@@ -323,7 +323,11 @@ export async function workspaceCrmRoutes(
       if (!Number.isInteger(page) || page < 1 || page > 10_000)
         throw new CrmInputError('Página inválida.');
       const source = p.get('source') ?? '';
-      if (!['', 'meta_ctwa', 'text_rule', 'organic', 'unattributed'].includes(source))
+      if (
+        !['', 'meta_ctwa', 'meta_instagram', 'text_rule', 'organic', 'unattributed'].includes(
+          source,
+        )
+      )
         throw new CrmInputError('Origem inválida.');
       const from = dateFilter(p.get('from'));
       const to = dateFilter(p.get('to'), true);

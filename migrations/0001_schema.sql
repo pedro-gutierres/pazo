@@ -104,6 +104,12 @@ CREATE TABLE team_invites (
   UNIQUE(team_id, email)
 );
 -- [1. Account & Workspaces]
+CREATE TABLE team_invite_password_limits (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  window_ends_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL CHECK (attempts > 0)
+);
+-- [1. Account & Workspaces]
 CREATE TABLE oauth_states (
   state_hash TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -360,7 +366,9 @@ CREATE TABLE messages (
   media_key TEXT,
   media_mime TEXT,
   media_type TEXT
-, media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0, wa_origin TEXT NOT NULL DEFAULT 'live' CHECK (wa_origin IN ('live','history','business_app')), wa_reply_to_id TEXT);
+, media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0, wa_origin TEXT NOT NULL DEFAULT 'live' CHECK (wa_origin IN ('live','history','business_app')), wa_reply_to_id TEXT,
+  audio_unavailable INTEGER NOT NULL DEFAULT 0 CHECK (audio_unavailable IN (0,1)),
+  inbound_image_count INTEGER NOT NULL DEFAULT 0 CHECK (inbound_image_count >= 0));
 -- [3. Channels & Conversations]
 CREATE TABLE message_attachments (
   message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -569,7 +577,7 @@ CREATE TABLE conversation_attributions (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  source_type TEXT NOT NULL CHECK(source_type IN ('meta_ctwa','text_rule')),
+  source_type TEXT NOT NULL CHECK(source_type IN ('meta_ctwa','text_rule','meta_instagram')),
   source_message_id TEXT NOT NULL,
   ad_source_id TEXT,
   ad_headline TEXT,
@@ -594,6 +602,11 @@ CREATE TABLE workspace_tracking_configs (
   capi_events_json TEXT NOT NULL DEFAULT '{"lead_on_ad_message":true,"qualified_on_handoff":true,"schedule_on_appointment":false,"purchase_manual":true}',
   text_rules_json TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  meta_instagram_dataset_id TEXT,
+  meta_instagram_account_id TEXT,
+  meta_instagram_test_event_code TEXT,
+  meta_instagram_capi_enabled INTEGER NOT NULL DEFAULT 0 CHECK(meta_instagram_capi_enabled IN (0,1)
+    AND (meta_instagram_capi_enabled=0 OR (meta_instagram_dataset_id IS NOT NULL AND meta_instagram_account_id IS NOT NULL))),
   CONSTRAINT tracking_capi_credentials CHECK(meta_capi_enabled=0 OR (meta_dataset_id IS NOT NULL AND meta_access_token_enc IS NOT NULL))
 );
 -- [7. Tracking & Webhooks]
@@ -863,10 +876,12 @@ WHEN OLD.whatsapp_ai_enabled=1 AND NEW.whatsapp_ai_enabled=0 BEGIN
   UPDATE messages SET status='answered'
     WHERE tenant_id=NEW.id AND channel='whatsapp' AND direction='in' AND status='received';
   UPDATE plan_usage SET status='released'
-    WHERE tenant_id=NEW.id AND status='reserved' AND request_id IN (
-      SELECT 'reply:' || r.conversation_id || ':' || r.trigger_message_id
+    WHERE tenant_id=NEW.id AND status='reserved' AND EXISTS (
+      SELECT 1
       FROM whatsapp_reply_runs r JOIN conversations c ON c.id=r.conversation_id
       WHERE c.tenant_id=NEW.id AND c.channel='whatsapp' AND r.terminal=0 AND r.sending_part IS NULL
+        AND (request_id='reply:'||r.conversation_id||':'||r.trigger_message_id
+          OR (metric='images' AND instr(request_id,'reply:'||r.conversation_id||':'||r.trigger_message_id||':image:')=1))
     );
   UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,delivery_json=NULL
     WHERE terminal=0 AND sending_part IS NULL AND conversation_id IN (
@@ -1000,10 +1015,12 @@ WHEN OLD.channel='instagram' AND ((OLD.ai_enabled=1 AND NEW.ai_enabled=0)
   UPDATE messages SET status='answered'
     WHERE channel_account_id=OLD.id AND channel='instagram' AND direction='in' AND status='received';
   UPDATE plan_usage SET status='released'
-    WHERE tenant_id=OLD.tenant_id AND status='reserved' AND request_id IN (
-      SELECT 'reply:' || r.conversation_id || ':' || r.trigger_message_id
+    WHERE tenant_id=OLD.tenant_id AND status='reserved' AND EXISTS (
+      SELECT 1
       FROM whatsapp_reply_runs r JOIN conversations c ON c.id=r.conversation_id
       WHERE c.channel_account_id=OLD.id AND r.terminal=0 AND r.sending_part IS NULL
+        AND (request_id='reply:'||r.conversation_id||':'||r.trigger_message_id
+          OR (metric='images' AND instr(request_id,'reply:'||r.conversation_id||':'||r.trigger_message_id||':image:')=1))
     );
   UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,delivery_json=NULL
     WHERE terminal=0 AND sending_part IS NULL AND conversation_id IN (
@@ -1166,7 +1183,26 @@ CREATE TRIGGER tracking_capi_destination_changed AFTER UPDATE OF meta_capi_enabl
 WHEN (OLD.meta_capi_enabled=1 AND NEW.meta_capi_enabled=0) OR OLD.meta_dataset_id IS NOT NEW.meta_dataset_id
 BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
-  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND target_id=OLD.meta_dataset_id AND status='pending';
+  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND target_id=OLD.meta_dataset_id AND status='pending'
+    AND coalesce(json_extract(payload_json,'$.channel'),'whatsapp')='whatsapp';
+END;
+CREATE TRIGGER tracking_instagram_capi_destination_changed
+AFTER UPDATE OF meta_instagram_capi_enabled,meta_instagram_dataset_id,meta_instagram_account_id ON workspace_tracking_configs
+WHEN (OLD.meta_instagram_capi_enabled=1 AND NEW.meta_instagram_capi_enabled=0)
+  OR OLD.meta_instagram_dataset_id IS NOT NEW.meta_instagram_dataset_id
+  OR OLD.meta_instagram_account_id IS NOT NEW.meta_instagram_account_id
+BEGIN
+  UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
+  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND target_id=OLD.meta_instagram_dataset_id AND status='pending'
+    AND json_extract(payload_json,'$.channel')='instagram';
+END;
+CREATE TRIGGER tracking_instagram_capi_disconnected AFTER UPDATE OF status,access_token_enc ON channel_accounts
+WHEN OLD.channel='instagram' AND OLD.status='connected' AND (NEW.status<>'connected' OR NEW.access_token_enc IS NULL)
+BEGIN
+  UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
+  WHERE tenant_id=OLD.tenant_id AND kind='meta_capi' AND status='pending'
+    AND json_extract(payload_json,'$.channel')='instagram'
+    AND json_extract(payload_json,'$.instagramAccountId')=OLD.external_account_id;
 END;
 CREATE TRIGGER tracking_webhook_destination_changed AFTER UPDATE OF url,active ON workspace_webhooks
 WHEN OLD.url<>NEW.url OR (OLD.active=1 AND NEW.active=0)
@@ -1228,19 +1264,23 @@ BEGIN
   SELECT CASE WHEN NEW.is_text=1 AND NEW.referral_json IS NULL AND EXISTS (
     SELECT 1 FROM conversations c JOIN tracking_workspaces t ON t.id=c.tenant_id
     LEFT JOIN workspace_tracking_configs cfg ON cfg.tenant_id=t.id
-    WHERE c.id=NEW.conversation_id AND c.tracking_text_seen=0 AND c.ctwa_clid IS NULL
+    WHERE c.id=NEW.conversation_id AND (c.tracking_text_seen=0 OR (c.channel='instagram' AND c.attribution_source IS NULL))
+      AND c.ctwa_clid IS NULL AND c.attribution_source IS NOT 'meta_instagram'
       AND coalesce(cfg.text_rules_json,'[]') IS NOT NEW.rules_version
   ) THEN RAISE(ABORT,'TRACKING_RULES_CHANGED') END;
 
   INSERT OR IGNORE INTO conversation_attributions(id,tenant_id,conversation_id,source_type,source_message_id,
     ad_source_id,ad_headline,ad_body,ad_source_url,ctwa_clid,source_label,campaign_label,raw_json,occurred_at)
-  SELECT NEW.id,t.id,c.id,CASE WHEN NEW.referral_json IS NULL THEN 'text_rule' ELSE 'meta_ctwa' END,NEW.message_id,
+  SELECT NEW.id,t.id,c.id,CASE WHEN NEW.referral_json IS NULL THEN 'text_rule'
+    WHEN c.channel='instagram' THEN 'meta_instagram' ELSE 'meta_ctwa' END,NEW.message_id,
     json_extract(NEW.referral_json,'$.source_id'),json_extract(NEW.referral_json,'$.headline'),
     json_extract(NEW.referral_json,'$.body'),json_extract(NEW.referral_json,'$.source_url'),json_extract(NEW.referral_json,'$.ctwa_clid'),
     json_extract(NEW.rule_json,'$.sourceLabel'),json_extract(NEW.rule_json,'$.campaignLabel'),NEW.referral_json,NEW.occurred_at
   FROM conversations c JOIN tracking_workspaces t ON t.id=c.tenant_id
   WHERE c.id=NEW.conversation_id AND t.id=NEW.tenant_id
-    AND (NEW.referral_json IS NOT NULL OR (NEW.is_text=1 AND NEW.rule_json IS NOT NULL AND c.tracking_text_seen=0 AND c.ctwa_clid IS NULL));
+    AND (NEW.referral_json IS NOT NULL OR (NEW.is_text=1 AND NEW.rule_json IS NOT NULL
+      AND (c.tracking_text_seen=0 OR (c.channel='instagram' AND c.attribution_source IS NULL))
+      AND c.ctwa_clid IS NULL AND c.attribution_source IS NOT 'meta_instagram'));
 
   UPDATE conversations SET
     (attribution_source,ad_source_id,ad_headline,ad_body,ad_source_url,ctwa_clid,attribution_campaign,attributed_at)=
@@ -1248,20 +1288,24 @@ BEGIN
        FROM conversation_attributions a WHERE a.id=NEW.id)
   WHERE id=NEW.conversation_id AND EXISTS (
     SELECT 1 FROM conversation_attributions a WHERE a.id=NEW.id AND (
-      (a.ctwa_clid IS NOT NULL AND (conversations.ctwa_clid IS NULL OR a.occurred_at>=conversations.attributed_at))
-      OR (conversations.ctwa_clid IS NULL AND (attribution_source IS NOT 'meta_ctwa' OR a.occurred_at>=conversations.attributed_at))
+      (channel='instagram' AND (attribution_source IS NOT 'meta_instagram'
+        OR (a.source_type='meta_instagram' AND a.occurred_at>=conversations.attributed_at)))
+      OR (channel='whatsapp' AND (
+        (a.ctwa_clid IS NOT NULL AND (conversations.ctwa_clid IS NULL OR a.occurred_at>=conversations.attributed_at))
+        OR (conversations.ctwa_clid IS NULL AND (attribution_source IS NOT 'meta_ctwa' OR a.occurred_at>=conversations.attributed_at))
+      ))
     )
   );
 
   UPDATE conversations SET attribution_source='organic',attributed_at=NEW.occurred_at
-  WHERE id=NEW.conversation_id AND tracking_inbound_seen=0 AND attribution_source IS NULL
+  WHERE id=NEW.conversation_id AND (tracking_inbound_seen=0 OR channel='instagram') AND attribution_source IS NULL
     AND EXISTS (SELECT 1 FROM tracking_workspaces WHERE id=NEW.tenant_id);
 
   INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event)
   SELECT c.tenant_id,c.id,'lead:'||c.id||CASE WHEN c.tracking_inbound_seen=0 THEN ':inbound' ELSE ':referral' END,
     NEW.occurred_at,'lead.created'
   FROM conversations c WHERE c.id=NEW.conversation_id AND (c.tracking_inbound_seen=0 OR (
-    EXISTS (SELECT 1 FROM conversation_attributions WHERE id=NEW.id AND source_type='meta_ctwa')
+    c.channel='whatsapp' AND EXISTS (SELECT 1 FROM conversation_attributions WHERE id=NEW.id AND source_type='meta_ctwa')
     AND NOT EXISTS (SELECT 1 FROM conversation_attributions WHERE conversation_id=c.id AND source_type='meta_ctwa' AND id<>NEW.id)
   ));
 
@@ -1272,6 +1316,10 @@ BEGIN
 
   UPDATE conversations SET tracking_inbound_seen=1,tracking_text_seen=CASE WHEN NEW.is_text=1 THEN 1 ELSE tracking_text_seen END
   WHERE id=NEW.conversation_id AND (tracking_inbound_seen=0 OR (NEW.is_text=1 AND tracking_text_seen=0));
+  INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,capi_event,capi_flag,requires_click)
+  SELECT a.tenant_id,a.conversation_id,'lead:'||a.conversation_id||':instagram',NEW.occurred_at,'LeadSubmitted','lead_on_ad_message',1
+  FROM conversation_attributions a WHERE a.id=NEW.id AND a.source_type='meta_instagram'
+    AND NOT EXISTS (SELECT 1 FROM conversation_attributions WHERE conversation_id=a.conversation_id AND source_type='meta_instagram' AND id<>a.id);
 END;
 CREATE TRIGGER tracking_route_event INSTEAD OF INSERT ON tracking_events
 BEGIN
@@ -1300,6 +1348,18 @@ BEGIN
     AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
     AND (c.ctwa_clid IS NOT NULL OR (coalesce(NEW.requires_click,0)=0 AND cfg.meta_page_id IS NOT NULL
       AND length(c.external_contact_id) BETWEEN 8 AND 15 AND c.external_contact_id NOT GLOB '*[^0-9]*'));
+
+  INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json)
+  SELECT lower(hex(randomblob(16))),c.tenant_id,'meta_capi',cfg.meta_instagram_dataset_id,NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
+    json_object('channel','instagram','eventTime',unixepoch(NEW.occurred_at),'igSid',c.external_contact_id,
+      'instagramAccountId',a.external_account_id,'valueCents',json_extract(NEW.data_json,'$.value_cents'))
+  FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
+  JOIN conversations c ON c.id=NEW.conversation_id AND c.tenant_id=t.id AND c.channel='instagram'
+  JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel='instagram'
+    AND a.status='connected' AND a.access_token_enc IS NOT NULL AND a.external_account_id=cfg.meta_instagram_account_id
+  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_instagram_capi_enabled=1
+    AND cfg.meta_instagram_dataset_id IS NOT NULL AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
+    AND (coalesce(NEW.requires_click,0)=0 OR c.attribution_source='meta_instagram');
 END;
 
 -- ============================================================================

@@ -13,12 +13,14 @@ export type InboundRow = {
   media_key: string | null;
   media_mime: string | null;
   media_type: string | null;
+  audio_unavailable: number;
+  inbound_image_count: number;
   media_prepared: number;
   created_at: string;
   provider_received_at: string | null;
 };
 const inboundColumns =
-  'id,body,status,media_key,media_mime,media_type,media_prepared,created_at,provider_received_at';
+  'id,body,status,media_key,media_mime,media_type,audio_unavailable,inbound_image_count,media_prepared,created_at,provider_received_at';
 
 export type MeetingOffer = {
   ruleId: string;
@@ -58,6 +60,50 @@ export async function lastMeetingOffer(
   return stored ? (JSON.parse(stored) as MeetingOffer) : null;
 }
 
+async function captureInboundTracking(
+  db: D1Database,
+  conversation: ChannelConversation,
+  messageId: string,
+  occurredAt: string,
+  text?: string | null,
+  referral?: InboundJob['referral'],
+) {
+  const isText = Boolean(text?.trim());
+  let rulesVersion = '[]';
+  let rule: TextTrackingRule | undefined;
+  if (
+    text &&
+    isText &&
+    !referral &&
+    (conversation.tracking_text_seen === 0 ||
+      (conversation.channel === 'instagram' && conversation.attribution_source === null))
+  ) {
+    rulesVersion =
+      (await db
+        .prepare('SELECT text_rules_json FROM workspace_tracking_configs WHERE tenant_id=?1')
+        .bind(conversation.tenant_id)
+        .first<string>('text_rules_json')) ?? '[]';
+    const lower = text.toLowerCase();
+    rule = (JSON.parse(rulesVersion) as TextTrackingRule[]).find((item) =>
+      lower.includes(item.matchText.toLowerCase()),
+    );
+  }
+  return db
+    .prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
+      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
+    .bind(
+      crypto.randomUUID(),
+      conversation.tenant_id,
+      conversation.id,
+      messageId,
+      occurredAt,
+      Number(isText),
+      referral ? JSON.stringify(referral) : null,
+      rule ? JSON.stringify(rule) : null,
+      rulesVersion,
+    );
+}
+
 export async function recordWhatsAppInbound(
   db: D1Database,
   conversation: ChannelConversation,
@@ -67,20 +113,6 @@ export async function recordWhatsAppInbound(
   eligible: boolean,
   activationVersion: number,
 ) {
-  const isText = job.type === 'text' && typeof job.text === 'string' && Boolean(job.text.trim());
-  let rulesVersion = '[]';
-  let rule: TextTrackingRule | undefined;
-  if (isText && !job.referral && conversation.tracking_text_seen === 0) {
-    rulesVersion =
-      (await db
-        .prepare('SELECT text_rules_json FROM workspace_tracking_configs WHERE tenant_id=?1')
-        .bind(conversation.tenant_id)
-        .first<string>('text_rules_json')) ?? '[]';
-    const text = job.text!.toLowerCase();
-    rule = (JSON.parse(rulesVersion) as TextTrackingRule[]).find((item) =>
-      text.includes(item.matchText.toLowerCase()),
-    );
-  }
   const now = Date.now();
   const occurredAt = new Date(
     job.timestamp ? Math.min(job.timestamp * 1000, now) : now,
@@ -96,13 +128,13 @@ export async function recordWhatsAppInbound(
     db
       .prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,
-        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at)
+        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at,inbound_image_count)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,c.external_contact_id,?2,
         'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.whatsapp_ai_enabled=1 AND t.whatsapp_ai_version=?10
           AND NOT EXISTS(SELECT 1 FROM messages echo WHERE echo.conversation_id=c.id AND echo.wa_origin='business_app'
             AND echo.direction='out' AND (echo.wa_reply_to_id=?3 OR (echo.wa_reply_to_id IS NULL
               AND julianday(echo.created_at)>julianday(?8))))
-          THEN 'received' ELSE 'answered' END,?6,?8,?9,?11
+          THEN 'received' ELSE 'answered' END,?6,?8,?9,?11,?12
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
       .bind(
@@ -117,21 +149,16 @@ export async function recordWhatsAppInbound(
         explicitFollowupOptOut(job.text) ? 1 : 0,
         activationVersion,
         occurredAt,
+        Number(job.type === 'image'),
       ),
-    db
-      .prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
-      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
-      .bind(
-        crypto.randomUUID(),
-        conversation.tenant_id,
-        conversation.id,
-        job.waMessageId,
-        occurredAt,
-        isText ? 1 : 0,
-        job.referral ? JSON.stringify(job.referral) : null,
-        rule ? JSON.stringify(rule) : null,
-        rulesVersion,
-      ),
+    await captureInboundTracking(
+      db,
+      conversation,
+      job.waMessageId,
+      occurredAt,
+      job.type === 'text' ? job.text : null,
+      job.referral,
+    ),
     db
       .prepare(`UPDATE conversations SET
       last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2),
@@ -158,13 +185,14 @@ export async function recordInstagramInbound(
   activationVersion: number,
 ) {
   const providerAt = new Date(Math.min(job.timestampMs, Date.now())).toISOString();
+  const referral = job.referral && { source_id: job.referral.adId, headline: job.referral.title };
   await db.batch([
     db
       .prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,
-        external_message_id,body,status,media_prepared,provider_received_at)
+        external_message_id,body,status,media_prepared,provider_received_at,inbound_image_count)
       SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,c.contact_name,'in',?2,?3,
-        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6
+        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6,?11
         FROM conversations c JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id
         WHERE c.id=?1 AND t.active=1 AND a.id=?7 AND a.tenant_id=?8 AND a.channel='instagram'
           AND a.status='connected' AND a.connection_version=?9`)
@@ -179,14 +207,33 @@ export async function recordInstagramInbound(
         job.tenantId,
         job.connectionVersion,
         activationVersion,
+        job.attachments.filter((item) => item.type === 'image').length,
       ),
+    await captureInboundTracking(
+      db,
+      conversation,
+      job.externalMessageId,
+      providerAt,
+      job.text,
+      referral,
+    ),
     db
       .prepare(`UPDATE conversations SET
       last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2),
       reply_scheduled_for=?3,updated_at=datetime('now')
-      WHERE id=?1 AND changes()=1 AND EXISTS (SELECT 1 FROM messages WHERE conversation_id=?1 AND external_message_id=?2
-        AND status='received' AND id>COALESCE(conversations.last_inbound_msg_id,0))`)
-      .bind(conversation.id, job.externalMessageId, scheduledFor),
+      WHERE id=?1 AND ai_paused=0 AND ?6=1 AND EXISTS (SELECT 1 FROM messages WHERE conversation_id=?1 AND external_message_id=?2
+        AND status='received' AND id>COALESCE(conversations.last_inbound_msg_id,0))
+        AND EXISTS (SELECT 1 FROM channel_accounts a JOIN tenants t ON t.id=a.tenant_id AND t.active=1
+          WHERE a.id=conversations.channel_account_id
+          AND a.status='connected' AND a.connection_version=?4 AND a.ai_enabled=1 AND a.ai_version=?5)`)
+      .bind(
+        conversation.id,
+        job.externalMessageId,
+        scheduledFor,
+        job.connectionVersion,
+        activationVersion,
+        Number(eligible),
+      ),
   ]);
   return db
     .prepare(
@@ -224,6 +271,7 @@ export async function completeMedia(
     key?: string;
     mime?: string;
     type?: string;
+    audioUnavailable?: boolean;
     extras?: StoredMedia[];
   },
 ) {
@@ -235,7 +283,7 @@ export async function completeMedia(
         .bind(messageId, lease, file.position ?? 0, file.key, file.mime, file.type),
     ),
     db
-      .prepare(`UPDATE messages SET body=?3,media_key=?4,media_mime=?5,media_type=?6,media_prepared=1,
+      .prepare(`UPDATE messages SET body=?3,media_key=?4,media_mime=?5,media_type=?6,audio_unavailable=?7,media_prepared=1,
       media_lease_token=NULL,media_lease_until=NULL WHERE id=?1 AND media_lease_token=?2`)
       .bind(
         messageId,
@@ -244,6 +292,7 @@ export async function completeMedia(
         media.key ?? null,
         media.mime ?? null,
         media.type ?? null,
+        Number(media.audioUnavailable === true),
       ),
   ]);
 }
@@ -258,12 +307,30 @@ export async function pendingReplyMessages(db: D1Database, job: ChannelReplyJob)
   return results;
 }
 
+export async function pendingReplyImages(db: D1Database, job: ChannelReplyJob) {
+  const { results } = await db
+    .prepare(`WITH inbound AS MATERIALIZED (
+      SELECT id,media_type,media_key,media_mime FROM messages
+      WHERE tenant_id=?1 AND conversation_id=?2 AND id<=?3 AND direction='in' AND status='received'
+    )
+    SELECT id AS message_id,-1 AS position,media_key,media_mime FROM inbound
+      WHERE media_type='image' AND media_key IS NOT NULL
+    UNION ALL
+    SELECT m.id,a.position,a.media_key,a.media_mime FROM inbound m JOIN message_attachments a ON a.message_id=m.id
+      WHERE a.media_type='image'
+    ORDER BY message_id DESC,position DESC`)
+    .bind(job.tenantId, job.conversationId, job.triggerMessageId)
+    .all<{ message_id: number; position: number; media_key: string; media_mime: string | null }>();
+  return results;
+}
+
 export const replyKey = (job: ChannelReplyJob) =>
   `reply:${job.conversationId}:${job.triggerMessageId}`;
 
 export async function releaseCanceledReplyUsage(db: D1Database, job: ChannelReplyJob) {
   await db
-    .prepare(`UPDATE plan_usage SET status='released' WHERE tenant_id=?1 AND request_id=?2 AND status='reserved'
+    .prepare(`UPDATE plan_usage SET status='released' WHERE tenant_id=?1 AND status='reserved'
+    AND (request_id=?2 OR (metric='images' AND instr(request_id,?2||':image:')=1))
     AND EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?3 AND trigger_message_id=?4 AND terminal=1)`)
     .bind(job.tenantId, replyKey(job), job.conversationId, job.triggerMessageId)
     .run();
@@ -330,6 +397,31 @@ export function saveReplyDelivery(
     .run();
 }
 
+export async function saveReplyFailureNotice(
+  db: D1Database,
+  job: ChannelReplyJob,
+  run: ReplyRun,
+  delivery: string,
+  rejectedPart: number | null,
+) {
+  const now = Date.now();
+  const result = await db
+    .prepare(`UPDATE whatsapp_reply_runs SET delivery_json=?4,sending_part=NULL,updated_at=?6,lease_until=?7
+    WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3 AND terminal=0
+    AND confirmed_parts=0 AND sending_part IS ?5`)
+    .bind(
+      job.conversationId,
+      job.triggerMessageId,
+      run.lease_token,
+      delivery,
+      rejectedPart,
+      now,
+      now + LEASE_MS,
+    )
+    .run();
+  return result.meta.changes > 0;
+}
+
 export async function beginReplyPart(
   db: D1Database,
   job: ChannelReplyJob,
@@ -370,9 +462,10 @@ export async function confirmReplyPart(
   part: number,
   externalId: string,
   body: string,
-  voiceKey?: string,
+  options: { voiceKey?: string; chargeUsage?: false } = {},
 ) {
-  const [, result] = await db.batch([
+  const { voiceKey, chargeUsage = true } = options;
+  const statements = [
     db
       .prepare(`INSERT OR IGNORE INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,
         contact_wa_id,direction,wa_message_id,external_message_id,body,status,media_key,media_mime,media_type)
@@ -392,18 +485,23 @@ export async function confirmReplyPart(
       .prepare(`UPDATE whatsapp_reply_runs SET sending_part=NULL,confirmed_parts=?4,last_confirmed_at=?5,updated_at=?5
       WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3 AND terminal=0`)
       .bind(job.conversationId, job.triggerMessageId, run.lease_token, part + 1, Date.now()),
-    db
-      .prepare(`UPDATE plan_usage SET status='completed' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved'
+  ];
+  if (chargeUsage) {
+    statements.push(
+      db
+        .prepare(`UPDATE plan_usage SET status='completed' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved'
       AND (metric='responses' OR (?6=1 AND metric='voice')) AND ${ownsRun()}`)
-      .bind(
-        job.conversationId,
-        job.triggerMessageId,
-        run.lease_token,
-        job.tenantId,
-        replyKey(job),
-        voiceKey ? 1 : 0,
-      ),
-  ]);
+        .bind(
+          job.conversationId,
+          job.triggerMessageId,
+          run.lease_token,
+          job.tenantId,
+          replyKey(job),
+          voiceKey ? 1 : 0,
+        ),
+    );
+  }
+  const [, result] = await db.batch(statements);
   return result.meta.changes > 0;
 }
 
@@ -432,6 +530,7 @@ export async function finishReply(
     confirmed?: boolean;
     tags?: string[];
     followup?: boolean;
+    technicalPause?: string;
   },
 ) {
   const now = Date.now();
@@ -449,10 +548,12 @@ export async function finishReply(
     confirmedAt !== null
       ? await planFollowup(db, job.tenantId, job.conversationId, job.triggerMessageId, confirmedAt)
       : [];
-  if (options.handoff) {
+  const pauseReason = options.technicalPause ?? options.handoff;
+  if (pauseReason) {
     const occurredAt = new Date(now).toISOString();
-    const handoffGuard = `id=?1 AND tenant_id=?4 AND ai_paused=0 AND reply_epoch=?5 AND ${ownsRun()}`;
-    const handoffBindings = [
+    const pauseGuard = `id=?1 AND tenant_id=?4 AND ai_paused=0 AND reply_epoch=?5 AND ${ownsRun()}
+      ${options.technicalPause ? 'AND last_inbound_msg_id=?2 AND reply_scheduled_for IS NOT NULL' : ''}`;
+    const pauseBindings = [
       job.conversationId,
       job.triggerMessageId,
       run.lease_token,
@@ -460,20 +561,20 @@ export async function finishReply(
       run.reply_epoch,
       occurredAt,
     ] as const;
-    if (!options.supportHandoff) {
+    if (options.handoff && !options.supportHandoff) {
       statements.push(
         db
           .prepare(`INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,capi_event,capi_flag)
         SELECT tenant_id,id,'handoff:'||id||':'||?2,?6,'ai.handoff','QualifiedLead','qualified_on_handoff'
-        FROM conversations WHERE ${handoffGuard}`)
-          .bind(...handoffBindings),
+        FROM conversations WHERE ${pauseGuard}`)
+          .bind(...pauseBindings),
       );
     }
     statements.push(
       db
         .prepare(`UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL
-        WHERE ${handoffGuard}`)
-        .bind(...handoffBindings, options.handoff),
+        WHERE ${pauseGuard}`)
+        .bind(...pauseBindings, pauseReason),
     );
   }
   if (options.throughTrigger) {
@@ -482,7 +583,7 @@ export async function finishReply(
         .prepare(`UPDATE messages SET status='answered'
       WHERE conversation_id=?1 AND tenant_id=?4 AND direction='in' AND status='received'
         AND (id<=?2 OR EXISTS (SELECT 1 FROM conversations WHERE id=?1 AND ai_paused=1 AND handoff_at=?5))
-        AND ${ownsRun()}`)
+        AND ${ownsRun()} ${options.technicalPause ? 'AND changes()=1' : ''}`)
         .bind(
           job.conversationId,
           job.triggerMessageId,
@@ -492,13 +593,15 @@ export async function finishReply(
         ),
     );
   }
-  statements.push(
-    db
-      .prepare(
-        `UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${ownsRun()}`,
-      )
-      .bind(job.conversationId, job.triggerMessageId, run.lease_token),
-  );
+  if (!options.technicalPause) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${ownsRun()}`,
+        )
+        .bind(job.conversationId, job.triggerMessageId, run.lease_token),
+    );
+  }
   if (options.confirmed && !options.supportHandoff) {
     statements.push(
       db
@@ -563,7 +666,8 @@ export async function finishReply(
   statements.push(
     db
       .prepare(
-        `UPDATE plan_usage SET status='released' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved' AND ${ownsRun()}`,
+        `UPDATE plan_usage SET status='released' WHERE tenant_id=?4 AND status='reserved' AND ${ownsRun()}
+        AND (request_id=?5 OR (metric='images' AND instr(request_id,?5||':image:')=1))`,
       )
       .bind(job.conversationId, job.triggerMessageId, run.lease_token, job.tenantId, replyKey(job)),
     db

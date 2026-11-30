@@ -1,6 +1,11 @@
 import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account/auth';
 import { jsonResponse } from '../shared/http';
-import { buildMetaPayload, processIntegrationDeliveries } from '../crm/integration-deliveries';
+import {
+  buildMetaPayload,
+  canSendInstagramCapi,
+  processIntegrationDeliveries,
+} from '../crm/integration-deliveries';
+import { instagramAccountForWorkspace } from '../channels';
 import {
   defaultCapiEvents,
   trackingWebhookEvents,
@@ -94,6 +99,9 @@ function publicConfig(config: WorkspaceTrackingConfig | null) {
     meta_dataset_id: config?.meta_dataset_id ?? null,
     meta_page_id: config?.meta_page_id ?? null,
     meta_test_event_code: config?.meta_test_event_code ?? null,
+    meta_instagram_capi_enabled: config?.meta_instagram_capi_enabled === 1,
+    meta_instagram_dataset_id: config?.meta_instagram_dataset_id ?? null,
+    meta_instagram_test_event_code: config?.meta_instagram_test_event_code ?? null,
     has_meta_token: isEncryptedTenantToken(config?.meta_access_token_enc),
     capi_events: {
       ...defaultCapiEvents,
@@ -115,8 +123,10 @@ function publicWebhook(webhook: WorkspaceWebhook) {
   };
 }
 
-const deliveryFields =
-  'id,kind,target_id,event_name,event_id,conversation_id,is_test,status,attempts,http_status,error_code,response_excerpt,created_at,completed_at';
+const deliveryFields = `id,kind,target_id,event_name,event_id,conversation_id,is_test,status,attempts,http_status,error_code,response_excerpt,created_at,completed_at,
+  CASE WHEN kind='meta_capi' THEN coalesce(json_extract(payload_json,'$.channel'),'whatsapp')
+    ELSE (SELECT c.channel FROM conversations c WHERE c.tenant_id=integration_deliveries.tenant_id
+      AND c.id=integration_deliveries.conversation_id) END AS channel`;
 
 async function trackingState(db: D1Database, tenantId: string) {
   const [config, hooks, deliveries] = await Promise.all([
@@ -156,6 +166,47 @@ async function updateTracking(request: Request, env: Env, tenantId: string) {
   if ('meta_page_id' in body) set('meta_page_id', idField(body.meta_page_id, 'Page ID'));
   if ('meta_test_event_code' in body)
     set('meta_test_event_code', nullableText(body.meta_test_event_code, 'Código de teste', 150));
+  if ('meta_instagram_test_event_code' in body)
+    set(
+      'meta_instagram_test_event_code',
+      nullableText(body.meta_instagram_test_event_code, 'Código de teste do Instagram', 150),
+    );
+  if ('meta_instagram_dataset_id' in body || 'meta_instagram_capi_enabled' in body) {
+    const config = await configFor(env.DB, tenantId);
+    const previousDataset = config?.meta_instagram_dataset_id ?? null;
+    const dataset =
+      'meta_instagram_dataset_id' in body
+        ? idField(body.meta_instagram_dataset_id, 'Dataset ID do Instagram')
+        : previousDataset;
+    const wasEnabled = config?.meta_instagram_capi_enabled ?? 0;
+    const enabled =
+      'meta_instagram_capi_enabled' in body
+        ? toggle(body.meta_instagram_capi_enabled, 'Estado da CAPI do Instagram')
+        : wasEnabled;
+    let profileId = config?.meta_instagram_account_id ?? null;
+    if (enabled && !dataset) throw new TrackingInputError('Informe o Dataset ID do Instagram.');
+    const changingDataset = dataset !== previousDataset;
+    if (dataset && (changingDataset || !profileId || (enabled && !wasEnabled))) {
+      const account = await instagramAccountForWorkspace(env.DB, tenantId);
+      if (account?.status !== 'connected' || !account.access_token_enc) {
+        throw new TrackingInputError(
+          'Conecte o perfil profissional do Instagram para configurar a CAPI.',
+        );
+      }
+      if (profileId && profileId !== account.external_account_id && !changingDataset) {
+        throw new TrackingInputError('Salve o dataset vinculado ao perfil do Instagram conectado.');
+      }
+      if (enabled && !(await canSendInstagramCapi(env, account.access_token_enc))) {
+        throw new TrackingInputError(
+          'Reconecte o Instagram com a permissão instagram_manage_events para ativar a CAPI.',
+        );
+      }
+      profileId = account.external_account_id;
+    }
+    set('meta_instagram_dataset_id', dataset);
+    set('meta_instagram_account_id', dataset ? profileId : null);
+    set('meta_instagram_capi_enabled', enabled);
+  }
   if ('meta_access_token' in body && body.meta_access_token !== '') {
     set(
       'meta_access_token_enc',
@@ -287,8 +338,40 @@ async function testDelivery(
 
 async function testMeta(request: Request, env: Env, tenant: Tenant) {
   const body = await readBody(request);
-  const id = text(body.conversation_id, 'Conversa WhatsApp', 100);
+  const channel = body.channel ?? 'whatsapp';
+  if (channel !== 'whatsapp' && channel !== 'instagram')
+    throw new TrackingInputError('Canal inválido.');
+  const id = text(body.conversation_id, 'Conversa', 100);
   const config = await configFor(env.DB, tenant.id);
+  if (channel === 'instagram') {
+    if (!config?.meta_instagram_dataset_id || !config.meta_instagram_test_event_code) {
+      throw new TrackingInputError(
+        'Salve o Dataset ID e o código de teste do Instagram antes de testar.',
+      );
+    }
+    const conversation =
+      await env.DB.prepare(`SELECT c.external_contact_id AS igSid,a.external_account_id AS instagramAccountId
+      FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
+      WHERE c.tenant_id=?1 AND c.id=?2 AND c.channel='instagram' AND a.channel='instagram'
+        AND a.status='connected' AND a.access_token_enc IS NOT NULL AND a.external_account_id=?3`)
+        .bind(tenant.id, id, config.meta_instagram_account_id)
+        .first<{ igSid: string; instagramAccountId: string }>();
+    if (!conversation)
+      return jsonResponse(
+        { error: 'Conversa não encontrada para o perfil do Instagram configurado.' },
+        404,
+      );
+    return testDelivery(
+      env,
+      tenant.id,
+      'meta_capi',
+      config.meta_instagram_dataset_id,
+      'LeadSubmitted',
+      'pazo_evt_test_' + crypto.randomUUID(),
+      { channel, eventTime: Math.floor(Date.now() / 1000), ...conversation },
+      id,
+    );
+  }
   if (!config?.meta_test_event_code)
     throw new TrackingInputError('Salve um Test Event Code antes de testar.');
   if (!config?.meta_dataset_id || !isEncryptedTenantToken(config.meta_access_token_enc)) {

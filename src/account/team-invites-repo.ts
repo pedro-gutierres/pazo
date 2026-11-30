@@ -6,6 +6,7 @@ import { teamPortalOrigin } from './portal-host';
 import { sendTeamInviteEmail } from './email';
 import { verifyPassword, hashPassword } from './auth';
 import { generateUserSlug } from '../shared/slug';
+import { AUTH_RATE_LIMITS } from './rate-limit';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -299,6 +300,32 @@ export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord,
   };
 }
 
+async function reserveInvitePasswordAttempt(db: D1Database, userId: number) {
+  const { maxAttempts, windowSeconds } = AUTH_RATE_LIMITS.LOGIN_ACCOUNT;
+  const now = Date.now();
+  const windowEndsAt = now + windowSeconds * 1000;
+  const attempt = await db
+    .prepare(`INSERT INTO team_invite_password_limits(user_id,window_ends_at,attempts)
+    VALUES (?1,?2,1) ON CONFLICT(user_id) DO UPDATE SET
+      window_ends_at=CASE WHEN window_ends_at<=?3 THEN ?2 ELSE window_ends_at END,
+      attempts=CASE WHEN window_ends_at<=?3 THEN 1 ELSE attempts+1 END
+    WHERE window_ends_at<=?3 OR attempts<?4 RETURNING attempts`)
+    .bind(userId, windowEndsAt, now, maxAttempts)
+    .first<number>('attempts');
+  if (attempt !== null) return;
+
+  const retryAt = await db
+    .prepare('SELECT window_ends_at FROM team_invite_password_limits WHERE user_id=?1')
+    .bind(userId)
+    .first<number>('window_ends_at');
+  throw new TeamError(
+    'Muitas tentativas de confirmar a senha. Aguarde antes de tentar novamente.',
+    429,
+    'RATE_LIMITED',
+    Math.max(1, Math.ceil(((retryAt ?? windowEndsAt) - now) / 1000)),
+  );
+}
+
 export async function acceptTeamInvite(
   db: D1Database,
   team: AccountTeamRecord,
@@ -358,6 +385,7 @@ export async function acceptTeamInvite(
     if (user.active === 0) {
       throw new TeamError('Sua conta está pausada. Fale com o suporte.', 403);
     }
+    await reserveInvitePasswordAttempt(db, user.id);
     const valid = await verifyPassword(password, user.password_hash);
     if (!valid) {
       throw new TeamError('Senha incorreta. Informe a senha da sua conta Pazo existente.', 401);

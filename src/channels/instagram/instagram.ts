@@ -4,6 +4,32 @@ import { readBounded, SECURITY_HEADERS } from '../../shared/http';
 export const instagramGraph = 'https://graph.facebook.com/v27.0';
 export const instagramWindowMs = 24 * 60 * 60 * 1000;
 
+export async function instagramGraphFailure(stage: string, response?: Response) {
+  const payload = await response
+    ?.json<{ error?: { code?: number; error_subcode?: number } }>()
+    .catch(() => undefined);
+  console.warn('[INSTAGRAM_CONNECT_FAILED]', {
+    stage,
+    httpStatus: response?.status,
+    graphCode: typeof payload?.error?.code === 'number' ? payload.error.code : undefined,
+    graphSubcode:
+      typeof payload?.error?.error_subcode === 'number' ? payload.error.error_subcode : undefined,
+  });
+}
+
+export async function instagramGraphGet<T>(path: string, token: string, stage: string): Promise<T> {
+  const response = await fetch(instagramGraph + path, {
+    headers: { authorization: `Bearer ${token}` },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    await instagramGraphFailure(stage, response);
+    throw new Error('INSTAGRAM_GRAPH_REJECTED');
+  }
+  return response.json<T>();
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -50,6 +76,21 @@ function metaMediaUrl(url: string) {
   } catch {
     return false;
   }
+}
+
+function instagramAdReferral(value: unknown): InstagramMessage['referral'] {
+  const referral = object(value);
+  if (referral?.source !== 'ADS' || referral.type !== 'OPEN_THREAD') return;
+  const rawId = referral.ad_id;
+  const adId = instagramId(
+    typeof rawId === 'number' && Number.isSafeInteger(rawId) ? String(rawId) : rawId,
+  );
+  if (!adId) return;
+  const title = object(referral.ads_context_data)?.ad_title;
+  return {
+    adId,
+    ...(typeof title === 'string' && title.trim() ? { title: title.trim().slice(0, 300) } : {}),
+  };
 }
 
 export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
@@ -106,6 +147,7 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
             attachments.push({ type: attachment.type, url });
         }
       }
+      const referral = instagramAdReferral(message.referral);
       if (text || attachments.length)
         jobs.push({
           channel: 'instagram',
@@ -115,6 +157,7 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
           timestampMs,
           text,
           attachments,
+          ...(referral ? { referral } : {}),
         });
     }
   }

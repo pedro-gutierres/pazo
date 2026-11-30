@@ -11,6 +11,7 @@ import {
   channelMessages,
   listChannelConversations,
   channelSyncState,
+  channelReplyStates,
   setChannelAiPaused,
   setReturningCustomer,
   clearChannelConversation,
@@ -41,13 +42,17 @@ export async function handleChannelConversationApi(
   if (id === 'sync' && method === 'GET') {
     const params = new URL(request.url).searchParams;
     const activeId = params.get('active_conversation_id') || undefined;
-    const result = await channelSyncState(env.DB, tenantId, channel, activeId);
+    const [result, replyStates] = await Promise.all([
+      channelSyncState(env.DB, tenantId, channel, activeId),
+      channelReplyStates(env.DB, tenantId, channel),
+    ]);
     if (!result) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
     const active = activeId
       ? await conversationForTenant(env.DB, tenantId, channel, activeId)
       : null;
     return jsonResponse({
       ...result,
+      reply_states: replyStates,
       has_new_global: result.latest_id > Number(params.get('last_id') || 0),
       has_new_active: Boolean(
         activeId && result.active_latest_id > Number(params.get('active_msg_id') || 0),
@@ -155,6 +160,7 @@ export async function handleChannelConversationApi(
     return jsonResponse({
       ...result,
       ai_paused: conversation.ai_paused,
+      reply_scheduled_for: conversation.reply_scheduled_for,
       returning_customer: conversation.returning_customer,
       handoff_reason: conversation.handoff_reason,
       handoff_at: conversation.handoff_at,

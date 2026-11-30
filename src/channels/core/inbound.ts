@@ -113,6 +113,7 @@ async function prepareInstagramMedia(
   return {
     ...primary,
     body: [job.text?.trim(), ...transcripts].filter(Boolean).join('\n\n') || body,
+    audioUnavailable: !transcripts.length && job.attachments.some((item) => item.type === 'audio'),
     extras: files,
   };
 }
@@ -128,7 +129,7 @@ async function prepareInboundMedia(
   const audio = job.type === 'audio' || job.type === 'voice';
   const image = job.type === 'image';
   const token = await resolveTenantAccessToken(tenant, env);
-  if ((!audio && !image) || !job.mediaId || !token) return { body };
+  if ((!audio && !image) || !job.mediaId || !token) return { body, audioUnavailable: audio };
 
   try {
     const media = await downloadMedia(env, token, job.mediaId, (image ? 5 : 10) * 1024 * 1024);
@@ -147,14 +148,20 @@ async function prepareInboundMedia(
       key,
       mime: media.mimeType,
       type: audio ? 'audio' : 'image',
+      audioUnavailable: audio && !transcript,
     };
   } catch {
     console.warn('[WHATSAPP_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId });
-    return { body };
+    return { body, audioUnavailable: audio };
   }
 }
 
-export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: number) {
+export async function ingestInbound(
+  env: Env,
+  job: ChannelInboundJob,
+  attempt: number,
+  { skipReply = false }: { skipReply?: boolean } = {},
+) {
   const instagram = job.channel === 'instagram';
   const channel = job.channel ?? 'whatsapp';
   const tenant = instagram
@@ -221,7 +228,7 @@ export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: n
         job,
         body,
         scheduledFor,
-        access.can_operate && Date.now() - job.timestampMs < instagramWindowMs,
+        !skipReply && access.can_operate && Date.now() - job.timestampMs < instagramWindowMs,
         account?.ai_version ?? 0,
       )
     : await recordWhatsAppInbound(
@@ -253,6 +260,7 @@ export async function ingestInbound(env: Env, job: ChannelInboundJob, attempt: n
     }
   }
 
+  if (skipReply) return message.id;
   const latest = await conversationForTenant(env.DB, tenant.id, channel, conversation.id);
   if (
     message.status !== 'received' ||

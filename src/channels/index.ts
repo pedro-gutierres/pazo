@@ -16,6 +16,7 @@ export {
   channelMessages,
   listChannelConversations,
   channelSyncState,
+  channelReplyStates,
   setChannelAiPaused,
   setReturningCustomer,
   clearChannelConversation,
@@ -128,6 +129,7 @@ export {
   finishReply,
   retryReply,
   pendingReplyMessages,
+  pendingReplyImages,
   releaseCanceledReplyUsage,
   replyKey,
   saveReplyDelivery,
@@ -142,6 +144,8 @@ export {
 // Instagram
 export {
   instagramGraph,
+  instagramGraphFailure,
+  instagramGraphGet,
   instagramWindowMs,
   instagramId,
   instagramMediaType,
@@ -173,3 +177,9 @@ export {
   InstagramManualError,
   sendInstagramFromChat,
 } from './instagram/instagram-outbound';
+
+export {
+  instagramConversationStatus,
+  instagramWebhookStatus,
+  recoverInstagramText,
+} from './instagram/instagram-inbox';

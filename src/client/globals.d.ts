@@ -308,6 +308,7 @@ declare global {
   const startPolling: () => void;
   const getWhatsAppDateDividerLabel: (date: Date) => string;
   const getBrasiliaDateKey: (date: Date) => string;
+  const getNowBrasilia: () => Date;
   const formatMessageTime: (iso?: string | null) => string;
   const formatConversationItemTime: (iso?: string | null) => string;
   const loadSidebarWorkspaces: () => Promise<void>;

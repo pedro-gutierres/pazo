@@ -6,6 +6,7 @@ import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import { executeCatalogLookup } from '../../src/attendance/tools';
 import { shouldUseVoiceReply } from '../../src/attendance/voice-decision';
+import { splitReplyText } from '../../src/attendance/reply-parts';
 import type { RuleDefinition } from '../../src/rules/contract';
 import worker from '../../src/index';
 import type { BotConfig, Env, QueueJob } from '../../src/shared/types';
@@ -323,6 +324,57 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
   ];
 }
 
+test('Partes respeitam o limite por canal e conservam parâmetros de URLs', () => {
+  const url = 'https://example.test/checkout?ref=abc%2Fdef&key=123';
+  for (const instagram of [false, true]) {
+    const maximum = instagram ? 1000 : 4000;
+    const size = (part: string) => (instagram ? Buffer.byteLength(part) : part.length);
+    const emoji = '🙂';
+    const prefix = emoji.repeat(Math.floor((maximum - 10) / size(emoji)));
+    const parts = splitReplyText(`${prefix} ${url} Obrigado.`, instagram);
+    assert.ok(parts.length > 1);
+    assert.ok(parts.every((part) => size(part) <= maximum));
+    assert.ok(parts.some((part) => part.includes(url)));
+    assert.equal(parts.join(' ').match(/https:\/\//g)?.length, 1);
+  }
+  const oversized = `https://example.test/checkout?ref=${'a'.repeat(1000)}`;
+  const instagram = splitReplyText(`Pague por aqui: ${oversized}`, true);
+  assert.match(instagram.join(' '), /Peça outro link/);
+  assert.doesNotMatch(instagram.join(' '), /https:\/\//);
+  assert.ok(splitReplyText(oversized, false)[0].includes(oversized));
+
+  const prefix = 'https://example.test/';
+  const exactFit = prefix + 'a'.repeat(1000 - prefix.length - 2) + '\u0600';
+  assert.deepEqual(splitReplyText(exactFit + '<fim>', true), [exactFit, '<fim>']);
+});
+
+test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteiro em texto', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: {
+      clinic_name: 'Atelier Aurora',
+      hours: 'Segunda a sexta, 09h às 18h',
+      procedure_items: baseCatalog(),
+    },
+  });
+  const rule = await createRule(env, ws.cookie, 'Venda do kit', {
+    objective_type: 'sell_link',
+    steps: { products: [{ id: 'kit' }] },
+    behavior: { ...immediate, voice_replies: true, voice_reply_percentage: 100 },
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const link = 'https://example.test/kit';
+  const network = mockExternal(() => claudeText('Informações sobre o kit. '.repeat(201) + link));
+  try {
+    await runInbound(env, ws.id, 'Quero comprar o kit.');
+    assert.ok(network.whatsappMessages.length > 1);
+    assert.ok(network.whatsappMessages.every((part) => part.length <= 4000));
+    assert.match(network.whatsappMessages.at(-1)!, /https:\/\/example\.test\/kit$/);
+  } finally {
+    network.restore();
+  }
+});
+
 test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da regra sem trava robótica', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
@@ -370,6 +422,55 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
     assert.doesNotMatch(sim.reply, /pedido ou.*contratar|já está em andamento/i);
   } finally {
     simMock.restore();
+  }
+});
+
+test('Resposta vazia pede reformulação e só anuncia transferência quando a ferramenta a registra', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: {
+      clinic_name: 'Atelier Aurora',
+      hours: 'Segunda a sexta, 09h às 18h',
+      procedure_items: baseCatalog(),
+    },
+  });
+  const funnel = await createRule(env, ws.cookie, 'Agendamento', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['avaliacao'] },
+    behavior: immediate,
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: funnel.id });
+
+  const network = mockExternal((_body, call) => {
+    if (call === 1) return claudeText('<<<ação interna>>>');
+    if (call === 2) return claudeText('Posso ajudar com os horários.');
+    if (call === 3) {
+      return claudeToolUse('transferir_para_equipe', {
+        reason: 'Precisa de suporte',
+        support: true,
+      });
+    }
+    return claudeText('');
+  });
+  try {
+    await runInbound(env, ws.id, 'Quero informações');
+    await runInbound(env, ws.id, 'Quais são os horários?');
+    await runInbound(env, ws.id, 'Preciso de suporte', '5511999990002');
+    assert.deepEqual(network.whatsappMessages, [
+      'Não consegui processar sua mensagem agora. Pode reformular?',
+      'Posso ajudar com os horários.',
+      'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.',
+    ]);
+    const states = db.sqlite
+      .prepare('SELECT ai_paused,handoff_reason FROM conversations ORDER BY external_contact_id')
+      .all()
+      .map((row) => ({ ...row }));
+    assert.deepEqual(states, [
+      { ai_paused: 0, handoff_reason: null },
+      { ai_paused: 1, handoff_reason: 'Precisa de suporte' },
+    ]);
+  } finally {
+    network.restore();
   }
 });
 
@@ -1693,28 +1794,29 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
 });
 
 test('10. Decisão de resposta em áudio é determinística por semente e respeita distribuição', async () => {
-  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', 0), false);
-  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', -10), false);
-  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', Number.NaN), false);
-  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', 100), true);
-  assert.equal(await shouldUseVoiceReply('reply:t1:c1:m1', 150), true);
+  assert.equal(await shouldUseVoiceReply('c1', 0, 0), false);
+  assert.equal(await shouldUseVoiceReply('c1', 0, -10), false);
+  assert.equal(await shouldUseVoiceReply('c1', 0, Number.NaN), false);
+  assert.equal(await shouldUseVoiceReply('c1', 0, 100), true);
+  assert.equal(await shouldUseVoiceReply('c1', 0, 150), true);
 
+  const choices = new Set<boolean>();
   for (let i = 0; i < 20; i++) {
-    const seed = `reply:tenant-a:conv-1:msg-${i}`;
-    const first = await shouldUseVoiceReply(seed, 50);
-    const second = await shouldUseVoiceReply(seed, 50);
-    const third = await shouldUseVoiceReply(seed, 50);
-    assert.equal(first, second, `decisão deve ser determinística para ${seed}`);
-    assert.equal(second, third, `decisão deve ser reproduzível em retry para ${seed}`);
+    const first = await shouldUseVoiceReply('conv-1', i, 50);
+    const second = await shouldUseVoiceReply('conv-1', i, 50);
+    const third = await shouldUseVoiceReply('conv-1', i, 50);
+    assert.equal(first, second, `decisão deve ser consistente entre turnos na versão ${i}`);
+    assert.equal(second, third, `decisão deve ser reproduzível em retry na versão ${i}`);
+    choices.add(first);
   }
+  assert.equal(choices.size, 2);
 
   let trueAt50 = 0;
   let trueAt25 = 0;
   const total = 400;
   for (let i = 0; i < total; i++) {
-    const seed = `reply:dist:conv-${i}:msg-${i}`;
-    if (await shouldUseVoiceReply(seed, 50)) trueAt50++;
-    if (await shouldUseVoiceReply(seed, 25)) trueAt25++;
+    if (await shouldUseVoiceReply(`conv-${i}`, 0, 50)) trueAt50++;
+    if (await shouldUseVoiceReply(`conv-${i}`, 0, 25)) trueAt25++;
   }
   assert.ok(
     trueAt50 >= total * 0.38 && trueAt50 <= total * 0.62,

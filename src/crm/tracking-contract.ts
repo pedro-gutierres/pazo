@@ -15,6 +15,7 @@ export const defaultCapiEvents = {
 
 export type TrackingWebhookEvent = (typeof trackingWebhookEvents)[number];
 export type CapiEvents = typeof defaultCapiEvents;
+export type AttributionSource = 'meta_ctwa' | 'meta_instagram' | 'text_rule' | 'organic';
 
 export interface TextTrackingRule {
   id: string;
@@ -29,6 +30,10 @@ export interface WorkspaceTrackingConfig {
   meta_access_token_enc: string | null;
   meta_page_id: string | null;
   meta_test_event_code: string | null;
+  meta_instagram_capi_enabled: number;
+  meta_instagram_dataset_id: string | null;
+  meta_instagram_account_id: string | null;
+  meta_instagram_test_event_code: string | null;
   capi_events_json: string;
   text_rules_json: string;
 }
@@ -44,7 +49,7 @@ export interface WorkspaceWebhook {
 }
 
 export interface ConversationAttribution {
-  source: 'meta_ctwa' | 'text_rule' | 'organic';
+  source: AttributionSource;
   source_label: string | null;
   ad_source_id: string | null;
   ad_headline: string | null;

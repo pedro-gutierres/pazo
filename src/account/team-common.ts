@@ -5,6 +5,7 @@ export class TeamError extends Error {
     message: string,
     public readonly status = 400,
     public readonly code?: string,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'TeamError';

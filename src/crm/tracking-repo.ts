@@ -55,7 +55,7 @@ export function validReais(value: unknown) {
 
 export function conversionKey(request: Request) {
   const key = request.headers.get('Idempotency-Key');
-  return key === null || /^[\w.:-]{1,128}$/.test(key) ? key : undefined;
+  return key && /^[\w.:-]{1,128}$/.test(key) ? key : undefined;
 }
 
 type Sale = {
@@ -66,7 +66,7 @@ type Sale = {
   actor: { id: number; name: string };
   cents: number;
   notes: string;
-  key: string | null;
+  key: string;
   firstOnly?: boolean;
   expectedCount?: number;
 };
@@ -137,7 +137,7 @@ export async function recordConversion(
   }
   const notes = rawNotes.trim();
   const key = conversionKey(request);
-  if (key === undefined) return jsonResponse({ error: 'Chave de idempotência inválida.' }, 400);
+  if (!key) return jsonResponse({ error: 'Envie uma chave de idempotência válida.' }, 400);
   const expectedCount = body?.expected_count;
   if (
     expectedCount !== undefined &&

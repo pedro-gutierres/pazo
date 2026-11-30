@@ -5,7 +5,7 @@ export const CRM_VIEW_HTML = `
       <form id="crmFilters" class="crm-filters">
         <label class="pazo-field">Buscar<input name="search" type="search" maxlength="120" placeholder="Nome ou telefone"></label>
         <label class="pazo-field">Tag<select name="tag"><option value="">Todas</option></select></label>
-        <label class="pazo-field" id="crmSourceFilter">Origem<select name="source"><option value="">Todas</option><option value="meta_ctwa">Anúncio Meta</option><option value="text_rule">Regra de texto</option><option value="organic">Orgânica</option><option value="unattributed">Sem atribuição</option></select></label>
+        <label class="pazo-field" id="crmSourceFilter">Origem<select name="source"><option value="">Todas</option><option value="meta_ctwa">Anúncio no WhatsApp</option><option value="meta_instagram">Anúncio no Instagram</option><option value="text_rule">Regra de texto</option><option value="organic">Orgânica</option><option value="unattributed">Sem atribuição</option></select></label>
         <label class="pazo-field">Entrada a partir de<input name="from" type="date"></label>
         <label class="pazo-field">Entrada até<input name="to" type="date"></label>
         <button class="pazo-primary" type="submit">Filtrar</button>

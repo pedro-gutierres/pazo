@@ -3,11 +3,13 @@ import { type TrustedHtml, html, renderHtml } from '../html';
 import { appointmentStatusBadge, appointmentLabel } from './appointment-display';
 
 // 5. GESTÃO DA AGENDA DE CONSULTAS & CALENDÁRIO INTERATIVO
-export const calendarState = {
-  calCurrentYear: new Date().getFullYear(),
-  calCurrentMonth: new Date().getMonth(),
-  calSelectedDate: new Date().toISOString().slice(0, 10),
-};
+function todayInBrasilia() {
+  const key = getBrasiliaDateKey(getNowBrasilia());
+  const [year, month] = key.split('-').map(Number);
+  return { calCurrentYear: year, calCurrentMonth: month - 1, calSelectedDate: key };
+}
+
+export const calendarState = todayInBrasilia();
 
 export const MONTH_NAMES = [
   'Janeiro',
@@ -47,10 +49,7 @@ export function calNavigateMonth(offset) {
 }
 
 export function calGoToToday() {
-  const today = new Date();
-  calendarState.calCurrentYear = today.getFullYear();
-  calendarState.calCurrentMonth = today.getMonth();
-  calendarState.calSelectedDate = today.toISOString().slice(0, 10);
+  Object.assign(calendarState, todayInBrasilia());
   renderCalendar();
 }
 
@@ -83,7 +82,7 @@ export function renderCalendar() {
     calendarState.calCurrentMonth + 1,
     0,
   ).getDate();
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getBrasiliaDateKey(getNowBrasilia());
 
   const cells: TrustedHtml[] = [];
 

@@ -106,6 +106,7 @@ export interface InstagramMessage {
   timestampMs: number;
   text: string | null;
   attachments: InstagramAttachment[];
+  referral?: { adId: string; title?: string };
 }
 
 export interface InstagramConnectionRef {

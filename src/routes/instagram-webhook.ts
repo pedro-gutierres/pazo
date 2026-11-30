@@ -55,13 +55,22 @@ export async function handleInstagramWebhook(
   const encoder = new TextEncoder();
   let batch: { body: InstagramInboundJob }[] = [];
   let bytes = 0;
+  let unknownAccount = 0;
+  let beforeConnection = 0;
   try {
     for (const job of jobs) {
       const accountId = job.externalAccountId;
       if (!knownAccounts.has(accountId))
         knownAccounts.set(accountId, await connectedInstagramByExternalId(env.DB, accountId));
       const account = knownAccounts.get(accountId);
-      if (!account?.connected_at || job.timestampMs < Date.parse(account.connected_at)) continue;
+      if (!account?.connected_at) {
+        unknownAccount++;
+        continue;
+      }
+      if (job.timestampMs < Date.parse(account.connected_at)) {
+        beforeConnection++;
+        continue;
+      }
       const body: InstagramInboundJob = {
         ...job,
         tenantId: account.tenant_id,
@@ -82,5 +91,11 @@ export async function handleInstagramWebhook(
     console.warn('[INSTAGRAM_WEBHOOK_ENQUEUE_FAILED]');
     return reply('temporarily unavailable', 503);
   }
+  console.info('[INSTAGRAM_WEBHOOK_RECEIVED]', {
+    parsed: jobs.length,
+    unknownAccount,
+    beforeConnection,
+    queued: jobs.length - unknownAccount - beforeConnection,
+  });
   return reply('ok');
 }

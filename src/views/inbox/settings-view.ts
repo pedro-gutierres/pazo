@@ -39,5 +39,13 @@ export const INBOX_INSTAGRAM_SETTINGS_VIEW_HTML = `
       <button type="button" id="settingsInstagramDisconnect" class="pazo-secondary" hidden>Desconectar</button>
     </div>
     <p class="pazo-field-hint">A Meta solicita acesso ao perfil profissional e às mensagens diretas que serão atendidas no Pazo.</p>
+    <form id="settingsInstagramRecover" class="space-y-2" hidden>
+      <label class="pazo-field max-w-xs">Perfil que enviou a mensagem
+        <input name="username" required maxlength="31" autocomplete="off" spellcheck="false" placeholder="@perfil" aria-describedby="settingsInstagramRecoverHint">
+      </label>
+      <p id="settingsInstagramRecoverHint" class="pazo-field-hint">Busca a última mensagem de texto recebida desse perfil desde a conexão, sem enviar uma resposta.</p>
+      <button type="submit" class="pazo-secondary">Recuperar mensagem</button>
+      <p id="settingsInstagramRecoverResult" class="pazo-field-hint" role="status"></p>
+    </form>
   </section>
 </div></main>`;

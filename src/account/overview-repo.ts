@@ -112,7 +112,7 @@ export async function aggregateMetrics(
     .prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${scope.sql}),
     ${leadCtes},
     leads AS (
-      SELECT c.tenant_id,count(*) AS leads,sum(origin='meta_ctwa') AS paid,sum(origin='organic') AS organic,
+      SELECT c.tenant_id,count(*) AS leads,sum(origin IN ('meta_ctwa','meta_instagram')) AS paid,sum(origin='organic') AS organic,
         sum(origin='text_rule') AS rule,sum(origin='unattributed') AS unattributed,
         sum(EXISTS (SELECT 1 FROM conversation_conversions v WHERE v.tenant_id=c.tenant_id AND v.conversation_id=c.id
           AND v.created_at>=datetime(?2) AND v.created_at<datetime(?3))) AS converted_leads

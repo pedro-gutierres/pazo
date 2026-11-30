@@ -16,6 +16,7 @@ interface Hook {
 
 interface DeliverySummary {
   kind: 'meta_capi' | 'webhook';
+  channel?: 'whatsapp' | 'instagram' | null;
   target_id: string;
   event_name: string;
   is_test: number;
@@ -31,6 +32,9 @@ interface TrackingState {
   meta_dataset_id: string | null;
   meta_page_id: string | null;
   meta_test_event_code: string | null;
+  meta_instagram_capi_enabled: boolean;
+  meta_instagram_dataset_id: string | null;
+  meta_instagram_test_event_code: string | null;
   has_meta_token: boolean;
   capi_events: CapiEvents;
   text_rules: TextTrackingRule[];
@@ -97,7 +101,15 @@ function setDoubleCount() {
 
 function renderMeta(data: TrackingState) {
   field(metaForm, 'meta_capi_enabled').checked = data.meta_capi_enabled;
-  for (const name of ['meta_dataset_id', 'meta_page_id', 'meta_test_event_code'] as const) {
+  field(metaForm, 'meta_instagram_capi_enabled').checked =
+    data.meta_instagram_capi_enabled === true;
+  for (const name of [
+    'meta_dataset_id',
+    'meta_page_id',
+    'meta_test_event_code',
+    'meta_instagram_dataset_id',
+    'meta_instagram_test_event_code',
+  ] as const) {
     field(metaForm, name).value = data[name] ?? '';
   }
   field(metaForm, 'meta_access_token').value = '';
@@ -270,6 +282,11 @@ function renderLogs(data: TrackingState) {
     for (const value of [
       Number.isNaN(timestamp.valueOf()) ? '—' : dateFormat.format(timestamp),
       target,
+      delivery.channel === 'instagram'
+        ? 'Instagram'
+        : delivery.channel === 'whatsapp'
+          ? 'WhatsApp'
+          : '—',
       delivery.event_name + (delivery.is_test ? ' · teste' : ''),
       statusLabel[delivery.status],
       delivery.http_status ?? '—',
@@ -329,20 +346,22 @@ function testMessage(result: { success: boolean; delivery: DeliverySummary }) {
   );
 }
 
-async function openMetaTest() {
-  if (!state?.meta_test_event_code || !state.meta_dataset_id || !state.has_meta_token) {
-    throw new Error('Salve o Dataset ID, o token e o Test Event Code antes de testar.');
-  }
-  const select = testForm.getElementsByTagName('select')[0];
+async function loadTestConversations() {
+  const channelSelect = field(testForm, 'channel');
+  const channel = channelSelect.value === 'instagram' ? 'instagram' : 'whatsapp';
+  const select = field(testForm, 'conversation_id') as HTMLSelectElement;
+  select.replaceChildren(new Option('Carregando conversas…', ''));
   const data = await api<{
     conversations: {
       id: string;
       contact_name: string | null;
       external_contact_id: string;
       has_ctwa_clid?: number;
+      can_send?: boolean | number;
       attributed_at?: string | null;
     }[];
-  }>('/api/channels/whatsapp/conversations');
+  }>(`/api/channels/${channel}/conversations`);
+  if (channelSelect.value !== channel) return;
   select.replaceChildren(new Option('Selecione uma conversa', ''));
   const minimum = Date.now() - 7 * 86400 * 1000;
   for (const conversation of data.conversations) {
@@ -350,13 +369,34 @@ async function openMetaTest() {
       conversation.has_ctwa_clid &&
       conversation.attributed_at &&
       Date.parse(conversation.attributed_at) >= minimum;
-    const fallback = state.meta_page_id && /^[1-9]\d{7,14}$/.test(conversation.external_contact_id);
-    if (hasClick || fallback)
+    const fallback =
+      state?.meta_page_id && /^[1-9]\d{7,14}$/.test(conversation.external_contact_id);
+    if (channel === 'instagram' ? Boolean(conversation.can_send) : hasClick || fallback)
       select.add(
         new Option(conversation.contact_name ?? conversation.external_contact_id, conversation.id),
       );
   }
   testStatus.textContent = select.options.length > 1 ? '' : 'Nenhuma conversa elegível para teste.';
+}
+
+async function openMetaTest() {
+  const whatsappReady = Boolean(
+    state?.meta_test_event_code && state.meta_dataset_id && state.has_meta_token,
+  );
+  const instagramReady = Boolean(
+    state?.meta_instagram_test_event_code && state.meta_instagram_dataset_id,
+  );
+  if (!whatsappReady && !instagramReady) {
+    throw new Error(
+      'Salve o dataset, as credenciais e o código de teste do canal antes de testar.',
+    );
+  }
+  const channel = field(testForm, 'channel') as HTMLSelectElement;
+  for (const option of channel.options) {
+    option.disabled = option.value === 'instagram' ? !instagramReady : !whatsappReady;
+  }
+  channel.value = whatsappReady ? 'whatsapp' : 'instagram';
+  await loadTestConversations();
   testDialog.showModal();
 }
 
@@ -370,6 +410,12 @@ if (metaForm && rulesForm && hookForm && testForm) {
         meta_dataset_id: field(metaForm, 'meta_dataset_id').value.trim(),
         meta_page_id: field(metaForm, 'meta_page_id').value.trim(),
         meta_test_event_code: field(metaForm, 'meta_test_event_code').value.trim(),
+        meta_instagram_capi_enabled: field(metaForm, 'meta_instagram_capi_enabled').checked,
+        meta_instagram_dataset_id: field(metaForm, 'meta_instagram_dataset_id').value.trim(),
+        meta_instagram_test_event_code: field(
+          metaForm,
+          'meta_instagram_test_event_code',
+        ).value.trim(),
         meta_access_token: field(metaForm, 'meta_access_token').value.trim(),
         capi_events: Object.fromEntries(
           eventFlags.map((flag) => [flag, field(metaForm, flag).checked]),
@@ -414,6 +460,9 @@ if (metaForm && rulesForm && hookForm && testForm) {
       status.textContent = 'Webhook salvo.';
     });
   });
+  field(testForm, 'channel').addEventListener('change', () => {
+    void act(null, loadTestConversations, testStatus);
+  });
   testForm.addEventListener('submit', (event) => {
     event.preventDefault();
     void act(
@@ -424,6 +473,7 @@ if (metaForm && rulesForm && hookForm && testForm) {
           'POST',
           {
             conversation_id: field(testForm, 'conversation_id').value,
+            channel: field(testForm, 'channel').value,
           },
         );
         testStatus.textContent = testMessage(result);

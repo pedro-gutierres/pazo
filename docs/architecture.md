@@ -137,8 +137,10 @@ WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes.
   sequenciais de `migrations/` antes de publicar o código. O schema do Instagram
   faz parte de `0001_schema.sql`.
 - No App Dashboard da Meta, configurar **Instagram API with Unified Login** com
-  `instagram_basic` e `instagram_manage_messages`. Cadastrar os endpoints HTTPS
-  `/api/channels/instagram/callback` e `/webhook/instagram`, com o campo `messages`.
+  `instagram_basic`, `instagram_manage_messages` e `instagram_manage_events` (esta
+  última com Advanced Access, exigida pela CAPI de mensagens). Cadastrar os
+  endpoints HTTPS `/api/channels/instagram/callback` e `/webhook/instagram`, com o
+  campo `messages`.
 - Definir `META_APP_ID`, `META_IG_CONFIG_ID` e `META_IG_REDIRECT_URI`, com a URL
   completa cadastrada para o callback. Usar os secrets `META_APP_SECRET` ou
   `META_APP_SECRETS`, `IG_VERIFY_TOKEN` e a chave de criptografia já configurada

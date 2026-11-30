@@ -7,7 +7,7 @@ export const pollingState = {
   pollingInterval: null,
 };
 
-// 9. POLLING DE SINCRONIZAÇÃO EM SEGUNDO PLANO (1 ROW READ)
+// Sincronização do chat em segundo plano.
 export function startPolling() {
   if (pollingState.pollingInterval) clearInterval(pollingState.pollingInterval);
   pollingState.pollingInterval = setInterval(checkSync, 3500);
@@ -38,6 +38,25 @@ export async function checkSync() {
     if (data.has_new_global) {
       coreState.highestKnownMsgId = data.latest_id;
       await loadConversations(true);
+    } else if (Array.isArray(data.reply_states)) {
+      const states = new Map<string, { ai_paused: number; reply_scheduled_for: number | null }>(
+        data.reply_states.map((state) => [state.id, state]),
+      );
+      let changed = false;
+      for (const conversation of coreState.conversations) {
+        const state = states.get(conversation.id);
+        const paused = state?.ai_paused ?? 0;
+        const scheduled = state?.reply_scheduled_for ?? null;
+        if (
+          conversation.ai_paused !== paused ||
+          (conversation.reply_scheduled_for ?? null) !== scheduled
+        ) {
+          conversation.ai_paused = paused;
+          conversation.reply_scheduled_for = scheduled;
+          changed = true;
+        }
+      }
+      if (changed) renderConversationList();
     }
     if (
       revision !== channelRevision ||

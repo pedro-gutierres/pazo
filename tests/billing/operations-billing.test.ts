@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker, { runDayBeforeConfirmations } from '../../src/index';
 import { MockD1Database } from '../helpers/d1-mock';
+import { wavFixture } from '../helpers/audio-fixtures';
 import { loadCommercialAccess } from '../../src/account/access';
 import { resolveAttendance, type RuleBehavior } from '../../src/rules/contract';
 import {
@@ -4481,27 +4482,6 @@ test('Cancelar a renovação libera a troca agendada na Stripe e reativar renova
   }
 });
 
-function wavFixture() {
-  const bytes = new ArrayBuffer(44 + 16000 * 4);
-  const view = new DataView(bytes),
-    u = new Uint8Array(bytes);
-  const text = (offset: number, s: string) => u.set(new TextEncoder().encode(s), offset);
-  text(0, 'RIFF');
-  view.setUint32(4, bytes.byteLength - 8, true);
-  text(8, 'WAVE');
-  text(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, 8000, true);
-  view.setUint32(28, 16000, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  text(36, 'data');
-  view.setUint32(40, bytes.byteLength - 44, true);
-  return bytes;
-}
-
 test('Áudio é medido pela duração real e voz Free nunca chama o ElevenLabs', async (t) => {
   assert.equal(audioSeconds(wavFixture(), 'audio/wav'), 4);
   assert.equal(audioSeconds(new ArrayBuffer(2), 'audio/ogg'), null);
@@ -5759,7 +5739,7 @@ test('Áudio recebido com IA pausada fica transcrito e disponível para o atende
   }
 });
 
-test('Envio sem confirmação não repete a transição nem grava transferência concluída', async () => {
+test('Envio sem confirmação pausa por falha técnica sem repetir o envio nem concluir transferência', async () => {
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
@@ -5793,13 +5773,69 @@ test('Envio sem confirmação não repete a transição nem grava transferência
     const state = await db
       .prepare('SELECT ai_paused,handoff_reason,handoff_at FROM conversations')
       .first();
-    assert.deepEqual({ ...state }, { ai_paused: 0, handoff_reason: null, handoff_at: null });
+    assert.equal(state?.ai_paused, 1);
+    assert.equal(state?.handoff_reason, 'Falha técnica no atendimento automático');
+    assert.ok(state?.handoff_at);
+    assert.equal(
+      db.sqlite
+        .prepare("SELECT count(*) AS n FROM tracking_events WHERE webhook_event='ai.handoff'")
+        .get()?.n,
+      0,
+    );
     assert.equal(
       await db.prepare("SELECT status FROM plan_usage WHERE metric='responses'").first('status'),
       'released',
     );
   } finally {
     globalThis.fetch = original;
+  }
+});
+
+test('Rejeição de envio pausa o atendimento e só tenta o aviso antes de qualquer parte confirmada', async (t) => {
+  const notice = 'Desculpe, ocorreu um problema e não consegui concluir este atendimento.';
+  for (const [scenario, modelText, expectedAttempts, persisted] of [
+    ['aviso rejeitado', 'Resposta gerada', ['Resposta gerada', notice], []],
+    ['resposta parcial', 'Parte 1\n\nParte 2', ['Parte 1', 'Parte 2'], ['Parte 1']],
+  ] as const) {
+    await t.test(scenario, async (subtest) => {
+      const { db, env } = setup();
+      subtest.after(() => db.sqlite.close());
+      const user = await account(env);
+      await ready(db, user.id);
+      const ruleId = await seedRule(env.DB, user.id, {
+        ...triageRule,
+        behavior: { ...immediate, split_messages: true },
+      });
+      assert.equal(
+        (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: ruleId })).status,
+        200,
+      );
+      const attempts: string[] = [];
+      subtest.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+        if (input.includes('anthropic')) return Response.json(claudeText(modelText));
+        assert.ok(input.endsWith('/messages'));
+        const { text } = JSON.parse(String(init?.body));
+        attempts.push(text.body);
+        if (text.body === 'Parte 1') return Response.json({ messages: [{ id: 'confirmed' }] });
+        return new Response('', { status: 400 });
+      });
+
+      assert.equal((await inbound(env, user.id, 'envio-rejeitado')).acked, true);
+      assert.equal((await inbound(env, user.id, 'envio-rejeitado')).acked, true);
+      assert.deepEqual(attempts, expectedAttempts);
+      assert.deepEqual(
+        db.sqlite
+          .prepare("SELECT body FROM messages WHERE direction='out'")
+          .all()
+          .map((row) => row.body),
+        persisted,
+      );
+      const conversation = db.sqlite
+        .prepare('SELECT ai_paused,handoff_reason FROM conversations')
+        .get();
+      assert.equal(conversation?.ai_paused, 1);
+      assert.equal(conversation?.handoff_reason, 'Falha técnica no atendimento automático');
+    });
   }
 });
 

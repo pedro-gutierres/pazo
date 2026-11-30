@@ -93,7 +93,7 @@ export class ClaudeRequestError extends Error {
   }
 }
 
-function normalizeVisionMime(mimeType: string): VisionMime | null {
+export function normalizeVisionMime(mimeType: string): VisionMime | null {
   const base = mimeType.split(';')[0].trim().toLowerCase();
   if (base === 'image/jpg' || base === 'image/jpeg') return 'image/jpeg';
   if (base === 'image/png' || base === 'image/gif' || base === 'image/webp') return base;
@@ -102,25 +102,31 @@ function normalizeVisionMime(mimeType: string): VisionMime | null {
 
 export function buildClaudeMessages(
   history: ChatTurn[],
-  attachment?: ImageAttachment | null,
+  attachments: readonly ImageAttachment[] = [],
   allowPdf = false,
 ): ClaudeMessage[] {
   const messages: ClaudeMessage[] = [...history];
   const latest = history.at(-1);
-  if (latest?.role === 'user' && attachment) {
-    const mime = normalizeVisionMime(attachment.mimeType);
-    const block: ImageBlock | PdfBlock | undefined = mime
-      ? { type: 'image', source: { type: 'base64', media_type: mime, data: attachment.base64Data } }
-      : allowPdf && attachment.mimeType === 'application/pdf'
-        ? {
-            type: 'document',
-            source: { type: 'base64', media_type: 'application/pdf', data: attachment.base64Data },
-          }
-        : undefined;
-    if (block) {
+  if (latest?.role === 'user') {
+    const blocks: (ImageBlock | PdfBlock)[] = [];
+    for (const attachment of attachments) {
+      const mime = normalizeVisionMime(attachment.mimeType);
+      if (mime) {
+        blocks.push({
+          type: 'image',
+          source: { type: 'base64', media_type: mime, data: attachment.base64Data },
+        });
+      } else if (allowPdf && attachment.mimeType === 'application/pdf') {
+        blocks.push({
+          type: 'document',
+          source: { type: 'base64', media_type: 'application/pdf', data: attachment.base64Data },
+        });
+      }
+    }
+    if (blocks.length) {
       messages[messages.length - 1] = {
         role: 'user',
-        content: [block, { type: 'text', text: latest.content || 'O contato enviou esta imagem.' }],
+        content: [...blocks, { type: 'text', text: latest.content || 'O contato enviou mídia.' }],
       };
     }
   }
@@ -298,7 +304,7 @@ export async function askClaude(
   request?: ClaudeOptions['request'],
   channel: SupportedChannel = 'whatsapp',
 ): Promise<string | null> {
-  const messages = buildClaudeMessages(history, latestImage, false);
+  const messages = buildClaudeMessages(history, latestImage ? [latestImage] : []);
   const result = await createMessage(
     {
       apiKey: env.ANTHROPIC_API_KEY,
@@ -342,7 +348,7 @@ export async function askAssistantClaude(
   };
   const messages = buildClaudeMessages(
     history,
-    channel === 'simulation' ? attachment : undefined,
+    channel === 'simulation' && attachment ? [attachment] : [],
     channel === 'simulation',
   );
   const result = await createMessage(options, system, messages);

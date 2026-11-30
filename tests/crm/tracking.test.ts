@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import path from 'node:path';
 import test from 'node:test';
-import { createSessionToken } from '../../src/account/auth';
+import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
+import { aggregateMetrics, periodRange } from '../../src/account/overview-repo';
 import worker from '../../src/index';
 import {
   buildMetaPayload,
@@ -10,8 +11,13 @@ import {
   purgeIntegrationDeliveries,
 } from '../../src/crm/integration-deliveries';
 import { updateAppointmentDetails, updateAppointmentStatus } from '../../src/agenda';
-import { clearChannelConversation, ensureConversation } from '../../src/channels';
-import { finishReply, recordWhatsAppInbound } from '../../src/channels';
+import {
+  clearChannelConversation,
+  ensureConversation,
+  ensureInstagramConversation,
+  instagramTransport,
+} from '../../src/channels';
+import { finishReply, recordInstagramInbound, recordWhatsAppInbound } from '../../src/channels';
 import type { Env, InboundJob } from '../../src/shared/types';
 import { verifyWebhookDestination } from '../../src/crm/webhook-destination';
 import { extractJobs } from '../../src/channels';
@@ -161,6 +167,193 @@ function addHook(db: MockD1Database, url = 'https://8.8.8.8/receiver') {
     )
     .run(url, JSON.stringify(recordedEvents));
 }
+
+test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do canal na CAPI', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  env.META_APP_ID = '12345';
+  env.META_APP_SECRETS = 'meta-app-secret-test';
+  const owner = await login(db, env, 'owner');
+  seedWorkspace(db, 'b');
+  const otherOwner = await login(db, env, 'owner', 'b');
+  const profile = '17840000000000111';
+  const profileToken = 'ig-token-test';
+  const { lastInsertRowid: channelAccountId } = db.sqlite
+    .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
+      VALUES('a','instagram',?,?,datetime('now'),1)`)
+    .run(profile, await encryptTenantTokenForEnv(profileToken, env));
+  addHook(db);
+  const sent: Record<string, any>[] = [];
+  let permitted = false;
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.hostname, 'graph.facebook.com');
+    if (url.pathname.endsWith('/debug_token')) {
+      assert.equal(url.searchParams.get('input_token'), profileToken);
+      return Response.json({
+        data: {
+          is_valid: true,
+          app_id: env.META_APP_ID,
+          scopes: permitted ? ['instagram_manage_events'] : [],
+        },
+      });
+    }
+    assert.equal(url.pathname, '/v26.0/900/events');
+    assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${profileToken}`);
+    sent.push(JSON.parse(String(init?.body)));
+    return Response.json({ events_received: 1 });
+  });
+  assert.equal(
+    (
+      await owner(events, 'PATCH', {
+        meta_instagram_dataset_id: '900',
+        meta_instagram_test_event_code: 'TESTIG',
+        text_rules: rules,
+        capi_events: { schedule_on_appointment: true },
+      })
+    ).status,
+    200,
+  );
+
+  async function receive(mid: string, sender: string, text: string, referral?: object) {
+    const [message] = instagramTransport.extractJobs({
+      object: 'instagram',
+      entry: [
+        {
+          id: profile,
+          messaging: [
+            {
+              sender: { id: sender },
+              recipient: { id: profile },
+              timestamp: Date.now(),
+              message: { mid, text, referral },
+            },
+          ],
+        },
+      ],
+    });
+    assert.ok(message);
+    const job = {
+      ...message,
+      tenantId: 'a',
+      channelAccountId: Number(channelAccountId),
+      connectionVersion: 1,
+    };
+    const conversation = await ensureInstagramConversation(env.DB, job);
+    assert.ok(conversation);
+    await recordInstagramInbound(env.DB, conversation, job, text, Date.now(), false, 0);
+    return conversation.id;
+  }
+
+  const organicSender = '17840000000000222';
+  const organic = await receive('ig-organic', organicSender, 'Oi');
+  const ruled = await receive('ig-rule', '17840000000000333', 'Encontrei o CÓDIGO 42');
+  const source = (id: string) =>
+    db.sqlite.prepare('SELECT attribution_source FROM conversations WHERE id=?').get(id)
+      ?.attribution_source;
+  assert.equal(source(organic), 'organic');
+  assert.equal(source(ruled), 'text_rule');
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT count(*) AS n FROM integration_deliveries WHERE kind='meta_capi'")
+      .get()?.n,
+    0,
+  );
+  assert.equal((await owner(events, 'PATCH', { meta_instagram_capi_enabled: true })).status, 400);
+  permitted = true;
+  const testEvent = await owner(events + '/capi-test', 'POST', {
+    channel: 'instagram',
+    conversation_id: organic,
+  });
+  assert.equal(testEvent.status, 200);
+  assert.equal(((await testEvent.json()) as { success: boolean }).success, true);
+  assert.equal(sent[0].test_event_code, 'TESTIG');
+  assert.deepEqual(sent[0].data[0].user_data, {
+    instagram_business_account_id: profile,
+    ig_sid: organicSender,
+  });
+  assert.equal((await owner(events, 'PATCH', { meta_instagram_capi_enabled: true })).status, 200);
+
+  const paidSender = '17840000000000444';
+  const referral = {
+    source: 'ADS',
+    type: 'OPEN_THREAD',
+    ad_id: '8800',
+    ads_context_data: { ad_title: 'Anúncio de teste' },
+  };
+  const paid = await receive('ig-paid', paidSender, 'Oi', referral);
+  await receive('ig-paid', paidSender, 'Oi', referral);
+  await receive('ig-late-ad', organicSender, 'Voltei', referral);
+  assert.equal(source(paid), 'meta_instagram');
+  assert.equal(source(organic), 'meta_instagram');
+  const ownerId = Number(
+    db.sqlite.prepare("SELECT owner_user_id FROM tenants WHERE id='a'").get()?.owner_user_id,
+  );
+  const overview = (await aggregateMetrics(env.DB, ownerId, periodRange('today')!)).get('a');
+  assert.equal(overview?.paid, 2);
+  assert.equal(overview?.leads, 3);
+  const leadEvents = db.sqlite
+    .prepare(
+      "SELECT conversation_id,payload_json FROM integration_deliveries WHERE event_name='lead.created'",
+    )
+    .all();
+  assert.equal(leadEvents.length, 3);
+  assert.ok(
+    leadEvents.every(
+      (event) => JSON.parse(String(event.payload_json)).data.channel === 'instagram',
+    ),
+  );
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT count(*) AS n FROM conversation_attributions WHERE source_type='meta_instagram'",
+      )
+      .get()?.n,
+    2,
+  );
+
+  const conversion = `/api/channels/instagram/conversations/${paid}/conversion`;
+  assert.equal((await otherOwner(conversion, 'POST', { value: 25 }, 'separate')).status, 404);
+  assert.equal((await owner(conversion, 'POST', { value: 25 })).status, 400);
+  assert.equal((await owner(conversion, 'POST', { value: 25 }, 'bad key')).status, 400);
+  const sales = await Promise.all([
+    owner(conversion, 'POST', { value: 25 }, 'ig-sale'),
+    owner(conversion, 'POST', { value: 25 }, 'ig-sale'),
+  ]);
+  assert.deepEqual(sales.map((result) => result.status).sort(), [200, 201]);
+  assert.equal((await owner(conversion, 'POST', { value: 30 }, 'ig-sale')).status, 409);
+  db.sqlite
+    .prepare(`INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,capi_event,capi_flag)
+    VALUES('a',?,'ig-handoff',?,'QualifiedLead','qualified_on_handoff'),('a',?,'ig-booking',?,'LeadSubmitted','schedule_on_appointment')`)
+    .run(paid, new Date().toISOString(), paid, new Date().toISOString());
+  await processIntegrationDeliveries(env, {
+    request: async (url, init) => {
+      if (new URL(url).hostname !== 'graph.facebook.com') return new Response('ok');
+      return fetch(url, init);
+    },
+  });
+  const automatic = sent.slice(1).map((payload) => payload.data[0]);
+  assert.equal(sent.length, 6);
+  assert.ok(sent.slice(1).every((payload) => payload.test_event_code === undefined));
+  assert.ok(
+    automatic.every(
+      (data) =>
+        data.messaging_channel === 'instagram' && data.action_source === 'business_messaging',
+    ),
+  );
+  assert.equal(new Set(automatic.map((data) => data.event_id)).size, 5);
+  assert.deepEqual(automatic.find((event) => event.event_name === 'Purchase').custom_data, {
+    currency: 'BRL',
+    value: 25,
+  });
+  const state = (await (await owner(events)).json()) as { deliveries: { channel: string }[] };
+  assert.ok(state.deliveries.every(({ channel }) => channel === 'instagram'));
+  assert.deepEqual(
+    ((await (await otherOwner(events)).json()) as { deliveries: unknown[] }).deliveries,
+    [],
+  );
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+});
 
 test('extracts referral fields and timestamp while preserving the click exactly', () => {
   const referral = {
@@ -390,6 +583,9 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   );
 
   const payload = { value: 125.1, notes: 'Venda fechada' };
+  assert.equal((await member(post, 'POST', payload)).status, 400);
+  assert.equal((await member(post, 'POST', payload, 'bad key')).status, 400);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 0);
   const attempts = await Promise.all([
     member(post, 'POST', payload, 'key'),
     member(post, 'POST', payload, 'key'),
@@ -444,7 +640,7 @@ test('workspace API encrypts credentials, enforces roles and records member purc
     200,
   );
   await owner(events, 'PATCH', { meta_capi_enabled: false });
-  assert.equal((await member(post, 'POST', { value: 20 })).status, 201);
+  assert.equal((await member(post, 'POST', { value: 20 }, 'second-sale')).status, 201);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 2);
   assert.equal(requests.length, 3);
 });

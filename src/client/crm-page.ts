@@ -84,9 +84,11 @@ function cardElement(card: Card) {
     card.attribution_campaign ||
     (card.attribution_source === 'meta_ctwa'
       ? 'Anúncio Meta'
-      : card.attribution_source === 'organic'
-        ? 'Orgânica'
-        : '');
+      : card.attribution_source === 'meta_instagram'
+        ? 'Anúncio no Instagram'
+        : card.attribution_source === 'organic'
+          ? 'Orgânica'
+          : '');
   if (source) item.append(el('span', source, 'crm-chip'));
   item.append(
     el(

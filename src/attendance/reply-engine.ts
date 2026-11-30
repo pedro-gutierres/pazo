@@ -7,11 +7,12 @@ import {
   selectedCatalogItems,
 } from '../catalog/catalog';
 import { channelConfig } from '../channels';
-import { splitInstagramText } from '../channels';
+import { instagramMediaLimit } from '../channels';
 import { currentReply, replyHistory, type Delivery } from '../channels';
 import { arrayBufferToBase64 } from '../channels';
 import {
   lastMeetingOffer,
+  pendingReplyImages,
   recordReplyOptOut,
   replyKey,
   type InboundRow,
@@ -31,17 +32,20 @@ import {
   resolveAttendance,
   type ResolvedRule,
 } from '../rules/contract';
-import type { ImageAttachment } from '../shared/claude';
+import { normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import { prepareVoice } from '../shared/voice';
 import { runAttendanceEngine, type AttendanceRuntime, type MeetingProposalOutcome } from './engine';
+import { EMPTY_REPLY_MESSAGE, WAIT_FOR_TEAM } from './text';
+import { hasReplyUrl, splitReplyText, whatsappReplyLimit } from './reply-parts';
 import { shouldUseVoiceReply } from './voice-decision';
 
 const UNSUPPORTED_MESSAGE =
   'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
+const AUDIO_UNAVAILABLE_MESSAGE =
+  'Não consegui entender seu áudio. Pode me enviar sua dúvida por escrito?';
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
-const WAIT_FOR_TEAM = 'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.';
 
 function findProfessional(
   professionals: ProfessionalRecord[],
@@ -123,6 +127,56 @@ async function proposeMeetingSlot(
   };
 }
 
+async function prepareReplyImages(
+  env: Env,
+  job: ChannelReplyJob,
+  tenant: Tenant,
+  rows: InboundRow[],
+  reservedKeys: string[],
+) {
+  const received = rows.reduce(
+    (count, row) =>
+      count +
+      Math.max(
+        row.inbound_image_count,
+        Number(row.body === '[Imagem recebida]' || row.media_type === 'image'),
+      ),
+    0,
+  );
+  const images: ImageAttachment[] = [];
+  if (!received) return { images, received };
+  const candidates = await pendingReplyImages(env.DB, job);
+  const maxBytes = instagramMediaLimit('image');
+  for (const candidate of candidates) {
+    if (!env.MEDIA_BUCKET || images.length === 3) break;
+    let bytes: ArrayBuffer;
+    let mimeType: string;
+    try {
+      const stored = await env.MEDIA_BUCKET.get(candidate.media_key);
+      if (!stored || stored.size > maxBytes) continue;
+      const mime = normalizeVisionMime(
+        candidate.media_mime || stored.httpMetadata?.contentType || 'image/jpeg',
+      );
+      if (!mime) continue;
+      mimeType = mime;
+      bytes = await stored.arrayBuffer();
+    } catch {
+      console.warn('[REPLY_IMAGE_UNAVAILABLE]', {
+        tenantId: tenant.id,
+        messageId: candidate.message_id,
+      });
+      continue;
+    }
+    if (!bytes.byteLength || bytes.byteLength > maxBytes) continue;
+    const key = `${replyKey(job)}:image:${candidate.message_id}:${candidate.position}`;
+    const quota = await reservePlanUsage(env, tenant, 'images', key);
+    if (quota === 'limit' || quota === 'workspace_limit') continue;
+    if (quota !== 'replay') reservedKeys.push(key);
+    images.push({ mimeType, base64Data: arrayBufferToBase64(bytes) });
+  }
+  return { images: images.reverse(), received: Math.max(received, candidates.length) };
+}
+
 export async function generateReplyDelivery(
   env: Env,
   job: ChannelReplyJob,
@@ -146,38 +200,10 @@ export async function generateReplyDelivery(
   const attendance = resolveAttendance(rule, access.modules.agenda);
   const canBookAny = attendance.canSchedule || (allowCatalogActions && canBookCatalog);
 
-  let image: ImageAttachment | undefined;
-  const newestImage = rows.filter((row) => row.media_type === 'image' && row.media_key).at(-1);
-  if (env.MEDIA_BUCKET && newestImage?.media_key) {
-    const object = await env.MEDIA_BUCKET.get(newestImage.media_key);
-    if (object) {
-      const quota = await reservePlanUsage(env, tenant, 'images', replyKey(job));
-      if (quota === 'pending' || quota === 'reserved') {
-        image = {
-          base64Data: arrayBufferToBase64(await object.arrayBuffer()),
-          mimeType: newestImage.media_mime || 'image/jpeg',
-        };
-      }
-    }
-  }
-
-  const usefulText = rows.some(
-    (row) =>
-      row.body?.trim() &&
-      !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(row.body.trim()),
-  );
-  if (!image && !usefulText) {
-    return formatDelivery(env, job, tenant, rule, rows, expected, { reply: UNSUPPORTED_MESSAGE });
-  }
-
-  const history = await replyHistory(env, job, rows);
-  const [appointments, professionals] = canBookAny
-    ? await Promise.all([
-        getUpcomingAppointments(env.DB, tenant.id),
-        listProfessionals(env.DB, tenant.id, true),
-      ])
-    : [[], []];
-
+  const usefulText = rows
+    .map((row) => row.body?.trim())
+    .filter((body) => body && !['[Mensagem de áudio recebida]', '[Imagem recebida]'].includes(body))
+    .join('\n\n');
   const meeting = ruleMeeting(rule);
   let loadedOffer: MeetingOffer | null | undefined;
   const getPreviousOffer = async () => {
@@ -190,7 +216,31 @@ export async function generateReplyDelivery(
   };
 
   let engineResult: Awaited<ReturnType<typeof runAttendanceEngine>> | undefined;
+  const imageUsageKeys: string[] = [];
+  let imageNotice = '';
   try {
+    const { images, received } = await prepareReplyImages(env, job, tenant, rows, imageUsageKeys);
+    if (received > images.length) {
+      imageNotice = images.length
+        ? `Consegui analisar ${images.length} de ${received} fotos. Você pode descrever as demais por escrito.`
+        : 'Não consegui analisar as fotos. Pode descrevê-las por escrito?';
+    }
+    if (!images.length && !usefulText) {
+      const text =
+        imageNotice || (rows.some((row) => row.audio_unavailable) ? AUDIO_UNAVAILABLE_MESSAGE : '');
+      if (text) return { signature: expected, text, parts: [text] };
+      return formatDelivery(env, job, run, tenant, rule, rows, expected, {
+        reply: UNSUPPORTED_MESSAGE,
+      });
+    }
+
+    const history = await replyHistory(env, job, rows[0].id, usefulText);
+    const [appointments, professionals] = canBookAny
+      ? await Promise.all([
+          getUpcomingAppointments(env.DB, tenant.id),
+          listProfessionals(env.DB, tenant.id, true),
+        ])
+      : [[], []];
     const runtime: AttendanceRuntime = {
       beforeModel: async () => Boolean(await currentReply(env, job, run, expected)),
       beforeAction: async () => Boolean(await currentReply(env, job, run, expected)),
@@ -417,24 +467,26 @@ export async function generateReplyDelivery(
       })),
       professionals,
       history,
-      attachment: image,
+      attachments: images,
       runtime,
     });
   } finally {
-    if (image) {
-      await finishPlanUsage(env, tenant.id, 'images', replyKey(job), !engineResult);
-    }
+    await Promise.all(
+      imageUsageKeys.map((key) => finishPlanUsage(env, tenant.id, 'images', key, !engineResult)),
+    );
   }
 
   if (!engineResult) return null;
   if (!(await currentReply(env, job, run, expected))) return null;
 
-  return formatDelivery(env, job, tenant, rule, rows, expected, engineResult);
+  if (imageNotice) engineResult.reply += '\n\n' + imageNotice;
+  return formatDelivery(env, job, run, tenant, rule, rows, expected, engineResult);
 }
 
 async function formatDelivery(
   env: Env,
   job: ChannelReplyJob,
+  run: ReplyRun,
   tenant: Tenant,
   rule: ResolvedRule | null,
   rows: InboundRow[],
@@ -451,16 +503,27 @@ async function formatDelivery(
 ): Promise<Delivery> {
   const access = commercialAccess(tenant);
   const format = resolveAttendance(rule, access.modules.agenda);
-  const text = result.reply.trim().slice(0, 4000) || WAIT_FOR_TEAM;
+  const text = result.reply.trim() || (result.handoff ? WAIT_FOR_TEAM : EMPTY_REPLY_MESSAGE);
   const followUpLink = result.followUpLink;
+  const instagram = job.channel === 'instagram';
 
   let voiceKey: string | undefined;
   const shouldUseVoice =
     format.voice_replies &&
     (typeof format.voice_reply_percentage === 'number'
-      ? await shouldUseVoiceReply(replyKey(job), format.voice_reply_percentage)
+      ? await shouldUseVoiceReply(
+          job.conversationId,
+          run.reply_epoch,
+          format.voice_reply_percentage,
+        )
       : rows.some((row) => row.body?.startsWith('[Áudio transcrito]:')));
-  if (job.channel !== 'instagram' && !followUpLink && shouldUseVoice) {
+  if (
+    !instagram &&
+    !followUpLink &&
+    !hasReplyUrl(text) &&
+    text.length <= whatsappReplyLimit &&
+    shouldUseVoice
+  ) {
     try {
       voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key;
     } catch {
@@ -475,35 +538,20 @@ async function formatDelivery(
           .map((part) => part.trim())
           .filter(Boolean)
       : [text];
-  const parts =
+  const groups =
     paragraphs.length <= 3
       ? paragraphs
       : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
 
-  if (job.channel === 'instagram') {
-    const instagramParts = parts.flatMap(splitInstagramText);
-    if (followUpLink) instagramParts.push(followUpLink);
-    return {
-      signature: expected,
-      text,
-      parts: instagramParts,
-      handoff: result.handoff,
-      supportHandoff: result.supportHandoff,
-      catalogReply: result.catalogAction,
-      tags: result.tags,
-      meetingOffer: result.meetingOffer,
-    };
-  }
-
   if (followUpLink) {
-    const last = parts.length - 1;
-    parts[last] =
-      parts[last].slice(0, 4000 - followUpLink.length - 2).trim() + '\n\n' + followUpLink;
+    if (instagram) groups.push(followUpLink);
+    else groups[groups.length - 1] += '\n\n' + followUpLink;
   }
+  const parts = groups.flatMap((part) => splitReplyText(part, instagram));
 
   return {
     signature: expected,
-    text,
+    text: parts.join('\n\n'),
     parts,
     voiceKey,
     handoff: result.handoff,

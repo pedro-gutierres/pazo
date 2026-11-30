@@ -4339,6 +4339,45 @@ test('Transferência aparece na conversa e no painel lateral e some ao reativar'
   }
 });
 
+test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem nova', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
+  try {
+    window.document.body.dataset.view = 'chat';
+    window.currentAccess = { can_operate: true, can_read_history: true };
+    window.pazoState.activeConversationId = null;
+    window.pazoState.conversations = [
+      {
+        id: 'pending',
+        contact_name: 'Contato 1',
+        contact_wa_id: '5511999990000',
+        ai_paused: 0,
+        reply_scheduled_for: 100,
+      },
+      {
+        id: 'idle',
+        contact_name: 'Contato 2',
+        contact_wa_id: '5511999990001',
+        ai_paused: 0,
+        reply_scheduled_for: null,
+      },
+    ];
+    const label = (id: string) =>
+      window.document.querySelector(`[data-chat-id="${id}"]`)!.textContent;
+    window.renderConversationList();
+    assert.match(label('pending'), /IA respondendo…/);
+    assert.match(label('idle'), /IA ativa/);
+    window.fetch = (async () =>
+      window.Response.json({
+        reply_states: [{ id: 'idle', ai_paused: 1, reply_scheduled_for: null }],
+      })) as any;
+    await window.checkSync();
+    assert.match(label('pending'), /IA ativa/);
+    assert.match(label('idle'), /IA Pausada/);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para dois LeadSubmitted', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/tracking.js']);
   try {
@@ -4356,6 +4395,8 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
         meta_capi_enabled: true,
         meta_dataset_id: '150',
         meta_page_id: '400',
+        meta_instagram_capi_enabled: false,
+        meta_instagram_dataset_id: '500',
         has_meta_token: true,
         capi_events: {
           lead_on_ad_message: true,
@@ -4365,7 +4406,15 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
         },
         text_rules: [],
         webhooks: [],
-        deliveries: [],
+        deliveries: [
+          {
+            kind: 'meta_capi',
+            channel: 'instagram',
+            event_name: 'LeadSubmitted',
+            status: 'sent',
+            created_at: '2026-11-19 15:00:00',
+          },
+        ],
       })) as any;
     window.selectNavigationTab('tracking');
     await window.happyDOM.whenAsyncComplete();
@@ -4375,6 +4424,12 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
       window.document.querySelector('#trackingMetaForm [name="' + name + '"]') as any;
     assert.equal(field('meta_page_id').value, '400');
     assert.equal(field('meta_access_token').value, '');
+    assert.equal(field('meta_instagram_dataset_id').value, '500');
+    assert.equal(field('meta_instagram_capi_enabled').checked, false);
+    assert.match(
+      window.document.getElementById('trackingDeliveryList')!.textContent,
+      /Instagram.*LeadSubmitted/,
+    );
     const warning = window.document.getElementById('trackingDoubleCount')!;
     assert.equal(warning.hidden, true);
     field('schedule_on_appointment').checked = true;
@@ -5528,6 +5583,34 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     window.currentAccess.modules.agenda = false;
     window.selectNavigationTab('agenda/profissionais');
     assert.equal(document.body.dataset.view, 'chat');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Agenda abre no dia de Brasília e só muda de ano na meia-noite local', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
+  try {
+    let instant = '2027-01-01T01:30:00Z';
+    window.getNowBrasilia = () => new window.Date(instant);
+    window.eval(fs.readFileSync('public/js/inbox/agenda.js', 'utf8'));
+    const title = window.document.getElementById('calendarMonthTitle')!;
+    assert.equal(window.calSelectedDate, '2026-12-31');
+    window.renderCalendar();
+    assert.equal(title.textContent, 'Dezembro de 2026');
+    assert.match(
+      window.document.querySelector('[data-cal-date="2026-12-31"]')!.textContent,
+      /Hoje/,
+    );
+    window.calNavigateMonth(-1);
+    assert.equal(title.textContent, 'Novembro de 2026');
+    instant = '2027-01-01T03:00:00Z';
+    window.calGoToToday();
+    assert.equal(title.textContent, 'Janeiro de 2027');
+    assert.match(
+      window.document.querySelector('[data-cal-date="2027-01-01"]')!.textContent,
+      /Hoje/,
+    );
   } finally {
     await window.happyDOM.close();
   }

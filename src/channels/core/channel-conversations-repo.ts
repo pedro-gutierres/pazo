@@ -26,11 +26,12 @@ export interface ChannelConversation {
   handoff_at: string | null;
   reply_epoch: number;
   tracking_text_seen: number;
+  attribution_source: string | null;
 }
 
 const conversationFields = `id,tenant_id,channel,channel_account_id,external_contact_id,wa_contact_phone,wa_contact_bsuid,
   contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,
-  handoff_at,reply_epoch,tracking_text_seen`;
+  handoff_at,reply_epoch,tracking_text_seen,attribution_source`;
 
 export async function ensureChannelAccount(
   db: D1Database,
@@ -129,8 +130,8 @@ export async function ensureWhatsAppConversation(
 
 export async function ensureInstagramConversation(db: D1Database, job: InstagramInboundJob) {
   await db
-    .prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id)
-    SELECT ?1,a.tenant_id,a.channel,a.id,?2 FROM channel_accounts a JOIN tenants t ON t.id=a.tenant_id
+    .prepare(`INSERT OR IGNORE INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,tracking_inbound_seen,tracking_text_seen)
+    SELECT ?1,a.tenant_id,a.channel,a.id,?2,0,0 FROM channel_accounts a JOIN tenants t ON t.id=a.tenant_id
     WHERE a.id=?3 AND a.tenant_id=?4 AND a.channel='instagram' AND a.status='connected'
       AND a.connection_version=?5 AND a.external_account_id=?6 AND t.active=1`)
     .bind(
@@ -244,6 +245,7 @@ export async function channelMessages(
   if (!conversation) return null;
   const {
     tracking_text_seen: _,
+    attribution_source: _source,
     wa_contact_phone: _phone,
     wa_contact_bsuid: _bsuid,
     ...publicConversation
@@ -313,7 +315,7 @@ export async function listChannelConversations(
     ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid'
     : '';
   const { results } = await db
-    .prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.returning_customer,c.handoff_reason,c.handoff_at,
+    .prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
       ELSE t.phone_number_id=a.external_account_id AND t.wa_health_status<>'disconnected'
         AND (t.wa_connection_mode IS NULL OR c.wa_contact_phone IS NOT NULL OR c.wa_contact_bsuid IS NOT NULL
@@ -350,6 +352,15 @@ export async function channelSyncState(
     .bind(tenantId, channel, conversationId ?? '')
     .first<{ latest_id: number; active_latest_id: number; active_media_ready: number }>();
   return row ?? { latest_id: 0, active_latest_id: 0, active_media_ready: 0 };
+}
+
+export async function channelReplyStates(db: D1Database, tenantId: string, channel: string) {
+  const { results } = await db
+    .prepare(`SELECT id,ai_paused,reply_scheduled_for FROM conversations
+      WHERE tenant_id=?1 AND channel=?2 AND (ai_paused=1 OR reply_scheduled_for IS NOT NULL)`)
+    .bind(tenantId, channel)
+    .all<{ id: string; ai_paused: number; reply_scheduled_for: number | null }>();
+  return results;
 }
 
 export async function setChannelAiPaused(

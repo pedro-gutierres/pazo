@@ -76,15 +76,24 @@ export function renderChatTracking(
       'Origem',
       source === 'meta_ctwa'
         ? 'Anúncio Meta'
-        : source === 'text_rule'
-          ? attribution.source_label || 'Regra de mensagem'
-          : source === 'organic'
-            ? 'Orgânica'
-            : 'Sem atribuição',
+        : source === 'meta_instagram'
+          ? 'Anúncio no Instagram'
+          : source === 'text_rule'
+            ? attribution.source_label || 'Regra de mensagem'
+            : source === 'organic'
+              ? 'Orgânica'
+              : 'Sem atribuição',
     ],
     ['Campanha', attribution?.campaign_label],
     ['Anúncio', attribution?.ad_headline || attribution?.ad_source_id],
-    ['Clique do WhatsApp', attribution?.has_ctwa_clid ? 'Capturado' : 'Sem identificação'],
+    [
+      'Clique do WhatsApp',
+      activeChatChannel() === 'whatsapp'
+        ? attribution?.has_ctwa_clid
+          ? 'Capturado'
+          : 'Sem identificação'
+        : null,
+    ],
   ]) {
     if (!value) continue;
     const term = document.createElement('dt');

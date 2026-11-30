@@ -3,8 +3,12 @@ import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
+import { reservePlanUsage, finishPlanUsage } from '../../src/billing/plans';
+import { instagramAccountForWorkspace, recoverInstagramText } from '../../src/channels';
+import { getTenantById } from '../../src/db';
 import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
+import { wavFixture } from '../helpers/audio-fixtures';
 import { MockD1Database } from '../helpers/d1-mock';
 import { claudeText, seedRule, triageRule } from '../helpers/rule-fixtures';
 
@@ -76,6 +80,71 @@ function signedWebhook(env: Env, route: string, payload: unknown, secret = env.M
   );
 }
 
+test('Instagram recupera o último texto recebido sem duplicar nem agendar resposta', async (t) => {
+  const { db, env, pending } = setup();
+  t.after(() => db.sqlite.close());
+  const now = Date.now();
+  const at = (offset: number) => new Date(now + offset).toISOString();
+  db.sqlite.exec(`INSERT INTO tenants (id, slug, name, phone_number_id, bot_config)
+    VALUES ('recovery', 'recovery', 'Workspace', 'unconfigured:recovery', '{}')`);
+  db.sqlite
+    .prepare(`INSERT INTO channel_accounts
+      (tenant_id, channel, external_account_id, access_token_enc, connected_at, ai_enabled)
+      VALUES ('recovery', 'instagram', '302001', ?, ?, 1)`)
+    .run(await encryptTenantTokenForEnv('ig-provider-token', env), at(-60_000));
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.hostname, 'graph.facebook.com');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ig-provider-token');
+    if (url.pathname === '/v27.0/302001/conversations')
+      return Response.json({
+        data: [
+          { id: 'thread', participants: { data: [{ id: '302002', username: 'contato.ig' }] } },
+        ],
+      });
+    if (url.pathname === '/v27.0/thread/messages')
+      return Response.json({
+        data: [
+          { id: 'out', from: { id: '302001' }, created_time: at(-500), message: 'Resposta' },
+          {
+            id: 'old',
+            from: { id: '302002' },
+            created_time: at(-65_000),
+            message: 'Antes da conexão',
+          },
+          {
+            id: 'new',
+            from: { id: '302002' },
+            created_time: at(-3_000),
+            message: 'Última mensagem',
+          },
+          {
+            id: 'previous',
+            from: { id: '302002' },
+            created_time: at(-6_000),
+            message: 'Mensagem anterior',
+          },
+        ],
+      });
+    assert.equal(url.pathname, '/v27.0/302002');
+    return Response.json({ name: 'Contato IG', username: 'contato.ig' });
+  });
+  const account = await instagramAccountForWorkspace(env.DB, 'recovery');
+  assert.equal(await recoverInstagramText(env, account, 'outro.perfil'), 'not_found');
+  assert.equal(await recoverInstagramText(env, account, 'contato.ig'), 'recovered');
+  assert.equal(await recoverInstagramText(env, account, 'contato.ig'), 'recovered');
+  const rows = db.sqlite.prepare('SELECT external_message_id, body, status FROM messages').all();
+  assert.deepEqual(
+    rows.map((row) => [row.external_message_id, row.body, row.status]),
+    [['new', 'Última mensagem', 'answered']],
+  );
+  assert.equal(
+    db.sqlite.prepare('SELECT reply_scheduled_for FROM conversations').get()?.reply_scheduled_for,
+    null,
+  );
+  assert.deepEqual(pending, []);
+});
+
 test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta, IA e Graph', async (t) => {
   const { db, env, pending } = setup();
   t.after(() => db.sqlite.close());
@@ -85,11 +154,17 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   const instagramText = 'Uma dúvida pelo Instagram';
   const failureText = 'Mensagem privada que não pode ir para a DLQ';
   const replyText = 'O prazo é de dois dias.';
+  const failureNotice = 'Desculpe, ocorreu um problema e não consegui concluir este atendimento.';
+  const audioNotice = 'Não consegui entender seu áudio. Pode me enviar sua dúvida por escrito?';
+  const audioUrl = 'https://lookaside.fbsbx.com/test-audio.wav';
+  const missingAudioUrl = 'https://lookaside.fbsbx.com/missing-audio.wav';
   const tenantId = 'workspace-e2e';
   const phoneNumberId = '301001';
   const instagramId = '302001';
   const instagramContact = '302002';
   const whatsappContact = '5511990000001';
+  const photoContact = '5511990000003';
+  const photoUrl = (index: number) => `https://lookaside.fbsbx.com/photo-${index}.jpg`;
   const waToken = await encryptTenantTokenForEnv('wa-provider-token', env);
   const igToken = await encryptTenantTokenForEnv('ig-provider-token', env);
   db.sqlite
@@ -131,6 +206,25 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   );
 
   let aiCalls = 0;
+  const modelImages: string[][] = [];
+  const storedMedia = new Map<string, ArrayBuffer>();
+  env.MEDIA_BUCKET = {
+    async put(key: string, bytes: ArrayBuffer) {
+      storedMedia.set(key, bytes);
+    },
+    async get(key: string) {
+      const bytes = storedMedia.get(key);
+      return bytes ? { size: bytes.byteLength, arrayBuffer: async () => bytes } : null;
+    },
+  } as unknown as R2Bucket;
+  let onModelFailure: (() => Promise<void>) | undefined;
+  let transcriptions = 0;
+  env.AI = {
+    run: async () => {
+      transcriptions++;
+      return { text: '' };
+    },
+  } as unknown as Ai;
   const sent: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input);
@@ -138,7 +232,16 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
       aiCalls++;
       const { system, messages } = JSON.parse(String(init?.body));
       const inputText = JSON.stringify(messages);
-      if (inputText.includes(failureText)) return new Response('{}', { status: 503 });
+      const content = messages.at(-1).content;
+      if (Array.isArray(content)) {
+        const images = content.filter((block) => block.type === 'image');
+        if (images.length) modelImages.push(images.map((block) => block.source.data));
+      }
+      assert.doesNotMatch(JSON.stringify(messages.at(-1)), /\[Mensagem de áudio recebida\]/);
+      if (inputText.includes(failureText)) {
+        await onModelFailure?.();
+        return new Response('{}', { status: 503 });
+      }
       const instagram = inputText.includes(instagramText);
       assert.ok(instagram || inputText.includes(whatsappText));
       assert.match(
@@ -147,30 +250,60 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
       );
       return Response.json(claudeText(replyText));
     }
+    if (url.href === audioUrl) {
+      return new Response(wavFixture(), { headers: { 'content-type': 'audio/wav' } });
+    }
+    if (url.href === missingAudioUrl) return new Response('', { status: 404 });
+    const photo = /\/photo-(\d+)\.jpg$/.exec(url.pathname);
+    if (url.hostname === 'lookaside.fbsbx.com' && photo) {
+      return new Response(Uint8Array.of(Number(photo[1])), {
+        headers: { 'content-type': 'image/jpeg' },
+      });
+    }
     assert.equal(url.hostname, 'graph.facebook.com');
     const authorization = new Headers(init?.headers).get('authorization');
     if (url.pathname === `/v27.0/${instagramContact}`) {
       assert.equal(authorization, 'Bearer ig-provider-token');
       return Response.json({ name: 'Contato IG', username: 'contato.ig' });
     }
+    if (url.pathname === '/v26.0/wa-missing-audio') return new Response('', { status: 404 });
+    if (url.pathname === '/v26.0/wa-empty-audio') {
+      return Response.json({ url: audioUrl, mime_type: 'audio/wav' });
+    }
+    const waPhoto = /^\/v26\.0\/wa-photo-(\d+)$/.exec(url.pathname);
+    if (waPhoto)
+      return Response.json({ url: photoUrl(Number(waPhoto[1])), mime_type: 'image/jpeg' });
     assert.equal(init?.method, 'POST');
     const body = JSON.parse(String(init?.body));
     if (url.pathname === `/v26.0/${phoneNumberId}/messages`) {
       assert.equal(authorization, 'Bearer wa-provider-token');
-      assert.equal(body.to, whatsappContact);
-      assert.equal(body.text.body, replyText);
+      assert.ok([whatsappContact, photoContact].includes(body.to));
+      assert.ok(
+        [replyText, failureNotice, audioNotice].includes(body.text.body) ||
+          body.text.body.startsWith(replyText + '\n\nConsegui analisar'),
+      );
       sent.push('whatsapp');
-      return Response.json({ messages: [{ id: 'wamid.out-e2e' }] });
+      return Response.json({ messages: [{ id: `wamid.out-e2e-${sent.length}` }] });
     }
     assert.equal(url.pathname, `/v27.0/${instagramId}/messages`);
     assert.equal(authorization, 'Bearer ig-provider-token');
     assert.equal(body.recipient.id, instagramContact);
-    assert.equal(body.message.text, replyText);
+    assert.ok(
+      [replyText, audioNotice].includes(body.message.text) ||
+        body.message.text.startsWith(replyText + '\n\nConsegui analisar'),
+    );
     sent.push('instagram');
-    return Response.json({ recipient_id: instagramContact, message_id: 'mid.out-e2e' });
+    return Response.json({
+      recipient_id: instagramContact,
+      message_id: `mid.out-e2e-${sent.length}`,
+    });
   });
 
-  const whatsappPayload = (id: string, body: string) => ({
+  const whatsappPayload = (
+    id: string,
+    body: string | { audioId: string } | { imageId: string; caption?: string },
+    from = whatsappContact,
+  ) => ({
     object: 'whatsapp_business_account',
     entry: [
       {
@@ -181,14 +314,17 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
             value: {
               messaging_product: 'whatsapp',
               metadata: { phone_number_id: phoneNumberId },
-              contacts: [{ wa_id: whatsappContact, profile: { name: 'Contato WA' } }],
+              contacts: [{ wa_id: from, profile: { name: 'Contato WA' } }],
               messages: [
                 {
                   id,
-                  from: whatsappContact,
+                  from,
                   timestamp: String(Math.floor(now / 1000)),
-                  type: 'text',
-                  text: { body },
+                  ...(typeof body === 'string'
+                    ? { type: 'text', text: { body } }
+                    : 'audioId' in body
+                      ? { type: 'audio', audio: { id: body.audioId } }
+                      : { type: 'image', image: { id: body.imageId, caption: body.caption } }),
                 },
               ],
             },
@@ -197,7 +333,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
       },
     ],
   });
-  const instagramPayload = {
+  const instagramPayload = (id: string, text?: string, audio?: string, photos: number[] = []) => ({
     object: 'instagram',
     entry: [
       {
@@ -207,12 +343,19 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
             sender: { id: instagramContact },
             recipient: { id: instagramId },
             timestamp: now,
-            message: { mid: 'mid.in-e2e', text: instagramText },
+            message: {
+              mid: id,
+              text,
+              attachments: [
+                ...(audio ? [{ type: 'audio', payload: { url: audio } }] : []),
+                ...photos.map((number) => ({ type: 'image', payload: { url: photoUrl(number) } })),
+              ],
+            },
           },
         ],
       },
     ],
-  };
+  });
 
   async function inboundThenTakeReply(route: string, payload: unknown, channel: string) {
     assert.equal((await signedWebhook(env, route, payload, 'wrong-secret')).status, 401);
@@ -243,7 +386,11 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     whatsappPayload('wamid.in-e2e', whatsappText),
     'whatsapp',
   );
-  const igReply = await inboundThenTakeReply('/webhook/instagram', instagramPayload, 'instagram');
+  const igReply = await inboundThenTakeReply(
+    '/webhook/instagram',
+    instagramPayload('mid.in-e2e', instagramText),
+    'instagram',
+  );
   for (const [id, reply] of [
     ['reply-wa', waReply],
     ['reply-ig', igReply],
@@ -264,10 +411,78 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
       .all()
       .map((row) => ({ ...row })),
     [
-      { channel: 'whatsapp', external_message_id: 'wamid.out-e2e', body: replyText },
-      { channel: 'instagram', external_message_id: 'mid.out-e2e', body: replyText },
+      { channel: 'whatsapp', external_message_id: 'wamid.out-e2e-1', body: replyText },
+      { channel: 'instagram', external_message_id: 'mid.out-e2e-2', body: replyText },
     ],
   );
+
+  const outbound = () =>
+    db.sqlite
+      .prepare("SELECT body FROM messages WHERE direction='out' ORDER BY id")
+      .all()
+      .map((row) => row.body);
+  for (const [channel, route, id, payload] of [
+    [
+      'whatsapp',
+      '/webhook',
+      'wa-missing',
+      whatsappPayload('wa-missing', { audioId: 'wa-missing-audio' }),
+    ],
+    [
+      'whatsapp',
+      '/webhook',
+      'wa-empty',
+      whatsappPayload('wa-empty', { audioId: 'wa-empty-audio' }),
+    ],
+    [
+      'instagram',
+      '/webhook/instagram',
+      'ig-missing',
+      instagramPayload('ig-missing', undefined, missingAudioUrl),
+    ],
+    [
+      'instagram',
+      '/webhook/instagram',
+      'ig-empty',
+      instagramPayload('ig-empty', undefined, audioUrl),
+    ],
+  ] as const) {
+    const reply = await inboundThenTakeReply(route, payload, channel);
+    assert.deepEqual(await deliver(env, inbox, message(id, reply)), { acked: [id], retried: [] });
+    assert.equal(outbound().at(-1), audioNotice);
+    assert.equal(
+      db.sqlite
+        .prepare('SELECT audio_unavailable FROM messages WHERE external_message_id=?')
+        .get(id)?.audio_unavailable,
+      1,
+    );
+  }
+  assert.equal(transcriptions, 2);
+  assert.equal(aiCalls, 2);
+
+  await inboundThenTakeReply(
+    '/webhook',
+    whatsappPayload('wa-mixed-audio', { audioId: 'wa-missing-audio' }),
+    'whatsapp',
+  );
+  const waMixed = await inboundThenTakeReply(
+    '/webhook',
+    whatsappPayload('wa-mixed-text', whatsappText),
+    'whatsapp',
+  );
+  const igMixed = await inboundThenTakeReply(
+    '/webhook/instagram',
+    instagramPayload('ig-mixed', instagramText, missingAudioUrl),
+    'instagram',
+  );
+  for (const [id, reply] of [
+    ['wa-mixed', waMixed],
+    ['ig-mixed', igMixed],
+  ] as const) {
+    assert.deepEqual(await deliver(env, inbox, message(id, reply)), { acked: [id], retried: [] });
+    assert.equal(outbound().at(-1), replyText);
+  }
+  assert.equal(aiCalls, 4);
 
   const failedReply = await inboundThenTakeReply(
     '/webhook',
@@ -282,7 +497,44 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     });
     now += 30_000 * attempt;
   }
-  assert.deepEqual(sent, ['whatsapp', 'instagram']);
+  assert.equal(outbound().at(-1), failureNotice);
+  assert.deepEqual(await deliver(env, inbox, message('exhausted-reply', failedReply)), {
+    acked: ['exhausted-reply'],
+    retried: [],
+  });
+  assert.equal(outbound().filter((body) => body === failureNotice).length, 1);
+  assert.equal(aiCalls, 9);
+  const failedConversation = db.sqlite
+    .prepare(
+      'SELECT ai_paused,handoff_reason,reply_scheduled_for FROM conversations WHERE external_contact_id=?',
+    )
+    .get(whatsappContact);
+  assert.deepEqual(
+    { ...failedConversation },
+    {
+      ai_paused: 1,
+      handoff_reason: 'Falha técnica no atendimento automático',
+      reply_scheduled_for: null,
+    },
+  );
+  const failedInbound = db.sqlite
+    .prepare(
+      "SELECT id,conversation_id,status FROM messages WHERE external_message_id='wamid.failed'",
+    )
+    .get();
+  assert.equal(failedInbound?.status, 'answered');
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT status FROM plan_usage WHERE request_id=? AND metric='responses'")
+      .get(`reply:${failedInbound?.conversation_id}:${failedInbound?.id}`)?.status,
+    'released',
+  );
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT count(*) AS n FROM tracking_events WHERE webhook_event='ai.handoff'")
+      .get()?.n,
+    0,
+  );
   assert.deepEqual(await deliver(env, inboxDlq, message('exhausted-reply', failedReply)), {
     acked: ['exhausted-reply'],
     retried: [],
@@ -290,6 +542,95 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   assert.deepEqual(
     { ...db.sqlite.prepare('SELECT channel, job_kind FROM queue_dead_letters').get() },
     { channel: 'whatsapp', job_kind: 'reply' },
+  );
+
+  const anotherContact = '5511990000002';
+  const staleReply = await inboundThenTakeReply(
+    '/webhook',
+    whatsappPayload('wamid.stale', failureText, anotherContact),
+    'whatsapp',
+  );
+  const sendsBeforeSupersession = sent.length;
+  onModelFailure = async () => {
+    await inboundThenTakeReply(
+      '/webhook',
+      whatsappPayload('wamid.newer', whatsappText, anotherContact),
+      'whatsapp',
+    );
+  };
+  assert.deepEqual(await deliver(env, inbox, message('stale-reply', staleReply, 5)), {
+    acked: [],
+    retried: [{ id: 'stale-reply', delaySeconds: 150 }],
+  });
+  assert.equal(sent.length, sendsBeforeSupersession);
+  const newer = db.sqlite
+    .prepare(`SELECT c.ai_paused,c.handoff_reason,c.reply_scheduled_for,m.status
+    FROM conversations c JOIN messages m ON m.id=c.last_inbound_msg_id WHERE m.external_message_id='wamid.newer'`)
+    .get();
+  assert.equal(newer?.ai_paused, 0);
+  assert.equal(newer?.handoff_reason, null);
+  assert.ok(newer?.reply_scheduled_for);
+  assert.equal(newer?.status, 'received');
+
+  for (const index of [1, 2, 3]) {
+    await inboundThenTakeReply(
+      '/webhook',
+      whatsappPayload(`img-${index}`, { imageId: `wa-photo-${index}` }, photoContact),
+      'whatsapp',
+    );
+  }
+  const photosReply = await inboundThenTakeReply(
+    '/webhook',
+    whatsappPayload('img-4', { imageId: 'wa-photo-4', caption: whatsappText }, photoContact),
+    'whatsapp',
+  );
+  assert.deepEqual(await deliver(env, inbox, message('photos-wa', photosReply)), {
+    acked: ['photos-wa'],
+    retried: [],
+  });
+  assert.match(String(outbound().at(-1)), /3 de 4 fotos/);
+  assert.deepEqual(await deliver(env, inbox, message('photos-wa', photosReply, 2)), {
+    acked: ['photos-wa'],
+    retried: [],
+  });
+
+  const igPhotos = await inboundThenTakeReply(
+    '/webhook/instagram',
+    instagramPayload('ig-photos', instagramText, undefined, [5, 6, 7]),
+    'instagram',
+  );
+  assert.deepEqual(await deliver(env, inbox, message('photos-ig', igPhotos)), {
+    acked: ['photos-ig'],
+    retried: [],
+  });
+  assert.equal(outbound().at(-1), replyText);
+
+  const tenant = (await getTenantById(env.DB, tenantId))!;
+  assert.equal(await reservePlanUsage(env, tenant, 'images', 'existing-usage', 8), 'reserved');
+  await finishPlanUsage(env, tenant.id, 'images', 'existing-usage');
+  const igQuota = await inboundThenTakeReply(
+    '/webhook/instagram',
+    instagramPayload('ig-photos-quota', instagramText, undefined, [8, 9]),
+    'instagram',
+  );
+  assert.deepEqual(await deliver(env, inbox, message('photos-quota', igQuota)), {
+    acked: ['photos-quota'],
+    retried: [],
+  });
+  assert.match(String(outbound().at(-1)), /1 de 2 fotos/);
+  assert.deepEqual(
+    modelImages,
+    [[2, 3, 4], [5, 6, 7], [9]].map((group) =>
+      group.map((number) => Buffer.from([number]).toString('base64')),
+    ),
+  );
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT count(*) AS n FROM plan_usage WHERE metric='images' AND status='completed' AND amount=1",
+      )
+      .get()?.n,
+    7,
   );
   assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });

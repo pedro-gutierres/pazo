@@ -34,12 +34,12 @@ export const ruleBehaviorHtml = `
             <option value="true">Sim</option>
           </select>
         </label>
-        <label class="pazo-field" data-voice-percentage-field hidden>Frequência de respostas em voz
+        <label class="pazo-field" data-voice-percentage-field hidden>Conversas com respostas em áudio
           <select name="voice_reply_percentage">
-            <option value="25">25% da conversa</option>
-            <option value="50">50% da conversa</option>
-            <option value="75">75% da conversa</option>
-            <option value="100">100% da conversa</option>
+            <option value="25">25% das conversas</option>
+            <option value="50">50% das conversas</option>
+            <option value="75">75% das conversas</option>
+            <option value="100">100% das conversas</option>
           </select>
         </label>
       </div>

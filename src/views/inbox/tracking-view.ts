@@ -11,18 +11,31 @@ export const INBOX_TRACKING_VIEW_HTML = `
 <main id="viewTracking" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="mx-auto max-w-5xl space-y-5 text-sm">
     <p id="trackingStatus" role="status" class="pazo-field-hint"></p>
+    <p class="pazo-field-hint">O Funil conta conversas do WhatsApp e do Instagram. O histórico abaixo mostra os disparos das integrações habilitadas.</p>
     <section class="pazo-card space-y-4" aria-labelledby="trackingMetaHeading">
       <h2 id="trackingMetaHeading" class="text-base font-bold">Meta Conversions API</h2>
       <form id="trackingMetaForm" class="space-y-4">
-        <label class="flex items-center gap-2"><input type="checkbox" name="meta_capi_enabled" role="switch"> Ativar a CAPI</label>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <label class="pazo-field">Dataset / Pixel ID<input name="meta_dataset_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
-          <label class="pazo-field">Page ID (opcional)<input name="meta_page_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
-          <label class="pazo-field">Access Token<input name="meta_access_token" type="password" autocomplete="off" maxlength="4096"><small id="trackingTokenStatus"></small></label>
-          <label class="pazo-field">Test Event Code<input name="meta_test_event_code" maxlength="150" autocomplete="off" class="w-full max-w-xs"></label>
-        </div>
+        <fieldset class="space-y-3">
+          <legend class="font-semibold">WhatsApp</legend>
+          <label class="flex items-center gap-2"><input type="checkbox" name="meta_capi_enabled" role="switch"> Ativar a CAPI do WhatsApp</label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="pazo-field">Dataset / Pixel ID<input name="meta_dataset_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
+            <label class="pazo-field">Page ID (opcional)<input name="meta_page_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
+            <label class="pazo-field">Access Token<input name="meta_access_token" type="password" autocomplete="off" maxlength="4096"><small id="trackingTokenStatus"></small></label>
+            <label class="pazo-field">Test Event Code<input name="meta_test_event_code" maxlength="150" autocomplete="off" class="w-full max-w-xs"></label>
+          </div>
+        </fieldset>
+        <fieldset class="space-y-3">
+          <legend class="font-semibold">Instagram</legend>
+          <label class="flex items-center gap-2"><input type="checkbox" name="meta_instagram_capi_enabled" role="switch"> Ativar a CAPI do Instagram</label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="pazo-field">Dataset ID do Instagram<input name="meta_instagram_dataset_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" class="w-full max-w-xs"></label>
+            <label class="pazo-field">Test Event Code do Instagram<input name="meta_instagram_test_event_code" maxlength="150" autocomplete="off" class="w-full max-w-xs"></label>
+          </div>
+          <p class="pazo-field-hint">Use o dataset vinculado ao perfil profissional e autorize a permissão de eventos ao conectar o Instagram.</p>
+        </fieldset>
         <fieldset class="space-y-2">
-          <legend class="font-semibold">Eventos enviados à Meta</legend>
+          <legend class="font-semibold">Eventos enviados nos canais habilitados</legend>
           <div class="grid gap-2 sm:grid-cols-2">${capiEvents
             .map(
               ([value, label]) => `
@@ -92,7 +105,7 @@ export const INBOX_TRACKING_VIEW_HTML = `
       <div class="overflow-x-auto" id="trackingDeliveryTable" hidden>
         <table class="w-full text-left text-xs">
           <thead><tr>
-            <th scope="col" class="p-2">Horário</th><th scope="col" class="p-2">Integração</th><th scope="col" class="p-2">Evento</th>
+            <th scope="col" class="p-2">Horário</th><th scope="col" class="p-2">Integração</th><th scope="col" class="p-2">Canal</th><th scope="col" class="p-2">Evento</th>
             <th scope="col" class="p-2">Status</th><th scope="col" class="p-2">HTTP</th><th scope="col" class="p-2">Resposta</th>
           </tr></thead>
           <tbody id="trackingDeliveryList"></tbody>
@@ -103,7 +116,8 @@ export const INBOX_TRACKING_VIEW_HTML = `
   <dialog id="trackingMetaTestDialog" aria-labelledby="trackingTestHeading" class="pazo-tracking-dialog pazo-card">
     <form id="trackingMetaTestForm" class="space-y-3">
       <h2 id="trackingTestHeading" class="text-base font-bold">Testar envio na Meta</h2>
-      <label class="pazo-field">Conversa WhatsApp<select name="conversation_id" required></select></label>
+      <label class="pazo-field">Canal<select name="channel" data-native><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option></select></label>
+      <label class="pazo-field">Conversa<select name="conversation_id" data-native required></select></label>
       <p id="trackingTestStatus" role="status" class="pazo-field-hint"></p>
       <div class="flex gap-2">
         <button type="submit" class="pazo-primary">Enviar teste</button>

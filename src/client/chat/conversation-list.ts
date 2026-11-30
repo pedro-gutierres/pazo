@@ -58,11 +58,18 @@ export function renderConversationList() {
       const statusBadgeText = !trainingComplete
         ? 'IA Desligada'
         : isAiOn
-          ? 'IA respondendo'
+          ? c.reply_scheduled_for != null
+            ? 'IA respondendo…'
+            : 'IA ativa'
           : 'IA Pausada';
       const campaign =
         currentAccess?.modules?.tracking &&
-        (c.attribution_campaign || (c.attribution_source === 'meta_ctwa' ? 'Anúncio Meta' : ''));
+        (c.attribution_campaign ||
+          (c.attribution_source === 'meta_instagram'
+            ? 'Anúncio no Instagram'
+            : c.attribution_source === 'meta_ctwa'
+              ? 'Anúncio Meta'
+              : ''));
 
       return html`<div
         data-chat-id="${c.id}"

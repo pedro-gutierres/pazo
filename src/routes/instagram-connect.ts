@@ -7,7 +7,16 @@ import {
   isSuperAdminAuthorized,
 } from '../account/auth';
 import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
-import { hexBytes, instagramGraph, instagramId } from '../channels';
+import {
+  hexBytes,
+  instagramGraph,
+  instagramGraphFailure,
+  instagramGraphGet,
+  instagramId,
+  instagramConversationStatus,
+  instagramWebhookStatus,
+  recoverInstagramText,
+} from '../channels';
 import {
   connectedInstagramByExternalId,
   instagramAccountForWorkspace,
@@ -41,6 +50,11 @@ function instagramSettings(env: Env) {
   } catch {
     return null;
   }
+}
+
+function instagramUsername(value: unknown) {
+  const username = typeof value === 'string' ? value.trim().replace(/^@/, '').toLowerCase() : '';
+  return /^[a-z0-9_.]{1,30}$/.test(username) ? username : null;
 }
 
 async function stateHash(state: string) {
@@ -81,15 +95,6 @@ function callbackResult(
       'referrer-policy': 'no-referrer',
     },
   });
-}
-
-async function graphGet<T>(path: string, token: string): Promise<T> {
-  const response = await fetch(instagramGraph + path, {
-    headers: { authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error('INSTAGRAM_PROFILE_FAILED');
-  return response.json<T>();
 }
 
 async function instagramCallback(
@@ -133,6 +138,7 @@ async function instagramCallback(
   const code = url.searchParams.get('code');
   if (!code || code.length > 4096) return respond('failed');
 
+  let stage = 'exchange_code';
   try {
     const exchange = new URL(instagramGraph + '/oauth/access_token');
     exchange.search = new URLSearchParams({
@@ -143,24 +149,37 @@ async function instagramCallback(
     }).toString();
     const response = await fetch(exchange, {
       signal: AbortSignal.timeout(10_000),
-      redirect: 'error',
+      redirect: 'manual',
     });
-    if (!response.ok) return respond('failed');
+    if (!response.ok) {
+      await instagramGraphFailure(stage, response);
+      return respond('failed');
+    }
     const { access_token: token } = await response.json<{ access_token?: string }>();
     if (typeof token !== 'string' || !token) return respond('failed');
+    stage = 'list_authorized_assets';
     const [portfolio, assigned] = await Promise.all([
-      graphGet<{ client_business_id?: string }>('/me?fields=client_business_id', token),
-      graphGet<{ data?: { id: string; username?: string }[]; paging?: { next?: string } }>(
+      instagramGraphGet<{ client_business_id?: string }>(
+        '/me?fields=client_business_id',
+        token,
+        'read_portfolio',
+      ),
+      instagramGraphGet<{ data?: { id: string; username?: string }[]; paging?: { next?: string } }>(
         '/me/assigned_instagram_accounts?fields=id,username&limit=2',
         token,
+        'list_instagram_accounts',
       ),
     ]);
     const businessId = instagramId(portfolio.client_business_id);
-    if (!businessId) return respond('failed');
+    if (!businessId) {
+      await instagramGraphFailure('missing_portfolio');
+      return respond('failed');
+    }
     if (assigned.data?.length !== 1 || assigned.paging?.next) return respond('select_one');
     const profile = assigned.data[0];
     const id = instagramId(profile.id);
     if (!id) return respond('failed');
+    stage = 'check_account_ownership';
     const [current, owner] = await Promise.all([
       instagramAccountForWorkspace(env.DB, stored.tenant_id),
       connectedInstagramByExternalId(env.DB, id),
@@ -170,10 +189,13 @@ async function instagramCallback(
       (current?.status === 'connected' && current.external_account_id !== id)
     )
       return respond('conflict');
-    const detail = await graphGet<{ name?: string; username?: string }>(
+    stage = 'read_instagram_profile';
+    const detail = await instagramGraphGet<{ name?: string; username?: string }>(
       `/${id}?fields=name,username`,
       token,
+      stage,
     );
+    stage = 'subscribe_instagram_account';
     const subscribed = await fetch(`${instagramGraph}/${id}/subscribed_apps`, {
       method: 'POST',
       headers: {
@@ -183,8 +205,15 @@ async function instagramCallback(
       body: new URLSearchParams({ subscribed_fields: 'messages' }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!subscribed.ok || !(await subscribed.json<{ success?: boolean }>()).success)
+    if (!subscribed.ok) {
+      await instagramGraphFailure(stage, subscribed);
       return respond('webhook_failed');
+    }
+    if (!(await subscribed.json<{ success?: boolean }>()).success) {
+      await instagramGraphFailure(stage);
+      return respond('webhook_failed');
+    }
+    stage = 'save_instagram_account';
     const save = await saveInstagramConnection(
       env.DB,
       stored.tenant_id,
@@ -198,7 +227,11 @@ async function instagramCallback(
       JSON.stringify({
         config_id: settings.configId,
         webhook_subscribed: true,
-        required_scopes: ['instagram_basic', 'instagram_manage_messages'],
+        required_scopes: [
+          'instagram_basic',
+          'instagram_manage_messages',
+          'instagram_manage_events',
+        ],
       }),
       account.user.id,
       hash,
@@ -207,7 +240,8 @@ async function instagramCallback(
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/.test(error.message))
       return respond('conflict');
-    console.warn('[INSTAGRAM_CONNECT_FAILED]', { tenantId: stored.tenant_id });
+    if (!(error instanceof Error && error.message === 'INSTAGRAM_GRAPH_REJECTED'))
+      await instagramGraphFailure(stage);
     return respond('failed');
   }
 }
@@ -219,13 +253,13 @@ export async function handleInstagramConnect(
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
   if (
-    !['/connect/start', '/callback', '/status', '/disconnect'].some(
+    !['/connect/start', '/callback', '/status', '/disconnect', '/recover'].some(
       (path) => url.pathname === base + path,
     )
   )
     return null;
   const action = url.pathname.slice(base.length);
-  if (request.method !== (action === '/disconnect' ? 'POST' : 'GET')) {
+  if (request.method !== (action === '/disconnect' || action === '/recover' ? 'POST' : 'GET')) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
   if (action === '/callback') return instagramCallback(request, env, url, portal);
@@ -272,9 +306,36 @@ export async function handleInstagramConnect(
     return jsonResponse({ url: login.toString() }, 200, { 'cache-control': 'no-store' });
   }
   if (action === '/disconnect') await disconnectWorkspaceInstagram(env.DB, tenantId);
+  const account = await instagramAccountForWorkspace(env.DB, tenantId);
+  if (action === '/recover') {
+    const payload = await request.json<{ username?: unknown }>().catch(() => null);
+    const username = instagramUsername(payload?.username);
+    if (!username)
+      return jsonResponse({ error: 'Informe o @ do perfil que enviou a mensagem.' }, 400);
+    try {
+      const result = await recoverInstagramText(env, account, username);
+      if (result === 'not_found')
+        return jsonResponse(
+          { error: 'Nenhuma mensagem de texto recente desse perfil foi encontrada.' },
+          404,
+        );
+      if (result === 'disconnected')
+        return jsonResponse({ error: 'Conecte o Instagram para recuperar mensagens.' }, 409);
+      return jsonResponse({ recovered: true });
+    } catch {
+      return jsonResponse({ error: 'Não foi possível recuperar a mensagem do Instagram.' }, 502);
+    }
+  }
+  const verifyContact = instagramUsername(url.searchParams.get('verify_contact'));
   return jsonResponse(
     {
-      instagram: status(await instagramAccountForWorkspace(env.DB, tenantId), Boolean(settings)),
+      instagram: status(account, Boolean(settings)),
+      ...(action === '/status' && url.searchParams.get('verify_webhook') === '1'
+        ? { webhook: await instagramWebhookStatus(env, account) }
+        : {}),
+      ...(action === '/status' && verifyContact
+        ? { conversations: await instagramConversationStatus(env, account, verifyContact) }
+        : {}),
       canConnectOAuth: workspace.portal.kind === 'main',
     },
     200,

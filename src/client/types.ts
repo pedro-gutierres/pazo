@@ -1,4 +1,5 @@
 import type { SupportedChannel } from '../channels/core/channels';
+import type { AttributionSource } from '../crm/tracking-contract';
 import type {
   BotConfig,
   ClinicWhatsAppStatus,
@@ -52,10 +53,11 @@ export interface ClientConversationSummary {
   unread_count?: number;
   is_paused?: number | boolean;
   ai_paused?: number | boolean;
+  reply_scheduled_for?: number | null;
   handoff_reason?: string | null;
   handoff_at?: string | null;
   channel?: string;
-  attribution_source?: 'meta_ctwa' | 'text_rule' | 'organic' | null;
+  attribution_source?: AttributionSource | null;
   attribution_campaign?: string | null;
   [key: string]: unknown;
 }

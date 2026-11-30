@@ -261,6 +261,110 @@ test('Dynamic team subdomain setup, uniqueness conflict, slug edit confirmation,
   );
 });
 
+test('Aceite de convite limita verificações de senha por conta, mesmo entre equipes e IPs', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(path.resolve('migrations'));
+  const env = createTestEnv(db);
+  const invitedEmail = 'pessoa-convidada@pazo.dev';
+  await registerOwner(env, invitedEmail);
+  const portals = [];
+  for (const slug of ['limite-alpha', 'limite-beta']) {
+    const owner = await registerOwner(env, `${slug}@pazo.dev`);
+    await createWorkspace(env, owner.cookie, 'Workspace de teste');
+    const headers = {
+      'X-Requested-With': 'Pazo',
+      'content-type': 'application/json',
+      cookie: owner.cookie,
+    };
+    assert.equal(
+      (
+        await worker.fetch(
+          new Request('https://pazo.dev/api/team', {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({ name: slug, slug }),
+          }),
+          env,
+        )
+      ).status,
+      201,
+    );
+    const invitation = await worker.fetch(
+      new Request('https://pazo.dev/api/team/invites', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Convidada',
+          email: invitedEmail,
+          role: 'member',
+          all_workspaces: true,
+        }),
+      }),
+      env,
+    );
+    assert.equal(invitation.status, 201);
+    const { inviteUrl, invite } = (await invitation.json()) as {
+      inviteUrl: string;
+      invite: { id: string };
+    };
+    portals.push({ inviteUrl, inviteId: invite.id, headers });
+  }
+
+  function accept(inviteUrl: string, password: string, requestNumber: number) {
+    const url = new URL(inviteUrl);
+    return worker.fetch(
+      new Request(`${url.origin}/api/team/invite/${url.pathname.split('/').at(-1)}/accept`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'CF-Connecting-IP': `192.0.2.${requestNumber}`,
+        },
+        body: JSON.stringify({ password }),
+      }),
+      env,
+    );
+  }
+
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const receipts = await Promise.all(
+    Array.from({ length: 6 }, (_, index) =>
+      accept(portals[index % portals.length].inviteUrl, 'senha-inválida', index + 1),
+    ),
+  );
+  assert.deepEqual(
+    receipts.map((response) => response.status).sort(),
+    [401, 401, 401, 401, 401, 429],
+  );
+
+  const portal = portals[0];
+  const resent = await worker.fetch(
+    new Request(`https://pazo.dev/api/team/invites/${portal.inviteId}/resend`, {
+      method: 'POST',
+      headers: portal.headers,
+    }),
+    env,
+  );
+  assert.equal(resent.status, 200);
+  const { inviteUrl } = (await resent.json()) as { inviteUrl: string };
+  const blocked = await accept(inviteUrl, 'password123', 7);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '900');
+  assert.equal(blocked.headers.get('Set-Cookie'), null);
+  assert.equal(((await blocked.json()) as { code: string }).code, 'RATE_LIMITED');
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM team_members').get()?.n, 0);
+
+  now += 15 * 60_000;
+  const accepted = await accept(inviteUrl, 'password123', 8);
+  assert.equal(accepted.status, 200);
+  assert.ok(accepted.headers.get('Set-Cookie'));
+  assert.equal(
+    db.sqlite.prepare('SELECT attempts FROM team_invite_password_limits').get()?.attempts,
+    1,
+  );
+});
+
 test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gestor permissions, Opção A, all_workspaces, multi-team isolation & instant revocation', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));

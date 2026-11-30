@@ -30,11 +30,10 @@ import { validLocalDate } from '../shared/dates';
 import type { BotConfig, Env, ProfessionalRecord } from '../shared/types';
 import { hasQualifiedLead, type SimulationAction } from './actions';
 import { buildSystemPromptParts } from './prompt';
-import { redactSecrets, withoutActionTags } from './text';
+import { EMPTY_REPLY_MESSAGE, redactSecrets, WAIT_FOR_TEAM, withoutActionTags } from './text';
 import { buildAttendanceTools, executeCatalogLookup, executeGetCheckoutLink } from './tools';
 
 const MAX_TOOL_ROUNDS = 4;
-const WAIT_FOR_TEAM = 'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.';
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
 
 export interface MeetingProposalOutcome {
@@ -106,7 +105,7 @@ export interface AttendanceEngineInput {
   }[];
   professionals?: ProfessionalRecord[];
   history: ChatTurn[];
-  attachment?: ImageAttachment | null;
+  attachments?: readonly ImageAttachment[];
   runtime: AttendanceRuntime;
 }
 
@@ -220,7 +219,7 @@ export async function runAttendanceEngine(
     existingAppointments,
     professionals,
     history,
-    attachment,
+    attachments,
     runtime,
   } = input;
   const simulation = mode === 'simulation';
@@ -257,7 +256,7 @@ export async function runAttendanceEngine(
     simulation,
   });
 
-  const messages = buildClaudeMessages(history, attachment, simulation);
+  const messages = buildClaudeMessages(history, attachments, simulation);
 
   let finalText = '';
   let lastToolFallback = '';
@@ -619,7 +618,7 @@ export async function runAttendanceEngine(
     messages.push({ role: 'user', content: toolResults });
   }
 
-  let reply = withoutActionTags(finalText).trim();
+  let reply = withoutActionTags(finalText, Infinity);
   if (simulation) reply = redactSecrets(reply);
   reply = catalogCheckoutReply(reply, config, rule, {
     allowCatalogActions,
@@ -632,7 +631,7 @@ export async function runAttendanceEngine(
     } else if (simulation) {
       throw new ClaudeRequestError('CLAUDE_EMPTY_RESPONSE');
     } else {
-      reply = WAIT_FOR_TEAM;
+      reply = handoff ? WAIT_FOR_TEAM : EMPTY_REPLY_MESSAGE;
     }
   }
 

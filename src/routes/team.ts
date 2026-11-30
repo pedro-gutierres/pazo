@@ -11,6 +11,7 @@ import {
 import type { RequestPortalContext } from '../account/portal-host';
 import { teamPortalOrigin } from '../account/portal-host';
 import { resolvePortalLandingPath } from '../account/team-access';
+import { tooManyRequestsResponse } from '../account/rate-limit';
 import {
   acceptTeamInvite,
   cancelTeamInvite,
@@ -181,6 +182,9 @@ export async function handleTeamRoutes(
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {
     if (error instanceof TeamError) {
+      if (error.retryAfterSeconds !== undefined) {
+        return tooManyRequestsResponse(error.message, error.retryAfterSeconds);
+      }
       return jsonResponse(
         { error: error.message, ...(error.code ? { code: error.code } : {}) },
         error.status,

@@ -178,7 +178,7 @@ export async function askPatientSimulation(
     canBookCatalog,
     scheduleMode: tenant.schedule_mode,
     history: recent,
-    attachment,
+    attachments: attachment ? [attachment] : [],
     runtime,
   });
 

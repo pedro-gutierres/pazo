@@ -1,5 +1,9 @@
 import type { ChatTurn } from '../shared/claude';
 
+export const EMPTY_REPLY_MESSAGE = 'Não consegui processar sua mensagem agora. Pode reformular?';
+export const WAIT_FOR_TEAM =
+  'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.';
+
 export function redactSecrets(value: string): string {
   return value
     .replace(
@@ -43,9 +47,9 @@ export function cleanAssistantHistory(history: ChatTurn[]): ChatTurn[] {
   return firstUser === -1 ? [] : recent.slice(firstUser);
 }
 
-export function withoutActionTags(text: string): string {
+export function withoutActionTags(text: string, limit = 5000): string {
   return text
     .replace(/<<<[\s\S]*?(?:>>>|$)/g, '')
     .trim()
-    .slice(0, 5000);
+    .slice(0, limit);
 }
