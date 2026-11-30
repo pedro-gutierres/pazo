@@ -5774,7 +5774,10 @@ test('Envio sem confirmação pausa por falha técnica sem repetir o envio nem c
       .prepare('SELECT ai_paused,handoff_reason,handoff_at FROM conversations')
       .first();
     assert.equal(state?.ai_paused, 1);
-    assert.equal(state?.handoff_reason, 'Falha técnica no atendimento automático');
+    assert.equal(
+      state?.handoff_reason,
+      'Envio sem confirmação. Revise a conversa antes de retomar a IA.',
+    );
     assert.ok(state?.handoff_at);
     assert.equal(
       db.sqlite

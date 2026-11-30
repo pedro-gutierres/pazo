@@ -531,6 +531,7 @@ export async function finishReply(
     tags?: string[];
     followup?: boolean;
     technicalPause?: string;
+    uncertainDelivery?: boolean;
   },
 ) {
   const now = Date.now();
@@ -552,7 +553,7 @@ export async function finishReply(
   if (pauseReason) {
     const occurredAt = new Date(now).toISOString();
     const pauseGuard = `id=?1 AND tenant_id=?4 AND ai_paused=0 AND reply_epoch=?5 AND ${ownsRun()}
-      ${options.technicalPause ? 'AND last_inbound_msg_id=?2 AND reply_scheduled_for IS NOT NULL' : ''}`;
+      ${options.technicalPause && !options.uncertainDelivery ? 'AND last_inbound_msg_id=?2 AND reply_scheduled_for IS NOT NULL' : ''}`;
     const pauseBindings = [
       job.conversationId,
       job.triggerMessageId,

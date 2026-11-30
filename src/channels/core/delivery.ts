@@ -95,6 +95,7 @@ async function finishFailedReply(
       parts: [FAILURE_NOTICE],
       technicalFailure: true,
     };
+    let sending = false;
     try {
       const active = await currentReply(env, job, run, expected);
       const token = active && (await replyAccessToken(env, active));
@@ -111,6 +112,7 @@ async function finishFailedReply(
           ))) &&
         (await beginReplyPart(env.DB, job, run, 0))
       ) {
+        sending = true;
         const sent = await sendReplyPart(env, job, active, token, FAILURE_NOTICE);
         await confirmReplyPart(env.DB, job, run, 0, sent, FAILURE_NOTICE, { chargeUsage: false });
       }
@@ -118,6 +120,10 @@ async function finishFailedReply(
       if (error instanceof ReplyConfigurationChanged) {
         await retryReply(env.DB, job, run, notice.rejectedPart !== undefined);
         throw error;
+      }
+      if (sending && !isDefinitelyUnsent(error)) {
+        await finishUncertainReply(env, job, run, 0, delivery);
+        return;
       }
       console.warn('[CHANNEL_FAILURE_NOTICE_FAILED]', {
         channel: job.channel ?? 'whatsapp',
@@ -130,6 +136,35 @@ async function finishFailedReply(
   await finishReply(env.DB, job, run, {
     throughTrigger: true,
     technicalPause: FAILURE_PAUSE_REASON,
+  });
+}
+
+function isDefinitelyUnsent(error: unknown): error is WhatsAppSendError | InstagramSendError {
+  return (
+    (error instanceof WhatsAppSendError || error instanceof InstagramSendError) &&
+    error.definitelyUnsent
+  );
+}
+
+async function finishUncertainReply(
+  env: Env,
+  job: ChannelReplyJob,
+  run: ReplyRun,
+  part: number,
+  delivery: Delivery | null,
+) {
+  console.warn('[CHANNEL_SEND_UNCERTAIN]', {
+    channel: job.channel ?? 'whatsapp',
+    conversationId: job.conversationId,
+    messageId: job.triggerMessageId,
+    part,
+    handoffPending: Boolean(delivery?.handoff),
+    linkPending: Boolean(delivery?.parts?.slice(part).some((text) => /https?:\/\//i.test(text))),
+  });
+  await finishReply(env.DB, job, run, {
+    throughTrigger: true,
+    technicalPause: 'Envio sem confirmação. Revise a conversa antes de retomar a IA.',
+    uncertainDelivery: true,
   });
 }
 
@@ -154,16 +189,11 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
   const expected = replySignature(initial.tenant, job.channel, initial.rule);
   let confirmed = run.confirmed_parts;
   let sendingPart: number | null = null;
+  let delivery: Delivery | null = null;
   try {
-    let delivery: Delivery | null = run.delivery_json ? JSON.parse(run.delivery_json) : null;
+    delivery = run.delivery_json ? JSON.parse(run.delivery_json) : null;
     if (run.sending_part != null) {
-      console.warn('[CHANNEL_SEND_UNCERTAIN]', {
-        channel: job.channel ?? 'whatsapp',
-        conversationId: job.conversationId,
-        messageId: job.triggerMessageId,
-        part: run.sending_part,
-      });
-      await finishFailedReply(env, job, run, expected);
+      await finishUncertainReply(env, job, run, run.sending_part, delivery);
       return;
     }
     if (delivery?.technicalFailure) {
@@ -259,13 +289,13 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       }
       sendingPart = index;
       const sent = await sendReplyPart(env, job, active, token, parts[index], voiceBytes);
-      sendingPart = null;
       if (
         !(await confirmReplyPart(env.DB, job, run, index, sent, parts[index], {
           voiceKey: voiceBytes ? delivery.voiceKey : undefined,
         }))
       )
         return;
+      sendingPart = null;
       confirmed++;
     }
     await finishReply(env.DB, job, run, {
@@ -279,19 +309,21 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
   } catch (error) {
     const exhausted = attempt >= MAX_REPLY_ATTEMPTS;
     if (sendingPart !== null) {
-      const providerError =
-        error instanceof WhatsAppSendError || error instanceof InstagramSendError;
-      const definitelyUnsent = providerError && error.definitelyUnsent;
+      const definitelyUnsent = isDefinitelyUnsent(error);
       if (definitelyUnsent && error.retryable && !exhausted) {
         await retryReply(env.DB, job, run, true);
         throw error;
+      }
+      if (!definitelyUnsent) {
+        await finishUncertainReply(env, job, run, sendingPart, delivery);
+        return;
       }
       const accountError =
         error instanceof InstagramSendError
           ? error.accountError
           : error instanceof WhatsAppSendError &&
             isWhatsAppAccountError(error.metaCode, error.metaStatus);
-      console.warn(definitelyUnsent ? '[CHANNEL_SEND_REJECTED]' : '[CHANNEL_SEND_UNCERTAIN]', {
+      console.warn('[CHANNEL_SEND_REJECTED]', {
         channel: job.channel ?? 'whatsapp',
         conversationId: job.conversationId,
         messageId: job.triggerMessageId,
@@ -302,9 +334,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         job,
         run,
         expected,
-        definitelyUnsent && sendingPart === 0 && !accountError
-          ? { rejectedPart: sendingPart }
-          : undefined,
+        sendingPart === 0 && !accountError ? { rejectedPart: sendingPart } : undefined,
       );
       if (!exhausted) return;
     } else if (
