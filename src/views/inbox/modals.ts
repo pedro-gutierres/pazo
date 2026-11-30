@@ -2,7 +2,7 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL: LIGHTBOX DE VISUALIZAÇÃO & DOWNLOAD DE FOTO                      -->
   <!-- ======================================================================= -->
-  <div id="imageLightboxModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
+  <dialog id="imageLightboxModal" aria-label="Imagem da conversa" class="pazo-native-modal">
     <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
       <div class="w-full flex items-center justify-between text-white text-xs px-1">
         <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-pazo-accent" aria-hidden="true"></i> Imagem da conversa</span>
@@ -10,19 +10,19 @@ export const INBOX_MODALS_HTML = `
           <a id="lightboxDownloadBtn" href="#" download class="px-3 py-1.5 rounded-lg pazo-filled font-semibold flex items-center gap-1.5 transition">
             <i class="fa-solid fa-download text-[11px]" aria-hidden="true"></i> Baixar foto
           </a>
-          <button type="button" data-close-image-lightbox aria-label="Fechar imagem" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
+          <button type="button" data-close-image-lightbox autofocus aria-label="Fechar imagem" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
           </button>
         </div>
       </div>
       <img id="lightboxImg" src="" alt="Foto ampliada" class="max-h-[80vh] max-w-full rounded-xl shadow-2xl object-contain bg-neutral-950">
     </div>
-  </div>
+  </dialog>
 
   <!-- ======================================================================= -->
   <!-- MODAL: NOVO AGENDAMENTO DE CONSULTA                                     -->
   <!-- ======================================================================= -->
-  <div id="appointmentModal" role="dialog" aria-modal="true" aria-labelledby="appointmentModalTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+  <dialog id="appointmentModal" aria-labelledby="appointmentModalTitle" class="pazo-native-modal">
     <div class="pazo-modal-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="appointmentModalTitle" class="text-sm font-semibold flex items-center gap-2">
@@ -35,7 +35,7 @@ export const INBOX_MODALS_HTML = `
       <form id="appointmentForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-3.5 text-xs">
         <div class="pazo-field">
           <label for="appPatientName">Nome do contato</label>
-          <input type="text" id="appPatientName" required placeholder="Ex: Mariana Silveira" class="w-full">
+          <input type="text" id="appPatientName" autofocus required placeholder="Ex: Mariana Silveira" class="w-full">
         </div>
         <div class="pazo-field">
           <label for="appPatientPhone">WhatsApp</label>
@@ -89,19 +89,19 @@ export const INBOX_MODALS_HTML = `
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
   <!-- ======================================================================= -->
   <!-- MODAL 3: DETALHES COMPLETOS & EDIÇÃO DO AGENDAMENTO (VER MAIS / EDITAR) -->
   <!-- ======================================================================= -->
-  <div id="appointmentDetailsModal" role="dialog" aria-modal="true" aria-labelledby="appointmentDetailsTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+  <dialog id="appointmentDetailsModal" aria-labelledby="appointmentDetailsTitle" class="pazo-native-modal">
     <div id="appointmentDetailsModalContent" class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="appointmentDetailsTitle" class="text-sm font-semibold flex items-center gap-2">
           <i class="fa-solid fa-notes-medical text-pazo-muted" aria-hidden="true"></i>
           <span>Informações do atendimento</span>
         </h3>
-        <button type="button" data-close-appointment-details aria-label="Fechar detalhes do atendimento" class="pazo-icon-button">
+        <button type="button" data-close-appointment-details autofocus aria-label="Fechar detalhes do atendimento" class="pazo-icon-button">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
@@ -184,7 +184,7 @@ export const INBOX_MODALS_HTML = `
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ======================================================================= -->
   <!-- MODAL 4: CADASTRAR / EDITAR PROFISSIONAL                                -->
@@ -200,12 +200,12 @@ export const INBOX_MODALS_HTML = `
         <div class="flex items-center justify-between pb-3 border-b border-pazo-line">
           <span id="profColorLabel" class="text-xs font-semibold text-pazo-text">Cor na agenda</span>
           <div class="flex items-center gap-1.5" id="profColorSwatches" role="group" aria-labelledby="profColorLabel">
-            <button type="button" data-color="#10b981" aria-label="Tom de cinza 1 de 6" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-900 border border-neutral-500"></button>
-            <button type="button" data-color="#0ea5e9" aria-label="Tom de cinza 2 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-700 border border-neutral-500"></button>
-            <button type="button" data-color="#8b5cf6" aria-label="Tom de cinza 3 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-600 border border-neutral-500"></button>
-            <button type="button" data-color="#f59e0b" aria-label="Tom de cinza 4 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-500 border border-neutral-500"></button>
-            <button type="button" data-color="#ec4899" aria-label="Tom de cinza 5 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-400 border border-neutral-500"></button>
-            <button type="button" data-color="#14b8a6" aria-label="Tom de cinza 6 de 6" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full bg-neutral-300 border border-neutral-500"></button>
+            <button type="button" data-color="#10b981" aria-label="Verde" title="Verde" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#10b981"></button>
+            <button type="button" data-color="#0ea5e9" aria-label="Azul" title="Azul" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#0ea5e9"></button>
+            <button type="button" data-color="#8b5cf6" aria-label="Roxo" title="Roxo" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#8b5cf6"></button>
+            <button type="button" data-color="#f59e0b" aria-label="Âmbar" title="Âmbar" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#f59e0b"></button>
+            <button type="button" data-color="#ec4899" aria-label="Rosa" title="Rosa" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#ec4899"></button>
+            <button type="button" data-color="#14b8a6" aria-label="Turquesa" title="Turquesa" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#14b8a6"></button>
           </div>
           <input type="hidden" id="profColor" value="#10b981">
         </div>
@@ -283,7 +283,7 @@ export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL 5: CRIAR NOVO WORKSPACE                                           -->
   <!-- ======================================================================= -->
-  <div id="modalCreateWorkspace" role="dialog" aria-modal="true" aria-labelledby="createWorkspaceTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
+  <dialog id="modalCreateWorkspace" aria-labelledby="createWorkspaceTitle" class="pazo-native-modal">
     <div class="pazo-modal-card w-full max-w-md overflow-hidden">
       <div class="pazo-modal-head">
         <h3 id="createWorkspaceTitle" class="text-sm font-semibold flex items-center gap-2">
@@ -307,7 +307,7 @@ export const INBOX_MODALS_HTML = `
         <form id="formCreateWorkspace" class="space-y-4 text-xs">
           <div class="pazo-field">
             <label for="newWorkspaceName">Nome do workspace *</label>
-            <input type="text" id="newWorkspaceName" required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="w-full">
+            <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="w-full">
             <p class="pazo-field-hint mt-1">Esse nome serve apenas para identificar este espaço de trabalho no menu. Você definirá seu nome ou o nome do negócio em Configurações.</p>
           </div>
 
@@ -318,7 +318,7 @@ export const INBOX_MODALS_HTML = `
         </form>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ======================================================================= -->
   <!-- MODAL 6: CHECKOUT FLUTUANTE DO PLANO (STRIPE ELEMENTS)                  -->

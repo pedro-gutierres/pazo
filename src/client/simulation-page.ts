@@ -405,9 +405,9 @@ if (root) {
   const closeMedia = () => {
     players.pause();
     preview.querySelector('audio')?.pause();
-    const modal = document.getElementById('imageLightboxModal');
+    const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
     if (modal?.dataset.simulation === 'true') {
-      modal.classList.add('hidden');
+      modal.close();
       field('lightboxImg').src = '';
       delete modal.dataset.simulation;
     }
@@ -513,12 +513,12 @@ if (root) {
       const media =
         active().turns.find((turn) => turn.id === id)?.attachment ??
         (id === 'sim-pending' ? active().attempt?.attachment : undefined);
-      const modal = field('imageLightboxModal');
+      const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
       if (!media || !modal) return;
       field('lightboxImg').src = media.url;
       field('lightboxDownloadBtn').href = media.url;
       modal.dataset.simulation = 'true';
-      modal.classList.remove('hidden');
+      if (!modal.open) modal.showModal();
     }
   });
   refresh();

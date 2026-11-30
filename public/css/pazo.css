@@ -752,7 +752,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-brand:focus-visible{border-radius:9px}
 .prof-color-btn[aria-pressed=true]{outline:2px solid var(--pazo-accent);outline-offset:2px}
 .prof-color-btn:focus-visible{box-shadow:0 0 0 2px var(--pazo-panel),0 0 0 5px var(--pazo-accent)}
-.pazo-professional-dot{filter:grayscale(1)}
 .pazo-admin-table{width:100%;border-collapse:collapse;background:var(--pazo-panel);font-size:13px}
 .pazo-admin-table th,.pazo-admin-table td{padding:12px;text-align:left;border-bottom:1px solid var(--pazo-line)}
 .pazo-admin-table th{background:var(--pazo-soft)}
@@ -1009,3 +1008,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-team-role-option input{margin-top:.15rem;flex-shrink:0}
 .pazo-team-header-sep{color:var(--pazo-muted);margin:0 .2rem;font-weight:400}
 .pazo-team-header-name{font-size:.875rem;font-weight:600;color:var(--pazo-text);max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+.pazo-native-modal{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:1rem;background:transparent;color:inherit;border:0}
+.pazo-native-modal[open]{display:flex;align-items:center;justify-content:center}
+.pazo-native-modal::backdrop{background:rgb(0 0 0 / .55);backdrop-filter:blur(2px)}
+#imageLightboxModal::backdrop{background:rgb(0 0 0 / .85)}

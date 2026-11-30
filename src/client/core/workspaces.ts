@@ -146,21 +146,20 @@ export function triggerCreateWorkspaceFromSidebar(event) {
 }
 
 export function openCreateWorkspaceModal() {
-  const modal = document.getElementById('modalCreateWorkspace');
+  const modal = document.querySelector<HTMLDialogElement>('#modalCreateWorkspace');
   if (!modal) return;
-  modal.classList.remove('hidden');
   const errorBox = document.getElementById('createWsErrorMessage');
   if (errorBox) errorBox.classList.add('hidden');
   document.getElementById('createWsPlanLink')?.classList.add('hidden');
   const nameInput = document.getElementById('newWorkspaceName');
   if (nameInput) {
     nameInput.value = '';
-    setTimeout(() => nameInput.focus(), 80);
   }
+  if (!modal.open) modal.showModal();
 }
 
 export function closeCreateWorkspaceModal() {
-  document.getElementById('modalCreateWorkspace')?.classList.add('hidden');
+  document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')?.close();
 }
 
 export async function handleCreateWorkspaceSubmit(event) {

@@ -88,6 +88,14 @@ document.getElementById('appointmentStatusFilter')?.addEventListener('change', (
   filterAppointments();
 });
 
+document.getElementById('appointmentModal')?.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeAppointmentModal();
+});
+document.getElementById('appointmentDetailsModal')?.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeAppointmentDetailsModal();
+});
 document.getElementById('appointmentModal')?.addEventListener('click', (event) => {
   if (event.target instanceof Element && event.target.closest('[data-close-appointment-modal]')) {
     closeAppointmentModal();
@@ -193,7 +201,7 @@ Object.assign(window, {
   onAppointmentTimeOrProcChange,
   onAppointmentServiceChange,
   refreshAppointmentServiceOptions: () => {
-    if (document.getElementById('appointmentModal').classList.contains('hidden')) return;
+    if (!document.querySelector<HTMLDialogElement>('#appointmentModal')?.open) return;
     populateProcedureSelect(document.getElementById('appProcedure').value);
     onAppointmentServiceChange();
   },

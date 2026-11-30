@@ -44,20 +44,23 @@ function mediaUrl(id: number, attachment?: number, download = false) {
 }
 
 export function openImageLightbox(msgId, attachment?: number) {
-  const modal = document.getElementById('imageLightboxModal');
+  const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
   const img = document.getElementById('lightboxImg');
   const dl = document.getElementById('lightboxDownloadBtn');
   if (!modal || !img || !dl) return;
   delete modal.dataset.simulation;
   img.src = mediaUrl(msgId, attachment);
   dl.href = mediaUrl(msgId, attachment, true);
-  modal.classList.remove('hidden');
+  if (!modal.open) modal.showModal();
 }
 
 export function closeImageLightbox() {
-  const modal = document.getElementById('imageLightboxModal');
+  const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
   const img = document.getElementById('lightboxImg');
-  if (modal) modal.classList.add('hidden');
+  if (modal) {
+    modal.close();
+    delete modal.dataset.simulation;
+  }
   if (img) img.src = '';
 }
 

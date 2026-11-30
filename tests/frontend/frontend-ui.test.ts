@@ -2534,6 +2534,50 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
   }
 });
 
+test('O interceptor mantém método, corpo e cabeçalhos de Request no mesmo workspace', async () => {
+  const window = await dom(INBOX_HTML, []);
+  try {
+    const { transformSync } = await import('esbuild');
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'consultorio' };
+    window.fetch = (async (input, init) =>
+      window.Response.json({
+        method: input.method,
+        body: input.method === 'POST' ? await input.text() : null,
+        headers: Object.fromEntries(
+          Array.from(new window.Headers(init?.headers), ([key, value]) => [
+            key.toLowerCase(),
+            value,
+          ]),
+        ),
+      })) as typeof window.fetch;
+    const { code } = transformSync(fs.readFileSync('src/client/core/fetch.ts', 'utf8'), {
+      loader: 'ts',
+    });
+    window.eval(code);
+    const request = new window.Request('https://unit.invalid/api/appointments', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"id":1}',
+    });
+    const result = await (await window.fetch(request)).json();
+    assert.deepEqual(result, {
+      method: 'POST',
+      body: '{"id":1}',
+      headers: {
+        'content-type': 'application/json',
+        'x-requested-with': 'Pazo',
+        'x-workspace-slug': 'consultorio',
+      },
+    });
+    const external = await (
+      await window.fetch(new window.Request('https://elsewhere.invalid/api/appointments'))
+    ).json();
+    assert.deepEqual(external.headers, {});
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Visão geral oferece o modal de primeiro negócio após confirmar a lista vazia', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
@@ -2550,7 +2594,11 @@ test('Visão geral oferece o modal de primeiro negócio após confirmar a lista 
     const create = empty.querySelector('button')!;
     assert.equal(create.textContent, 'Criar primeiro negócio');
     create.click();
-    assert.ok(!doc.getElementById('modalCreateWorkspace')!.classList.contains('hidden'));
+    const dialog = doc.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!;
+    assert.equal(dialog.open, true);
+    assert.ok(dialog.querySelector('#newWorkspaceName[autofocus]'));
+    dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
+    assert.equal(dialog.open, false);
   } finally {
     await window.happyDOM.close();
   }
@@ -3504,7 +3552,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     await window.handleCreateWorkspaceSubmit(null);
     assert.equal(link.classList.contains('hidden'), true);
     assert.equal(
-      window.document.getElementById('modalCreateWorkspace')!.classList.contains('hidden'),
+      !window.document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!.open,
       false,
     );
   } finally {

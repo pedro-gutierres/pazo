@@ -246,6 +246,10 @@ document.getElementById('btnCreateFirstWorkspace')?.addEventListener('click', ()
   openCreateWorkspaceModal();
 });
 const modalCreateWorkspaceEl = document.getElementById('modalCreateWorkspace');
+modalCreateWorkspaceEl?.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeCreateWorkspaceModal();
+});
 modalCreateWorkspaceEl?.addEventListener('click', (event) => {
   if (
     event.target === modalCreateWorkspaceEl ||

@@ -50,12 +50,13 @@ export function openAppointmentDetailsModal(id) {
     detNotes.value = app.notes || '';
   }
 
-  document.getElementById('appointmentDetailsModal').classList.remove('hidden');
+  const modal = document.querySelector<HTMLDialogElement>('#appointmentDetailsModal');
+  if (modal && !modal.open) modal.showModal();
   applyCommercialLocks();
 }
 
 export function closeAppointmentDetailsModal() {
-  document.getElementById('appointmentDetailsModal').classList.add('hidden');
+  document.querySelector<HTMLDialogElement>('#appointmentDetailsModal')?.close();
   activeDetailAppointmentIdRef.value = null;
 }
 

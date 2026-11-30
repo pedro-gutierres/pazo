@@ -343,15 +343,15 @@ export function openAppointmentModal(
 
   onAppointmentTimeOrProcChange();
   window.pazoUI.formError(document.getElementById('appointmentForm'));
-  const modal = document.getElementById('appointmentModal');
-  modal.classList.remove('hidden');
+  const modal = document.querySelector<HTMLDialogElement>('#appointmentModal');
+  if (modal && !modal.open) modal.showModal();
   if (conversationId) void loadProfessionals();
   if (conversationId) void loadAppointments();
 }
 
 export function closeAppointmentModal() {
   appointmentConversationId = undefined;
-  document.getElementById('appointmentModal').classList.add('hidden');
+  document.querySelector<HTMLDialogElement>('#appointmentModal')?.close();
 }
 
 export async function handleSaveAppointment(e) {

@@ -283,6 +283,10 @@ const reasons: Record<string, string> = {
   history_cleared: 'Histórico limpo',
   template_unavailable: 'Template indisponível',
   response_quota: 'Cota da IA atingida',
+  workspace_response_quota: 'Cota de respostas do workspace atingida',
+  ai_unavailable: 'IA temporariamente indisponível',
+  meta_131047: 'Janela de envio do WhatsApp encerrada',
+  preparation_failed: 'Não foi possível preparar a mensagem',
   conversation_ineligible: 'Conversa inelegível',
   account_changed: 'Conta WhatsApp alterada',
 };
@@ -323,7 +327,8 @@ async function loadAudit() {
             'pazo-field-hint',
           ),
         );
-        if (reason) row.append(el('p', reasons[reason] ?? reason, 'pazo-field-hint'));
+        if (reason)
+          row.append(el('p', reasons[reason] ?? 'Motivo indisponível', 'pazo-field-hint'));
         items.append(row);
       }
       root.append(items);
