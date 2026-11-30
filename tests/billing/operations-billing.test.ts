@@ -497,6 +497,14 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
   const patch = (value: object, channel = 'whatsapp') =>
     setChannelConfig(env, owner.cookie, channel, value);
   assert.equal((await patch({ allow_catalog_actions: 'yes' })).status, 400);
+  const allowedList = async () =>
+    ((await (await api(env, '/api/rules', owner.cookie)).json()) as any).rules.find(
+      (rule: any) => rule.id === funnel,
+    );
+  const allowedWhatsapp = async () =>
+    (await allowedList()).channels.find((channel: any) => channel.channel === 'whatsapp')
+      .allow_catalog_actions;
+  assert.equal(await allowedWhatsapp(), false);
   const sent: string[] = [];
   const old = globalThis.fetch;
   let handler!: (body: any, step: number) => Record<string, unknown>;
@@ -557,6 +565,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
       rule_id: funnel,
       allow_catalog_actions: true,
     });
+    assert.equal(await allowedWhatsapp(), true);
     const bought = await send('Quero comprar o kit.', (body, round) => {
       if (round === 1)
         return claudeToolUse('obter_link_compra', { product_name: 'Kit de cuidados' });

@@ -19,6 +19,7 @@ export const INBOX_RULES_VIEW_HTML = `
               <th scope="col" role="columnheader">Regra</th>
               <th scope="col" role="columnheader">Objetivo</th>
               <th scope="col" role="columnheader">Canais</th>
+              <th scope="col" role="columnheader">Última edição</th>
             </tr>
           </thead>
           <tbody id="ruleList" role="rowgroup"></tbody>
@@ -61,6 +62,7 @@ export const INBOX_RULES_VIEW_HTML = `
           <button id="ruleConfigTab" type="button" role="tab" aria-selected="true" aria-controls="ruleConfig">Configuração</button>
           <button id="ruleRepliesTab" type="button" role="tab" aria-selected="false" aria-controls="ruleReplies" tabindex="-1">Dúvidas e objeções</button>
           <button id="ruleBehaviorTab" type="button" role="tab" aria-selected="false" aria-controls="ruleBehavior" tabindex="-1">Como a IA responde</button>
+          <button id="ruleKnowledgeTab" type="button" role="tab" aria-selected="false" aria-controls="ruleKnowledge" tabindex="-1">O que a IA sabe</button>
         </div>
         <section id="ruleConfig" role="tabpanel" aria-labelledby="ruleConfigTab" class="space-y-4" tabindex="0">
           <div id="ruleIdentity" class="pazo-rule-section space-y-4">
@@ -77,6 +79,7 @@ export const INBOX_RULES_VIEW_HTML = `
         </section>
         <section id="ruleReplies" role="tabpanel" aria-labelledby="ruleRepliesTab" class="space-y-6" tabindex="0" hidden></section>
         ${ruleBehaviorHtml}
+        <section id="ruleKnowledge" role="tabpanel" aria-labelledby="ruleKnowledgeTab" class="space-y-4" tabindex="0" hidden></section>
         <p id="ruleEditorError" class="pazo-note" role="alert" tabindex="-1" hidden></p>
         <div class="pazo-save-bar flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap gap-3">

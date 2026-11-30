@@ -53,7 +53,7 @@ export const ruleDescriptions = {
     summary: ruleAdaptiveSummaries.schedule_service.neutral,
   },
   qualify_handoff: {
-    label: 'Qualificar e agendar',
+    label: 'Qualificar e encaminhar',
     summary: ruleAdaptiveSummaries.qualify_handoff.neutral,
   },
   sell_link: {
@@ -154,7 +154,11 @@ export type RuleDefinition = { behavior?: RuleBehavior } & (
 
 export type Rule = RuleDefinition & { id: string; name: string; updated_at: string };
 export type RuleSummary = Pick<Rule, 'id' | 'name' | 'updated_at' | 'objective_type'>;
-export type RuleChannel = { channel: SupportedChannel; enabled: boolean };
+export type RuleChannel = {
+  channel: SupportedChannel;
+  enabled: boolean;
+  allow_catalog_actions: boolean;
+};
 export type ListedRule = RuleSummary & { channels: RuleChannel[] };
 export type RuleDetail = Rule & { channels: RuleChannel[] };
 export type ResolvedRule = Rule & { professional_active: boolean; catalog_ready?: boolean };

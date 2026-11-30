@@ -124,6 +124,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
           conversationId?: string;
           focus?: string;
           ruleId?: string;
+          duplicateRuleId?: string;
           createRule?: boolean;
           returnChannel?: ChatChannel;
           createCatalogItem?: boolean;

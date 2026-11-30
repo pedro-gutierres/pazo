@@ -14,6 +14,7 @@ import { selectedCatalogOrderRef, renderCatalogOrder } from './catalog-selection
 import { renderHtml, html, type TrustedHtml } from '../html';
 import { ruleTextLimits as limits } from '../../rules/contract';
 import { syncBehaviorVisibility } from './behavior-form';
+import { refreshKnowledgePanel } from './knowledge-panel';
 import { setPlaybookTargets } from '../studio-fields';
 import { block } from './objective-fields';
 
@@ -174,6 +175,7 @@ ${selected.get(item.id) ?? ''}</textarea
         detailsForm,
         checked.map((el) => ({ id: el.value, name: nameById.get(el.value) ?? el.value })),
       );
+      refreshKnowledgePanel();
     };
     renderCatalogOrder(picker, nameById);
     syncTargets();

@@ -15,6 +15,7 @@ import { catalogObjective, readCatalogChoice } from './catalog-selection';
 import { cardClasses, fieldsFor, group } from './objective-fields';
 import { catalogFields, renderCatalogChoices, catalogFieldsState } from './catalog-fields';
 import { syncBehaviorVisibility } from './behavior-form';
+import { refreshKnowledgePanel } from './knowledge-panel';
 import { ruleDescriptions } from '../../rules/contract';
 import { renderHtml, html, emptyHtml } from '../html';
 import { loadPlaybook, readPlaybook } from '../studio-fields';
@@ -125,6 +126,7 @@ export function renderDetails(saved: Parts) {
       .addEventListener('click', () => void refreshMeetingOptions());
     syncMode();
   }
+  refreshKnowledgePanel();
 }
 
 export function readDetails() {

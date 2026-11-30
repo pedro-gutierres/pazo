@@ -3897,8 +3897,8 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
         handoff_phone: '11912345678',
       },
       channels: [
-        { channel: 'whatsapp', enabled: false },
-        { channel: 'instagram', enabled: true },
+        { channel: 'whatsapp', enabled: false, allow_catalog_actions: false },
+        { channel: 'instagram', enabled: true, allow_catalog_actions: true },
       ],
     };
     const records = [
@@ -3958,12 +3958,13 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
       rows.map((row) => row.querySelector('button')!.textContent),
       ['Ágil', 'Implantes', 'Particular'],
     );
-    assert.equal(rows[1].cells[1].textContent, 'Qualificar e agendar');
+    assert.equal(rows[1].cells[1].textContent, 'Qualificar e encaminhar');
     assert.match(
       rows[1].cells[2].textContent!,
-      /WhatsApp · IA desabilitada.*Instagram · IA habilitada/,
+      /WhatsApp · IA desabilitada.*Instagram · IA habilitada.*ações fora da regra/,
     );
     assert.equal(rows[2].cells[2].textContent, 'Sem canal vinculado');
+    assert.match(rows[1].cells[3].textContent!, /\d{2}\/\d{2}\/\d{4}/);
     assert.equal(field('ruleList').textContent!.includes('Excluir'), false);
     rows[1].querySelector('button')!.click();
     await window.happyDOM.whenAsyncComplete();
@@ -4062,6 +4063,113 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     ]);
     assert.equal(field('ruleOverview').hidden, false);
     assert.equal(field('ruleList').querySelector('[data-rule-id="implantes"]'), null);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Duplicar regra abre o editor pré-preenchido como nova regra', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    source,
+    'public/js/inbox/core.js',
+    'public/js/inbox/rules.js',
+  ]);
+  try {
+    const { document } = window;
+    const field = (id: string) => document.getElementById(id)!;
+    const rule = {
+      ...handoffRule,
+      id: 'implantes',
+      name: 'Implantes',
+      updated_at: '1',
+      steps: { ...handoffRule.steps, whatsapp_phone: '11912345678' },
+      channels: [],
+    };
+    let created: any;
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: {} };
+    window.loadOnboarding = async () => true;
+    window.showToast = () => {};
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        created = JSON.parse(String(init.body));
+        return window.Response.json({ rule: { ...created, id: 'copia' } }, { status: 201 });
+      }
+      if (path === '/api/rules/implantes') return window.Response.json({ rule });
+      return window.Response.json({ rules: [rule] });
+    }) as any;
+
+    window.selectNavigationTab('regras');
+    await window.happyDOM.whenAsyncComplete();
+    field('ruleList')
+      .querySelector<HTMLButtonElement>('[data-duplicate-rule-id="implantes"]')!
+      .click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(field('ruleEditorHeading').textContent, 'Configure a regra');
+    assert.equal(field('ruleStep').textContent, 'Passo 2 de 2');
+    assert.equal(field('ruleObjectiveForm').hidden, true);
+    assert.equal(field('deleteRule').hidden, true);
+    assert.equal(field('saveRule').textContent, 'Criar regra');
+    assert.equal(
+      field('ruleIdentity').querySelector<HTMLInputElement>('[name="name"]')!.value,
+      'Cópia de Implantes',
+    );
+    field('ruleDetailsForm').dispatchEvent(
+      new window.Event('submit', { bubbles: true, cancelable: true }),
+    );
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(created.objective_type, 'qualify_handoff');
+    assert.equal(created.name, 'Cópia de Implantes');
+    assert.equal('updated_at' in created, false);
+    assert.equal(created.steps.attendance_mode, 'chat');
+    assert.equal(created.steps.whatsapp_phone, '11912345678');
+    assert.deepEqual(created.steps.qualification_questions, ['Qual é sua meta?']);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Painel "O que a IA sabe" resume ofertas, políticas e o acesso fora da regra', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    source,
+    'public/js/inbox/core.js',
+    'public/js/inbox/rules.js',
+  ]);
+  try {
+    const { document } = window;
+    const field = (id: string) => document.getElementById(id)!;
+    const rule = {
+      ...handoffRule,
+      id: 'implantes',
+      name: 'Implantes',
+      updated_at: '1',
+      steps: { ...handoffRule.steps, whatsapp_phone: '11912345678' },
+      behavior: { tone: 'acolhedor', unfilled_fallback: 'contato_suporte' },
+      channels: [
+        { channel: 'whatsapp', enabled: true, allow_catalog_actions: true },
+        { channel: 'instagram', enabled: true, allow_catalog_actions: false },
+      ],
+    };
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { modules: {} };
+    window.loadOnboarding = async () => true;
+    window.showToast = () => {};
+    window.fetch = (async (path: string) =>
+      window.Response.json(path === '/api/rules' ? { rules: [rule] } : { rule })) as any;
+    window.selectNavigationTab('regras');
+    await window.happyDOM.whenAsyncComplete();
+    field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="implantes"]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    (field('ruleKnowledgeTab') as HTMLButtonElement).click();
+    const panel = field('ruleKnowledge');
+    assert.equal(panel.hidden, false);
+    assert.equal(field('ruleConfig').hidden, true);
+    const text = panel.textContent!;
+    assert.match(text, /Encaminhamento:/);
+    assert.match(text, /11912345678/);
+    assert.match(text, /Tom de voz: Acolhedor e gentil/);
+    assert.match(text, /WhatsApp: pode vender e agendar itens do catálogo fora desta regra/);
+    assert.match(text, /Instagram: só responde dúvidas/);
   } finally {
     await window.happyDOM.close();
   }

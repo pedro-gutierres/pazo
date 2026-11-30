@@ -3,6 +3,7 @@ import {
   type RuleDetail,
   type AttendanceObjective,
   ruleDescriptions,
+  ruleTextLimits,
   type RuleChannel,
 } from '../rules/contract';
 import { channelNames } from '../shared/dashboard-navigation';
@@ -10,6 +11,7 @@ import { ruleWorkspace, rulesApi, confirmRuleAction, confirmRuleImpact } from '.
 import { renderCatalogChoices, catalogFieldsState } from './rules/catalog-fields';
 import { loadBehavior, readBehavior } from './rules/behavior-form';
 import { renderDetails, readDetails } from './rules/details-form';
+import { refreshKnowledgePanel } from './rules/knowledge-panel';
 import type { FormField } from './form-ui';
 import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
 import { refreshMeetingOptions } from './rules/meeting-fields';
@@ -33,6 +35,7 @@ type Entry = {
   returnChannel?: SupportedChannel;
   createRule?: boolean;
   resumeCatalog?: boolean;
+  duplicateRuleId?: string;
 };
 export type Parts = Record<string, unknown>;
 export type ServiceCondition = 'paid' | 'free' | 'both';
@@ -126,21 +129,24 @@ async function openEditor(options: Entry = {}) {
   const activeWorkspace = workspace;
   const revision = ++editorVersion;
   ++requestVersion;
-  const ruleId = options.ruleId;
+  const ruleId = options.ruleId ?? options.duplicateRuleId;
   overview.hidden = false;
   editor.hidden = true;
   if (ruleId) showDirectoryStatus('Carregando regra…');
   try {
-    const result = ruleId ? await rulesApi.get(activeWorkspace, ruleId) : undefined;
+    const source = ruleId ? await rulesApi.get(activeWorkspace, ruleId) : undefined;
     if (!inEditor(revision, activeWorkspace)) return;
-    existing = result;
+    const duplicating = Boolean(options.duplicateRuleId && source);
+    existing = duplicating ? undefined : source;
     origin = existing ? options.returnChannel : undefined;
-    objective = existing?.objective_type;
+    objective = source?.objective_type;
     catalogFieldsState.serviceCondition = 'paid';
-    catalogFieldsState.inferServiceCondition = existing?.objective_type === 'schedule_service';
-    nameInput.value = existing?.name || '';
-    loadBehavior(existing?.behavior);
-    if (existing) renderDetails(existing.steps);
+    catalogFieldsState.inferServiceCondition = source?.objective_type === 'schedule_service';
+    nameInput.value = duplicating
+      ? ('Cópia de ' + source.name).slice(0, ruleTextLimits.name)
+      : existing?.name || '';
+    loadBehavior(source?.behavior);
+    if (source) renderDetails(source.steps);
     else {
       fields.replaceChildren();
       replies.replaceChildren();
@@ -150,7 +156,7 @@ async function openEditor(options: Entry = {}) {
     window.pauseAttendanceSimulation?.();
     overview.hidden = true;
     editor.hidden = false;
-    if (existing) setStep(2);
+    if (source) setStep(2);
     else showObjectivePicker();
   } catch (error) {
     if (inEditor(revision, activeWorkspace)) showDirectoryStatus(error.message);
@@ -261,7 +267,7 @@ window.loadRulesView = (options: Entry = {}) => {
       return renderCatalogChoices(saved);
     }
   }
-  if (options.createRule || options.ruleId) return openEditor(options);
+  if (options.createRule || options.ruleId || options.duplicateRuleId) return openEditor(options);
   return loadDirectory();
 };
 
@@ -275,7 +281,11 @@ if (overview) {
     });
   }
   for (const tab of tabs) {
-    const selectTab = (next: HTMLElement) => showSection(next.getAttribute('aria-controls'));
+    const selectTab = (next: HTMLElement) => {
+      const panelId = next.getAttribute('aria-controls');
+      showSection(panelId);
+      if (panelId === 'ruleKnowledge') refreshKnowledgePanel();
+    };
     tab.addEventListener('click', () => selectTab(tab));
     tab.addEventListener('keydown', (event: KeyboardEvent) => {
       const available = tabs.filter((item) => !item.hidden);
@@ -449,9 +459,13 @@ if (overview) {
     }
   });
   list.addEventListener('click', (event) => {
-    const button = (event.target as HTMLElement).closest(
-      '[data-rule-id]',
-    ) as unknown as HTMLButtonElement;
+    const target = event.target as HTMLElement;
+    const duplicate = target.closest('[data-duplicate-rule-id]') as HTMLElement | null;
+    if (duplicate) {
+      if (!writing) void openEditor({ duplicateRuleId: duplicate.dataset.duplicateRuleId });
+      return;
+    }
+    const button = target.closest('[data-rule-id]') as unknown as HTMLButtonElement;
     if (button && !writing) void openEditor({ ruleId: button.dataset.ruleId });
   });
   remove.addEventListener('click', async () => {
