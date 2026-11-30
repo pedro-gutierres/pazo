@@ -246,6 +246,10 @@ declare global {
     selectAttendanceChannel?: (
       channel: import('../channels/core/channels').SupportedChannel,
     ) => void;
+    setAttendanceSimulationDraft?: (
+      draft?: import('../rules/contract').RuleDefinition & { name: string },
+      onError?: (fields: Record<string, string>) => void,
+    ) => void;
     refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;

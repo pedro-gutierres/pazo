@@ -19,27 +19,19 @@ export const ruleBehaviorHtml = `
           </select>
         </label>
         <div class="pazo-field">
-          <span class="flex items-center gap-1">Tempo de espera em segundos<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre tempo de espera em segundos" data-pazo-help="Defina quanto tempo você quer que demore para o cliente receber uma resposta após ele enviar uma mensagem.&#10;&#10;A contagem recomeça a cada nova mensagem. Coloque 0 para resposta imediata ou deixe em branco para usar o tempo padrão de 90 segundos." data-pazo-help-hover>?</button></span>
-          <input type="text" name="response_delay_seconds" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="90" aria-label="Tempo de espera em segundos" class="w-24">
+          <span class="flex items-center gap-1">Tempo de espera em segundos<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre tempo de espera em segundos" data-pazo-help="Defina quanto tempo você quer que demore para o cliente receber uma resposta após ele enviar uma mensagem.&#10;&#10;A contagem recomeça a cada nova mensagem. Coloque 0 para resposta imediata ou deixe em branco para ajustar a espera ao tamanho do lote, com limite de 90 segundos." data-pazo-help-hover>?</button></span>
+          <input type="text" name="response_delay_seconds" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Automático" aria-label="Tempo de espera em segundos" class="w-24">
         </div>
       </div>
       ${instructions('emoji_style', 'Uso de emojis', 'Ex. Use emojis apenas na saudação')}
     </fieldset>
     <fieldset class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3">
-      <legend class="font-semibold mb-2 flex items-center gap-1.5">Respostas em áudio<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre respostas em áudio" data-pazo-help="A IA pode responder usando voz humana real nesta regra. Disponível no WhatsApp, conforme a cota do seu plano." data-pazo-help-hover>?</button></legend>
+      <legend class="font-semibold mb-2 flex items-center gap-1.5">Respostas em áudio<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre respostas em áudio" data-pazo-help="O WhatsApp usa áudio se a primeira mensagem respondida da conversa for um áudio e houver cota disponível." data-pazo-help-hover>?</button></legend>
       <div class="grid gap-3 sm:grid-cols-2 items-start">
         <label class="pazo-field">Você quer que a IA responda com voz?
           <select name="voice_replies">
             <option value="">Não</option>
             <option value="true">Sim</option>
-          </select>
-        </label>
-        <label class="pazo-field" data-voice-percentage-field hidden>Conversas com respostas em áudio
-          <select name="voice_reply_percentage">
-            <option value="25">25% das conversas</option>
-            <option value="50">50% das conversas</option>
-            <option value="75">75% das conversas</option>
-            <option value="100">100% das conversas</option>
           </select>
         </label>
       </div>
@@ -71,8 +63,18 @@ export const ruleBehaviorHtml = `
           <option value="contato_suporte" data-fallback-option="support">Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)</option>
         </select>
       </label>
-      <label class="pazo-field" data-handoff-phone-field hidden>Telefone Celular
+      <label class="pazo-field" data-handoff-phone-field hidden>Telefone do suporte (opcional)
         <input type="tel" name="handoff_phone" inputmode="numeric" pattern="[0-9]*" maxlength="16" autocomplete="off" class="w-full max-w-[15rem]">
       </label>
     </fieldset>
+    <details class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4">
+      <summary class="font-semibold cursor-pointer">Avançado</summary>
+      <label class="pazo-field mt-3">Esforço do modelo
+        <select name="effort">
+          <option value="">Automático</option>
+          <option value="low">Baixo</option>
+          <option value="medium">Médio</option>
+        </select>
+      </label>
+    </details>
 </section>`;

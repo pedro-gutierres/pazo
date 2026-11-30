@@ -67,6 +67,7 @@ interface ClaudeOptions {
   apiKey: string;
   model: string;
   effort: string;
+  tenantId?: string;
   apiVersion: string;
   channel: SupportedChannel | 'support' | 'simulation';
   signal: AbortSignal;
@@ -171,7 +172,12 @@ async function createMessage(
         ],
         ...(cachedTools ? { tools: cachedTools } : {}),
         messages,
-        output_config: { effort: options.effort },
+        ...(options.effort &&
+        /^claude-(?:opus-4-[5-9]|sonnet-4-6|(?:opus|sonnet|haiku|fable|mythos)-[5-9])(?:-|$)/.test(
+          options.model,
+        )
+          ? { output_config: { effort: options.effort } }
+          : {}),
       }),
     });
   } catch {
@@ -186,6 +192,7 @@ async function createMessage(
       '[CLAUDE_ERROR]',
       JSON.stringify({
         channel: options.channel,
+        tenantId: options.tenantId,
         status: response.status,
         requestId,
         elapsedMs: Date.now() - startedAt,
@@ -202,8 +209,11 @@ async function createMessage(
       '[CLAUDE_USAGE]',
       JSON.stringify({
         channel: options.channel,
+        tenantId: options.tenantId,
         requestId,
         elapsedMs: Date.now() - startedAt,
+        effort: options.effort,
+        model: options.model,
         input: usage.input_tokens ?? 0,
         output: usage.output_tokens ?? 0,
         cacheWrite: usage.cache_creation_input_tokens ?? 0,
@@ -238,6 +248,8 @@ export async function askClaudeTurn(
   options: {
     mode: 'production' | 'simulation';
     channel: SupportedChannel;
+    effort?: string;
+    tenantId?: string;
     request?: ClaudeOptions['request'];
   },
   system: string | SystemPromptParts,
@@ -258,7 +270,8 @@ export async function askClaudeTurn(
       model: simulation
         ? env.SUPPORT_SIMULATION_MODEL?.trim() || env.CLAUDE_MODEL || 'claude-haiku-5-5'
         : env.CLAUDE_MODEL,
-      effort: simulation ? env.CLAUDE_EFFORT || 'low' : env.CLAUDE_EFFORT,
+      effort: options.effort ?? env.CLAUDE_EFFORT,
+      tenantId: options.tenantId,
       apiVersion: simulation ? SUPPORT_API_VERSION : '2023-06-01',
       channel: simulation ? 'simulation' : options.channel,
       signal: AbortSignal.timeout(options.request ? 15_000 : 25_000),

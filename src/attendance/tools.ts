@@ -90,6 +90,23 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
+  if (rule?.objective_type === 'qualify_handoff') {
+    tools.push({
+      name: 'registrar_evidencia_qualificacao',
+      description:
+        'Associa uma resposta literal do cliente a uma pergunta do checklist. Registre cada item respondido antes de propor ações comerciais.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          question_id: { type: 'number' },
+          message_id: { type: 'number' },
+          excerpt: { type: 'string' },
+        },
+        required: ['question_id', 'message_id', 'excerpt'],
+      },
+    });
+  }
+
   if (meeting && canScheduleRule) {
     tools.push({
       name: 'oferecer_horario_reuniao',
@@ -98,10 +115,6 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
       input_schema: {
         type: 'object',
         properties: {
-          qualified: {
-            type: 'boolean',
-            description: 'Deve ser true somente após concluir a qualificação do lead.',
-          },
           agreed: {
             type: 'boolean',
             description:
@@ -112,7 +125,6 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
             description: 'Data e hora de preferência no formato YYYY-MM-DD HH:MM.',
           },
         },
-        required: ['qualified'],
       },
     });
   }
@@ -144,10 +156,6 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
             type: 'string',
             description: 'Observações curtas sobre o agendamento (opcional).',
           },
-          qualified: {
-            type: 'boolean',
-            description: 'Obrigatório ser true em regras de qualificação.',
-          },
         },
         required: ['scheduled_at'],
       },
@@ -178,14 +186,10 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           type: 'string',
           description: 'Resumo curto e objetivo do motivo do encaminhamento.',
         },
-        qualified: {
-          type: 'boolean',
-          description: 'Deve ser true em encaminhamento comercial de regra de qualificação.',
-        },
         support: {
           type: 'boolean',
           description:
-            'true quando se tratar de dúvida ou suporte de cliente existente (sem qualificação comercial).',
+            'true para dúvidas, suporte e encaminhamentos operacionais que não envolvem uma oferta comercial.',
         },
       },
       required: ['reason'],

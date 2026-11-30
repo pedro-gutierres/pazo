@@ -73,9 +73,9 @@ export function buildObjectiveSection(
           '- Informe na confirmação da reserva que a mensagem inclui o link da sala. O sistema anexa o link fixo automaticamente após confirmar o horário. Não invente nem digite um link.',
           '- Explique como funciona a reunião usando as informações do serviço cadastrado.',
           meeting.scheduling_policy === 'customer_preference'
-            ? '- Pergunte o dia e o horário de preferência do lead. Ao receber a preferência do lead qualificado, chame a ferramenta oferecer_horario_reuniao com qualified=true e preferred_at no formato YYYY-MM-DD HH:MM.'
-            : '- Convide o lead a prosseguir para a reunião. Assim que ele concordar, chame a ferramenta oferecer_horario_reuniao com qualified=true e agreed=true para obter o horário livre mais próximo (mínimo de 3 horas após o aceite). Se ele pedir outro dia ou horário depois, passe preferred_at.',
-          '- Apresente ao lead o dia, o horário e o closer retornados pela ferramenta. Chame agendar_horario (com qualified=true) SOMENTE após o lead aceitar esse horário.',
+            ? '- Pergunte o dia e o horário de preferência do lead. Ao receber a preferência do lead qualificado, chame a ferramenta oferecer_horario_reuniao com preferred_at no formato YYYY-MM-DD HH:MM.'
+            : '- Convide o lead a prosseguir para a reunião. Assim que ele concordar, chame a ferramenta oferecer_horario_reuniao com agreed=true para obter o horário livre mais próximo (mínimo de 3 horas após o aceite). Se ele pedir outro dia ou horário depois, passe preferred_at.',
+          '- Apresente ao lead o dia, o horário e o closer retornados pela ferramenta. Chame agendar_horario SOMENTE após o lead aceitar esse horário.',
         );
         if (meeting.outside_hours_instruction) {
           lines.push(
@@ -84,11 +84,11 @@ export function buildObjectiveSection(
         }
       } else if (whatsappHandoff) {
         lines.push(
-          '- Após qualificar, informe que o atendimento pode continuar com a equipe e chame transferir_para_equipe com qualified=true. O sistema anexa automaticamente o contato de WhatsApp cadastrado — não digite número ou link manualmente.',
+          '- Após qualificar, informe que o atendimento pode continuar com a equipe e chame transferir_para_equipe. O sistema anexa automaticamente o contato de WhatsApp cadastrado — não digite número ou link manualmente.',
         );
       } else {
         lines.push(
-          '- Após qualificar, encaminhe a conversa para a equipe assumir chamando transferir_para_equipe com qualified=true.',
+          '- Após qualificar, encaminhe a conversa para a equipe assumir chamando transferir_para_equipe.',
         );
       }
       break;

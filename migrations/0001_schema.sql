@@ -262,7 +262,8 @@ CREATE TABLE whatsapp_health_alerts (
   next_attempt_at INTEGER NOT NULL DEFAULT 0,
   lease_until INTEGER NOT NULL DEFAULT 0,
   attempts INTEGER NOT NULL DEFAULT 0,
-  finished_at INTEGER
+  finished_at INTEGER,
+  kind TEXT NOT NULL DEFAULT 'whatsapp' CHECK(kind IN ('whatsapp','attendance_claude'))
 );
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE rules (
@@ -354,6 +355,7 @@ CREATE TABLE conversations (
   ai_paused INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')), last_inbound_msg_id INTEGER, reply_scheduled_for INTEGER, handoff_reason TEXT, handoff_at TEXT, reply_epoch INTEGER NOT NULL DEFAULT 0, attribution_source TEXT, ad_source_id TEXT, ad_headline TEXT, ad_body TEXT, ad_source_url TEXT, ctwa_clid TEXT, attribution_campaign TEXT, attributed_at TEXT, tracking_inbound_seen INTEGER NOT NULL DEFAULT 1, tracking_text_seen INTEGER NOT NULL DEFAULT 1, crm_stage_id TEXT REFERENCES crm_stages(id), deal_value_cents INTEGER CHECK(deal_value_cents>=0), lost_reason TEXT, lost_notes TEXT, stage_updated_at TEXT, crm_entered_at TEXT, crm_ai_replied INTEGER NOT NULL DEFAULT 0, last_inbound_at TEXT, last_outbound_at TEXT, followup_anchor_msg_id INTEGER, followup_paused INTEGER NOT NULL DEFAULT 0 CHECK(followup_paused IN (0,1)), followup_opt_out INTEGER NOT NULL DEFAULT 0 CHECK(followup_opt_out IN (0,1)), followup_consent_at TEXT, followup_consent_source TEXT, followup_consent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, followup_consent_waba_id TEXT, contact_username TEXT, returning_customer INTEGER NOT NULL DEFAULT 0
   CHECK (returning_customer IN (0, 1)), wa_contact_phone TEXT, wa_contact_bsuid TEXT,
+  attendance_voice TEXT,
   UNIQUE(tenant_id, channel, channel_account_id, external_contact_id)
 );
 -- [3. Channels & Conversations]
@@ -377,7 +379,9 @@ CREATE TABLE messages (
   media_type TEXT
 , media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0, wa_origin TEXT NOT NULL DEFAULT 'live' CHECK (wa_origin IN ('live','history','business_app')), wa_reply_to_id TEXT,
   audio_unavailable INTEGER NOT NULL DEFAULT 0 CHECK (audio_unavailable IN (0,1)),
-  inbound_image_count INTEGER NOT NULL DEFAULT 0 CHECK (inbound_image_count >= 0));
+  inbound_image_count INTEGER NOT NULL DEFAULT 0 CHECK (inbound_image_count >= 0),
+  ingested_at INTEGER NOT NULL DEFAULT 0,
+  typing_requested INTEGER NOT NULL DEFAULT 0);
 -- [3. Channels & Conversations]
 CREATE TABLE message_attachments (
   message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -1377,3 +1381,31 @@ END;
 INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('free-v1', 'free', 1, 'Free', 50, 300, 15, NULL, 0, 0, 0, 1, 1);
 INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('pro-v1', 'pro', 1, 'Pro', 3000, 3600, 300, NULL, 900, 19700, 197000, 1, 3);
 INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('ultra-v1', 'ultra', 1, 'Ultra', 10000, 14400, 1000, NULL, 3600, 49700, 497000, 1, 10);
+
+CREATE TABLE attendance_qualification_evidence (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  rule_id TEXT NOT NULL,
+  rule_version TEXT NOT NULL,
+  question_id INTEGER NOT NULL CHECK(question_id > 0),
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  excerpt TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, conversation_id, rule_id, rule_version, question_id)
+);
+
+CREATE TABLE attendance_claude_circuits (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+  failures INTEGER NOT NULL DEFAULT 0,
+  incident_id TEXT,
+  open_until INTEGER NOT NULL DEFAULT 0,
+  probe_token TEXT,
+  probe_until INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TRIGGER attendance_claude_alert AFTER UPDATE OF incident_id ON attendance_claude_circuits
+WHEN NEW.incident_id IS NOT NULL AND OLD.incident_id IS NULL
+BEGIN
+  INSERT INTO whatsapp_health_alerts(id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,kind)
+  SELECT NEW.incident_id,t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),datetime('now'),'attendance_claude'
+  FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=NEW.tenant_id AND t.active=1 AND u.active=1;
+END;

@@ -52,6 +52,7 @@ import {
   claudeText,
   claudeToolUse,
   lastToolResult,
+  withQualificationEvidence,
 } from '../helpers/rule-fixtures';
 import vm from 'node:vm';
 
@@ -582,7 +583,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
         return claudeText(result!.message);
       },
     );
-    assert.match(booked, /Horário reservado para Limpeza/);
+    assert.match(booked, /📅 Limpeza · .* · com Profissional/);
     const appointment = await db
       .prepare('SELECT service_id, procedure, duration FROM appointments')
       .first();
@@ -4736,18 +4737,15 @@ test('Três mensagens disparam uma chamada e uma resposta de cota ao fim da jane
       assert.equal(result.acked, true);
       now += 1000;
     }
-    assert.deepEqual(
-      jobs.map((entry) => entry.delay),
-      [90, 90, 90],
-    );
+    assert.equal(jobs[0].delay, 0);
+    assert.ok(jobs[1].delay >= 15 && jobs[1].delay <= 30);
+    assert.ok(jobs[2].delay >= 15 && jobs[2].delay <= 30);
     assert.equal(network.calls.length, 0);
-    now += 87_000;
     assert.equal((await queueJob(env, jobs[0].job)).acked, true);
-    now += 1000;
     assert.equal((await queueJob(env, jobs[1].job)).acked, true);
     assert.equal(network.calls.length, 0);
     assert.equal((await queueJob(env, jobs[2].job)).retried, true);
-    now += 1000;
+    now += jobs[2].delay * 1000;
     assert.equal((await queueJob(env, jobs[2].job)).acked, true);
     assert.equal((await queueJob(env, jobs[2].job)).acked, true);
 
@@ -4851,12 +4849,19 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
   const transition = 'Você pode seguir com nossa equipe.';
   const network = mockNetwork((body, call) => {
     if (call === 1)
-      return claudeToolUse('transferir_para_equipe', { reason: 'Pediu proposta', qualified: true });
+      return withQualificationEvidence(
+        body,
+        claudeToolUse('transferir_para_equipe', { reason: 'Pediu proposta' }),
+        ['Quero reduzir o tempo de atendimento'],
+      );
     assert.equal(lastToolResult(body)?.ok, true);
     return claudeText(transition);
   });
   try {
-    assert.equal((await inbound(env, user.id)).acked, true);
+    assert.equal(
+      (await inbound(env, user.id, undefined, 'Quero reduzir o tempo de atendimento')).acked,
+      true,
+    );
     const conversation = await db
       .prepare('SELECT id,ai_paused,handoff_reason,handoff_at FROM conversations')
       .first<any>();
@@ -4921,13 +4926,14 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
     if (url.includes('anthropic')) {
       modelCalls++;
       return Response.json(
-        claudeToolUse(
-          'transferir_para_equipe',
-          { reason: 'Pediu equipe', qualified: true },
-          {
-            text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4',
-            stopReason: 'end_turn',
-          },
+        withQualificationEvidence(
+          JSON.parse(String(init?.body)),
+          claudeToolUse(
+            'transferir_para_equipe',
+            { reason: 'Pediu equipe' },
+            { text: 'Parte 1\n\nParte 2\n\nParte 3\n\nParte 4', stopReason: 'end_turn' },
+          ),
+          ['Quero organizar o fluxo de vendas'],
         ),
       );
     }
@@ -4943,7 +4949,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
       from: '5511999999999',
       waMessageId: 'dividido',
       type: 'text',
-      text: 'Quero falar com a equipe',
+      text: 'Quero organizar o fluxo de vendas',
     };
     assert.equal((await queueJob(env, job)).retried, true);
     assert.equal(await db.prepare('SELECT ai_paused FROM conversations').first('ai_paused'), 0);
@@ -5321,7 +5327,7 @@ test('Resposta em fila é regenerada quando a versão da regra muda durante a ge
     assert.equal((await queueJob(env, job)).retried, true);
     assert.deepEqual(sent, []);
     assert.equal((await queueJob(env, job, 2)).acked, true);
-    assert.deepEqual(sent, ['O prazo é de dois dias.']);
+    assert.deepEqual(sent, ['Qual é sua meta?']);
     assert.equal(drafted, 2);
   } finally {
     globalThis.fetch = previousFetch;
@@ -5380,10 +5386,13 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
   );
   const offerMock = (): MockClaudeReply => (body, call) => {
     if (call === 1)
-      return claudeToolUse('oferecer_horario_reuniao', {
-        qualified: true,
-        preferred_at: '2030-01-02 11:00',
-      });
+      return withQualificationEvidence(
+        body,
+        claudeToolUse('oferecer_horario_reuniao', {
+          preferred_at: '2030-01-02 11:00',
+        }),
+        ['Quero automatizar a agenda'],
+      );
     return claudeText(String(lastToolResult(body)?.message ?? 'Horário disponível.'));
   };
   const bookingMock =
@@ -5418,7 +5427,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
 
   const offered = mockNetwork(offerMock());
   try {
-    await inbound(env, user.id, 'closer-oferta');
+    await inbound(env, user.id, 'closer-oferta', 'Quero automatizar a agenda');
     assert.match(
       offered.calls.find((call) => call.body?.type === 'text')!.body.text.body,
       /02\/01\/2030 às 11:00/,
@@ -5484,7 +5493,10 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
   assert.equal(access.can_operate, true);
   const secondOffer = mockNetwork(offerMock());
   try {
-    assert.equal((await inbound(env, user.id, 'closer-multi-oferta')).acked, true);
+    assert.equal(
+      (await inbound(env, user.id, 'closer-multi-oferta', 'Quero automatizar a agenda')).acked,
+      true,
+    );
     assert.match(
       secondOffer.calls.find((call) => call.body?.type === 'text')!.body.text.body,
       /Outra profissional/,
@@ -5610,11 +5622,12 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
     }
   };
   const callToolAndEcho =
-    (tool: string, input: Record<string, unknown>): MockClaudeReply =>
-    (body, call) =>
-      call === 1
-        ? claudeToolUse(tool, input)
-        : claudeText(String(lastToolResult(body)?.message ?? 'Ok.'));
+    (tool: string, input: Record<string, unknown>, evidence?: string): MockClaudeReply =>
+    (body, call) => {
+      if (call !== 1) return claudeText(String(lastToolResult(body)?.message ?? 'Ok.'));
+      const response = claudeToolUse(tool, input);
+      return evidence ? withQualificationEvidence(body, response, [evidence]) : response;
+    };
   try {
     const early = await send(
       'reuniao-antes',
@@ -5624,8 +5637,8 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
     assert.doesNotMatch(early, /Posso marcar a reunião/);
     const waiting = await send(
       'reuniao-sem-aceite',
-      'Entendi, valeu.',
-      callToolAndEcho('oferecer_horario_reuniao', { qualified: true }),
+      'Quero melhorar o atendimento.',
+      callToolAndEcho('oferecer_horario_reuniao', {}, 'Quero melhorar o atendimento'),
     );
     assert.match(waiting, /prosseguir para a reunião/);
     const invitation = await send(
@@ -5646,7 +5659,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
         qualified: true,
       }),
     );
-    assert.match(confirmation, /11:30 com Closer B/);
+    assert.match(confirmation, /11:30 · com Closer B/);
     assert.match(confirmation, /https:\/\/example\.test\/sala/);
     assert.deepEqual(
       { ...db.sqlite.prepare('SELECT professional_id,scheduled_at FROM appointments').get() },
@@ -5672,11 +5685,15 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   );
   const alternative = await send(
     'reuniao-preferencia',
-    'Prefiro 2 de janeiro de 2030 às 11h30.',
-    callToolAndEcho('oferecer_horario_reuniao', {
-      qualified: true,
-      preferred_at: '2030-01-02 11:30',
-    }),
+    'Quero melhorar o atendimento. Prefiro 2 de janeiro de 2030 às 11h30.',
+    callToolAndEcho(
+      'oferecer_horario_reuniao',
+      {
+        qualified: true,
+        preferred_at: '2030-01-02 11:30',
+      },
+      'Quero melhorar o atendimento',
+    ),
     Date.now(),
   );
   assert.match(alternative, /02\/01\/2030 às 12:00/);

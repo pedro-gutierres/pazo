@@ -3,15 +3,26 @@ import path from 'node:path';
 import test from 'node:test';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
+import { finishClaudeExecution, reserveClaudeExecution } from '../../src/attendance/circuit-repo';
+import { containsPrice } from '../../src/attendance/reply-guards';
+import { returningCustomerProfile } from '../../src/attendance/conversation-context-repo';
+import { adaptiveReplyDelay } from '../../src/channels/core/debounce';
+import { replyHistory } from '../../src/channels/core/reply-context';
+import { flushWhatsAppAlerts } from '../../src/channels';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import { executeCatalogLookup } from '../../src/attendance/tools';
-import { shouldUseVoiceReply } from '../../src/attendance/voice-decision';
 import { splitReplyText } from '../../src/attendance/reply-parts';
 import type { RuleDefinition } from '../../src/rules/contract';
 import worker from '../../src/index';
 import type { BotConfig, Env, QueueJob } from '../../src/shared/types';
+import { wavFixture } from '../helpers/audio-fixtures';
 import { MockD1Database } from '../helpers/d1-mock';
-import { claudeText, claudeToolUse, lastToolResult } from '../helpers/rule-fixtures';
+import {
+  claudeText,
+  claudeToolUse,
+  lastToolResult,
+  withQualificationEvidence,
+} from '../helpers/rule-fixtures';
 
 const immediate = { response_delay_seconds: 0 };
 
@@ -360,7 +371,7 @@ test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteir
   const rule = await createRule(env, ws.cookie, 'Venda do kit', {
     objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
-    behavior: { ...immediate, voice_replies: true, voice_reply_percentage: 100 },
+    behavior: { ...immediate, voice_replies: true },
   });
   await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
   const link = 'https://example.test/kit';
@@ -904,7 +915,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   assert.match(valueLookup.items[0]?.description ?? '', /escova e creme especial/);
 });
 
-test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, closers, +3h, preferência, room_link e fora do expediente', async () => {
+test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers, +3h, preferência, room_link e fora do expediente', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -958,7 +969,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     assert.ok(prompt.includes(outsideInstruction));
 
     if (call === 1) {
-      return claudeToolUse('oferecer_horario_reuniao', { qualified: false, agreed: true });
+      return claudeToolUse('oferecer_horario_reuniao', { qualified: true, agreed: true });
     }
     if (call === 2) {
       assert.equal(lastToolResult(body)?.error, 'not_qualified');
@@ -986,7 +997,11 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
   let offeredSlot = '';
   const gateMock = mockExternal((body, call) => {
     if (call === 1) {
-      return claudeToolUse('oferecer_horario_reuniao', { qualified: true, agreed: false });
+      return withQualificationEvidence(
+        body,
+        claudeToolUse('oferecer_horario_reuniao', { agreed: false }),
+        ['Tenho 30 pessoas', 'quero automatizar atendimento'],
+      );
     }
     if (call === 2) {
       assert.equal(lastToolResult(body)?.error, 'agreement_required');
@@ -1022,28 +1037,17 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     gateMock.restore();
   }
 
-  // Turno 2: tentar agendar sem qualified=true falha; tentar agendar horário diferente falha; agendar horário ofertado sucesso + room_link
-  const confirmMock = mockExternal((body, call) => {
-    if (call === 1) {
-      return claudeToolUse('agendar_horario', {
+  // Confirmação usa a reserva persistida mesmo quando o modelo contradiz o horário.
+  const confirmMock = mockExternal(() =>
+    claudeToolUse(
+      'agendar_horario',
+      {
         customer_name: 'Rafael',
         scheduled_at: offeredSlot,
-        qualified: false,
-      });
-    }
-    if (call === 2) {
-      assert.equal(lastToolResult(body)?.error, 'not_qualified');
-      return claudeToolUse('agendar_horario', {
-        customer_name: 'Rafael',
-        scheduled_at: offeredSlot,
-        qualified: true,
-      });
-    }
-    const booked = lastToolResult(body);
-    assert.equal(booked?.ok, true);
-    assert.equal(booked?.room_link_will_be_attached, true);
-    return claudeText('Reunião confirmada com Closer Oficial! O link da sala segue abaixo.');
-  });
+      },
+      { text: 'Horário trocado para amanhã com outro profissional.' },
+    ),
+  );
   try {
     await runInbound(
       env,
@@ -1055,6 +1059,8 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
       confirmMock.whatsappMessages[0],
       /Link da sala: https:\/\/meet\.example\.test\/sala-vip/,
     );
+    assert.match(confirmMock.whatsappMessages[0], /📅 .* · .* · com Closer Oficial/);
+    assert.doesNotMatch(confirmMock.whatsappMessages[0], /Horário trocado/);
     const appt = await db
       .prepare(
         'SELECT patient_name, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1',
@@ -1091,7 +1097,9 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
 
   const prefMock = mockExternal((body, call) => {
     if (call === 1) {
-      return claudeToolUse('oferecer_horario_reuniao', { qualified: true });
+      return withQualificationEvidence(body, claudeToolUse('oferecer_horario_reuniao', {}), [
+        'Quero automatizar vendas',
+      ]);
     }
     if (call === 2) {
       assert.equal(lastToolResult(body)?.error, 'preference_required');
@@ -1112,7 +1120,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida qualified=true, clos
     await runInbound(
       env,
       ws.id,
-      'Quero qualificar e marcar para 03/07/2030 às 14h',
+      'Quero automatizar vendas e marcar para 03/07/2030 às 14h',
       '5511999990021',
     );
     assert.match(prefMock.whatsappMessages[0], /03\/07 às 14:00/);
@@ -1371,7 +1379,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.match(prodB.reply, /https:\/\/example\.test\/kit/);
   assert.match(simB.reply, /https:\/\/example\.test\/kit/);
 
-  // C) Qualificação com reunião: ambos bloqueiam qualified=false igualmente e anexam link (real vs exemplo fictício) ao confirmar
+  // C) Qualificação com reunião: ambos exigem evidências igualmente e anexam link (real vs exemplo fictício) ao confirmar
   const qualifyMeeting = await createRule(env, ws.cookie, 'Funil Paridade Reunião', {
     objective_type: 'qualify_handoff',
     steps: {
@@ -1400,10 +1408,13 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
       }
       if (call === 2) {
         rejected = lastToolResult(body)?.error;
-        return claudeToolUse('oferecer_horario_reuniao', {
-          qualified: true,
-          preferred_at: '2030-09-10 14:00',
-        });
+        return withQualificationEvidence(
+          body,
+          claudeToolUse('oferecer_horario_reuniao', {
+            preferred_at: '2030-09-10 14:00',
+          }),
+          ['Preciso organizar o atendimento'],
+        );
       }
       if (call === 3) {
         assert.equal(lastToolResult(body)?.ok, true);
@@ -1425,7 +1436,12 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   };
 
   const prodC = await checkQualificationGate(async () => {
-    await runInbound(env, ws.id, 'Qualifiquei e quero 10/09/2030 às 14h', '5511999990042');
+    await runInbound(
+      env,
+      ws.id,
+      'Preciso organizar o atendimento e quero 10/09/2030 às 14h',
+      '5511999990042',
+    );
     const row = await db
       .prepare(
         "SELECT body FROM messages WHERE tenant_id = ?1 AND direction = 'out' ORDER BY id DESC LIMIT 1",
@@ -1445,7 +1461,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
           env,
           ws.cookie,
           qualifyMeeting.id,
-          'Qualifiquei e quero 10/09/2030 às 14h',
+          'Preciso organizar o atendimento e quero 10/09/2030 às 14h',
         )
       ).reply,
   );
@@ -1793,37 +1809,451 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   assert.equal(blockedBackToSolo.status, 409);
 });
 
-test('10. Decisão de resposta em áudio é determinística por semente e respeita distribuição', async () => {
-  assert.equal(await shouldUseVoiceReply('c1', 0, 0), false);
-  assert.equal(await shouldUseVoiceReply('c1', 0, -10), false);
-  assert.equal(await shouldUseVoiceReply('c1', 0, Number.NaN), false);
-  assert.equal(await shouldUseVoiceReply('c1', 0, 100), true);
-  assert.equal(await shouldUseVoiceReply('c1', 0, 150), true);
-
-  const choices = new Set<boolean>();
-  for (let i = 0; i < 20; i++) {
-    const first = await shouldUseVoiceReply('conv-1', i, 50);
-    const second = await shouldUseVoiceReply('conv-1', i, 50);
-    const third = await shouldUseVoiceReply('conv-1', i, 50);
-    assert.equal(first, second, `decisão deve ser consistente entre turnos na versão ${i}`);
-    assert.equal(second, third, `decisão deve ser reproduzível em retry na versão ${i}`);
-    choices.add(first);
+test('Preço proibido é substituído antes da entrega e o servidor codifica o contato de suporte', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: {
+      clinic_name: 'Atelier Aurora',
+      emergency_contact: '(11) 98765-4321',
+      hours: 'Segunda a sexta, 09h às 18h',
+      procedure_items: baseCatalog(),
+    },
+  });
+  const rule = await createRule(env, ws.cookie, 'Suporte sem preço', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['avaliacao'] },
+    behavior: { ...immediate, price_strategy: 'nunca', unfilled_fallback: 'contato_suporte' },
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const question = 'Qual é o preço? Inclui café + avaliação & retorno?';
+  const responses = mockExternal((_body, call) => {
+    if (call === 1) return claudeText('Custa cento e quarenta e cinco reais.');
+    if (call === 2)
+      return claudeToolUse('transferir_para_equipe', { reason: question, support: true });
+    return claudeText('Use https://wa.me/000?text=errado ou pague € 50.');
+  });
+  try {
+    await runInbound(env, ws.id, question);
+    await runInbound(env, ws.id, question, '5511999990002');
+    assert.equal(responses.whatsappMessages.length, 2);
+    for (const message of responses.whatsappMessages) {
+      assert.match(message, /^Entre em contato com o suporte/);
+      const link = new URL(message.split('\n\n').at(-1)!);
+      assert.equal(link.href.split('?')[0], 'https://wa.me/5511987654321');
+      assert.equal(link.searchParams.get('text'), question);
+      assert.doesNotMatch(message, /wa\.me\/000|€|quarenta/);
+    }
+  } finally {
+    responses.restore();
   }
-  assert.equal(choices.size, 2);
+  for (const text of ['BRL 0,50', '$15', '€ vinte', 'USD 3', 'vinte e três centavos', 'R$ cem'])
+    assert.equal(containsPrice(text), true, text);
+  for (const text of [
+    '09:30 e 14h',
+    '30/11/2026',
+    '11 98765-4321',
+    'Código 123456',
+    '1 de dezembro',
+  ])
+    assert.equal(containsPrice(text), false, text);
+});
 
-  let trueAt50 = 0;
-  let trueAt25 = 0;
-  const total = 400;
-  for (let i = 0; i < total; i++) {
-    if (await shouldUseVoiceReply(`conv-${i}`, 0, 50)) trueAt50++;
-    if (await shouldUseVoiceReply(`conv-${i}`, 0, 25)) trueAt25++;
+test('Evidência de outro cliente e oferta comercial livre são bloqueadas no mesmo tenant', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: { clinic_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
+  });
+  const rule = await createRule(env, ws.cookie, 'Qualificação por evidência', {
+    objective_type: 'qualify_handoff',
+    steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
+    behavior: immediate,
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const original = mockExternal(() => claudeText('Posso enviar uma proposta comercial.'));
+  await runInbound(env, ws.id, 'Quero economizar tempo', '5511999990003');
+  original.restore();
+  const foreign = db.sqlite.prepare("SELECT id FROM messages WHERE direction='in'").get()!;
+  const network = mockExternal((body, call) => {
+    if (call === 1)
+      return claudeToolUse('registrar_evidencia_qualificacao', {
+        question_id: 1,
+        message_id: foreign.id,
+        excerpt: 'Quero economizar tempo',
+      });
+    if (call === 2) {
+      assert.equal(lastToolResult(body)?.error, 'invalid_qualification_evidence');
+      return claudeToolUse('transferir_para_equipe', { reason: 'Oferta', qualified: true });
+    }
+    assert.equal(lastToolResult(body)?.error, 'not_qualified');
+    return claudeText('Proposta aprovada. Vamos fechar?');
+  });
+  try {
+    await runInbound(env, ws.id, 'Gostaria de uma proposta', '5511999990004');
+    assert.deepEqual(network.whatsappMessages, ['Qual é sua meta?']);
+    assert.equal(
+      db.sqlite.prepare('SELECT count(*) AS n FROM attendance_qualification_evidence').get()?.n,
+      0,
+    );
+  } finally {
+    network.restore();
   }
-  assert.ok(
-    trueAt50 >= total * 0.38 && trueAt50 <= total * 0.62,
-    `distribuição 50% fora do intervalo esperado: ${trueAt50}/${total}`,
+});
+
+test('Circuito isola tenants, reserva uma sonda e notifica uma vez por incidente', async (t) => {
+  const { db, env } = setup();
+  const one = await createWorkspace(env, db, { botConfig: { clinic_name: 'Um' } });
+  const two = await createWorkspace(env, db, { botConfig: { clinic_name: 'Dois' } });
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  for (let index = 0; index < 2; index++) {
+    assert.deepEqual(await reserveClaudeExecution(env.DB, one.id), { probe: null });
+    await finishClaudeExecution(env.DB, one.id, null, 'failure');
+  }
+  await finishClaudeExecution(env.DB, one.id, null, 'success');
+  for (let index = 0; index < 3; index++)
+    await finishClaudeExecution(env.DB, one.id, null, 'failure');
+  assert.equal(await reserveClaudeExecution(env.DB, one.id), null);
+  assert.deepEqual(await reserveClaudeExecution(env.DB, two.id), { probe: null });
+  env.RESEND_API_KEY = 'test-mail';
+  const incident = db.sqlite
+    .prepare(
+      "SELECT id,recipient FROM whatsapp_health_alerts WHERE tenant_id=? AND kind='attendance_claude'",
+    )
+    .get(one.id)!;
+  const mail = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(
+      new Headers(init.headers).get('idempotency-key'),
+      'attendance-claude/' + incident.id,
+    );
+    const body = JSON.parse(String(init.body));
+    assert.deepEqual(body.to, [incident.recipient]);
+    assert.match(body.subject, /Atendimento automático pausado/);
+    return Response.json({ id: 'alert-sent' });
+  });
+  await Promise.all([flushWhatsAppAlerts(env), flushWhatsAppAlerts(env)]);
+  assert.equal(mail.mock.callCount(), 1);
+  now += 15 * 60_000;
+  const claims = await Promise.all(
+    Array.from({ length: 8 }, () => reserveClaudeExecution(env.DB, one.id)),
   );
-  assert.ok(
-    trueAt25 >= total * 0.15 && trueAt25 <= total * 0.35,
-    `distribuição 25% fora do intervalo esperado: ${trueAt25}/${total}`,
+  const probes = claims.flatMap((claim) => (claim?.probe ? [claim.probe] : []));
+  assert.equal(probes.length, 1);
+  await finishClaudeExecution(env.DB, one.id, probes[0], 'failure');
+  assert.equal(await reserveClaudeExecution(env.DB, one.id), null);
+  await flushWhatsAppAlerts(env);
+  assert.equal(mail.mock.callCount(), 1);
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT count(*) AS n FROM whatsapp_health_alerts WHERE kind='attendance_claude' AND tenant_id=?",
+      )
+      .get(one.id)?.n,
+    1,
   );
+  now += 15 * 60_000;
+  const expired = (await reserveClaudeExecution(env.DB, one.id))?.probe;
+  assert.ok(expired);
+  now += 3 * 60_000;
+  const recovered = (await reserveClaudeExecution(env.DB, one.id))?.probe;
+  assert.ok(recovered && recovered !== expired);
+  await finishClaudeExecution(env.DB, one.id, recovered, 'success');
+  assert.deepEqual(await reserveClaudeExecution(env.DB, one.id), { probe: null });
+});
+
+test('Debounce limita rajadas e o histórico preserva falantes, orçamento e mensagem corrente', async () => {
+  assert.equal(adaptiveReplyDelay('Olá!', 1, 10), 0);
+  assert.equal(adaptiveReplyDelay('Olá!', 2, 10), 25);
+  assert.equal(adaptiveReplyDelay('', 2, 0), 30);
+  assert.equal(adaptiveReplyDelay('a'.repeat(80) + '? ? ?', 2, 7), 50);
+  assert.equal(adaptiveReplyDelay('a'.repeat(1000), 4, 10), 90);
+  const { db, env } = setup();
+  const one = await createWorkspace(env, db, { botConfig: { clinic_name: 'Histórico teste' } });
+  const two = await createWorkspace(env, db, { botConfig: { clinic_name: 'Outro negócio' } });
+  await runInbound(env, one.id, 'oi');
+  const contact = db.sqlite.prepare('SELECT * FROM conversations WHERE tenant_id=?').get(one.id)!;
+  db.sqlite
+    .prepare("UPDATE conversations SET contact_name='Marina',returning_customer=1 WHERE id=?")
+    .run(contact.id);
+  const statement = db.sqlite.prepare(
+    'INSERT INTO messages(tenant_id,conversation_id,direction,body) VALUES(?,?,?,?)',
+  );
+  for (let index = 0; index < 20; index++)
+    statement.run(
+      one.id,
+      contact.id,
+      index % 2 ? 'out' : 'in',
+      `Turno ${index} ` + 'letra '.repeat(400),
+    );
+  const current = 'Mensagem corrente sem cortes: ' + 'atual '.repeat(400);
+  const job = {
+    kind: 'reply' as const,
+    tenantId: one.id,
+    conversationId: String(contact.id),
+    phoneNumberId: 'phone-' + one.id,
+    from: String(contact.external_contact_id),
+    triggerMessageId: 1000,
+  };
+  const history = await replyHistory(env, job, 1000, current);
+  assert.equal(history.length, 12);
+  assert.match(history[0].content, /Cliente: Turno 0/);
+  assert.match(history[0].content, /Atendimento: Turno 9/);
+  assert.ok(history.slice(0, -1).every(({ content }) => content.length <= 1500));
+  assert.equal(history.at(-1)?.content, current);
+  assert.equal(
+    (await returningCustomerProfile(env.DB, one.id, job.conversationId))?.name,
+    'Marina',
+  );
+  assert.equal(await returningCustomerProfile(env.DB, two.id, job.conversationId), undefined);
+  assert.deepEqual(await replyHistory(env, { ...job, tenantId: two.id }, 1000, current), [
+    { role: 'user', content: current },
+  ]);
+});
+
+test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre a regra salva', async () => {
+  const { db, env } = setup();
+  env.CLAUDE_MODEL = 'claude-haiku-5-5';
+  const ws = await createWorkspace(env, db, {
+    botConfig: { clinic_name: 'Atelier Aurora', procedure_items: baseCatalog() },
+  });
+  const rule = await createRule(env, ws.cookie, 'Regra salva', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['avaliacao'] },
+    behavior: { price_strategy: 'direto' },
+  });
+  const request = {
+    ruleId: rule.id,
+    returningCustomer: true,
+    message: 'Qual é o valor?',
+    draftRule: {
+      name: 'Rascunho',
+      objective_type: 'schedule_service',
+      steps: { service_ids: ['avaliacao'] },
+      behavior: { price_strategy: 'nunca', effort: 'medium' },
+    },
+  };
+  const network = mockExternal((body) => {
+    assert.equal(body.output_config.effort, 'medium');
+    assert.match(JSON.stringify(body.system), /Marina \(perfil fictício\)/);
+    return claudeText('R$ 100');
+  });
+  try {
+    const invalid = await api(env, '/api/attendance/simulation', ws.cookie, {
+      ...request,
+      requestId: crypto.randomUUID(),
+      draftRule: { ...request.draftRule, steps: { service_ids: ['outro-tenant'] } },
+    });
+    assert.equal(invalid.status, 400);
+    assert.ok(((await invalid.json()) as any).fieldErrors.steps);
+    const result = await api(env, '/api/attendance/simulation', ws.cookie, {
+      ...request,
+      requestId: crypto.randomUUID(),
+    });
+    assert.equal(result.status, 200);
+    assert.doesNotMatch(((await result.json()) as any).reply, /R\$|100/);
+    assert.equal(network.aiCalls.length, 1);
+  } finally {
+    network.restore();
+  }
+});
+
+test('Preço é filtrado antes da síntese e a conversa mantém a voz após falha', async (t) => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: {
+      clinic_name: 'Atelier Aurora',
+      hours: 'Segunda a sexta, 09h às 18h',
+      procedure_items: baseCatalog(),
+    },
+  });
+  db.sqlite
+    .prepare(
+      "UPDATE users SET plan_tier='pro',commercial_status='active',subscription_ends_at=? WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?)",
+    )
+    .run(new Date(Date.now() + 86_400_000).toISOString(), ws.id);
+  env.ELEVENLABS_API_KEY = 'test-key';
+  env.ELEVENLABS_VOICE_ID = 'initial-voice';
+  env.MEDIA_BUCKET = { put: async () => {} } as unknown as R2Bucket;
+  env.AI = { run: async () => ({ text: 'Qual é o preço?' }) } as unknown as Ai;
+  const rule = await createRule(env, ws.cookie, 'Voz sem preço', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['avaliacao'] },
+    behavior: {
+      ...immediate,
+      voice_replies: true,
+      price_strategy: 'nunca',
+      unfilled_fallback: 'avaliacao_presencial',
+    },
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const tts: { url: string; text: string }[] = [];
+  const sent: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('anthropic')) return Response.json(claudeText('O valor é BRL 99,90.'));
+    if (url.includes('elevenlabs')) {
+      tts.push({ url, text: JSON.parse(String(init?.body)).text });
+      return new Response('', { status: 503 });
+    }
+    if (url.endsWith('/incoming-audio')) {
+      return Response.json({ url: 'https://lookaside.fbsbx.com/test.wav', mime_type: 'audio/wav' });
+    }
+    if (url.endsWith('/test.wav'))
+      return new Response(wavFixture(), { headers: { 'content-type': 'audio/wav' } });
+    if (url.endsWith('/messages')) {
+      sent.push(JSON.parse(String(init?.body)).text.body);
+      return Response.json({ messages: [{ id: crypto.randomUUID() }] });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  });
+  const from = '5511999990005';
+  await worker.queue(
+    {
+      messages: [
+        {
+          body: {
+            phoneNumberId: 'phone-' + ws.id,
+            from,
+            waMessageId: 'entrada-voz',
+            type: 'audio',
+            mediaId: 'incoming-audio',
+          },
+          attempts: 1,
+          ack() {},
+          retry() {
+            throw new Error('unexpected retry');
+          },
+        },
+      ],
+    } as unknown as MessageBatch<QueueJob>,
+    env,
+  );
+  env.ELEVENLABS_VOICE_ID = 'new-default-voice';
+  await runInbound(env, ws.id, 'E como funciona?', from);
+  await runInbound(env, ws.id, 'Primeiro pedido por texto.', '5511999990006');
+  assert.equal(tts.length, 2);
+  assert.equal(sent.length, 3);
+  assert.ok(tts.every(({ url, text }) => url.includes('/initial-voice?') && !containsPrice(text)));
+  assert.ok(sent.every((text) => !containsPrice(text)));
+  assert.deepEqual(
+    db.sqlite
+      .prepare(
+        'SELECT attendance_voice FROM conversations WHERE tenant_id=? ORDER BY external_contact_id',
+      )
+      .all(ws.id)
+      .map((row) => row.attendance_voice),
+    ['voice:initial-voice', 'text'],
+  );
+});
+
+test('Falha no indicador de leitura não interfere no envio e não repete por lote', async (t) => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: { clinic_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
+  });
+  const rule = await createRule(env, ws.cookie, 'Suporte', {
+    objective_type: 'support_triage',
+    steps: { faq_items: [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }] },
+    behavior: immediate,
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const enabled = await api(
+    env,
+    '/api/channels/whatsapp/config',
+    ws.cookie,
+    { typing_indicator: true },
+    'PATCH',
+  );
+  assert.equal(enabled.status, 200);
+  assert.equal(((await enabled.json()) as any).config.typing_indicator, true);
+  const requests: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo, init?: RequestInit) => {
+    if (String(input).includes('anthropic')) return Response.json(claudeText('Dois dias.'));
+    const body = JSON.parse(String(init?.body));
+    requests.push(body);
+    return body.status === 'read'
+      ? new Response('', { status: 400 })
+      : Response.json({ messages: [{ id: crypto.randomUUID() }] });
+  });
+  await runInbound(env, ws.id, 'Qual é o prazo?', '5511999990007', 'wamid.typing');
+  await runInbound(env, ws.id, 'Qual é o prazo?', '5511999990007', 'wamid.typing');
+  assert.deepEqual(
+    requests.filter(({ status }) => status === 'read'),
+    [
+      {
+        messaging_product: 'whatsapp',
+        status: 'read',
+        message_id: 'wamid.typing',
+        typing_indicator: { type: 'text' },
+      },
+    ],
+  );
+  assert.equal(requests.filter(({ type }) => type === 'text').length, 1);
+});
+
+test('Simulador continua a qualificação somente a partir de sessão da mesma pessoa e negócio', async () => {
+  const { db, env } = setup();
+  const one = await createWorkspace(env, db, { botConfig: { clinic_name: 'Negócio Um' } });
+  const two = await createWorkspace(env, db, { botConfig: { clinic_name: 'Negócio Dois' } });
+  const draftRule = {
+    name: 'Rascunho de qualificação',
+    objective_type: 'qualify_handoff',
+    steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
+  };
+  const network = mockExternal((body, call) => {
+    const handoff = claudeToolUse(
+      'transferir_para_equipe',
+      { reason: 'Passar ao time' },
+      {
+        text: 'Vou passar ao time.',
+        stopReason: 'end_turn',
+      },
+    );
+    if (call === 1)
+      return withQualificationEvidence(body, handoff, ['Quero melhorar meu atendimento']);
+    if (call === 2 || call === 3) return handoff;
+    assert.equal(lastToolResult(body)?.error, 'not_qualified');
+    return claudeText('Vou passar ao time.');
+  });
+  const simulate = async (cookie: string, data: object) => {
+    const response = await api(env, '/api/attendance/simulation', cookie, { draftRule, ...data });
+    assert.equal(response.status, 200);
+    return response.json() as Promise<{ reply: string; action?: string }>;
+  };
+  try {
+    const previousRequestId = crypto.randomUUID();
+    assert.equal(
+      (
+        await simulate(one.cookie, {
+          requestId: previousRequestId,
+          message: 'Quero melhorar meu atendimento',
+        })
+      ).action,
+      'handoff',
+    );
+    assert.equal(
+      (
+        await simulate(one.cookie, {
+          previousRequestId,
+          requestId: crypto.randomUUID(),
+          message: 'Sim, por favor',
+        })
+      ).action,
+      'handoff',
+    );
+    const other = await simulate(two.cookie, {
+      previousRequestId,
+      requestId: crypto.randomUUID(),
+      message: 'Sim, por favor',
+      qualification: [1],
+    });
+    assert.equal(other.reply, 'Qual é sua meta?');
+    assert.equal(other.action, undefined);
+    assert.equal(
+      db.sqlite.prepare('SELECT count(*) AS n FROM attendance_qualification_evidence').get()?.n,
+      0,
+    );
+  } finally {
+    network.restore();
+  }
 });

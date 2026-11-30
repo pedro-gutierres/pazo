@@ -30,17 +30,28 @@ const BUSINESS_FIELDS = [
 
 const TIME_HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-export function channelConfig(cfg: BotConfig, channel: string): ChannelAttendanceConfig {
+export function channelConfig(
+  cfg: BotConfig,
+  channel: string,
+  phoneNumberId?: string,
+): ChannelAttendanceConfig {
   const selected = cfg.channels?.[channel];
   return {
     ...(typeof selected?.rule_id === 'string' ? { rule_id: selected.rule_id } : {}),
+    ...(channel === 'whatsapp' &&
+    phoneNumberId &&
+    selected?.typing_indicator_phone_id === phoneNumberId
+      ? { typing_indicator: true }
+      : {}),
     ...(selected?.allow_catalog_actions === true ? { allow_catalog_actions: true } : {}),
   };
 }
 
 export function validateConfigPatch(patch: Record<string, unknown>, area: 'business' | 'channel') {
   const allowed: readonly string[] =
-    area === 'business' ? BUSINESS_FIELDS : ['rule_id', 'allow_catalog_actions'];
+    area === 'business'
+      ? BUSINESS_FIELDS
+      : ['rule_id', 'allow_catalog_actions', 'typing_indicator'];
   if (Object.keys(patch).some((key) => !allowed.includes(key)))
     throw new Error('Campos de configuração inválidos.');
   if (area === 'business') {
@@ -121,9 +132,10 @@ export function validateConfigPatch(patch: Record<string, unknown>, area: 'busin
   if (
     Object.hasOwn(patch, 'allow_catalog_actions') &&
     typeof patch.allow_catalog_actions !== 'boolean'
-  ) {
+  )
     throw new Error('Informe se o canal pode vender e agendar fora da regra.');
-  }
+  if (Object.hasOwn(patch, 'typing_indicator') && typeof patch.typing_indicator !== 'boolean')
+    throw new Error('Informe se o WhatsApp deve mostrar o indicador de digitação.');
   if (ruleId != null && (typeof ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(ruleId))) {
     throw new Error('Regra inválida.');
   }

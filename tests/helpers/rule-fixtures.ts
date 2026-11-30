@@ -38,7 +38,10 @@ export function claudeToolUse(
 export function lastToolResult(body: { messages?: any[] } | null): Record<string, any> | null {
   const last = body?.messages?.at(-1);
   if (!Array.isArray(last?.content)) return null;
-  const block = last.content.find((item: any) => item?.type === 'tool_result');
+  const results = last.content.filter((item: any) => item?.type === 'tool_result');
+  const block =
+    results.findLast((item: any) => !item.tool_use_id.startsWith('qualification_')) ??
+    results.at(-1);
   if (!block?.content) return null;
   try {
     return JSON.parse(block.content);
@@ -67,4 +70,28 @@ export async function seedRule(
     )
     .run();
   return id;
+}
+
+export function withQualificationEvidence(
+  body: { messages: { role: string; content: unknown }[] },
+  response: ReturnType<typeof claudeToolUse>,
+  excerpts: string[],
+) {
+  const current = body.messages
+    .filter(({ role, content }) => role === 'user' && typeof content === 'string')
+    .at(-1);
+  const match = /\[Mensagem (\d+)\]/.exec(String(current?.content));
+  if (!match) throw new Error('A mensagem atual não tem ID para qualificação');
+  return {
+    ...response,
+    content: [
+      ...response.content,
+      ...excerpts.map((excerpt, index) => ({
+        type: 'tool_use',
+        id: 'qualification_' + index,
+        name: 'registrar_evidencia_qualificacao',
+        input: { question_id: index + 1, message_id: Number(match[1]), excerpt },
+      })),
+    ],
+  };
 }

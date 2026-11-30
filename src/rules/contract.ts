@@ -102,7 +102,6 @@ export type MeetingSteps = Qualifying & {
 };
 
 export const ruleTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
-export const ruleVoicePercentages = [25, 50, 75, 100] as const;
 export const rulePriceStrategies = [
   'nunca',
   'direto',
@@ -130,10 +129,10 @@ export const ruleBehaviorTextLimits = {
 } as const;
 
 export type RuleBehavior = Partial<Record<keyof typeof ruleBehaviorTextLimits, string>> & {
+  effort?: 'auto' | 'low' | 'medium';
   tone?: (typeof ruleTones)[number];
   response_delay_seconds?: number;
   voice_replies?: boolean;
-  voice_reply_percentage?: (typeof ruleVoicePercentages)[number];
   split_messages?: boolean;
   price_strategy?: (typeof rulePriceStrategies)[number];
   unfilled_fallback?: (typeof ruleFallbacks)[number];
@@ -173,10 +172,17 @@ export function meetingAllowsProfessional(meeting: ReturnType<typeof ruleMeeting
   return !meeting || meeting.professional_ids.includes(id);
 }
 
+export function whatsAppContactLink(raw?: string, message?: string) {
+  if (!raw || !/^[+\d ().-]+$/.test(raw.trim())) return;
+  const digits = raw.replace(/\D/g, '');
+  const phone = !raw.trim().startsWith('+') && /^\d{10,11}$/.test(digits) ? '55' + digits : digits;
+  if (!/^[1-9]\d{9,14}$/.test(phone)) return;
+  return 'https://wa.me/' + phone + (message ? '?text=' + encodeURIComponent(message) : '');
+}
+
 export function ruleWhatsAppLink(rule?: RuleDefinition | null) {
   if (rule?.objective_type !== 'qualify_handoff' || rule.steps.attendance_mode !== 'chat') return;
-  const phone = rule.steps.whatsapp_phone;
-  if (phone) return 'https://wa.me/' + (phone.length <= 11 ? '55' + phone : phone);
+  return whatsAppContactLink(rule.steps.whatsapp_phone);
 }
 
 export function isServiceBooking(rule?: RuleDefinition | null) {

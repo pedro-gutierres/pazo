@@ -1,6 +1,4 @@
-import { catalogReady, catalogSelection, professionalOffersService, serviceIds } from '../catalog';
-import { listProfessionals } from '../agenda';
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { catalogSelection } from '../catalog';
 import { tenantConfig } from '../account/access';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
@@ -12,7 +10,7 @@ import {
   ruleConfirmation,
   sameAttendanceSnapshot,
 } from '../rules/changes';
-import { ruleMeeting, type RuleChannel, type ResolvedRule } from '../rules/contract';
+import { type RuleChannel, type ResolvedRule } from '../rules/contract';
 import {
   expectFields,
   RuleInputError,
@@ -22,7 +20,14 @@ import {
   validRuleName,
 } from '../rules/validation';
 import { jsonResponse, readBounded } from '../shared/http';
-import { allRuleClosersActiveSql, createRule, findRule, ruleVersion, listRules } from '../rules';
+import {
+  allRuleClosersActiveSql,
+  createRule,
+  findRule,
+  ruleVersion,
+  listRules,
+  validateEffectiveRule,
+} from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
 import type { Env } from '../shared/types';
 
@@ -158,34 +163,7 @@ export async function handleRuleRoutes(
       updated_at: ruleVersion(previous?.updated_at),
       professional_active: false,
     };
-    const meeting = ruleMeeting(rule);
-    if (catalogSelection(rule)) {
-      const agenda = Boolean(serviceIds(rule));
-      const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
-      const invalidCloser =
-        input.steps !== undefined &&
-        meeting?.professional_ids.some(
-          (closerId) =>
-            !professionals?.some(
-              (professional) =>
-                professional.id === closerId &&
-                professionalOffersService(professional, config, meeting.service_id),
-            ),
-        );
-      if (
-        invalidCloser ||
-        (agenda && !parseWorkspaceModules(tenant).agenda) ||
-        !catalogReady(config, rule, professionals)
-      ) {
-        throw new RuleInputError(
-          meeting
-            ? 'Escolha um serviço disponível no catálogo e closers ativos vinculados a ele.'
-            : 'Selecione somente itens disponíveis do catálogo deste negócio.',
-        );
-      }
-      rule.catalog_ready = true;
-    }
-    rule.professional_active = Boolean(meeting && rule.catalog_ready === true);
+    await validateEffectiveRule(db, tenant, config, rule, input.steps !== undefined);
     if (!previous) {
       await createRule(db, tenant.id, rule, catalogSelection(rule) ? tenant.bot_config : undefined);
       return jsonResponse({ rule: detail(rule) }, 201);

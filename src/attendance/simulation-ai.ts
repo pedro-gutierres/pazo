@@ -1,12 +1,12 @@
 import { tenantConfig } from '../account/access';
 import { parseWorkspaceModules } from '../account/workspace-modules';
-import { formatBookingTime } from '../catalog/catalog';
+import { listProfessionals } from '../agenda';
+import { formatBookingTime, professionalOffersService } from '../catalog/catalog';
 import type { SupportedChannel } from '../channels';
 import { channelConfig } from '../channels';
-import type { RuleDefinition } from '../rules/contract';
+import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../rules/contract';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';
-import type { SimulationAction } from './actions';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
 import {
   cleanAssistantHistory,
@@ -120,7 +120,9 @@ export async function askPatientSimulation(
   channel: SupportedChannel = 'whatsapp',
   attachment?: SimulationAttachment,
   selectedRule: RuleDefinition | null = null,
-): Promise<{ reply: string; action?: SimulationAction }> {
+  returningCustomer = false,
+  previous: { qualification?: number[]; offeredSlot?: string } = {},
+) {
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
   if (latest?.role === 'user' && recent.length) {
@@ -137,26 +139,63 @@ export async function askPatientSimulation(
       tenant.schedule_mode !== 'request',
   );
 
+  const meeting = ruleMeeting(selectedRule);
+  const professionals = meeting
+    ? (await listProfessionals(env.DB, tenant.id, true)).filter(
+        (professional) =>
+          meetingAllowsProfessional(meeting, professional.id) &&
+          professionalOffersService(professional, original, meeting.service_id),
+      )
+    : [];
+  const sampleProfessional = professionals[0]?.name ?? 'Especialista (exemplo)';
+  const questionCount =
+    selectedRule?.objective_type === 'qualify_handoff'
+      ? selectedRule.steps.qualification_questions.length
+      : 0;
+  const evidence = new Set(previous.qualification);
+  let offeredSlot = previous.offeredSlot;
+  const sources = new Map<number, string>();
+  if (questionCount)
+    recent.forEach((turn, index) => {
+      if (turn.role !== 'user') return;
+      sources.set(index + 1, turn.content);
+      turn.content = `[Mensagem ${index + 1}] ${turn.content}`;
+    });
+  const proposeMeeting: AttendanceRuntime['proposeMeeting'] = async ({ preferredAt }) => {
+    offeredSlot = preferredAt || '2030-01-15 14:00';
+    const formattedTime = formatBookingTime(offeredSlot);
+    return {
+      ok: true,
+      scheduledAt: offeredSlot,
+      formattedTime,
+      professionalName: sampleProfessional,
+      message: `Exemplo de horário disponível: ${formattedTime} com ${sampleProfessional}. Esse horário funciona para você?`,
+    };
+  };
   const runtime: AttendanceRuntime = {
-    proposeMeeting: async ({ preferredAt }) => {
-      const slot = preferredAt || '2030-01-15 14:00';
-      const formattedTime = formatBookingTime(slot);
-      return {
-        ok: true,
-        scheduledAt: slot,
-        formattedTime,
-        professionalName: 'Especialista (exemplo)',
-        message: `Exemplo de horário disponível: ${formattedTime} com Especialista (exemplo). Esse horário funciona para você?`,
-      };
+    qualification: {
+      answered: [...evidence],
+      save: async ({ question_id, message_id, excerpt }) => {
+        if (!sources.get(message_id)?.includes(excerpt)) return false;
+        evidence.add(question_id);
+        return true;
+      },
     },
-    bookAppointment: async ({ offer, scheduledAt }) => {
+    hasPreviousMeetingOffer: async () => Boolean(offeredSlot),
+    proposeMeeting,
+    bookAppointment: async ({ offer, scheduledAt, isMeeting }) => {
+      if (isMeeting && offeredSlot !== scheduledAt) {
+        const nextOffer = await proposeMeeting({ preferredAt: scheduledAt });
+        return { ok: false, message: nextOffer.message, nextOffer };
+      }
+      if (isMeeting) offeredSlot = undefined;
       const formattedTime = formatBookingTime(scheduledAt);
       return {
         ok: true,
         scheduledAt,
         formattedTime,
-        professionalName: 'Especialista (exemplo)',
-        message: `Exemplo de reserva para ${offer.name} em ${formattedTime}.`,
+        professionalName: sampleProfessional,
+        message: `📅 ${offer.name} · ${formattedTime} · com ${sampleProfessional} (simulação)`,
       };
     },
     confirmAppointment: async () => ({
@@ -168,6 +207,7 @@ export async function askPatientSimulation(
   const result = await runAttendanceEngine({
     env,
     mode: 'simulation',
+    tenantId: tenant.id,
     channel,
     config: original,
     promptConfig: simulationConfig(original),
@@ -177,6 +217,15 @@ export async function askPatientSimulation(
     allowCatalogActions,
     canBookCatalog,
     scheduleMode: tenant.schedule_mode,
+    professionals,
+    returningCustomer,
+    customerProfile: returningCustomer
+      ? {
+          name: 'Marina (perfil fictício)',
+          tags: ['Cliente antigo (simulação)'],
+          lastBooking: { service: 'Atendimento anterior (simulação)' },
+        }
+      : undefined,
     history: recent,
     attachments: attachment ? [attachment] : [],
     runtime,
@@ -186,5 +235,9 @@ export async function askPatientSimulation(
 
   const reply = result.followUpLink ? `${result.reply}\n\n${result.followUpLink}` : result.reply;
 
-  return result.simulationAction ? { reply, action: result.simulationAction } : { reply };
+  return {
+    reply,
+    ...(result.simulationAction ? { action: result.simulationAction } : {}),
+    ...(questionCount ? { state: { qualification: [...evidence], offeredSlot } } : {}),
+  };
 }

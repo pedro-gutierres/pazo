@@ -280,6 +280,29 @@ async function rejectedMessage(response: Response, beforeSend = false) {
 }
 
 // Envia uma mensagem de texto pelo número da clínica.
+export async function sendTypingIndicator(
+  env: Env,
+  phoneNumberId: string,
+  token: string,
+  messageId: string,
+) {
+  const response = await fetch(
+    `https://graph.facebook.com/${env.GRAPH_VERSION}/${phoneNumberId}/messages`,
+    {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(2000),
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        status: 'read',
+        message_id: messageId,
+        typing_indicator: { type: 'text' },
+      }),
+    },
+  );
+  return response.ok;
+}
+
 export async function sendText(
   env: Env,
   phoneNumberId: string,

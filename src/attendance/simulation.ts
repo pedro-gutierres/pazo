@@ -11,6 +11,17 @@ import {
 } from '../shared/assistant-http';
 import { isSupportedChannel } from '../channels';
 import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
+import { tenantConfig } from '../account/access';
+import { validateEffectiveRule } from '../rules';
+import {
+  expectFields,
+  inputObject,
+  RuleInputError,
+  validRuleName,
+  validateRuleBehavior,
+  validateRuleDefinition,
+} from '../rules/validation';
+import type { ResolvedRule } from '../rules/contract';
 import { findRule, ruleReference } from '../rules/repository';
 import { askPatientSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
@@ -73,8 +84,10 @@ async function simulateAttendance(
   const requestId = body.requestId;
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   const requestedThread = body.threadId ?? null;
+  const previousRequestId = body.previousRequestId ?? null;
   if (
     !isAssistantRequestId(requestId) ||
+    (previousRequestId !== null && !isAssistantRequestId(previousRequestId)) ||
     (!message && !file) ||
     message.length > MAX_ASSISTANT_MESSAGE_LENGTH ||
     (requestedThread !== null &&
@@ -86,11 +99,42 @@ async function simulateAttendance(
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
     return assistantResponse({ error: 'Canal indisponível para simulação.' }, 400);
   }
-  if (typeof body.ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.ruleId)) {
-    return assistantResponse({ error: 'Selecione uma regra existente.' }, 400);
+  let rule: ResolvedRule | null;
+  if (body.draftRule !== undefined) {
+    let field = 'draftRule';
+    try {
+      const draft = inputObject(body.draftRule, 'Rascunho');
+      expectFields(draft, ['name', 'objective_type', 'steps', 'behavior']);
+      field = 'name';
+      const name = validRuleName(draft.name);
+      field = 'steps';
+      const definition = validateRuleDefinition(draft.objective_type, draft.steps);
+      field = 'behavior';
+      const behavior = validateRuleBehavior(draft.behavior);
+      rule = {
+        ...definition,
+        behavior,
+        name,
+        id: 'draft',
+        updated_at: '',
+        professional_active: false,
+      };
+      field = 'steps';
+      await validateEffectiveRule(env.DB, tenant, tenantConfig(tenant), rule);
+    } catch (error) {
+      if (!(error instanceof RuleInputError)) throw error;
+      return assistantResponse(
+        { error: error.message, fieldErrors: { [field]: error.message } },
+        400,
+      );
+    }
+  } else {
+    if (typeof body.ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.ruleId)) {
+      return assistantResponse({ error: 'Selecione uma regra existente.' }, 400);
+    }
+    rule = await findRule(env.DB, tenant.id, body.ruleId);
+    if (!rule) return assistantResponse({ error: 'Regra não encontrada.' }, 404);
   }
-  const rule = await findRule(env.DB, tenant.id, body.ruleId);
-  if (!rule) return assistantResponse({ error: 'Regra não encontrada.' }, 404);
   if (rule.catalog_ready === false)
     return assistantResponse(
       { error: 'Revise os itens do catálogo nesta regra antes de simular.' },
@@ -116,11 +160,26 @@ async function simulateAttendance(
           : [],
       )
     : [];
-  const metadata: unknown[] = ['simulation', requestedThread, safeMessage, history, channel];
+  const returningCustomer = body.returningCustomer === true;
+  const scope = await assistantDigest(
+    new TextEncoder().encode(
+      JSON.stringify([
+        channel,
+        returningCustomer,
+        body.draftRule ? rule : ruleReference(rule),
+        tenant.bot_config,
+      ]),
+    ),
+  );
+  const metadata: unknown[] = [
+    'simulation',
+    requestedThread,
+    safeMessage,
+    history,
+    scope,
+    previousRequestId,
+  ];
   if (file) metadata.push([file.mime, await assistantDigest(file.bytes)]);
-  metadata.push('attendance-rule', ruleReference(rule));
-  if (rule.catalog_ready !== undefined)
-    metadata.push(await assistantDigest(new TextEncoder().encode(tenant.bot_config)));
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
   const existing = await readRequest(db, ...key);
@@ -134,8 +193,10 @@ async function simulateAttendance(
       409,
     );
   }
-  if (existing?.status === 'completed')
-    return assistantResponse(JSON.parse(existing.reply ?? '{}'));
+  if (existing?.status === 'completed') {
+    const cached = JSON.parse(existing.reply ?? '{}');
+    return assistantResponse(cached.result ?? cached);
+  }
 
   const now = Date.now();
   if (existing?.status === 'pending' && existing.lease_until > now)
@@ -170,6 +231,12 @@ async function simulateAttendance(
   }
 
   try {
+    const previous =
+      typeof previousRequestId === 'string'
+        ? await readRequest(db, tenant.id, user.id, previousRequestId)
+        : null;
+    const state =
+      previous?.status === 'completed' && previous.reply ? JSON.parse(previous.reply) : null;
     const media = await prepareSimulationMedia(env, file);
     const mediaLabel =
       file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
@@ -181,17 +248,20 @@ async function simulateAttendance(
       channel,
       media.attachment,
       rule,
+      returningCustomer,
+      state?.scope === scope ? state.state : undefined,
     );
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
+    const { state: nextState, ...output } = simulation;
     const result = {
-      ...simulation,
+      ...output,
       userContext: userContext.slice(0, MAX_ASSISTANT_MESSAGE_LENGTH),
       transcript: media.transcript,
     };
     const updated = await db
       .prepare(`UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6
       WHERE ${REQUEST_KEY} AND lease=?4 AND status='pending' AND ${ACTIVE_WORKSPACE_ADMIN}`)
-      .bind(...key, lease, Date.now(), JSON.stringify(result))
+      .bind(...key, lease, Date.now(), JSON.stringify({ result, scope, state: nextState }))
       .run();
     if (updated.meta.changes) return assistantResponse(result);
   } catch (error) {

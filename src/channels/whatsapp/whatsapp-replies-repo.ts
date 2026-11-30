@@ -17,10 +17,11 @@ export type InboundRow = {
   inbound_image_count: number;
   media_prepared: number;
   created_at: string;
+  ingested_at: number;
   provider_received_at: string | null;
 };
 const inboundColumns =
-  'id,body,status,media_key,media_mime,media_type,audio_unavailable,inbound_image_count,media_prepared,created_at,provider_received_at';
+  'id,body,status,media_key,media_mime,media_type,audio_unavailable,inbound_image_count,media_prepared,created_at,provider_received_at,ingested_at';
 
 export type MeetingOffer = {
   ruleId: string;
@@ -128,13 +129,13 @@ export async function recordWhatsAppInbound(
     db
       .prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,
-        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at,inbound_image_count)
+        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at,inbound_image_count,ingested_at)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,c.external_contact_id,?2,
         'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.whatsapp_ai_enabled=1 AND t.whatsapp_ai_version=?10
           AND NOT EXISTS(SELECT 1 FROM messages echo WHERE echo.conversation_id=c.id AND echo.wa_origin='business_app'
             AND echo.direction='out' AND (echo.wa_reply_to_id=?3 OR (echo.wa_reply_to_id IS NULL
               AND julianday(echo.created_at)>julianday(?8))))
-          THEN 'received' ELSE 'answered' END,?6,?8,?9,?11,?12
+          THEN 'received' ELSE 'answered' END,?6,?8,?9,?11,?12,?13
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
       .bind(
@@ -150,6 +151,7 @@ export async function recordWhatsAppInbound(
         activationVersion,
         occurredAt,
         Number(job.type === 'image'),
+        now,
       ),
     await captureInboundTracking(
       db,
@@ -190,9 +192,9 @@ export async function recordInstagramInbound(
     db
       .prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,
-        external_message_id,body,status,media_prepared,provider_received_at,inbound_image_count)
+        external_message_id,body,status,media_prepared,provider_received_at,inbound_image_count,ingested_at)
       SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,c.contact_name,'in',?2,?3,
-        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6,?11
+        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6,?11,?12
         FROM conversations c JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id
         WHERE c.id=?1 AND t.active=1 AND a.id=?7 AND a.tenant_id=?8 AND a.channel='instagram'
           AND a.status='connected' AND a.connection_version=?9`)
@@ -208,6 +210,7 @@ export async function recordInstagramInbound(
         job.connectionVersion,
         activationVersion,
         job.attachments.filter((item) => item.type === 'image').length,
+        Date.now(),
       ),
     await captureInboundTracking(
       db,

@@ -16,11 +16,16 @@ function mountChannelForm(channel: SupportedChannel) {
   let savedRule: string | null = null;
   const selector = field('channelRule') as unknown as HTMLSelectElement;
   const catalogActions = field('allowCatalogActions') as unknown as HTMLInputElement;
+  const typing = field('whatsAppTypingIndicator') as HTMLInputElement | null;
+  let savedTyping = false;
   let savedCatalogActions = false;
   let saving = false;
   const pending = () => !form.hidden && (selector.value || null) !== savedRule;
   const hasChanges = () =>
-    !form.hidden && (pending() || catalogActions.checked !== savedCatalogActions);
+    !form.hidden &&
+    (pending() ||
+      catalogActions.checked !== savedCatalogActions ||
+      (typing && typing.checked !== savedTyping));
 
   function renderRuleHint() {
     const selected = availableRules.find((rule) => rule.id === selector?.value);
@@ -70,6 +75,7 @@ function mountChannelForm(channel: SupportedChannel) {
 
   selector?.addEventListener('change', renderRuleHint);
   catalogActions.addEventListener('change', renderRuleHint);
+  typing?.addEventListener('change', renderRuleHint);
 
   async function loadChannelConfig(directory: Promise<ListedRule[]>) {
     const workspace = ruleWorkspace();
@@ -97,6 +103,7 @@ function mountChannelForm(channel: SupportedChannel) {
       availableRules = rules;
       savedRule = data.config.rule_id ?? null;
       savedCatalogActions = catalogActions.checked = data.config.allow_catalog_actions === true;
+      if (typing) savedTyping = typing.checked = data.config.typing_indicator === true;
       form.hidden = false;
       renderOptions(savedRule);
       status.hidden = true;
@@ -114,6 +121,7 @@ function mountChannelForm(channel: SupportedChannel) {
     const workspace = ruleWorkspace();
     const current = () => revision === loadRevision && workspace === ruleWorkspace();
     const patch = {
+      ...(typing && typing.checked !== savedTyping ? { typing_indicator: typing.checked } : {}),
       ...(pending() ? { rule_id: selector.value || null, previous_rule_id: savedRule } : {}),
       ...(catalogActions.checked !== savedCatalogActions
         ? { allow_catalog_actions: catalogActions.checked }
@@ -142,6 +150,7 @@ function mountChannelForm(channel: SupportedChannel) {
       };
       savedRule = data.config.rule_id ?? null;
       savedCatalogActions = data.config.allow_catalog_actions === true;
+      if (typing) savedTyping = typing.checked = data.config.typing_indicator === true;
       await loadOnboarding();
       if (!current()) return;
       renderRuleHint();

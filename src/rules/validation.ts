@@ -4,7 +4,6 @@ import {
   playbookLimits,
   ruleBehaviorTextLimits,
   ruleTones,
-  ruleVoicePercentages,
   rulePriceStrategies,
   ruleFallbacks,
   meetingSchedulingPolicies,
@@ -141,8 +140,8 @@ export function validateRuleBehavior(value: unknown = {}): RuleBehavior {
   const textKeys = Object.keys(ruleBehaviorTextLimits) as (keyof typeof ruleBehaviorTextLimits)[];
   expectFields(behavior, [
     'tone',
+    'effort',
     'response_delay_seconds',
-    'voice_reply_percentage',
     'price_strategy',
     'unfilled_fallback',
     ...booleanKeys,
@@ -155,13 +154,6 @@ export function validateRuleBehavior(value: unknown = {}): RuleBehavior {
   ) {
     throw new RuleInputError('Informe uma espera inteira de 0 a 180 segundos.');
   }
-  const voiceRatio = behavior.voice_reply_percentage;
-  if (
-    voiceRatio !== undefined &&
-    !ruleVoicePercentages.includes(voiceRatio as (typeof ruleVoicePercentages)[number])
-  ) {
-    throw new RuleInputError('Frequência de resposta em voz inválida.');
-  }
   const choice = <T extends string>(field: string, values: readonly T[], label: string) => {
     if (behavior[field] === undefined) return undefined;
     const found = values.find((item) => item === behavior[field]);
@@ -169,14 +161,11 @@ export function validateRuleBehavior(value: unknown = {}): RuleBehavior {
     return found;
   };
   const result: RuleBehavior = {
+    effort: choice('effort', ['auto', 'low', 'medium'], 'Esforço do modelo'),
     tone: choice('tone', ruleTones, 'Tom'),
     price_strategy: choice('price_strategy', rulePriceStrategies, 'Comportamento de preços'),
     unfilled_fallback: choice('unfilled_fallback', ruleFallbacks, 'Encaminhamento'),
     response_delay_seconds: typeof delay === 'number' ? delay : undefined,
-    voice_reply_percentage:
-      typeof voiceRatio === 'number'
-        ? (voiceRatio as (typeof ruleVoicePercentages)[number])
-        : undefined,
   };
   for (const key of booleanKeys) {
     const enabled = behavior[key];

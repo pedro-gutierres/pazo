@@ -56,3 +56,23 @@ npm run db:migrate:local
    - Acompanhar logs em tempo real com `npm run logs`.
 
 O workflow de publicação por tag não aplica migrações por padrão. Na execução manual, `apply_migrations` aplica apenas migrações pendentes. Para publicar os consumidores de DLQ, confirme que `queue_dead_letters` existe no D1 alvo antes de publicar, conforme o [runbook de filas](queue-dead-letters.md).
+
+### Atendimento com Claude
+
+Para atualizar um D1 de pré-lançamento que já tem o schema imediatamente anterior a esta entrega,
+ensaie os ajustes abaixo em uma cópia do banco e aplique cada arquivo uma única vez no alvo.
+O schema consolidado já inclui todos os ajustes para bancos novos.
+
+1. Antes de habilitar a etapa de confiabilidade, aplique [o ajuste de qualificação e circuito](d1-updates/attendance-01-reliability.sql).
+2. Antes de habilitar a etapa de ritmo e continuidade, aplique [o ajuste de formato e lotes](d1-updates/attendance-02-continuity.sql).
+3. O simulador usa o schema existente de solicitações. A versão que reúne as três etapas requer os dois ajustes antes do deploy.
+
+Confira `PRAGMA foreign_key_check` e rode `npm run db:check:remote` no alvo antes de publicar.
+Ative primeiro os canais dos tenants piloto. A digitação do WhatsApp tem habilitação própria na configuração do canal.
+A espera adaptativa é aplicada quando o tempo da regra está em branco. Um tempo explícito funciona como ajuste manual e respeita o limite de 90 segundos do lote.
+
+Nos pilotos, acompanhe `ATTENDANCE_FIRST_REPLY`, `ATTENDANCE_OFFER_BLOCKED`, `ATTENDANCE_QUALIFICATION_PENDING`,
+`ATTENDANCE_PRICE_BLOCKED`, `ATTENDANCE_CLAUDE_CIRCUIT_OPEN`, `ATTENDANCE_CLAUDE_CIRCUIT_FALLBACK`,
+`ATTENDANCE_VOICE_TEXT_FALLBACK` e `WHATSAPP_TYPING_INDICATOR`.
+Compare Baixo e Médio em fluxos equivalentes de qualificação e reunião. Registre taxa de conclusão correta,
+latência e consumo de tokens em `CLAUDE_USAGE` antes de habilitar mais canais.

@@ -212,7 +212,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         handoff: delivery.handoff,
         supportHandoff: delivery.supportHandoff,
         tags: delivery.tags,
-        confirmed: true,
+        confirmed: !delivery.staticFallback,
         followup: commercialAccess(initial.tenant).modules.followup,
       });
       return;
@@ -257,6 +257,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         rows,
         expected,
         context.conversation.returning_customer === 1,
+        attempt >= MAX_REPLY_ATTEMPTS,
       );
       if (!delivery) {
         await finishReply(env.DB, job, run, { throughTrigger: confirmed > 0 });
@@ -292,9 +293,18 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       if (
         !(await confirmReplyPart(env.DB, job, run, index, sent, parts[index], {
           voiceKey: voiceBytes ? delivery.voiceKey : undefined,
+          chargeUsage: delivery.staticFallback ? false : undefined,
         }))
       )
         return;
+      if (index === 0 && rows[0].ingested_at) {
+        console.info('[ATTENDANCE_FIRST_REPLY]', {
+          tenantId: job.tenantId,
+          channel: job.channel ?? 'whatsapp',
+          elapsedMs: Date.now() - rows[0].ingested_at,
+          format: voiceBytes ? 'audio' : 'text',
+        });
+      }
       sendingPart = null;
       confirmed++;
     }
@@ -303,7 +313,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       handoff: delivery.handoff,
       supportHandoff: delivery.supportHandoff,
       tags: delivery.tags,
-      confirmed: true,
+      confirmed: !delivery.staticFallback,
       followup: commercialAccess(context.tenant).modules.followup,
     });
   } catch (error) {

@@ -1,3 +1,4 @@
+import { conversationQualification } from '../attendance';
 import { openWhatsAppContact, openWhatsAppPhone, searchWhatsAppContacts } from '../channels';
 import { isSupportedChannel } from '../channels';
 import { InstagramManualError, sendInstagramFromChat } from '../channels';
@@ -171,7 +172,7 @@ export async function handleChannelConversationApi(
     const result = await channelMessages(env.DB, tenantId, channel, id, before);
     if (!result) return jsonResponse(null);
     if (before !== undefined) return jsonResponse(result);
-    const [tracking, crm] = await Promise.all([
+    const [tracking, crm, qualification] = await Promise.all([
       access && (access.tracking || access.crm)
         ? conversationTracking(env.DB, tenantId, id, access.tracking)
         : null,
@@ -181,8 +182,9 @@ export async function handleChannelConversationApi(
             followup: channel === 'whatsapp' && access.followup,
           })
         : null,
+      conversationQualification(env.DB, tenantId, id, channel),
     ]);
-    return jsonResponse({ ...result, ...tracking, ...crm });
+    return jsonResponse({ ...result, ...tracking, ...crm, qualification });
   }
 
   if (method === 'PATCH' && path[1] === 'crm' && path.length === 2 && access) {

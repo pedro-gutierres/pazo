@@ -10,6 +10,7 @@ export interface PromptContext {
   allowCatalogActions?: boolean;
   canBookCatalog?: boolean;
   returningCustomer?: boolean;
+  customerProfile?: { name: string | null; tags: unknown; lastBooking: unknown };
   modules?: WorkspaceModules;
   agendaEnabled?: boolean;
   existingAppointments?: {

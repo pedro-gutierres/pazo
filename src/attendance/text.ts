@@ -35,14 +35,20 @@ export function redactAssistantText(value: string): string {
     .replace(/\b(?:\d[ -]?){9,18}\d\b/g, '[número sensível omitido]');
 }
 
-export function cleanAssistantHistory(history: ChatTurn[]): ChatTurn[] {
+export function cleanAssistantHistory(
+  history: ChatTurn[],
+  turns = 13,
+  characters = 2500,
+  startWithUser = true,
+): ChatTurn[] {
   const recent = history
-    .slice(-13)
+    .slice(-turns)
     .map((turn) => ({
       role: turn.role,
-      content: redactAssistantText(turn.content.slice(0, 2500)).trim(),
+      content: redactAssistantText(turn.content.slice(0, characters)).trim(),
     }))
     .filter((turn) => Boolean(turn.content));
+  if (!startWithUser) return recent;
   const firstUser = recent.findIndex((turn) => turn.role === 'user');
   return firstUser === -1 ? [] : recent.slice(firstUser);
 }

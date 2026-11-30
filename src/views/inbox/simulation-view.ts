@@ -27,6 +27,7 @@ export const INBOX_SIMULATION_VIEW_HTML = `
           </select>
           <p class="pazo-field-hint">O canal escolhido apenas contextualiza a simulação e não indica qual regra está em uso no atendimento real.</p>
         </div>
+        <label class="pazo-checkbox-line"><input type="checkbox" id="simulationReturningCustomer"> Simular como cliente antigo</label>
         <button type="button" id="simulationReset" class="pazo-text-button" hidden>Reiniciar conversa</button>
       </div>
     </header>

@@ -142,16 +142,16 @@ test('simulation shares unified engine with tools, fictional booking markers, an
     assert.match(prompt, /contato fictício/);
     assert.match(prompt, /horários claramente fictícios/);
     assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope|FORMA GLOBAL LEGADA/);
-    if (call === 1) {
-      return claudeToolUse('agendar_horario', {
+    assert.equal(call, 1);
+    return claudeToolUse(
+      'agendar_horario',
+      {
         service_id: 'avaliacao',
         scheduled_at: '2030-01-05 10:00',
         customer_name: 'Maria',
-      });
-    }
-    const result = lastToolResult(body);
-    assert.equal(result?.ok, true);
-    return claudeText('Este horário é um exemplo.');
+      },
+      { text: 'Este horário é um exemplo.' },
+    );
   });
   try {
     assert.deepEqual(
@@ -163,7 +163,10 @@ test('simulation shares unified engine with tools, fictional booking markers, an
         undefined,
         { objective_type: 'schedule_service', steps: { service_ids: ['avaliacao'] } },
       ),
-      { reply: 'Este horário é um exemplo.', action: 'schedule' },
+      {
+        reply: '📅 Avaliação · 05/01/2030 às 10:00 · com Especialista (exemplo) (simulação)',
+        action: 'schedule',
+      },
     );
   } finally {
     network.restore();

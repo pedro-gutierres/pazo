@@ -77,6 +77,7 @@ function resetChatChannel(channel: SupportedChannel) {
   dashboardState.highestActiveMsgId = 0;
   resetAttachment();
   closeImageLightbox();
+  renderQualification([]);
   resetChatTracking();
   const search = document.getElementById('searchInput');
   search.value = '';
@@ -232,6 +233,7 @@ async function selectChat(conversationId) {
   resetAttachment();
   document.getElementById('messageInput').value = '';
   dashboardState.highestActiveMsgId = 0;
+  renderQualification([]);
   resetChatTracking();
 
   const phone =
@@ -276,6 +278,28 @@ async function selectChat(conversationId) {
   await loadActiveMessages();
 }
 
+function renderQualification(
+  items: { question: string; evidence: { message_id: number; excerpt: string } | null }[],
+) {
+  const section = document.getElementById('chatQualification');
+  const list = document.getElementById('chatQualificationItems');
+  if (!section || !list) return;
+  section.hidden = !items.length;
+  list.replaceChildren(
+    ...items.map(({ question, evidence }) => {
+      const row = document.createElement('li');
+      const label = document.createElement('strong');
+      label.textContent = question;
+      const detail = document.createElement('p');
+      detail.textContent = evidence
+        ? `Respondida segundo a IA · Mensagem ${evidence.message_id} · “${evidence.excerpt}”`
+        : 'Pendente';
+      row.append(label, detail);
+      return row;
+    }),
+  );
+}
+
 export async function loadActiveMessages() {
   const conversationId = dashboardState.activeConversationId;
   if (!conversationId) return;
@@ -313,6 +337,7 @@ export async function loadActiveMessages() {
       renderMessages(combineMessages(olderMessages, messageHistory.currentMessages));
     } else renderMessages(msgs);
     detectProcedureFromChat(msgs);
+    renderQualification(data.qualification ?? []);
     renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
     renderChatCrm(
       conversationId,

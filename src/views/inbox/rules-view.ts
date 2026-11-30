@@ -83,9 +83,11 @@ export const INBOX_RULES_VIEW_HTML = `
             <button id="ruleBack" type="button" class="pazo-text-button">Voltar</button>
             <button id="cancelRuleDetails" type="button" class="pazo-text-button">Cancelar</button>
           </div>
+          <button id="simulateDraftRule" type="button" class="pazo-secondary">Simular rascunho</button>
           <button id="saveRule" type="submit" class="pazo-primary" formnovalidate>Criar regra</button>
         </div>
       </form>
+      <div id="draftSimulationSlot"></div>
     </section>
   </div>
 </main>

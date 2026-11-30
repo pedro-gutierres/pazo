@@ -299,6 +299,8 @@ export interface ProcedureItem {
 export interface ChannelAttendanceConfig {
   rule_id?: string;
   allow_catalog_actions?: boolean;
+  typing_indicator?: boolean;
+  typing_indicator_phone_id?: string;
 }
 
 export type BusinessTeamStructure = 'solo' | 'team';

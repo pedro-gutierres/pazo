@@ -25,7 +25,9 @@ export function syncChatTrackingView() {
   const mobileButton = document.getElementById('openChatTracking');
   const visible = enabled && trackingConversation === dashboardState.activeConversationId;
   if (card) card.hidden = !visible;
-  if (mobileButton) mobileButton.hidden = !visible;
+  const qualification = document.getElementById('chatQualification');
+  const showDetails = visible || Boolean(qualification && !qualification.hidden);
+  if (mobileButton) mobileButton.hidden = !showDetails;
   for (const [id, allowed] of [
     ['chatCrmDetail', modules?.crm],
     ['chatFollowupDetail', modules?.followup],
@@ -33,7 +35,7 @@ export function syncChatTrackingView() {
   ] as const) {
     if (!allowed) document.getElementById(id)?.setAttribute('hidden', '');
   }
-  if (!enabled && trackingDialog?.open) trackingDialog.close();
+  if (!showDetails && trackingDialog?.open) trackingDialog.close();
 }
 
 export function resetChatTracking() {
@@ -204,10 +206,16 @@ conversionForm?.addEventListener('submit', async (event) => {
 document.getElementById('openChatTracking')?.addEventListener('click', () => {
   const card = document.getElementById('chatTrackingCard');
   if (!card || !trackingDialog || trackingDialog.open) return;
-  document.getElementById('chatTrackingMobile')?.append(card);
+  const qualification = document.getElementById('chatQualification');
+  const mobile = document.getElementById('chatTrackingMobile');
+  if (qualification) mobile?.append(qualification);
+  mobile?.append(card);
   trackingDialog.showModal();
 });
 trackingDialog?.addEventListener('close', () => {
   const card = document.getElementById('chatTrackingCard');
-  if (card) document.getElementById('chatTrackingHome')?.append(card);
+  const home = document.getElementById('chatTrackingHome');
+  const qualification = document.getElementById('chatQualification');
+  if (qualification) home?.append(qualification);
+  if (card) home?.append(card);
 });

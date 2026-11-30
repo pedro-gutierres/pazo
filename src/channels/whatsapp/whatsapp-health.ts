@@ -106,6 +106,7 @@ type Alert = {
   owner_slug: string;
   incident_at: string;
   attempts: number;
+  kind: 'whatsapp' | 'attendance_claude';
 };
 
 export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
@@ -117,9 +118,9 @@ export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
     .bind(now, cutoff)
     .run();
   const alerts =
-    await env.DB.prepare(`SELECT id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,attempts
+    await env.DB.prepare(`SELECT id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,attempts,kind
     FROM whatsapp_health_alerts WHERE finished_at IS NULL AND next_attempt_at<=?1 AND lease_until<=?1
-      AND (?2 IS NULL OR tenant_id=?2) ORDER BY next_attempt_at,id LIMIT ?3`)
+      AND (?2 IS NULL OR (tenant_id=?2 AND kind='whatsapp')) ORDER BY next_attempt_at,id LIMIT ?3`)
       .bind(now, tenantId ?? null, tenantId ? 1 : 5)
       .all<Alert>();
   for (const alert of alerts.results) {
@@ -138,12 +139,17 @@ export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
         '#' +
         connectionTab('whatsapp')
       : '/home';
-    const subject = 'WhatsApp desconectado no Pazo';
+    const claude = alert.kind === 'attendance_claude';
+    const subject = claude
+      ? 'Atendimento automático pausado no Pazo'
+      : 'WhatsApp desconectado no Pazo';
     const result = await sendTransactionalEmail(env, {
       to: alert.recipient,
       subject,
-      idempotencyKey: 'whatsapp-health/' + alert.id,
-      html: `<p>O WhatsApp do negócio <strong>${escapeHtml(alert.workspace_name)}</strong> foi desconectado.</p>
+      idempotencyKey: (claude ? 'attendance-claude/' : 'whatsapp-health/') + alert.id,
+      html: claude
+        ? `<p>O atendimento automático de <strong>${escapeHtml(alert.workspace_name)}</strong> está enviando uma resposta temporária após falhas consecutivas. Uma nova tentativa será feita após 15 minutos, quando chegar uma mensagem.</p>`
+        : `<p>O WhatsApp do negócio <strong>${escapeHtml(alert.workspace_name)}</strong> foi desconectado.</p>
         <p><a href="https://pazo.dev${path}">Abrir configurações do WhatsApp</a></p>`,
     });
     if (result.success) {
@@ -152,9 +158,13 @@ export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
         env.DB.prepare(
           'UPDATE whatsapp_health_alerts SET finished_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
         ).bind(alert.id, Date.now(), lease),
-        env.DB.prepare(
-          `UPDATE tenants SET wa_alert_sent_at=?3 WHERE id=?1 AND wa_health_updated_at=?2 AND wa_health_status='disconnected'`,
-        ).bind(alert.tenant_id, alert.incident_at, sentAt),
+        ...(!claude
+          ? [
+              env.DB.prepare(
+                `UPDATE tenants SET wa_alert_sent_at=?3 WHERE id=?1 AND wa_health_updated_at=?2 AND wa_health_status='disconnected'`,
+              ).bind(alert.tenant_id, alert.incident_at, sentAt),
+            ]
+          : []),
       ]);
     } else {
       const next = Date.now() + Math.min(60, 2 ** Math.min(alert.attempts, 6)) * 60_000;

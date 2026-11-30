@@ -11,23 +11,6 @@ import { catalogFieldsState } from './catalog-fields';
 import type { RuleBehavior } from '../../rules/contract';
 import { validateRuleBehavior } from '../../rules/validation';
 
-function syncVoiceFields() {
-  const voiceSelect = behaviorFields?.querySelector(
-    '[name="voice_replies"]',
-  ) as unknown as HTMLSelectElement | null;
-  const pctField = behaviorFields?.querySelector(
-    '[data-voice-percentage-field]',
-  ) as unknown as HTMLElement | null;
-  const pctSelect = behaviorFields?.querySelector(
-    '[name="voice_reply_percentage"]',
-  ) as unknown as HTMLSelectElement | null;
-  if (!voiceSelect || !pctField || !pctSelect) return;
-  const enabled = voiceSelect.value === 'true';
-  pctField.hidden = !enabled;
-  pctSelect.disabled = !enabled;
-  if (enabled && !pctSelect.value) pctSelect.value = '50';
-}
-
 export function syncBehaviorVisibility() {
   if (!pricingHandoffCard) return;
   const hideCard = objective === 'qualify_handoff';
@@ -70,12 +53,8 @@ function syncHandoffFields() {
   const showPhone = !fallbackSelect.disabled && fallbackSelect.value === 'contato_suporte';
   phoneField.hidden = !showPhone;
   phoneInput.disabled = !showPhone;
-  phoneInput.required = showPhone;
 }
 
-behaviorFields
-  ?.querySelector('[name="voice_replies"]')
-  ?.addEventListener('change', syncVoiceFields);
 behaviorFields
   ?.querySelector('[name="unfilled_fallback"]')
   ?.addEventListener('change', syncHandoffFields);
@@ -86,6 +65,7 @@ export function loadBehavior(behavior: RuleBehavior = {}) {
     const value = behavior[field.name as keyof RuleBehavior];
     if (field instanceof HTMLInputElement && field.type === 'checkbox')
       field.checked = value === true;
+    else if (field.name === 'effort' && value === 'auto') field.value = '';
     else if (field.name === 'voice_replies') field.value = value === true ? 'true' : '';
     else if (field.name === 'price_strategy' && field instanceof HTMLSelectElement) {
       field.value = Array.from(field.options).some((option) => option.value === value)
@@ -95,7 +75,6 @@ export function loadBehavior(behavior: RuleBehavior = {}) {
       field.value = value === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista';
     else field.value = value === undefined ? '' : String(value);
   }
-  syncVoiceFields();
   syncBehaviorVisibility();
 }
 
@@ -120,7 +99,6 @@ export function readBehavior() {
     } else if (field.value.trim()) {
       values[field.name] =
         field.name === 'response_delay_seconds' ||
-        field.name === 'voice_reply_percentage' ||
         (field instanceof HTMLInputElement && field.type === 'number')
           ? Number(field.value.trim())
           : field.value;

@@ -11,7 +11,7 @@ import { renderCatalogChoices, catalogFieldsState } from './rules/catalog-fields
 import { loadBehavior, readBehavior } from './rules/behavior-form';
 import { renderDetails, readDetails } from './rules/details-form';
 import type { FormField } from './form-ui';
-import { ruleWebUrl, validateRuleDefinition } from '../rules/validation';
+import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
 import { refreshMeetingOptions } from './rules/meeting-fields';
 import { catalogObjective, readCatalogChoice } from './rules/catalog-selection';
 import { list, renderList, showDirectoryStatus, table } from './rules/directory-view';
@@ -80,6 +80,7 @@ function setStep(step: 1 | 2) {
 }
 
 async function loadDirectory(focusId?: string) {
+  window.setAttendanceSimulationDraft?.();
   const revision = ++requestVersion;
   const activeWorkspace = workspace;
   ++editorVersion;
@@ -121,6 +122,7 @@ function inEditor(revision: number, activeWorkspace: string) {
 }
 
 async function openEditor(options: Entry = {}) {
+  window.setAttendanceSimulationDraft?.();
   const activeWorkspace = workspace;
   const revision = ++editorVersion;
   ++requestVersion;
@@ -162,6 +164,7 @@ function showObjectivePicker() {
 }
 
 function leaveEditor() {
+  window.setAttendanceSimulationDraft?.();
   if (origin) {
     const channel = origin;
     ++editorVersion;
@@ -369,6 +372,30 @@ if (overview) {
       dirtyRef.value = true;
     }
     setStep(2);
+  });
+  document.getElementById('simulateDraftRule')?.addEventListener('click', () => {
+    showError('');
+    if (writing || !validateDetailsForm()) return;
+    try {
+      window.setAttendanceSimulationDraft?.(
+        {
+          ...validateRuleDefinition(objective, readDetails()),
+          behavior: readBehavior(),
+          name: validRuleName(nameInput.value),
+        },
+        (errors) => {
+          if (errors.steps) showSection('ruleConfig');
+          if (errors.behavior) showSection('ruleBehavior');
+          if (errors.name) {
+            showSection('ruleConfig');
+            window.pazoUI.showFieldErrors([{ field: nameInput, message: errors.name }]);
+          }
+          showError(Object.values(errors).join(' '));
+        },
+      );
+    } catch (error) {
+      showError(error.message);
+    }
   });
   detailsForm.addEventListener('submit', async (event) => {
     event.preventDefault();

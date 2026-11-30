@@ -1,4 +1,5 @@
 import type { SimulationAction } from '../attendance/actions';
+import type { RuleDefinition } from '../rules/contract';
 import type { SupportedChannel } from '../channels/core/channels';
 import {
   SIMULATION_MEDIA_HINT,
@@ -27,6 +28,7 @@ type Turn = {
 type Attempt = { id: string; text: string; attachment?: Media };
 type Session = {
   ruleVersion: string;
+  previousRequestId?: string;
   turns: Turn[];
   draft: string;
   attachment?: Media;
@@ -59,6 +61,10 @@ if (root) {
     item.value = value;
     return item;
   };
+  const home = root.parentElement;
+  const returningCustomer = field('simulationReturningCustomer') as HTMLInputElement;
+  let draftRule: (RuleDefinition & { name: string }) | undefined;
+  let draftError: ((fields: Record<string, string>) => void) | undefined;
   const messages = field('simulationMessages');
   const input = field('simulationInput') as HTMLInputElement;
   const ruleSelect = field('simulationRuleSelect') as unknown as HTMLSelectElement;
@@ -282,7 +288,9 @@ if (root) {
     state.error = '';
     render();
     const data = {
-      ruleId: ruleSelect.value,
+      ...(draftRule ? { draftRule } : { ruleId: ruleSelect.value }),
+      ...(returningCustomer?.checked ? { returningCustomer: true } : {}),
+      ...(state.previousRequestId ? { previousRequestId: state.previousRequestId } : {}),
       channel: origin,
       requestId: attempt.id,
       message: attempt.text,
@@ -312,6 +320,7 @@ if (root) {
       const result = await response.json();
       if (sessions[origin] !== state) return;
       if (!response.ok) {
+        if (draftRule && result.fieldErrors) draftError?.(result.fieldErrors);
         state.error = result.error || 'Não foi possível responder. Tente novamente.';
         state.retry =
           [409, 429, 500, 502, 503, 504].includes(response.status) &&
@@ -321,6 +330,7 @@ if (root) {
       }
       if (typeof result.reply !== 'string' || !result.reply.trim())
         throw new Error('Resposta inválida.');
+      state.previousRequestId = attempt.id;
       const action =
         typeof result.action === 'string' && Object.hasOwn(simulationActionLabels, result.action)
           ? (result.action as SimulationAction)
@@ -421,13 +431,23 @@ if (root) {
       : '';
     const workspaceChanged = scope !== workspace;
     if (workspaceChanged && workspace) {
+      if (draftRule) {
+        draftRule = undefined;
+        draftError = undefined;
+        home?.append(root);
+        ruleSelect.hidden = false;
+      }
+      if (returningCustomer) returningCustomer.checked = false;
       rules = [];
       ruleSelect.replaceChildren(option('Selecione uma regra', ''));
     }
     workspace = scope;
     const nextChannel = channelSelect.value === 'instagram' ? 'instagram' : 'whatsapp';
     const selected = rules.find((rule) => rule.id === ruleSelect.value);
-    const version = selected ? selected.id + ':' + selected.updated_at : '';
+    const version = JSON.stringify([
+      returningCustomer?.checked === true,
+      draftRule ?? (selected ? selected.id + ':' + selected.updated_at : ''),
+    ]);
     const changed =
       workspaceChanged || nextChannel !== channel || sessions[channel].ruleVersion !== version;
     if (changed) {
@@ -440,11 +460,26 @@ if (root) {
       }
     }
     channel = nextChannel;
-    blocker = selected ? '' : 'Selecione uma regra para simular.';
-    field('simulationRule').textContent = selected?.name || '';
+    blocker = selected || draftRule ? '' : 'Selecione uma regra para simular.';
+    field('simulationRule').textContent = draftRule
+      ? 'Rascunho · ' + draftRule.name
+      : selected?.name || '';
     if (input.value !== active().draft) input.value = active().draft;
     render();
   }
+  window.setAttendanceSimulationDraft = (draft, onError) => {
+    if (!draft && !draftRule) return;
+    draftRule = draft;
+    draftError = onError;
+    (draft ? field('draftSimulationSlot') : home)?.append(root);
+    ruleSelect.hidden = Boolean(draft);
+    refresh();
+    if (draft) {
+      root.hidden = false;
+      input.focus();
+    }
+  };
+  returningCustomer?.addEventListener('change', refresh);
   window.refreshAttendanceSimulation = refresh;
   window.pauseAttendanceSimulation = () => {
     discardRecording();

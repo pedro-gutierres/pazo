@@ -88,7 +88,8 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   const instagramText = 'Uma dúvida pelo Instagram';
   const failureText = 'Mensagem privada que não pode ir para a DLQ';
   const replyText = 'O prazo é de dois dias.';
-  const failureNotice = 'Desculpe, ocorreu um problema e não consegui concluir este atendimento.';
+  const failureNotice =
+    'O atendimento automático está temporariamente indisponível. Você pode mandar sua mensagem por aqui e tentar novamente mais tarde.';
   const audioNotice = 'Não consegui entender seu áudio. Pode me enviar sua dúvida por escrito?';
   const audioUrl = 'https://lookaside.fbsbx.com/test-audio.wav';
   const missingAudioUrl = 'https://lookaside.fbsbx.com/missing-audio.wav';
@@ -425,10 +426,18 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   );
   for (let attempt = 1; attempt <= 5; attempt++) {
     const result = await deliver(env, inbox, message('exhausted-reply', failedReply, attempt));
-    assert.deepEqual(result, {
-      acked: [],
-      retried: [{ id: 'exhausted-reply', delaySeconds: 30 * attempt }],
-    });
+    assert.deepEqual(
+      result,
+      attempt === 5
+        ? {
+            acked: ['exhausted-reply'],
+            retried: [],
+          }
+        : {
+            acked: [],
+            retried: [{ id: 'exhausted-reply', delaySeconds: 30 * attempt }],
+          },
+    );
     now += 30_000 * attempt;
   }
   assert.equal(outbound().at(-1), failureNotice);
@@ -446,8 +455,8 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   assert.deepEqual(
     { ...failedConversation },
     {
-      ai_paused: 1,
-      handoff_reason: 'Falha técnica no atendimento automático',
+      ai_paused: 0,
+      handoff_reason: null,
       reply_scheduled_for: null,
     },
   );
@@ -493,8 +502,8 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     );
   };
   assert.deepEqual(await deliver(env, inbox, message('stale-reply', staleReply, 5)), {
-    acked: [],
-    retried: [{ id: 'stale-reply', delaySeconds: 150 }],
+    acked: ['stale-reply'],
+    retried: [],
   });
   assert.equal(sent.length, sendsBeforeSupersession);
   const newer = db.sqlite

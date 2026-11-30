@@ -1,3 +1,4 @@
+import { cleanAssistantHistory } from '../../attendance/text';
 import { commercialAccess, tenantConfig } from '../../account/access';
 import { effectivePlan, graceUntil } from '../../billing/plans';
 import type { ChatTurn } from '../../shared/claude';
@@ -28,6 +29,7 @@ export type Delivery = {
   meetingOffer?: MeetingOffer;
   tags?: string[];
   technicalFailure?: true;
+  staticFallback?: true;
 };
 
 export class DeferredWhatsAppReply extends Error {
@@ -130,16 +132,31 @@ export async function replyHistory(
   job: ChannelReplyJob,
   firstMessageId: number,
   text: string,
+  identifyMessages = false,
 ) {
   const { results } =
-    await env.DB.prepare(`SELECT body,direction FROM messages WHERE tenant_id=?1 AND conversation_id=?2
+    await env.DB.prepare(`SELECT id,body,direction FROM messages WHERE tenant_id=?1 AND conversation_id=?2
     AND id<?3 AND body IS NOT NULL ORDER BY id DESC LIMIT 20`)
       .bind(job.tenantId, job.conversationId, firstMessageId)
-      .all<{ body: string; direction: 'in' | 'out' }>();
-  const history: ChatTurn[] = results.reverse().map((message) => ({
+      .all<{ id: number; body: string; direction: 'in' | 'out' }>();
+  const turns: ChatTurn[] = results.reverse().map((message) => ({
     role: message.direction === 'in' ? 'user' : 'assistant',
-    content: message.body,
+    content:
+      identifyMessages && message.direction === 'in'
+        ? `[Mensagem ${message.id}] ${message.body}`
+        : message.body,
   }));
+  const older = cleanAssistantHistory(turns.slice(0, -10), 10, 1500);
+  const summary = older
+    .map(
+      ({ role, content }) =>
+        `${role === 'user' ? 'Cliente' : 'Atendimento'}: ${content.slice(0, 130)}`,
+    )
+    .join('\n')
+    .slice(0, 1500);
+  const history = cleanAssistantHistory(turns.slice(-10), 10, 1500, false);
+  if (summary)
+    history.unshift({ role: 'user', content: 'Histórico anterior (trechos):\n' + summary });
   while (history.length && history[0].role !== 'user') history.shift();
   history.push({ role: 'user', content: text || '[Mídia recebida]' });
   return history;

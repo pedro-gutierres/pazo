@@ -28,7 +28,9 @@ import {
 } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { BotConfig, Env, ProfessionalRecord } from '../shared/types';
-import { hasQualifiedLead, type SimulationAction } from './actions';
+import type { SimulationAction } from './actions';
+import type { QualificationEvidence } from './qualification-repo';
+import { approvedFallback, containsPrice } from './reply-guards';
 import { buildSystemPromptParts } from './prompt';
 import { EMPTY_REPLY_MESSAGE, redactSecrets, WAIT_FOR_TEAM, withoutActionTags } from './text';
 import { buildAttendanceTools, executeCatalogLookup, executeGetCheckoutLink } from './tools';
@@ -69,6 +71,10 @@ export interface BookAppointmentOutcome {
 }
 
 export interface AttendanceRuntime {
+  qualification?: {
+    answered: number[];
+    save: (evidence: QualificationEvidence) => Promise<boolean>;
+  };
   beforeModel?: () => Promise<boolean>;
   beforeAction?: () => Promise<boolean>;
   hasPreviousMeetingOffer?: () => Promise<boolean>;
@@ -85,6 +91,7 @@ export interface AttendanceRuntime {
 
 export interface AttendanceEngineInput {
   env: Env;
+  tenantId?: string;
   mode: 'production' | 'simulation';
   channel: SupportedChannel;
   config: BotConfig;
@@ -96,6 +103,7 @@ export interface AttendanceEngineInput {
   canBookCatalog: boolean;
   scheduleMode?: string | null;
   returningCustomer?: boolean;
+  customerProfile?: { name: string | null; tags: unknown; lastBooking: unknown };
   nowBrasiliaStr?: string;
   existingAppointments?: {
     scheduled_at: string;
@@ -105,6 +113,7 @@ export interface AttendanceEngineInput {
   }[];
   professionals?: ProfessionalRecord[];
   history: ChatTurn[];
+  contactMessage?: string;
   attachments?: readonly ImageAttachment[];
   runtime: AttendanceRuntime;
 }
@@ -118,6 +127,7 @@ export interface AttendanceEngineResult {
   meetingOffer?: MeetingOffer;
   tags?: string[];
   simulationAction?: SimulationAction;
+  forceText?: boolean;
 }
 
 function cleanString(value: unknown, max = 160): string {
@@ -218,10 +228,17 @@ export async function runAttendanceEngine(
     nowBrasiliaStr,
     existingAppointments,
     professionals,
-    history,
+    history: inputHistory,
     attachments,
     runtime,
   } = input;
+  const selectedEffort = rule?.behavior?.effort;
+  const effort =
+    selectedEffort && selectedEffort !== 'auto'
+      ? selectedEffort
+      : rule?.objective_type === 'qualify_handoff'
+        ? 'medium'
+        : env.CLAUDE_EFFORT;
   const simulation = mode === 'simulation';
   const promptConfig = input.promptConfig ?? config;
   const promptRule = input.promptRule !== undefined ? input.promptRule : rule;
@@ -237,6 +254,7 @@ export async function runAttendanceEngine(
       allowCatalogActions,
       canBookCatalog,
       returningCustomer,
+      customerProfile: input.customerProfile,
       modules,
       agendaEnabled: modules.agenda,
       nowBrasiliaStr,
@@ -256,8 +274,38 @@ export async function runAttendanceEngine(
     simulation,
   });
 
+  const history = inputHistory;
+  const questions =
+    rule?.objective_type === 'qualify_handoff' ? rule.steps.qualification_questions : [];
+  const answered = new Set(runtime.qualification?.answered);
+  const missing = () => questions.findIndex((_, index) => !answered.has(index + 1));
+  if (questions.length) {
+    const promptQuestions =
+      promptRule?.objective_type === 'qualify_handoff'
+        ? promptRule.steps.qualification_questions
+        : questions;
+    const checklist = promptQuestions
+      .map(
+        (question, index) =>
+          `${index + 1}. [${answered.has(index + 1) ? 'validada' : 'pendente'}] ${question}`,
+      )
+      .join('\n');
+    system.dynamicContext += `\nChecklist da regra:\n${checklist}\nAssocie respostas a mensagens identificadas com registrar_evidencia_qualificacao antes de qualquer oferta.`;
+  }
   const messages = buildClaudeMessages(history, attachments, simulation);
 
+  const fallback = (question: string) =>
+    approvedFallback(
+      attendance.unfilled_fallback,
+      attendance.handoff_phone,
+      config.emergency_contact,
+      question,
+    );
+  const safeLink = (link: string) =>
+    simulation ? 'Contato de WhatsApp (exemplo): https://example.com/whatsapp' : link;
+  let canonicalReply: string | undefined;
+  let canonicalLink: string | undefined;
+  let checkoutLink: string | undefined;
   let finalText = '';
   let lastToolFallback = '';
   let followUpLink: string | undefined;
@@ -272,7 +320,13 @@ export async function runAttendanceEngine(
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (runtime.beforeModel && !(await runtime.beforeModel())) return null;
 
-    const turn = await askClaudeTurn(env, { mode, channel }, system, messages, tools);
+    const turn = await askClaudeTurn(
+      env,
+      { mode, channel, effort, tenantId: input.tenantId },
+      system,
+      messages,
+      tools,
+    );
     if (turn.text) finalText = turn.text;
 
     if (!turn.toolUses.length) break;
@@ -280,18 +334,52 @@ export async function runAttendanceEngine(
     const toolResults: ToolResultBlock[] = [];
     let aborted = false;
 
-    for (const tool of turn.toolUses) {
+    const orderedTools = [
+      ...turn.toolUses.filter((tool) => tool.name === 'registrar_evidencia_qualificacao'),
+      ...turn.toolUses.filter((tool) => tool.name !== 'registrar_evidencia_qualificacao'),
+    ];
+    for (const tool of orderedTools) {
       const args = tool.input ?? {};
       let payload: Record<string, unknown>;
       let isError = false;
 
       switch (tool.name) {
+        case 'registrar_evidencia_qualificacao': {
+          const { question_id, message_id, excerpt } = args;
+          if (
+            typeof question_id === 'number' &&
+            Number.isInteger(question_id) &&
+            question_id > 0 &&
+            question_id <= questions.length &&
+            typeof message_id === 'number' &&
+            Number.isSafeInteger(message_id) &&
+            typeof excerpt === 'string' &&
+            excerpt.trim() &&
+            excerpt.length <= 500 &&
+            (!runtime.beforeAction || (await runtime.beforeAction())) &&
+            (await runtime.qualification?.save({ question_id, message_id, excerpt }))
+          ) {
+            answered.add(question_id);
+            payload = { ok: true };
+          } else {
+            isError = true;
+            payload = { ok: false, error: 'invalid_qualification_evidence' };
+          }
+          break;
+        }
+
         case 'consultar_catalogo': {
           payload = executeCatalogLookup(config, rule, allowCatalogActions, args);
           break;
         }
 
         case 'obter_link_compra': {
+          if (missing() >= 0) {
+            console.info('[ATTENDANCE_OFFER_BLOCKED]', { channel, mode, action: tool.name });
+            isError = true;
+            payload = { ok: false, error: 'not_qualified' };
+            break;
+          }
           const result = executeGetCheckoutLink(config, rule, allowCatalogActions, args);
           payload = result;
           isError = !result.ok;
@@ -299,6 +387,7 @@ export async function runAttendanceEngine(
             if (!result.inRule) catalogAction = true;
             if (result.mode === 'checkout_link' && result.checkout_url) {
               extraAllowedUrls.add(result.checkout_url);
+              checkoutLink = result.checkout_url;
               lastToolFallback = `Aqui está o link para adquirir ${result.product_name}: ${result.checkout_url}`;
             } else if (result.mode === 'manual_instructions' && result.payment_instructions) {
               lastToolFallback = result.payment_instructions;
@@ -317,7 +406,7 @@ export async function runAttendanceEngine(
             };
             break;
           }
-          if (!hasQualifiedLead(rule, args)) {
+          if (missing() >= 0) {
             isError = true;
             payload = {
               ok: false,
@@ -374,7 +463,7 @@ export async function runAttendanceEngine(
             allowCatalogActions,
             args,
           );
-          if (isMeeting && !hasQualifiedLead(rule, args)) {
+          if (missing() >= 0) {
             isError = true;
             payload = {
               ok: false,
@@ -458,8 +547,11 @@ export async function runAttendanceEngine(
           if (booking.ok) {
             if (!inRule) catalogAction = true;
             simulationAction = 'schedule';
+            canonicalReply =
+              booking.message ||
+              `📅 ${validService.name} · ${formatBookingTime(booking.scheduledAt ?? scheduledAt)} · com ${booking.professionalName}`;
             if (isMeeting && meeting?.room_link) {
-              followUpLink = simulation
+              canonicalLink = simulation
                 ? 'Link da sala (exemplo): https://example.com/sala'
                 : 'Link da sala: ' + meeting.room_link;
             }
@@ -523,11 +615,7 @@ export async function runAttendanceEngine(
             };
             break;
           }
-          if (
-            rule?.objective_type === 'qualify_handoff' &&
-            !isSupport &&
-            !hasQualifiedLead(rule, args)
-          ) {
+          if (rule?.objective_type === 'qualify_handoff' && !isSupport && missing() >= 0) {
             isError = true;
             payload = {
               ok: false,
@@ -558,6 +646,11 @@ export async function runAttendanceEngine(
           if (!canCommercialHandoff) supportHandoff = true;
           simulationAction = 'handoff';
 
+          if (isSupport && attendance.unfilled_fallback === 'contato_suporte') {
+            const support = fallback(reason);
+            canonicalReply ??= support.reply;
+            if (support.link) followUpLink = safeLink(support.link);
+          }
           const whatsappLink = canCommercialHandoff ? ruleWhatsAppLink(rule) : undefined;
           if (whatsappLink) {
             followUpLink = simulation
@@ -605,9 +698,14 @@ export async function runAttendanceEngine(
       });
     }
 
+    if (canonicalReply) break;
+
     // If the model already returned visible text alongside only non-error terminal/CRM calls and stopped naturally, no extra round needed.
     const onlySilentTools = turn.toolUses.every(
-      (t) => t.name === 'registrar_crm' || t.name === 'transferir_para_equipe',
+      (t) =>
+        t.name === 'registrar_crm' ||
+        t.name === 'transferir_para_equipe' ||
+        t.name === 'registrar_evidencia_qualificacao',
     );
     const anyError = toolResults.some((res) => res.is_error === true);
     if (turn.stopReason !== 'tool_use' && turn.text && onlySilentTools && !anyError) {
@@ -615,7 +713,12 @@ export async function runAttendanceEngine(
     }
 
     messages.push({ role: 'assistant', content: turn.content });
-    messages.push({ role: 'user', content: toolResults });
+    messages.push({
+      role: 'user',
+      content: turn.toolUses.map(
+        (tool) => toolResults.find((result) => result.tool_use_id === tool.id)!,
+      ),
+    });
   }
 
   let reply = withoutActionTags(finalText, Infinity);
@@ -635,9 +738,33 @@ export async function runAttendanceEngine(
     }
   }
 
+  if (!canonicalReply && missing() >= 0) {
+    console.info('[ATTENDANCE_QUALIFICATION_PENDING]', { channel, mode });
+    reply = supportHandoff ? WAIT_FOR_TEAM : questions[missing()];
+    if (!supportHandoff) followUpLink = undefined;
+    if (simulation) reply = redactSecrets(reply);
+  }
+
+  if (!canonicalReply && attendance.price_strategy === 'nunca' && containsPrice(reply)) {
+    console.info('[ATTENDANCE_PRICE_BLOCKED]', { channel, mode });
+    const safe = fallback((input.contactMessage ?? history.at(-1)?.content ?? '').slice(0, 240));
+    reply = safe.reply;
+    if (safe.link) followUpLink ??= safeLink(safe.link);
+    if (checkoutLink) canonicalLink ??= checkoutLink;
+    if (
+      !attendance.unfilled_fallback ||
+      attendance.unfilled_fallback === 'aguardar_especialista' ||
+      attendance.unfilled_fallback === 'aguardar_humano'
+    ) {
+      handoff ??= 'Dúvida sobre preço';
+      supportHandoff = true;
+    }
+  }
+
   return {
-    reply,
-    followUpLink,
+    reply: canonicalReply ?? reply,
+    forceText: Boolean(canonicalReply),
+    followUpLink: [canonicalLink, followUpLink].filter(Boolean).join('\n\n') || undefined,
     handoff,
     supportHandoff,
     catalogAction,

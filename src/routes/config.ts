@@ -40,7 +40,7 @@ export async function handleConfigRoutes(
       const cfg = (await getTenantConfig(env.DB, tenantId)) || { clinic_name: '' };
       return area === 'business'
         ? jsonResponse({ config: cfg })
-        : jsonResponse({ config: channelConfig(cfg, channel) });
+        : jsonResponse({ config: channelConfig(cfg, channel, auth.tenant.phone_number_id) });
     }
     if (request.method !== 'PATCH') return jsonResponse({ error: 'Método não permitido' }, 405);
     try {
@@ -104,6 +104,11 @@ export async function handleConfigRoutes(
         delete patch.confirmation;
         delete patch.previous_rule_id;
         validateConfigPatch(patch, area);
+        if (channel !== 'whatsapp' && Object.hasOwn(patch, 'typing_indicator'))
+          return jsonResponse(
+            { error: 'O indicador de digitação está disponível no WhatsApp.' },
+            400,
+          );
         const cfg = tenantConfig(auth.tenant);
         const selected = channelConfig(cfg, channel).rule_id ?? null;
         if (previousRuleId !== undefined && previousRuleId !== selected) {
@@ -173,7 +178,10 @@ export async function handleConfigRoutes(
       }
       return jsonResponse({
         success: true,
-        config: area === 'business' ? config : channelConfig(config, channel),
+        config:
+          area === 'business'
+            ? config
+            : channelConfig(config, channel, auth.tenant.phone_number_id),
         ...(soloProfessionalId !== undefined ? { solo_professional_id: soloProfessionalId } : {}),
       });
     } catch (err) {

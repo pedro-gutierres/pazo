@@ -3,6 +3,41 @@ import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/htt
 import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
 
+// Diagnóstico temporário: descreve o formato do payload da Meta sem expor conteúdo.
+function metaEventShape(payload: unknown) {
+  const root = payload as { object?: unknown; entry?: unknown } | null;
+  const entries = Array.isArray(root?.entry) ? root.entry : [];
+  return {
+    object: typeof root?.object === 'string' ? root.object : null,
+    entryCount: entries.length,
+    entries: entries.slice(0, 5).map((rawEntry) => {
+      const entry = (rawEntry ?? {}) as Record<string, unknown>;
+      const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
+      const changes = Array.isArray(entry.changes) ? entry.changes : [];
+      return {
+        entryKeys: Object.keys(entry),
+        messagingCount: messaging.length,
+        events: messaging.slice(0, 5).map((rawEvent) => {
+          const event = (rawEvent ?? {}) as Record<string, unknown>;
+          const message = (event.message ?? null) as Record<string, unknown> | null;
+          const sender = (event.sender ?? {}) as Record<string, unknown>;
+          const recipient = (event.recipient ?? {}) as Record<string, unknown>;
+          return {
+            eventKeys: Object.keys(event),
+            messageKeys: message ? Object.keys(message) : null,
+            senderIsEntry: sender.id === entry.id,
+            recipientIsEntry: recipient.id === entry.id,
+            echo: message?.is_echo === true,
+          };
+        }),
+        changeFields: changes.map((rawChange) =>
+          String((rawChange as { field?: unknown } | null)?.field ?? ''),
+        ),
+      };
+    }),
+  };
+}
+
 export async function handleInstagramWebhook(
   request: Request,
   env: Env,
@@ -47,6 +82,7 @@ export async function handleInstagramWebhook(
   } catch {
     return reply('bad json', 400);
   }
+  console.info('[INSTAGRAM_WEBHOOK_SHAPE]', metaEventShape(payload));
   const jobs = instagramTransport.extractJobs(payload);
   const knownAccounts = new Map<
     string,

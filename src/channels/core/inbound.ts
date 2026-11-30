@@ -2,7 +2,6 @@ import { commercialAccess, tenantConfig } from '../../account/access';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account/auth';
 import { finishPlanUsage, reservePlanUsage } from '../../billing/plans';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../../db';
-import { resolveAttendance } from '../../rules/contract';
 import { loadChannelRule } from '../../rules/repository';
 import { audioSeconds } from '../../shared/audio-duration';
 import { mimeToExtension } from '../../shared/media';
@@ -28,7 +27,8 @@ import {
 } from '../instagram/instagram-accounts-repo';
 import { DeferredWhatsAppReply } from './reply-context';
 import { instagramTransport, whatsappTransport } from './transport';
-import { arrayBufferToBase64 } from '../whatsapp/whatsapp';
+import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
+import { arrayBufferToBase64, sendTypingIndicator } from '../whatsapp/whatsapp';
 import { recordWhatsAppHealth } from '../whatsapp/whatsapp-health';
 import {
   claimMedia,
@@ -211,7 +211,7 @@ export async function ingestInbound(
   const config = tenantConfig(tenant);
   const rule = await loadChannelRule(env.DB, tenant.id, config, channel);
   const access = commercialAccess(tenant, Date.now(), channel, account, rule);
-  const delay = resolveAttendance(rule, access.modules.agenda).response_delay_seconds;
+  const configuredDelay = rule?.behavior?.response_delay_seconds;
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body =
     job.text?.trim() ||
@@ -220,7 +220,8 @@ export async function ingestInbound(
       : type === 'image'
         ? '[Imagem recebida]'
         : null);
-  const scheduledFor = Date.now() + delay * 1000;
+  const now = Date.now();
+  const scheduledFor = now + Math.min(configuredDelay ?? 90, 90) * 1000;
   const message = instagram
     ? await recordInstagramInbound(
         env.DB,
@@ -241,56 +242,89 @@ export async function ingestInbound(
         tenant.whatsapp_ai_version ?? 0,
       );
   if (!message) return;
-  if (!instagram && tenant.wa_health_status === 'unknown')
-    await recordWhatsAppHealth(env, tenant, 'inbound');
-
-  if (!message.media_prepared) {
-    const lease = await claimMedia(env.DB, message.id);
-    if (!lease) throw new DeferredWhatsAppReply(15);
-    try {
-      await completeMedia(
-        env.DB,
-        message.id,
-        lease,
-        await prepareInboundMedia(env, tenant, job, message.id, body),
-      );
-    } catch (error) {
-      await releaseMedia(env.DB, message.id, lease);
-      throw error;
-    }
+  if (message.status === 'received' && configuredDelay !== 0) {
+    await scheduleInboundBatch(
+      env.DB,
+      tenant.id,
+      conversation.id,
+      message.id,
+      now,
+      configuredDelay,
+    );
   }
+  const indicator =
+    !instagram &&
+    config.channels?.whatsapp?.typing_indicator_phone_id === job.phoneNumberId &&
+    message.status === 'received'
+      ? (async () => {
+          if (!(await claimInboundIndicator(env.DB, tenant.id, conversation.id, message.id)))
+            return;
+          const success = await (async () => {
+            const token = await resolveTenantAccessToken(tenant, env);
+            return token
+              ? sendTypingIndicator(env, job.phoneNumberId, token, job.waMessageId)
+              : false;
+          })().catch(() => false);
+          console.info('[WHATSAPP_TYPING_INDICATOR]', { tenantId: tenant.id, success });
+        })().catch(() =>
+          console.info('[WHATSAPP_TYPING_INDICATOR]', { tenantId: tenant.id, success: false }),
+        )
+      : undefined;
 
-  if (skipReply) return message.id;
-  const latest = await conversationForTenant(env.DB, tenant.id, channel, conversation.id);
-  if (
-    message.status !== 'received' ||
-    latest?.last_inbound_msg_id !== message.id ||
-    latest.reply_scheduled_for == null
-  )
-    return;
-  const source = {
-    kind: 'reply' as const,
-    tenantId: tenant.id,
-    conversationId: conversation.id,
-    triggerMessageId: message.id,
-  };
-  const reply: ChannelReplyJob = instagram
-    ? {
-        ...source,
-        channel: 'instagram',
-        externalAccountId: job.externalAccountId,
-        externalContactId: job.externalContactId,
-        channelAccountId: job.channelAccountId,
-        connectionVersion: job.connectionVersion,
+  try {
+    if (!instagram && tenant.wa_health_status === 'unknown')
+      await recordWhatsAppHealth(env, tenant, 'inbound');
+
+    if (!message.media_prepared) {
+      const lease = await claimMedia(env.DB, message.id);
+      if (!lease) throw new DeferredWhatsAppReply(15);
+      try {
+        await completeMedia(
+          env.DB,
+          message.id,
+          lease,
+          await prepareInboundMedia(env, tenant, job, message.id, body),
+        );
+      } catch (error) {
+        await releaseMedia(env.DB, message.id, lease);
+        throw error;
       }
-    : {
-        ...source,
-        channel: 'whatsapp',
-        phoneNumberId: job.phoneNumberId,
-        from: conversation.external_contact_id,
-        contactName: job.contactName,
-      };
-  const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
-  if (delay === 0 && remaining === 0) await processReply(env, reply, attempt);
-  else await env.INBOX.send(reply, { delaySeconds: remaining });
+    }
+
+    if (skipReply) return message.id;
+    const latest = await conversationForTenant(env.DB, tenant.id, channel, conversation.id);
+    if (
+      message.status !== 'received' ||
+      latest?.last_inbound_msg_id !== message.id ||
+      latest.reply_scheduled_for == null
+    )
+      return;
+    const source = {
+      kind: 'reply' as const,
+      tenantId: tenant.id,
+      conversationId: conversation.id,
+      triggerMessageId: message.id,
+    };
+    const reply: ChannelReplyJob = instagram
+      ? {
+          ...source,
+          channel: 'instagram',
+          externalAccountId: job.externalAccountId,
+          externalContactId: job.externalContactId,
+          channelAccountId: job.channelAccountId,
+          connectionVersion: job.connectionVersion,
+        }
+      : {
+          ...source,
+          channel: 'whatsapp',
+          phoneNumberId: job.phoneNumberId,
+          from: conversation.external_contact_id,
+          contactName: job.contactName,
+        };
+    const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
+    if (configuredDelay === 0 && remaining === 0) await processReply(env, reply, attempt);
+    else await env.INBOX.send(reply, { delaySeconds: remaining });
+  } finally {
+    await indicator;
+  }
 }

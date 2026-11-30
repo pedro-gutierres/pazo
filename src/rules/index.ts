@@ -6,3 +6,5 @@ export {
   ruleReference,
   ruleVersion,
 } from './repository';
+
+export { validateEffectiveRule } from './effective-rule';

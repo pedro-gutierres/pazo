@@ -68,9 +68,9 @@ export async function patchTenantConfig(
   validateConfigPatch(patch, area);
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare('SELECT name, bot_config, modules_json FROM tenants WHERE id=?1')
+      .prepare('SELECT name, bot_config, modules_json, phone_number_id FROM tenants WHERE id=?1')
       .bind(tenantId)
-      .first<{ name: string; bot_config: string; modules_json: string }>();
+      .first<{ name: string; bot_config: string; modules_json: string; phone_number_id: string }>();
     if (!row) throw new Error('Negócio não encontrado.');
     let old: BotConfig;
     try {
@@ -92,11 +92,19 @@ export async function patchTenantConfig(
       const ruleId =
         patch.rule_id === undefined ? settings.rule_id : (patch.rule_id as string | null);
       const allow = patch.allow_catalog_actions ?? settings.allow_catalog_actions;
+      const typingPhone =
+        channel === 'whatsapp' &&
+        (patch.typing_indicator === true
+          ? row.phone_number_id
+          : patch.typing_indicator === false
+            ? null
+            : old.channels?.whatsapp?.typing_indicator_phone_id);
       next.channels = {
         ...next.channels,
         [channel]: {
           ...(ruleId ? { rule_id: ruleId } : {}),
           ...(allow ? { allow_catalog_actions: true } : {}),
+          ...(typingPhone ? { typing_indicator_phone_id: typingPhone } : {}),
         },
       };
     }

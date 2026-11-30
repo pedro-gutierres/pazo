@@ -1,5 +1,5 @@
 import { commercialAccess, tenantConfig } from '../account/access';
-import { finishPlanUsage, reservePlanUsage } from '../billing/plans';
+import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing/plans';
 import {
   formatBookingTime,
   futureCatalogSlot,
@@ -24,6 +24,7 @@ import {
   createAppointment,
   findNextMeetingSlot,
   getUpcomingAppointments,
+  getAppointmentById,
   listProfessionals,
 } from '../db';
 import {
@@ -32,14 +33,16 @@ import {
   resolveAttendance,
   type ResolvedRule,
 } from '../rules/contract';
-import { normalizeVisionMime, type ImageAttachment } from '../shared/claude';
+import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import { prepareVoice } from '../shared/voice';
 import { runAttendanceEngine, type AttendanceRuntime, type MeetingProposalOutcome } from './engine';
 import { EMPTY_REPLY_MESSAGE, WAIT_FOR_TEAM } from './text';
 import { hasReplyUrl, splitReplyText, whatsappReplyLimit } from './reply-parts';
-import { shouldUseVoiceReply } from './voice-decision';
+import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
+import { readQualification, saveQualification } from './qualification-repo';
+import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
 
 const UNSUPPORTED_MESSAGE =
   'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
@@ -186,6 +189,7 @@ export async function generateReplyDelivery(
   rows: InboundRow[],
   expected: string,
   returningCustomer = false,
+  retriesExhausted = true,
 ): Promise<Delivery | null> {
   const channel = job.channel ?? 'whatsapp';
   const config = tenantConfig(tenant);
@@ -215,6 +219,14 @@ export async function generateReplyDelivery(
     return loadedOffer;
   };
 
+  const execution = await reserveClaudeExecution(env.DB, tenant.id);
+  const unavailable =
+    'O atendimento automático está temporariamente indisponível. Você pode mandar sua mensagem por aqui e tentar novamente mais tarde.';
+  if (!execution) {
+    console.info('[ATTENDANCE_CLAUDE_CIRCUIT_FALLBACK]', { tenantId: tenant.id, channel });
+    return { signature: expected, text: unavailable, parts: [unavailable], staticFallback: true };
+  }
+  let outcome: 'success' | 'failure' | 'neutral' = 'neutral';
   let engineResult: Awaited<ReturnType<typeof runAttendanceEngine>> | undefined;
   const imageUsageKeys: string[] = [];
   let imageNotice = '';
@@ -234,7 +246,14 @@ export async function generateReplyDelivery(
       });
     }
 
-    const history = await replyHistory(env, job, rows[0].id, usefulText);
+    const qualify = rule?.objective_type === 'qualify_handoff';
+    const currentText = qualify
+      ? rows.flatMap((row) => (row.body ? [`[Mensagem ${row.id}] ${row.body}`] : [])).join('\n\n')
+      : usefulText;
+    const history = await replyHistory(env, job, rows[0].id, currentText, qualify);
+    const progress = qualify
+      ? await readQualification(env.DB, tenant.id, job.conversationId, rule)
+      : null;
     const [appointments, professionals] = canBookAny
       ? await Promise.all([
           getUpcomingAppointments(env.DB, tenant.id),
@@ -242,6 +261,13 @@ export async function generateReplyDelivery(
         ])
       : [[], []];
     const runtime: AttendanceRuntime = {
+      qualification:
+        qualify && progress
+          ? {
+              answered: progress.results.map((evidence) => evidence.question_id),
+              save: (evidence) => saveQualification(env.DB, job, rule, evidence),
+            }
+          : undefined,
       beforeModel: async () => Boolean(await currentReply(env, job, run, expected)),
       beforeAction: async () => Boolean(await currentReply(env, job, run, expected)),
       hasPreviousMeetingOffer: async () => Boolean(await getPreviousOffer()),
@@ -403,15 +429,15 @@ export async function generateReplyDelivery(
           };
         }
 
-        const formattedTime = formatBookingTime(finalScheduledAt);
+        const booking = await getAppointmentById(env.DB, tenant.id, created.id!);
+        if (!booking) throw new Error('ATTENDANCE_BOOKING_NOT_FOUND');
+        const formattedTime = formatBookingTime(booking.scheduled_at);
         return {
           ok: true,
-          scheduledAt: finalScheduledAt,
+          scheduledAt: booking.scheduled_at,
           formattedTime,
-          professionalName: professional.name,
-          message: isMeeting
-            ? `Reunião agendada para ${formattedTime} com ${professional.name}.`
-            : `Horário reservado para ${offer.name} em ${formattedTime}.`,
+          professionalName: booking.professional_name ?? undefined,
+          message: `📅 ${booking.procedure} · ${formattedTime} · com ${booking.professional_name}`,
         };
       },
 
@@ -447,33 +473,47 @@ export async function generateReplyDelivery(
       },
     };
 
-    engineResult = await runAttendanceEngine({
-      env,
-      mode: 'production',
-      channel,
-      config,
-      rule,
-      modules: access.modules,
-      allowCatalogActions,
-      canBookCatalog,
-      scheduleMode: tenant.schedule_mode,
-      returningCustomer,
-      nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
-      existingAppointments: appointments.map((item) => ({
-        scheduled_at: item.scheduled_at,
-        duration: item.duration || '30 min',
-        professional_id: item.professional_id,
-        professional_name: item.professional_name,
-      })),
-      professionals,
-      history,
-      attachments: images,
-      runtime,
-    });
+    try {
+      engineResult = await runAttendanceEngine({
+        env,
+        mode: 'production',
+        tenantId: tenant.id,
+        channel,
+        config,
+        rule,
+        modules: access.modules,
+        allowCatalogActions,
+        canBookCatalog,
+        scheduleMode: tenant.schedule_mode,
+        returningCustomer,
+        customerProfile: returningCustomer
+          ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)
+          : undefined,
+        nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
+        existingAppointments: appointments.map((item) => ({
+          scheduled_at: item.scheduled_at,
+          duration: item.duration || '30 min',
+          professional_id: item.professional_id,
+          professional_name: item.professional_name,
+        })),
+        professionals,
+        history,
+        contactMessage: usefulText,
+        attachments: images,
+        runtime,
+      });
+      if (engineResult) outcome = 'success';
+    } catch (error) {
+      if (!(error instanceof ClaudeRequestError) || (!retriesExhausted && !execution.probe))
+        throw error;
+      outcome = 'failure';
+      return { signature: expected, text: unavailable, parts: [unavailable], staticFallback: true };
+    }
   } finally {
-    await Promise.all(
-      imageUsageKeys.map((key) => finishPlanUsage(env, tenant.id, 'images', key, !engineResult)),
-    );
+    await Promise.all([
+      finishClaudeExecution(env.DB, tenant.id, execution.probe, outcome),
+      ...imageUsageKeys.map((key) => finishPlanUsage(env, tenant.id, 'images', key, !engineResult)),
+    ]);
   }
 
   if (!engineResult) return null;
@@ -493,6 +533,7 @@ async function formatDelivery(
   expected: string,
   result: {
     reply: string;
+    forceText?: boolean;
     followUpLink?: string;
     handoff?: string;
     supportHandoff?: true;
@@ -508,27 +549,42 @@ async function formatDelivery(
   const instagram = job.channel === 'instagram';
 
   let voiceKey: string | undefined;
-  const shouldUseVoice =
-    format.voice_replies &&
-    (typeof format.voice_reply_percentage === 'number'
-      ? await shouldUseVoiceReply(
-          job.conversationId,
-          run.reply_epoch,
-          format.voice_reply_percentage,
+  const preference = instagram
+    ? null
+    : await conversationVoice(env.DB, job, run, async () => {
+        const voice = format.voice_id || env.ELEVENLABS_VOICE_ID;
+        if (
+          format.voice_replies &&
+          voice &&
+          (rows[0].media_type === 'audio' || rows[0].body?.startsWith('[Áudio transcrito]:')) &&
+          (await planUsage(env, tenant)).available.voice !== 0
         )
-      : rows.some((row) => row.body?.startsWith('[Áudio transcrito]:')));
+          return 'voice:' + voice;
+        return 'text';
+      });
   if (
     !instagram &&
+    !result.forceText &&
     !followUpLink &&
     !hasReplyUrl(text) &&
     text.length <= whatsappReplyLimit &&
-    shouldUseVoice
+    format.voice_replies &&
+    preference?.startsWith('voice:')
   ) {
     try {
-      voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, format.voice_id))?.key;
+      voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, preference.slice(6)))?.key;
+      if (!voiceKey) console.info('[ATTENDANCE_VOICE_TEXT_FALLBACK]', { tenantId: tenant.id });
     } catch {
-      console.warn('[VOICE_UNAVAILABLE]', { tenantId: tenant.id });
+      console.info('[ATTENDANCE_VOICE_TEXT_FALLBACK]', {
+        tenantId: tenant.id,
+        reason: 'synthesis_error',
+      });
     }
+  } else if (!format.voice_replies && preference?.startsWith('voice:')) {
+    console.info('[ATTENDANCE_VOICE_TEXT_FALLBACK]', {
+      tenantId: tenant.id,
+      reason: 'rule_disabled',
+    });
   }
 
   const paragraphs =

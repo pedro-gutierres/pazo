@@ -82,20 +82,8 @@ export function buildBehaviorSection(
         : '- Se estiver fora do horário comercial, explique ao cliente que o suporte especializado funciona durante o horário comercial informado, que uma pessoa da equipe entrará em contato em breve, e chame transferir_para_equipe.',
     );
   } else if (attendance.unfilled_fallback === 'contato_suporte') {
-    const rawPhone =
-      attendance.handoff_phone?.replace(/\D+/g, '') ||
-      cfg.emergency_contact?.replace(/\D+/g, '') ||
-      '';
-    const waPhone =
-      rawPhone.startsWith('55') && rawPhone.length >= 12
-        ? rawPhone
-        : rawPhone
-          ? `55${rawPhone}`
-          : '';
     lines.push(
-      waPhone
-        ? `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com ${isSolo ? 'o responsável' : 'o suporte especializado'} enviando o link clicável https://wa.me/${waPhone}?text= seguido de um resumo curto da dúvida do cliente codificado para URL (URL-encoded), para que ele apenas envie a mensagem pronta.`
-        : `- Caso não possa, não deva ou não consiga responder uma pergunta, peça para o cliente entrar em contato com ${isSolo ? 'o responsável' : 'o suporte especializado'} (${cfg.emergency_contact || `canal ${humanOwner}`}).`,
+      '- Caso não possa responder uma pergunta, chame transferir_para_equipe com support=true e um resumo curto da dúvida em reason. O servidor monta a orientação de suporte.',
     );
   } else if (attendance.unfilled_fallback === 'contato_secundario') {
     lines.push(

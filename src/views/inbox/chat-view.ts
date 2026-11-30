@@ -63,7 +63,7 @@ export const INBOX_CHAT_VIEW_HTML = `
 
         <!-- LADO DIREITO: RELÓGIO BRASÍLIA EM TEMPO REAL + BOTÃO DE IA -->
         <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
-          <button id="openChatTracking" type="button" hidden class="pazo-secondary" aria-label="Oportunidade, vendas e follow-up">
+          <button id="openChatTracking" type="button" hidden class="pazo-secondary" aria-label="Detalhes da conversa">
             <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span class="hidden sm:inline">Oportunidade</span>
           </button>
           <!-- WIDGET DE DATA E HORA SINCRONIZADA EM TEMPO REAL (BRASÍLIA 24H) -->
@@ -164,7 +164,11 @@ export const INBOX_CHAT_VIEW_HTML = `
           <span data-handoff-reason></span>
         </div>
 
-        <div id="chatTrackingHome">
+        <div id="chatTrackingHome" class="space-y-3">
+        <section id="chatQualification" hidden class="space-y-2 rounded-xl border border-pazo-line bg-pazo-soft p-3 text-xs" aria-labelledby="chatQualificationHeading">
+          <h3 id="chatQualificationHeading" class="font-semibold text-pazo-text">Qualificação</h3>
+          <ul id="chatQualificationItems" class="space-y-2 break-words"></ul>
+        </section>
           <section id="chatTrackingCard" hidden class="space-y-3 rounded-xl border border-pazo-line bg-pazo-soft p-3 text-xs" aria-labelledby="chatTrackingHeading">
             <h3 id="chatTrackingHeading" class="text-xs font-semibold text-pazo-text">Origem do tráfego</h3>
             <dl id="chatAttributionDetails" class="space-y-1 break-words"></dl>
@@ -213,8 +217,8 @@ export const INBOX_CHAT_VIEW_HTML = `
         </button>
       </div>
     </aside>
-    <dialog id="chatTrackingDialog" class="pazo-tracking-dialog pazo-card space-y-3" aria-labelledby="chatTrackingHeading">
-      <div id="chatTrackingMobile"></div>
+    <dialog id="chatTrackingDialog" class="pazo-tracking-dialog pazo-card space-y-3" aria-label="Detalhes da conversa">
+      <div id="chatTrackingMobile" class="space-y-3"></div>
       <form method="dialog"><button class="pazo-secondary">Fechar</button></form>
     </dialog>
     </div>
