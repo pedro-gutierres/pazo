@@ -14,17 +14,17 @@ export async function handleUpdateAppointmentStatus(id, newStatus) {
     });
     if (!response.ok) throw new Error();
     await loadAppointments();
-    showToast('Status da consulta atualizado!', 'emerald');
+    showToast('Situação do agendamento atualizada!', 'emerald');
   } catch (err) {
-    showToast('Não foi possível alterar o status da consulta.', 'rose');
+    showToast('Não foi possível alterar a situação do agendamento.', 'rose');
   }
 }
 
 export async function handleDeleteAppointment(id) {
   await window.pazoUI.runConfirmedAction(
     {
-      title: 'Excluir consulta?',
-      action: 'Excluir consulta',
+      title: 'Excluir agendamento?',
+      action: 'Excluir agendamento',
       danger: true,
     },
     async () => {

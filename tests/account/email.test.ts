@@ -126,12 +126,15 @@ test('sendPasswordResetEmail renders both 6-digit code and one-click URL when pr
   }
 });
 
-test('sendWelcomeEmail renders greeting and dashboard login link', async () => {
+test('sendWelcomeEmail renders a multichannel greeting and dashboard login link', async () => {
   const env = { RESEND_API_KEY: 're_welcome_key' } as Env;
   const mock = mockResend((body) => {
     assert.match(body.subject, /Bem-vindo/);
     assert.match(body.html, /Dra\. Mariana/);
+    assert.match(body.html, /atendimento e agendamento com IA no WhatsApp e Instagram/);
+    assert.doesNotMatch(body.html, /recepção/);
     assert.match(body.html, /pazo\.dev\/login/);
+    assert.match(body.text, /atendimento e agendamento com IA no WhatsApp e Instagram/);
     return { data: { id: 'welcome_123' } };
   });
 
@@ -170,6 +173,14 @@ test('sendSubscriptionConfirmedEmail renders plan tier, cycle and benefits', asy
     assert.match(body.subject, /Assinatura confirmada: Plano Pro/);
     assert.match(body.html, /Plano Pro · Mensal/);
     assert.match(body.html, /Válido até: <strong>20\/12\/2026<\/strong>/);
+    assert.match(body.html, /WhatsApp e Instagram/);
+    assert.match(body.html, /Agenda inteligente/);
+    assert.match(body.html, /Compreensão de texto, áudio e imagem/);
+    assert.match(body.html, /Transbordo com um clique para sua equipe/);
+    assert.match(body.text, /WhatsApp e Instagram/);
+    assert.match(body.text, /Agenda inteligente/);
+    assert.match(body.text, /compreensão de texto, áudio e imagem/);
+    assert.match(body.text, /transbordo com um clique para sua equipe/);
     assert.match(body.html, /pazo\.dev\/home/);
     return { data: { id: 'sub_email_ok' } };
   });

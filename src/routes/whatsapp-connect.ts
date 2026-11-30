@@ -41,7 +41,8 @@ export async function handleWhatsAppConnectRoutes(
   if (activePortal.kind !== 'main' && action !== 'status' && action !== 'disconnect') {
     return jsonResponse(
       {
-        error: 'A conexão com a Meta e a consulta do PIN ficam no painel principal (pazo.dev).',
+        error:
+          'A conexão com a Meta e a visualização do código de segurança (PIN) ficam no painel principal (pazo.dev).',
         code: 'MAIN_DOMAIN_REQUIRED',
       },
       403,

@@ -7,18 +7,18 @@ export const INBOX_SETTINGS_VIEW_HTML = `
     <p id="settingsWhatsappNotice" class="pazo-field-hint" role="status"></p>
     <div class="flex flex-wrap gap-2">
       <button type="button" id="btnLaunchEmbeddedSignup" class="pazo-primary" disabled>Conectar WhatsApp</button>
-      <button type="button" id="btnWhatsappPin" class="pazo-secondary" hidden>Ver PIN de registro</button>
+      <button type="button" id="btnWhatsappPin" class="pazo-secondary" hidden>Ver código de segurança (PIN)</button>
       <button type="button" id="btnDisconnectWhatsapp" class="pazo-secondary" hidden>Desconectar</button>
     </div>
     <p id="settingsWhatsappHint" class="pazo-field-hint">Use um número novo ou conecte o número que você já usa no WhatsApp Business.</p>
     <p id="settingsWhatsappSync" class="pazo-field-hint" role="status" hidden></p>
     <dialog id="whatsappPinDialog" class="pazo-tracking-dialog pazo-card space-y-3" aria-labelledby="whatsappPinTitle">
-      <h3 id="whatsappPinTitle">PIN de registro do WhatsApp</h3>
+      <h3 id="whatsappPinTitle">Código de segurança do número (PIN)</h3>
       <form id="whatsappPinForm" class="space-y-3">
-        <p class="pazo-field-hint">Confirme sua senha para ver o PIN deste número.</p>
+        <p class="pazo-field-hint">Confirme sua senha para ver o código de segurança de 6 dígitos deste número. Guarde-o caso precise reconectar ou transferir o número no futuro.</p>
         <label class="block" for="whatsappPinPassword">Senha atual</label>
         <input class="pazo-input w-full" id="whatsappPinPassword" name="currentPassword" type="password" autocomplete="current-password" required maxlength="128">
-        <button id="whatsappPinSubmit" class="pazo-primary" type="submit">Mostrar PIN</button>
+        <button id="whatsappPinSubmit" class="pazo-primary" type="submit">Mostrar código</button>
       </form>
       <p id="whatsappPinResult" role="status"></p>
       <form method="dialog"><button class="pazo-secondary">Fechar</button></form>

@@ -176,7 +176,10 @@ export async function finishWhatsAppSignup(
     if (!attempt.token_enc) {
       const payload = signupPayload(body);
       if (payload.coexistence && (!env.WA_IMPORT || !env.MEDIA_BUCKET)) {
-        throw retry('A Coexistência está temporariamente indisponível.', 'COEXISTENCE_UNAVAILABLE');
+        throw retry(
+          'A conexão junto com o app WhatsApp Business está temporariamente indisponível.',
+          'COEXISTENCE_UNAVAILABLE',
+        );
       }
       try {
         token = await exchangeMetaOAuthCode(apiEnv, appId, secret, payload.code);
@@ -277,7 +280,7 @@ export async function finishWhatsAppSignup(
     const confirmedRegistration = info.platform_type === 'CLOUD_API' && info.status === 'CONNECTED';
     if (coexistence && (info.is_on_biz_app !== true || info.platform_type !== 'CLOUD_API')) {
       throw retry(
-        'A Meta ainda está confirmando a Coexistência. Use Continuar conexão.',
+        'A Meta ainda está confirmando a conexão com o app WhatsApp Business. Use Continuar conexão.',
         'COEXISTENCE_PENDING',
       );
     }
@@ -309,7 +312,7 @@ export async function finishWhatsAppSignup(
       const pin = await decryptEncryptedTenantTokenForEnv(pinEnc, env);
       if (!pin)
         throw retry(
-          'O PIN de registro não está disponível. Entre em contato com o suporte.',
+          'O código de segurança (PIN) não está disponível. Entre em contato com o suporte.',
           'PIN_UNAVAILABLE',
         );
       const result = await registerWhatsAppNumber(apiEnv, token, phone, pin);
@@ -413,13 +416,13 @@ export async function revealWhatsAppPin(
 ) {
   if (tenant.owner_user_id !== user.id)
     throw new WhatsAppSignupError(
-      'Somente o titular pode consultar o PIN.',
+      'Somente o titular pode consultar o código de segurança (PIN).',
       403,
       'PIN_OWNER_REQUIRED',
     );
   if (!tenant.wa_registration_pin_enc)
     throw new WhatsAppSignupError(
-      'Este número não tem um PIN gerado pelo Pazo.',
+      'Este número não tem um código de segurança (PIN) gerado pelo Pazo.',
       404,
       'PIN_NOT_FOUND',
     );
@@ -451,7 +454,7 @@ export async function revealWhatsAppPin(
   const pin = await decryptEncryptedTenantTokenForEnv(stored, env);
   if (!pin)
     throw new WhatsAppSignupError(
-      'O PIN não está disponível para esta conexão.',
+      'O código de segurança (PIN) não está disponível para esta conexão.',
       404,
       'PIN_NOT_FOUND',
     );

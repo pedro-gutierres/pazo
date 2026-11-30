@@ -135,7 +135,7 @@ export async function handleBilling(
   try {
     rawBody = await request.json();
   } catch {
-    return jsonResponse({ error: 'JSON inválido.' }, 400);
+    return jsonResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
   }
   if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
     return jsonResponse({ error: 'Dados inválidos.' }, 400);

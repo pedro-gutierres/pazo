@@ -102,7 +102,7 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
   try {
     rawEvent = JSON.parse(raw);
   } catch {
-    return jsonResponse({ error: 'JSON inválido.' }, 400);
+    return jsonResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
   }
   if (!rawEvent || typeof rawEvent !== 'object')
     return jsonResponse({ error: 'Evento inválido.' }, 400);

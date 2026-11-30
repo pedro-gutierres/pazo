@@ -11,8 +11,8 @@ export function planCards(inbox = false, offers: Record<string, PlanOffer> | typ
       const annual = Number((plan.yearly / 1200).toFixed(2));
       const features = [
         plan.workspaces === null
-          ? 'Negócios ilimitados'
-          : `Até ${plan.workspaces} ${plan.workspaces === 1 ? 'negócio ativo' : 'negócios ativos'}`,
+          ? 'Workspaces ilimitados'
+          : `Até ${plan.workspaces} ${plan.workspaces === 1 ? 'workspace ativo' : 'workspaces ativos'}`,
         plan.responses === null
           ? 'Respostas automáticas com IA ilimitadas'
           : `${tier === 'free' ? 'Até ' : ''}${plan.responses.toLocaleString('pt-BR')} respostas automáticas com IA/mês`,

@@ -103,7 +103,7 @@ function validateRule(
   const enabled = +booleanInput(item.enabled ?? true, 'Estado do passo');
   const delay = item.delay_minutes;
   if (typeof delay !== 'number' || !Number.isInteger(delay) || delay < 1 || delay > 43_200)
-    throw new CrmInputError('Escolha um atraso de 1 a 43.200 minutos.');
+    throw new CrmInputError('Escolha um tempo de espera entre 1 minuto e 30 dias.');
   const windowMode = item.window_mode;
   const messageMode = item.message_mode;
   if (
@@ -207,7 +207,7 @@ async function putFollowupConfig(request: Request, env: Env, tenant: Tenant) {
         (item) => item.name === step.template_name && item.language === step.template_language,
       );
       if (!templateMatches(template, JSON.parse(step.template_params_json)))
-        throw new CrmInputError('Selecione um template aprovado e mapeie todas as variáveis.');
+        throw new CrmInputError('Selecione um modelo aprovado e preencha todas as variáveis.');
     }
   }
   const layout = (items: FollowupRule[]) =>
@@ -313,7 +313,7 @@ export async function workspaceCrmRoutes(
   const isCrm = crm.includes(path);
   if (!isCrm && !followup.includes(path)) return null;
   if (path !== crm[0] && !canManage)
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+    return jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403);
   const modules = parseWorkspaceModules(tenant);
   if (isCrm ? !modules.crm : !modules.followup) return disabled();
   try {

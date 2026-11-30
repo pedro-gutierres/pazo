@@ -242,21 +242,25 @@ async function saveBusinessConfig() {
           crm: true,
           followup: false,
         };
+      const modules = {
+        ...baseModules,
+        followup:
+          currentAccess?.modules?.followup === true ||
+          businessWorkspaceMeta.modules?.followup === true,
+        health: isHealth,
+      };
       try {
         const wsRes = await fetch('/api/workspace/settings', {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             ...(workspaceName ? { name: workspaceName } : {}),
-            modules: {
-              ...baseModules,
-              health: isHealth,
-            },
+            modules,
           }),
         });
         if (wsRes.ok) {
           businessWorkspaceMeta.health = isHealth;
-          businessWorkspaceMeta.modules = { ...baseModules, health: isHealth };
+          businessWorkspaceMeta.modules = modules;
           businessWorkspaceMeta.workspaceLoaded = true;
           if (isSolo) businessWorkspaceMeta.activeProfessionalsCount = 1;
           if (workspaceName) {

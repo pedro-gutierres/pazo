@@ -230,7 +230,7 @@ export function renderChatMessageBody(
       ? html`<div class="relative group">
             <img
               src="${mediaUrl(m.id)}"
-              alt="Foto enviada pelo paciente"
+              alt="Foto enviada pelo contato"
               data-chat-action="image"
               data-msg-id="${m.id}"
               class="w-full max-h-64 object-cover rounded-xl cursor-zoom-in border border-pazo-line bg-pazo-soft"

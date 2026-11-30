@@ -15,10 +15,7 @@ let currentActiveWorkspace: SidebarWorkspace | null = null;
 export let hasTeamDirectory = false;
 
 export function followupAvailable() {
-  return (
-    coreState.currentUser?.canManageWorkspace === true &&
-    window.currentAccess?.modules?.followup === true
-  );
+  return coreState.currentUser?.canManageWorkspace === true;
 }
 
 export function isWorkspaceSelected() {
@@ -37,10 +34,10 @@ export function isWorkspaceSelected() {
 export async function loadSidebarWorkspaces() {
   try {
     const res = await fetch('/api/workspaces');
-    if (!res.ok) throw new Error('Falha ao consultar os negócios (' + res.status + ').');
+    if (!res.ok) throw new Error('Falha ao consultar os workspaces (' + res.status + ').');
     const data = await res.json();
     if (!Array.isArray(data.workspaces))
-      throw new Error('Resposta inválida ao consultar os negócios.');
+      throw new Error('Resposta inválida ao consultar os workspaces.');
     availableWorkspaces = data.workspaces;
     hasTeamDirectory = data.hasTeamDirectory === true;
     if (data.userSlug && window.__PAZO_CONTEXT__) {
@@ -67,16 +64,16 @@ function renderSidebarWorkspaces() {
 
   if (labelEl) {
     if (currentActiveWorkspace) {
-      labelEl.textContent = currentActiveWorkspace.name || 'Meu negócio';
+      labelEl.textContent = currentActiveWorkspace.name || 'Meu workspace';
       renderHtml(iconEl, html`<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>`);
     } else {
-      labelEl.textContent = 'Selecione um negócio';
+      labelEl.textContent = 'Selecione um workspace';
       renderHtml(iconEl, html`<i class="fa-solid fa-layer-group"></i>`);
     }
   }
 
   const workspaceName = document.getElementById('homeWorkspaceName');
-  if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || 'Meu negócio';
+  if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || 'Meu workspace';
 
   const list = document.getElementById('sidebarWorkspacesList');
   if (!list) return;
@@ -95,7 +92,7 @@ function renderSidebarWorkspaces() {
             ${isCurrent ? html`<i class="fa-solid fa-check" aria-hidden="true"></i>` : ''}
           </button>`;
         })}`
-      : html`<p class="pazo-field-hint p-2">Nenhum negócio encontrado.</p>`,
+      : html`<p class="pazo-field-hint p-2">Nenhum workspace encontrado.</p>`,
   );
 }
 
@@ -171,7 +168,7 @@ export async function handleCreateWorkspaceSubmit(event) {
   const errorText = document.getElementById('createWsErrorText');
 
   const name = (nameInput?.value || '').trim();
-  const modules = { agenda: true, tracking: true, crm: true, followup: true, health: false };
+  const modules = { agenda: true, tracking: true, crm: true, followup: false, health: false };
   planLink?.classList.add('hidden');
 
   if (name.length < 2 || name.length > 120) {

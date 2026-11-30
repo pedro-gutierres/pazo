@@ -388,7 +388,7 @@ async function openMetaTest() {
   );
   if (!whatsappReady && !instagramReady) {
     throw new Error(
-      'Salve o dataset, as credenciais e o código de teste do canal antes de testar.',
+      'Salve o ID do Pixel/Dataset, as credenciais e o código de evento de teste do canal antes de testar.',
     );
   }
   const channel = field(testForm, 'channel') as HTMLSelectElement;

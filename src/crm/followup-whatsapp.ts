@@ -54,7 +54,7 @@ export async function connectedFollowupToken(
     throw new FollowupProviderError(
       'whatsapp_not_connected',
       'terminal',
-      'Conecte uma conta WhatsApp com acesso aos templates.',
+      'Conecte uma conta do WhatsApp com acesso aos modelos aprovados.',
     );
   return token;
 }
@@ -149,7 +149,7 @@ export async function listMetaTemplates(
       throw new FollowupProviderError(
         'template_lookup_unavailable',
         'retry',
-        'A consulta de templates da Meta está indisponível.',
+        'A consulta de modelos aprovados da Meta está indisponível.',
       );
     }
     if (!response.ok) {
@@ -157,7 +157,7 @@ export async function listMetaTemplates(
       throw new FollowupProviderError(
         'template_lookup_rejected',
         response.status === 429 || response.status >= 500 ? 'retry' : 'terminal',
-        'A Meta não autorizou a consulta de templates ou está indisponível.',
+        'A Meta não autorizou a consulta de modelos aprovados ou está indisponível.',
       );
     }
     const data = (await response.json().catch(() => null)) as {

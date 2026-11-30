@@ -42,7 +42,7 @@ export async function handleRuleRoutes(
   const auth = await requireSession(request, env, portal);
   if ('response' in auth) return auth.response;
   if (!auth.canManageWorkspace)
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+    return jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403);
 
   const { tenant } = auth;
   const db = env.DB;

@@ -80,7 +80,8 @@ export async function registerAccount(request: Request, env: Env) {
       { 'Set-Cookie': makeSessionCookie(session, new URL(request.url).protocol === 'https:') },
     );
   } catch (error) {
-    if (error instanceof SyntaxError) return jsonResponse({ error: 'JSON inválido.' }, 400);
+    if (error instanceof SyntaxError)
+      return jsonResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
     if (String(error).includes('UNIQUE'))
       return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
     console.error('[REGISTER]', String(error));
@@ -100,7 +101,7 @@ export async function handleOnboarding(
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
   if (!canManage)
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+    return jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403);
   if (path === '/api/onboarding/agenda') {
     if (!parseWorkspaceModules(tenant).agenda)
       return jsonResponse({ error: 'A Agenda está desativada.' }, 403);
@@ -108,7 +109,7 @@ export async function handleOnboarding(
     try {
       rawBody = await request.json();
     } catch {
-      return jsonResponse({ error: 'JSON inválido.' }, 400);
+      return jsonResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
     }
     const body =
       rawBody && typeof rawBody === 'object'

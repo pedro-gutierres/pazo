@@ -206,7 +206,7 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
           <div id="teamBusinessNameSlot">
             <div id="businessNameFieldWrap" class="pazo-field">
               <label id="lblBusinessNameField" for="cfgBusinessName">Nome do negócio *</label>
-              <input type="text" id="cfgBusinessName" maxlength="120" placeholder="Ex: Clínica Sorriso" class="w-full max-w-md">
+              <input type="text" id="cfgBusinessName" maxlength="120" placeholder="Ex: Estúdio Sorriso" class="w-full max-w-md">
             </div>
           </div>
         </div></details>

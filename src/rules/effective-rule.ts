@@ -34,7 +34,7 @@ export async function validateEffectiveRule(
   ) {
     throw new RuleInputError(
       meeting
-        ? 'Escolha um serviço disponível no catálogo e closers ativos vinculados a ele.'
+        ? 'Escolha um serviço disponível no catálogo e profissionais ativos vinculados a ele.'
         : 'Selecione somente itens disponíveis do catálogo deste negócio.',
     );
   }

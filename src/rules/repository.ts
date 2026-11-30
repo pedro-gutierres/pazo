@@ -134,7 +134,7 @@ export async function createRule(
     throw new RuleInputError(
       expectedConfig
         ? 'O catálogo mudou. Revise a seleção.'
-        : 'Escolha closers ativos deste negócio.',
+        : 'Escolha profissionais ativos deste workspace.',
       expectedConfig ? 409 : 400,
     );
 }

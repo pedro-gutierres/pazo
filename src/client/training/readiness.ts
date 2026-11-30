@@ -98,7 +98,7 @@ export function updateCrucialTrainingLockUI() {
   if (schedPatientBtn && dashboardState.activePhone) {
     schedPatientBtn.disabled = !complete;
     schedPatientBtn.title = complete
-      ? 'Agendar consulta deste paciente'
+      ? 'Agendar horário para este contato'
       : 'Complete os dados do negócio para agendar';
   }
 

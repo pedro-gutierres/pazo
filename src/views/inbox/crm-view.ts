@@ -30,26 +30,34 @@ export const CRM_VIEW_HTML = `
 export const FOLLOWUP_VIEW_HTML = `
 <main id="viewFollowup" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
   <div class="mx-auto max-w-5xl space-y-5">
-    <section class="pazo-card space-y-4" aria-labelledby="followupRulesHeading">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="followupRulesHeading" class="font-bold">Cadência de Follow-up</h2>
-        <button id="followupLoadTemplates" type="button" class="pazo-secondary">Carregar templates aprovados</button>
-      </div>
-      <p class="pazo-field-hint">Fuso de envio America/Sao_Paulo. Cada passo conta a partir do último envio confirmado.</p>
-      <form id="followupConfigForm" class="space-y-3">
-        <div id="followupSteps" class="space-y-3"></div>
-        <div class="flex flex-wrap gap-2">
-          <button id="followupAddStep" type="button" class="pazo-secondary">Adicionar passo</button>
-          <button type="submit" class="pazo-primary">Salvar cadência</button>
+    <section id="followupModuleCard" class="pazo-card space-y-3 text-xs" aria-labelledby="followupModuleHeading">
+      <h2 id="followupModuleHeading" class="font-bold text-sm text-pazo-text m-0">Follow-up automático</h2>
+      <p class="pazo-field-hint">Envie mensagens automáticas de acompanhamento no WhatsApp após um atendimento da IA. Ao desativar, envios agendados são cancelados.</p>
+      <label class="pazo-checkbox-line cursor-pointer text-pazo-text"><input type="checkbox" id="followupModuleToggle" role="switch"><span>Ativar Follow-up neste workspace</span></label>
+      <p id="followupModuleStatus" class="pazo-field-hint" role="status" hidden></p>
+    </section>
+    <div id="followupWorkspaceContent" class="space-y-5" hidden>
+      <section class="pazo-card space-y-4" aria-labelledby="followupRulesHeading">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="followupRulesHeading" class="font-bold">Sequência de follow-up</h2>
+          <button id="followupLoadTemplates" type="button" class="pazo-secondary">Carregar modelos aprovados pela Meta</button>
         </div>
-      </form>
-      <p id="followupStatus" role="status" class="pazo-field-hint"></p>
-    </section>
-    <section class="pazo-card space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-bold">Agendamentos e histórico</h2><button id="followupRefresh" type="button" class="pazo-secondary">Atualizar histórico</button>
-      </div>
-      <div id="followupAudit"></div>
-    </section>
+        <p class="pazo-field-hint">Os envios seguem o horário de Brasília. O tempo de cada passo conta a partir da última mensagem confirmada.</p>
+        <form id="followupConfigForm" class="space-y-3">
+          <div id="followupSteps" class="space-y-3"></div>
+          <div class="flex flex-wrap gap-2">
+            <button id="followupAddStep" type="button" class="pazo-secondary">Adicionar passo</button>
+            <button type="submit" class="pazo-primary">Salvar sequência</button>
+          </div>
+        </form>
+        <p id="followupStatus" role="status" class="pazo-field-hint"></p>
+      </section>
+      <section class="pazo-card space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold">Próximos envios e histórico</h2><button id="followupRefresh" type="button" class="pazo-secondary">Atualizar histórico</button>
+        </div>
+        <div id="followupAudit"></div>
+      </section>
+    </div>
   </div>
 </main>`;

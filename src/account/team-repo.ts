@@ -149,7 +149,7 @@ export async function validateWorkspaceScope(
   if (allWorkspaces) return { allWorkspaces: true, workspaceIds: [] };
 
   if (!Array.isArray(workspaceIdsRaw)) {
-    throw new TeamError('Selecione pelo menos um negócio ou marque "Todos os negócios".', 400);
+    throw new TeamError('Selecione pelo menos um workspace ou marque "Todos os workspaces".', 400);
   }
   const uniqueIds = Array.from(
     new Set(
@@ -159,13 +159,13 @@ export async function validateWorkspaceScope(
     ),
   );
   if (uniqueIds.length === 0) {
-    throw new TeamError('Selecione pelo menos um negócio ou marque "Todos os negócios".', 400);
+    throw new TeamError('Selecione pelo menos um workspace ou marque "Todos os workspaces".', 400);
   }
   const owned = await listOwnerWorkspaces(db, ownerUserId);
   const ownedSet = new Set(owned.map((w) => w.id));
   const invalid = uniqueIds.find((id) => !ownedSet.has(id));
   if (invalid) {
-    throw new TeamError('Um ou mais negócios selecionados não pertencem à sua conta.', 400);
+    throw new TeamError('Um ou mais workspaces selecionados não pertencem à sua conta.', 400);
   }
   return { allWorkspaces: false, workspaceIds: uniqueIds };
 }

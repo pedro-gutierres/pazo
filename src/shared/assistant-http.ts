@@ -28,7 +28,7 @@ export async function readAssistantBody(
     return assistantResponse({ error: 'Solicitação muito grande.' }, 413);
   }
   const reader = request.body?.getReader();
-  if (!reader) return assistantResponse({ error: 'JSON inválido.' }, 400);
+  if (!reader) return assistantResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
   try {
     let text = '';
@@ -51,7 +51,7 @@ export async function readAssistantBody(
   } finally {
     reader.releaseLock();
   }
-  return assistantResponse({ error: 'JSON inválido.' }, 400);
+  return assistantResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
 }
 
 export const MAX_ASSISTANT_MESSAGE_LENGTH = 2_000;

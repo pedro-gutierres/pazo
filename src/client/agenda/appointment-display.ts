@@ -99,7 +99,7 @@ export function renderAppointmentsTable() {
         </td>
         <td class="py-3 px-4">
           <div class="font-semibold text-neutral-800 dark:text-neutral-200">
-            ${appointmentLabel(a, 'Avaliação Inicial')}
+            ${appointmentLabel(a, 'Atendimento')}
           </div>
           ${profBadge ? html`<div class="mt-1">${profBadge}</div>` : ''}
         </td>

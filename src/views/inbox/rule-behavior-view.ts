@@ -36,8 +36,8 @@ export const ruleBehaviorHtml = `
         </label>
       </div>
       <div class="pazo-field">
-        <span class="flex items-center gap-1">ID da voz no ElevenLabs<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre ID da voz no ElevenLabs" data-pazo-help="Você pode definir uma voz específica que deseje usar — ela precisa estar cadastrada no ElevenLabs para funcionar corretamente.&#10;&#10;Caso deseje criar ou escolher uma voz específica, acesse o ElevenLabs e cole o ID da voz neste campo. Se deixar em branco, será usada uma voz feminina padrão." data-pazo-help-hover>?</button></span>
-        <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="ID da voz no ElevenLabs" class="w-full max-w-sm">
+        <span class="flex items-center gap-1">Voz personalizada (opcional)<button type="button" class="pazo-inline-help" aria-label="Ajuda sobre voz personalizada" data-pazo-help="Se deixar em branco, a IA usa a voz padrão. Caso queira usar uma voz específica, crie ou escolha uma voz no ElevenLabs e cole o código (ID) dela neste campo." data-pazo-help-hover>?</button></span>
+        <input name="voice_id" maxlength="${limits.voice_id}" autocomplete="off" placeholder="Deixe em branco para usar a voz padrão" aria-label="Voz personalizada (opcional)" class="w-full max-w-sm">
       </div>
     </fieldset>
     <fieldset class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4 space-y-3" data-pricing-handoff-card>
@@ -69,12 +69,13 @@ export const ruleBehaviorHtml = `
     </fieldset>
     <details class="pazo-rule-section rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4">
       <summary class="font-semibold cursor-pointer">Avançado</summary>
-      <label class="pazo-field mt-3">Esforço do modelo
+      <label class="pazo-field mt-3">Nível de raciocínio da IA
         <select name="effort">
           <option value="">Automático</option>
-          <option value="low">Baixo</option>
-          <option value="medium">Médio</option>
+          <option value="low">Mais rápido</option>
+          <option value="medium">Mais detalhado</option>
         </select>
       </label>
+      <p class="pazo-field-hint">No automático, a IA escolhe o nível ideal para cada regra. Use "Mais detalhado" em atendimentos com várias perguntas ou regras complexas.</p>
     </details>
 </section>`;

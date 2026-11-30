@@ -336,7 +336,7 @@ export async function handlePageRoutes(
         );
       }
       return htmlResponse(
-        `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:2rem;"><div><h2>Nenhum negócio liberado no momento</h2><p style="color:#94a3b8">Peça ao responsável da equipe para liberar acesso a pelo menos um negócio.</p></div></body></html>`,
+        `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:2rem;"><div><h2>Nenhum workspace liberado no momento</h2><p style="color:#94a3b8">Peça ao responsável da equipe para liberar acesso a pelo menos um workspace.</p></div></body></html>`,
         200,
       );
     }

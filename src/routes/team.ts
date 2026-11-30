@@ -31,7 +31,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
   const parsed: unknown = await request.json().catch(() => null);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new TeamError('Payload JSON inválido.', 400);
+    throw new TeamError('Não foi possível ler os dados enviados.', 400);
   }
   return parsed as Record<string, unknown>;
 }

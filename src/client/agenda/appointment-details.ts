@@ -16,7 +16,7 @@ export function openAppointmentDetailsModal(id) {
   document.getElementById('detAppId').value = id;
   document.getElementById('detPatientName').innerText = app.patient_name || '-';
   document.getElementById('detPatientPhone').innerText = app.contact_wa_id || '-';
-  document.getElementById('detProcedure').innerText = appointmentLabel(app, 'Avaliação Inicial');
+  document.getElementById('detProcedure').innerText = appointmentLabel(app, 'Atendimento');
 
   const dur = app.duration || getProcedureDuration(app.service_id);
   document.getElementById('detDuration').innerText = dur ? dur + ' estimada' : 'Tempo padrão';
@@ -117,7 +117,7 @@ export async function handleSaveAppointmentDetails() {
     closeAppointmentDetailsModal();
     showToast('Alterações salvas com sucesso!', 'emerald');
   } catch (err) {
-    window.pazoUI.formError(details, err?.message || 'Erro ao salvar alterações da consulta.');
+    window.pazoUI.formError(details, err?.message || 'Erro ao salvar alterações do agendamento.');
   } finally {
     if (saveBtn) {
       saveBtn.disabled = false;
@@ -131,8 +131,8 @@ export async function handleDeleteDetailAppointment() {
   if (!id) return;
   await window.pazoUI.runConfirmedAction(
     {
-      title: 'Excluir consulta?',
-      action: 'Excluir consulta',
+      title: 'Excluir agendamento?',
+      action: 'Excluir agendamento',
       danger: true,
     },
     async () => {
@@ -141,11 +141,11 @@ export async function handleDeleteDetailAppointment() {
         if (!response.ok) throw new Error();
         await loadAppointments();
         if (activeDetailAppointmentIdRef.value === id) closeAppointmentDetailsModal();
-        showToast('Consulta excluída com sucesso!', 'emerald');
+        showToast('Agendamento excluído com sucesso!', 'emerald');
       } catch (err) {
         window.pazoUI.formError(
           document.getElementById('appointmentDetailsModalContent'),
-          'Não foi possível excluir a consulta.',
+          'Não foi possível excluir o agendamento.',
         );
       }
     },

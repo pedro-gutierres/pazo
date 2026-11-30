@@ -229,7 +229,7 @@ export async function sendWelcomeEmail(
   const content = `
     <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Bem-vindo(a) ao Pazo, ${name}!</h1>
     <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #333;">
-      Sua conta foi criada com sucesso. Agora sua recepção conta com atendimento e agendamento inteligentes 24h por dia no WhatsApp.
+      Sua conta foi criada com sucesso. Agora você conta com atendimento e agendamento com IA no WhatsApp e Instagram.
     </p>
     <div style="text-align: center; margin: 28px 0;">
       <a href="https://pazo.dev/login" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
@@ -245,7 +245,7 @@ export async function sendWelcomeEmail(
     to: toEmail,
     subject: 'Bem-vindo(a) ao Pazo',
     html: renderEmailLayout('Bem-vindo(a) ao Pazo', content),
-    text: `Olá ${name}! Sua conta no Pazo foi criada com sucesso. Acesse: https://pazo.dev/login`,
+    text: `Olá ${name}! Sua conta no Pazo foi criada com sucesso. Agora você conta com atendimento e agendamento com IA no WhatsApp e Instagram. Acesse: https://pazo.dev/login`,
   });
 }
 
@@ -291,10 +291,10 @@ export async function sendSubscriptionConfirmedEmail(
 
     <h2 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0c0d0e; text-transform: uppercase; letter-spacing: 0.5px;">O que está liberado:</h2>
     <ul style="margin: 0 0 24px 0; padding-left: 20px; font-size: 14px; line-height: 1.8; color: #444;">
-      <li>Atendimento com IA 24 horas no WhatsApp Oficial</li>
-      <li>Agenda inteligente multi-profissional sem conflito de horários</li>
-      <li>Compreensão e resposta a mensagens de áudio e texto</li>
-      <li>Transbordo com um clique para a equipe humana</li>
+      <li>Atendimento com IA no WhatsApp e Instagram</li>
+      <li>Agenda inteligente</li>
+      <li>Compreensão de texto, áudio e imagem</li>
+      <li>Transbordo com um clique para sua equipe</li>
     </ul>
 
     <div style="text-align: center; margin: 28px 0;">
@@ -312,7 +312,7 @@ export async function sendSubscriptionConfirmedEmail(
     to: options.to,
     subject: `Assinatura confirmada: ${options.planName} · Pazo`,
     html: renderEmailLayout('Assinatura confirmada', content),
-    text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Acesse: https://pazo.dev/home`,
+    text: `Olá ${options.name}! Sua assinatura do ${options.planName} (${options.cycle}) foi confirmada com sucesso. Recursos: atendimento com IA no WhatsApp e Instagram, Agenda inteligente, compreensão de texto, áudio e imagem, e transbordo com um clique para sua equipe. Acesse: https://pazo.dev/home`,
   });
 }
 

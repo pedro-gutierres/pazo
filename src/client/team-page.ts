@@ -53,10 +53,10 @@ function setSlugStatus(message: string, tone: 'neutral' | 'ok' | 'error' = 'neut
 }
 
 function workspaceLabels(allWorkspaces: boolean, workspaceIds: string[]): string {
-  if (allWorkspaces) return 'Todos os negócios';
+  if (allWorkspaces) return 'Todos os workspaces';
   const map = new Map((teamState?.workspaces ?? []).map((w) => [w.id, w.name]));
   const names = workspaceIds.map((id) => map.get(id)).filter((n): n is string => Boolean(n));
-  if (!names.length) return 'Nenhum negócio ativo';
+  if (!names.length) return 'Nenhum workspace ativo';
   if (names.length <= 2) return names.join(', ');
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
@@ -81,7 +81,7 @@ function renderWorkspaceCheckboxes(containerId: string, nameAttr: string, select
   if (!workspaces.length) {
     renderHtml(
       container,
-      html`<p class="pazo-field-hint col-span-full m-0">Nenhum negócio ativo cadastrado ainda.</p>`,
+      html`<p class="pazo-field-hint col-span-full m-0">Nenhum workspace ativo cadastrado ainda.</p>`,
     );
     return;
   }
@@ -461,7 +461,7 @@ async function handleSendTeamInvite(event: Event) {
       );
 
   if (!allWorkspaces && workspaceIds.length === 0) {
-    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
+    showToast('Selecione pelo menos um workspace ou marque "Todos os workspaces".', 'amber');
     return;
   }
 
@@ -578,7 +578,7 @@ async function handleSaveTeamMemberEdit(event: Event) {
       );
 
   if (!allWorkspaces && workspaceIds.length === 0) {
-    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
+    showToast('Selecione pelo menos um workspace ou marque "Todos os workspaces".', 'amber');
     return;
   }
 

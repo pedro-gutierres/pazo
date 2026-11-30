@@ -1,4 +1,5 @@
 import { button, el, field, localDate, select, workspaceApi, type Stage } from './crm-widgets';
+import { showToast } from './core/feedback';
 import type { FollowupMode, TemplateVariable } from '../crm/followup-contract';
 import type { FollowupTemplate } from '../crm/followup-whatsapp';
 
@@ -31,8 +32,16 @@ type AuditEntry = {
 const form = document.getElementById('followupConfigForm') as HTMLFormElement | null;
 const rows = document.getElementById('followupSteps');
 const status = document.getElementById('followupStatus');
+const moduleToggle = document.getElementById('followupModuleToggle') as HTMLInputElement | null;
+const workspaceContent = document.getElementById('followupWorkspaceContent');
 const base = '/api/workspace/followup';
 const week = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const delayUnits = {
+  minutes: { label: 'minutos', factor: 1, max: 43200 },
+  hours: { label: 'horas', factor: 60, max: 720 },
+  days: { label: 'dias', factor: 1440, max: 30 },
+} as const;
+type DelayUnit = keyof typeof delayUnits;
 let templates: FollowupTemplate[] | undefined;
 let config: Config | undefined;
 let generation = 0;
@@ -54,11 +63,21 @@ function templateKey(name: string | null, language: string | null) {
   return name && language ? JSON.stringify([name, language]) : '';
 }
 
+function naturalDelayUnit(delayMinutes: number): DelayUnit {
+  if (delayMinutes % 1440 === 0) return 'days';
+  if (delayMinutes % 60 === 0) return 'hours';
+  return 'minutes';
+}
+
+function isDelayUnit(value: string): value is DelayUnit {
+  return Object.hasOwn(delayUnits, value);
+}
+
 function renderTemplates(step: Step, area: HTMLElement) {
   area.replaceChildren();
   const key = templateKey(step.template_name, step.template_language);
   const options = [
-    { value: '', label: 'Selecione um template' },
+    { value: '', label: 'Selecione um modelo aprovado' },
     { value: key, label: (step.template_name || '') + ' · ' + (step.template_language || '') },
   ];
   if (!key || templates?.some((item) => templateKey(item.name, item.language) === key))
@@ -76,7 +95,7 @@ function renderTemplates(step: Step, area: HTMLElement) {
     if (template && !template.compatible) option.disabled = true;
   }
   control.required = true;
-  area.append(field('Template aprovado', control));
+  area.append(field('Modelo aprovado pela Meta', control));
   control.addEventListener('change', () => {
     const template = templates?.find(
       (item) => templateKey(item.name, item.language) === control.value,
@@ -94,7 +113,11 @@ function renderTemplates(step: Step, area: HTMLElement) {
   if (current) area.append(el('p', current.preview, 'pazo-field-hint'));
   else if (!templates)
     area.append(
-      el('p', 'Carregue os templates da WABA para alterar a seleção.', 'pazo-field-hint'),
+      el(
+        'p',
+        'Clique em "Carregar modelos aprovados pela Meta" para alterar a seleção.',
+        'pazo-field-hint',
+      ),
     );
   for (const param of step.template_params) {
     const row = el('div', undefined, 'crm-filters');
@@ -131,7 +154,8 @@ function draw() {
   if (!config || !rows) return;
   rows.replaceChildren();
   document.getElementById('followupAddStep')!.disabled = config.steps.length >= 5;
-  if (!config.steps.length) rows.append(el('p', 'Cadência sem passos.', 'pazo-field-hint'));
+  if (!config.steps.length)
+    rows.append(el('p', 'Nenhum passo configurado ainda.', 'pazo-field-hint'));
   for (const [index, step] of config.steps.entries()) {
     const section = el('section', undefined, 'crm-card');
     section.append(el('h3', 'Passo ' + (index + 1), 'font-bold'));
@@ -145,17 +169,35 @@ function draw() {
     const delay = el('input');
     delay.type = 'number';
     delay.min = '1';
-    delay.max = '43200';
+    delay.step = '1';
     delay.required = true;
-    delay.value = String(step.delay_minutes);
-    delay.addEventListener('input', () => {
-      step.delay_minutes = Number(delay.value);
-    });
+    const unitName = naturalDelayUnit(step.delay_minutes);
+    const selectedUnit = delayUnits[unitName];
+    delay.max = String(selectedUnit.max);
+    delay.value = String(step.delay_minutes / selectedUnit.factor);
+    const unit = select(
+      Object.entries(delayUnits).map(([value, item]) => ({
+        value,
+        label: item.label,
+      })),
+      unitName,
+    );
+    const updateDelay = () => {
+      if (!isDelayUnit(unit.value)) throw new Error('Unidade de tempo inválida.');
+      const selected = delayUnits[unit.value];
+      delay.max = String(selected.max);
+      step.delay_minutes = Math.max(
+        1,
+        Math.min(43200, Math.round(Number(delay.value) * selected.factor)),
+      );
+    };
+    delay.addEventListener('input', updateDelay);
+    unit.addEventListener('change', updateDelay);
     const mode = select(
       [
         { value: 'fixed', label: 'Texto fixo · dentro de 24h' },
         { value: 'ai_contextual', label: 'Texto da IA · dentro de 24h' },
-        { value: 'meta_template', label: 'Template oficial · após 24h' },
+        { value: 'meta_template', label: 'Modelo aprovado da Meta · após 24h' },
       ],
       step.message_mode,
     );
@@ -165,7 +207,8 @@ function draw() {
     });
     general.append(
       field('Ativo', enabled),
-      field('Atraso em minutos', delay),
+      field('Aguardar', delay),
+      field('Unidade', unit),
       field('Tipo de envio', mode),
     );
     section.append(general);
@@ -185,7 +228,7 @@ function draw() {
       section.append(
         field(
           step.message_mode === 'fixed'
-            ? 'Texto com {{nome}} e {{negocio}}'
+            ? 'Mensagem (use {{nome}} para o nome do contato e {{negocio}} para o nome do negócio)'
             : 'Instrução breve para a IA',
           body,
         ),
@@ -274,16 +317,16 @@ const reasons: Record<string, string> = {
   opt_out: 'Descadastro',
   ai_paused: 'IA pausada',
   followup_paused: 'Follow-up pausado',
-  configuration_changed: 'Cadência alterada',
+  configuration_changed: 'Sequência alterada',
   module_disabled: 'Módulo desativado',
   outside_24h_window: 'Fora da janela de envio',
   workspace_paused: 'Atendimento pausado',
   stage_ineligible: 'Estágio inelegível',
   delivery_uncertain: 'Envio sem confirmação',
   history_cleared: 'Histórico limpo',
-  template_unavailable: 'Template indisponível',
-  response_quota: 'Cota da IA atingida',
-  workspace_response_quota: 'Cota de respostas do workspace atingida',
+  template_unavailable: 'Modelo aprovado indisponível',
+  response_quota: 'Limite de respostas do plano atingido',
+  workspace_response_quota: 'Limite de respostas deste workspace atingido',
   ai_unavailable: 'IA temporariamente indisponível',
   meta_131047: 'Janela de envio do WhatsApp encerrada',
   preparation_failed: 'Não foi possível preparar a mensagem',
@@ -338,10 +381,21 @@ async function loadAudit() {
   }
 }
 
+function syncFollowupModuleUI() {
+  const enabled = currentAccess?.modules?.followup === true;
+  if (moduleToggle) moduleToggle.checked = enabled;
+  if (workspaceContent) workspaceContent.hidden = !enabled;
+}
+
 async function loadFollowupView() {
+  syncFollowupModuleUI();
   if (!status) return;
   const current = ++generation;
-  status.textContent = 'Carregando cadência…';
+  if (currentAccess?.modules?.followup !== true) {
+    status.textContent = '';
+    return;
+  }
+  status.textContent = 'Carregando follow-up…';
   try {
     const value = await workspaceApi<Config>(base + '/config');
     if (current !== generation) return;
@@ -354,6 +408,35 @@ async function loadFollowupView() {
   }
   await loadAudit();
 }
+moduleToggle?.addEventListener('change', async () => {
+  const enabled = moduleToggle.checked;
+  moduleToggle.disabled = true;
+  try {
+    const response = await fetch('/api/workspace/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ modules: { followup: enabled } }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar o Follow-up.');
+    if (currentAccess?.modules) currentAccess.modules.followup = enabled;
+    await window.loadOnboarding?.();
+    window.syncWorkspaceGatingUI?.();
+    await loadFollowupView();
+    showToast(
+      enabled ? 'Follow-up ativado neste workspace.' : 'Follow-up desativado neste workspace.',
+      'emerald',
+    );
+  } catch (error) {
+    moduleToggle.checked = !enabled;
+    showToast(
+      error instanceof Error ? error.message : 'Não foi possível atualizar o Follow-up.',
+      'rose',
+    );
+  } finally {
+    moduleToggle.disabled = false;
+  }
+});
 document.getElementById('followupAddStep')?.addEventListener('click', () => {
   if (config && config.steps.length < 5) {
     config.steps.push(emptyStep());
@@ -364,16 +447,17 @@ document.getElementById('followupLoadTemplates')?.addEventListener('click', asyn
   const control = event.currentTarget as HTMLButtonElement;
   if (control.disabled || !status) return;
   control.disabled = true;
-  status.textContent = 'Carregando templates…';
+  status.textContent = 'Carregando modelos aprovados…';
   try {
     const data = await workspaceApi<{ templates: FollowupTemplate[] }>(base + '/templates');
     templates = data.templates;
     draw();
     status.textContent = templates.length
-      ? 'Templates aprovados carregados.'
-      : 'Nenhum template aprovado nesta WABA.';
+      ? 'Modelos aprovados carregados.'
+      : 'Nenhum modelo aprovado encontrado nesta conta do WhatsApp.';
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'Falha ao consultar templates.';
+    status.textContent =
+      error instanceof Error ? error.message : 'Não foi possível consultar os modelos aprovados.';
   } finally {
     control.disabled = false;
   }
@@ -393,7 +477,7 @@ form?.addEventListener('submit', async (event) => {
       })),
     });
     draw();
-    status.textContent = 'Cadência salva.';
+    status.textContent = 'Sequência de follow-up salva.';
     await loadAudit();
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Falha ao salvar.';

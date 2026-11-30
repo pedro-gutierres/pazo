@@ -170,7 +170,7 @@ export const INBOX_CHAT_VIEW_HTML = `
           <ul id="chatQualificationItems" class="space-y-2 break-words"></ul>
         </section>
           <section id="chatTrackingCard" hidden class="space-y-3 rounded-xl border border-pazo-line bg-pazo-soft p-3 text-xs" aria-labelledby="chatTrackingHeading">
-            <h3 id="chatTrackingHeading" class="text-xs font-semibold text-pazo-text">Origem do tráfego</h3>
+            <h3 id="chatTrackingHeading" class="text-xs font-semibold text-pazo-text">Origem do contato</h3>
             <dl id="chatAttributionDetails" class="space-y-1 break-words"></dl>
             <div id="chatCrmDetail" hidden class="space-y-2 border-t border-pazo-line pt-3"></div>
             <div id="chatFollowupDetail" hidden class="space-y-2 border-t border-pazo-line pt-3"></div>
@@ -178,7 +178,7 @@ export const INBOX_CHAT_VIEW_HTML = `
               <h4 class="font-semibold text-pazo-text">Vendas registradas</h4>
               <p id="chatConversionTotal"></p>
               <ul id="chatConversionList" class="space-y-2"></ul>
-              <button id="toggleChatConversion" type="button" class="pazo-secondary" aria-expanded="false" aria-controls="chatConversionForm">Registrar conversão / venda (R$)</button>
+              <button id="toggleChatConversion" type="button" class="pazo-secondary" aria-expanded="false" aria-controls="chatConversionForm">Registrar venda (R$)</button>
               <form id="chatConversionForm" hidden class="space-y-2">
                 <label class="pazo-field">Valor em reais<input name="value" type="number" inputmode="decimal" min="0.01" step="0.01" required class="w-full max-w-[12rem]"></label>
                 <label class="pazo-field">Observação (opcional)<textarea name="notes" maxlength="1000" rows="2"></textarea></label>

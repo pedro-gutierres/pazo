@@ -4,40 +4,29 @@ import { activeChatChannel } from './context';
 
 export function detectProcedureFromChat(msgs) {
   const container = document.getElementById('sideProcedureDetected');
-  const allText = msgs
-    .map((m) => m.body)
-    .join(' ')
-    .toLowerCase();
-
-  const procedures = [
-    'botox',
-    'toxina botulínica',
-    'preenchimento',
-    'harmonização',
-    'clareamento',
-    'aparelho',
-    'invisalign',
-    'implante',
-    'lentes',
-    'canal',
-    'limpeza',
-    'siso',
-    'papada',
-  ];
-
-  const found = procedures.filter((p) => allText.includes(p));
+  const normalize = (text: string) =>
+    text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  const allText = normalize(msgs.map((m) => String(m.body ?? '')).join(' '));
+  const items = dashboardState.currentConfig?.procedure_items ?? [];
+  const found = items
+    .filter((item) => item.checked !== false && typeof item.name === 'string' && item.name.trim())
+    .map((item) => item.name.trim())
+    .filter((name) => allText.includes(normalize(name)));
   if (found.length > 0) {
     renderHtml(
       container,
       html`${found.map(
-        (p) => html`<span
-          class="inline-block px-2 py-0.5 rounded-md bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] font-bold text-[10px] mr-1 mb-1 capitalize border border-[var(--pazo-accent-line)] "
-          >${p}</span
+        (name) => html`<span
+          class="inline-block px-2 py-0.5 rounded-md bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] font-bold text-[10px] mr-1 mb-1 border border-[var(--pazo-accent-line)] "
+          >${name}</span
         >`,
       )}`,
     );
   } else {
-    container.innerText = 'Em análise pela conversa...';
+    container.innerText = 'Nenhum interesse identificado ainda.';
   }
 }
 

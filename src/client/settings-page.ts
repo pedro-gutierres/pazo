@@ -74,13 +74,13 @@ async function handleUpdateWorkspaceName(event) {
           agenda: true,
           tracking: true,
           crm: true,
-          followup: true,
+          followup: currentAccess?.modules?.followup === true,
           health: document.querySelector('input[name="wsHealthMode"]:checked')?.value === 'yes',
         },
       }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do negócio.');
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do workspace.');
     await loadOnboarding();
     await loadClinicConfig();
     await loadWorkspaceSettingsView();

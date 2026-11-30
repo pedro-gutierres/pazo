@@ -17,13 +17,13 @@ export const INBOX_TEAM_VIEW_HTML = `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label class="pazo-field" for="teamNameInput">
             <span>Nome da equipe *</span>
-            <input id="teamNameInput" type="text" required minlength="2" maxlength="80" placeholder="Ex: Clínica Viva" class="w-full">
+            <input id="teamNameInput" type="text" required minlength="2" maxlength="80" placeholder="Ex: Equipe Viva" class="w-full">
           </label>
 
           <div class="pazo-field">
             <label for="teamSlugInput">Endereço do portal *</label>
             <div class="pazo-subdomain-field">
-              <input id="teamSlugInput" type="text" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" placeholder="clinica-viva" autocomplete="off" spellcheck="false">
+              <input id="teamSlugInput" type="text" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" placeholder="equipe-viva" autocomplete="off" spellcheck="false">
               <span id="teamDomainSuffix" class="pazo-subdomain-suffix">.pazo.dev</span>
             </div>
             <p id="teamSlugStatus" class="pazo-field-hint mt-1" role="status" aria-live="polite"></p>
@@ -90,14 +90,14 @@ export const INBOX_TEAM_VIEW_HTML = `
               <input type="radio" name="teamInviteRole" value="member" checked>
               <div>
                 <span class="font-semibold text-pazo-text block">Atendente</span>
-                <span class="text-[11px] text-pazo-muted block mt-0.5">Acessa apenas Conversas, Funil e Agenda dos negócios liberados.</span>
+                <span class="text-[11px] text-pazo-muted block mt-0.5">Acessa apenas Conversas, Funil e Agenda dos workspaces liberados.</span>
               </div>
             </label>
             <label class="pazo-team-role-option cursor-pointer">
               <input type="radio" name="teamInviteRole" value="admin">
               <div>
                 <span class="font-semibold text-pazo-text block">Gestor</span>
-                <span class="text-[11px] text-pazo-muted block mt-0.5">Configura e opera os negócios liberados + Visão geral filtrada. Sem Equipe ou Plano.</span>
+                <span class="text-[11px] text-pazo-muted block mt-0.5">Configura e opera os workspaces liberados + Visão geral filtrada. Sem Equipe ou Plano.</span>
               </div>
             </label>
           </div>
@@ -105,10 +105,10 @@ export const INBOX_TEAM_VIEW_HTML = `
 
         <div class="pt-3 border-t border-pazo-line/60">
           <fieldset class="space-y-2.5 border-0 p-0 m-0">
-            <legend class="font-semibold text-pazo-text mb-1">Negócios liberados *</legend>
+            <legend class="font-semibold text-pazo-text mb-1">Workspaces liberados *</legend>
             <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
               <input type="checkbox" id="teamInviteAllWorkspaces" checked>
-              <span>Todos os negócios (inclui novos negócios criados no futuro)</span>
+              <span>Todos os workspaces (inclui novos workspaces criados no futuro)</span>
             </label>
             <div id="teamInviteWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
           </fieldset>
@@ -150,7 +150,7 @@ export const INBOX_TEAM_VIEW_HTML = `
               <tr class="bg-pazo-soft text-[11px] text-pazo-muted border-b border-pazo-line">
                 <th class="py-3 px-4 font-semibold">Membro</th>
                 <th class="py-3 px-4 font-semibold">Papel</th>
-                <th class="py-3 px-4 font-semibold">Negócios liberados</th>
+                <th class="py-3 px-4 font-semibold">Workspaces liberados</th>
                 <th class="py-3 px-4 font-semibold text-right">Ações</th>
               </tr>
             </thead>
@@ -175,7 +175,7 @@ export const INBOX_TEAM_VIEW_HTML = `
               <tr class="bg-pazo-soft text-[11px] text-pazo-muted border-b border-pazo-line">
                 <th class="py-3 px-4 font-semibold">Convidado</th>
                 <th class="py-3 px-4 font-semibold">Papel</th>
-                <th class="py-3 px-4 font-semibold">Negócios liberados</th>
+                <th class="py-3 px-4 font-semibold">Workspaces liberados</th>
                 <th class="py-3 px-4 font-semibold text-right">Ações</th>
               </tr>
             </thead>

@@ -108,7 +108,7 @@ export function inboxAccountActionsHtml(
     </button>
     <section id="connectionStatusPopover" class="pazo-header-popover" aria-labelledby="connectionStatusTitle" hidden>
       <h2 id="connectionStatusTitle">Status das conexões</h2>
-      <p id="connectionStatusMessage" role="status">${hasWorkspace ? 'Verificando conexões…' : 'Selecione um negócio para ver as conexões.'}</p>
+      <p id="connectionStatusMessage" role="status">${hasWorkspace ? 'Verificando conexões…' : 'Selecione um workspace para ver as conexões.'}</p>
       <div id="connectionStatusChannels" hidden>
         ${(['whatsapp', 'instagram'] as const)
           .map(

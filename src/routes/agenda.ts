@@ -333,7 +333,7 @@ export async function handleAgendaRoutes(
           return jsonResponse(
             {
               error:
-                'Este profissional possui consultas ou bloqueios. Reorganize os horários antes de remover; você também pode pausá-lo.',
+                'Este profissional possui agendamentos ou bloqueios. Reorganize os horários antes de remover; você também pode pausá-lo.',
             },
             409,
           );
@@ -378,7 +378,7 @@ export async function handleAgendaRoutes(
           conversation_id?: string;
         };
 
-        const pName = body.patientName || body.patient_name || body.name || 'Paciente sem nome';
+        const pName = body.patientName || body.patient_name || body.name || 'Contato sem nome';
         const pPhone = body.contactWaId || body.contact_wa_id || body.phone || '';
         const pSched = body.scheduledAt || body.scheduled_at || 'A combinar';
         const pStatus = body.status || 'pre_agendado';

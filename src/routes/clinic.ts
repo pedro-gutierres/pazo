@@ -47,7 +47,7 @@ export async function handleClinicRoutes(
 
       const tenant = await getTenantById(env.DB, dbUser.tenant_id);
       if (!tenant) {
-        return jsonResponse({ error: 'Clínica não encontrada.' }, 404);
+        return jsonResponse({ error: 'Workspace não encontrado.' }, 404);
       }
 
       const { canManageBilling: isOwner } = await workspacePermissions(
@@ -85,11 +85,11 @@ export async function handleClinicRoutes(
         if (typeof body.name === 'string') {
           const cleanName = body.name.trim();
           if (!cleanName) {
-            return jsonResponse({ error: 'O nome da clínica não pode ficar vazio.' }, 400);
+            return jsonResponse({ error: 'O nome do negócio não pode ficar vazio.' }, 400);
           }
           if (cleanName.length > 120) {
             return jsonResponse(
-              { error: 'Nome da clínica muito longo (máx. 120 caracteres).' },
+              { error: 'Nome do negócio muito longo (máx. 120 caracteres).' },
               400,
             );
           }
@@ -112,7 +112,7 @@ export async function handleClinicRoutes(
         });
 
         if (!updated) {
-          return jsonResponse({ error: 'Clínica não encontrada ou sem alterações.' }, 404);
+          return jsonResponse({ error: 'Workspace não encontrado ou sem alterações.' }, 404);
         }
 
         const tenant = await getTenantById(env.DB, dbUser.tenant_id);
@@ -122,7 +122,7 @@ export async function handleClinicRoutes(
         });
       } catch (err) {
         console.error('Erro em PATCH /api/clinic/profile:', String(err));
-        return jsonResponse({ error: 'Erro ao atualizar dados cadastrais da clínica.' }, 500);
+        return jsonResponse({ error: 'Erro ao atualizar os dados do negócio.' }, 500);
       }
     }
 

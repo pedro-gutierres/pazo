@@ -182,6 +182,7 @@ declare global {
     togglePublicTheme?: () => void;
     happyDOM?: unknown;
     showToast?: (message: string, type?: string) => void;
+    syncWorkspaceGatingUI?: () => void;
     escapeHtml?: (value: unknown) => string;
     updateChatComposer?: () => void;
     openChannelChat?: (

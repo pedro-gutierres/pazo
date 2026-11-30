@@ -249,7 +249,7 @@ export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, 
   channels.hidden = !status;
   message.hidden = Boolean(status);
   message.textContent = !hasWorkspace
-    ? 'Selecione um negócio para ver as conexões.'
+    ? 'Selecione um workspace para ver as conexões.'
     : failed
       ? 'Não foi possível verificar as conexões.'
       : 'Verificando conexões…';

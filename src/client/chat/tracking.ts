@@ -67,7 +67,7 @@ export function renderChatTracking(
   details.hidden = currentAccess?.modules?.tracking !== true;
   document.getElementById('chatTrackingHeading')!.textContent = details.hidden
     ? 'Oportunidade e follow-up'
-    : 'Origem do tráfego';
+    : 'Origem do contato';
   document.getElementById('chatSales')!.hidden = !conversions;
   syncChatTrackingView();
   if (!conversions) return;
@@ -89,11 +89,11 @@ export function renderChatTracking(
     ['Campanha', attribution?.campaign_label],
     ['Anúncio', attribution?.ad_headline || attribution?.ad_source_id],
     [
-      'Clique do WhatsApp',
+      'Anúncio identificado',
       activeChatChannel() === 'whatsapp'
         ? attribution?.has_ctwa_clid
-          ? 'Capturado'
-          : 'Sem identificação'
+          ? 'Sim (rastreamento ativo)'
+          : 'Não identificado'
         : null,
     ],
   ]) {

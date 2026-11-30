@@ -53,7 +53,7 @@ export async function handleOverviewRoutes(
         limit !== null &&
         (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)
       )
-        return invalid('Informe um teto inteiro a partir de zero ou remova o teto.');
+        return invalid('Informe um limite inteiro a partir de zero ou deixe em branco.');
       const write = await env.DB.prepare(
         'UPDATE tenants SET monthly_responses_limit=?3 WHERE id=?1 AND owner_user_id=?2 AND active=1',
       )

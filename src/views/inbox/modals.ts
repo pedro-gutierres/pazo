@@ -20,7 +20,7 @@ export const INBOX_MODALS_HTML = `
   </dialog>
 
   <!-- ======================================================================= -->
-  <!-- MODAL: NOVO AGENDAMENTO DE CONSULTA                                     -->
+  <!-- MODAL: NOVO AGENDAMENTO                                                -->
   <!-- ======================================================================= -->
   <dialog id="appointmentModal" aria-labelledby="appointmentModalTitle" class="pazo-native-modal">
     <div class="pazo-modal-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
@@ -59,7 +59,7 @@ export const INBOX_MODALS_HTML = `
 
         <div>
           <div class="grid grid-cols-2 gap-3">
-            <label class="pazo-field col-span-2" for="appDate">Dia da consulta<input type="date" id="appDate" required></label>
+            <label class="pazo-field col-span-2" for="appDate">Dia do atendimento<input type="date" id="appDate" required></label>
             <label class="pazo-field" for="appHourSelect">Hora<select id="appHourSelect"></select></label>
             <label class="pazo-field" for="appMinuteSelect">Minutos<select id="appMinuteSelect"><option value="00">00</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="50">50</option></select></label>
           </div>
@@ -70,7 +70,7 @@ export const INBOX_MODALS_HTML = `
         </div>
 
         <div class="pazo-field">
-          <label for="appStatus">Status</label>
+          <label for="appStatus">Situação</label>
           <select id="appStatus" class="w-full">
             <option value="agendado">Agendado</option>
             <option value="confirmado">Confirmado</option>
@@ -85,7 +85,7 @@ export const INBOX_MODALS_HTML = `
 
         <div class="pazo-modal-foot">
           <button type="button" data-close-appointment-modal class="pazo-secondary">Cancelar</button>
-          <button type="submit" id="btnSaveAppointmentModal" class="pazo-primary">Salvar consulta</button>
+          <button type="submit" id="btnSaveAppointmentModal" class="pazo-primary">Salvar agendamento</button>
         </div>
       </form>
     </div>
@@ -153,7 +153,7 @@ export const INBOX_MODALS_HTML = `
               </select>
             </div>
             <div class="pazo-field">
-              <label for="detStatus">Status da consulta</label>
+              <label for="detStatus">Situação do agendamento</label>
               <select id="detStatus" class="w-full">
                 <option value="agendado">Agendado</option>
                 <option value="confirmado">Confirmado</option>
@@ -411,10 +411,10 @@ export const INBOX_MODALS_HTML = `
 
         <div class="pt-3 border-t border-pazo-line/60">
           <fieldset class="space-y-2 border-0 p-0 m-0">
-            <legend class="font-semibold text-pazo-text mb-1">Negócios liberados</legend>
+            <legend class="font-semibold text-pazo-text mb-1">Workspaces liberados</legend>
             <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
               <input type="checkbox" id="teamEditAllWorkspaces">
-              <span>Todos os negócios (inclui futuros)</span>
+              <span>Todos os workspaces (inclui futuros)</span>
             </label>
             <div id="teamEditWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 max-h-48 overflow-y-auto custom-scroll"></div>
           </fieldset>
