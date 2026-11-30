@@ -27,9 +27,24 @@ import { activeChatChannel } from './chat/context';
 import { chatApi } from './chat-api';
 import { detectProcedureFromChat, openAppointmentModalForCurrentPatient } from './chat/appointment';
 import { renderChatCrm } from './chat-crm';
+import type { ClientConversationSummary } from './types';
 import { conversationTab } from '../shared/dashboard-navigation';
 
 let listRequest = 0;
+let selectionRequest = 0;
+let loadedAdditionalPages = false;
+let nextCursor: string | null = null;
+let listQuery = '';
+let listWorkspace: string | undefined;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function normalizeConversation(row: ClientConversationSummary) {
+  return {
+    ...row,
+    contact_wa_id: row.external_contact_id,
+    last_status: row.last_status || 'received',
+  };
+}
 export interface ImportedContact {
   contact_id: string;
   name: string | null;
@@ -45,6 +60,11 @@ export const contactSearchTimerRef: { value: ReturnType<typeof setTimeout> | und
 };
 
 function resetChatChannel(channel: SupportedChannel) {
+  nextCursor = null;
+  loadedAdditionalPages = false;
+  selectionRequest++;
+  clearTimeout(searchTimer);
+  listQuery = '';
   contactSearchRef.value = { query: '', results: [] };
   clearTimeout(contactSearchTimerRef.value);
   resetMessageHistory();
@@ -91,21 +111,50 @@ function resetChatChannel(channel: SupportedChannel) {
 }
 
 // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
-export async function loadConversations(isAutoRefresh = false) {
+export async function loadConversations(isAutoRefresh = false, more = false) {
+  const query = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+  const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
+  const sameList = query === listQuery && workspace === listWorkspace;
+  const cursor = more && sameList ? nextCursor : null;
+  if (more && !cursor) return;
   const request = ++listRequest;
   const channel = activeChatChannel();
   const revision = dashboardState.channelRevision;
   try {
-    const res = await chatApi.list(channel);
+    const res = await chatApi.list(channel, query, cursor ?? undefined);
     const data = await res.json();
     if (request !== listRequest || revision !== dashboardState.channelRevision) return;
+    if (
+      query !== (document.getElementById('searchInput')?.value || '').trim().toLowerCase() ||
+      workspace !== window.__PAZO_CONTEXT__?.workspaceSlug
+    )
+      return;
     if (!res.ok) throw new Error(data.error || 'Conversas indisponíveis.');
     if (data.server_time) syncServerTime(data.server_time);
-    dashboardState.conversations = (data.conversations || []).map((c) => ({
-      ...c,
-      contact_wa_id: c.external_contact_id,
-      last_status: c.last_status || 'received',
-    }));
+    const rows = ((data.conversations ?? []) as ClientConversationSummary[]).map(
+      normalizeConversation,
+    );
+    const existing = dashboardState.conversations;
+    const keep = more || (isAutoRefresh && sameList);
+    const merged = new Map<string, ClientConversationSummary>(
+      (more ? existing : rows).map((row) => [row.id, row] as const),
+    );
+    if (keep) {
+      for (const row of more ? rows : existing) {
+        if (!merged.has(row.id)) merged.set(row.id, row);
+      }
+    }
+    dashboardState.conversations = [...merged.values()];
+    if (!keep) loadedAdditionalPages = false;
+    if (more) loadedAdditionalPages = true;
+    if (more || !loadedAdditionalPages) nextCursor = data.next_cursor ?? null;
+    const active = existing.find((row) => row.id === dashboardState.activeConversationId);
+    if (active && workspace === listWorkspace && !merged.has(active.id))
+      dashboardState.conversations.push(active);
+    listQuery = query;
+    listWorkspace = workspace;
+    const moreButton = document.getElementById('loadMoreConversations');
+    if (moreButton) moreButton.hidden = !nextCursor;
 
     const countSpan = document.getElementById('chatCount');
     if (countSpan) countSpan.innerText = `${dashboardState.conversations.length} conversas ativas`;
@@ -126,12 +175,14 @@ export async function loadConversations(isAutoRefresh = false) {
     if (
       !dashboardState.activeConversationId &&
       dashboardState.conversations.length > 0 &&
-      !isAutoRefresh
+      !isAutoRefresh &&
+      !more
     ) {
       selectChat(dashboardState.conversations[0].id);
     }
   } catch (err) {
     if (request !== listRequest || revision !== dashboardState.channelRevision) return;
+    if (more) showToast('Não foi possível carregar mais conversas.', 'rose');
     console.error('Erro ao carregar conversas:', err);
     const list = dashboardState.conversations || [];
     const container = document.getElementById('conversationList');
@@ -147,13 +198,34 @@ export async function loadConversations(isAutoRefresh = false) {
 }
 
 async function selectChat(conversationId) {
+  const selection = ++selectionRequest;
   if (
     dashboardState.activeConversationId === conversationId &&
     dashboardState.highestActiveMsgId > 0
   )
     return;
-  const target = dashboardState.conversations.find((c) => c.id === conversationId);
-  if (!target) return;
+  let target = dashboardState.conversations.find((c) => c.id === conversationId);
+  if (!target) {
+    const revision = dashboardState.channelRevision;
+    try {
+      const response = await chatApi.conversation(conversationId, activeChatChannel());
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (
+        selection !== selectionRequest ||
+        revision !== dashboardState.channelRevision ||
+        document.body.dataset.view !== 'chat'
+      )
+        return;
+      target = normalizeConversation(data.conversation);
+      if (!dashboardState.conversations.some((row) => row.id === conversationId))
+        dashboardState.conversations.push(target);
+    } catch {
+      if (selection === selectionRequest && revision === dashboardState.channelRevision)
+        showToast('Não foi possível abrir a conversa.', 'rose');
+      return;
+    }
+  }
   resetMessageHistory();
   dashboardState.activeConversationId = conversationId;
   dashboardState.activePhone = target.external_contact_id || target.contact_wa_id;
@@ -321,6 +393,10 @@ attachmentInput()?.addEventListener('change', () => {
 });
 
 const imageLightboxModalEl = document.getElementById('imageLightboxModal');
+imageLightboxModalEl?.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeImageLightbox();
+});
 imageLightboxModalEl?.addEventListener('click', (event) => {
   if (
     event.target === imageLightboxModalEl ||
@@ -331,7 +407,14 @@ imageLightboxModalEl?.addEventListener('click', (event) => {
 });
 
 // Bind page controls once; rendered rows use delegation so refreshes keep working.
-document.getElementById('searchInput')?.addEventListener('input', filterChats);
+document.getElementById('searchInput')?.addEventListener('input', () => {
+  filterChats();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => void loadConversations(true), 250);
+});
+document.getElementById('loadMoreConversations')?.addEventListener('click', () => {
+  void loadConversations(true, true);
+});
 document.getElementById('chatSendForm')?.addEventListener('submit', handleSendMessage);
 for (const id of ['toggleAiBtn', 'sideToggleAiBtn'])
   document.getElementById(id)?.addEventListener('click', handleToggleAi);

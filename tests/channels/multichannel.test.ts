@@ -23,6 +23,7 @@ import {
   claimChannelInbound,
   channelMessages,
   listChannelConversations,
+  handleChannelConversationApi,
   channelSyncState,
   setChannelAiPaused,
   conversationForTenant,
@@ -94,6 +95,91 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   assert.ok(prompt.includes('Técnico, seguro e objetivo'));
   assert.ok(!prompt.includes('future'));
   assert.equal(rule?.behavior?.voice_replies, true);
+});
+
+test('inbox cursor, search and direct lookup remain scoped to the workspace and channel', async () => {
+  const db = setup();
+  const env = { DB: db } as unknown as Env;
+  for (const id of ['page-a', 'page-b']) {
+    await db
+      .prepare('INSERT INTO tenants(id,name,phone_number_id) VALUES(?1,?1,?2)')
+      .bind(id, id + '-phone')
+      .run();
+  }
+  const call = (suffix = '', tenant = 'page-a', channel = 'whatsapp') => {
+    const url = new URL('https://pazo.dev/api/channels/' + channel + '/conversations' + suffix);
+    return handleChannelConversationApi(
+      new Request(url),
+      env,
+      tenant,
+      channel,
+      url.pathname.split('/').slice(5),
+    );
+  };
+
+  const phoneRequest = () =>
+    handleChannelConversationApi(
+      new Request('https://pazo.dev', {
+        method: 'POST',
+        body: JSON.stringify({ phone: '+55 (11) 98765-4321' }),
+      }),
+      env,
+      'page-a',
+      'whatsapp',
+      ['contacts'],
+    );
+  const opened = (await (await phoneRequest()).json()) as { conversation_id: string };
+  const repeated = await (await phoneRequest()).json();
+  assert.deepEqual(repeated, opened);
+  const dated = [];
+  for (let i = 0; i < 52; i++) {
+    const row = await ensureConversation(
+      env.DB,
+      'page-a',
+      'whatsapp',
+      'page-a-phone',
+      'contact-' + i,
+    );
+    await claimChannelInbound(env.DB, row, 'inbox-' + i, 'mensagem');
+    dated.unshift(row.id);
+  }
+  await env.DB.prepare("UPDATE messages SET created_at='2026-01-01 12:00:00'").run();
+
+  const first = (await (await call()).json()) as {
+    conversations: { id: string }[];
+    next_cursor: string;
+  };
+  assert.deepEqual(
+    first.conversations.map((row) => row.id),
+    dated.slice(0, 50),
+  );
+  const second = (await (
+    await call('?' + new URLSearchParams({ cursor: first.next_cursor }))
+  ).json()) as typeof first;
+  assert.deepEqual(
+    second.conversations.map((row) => row.id),
+    [...dated.slice(50), opened.conversation_id],
+  );
+  assert.equal(second.next_cursor, null);
+  await env.DB.prepare("UPDATE conversations SET contact_name='Ágata [*]' WHERE id=?1")
+    .bind(opened.conversation_id)
+    .run();
+  const byName = (await (
+    await call('?' + new URLSearchParams({ q: 'ágata [*]' }))
+  ).json()) as typeof first;
+  assert.deepEqual(
+    byName.conversations.map((row) => row.id),
+    [opened.conversation_id],
+  );
+  const search = (await (await call('?q=5511987654321')).json()) as typeof first;
+  assert.deepEqual(
+    search.conversations.map((row) => row.id),
+    [opened.conversation_id],
+  );
+  assert.equal((await call('/' + opened.conversation_id)).status, 200);
+  assert.equal((await call('/' + opened.conversation_id, 'page-b')).status, 404);
+  assert.equal((await call('/' + opened.conversation_id, 'page-a', 'instagram')).status, 404);
+  assert.equal((await call('?cursor=invalid')).status, 400);
 });
 
 test('conversation identity isolates businesses, channels and two accounts of one channel', async () => {

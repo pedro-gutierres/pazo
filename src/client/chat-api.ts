@@ -11,7 +11,16 @@ export interface ChatSyncParams {
 }
 
 export const chatApi = {
-  list: (channel: SupportedChannel = 'whatsapp'): Promise<Response> => fetch(base(channel)),
+  list: (
+    channel: SupportedChannel = 'whatsapp',
+    query = '',
+    cursor?: string,
+  ): Promise<Response> => {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (cursor) params.set('cursor', cursor);
+    return fetch(params.size ? `${base(channel)}?${params}` : base(channel));
+  },
   messages: (
     id: string,
     channel: SupportedChannel = 'whatsapp',
@@ -25,6 +34,13 @@ export const chatApi = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ contact_id: contactId }),
     }),
+  openPhone: (phone: string) =>
+    fetch(`${base('whatsapp')}/contacts`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone }),
+    }),
+  conversation: (id: string, channel: SupportedChannel) => fetch(conversationPath(channel, id)),
   conversion: (
     id: string,
     value: number,

@@ -1,4 +1,5 @@
 import { loadAppointments } from '../agenda-page';
+import { chatApi } from '../chat-api';
 
 export function handleConcludeAppointment(id) {
   handleUpdateAppointmentStatus(id, 'concluido');
@@ -40,9 +41,15 @@ export async function handleDeleteAppointment(id) {
 }
 
 export async function goToChatWithPatient(phone) {
-  await selectNavigationTab('conversas');
-  const conversation = window.pazoState?.conversations.find(
-    (row) => row.external_contact_id === phone,
-  );
-  if (conversation) await selectChat(conversation.id);
+  try {
+    const response = await chatApi.openPhone(phone);
+    const result = await response.json();
+    if (!response.ok || !result.conversation_id) {
+      showToast(result.error || 'Não foi possível abrir a conversa.', 'rose');
+      return;
+    }
+    await window.openCrmChat?.(result.conversation_id, 'whatsapp');
+  } catch {
+    showToast('Não foi possível abrir a conversa.', 'rose');
+  }
 }

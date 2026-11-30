@@ -40,6 +40,7 @@ export const INBOX_CHAT_VIEW_HTML = `
         </div>
       </div>
 
+      <button type="button" id="loadMoreConversations" hidden class="p-2 text-xs">Carregar mais</button>
     </aside>
 
     <!-- COLUNA 2: HISTÓRICO DE MENSAGENS E CHAT (CENTRAL) -->

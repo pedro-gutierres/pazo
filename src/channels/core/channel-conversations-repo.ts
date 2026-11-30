@@ -305,21 +305,37 @@ export async function channelMessages(
   };
 }
 
+function inboxSearchPattern(query: string | undefined) {
+  if (!query) return null;
+  // SQLite's built-in lower() only folds ASCII. Match both cases for accented names too.
+  const literal = Array.from(query, (character) => {
+    if ('[*?'.includes(character)) return `[${character}]`;
+    const upper = character.toUpperCase();
+    const lower = character.toLowerCase();
+    return upper !== lower && Array.from(upper).length === 1 && Array.from(lower).length === 1
+      ? `[${upper}${lower}]`
+      : character;
+  }).join('');
+  return `*${literal}*`;
+}
+
 export async function listChannelConversations(
   db: D1Database,
   tenantId: string,
   channel: string,
   tracking = false,
+  options: { cursor?: [number, number, string]; query?: string; id?: string } = {},
 ) {
   const trackingFields = tracking
     ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid'
     : '';
   const { results } = await db
-    .prepare(`SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,
+    .prepare(`WITH inbox AS (SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
       ELSE t.phone_number_id=a.external_account_id AND t.wa_health_status<>'disconnected'
         AND (t.wa_connection_mode IS NULL OR c.wa_contact_phone IS NOT NULL OR c.wa_contact_bsuid IS NOT NULL
           OR c.external_contact_id NOT GLOB '*[^0-9]*' OR c.external_contact_id GLOB '[A-Z][A-Z].?*') END AS can_send,
+    COALESCE(julianday(m.created_at),0) AS sort_time, COALESCE(m.id,0) AS sort_id,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,
     (SELECT count(*) FROM messages x WHERE x.conversation_id=c.id) AS message_count${trackingFields}
     FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id JOIN tenants t ON t.id=c.tenant_id
@@ -330,9 +346,19 @@ export async function listChannelConversations(
         ORDER BY (contact_id=c.external_contact_id) DESC,updated_at DESC,contact_id LIMIT 1)
     LEFT JOIN messages m ON m.id=(SELECT id FROM messages x WHERE x.conversation_id=c.id
       ORDER BY julianday(x.created_at) DESC,x.id DESC LIMIT 1)
-    WHERE c.tenant_id=?1 AND c.channel=?2 ORDER BY julianday(m.created_at) DESC,m.id DESC`)
-    .bind(tenantId, channel)
-    .all();
+    WHERE c.tenant_id=?1 AND c.channel=?2 AND (?3 IS NULL OR c.id=?3))
+    SELECT * FROM inbox WHERE (?4 IS NULL OR (sort_time,sort_id,id)<(?4,?5,?6))
+      AND (?7 IS NULL OR contact_name GLOB ?7 OR ('@'||coalesce(contact_username,'')) GLOB ?7
+        OR external_contact_id GLOB ?7 OR last_body GLOB ?7)
+    ORDER BY sort_time DESC,sort_id DESC,id DESC LIMIT 51`)
+    .bind(
+      tenantId,
+      channel,
+      options.id ?? null,
+      ...(options.cursor ?? [null, null, null]),
+      inboxSearchPattern(options.query),
+    )
+    .all<{ id: string; sort_time: number; sort_id: number }>();
   return results;
 }
 

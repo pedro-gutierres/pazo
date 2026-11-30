@@ -1,11 +1,11 @@
-import { openWhatsAppContact, searchWhatsAppContacts } from '../channels';
+import { openWhatsAppContact, openWhatsAppPhone, searchWhatsAppContacts } from '../channels';
 import { isSupportedChannel } from '../channels';
 import { InstagramManualError, sendInstagramFromChat } from '../channels';
 import { instagramMediaLimit } from '../channels';
 import type { Env } from '../shared/types';
 import { jsonResponse, readBounded } from '../shared/http';
 import { sendChannelText } from '../channels';
-import { whatsappBsuid } from '../channels';
+import { whatsappBsuid, whatsappContactPhone } from '../channels';
 import {
   conversationForTenant,
   channelMessages,
@@ -79,18 +79,32 @@ export async function handleChannelConversationApi(
     }
     if (method === 'POST') {
       try {
-        const { contact_id } = JSON.parse(
+        const { contact_id, phone } = JSON.parse(
           new TextDecoder().decode(await readBounded(request.body, 1024)),
         );
-        if (
-          typeof contact_id !== 'string' ||
-          (!whatsappBsuid(contact_id) && !/^[A-Za-z0-9._:-]{1,128}$/.test(contact_id))
-        )
-          throw new Error();
-        const conversation = await openWhatsAppContact(env.DB, tenantId, contact_id);
+        const address = whatsappContactPhone(
+          typeof phone === 'string' && /^[+\d(). -]+$/.test(phone)
+            ? phone.replace(/\D/g, '')
+            : null,
+        );
+        const validId =
+          typeof contact_id === 'string' &&
+          (whatsappBsuid(contact_id) || /^[A-Za-z0-9._:-]{1,128}$/.test(contact_id));
+        if (phone !== undefined ? !address || contact_id !== undefined : !validId)
+          return jsonResponse({ error: 'Informe um telefone ou contato válido.' }, 400);
+        const conversation = address
+          ? await openWhatsAppPhone(env.DB, tenantId, address)
+          : await openWhatsAppContact(env.DB, tenantId, contact_id);
         return conversation
           ? jsonResponse({ conversation_id: conversation.id })
-          : jsonResponse({ error: 'Contato indisponível.' }, 404);
+          : jsonResponse(
+              {
+                error: address
+                  ? 'Conecte o WhatsApp para abrir a conversa.'
+                  : 'Contato indisponível.',
+              },
+              404,
+            );
       } catch {
         return jsonResponse({ error: 'Não foi possível abrir o contato.' }, 400);
       }
@@ -98,9 +112,47 @@ export async function handleChannelConversationApi(
   }
 
   if (!id && method === 'GET') {
-    return jsonResponse({
-      conversations: await listChannelConversations(env.DB, tenantId, channel, access?.tracking),
+    const params = new URL(request.url).searchParams;
+    const rawCursor = params.get('cursor');
+    let cursor: [number, number, string] | undefined;
+    if (rawCursor !== null) {
+      try {
+        if (rawCursor.length > 256) throw new Error();
+        const value = JSON.parse(rawCursor);
+        if (
+          !Array.isArray(value) ||
+          value.length !== 3 ||
+          !Number.isFinite(value[0]) ||
+          !Number.isSafeInteger(value[1]) ||
+          typeof value[2] !== 'string' ||
+          !value[2]
+        )
+          throw new Error();
+        cursor = value as [number, number, string];
+      } catch {
+        return jsonResponse({ error: 'Página de conversas inválida.' }, 400);
+      }
+    }
+    const rows = await listChannelConversations(env.DB, tenantId, channel, access?.tracking, {
+      cursor,
+      query: (params.get('q') ?? '').trim().toLowerCase().slice(0, 200),
     });
+    const boundary = rows[49];
+    return jsonResponse({
+      conversations: rows.slice(0, 50).map(({ sort_time, sort_id, ...row }) => row),
+      next_cursor:
+        rows.length > 50
+          ? JSON.stringify([boundary.sort_time, boundary.sort_id, boundary.id])
+          : null,
+    });
+  }
+  if (id && method === 'GET' && path.length === 1) {
+    const [row] = await listChannelConversations(env.DB, tenantId, channel, access?.tracking, {
+      id,
+    });
+    if (!row) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
+    const { sort_time, sort_id, ...conversation } = row;
+    return jsonResponse({ conversation });
   }
   if (!id) return jsonResponse({ error: 'Conversa obrigatória.' }, 400);
 

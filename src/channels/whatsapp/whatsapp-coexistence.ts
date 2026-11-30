@@ -1,3 +1,4 @@
+import { isConfiguredPhoneNumberId } from '../../account/business-repo';
 import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
 import { mimeToExtension } from '../../shared/media';
 import { readBounded } from '../../shared/http';
@@ -661,6 +662,17 @@ export async function searchWhatsAppContacts(db: D1Database, tenantId: string, q
       username: string | null;
     }>();
   return results;
+}
+
+export async function openWhatsAppPhone(db: D1Database, tenantId: string, phone: string) {
+  const account = await db
+    .prepare(`SELECT phone_number_id FROM tenants
+    WHERE id=?1 AND active=1 AND phone_number_id IS NOT NULL
+      AND wa_health_status<>'disconnected'`)
+    .bind(tenantId)
+    .first<string>('phone_number_id');
+  if (!account || !isConfiguredPhoneNumberId(account)) return null;
+  return ensureWhatsAppConversation(db, tenantId, account, { address: phone });
 }
 
 export async function openWhatsAppContact(db: D1Database, tenantId: string, contactId: string) {

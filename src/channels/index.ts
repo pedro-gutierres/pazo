@@ -104,6 +104,7 @@ export {
   markWhatsAppImportExhausted,
   purgeWhatsAppSignupData,
   openWhatsAppContact,
+  openWhatsAppPhone,
   searchWhatsAppContacts,
 } from './whatsapp/whatsapp-coexistence';
 
