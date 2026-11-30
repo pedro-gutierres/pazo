@@ -4,7 +4,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
 import { reservePlanUsage, finishPlanUsage } from '../../src/billing/plans';
-import { instagramAccountForWorkspace, recoverInstagramText } from '../../src/channels';
 import { getTenantById } from '../../src/db';
 import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
@@ -79,71 +78,6 @@ function signedWebhook(env: Env, route: string, payload: unknown, secret = env.M
     env,
   );
 }
-
-test('Instagram recupera o último texto recebido sem duplicar nem agendar resposta', async (t) => {
-  const { db, env, pending } = setup();
-  t.after(() => db.sqlite.close());
-  const now = Date.now();
-  const at = (offset: number) => new Date(now + offset).toISOString();
-  db.sqlite.exec(`INSERT INTO tenants (id, slug, name, phone_number_id, bot_config)
-    VALUES ('recovery', 'recovery', 'Workspace', 'unconfigured:recovery', '{}')`);
-  db.sqlite
-    .prepare(`INSERT INTO channel_accounts
-      (tenant_id, channel, external_account_id, access_token_enc, connected_at, ai_enabled)
-      VALUES ('recovery', 'instagram', '302001', ?, ?, 1)`)
-    .run(await encryptTenantTokenForEnv('ig-provider-token', env), at(-60_000));
-  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
-    const url = new URL(input);
-    assert.equal(url.hostname, 'graph.facebook.com');
-    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ig-provider-token');
-    if (url.pathname === '/v27.0/302001/conversations')
-      return Response.json({
-        data: [
-          { id: 'thread', participants: { data: [{ id: '302002', username: 'contato.ig' }] } },
-        ],
-      });
-    if (url.pathname === '/v27.0/thread/messages')
-      return Response.json({
-        data: [
-          { id: 'out', from: { id: '302001' }, created_time: at(-500), message: 'Resposta' },
-          {
-            id: 'old',
-            from: { id: '302002' },
-            created_time: at(-65_000),
-            message: 'Antes da conexão',
-          },
-          {
-            id: 'new',
-            from: { id: '302002' },
-            created_time: at(-3_000),
-            message: 'Última mensagem',
-          },
-          {
-            id: 'previous',
-            from: { id: '302002' },
-            created_time: at(-6_000),
-            message: 'Mensagem anterior',
-          },
-        ],
-      });
-    assert.equal(url.pathname, '/v27.0/302002');
-    return Response.json({ name: 'Contato IG', username: 'contato.ig' });
-  });
-  const account = await instagramAccountForWorkspace(env.DB, 'recovery');
-  assert.equal(await recoverInstagramText(env, account, 'outro.perfil'), 'not_found');
-  assert.equal(await recoverInstagramText(env, account, 'contato.ig'), 'recovered');
-  assert.equal(await recoverInstagramText(env, account, 'contato.ig'), 'recovered');
-  const rows = db.sqlite.prepare('SELECT external_message_id, body, status FROM messages').all();
-  assert.deepEqual(
-    rows.map((row) => [row.external_message_id, row.body, row.status]),
-    [['new', 'Última mensagem', 'answered']],
-  );
-  assert.equal(
-    db.sqlite.prepare('SELECT reply_scheduled_for FROM conversations').get()?.reply_scheduled_for,
-    null,
-  );
-  assert.deepEqual(pending, []);
-});
 
 test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta, IA e Graph', async (t) => {
   const { db, env, pending } = setup();

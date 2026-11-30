@@ -1,6 +1,5 @@
 import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
 import type { Env } from '../../shared/types';
-import { ingestInbound } from '../core/inbound';
 import type { InstagramAccount } from './instagram-accounts-repo';
 import { instagramGraphGet, instagramId } from './instagram';
 
@@ -105,60 +104,4 @@ export async function instagramConversationStatus(
   } catch {
     return { status: 'verification_failed' };
   }
-}
-
-export async function recoverInstagramText(
-  env: Env,
-  account: InstagramAccount | null,
-  username: string,
-) {
-  if (account?.status !== 'connected' || !account.connected_at) return 'disconnected';
-  const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
-  if (!token) return 'disconnected';
-  const { conversation } = await findInstagramConversation(account, token, username);
-  if (!conversation) return 'not_found';
-
-  const { data } = await instagramGraphGet<{
-    data?: { id?: string; from?: { id?: string }; message?: string; created_time?: string }[];
-  }>(
-    `/${encodeURIComponent(conversation.id)}/messages?fields=id,from,message,created_time&limit=20`,
-    token,
-    'read_instagram_inbox_messages',
-  );
-
-  const connectedAt = Date.parse(account.connected_at);
-  const now = Date.now();
-  const recent = (data ?? [])
-    .filter(
-      ({ id, from, message }) =>
-        typeof id === 'string' &&
-        !!id.trim() &&
-        id.length <= 512 &&
-        from?.id === conversation.contactId &&
-        typeof message === 'string' &&
-        !!message.trim(),
-    )
-    .map((item) => ({ ...item, timestampMs: Date.parse(item.created_time ?? '') }))
-    .filter((item) => item.timestampMs >= connectedAt && item.timestampMs <= now + 60_000)
-    .sort((a, b) => b.timestampMs - a.timestampMs)[0];
-  if (!recent?.id || !recent.message) return 'not_found';
-
-  const saved = await ingestInbound(
-    env,
-    {
-      channel: 'instagram',
-      tenantId: account.tenant_id,
-      channelAccountId: account.id,
-      connectionVersion: account.connection_version,
-      externalAccountId: account.external_account_id,
-      externalContactId: conversation.contactId,
-      externalMessageId: recent.id,
-      timestampMs: recent.timestampMs,
-      text: recent.message.slice(0, 10_000),
-      attachments: [],
-    },
-    1,
-    { skipReply: true },
-  );
-  return saved ? 'recovered' : 'disconnected';
 }

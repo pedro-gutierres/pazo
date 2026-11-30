@@ -15,7 +15,6 @@ import {
   instagramId,
   instagramConversationStatus,
   instagramWebhookStatus,
-  recoverInstagramText,
 } from '../channels';
 import {
   connectedInstagramByExternalId,
@@ -253,13 +252,13 @@ export async function handleInstagramConnect(
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
   if (
-    !['/connect/start', '/callback', '/status', '/disconnect', '/recover'].some(
+    !['/connect/start', '/callback', '/status', '/disconnect'].some(
       (path) => url.pathname === base + path,
     )
   )
     return null;
   const action = url.pathname.slice(base.length);
-  if (request.method !== (action === '/disconnect' || action === '/recover' ? 'POST' : 'GET')) {
+  if (request.method !== (action === '/disconnect' ? 'POST' : 'GET')) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
   if (action === '/callback') return instagramCallback(request, env, url, portal);
@@ -307,25 +306,6 @@ export async function handleInstagramConnect(
   }
   if (action === '/disconnect') await disconnectWorkspaceInstagram(env.DB, tenantId);
   const account = await instagramAccountForWorkspace(env.DB, tenantId);
-  if (action === '/recover') {
-    const payload = await request.json<{ username?: unknown }>().catch(() => null);
-    const username = instagramUsername(payload?.username);
-    if (!username)
-      return jsonResponse({ error: 'Informe o @ do perfil que enviou a mensagem.' }, 400);
-    try {
-      const result = await recoverInstagramText(env, account, username);
-      if (result === 'not_found')
-        return jsonResponse(
-          { error: 'Nenhuma mensagem de texto recente desse perfil foi encontrada.' },
-          404,
-        );
-      if (result === 'disconnected')
-        return jsonResponse({ error: 'Conecte o Instagram para recuperar mensagens.' }, 409);
-      return jsonResponse({ recovered: true });
-    } catch {
-      return jsonResponse({ error: 'Não foi possível recuperar a mensagem do Instagram.' }, 502);
-    }
-  }
   const verifyContact = instagramUsername(url.searchParams.get('verify_contact'));
   return jsonResponse(
     {

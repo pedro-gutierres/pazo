@@ -48,8 +48,6 @@ function showStatus(account: InstagramStatus) {
   start.disabled = busy || !canConnectOAuth || !account.configured;
   stop.hidden = account.status !== 'connected';
   stop.disabled = busy;
-  const recovery = document.getElementById('settingsInstagramRecover');
-  if (recovery) recovery.hidden = account.status !== 'connected';
 }
 
 export async function loadInstagramStatus() {
@@ -134,31 +132,4 @@ disconnect()?.addEventListener('click', async () => {
       }
     },
   );
-});
-
-const recovery = document.querySelector<HTMLFormElement>('#settingsInstagramRecover');
-recovery?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const button = recovery.querySelector('button');
-  const result = document.getElementById('settingsInstagramRecoverResult');
-  if (!button || !result || button.disabled) return;
-  button.disabled = true;
-  result.textContent = 'Buscando a mensagem…';
-  try {
-    const response = await fetch(instagramBase + '/recover', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: new FormData(recovery).get('username') }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    result.textContent = 'Mensagem disponível em Conversas, no canal Instagram.';
-  } catch (error) {
-    result.textContent =
-      error instanceof Error && error.message
-        ? error.message
-        : 'Não foi possível recuperar a mensagem.';
-  } finally {
-    button.disabled = false;
-  }
 });

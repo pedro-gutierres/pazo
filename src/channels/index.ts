@@ -179,7 +179,6 @@ export {
 } from './instagram/instagram-outbound';
 
 export {
-  instagramConversationStatus,
   instagramWebhookStatus,
-  recoverInstagramText,
+  instagramConversationStatus,
 } from './instagram/instagram-inbox';
