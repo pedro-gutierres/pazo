@@ -13,7 +13,7 @@ O schema de pré-lançamento, incluindo o registro de falhas em filas, está con
 
 ## Ambiente de homologação
 
-- [ ] Preparar um Worker com D1, R2, KV (`AUTH_LIMITS`) e dois pares de filas (origem e DLQ) próprios, isolados de produção. Verificar o schema D1 antes de publicar e confirmar que os três crons do `wrangler.jsonc` estão ativos. Seguir os runbooks de [D1](runbooks/d1-migration.md) e [filas](runbooks/queue-dead-letters.md).
+- [ ] Preparar um Worker com D1, R2 e dois pares de filas (origem e DLQ) próprios, isolados de produção. Verificar o schema D1 antes de publicar e confirmar que os três crons do `wrangler.jsonc` estão ativos. Seguir os runbooks de [D1](runbooks/d1-migration.md) e [filas](runbooks/queue-dead-letters.md).
 - [ ] Conectar uma conta WhatsApp Business (WABA) de teste ao webhook desse Worker. Configurar as credenciais de teste via secrets e usar um número destinatário autorizado. Separar um template `APPROVED`, com nome e idioma conhecidos e variáveis posicionais de texto no corpo ou no cabeçalho.
 - [ ] Separar Dataset ID, token CAPI, Test Event Code e, para verificar o fallback sem clique, o Facebook Page ID. Preparar um anúncio Click-to-WhatsApp controlado e um receptor HTTPS de teste com acesso ao corpo bruto da requisição.
 

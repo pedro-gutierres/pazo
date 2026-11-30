@@ -1,4 +1,4 @@
-// Rate limiting e proteção contra força bruta em autenticação via Cloudflare KV (AUTH_LIMITS).
+// Rate limiting e proteção contra força bruta em autenticação via D1.
 import { jsonResponse } from '../shared/http';
 
 export interface RateLimitPolicy {
@@ -23,7 +23,7 @@ export interface RateLimitRecordResult {
 interface RateLimitBucket {
   attempts: number;
   windowEndsAt: number;
-  lockedUntil?: number;
+  lockedUntil: number;
 }
 
 export const AUTH_RATE_LIMITS = {
@@ -86,41 +86,28 @@ async function bucketStorageKey(scope: string, rawKey: string): Promise<string> 
   return `rl:${scope}:${hex}`;
 }
 
-async function readBucket(kv: KVNamespace, storageKey: string): Promise<RateLimitBucket | null> {
-  const raw = await kv.get(storageKey);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Partial<RateLimitBucket>;
-    if (typeof parsed.attempts !== 'number' || typeof parsed.windowEndsAt !== 'number') {
-      return null;
-    }
-    return {
-      attempts: parsed.attempts,
-      windowEndsAt: parsed.windowEndsAt,
-      lockedUntil: typeof parsed.lockedUntil === 'number' ? parsed.lockedUntil : undefined,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function computeExpirationTtl(targetEpochMs: number, now: number): number {
-  const remainingSeconds = Math.ceil((targetEpochMs - now) / 1000);
-  // Cloudflare KV exige expirationTtl >= 60 segundos.
-  return Math.max(60, remainingSeconds + 30);
+function bucketQuery(db: D1Database, key: string) {
+  return db
+    .prepare(`SELECT attempts, window_ends_at AS windowEndsAt, locked_until AS lockedUntil
+    FROM auth_rate_limits WHERE bucket_key=?1`)
+    .bind(key);
 }
 
 export async function checkRateLimit(
-  kv: KVNamespace | undefined,
+  db: D1Database,
   policy: RateLimitPolicy,
   rawKey: string,
   now = Date.now(),
 ): Promise<RateLimitCheckResult> {
-  if (!kv) {
-    return { allowed: true, retryAfterSeconds: 0, remaining: policy.maxAttempts };
-  }
-  const storageKey = await bucketStorageKey(policy.scope, rawKey);
-  const bucket = await readBucket(kv, storageKey);
+  const key = await bucketStorageKey(policy.scope, rawKey);
+  return bucketStatus(await bucketQuery(db, key).first<RateLimitBucket>(), policy, now);
+}
+
+function bucketStatus(
+  bucket: RateLimitBucket | null,
+  policy: RateLimitPolicy,
+  now: number,
+): RateLimitCheckResult {
   if (!bucket) {
     return { allowed: true, retryAfterSeconds: 0, remaining: policy.maxAttempts };
   }
@@ -152,66 +139,75 @@ export async function checkRateLimit(
   };
 }
 
+async function incrementBucket(
+  db: D1Database,
+  policy: RateLimitPolicy,
+  rawKey: string,
+  now: number,
+  requireAvailable: boolean,
+) {
+  const key = await bucketStorageKey(policy.scope, rawKey);
+  const nextAttempts = 'CASE WHEN window_ends_at>?2 THEN attempts+1 ELSE 1 END';
+  const [written, selected] = await db.batch<RateLimitBucket>([
+    db
+      .prepare(`INSERT INTO auth_rate_limits(bucket_key,attempts,window_ends_at,locked_until)
+      VALUES (?1,1,?3,CASE WHEN ?4=1 THEN ?5 ELSE 0 END)
+      ON CONFLICT(bucket_key) DO UPDATE SET
+        attempts=${nextAttempts},
+        window_ends_at=CASE WHEN window_ends_at>?2 THEN window_ends_at ELSE ?3 END,
+        locked_until=CASE WHEN (${nextAttempts})>=?4 THEN MAX(locked_until,?5) ELSE locked_until END
+      WHERE ?6=0 OR (locked_until<=?2 AND (window_ends_at<=?2 OR attempts<?4))`)
+      .bind(
+        key,
+        now,
+        now + policy.windowSeconds * 1000,
+        policy.maxAttempts,
+        now + policy.lockoutSeconds * 1000,
+        Number(requireAvailable),
+      ),
+    bucketQuery(db, key),
+  ]);
+  return { applied: written.meta.changes === 1, bucket: selected.results[0] };
+}
+
 export async function recordRateLimitHit(
-  kv: KVNamespace | undefined,
+  db: D1Database,
   policy: RateLimitPolicy,
   rawKey: string,
   now = Date.now(),
 ): Promise<RateLimitRecordResult> {
-  if (!kv) {
-    return { locked: false, retryAfterSeconds: 0, attempts: 0 };
-  }
-  const storageKey = await bucketStorageKey(policy.scope, rawKey);
-  const current = await readBucket(kv, storageKey);
-
-  const windowActive = Boolean(current && current.windowEndsAt > now);
-  const attempts = windowActive ? current!.attempts + 1 : 1;
-  const windowEndsAt = windowActive ? current!.windowEndsAt : now + policy.windowSeconds * 1000;
-  const locked = attempts >= policy.maxAttempts;
-  const lockedUntil = locked ? now + policy.lockoutSeconds * 1000 : undefined;
-
-  const next: RateLimitBucket = {
-    attempts,
-    windowEndsAt,
-    ...(lockedUntil ? { lockedUntil } : {}),
-  };
-
-  const targetExpiry = Math.max(windowEndsAt, lockedUntil ?? 0);
-  await kv.put(storageKey, JSON.stringify(next), {
-    expirationTtl: computeExpirationTtl(targetExpiry, now),
-  });
-
+  const { bucket } = await incrementBucket(db, policy, rawKey, now, false);
+  const status = bucketStatus(bucket, policy, now);
   return {
-    locked,
-    retryAfterSeconds: locked ? policy.lockoutSeconds : 0,
-    attempts,
+    locked: !status.allowed,
+    retryAfterSeconds: status.retryAfterSeconds,
+    attempts: bucket.attempts,
   };
 }
 
 export async function consumeRateLimit(
-  kv: KVNamespace | undefined,
+  db: D1Database,
   policy: RateLimitPolicy,
   rawKey: string,
   now = Date.now(),
 ): Promise<RateLimitCheckResult> {
-  const status = await checkRateLimit(kv, policy, rawKey, now);
-  if (!status.allowed) return status;
-  const recorded = await recordRateLimitHit(kv, policy, rawKey, now);
-  return {
-    allowed: true,
-    retryAfterSeconds: 0,
-    remaining: Math.max(0, policy.maxAttempts - recorded.attempts),
-  };
+  const { applied, bucket } = await incrementBucket(db, policy, rawKey, now, true);
+  return applied
+    ? {
+        allowed: true,
+        retryAfterSeconds: 0,
+        remaining: Math.max(0, policy.maxAttempts - bucket.attempts),
+      }
+    : bucketStatus(bucket, policy, now);
 }
 
-export async function clearRateLimit(
-  kv: KVNamespace | undefined,
-  policy: RateLimitPolicy,
-  rawKey: string,
-): Promise<void> {
-  if (!kv) return;
-  const storageKey = await bucketStorageKey(policy.scope, rawKey);
-  await kv.delete(storageKey);
+export async function clearRateLimit(db: D1Database, policy: RateLimitPolicy, rawKey: string) {
+  const key = await bucketStorageKey(policy.scope, rawKey);
+  await db.prepare('DELETE FROM auth_rate_limits WHERE bucket_key=?1').bind(key).run();
+}
+
+export function purgeExpiredAuthRateLimits(db: D1Database, now: number) {
+  return db.prepare('DELETE FROM auth_rate_limits WHERE expires_at<=?1').bind(now).run();
 }
 
 export function tooManyRequestsResponse(message: string, retryAfterSeconds: number): Response {

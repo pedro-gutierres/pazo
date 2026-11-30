@@ -177,11 +177,7 @@ export async function handleClinicRoutes(
 
     try {
       const userKey = String(dbUser.id);
-      const limit = await checkRateLimit(
-        env.AUTH_LIMITS,
-        AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER,
-        userKey,
-      );
+      const limit = await checkRateLimit(env.DB, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
       if (!limit.allowed) {
         return tooManyRequestsResponse(
           'Muitas tentativas incorretas de senha. Aguarde alguns minutos antes de tentar novamente.',
@@ -205,11 +201,11 @@ export async function handleClinicRoutes(
 
       const validCurrent = await verifyPassword(currentPassword, dbUser.password_hash);
       if (!validCurrent) {
-        await recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
+        await recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
         return jsonResponse({ error: 'Senha atual incorreta.' }, 400);
       }
 
-      await clearRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
+      await clearRateLimit(env.DB, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
 
       const newHash = await hashPassword(newPassword);
       const nextSessionVersion = await resetUserPassword(env.DB, dbUser.id, newHash);

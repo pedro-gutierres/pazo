@@ -79,7 +79,7 @@ export async function handleAccountRoutes(
       }
 
       const clientIp = extractClientIp(request);
-      const ipLimit = await checkRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
+      const ipLimit = await checkRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
       if (!ipLimit.allowed) {
         return tooManyRequestsResponse(
           'Muitas tentativas de login. Aguarde alguns minutos antes de tentar novamente.',
@@ -97,7 +97,7 @@ export async function handleAccountRoutes(
 
       const accountLimitKey = `${clientIp}:${email}`;
       const accountLimit = await checkRateLimit(
-        env.AUTH_LIMITS,
+        env.DB,
         AUTH_RATE_LIMITS.LOGIN_ACCOUNT,
         accountLimitKey,
       );
@@ -111,8 +111,8 @@ export async function handleAccountRoutes(
       const user = await getUserByEmail(env.DB, email);
       if (!user) {
         await Promise.all([
-          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
-          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
+          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
+          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
         ]);
         return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
       }
@@ -120,8 +120,8 @@ export async function handleAccountRoutes(
       const valid = await verifyPassword(password, user.password_hash);
       if (!valid) {
         await Promise.all([
-          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
-          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
+          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
+          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
         ]);
         return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
       }
@@ -130,7 +130,7 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'Sua conta foi pausada pelo administrador.' }, 403);
       }
 
-      await clearRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey);
+      await clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey);
 
       let userSlug = user.slug;
       if (!userSlug) {
@@ -253,7 +253,7 @@ export async function handleAccountRoutes(
       const authSecret = env.AUTH_SECRET!.trim();
 
       const clientIp = extractClientIp(request);
-      const ipLimit = await consumeRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.FORGOT_IP, clientIp);
+      const ipLimit = await consumeRateLimit(env.DB, AUTH_RATE_LIMITS.FORGOT_IP, clientIp);
       if (!ipLimit.allowed) {
         return tooManyRequestsResponse(
           'Muitas solicitações de recuperação. Aguarde alguns minutos antes de tentar novamente.',
@@ -269,7 +269,7 @@ export async function handleAccountRoutes(
 
       // Cooldown antes da consulta ao DB: bloqueia spam de e-mail sem permitir enumeração de contas.
       const emailCooldown = await consumeRateLimit(
-        env.AUTH_LIMITS,
+        env.DB,
         AUTH_RATE_LIMITS.FORGOT_EMAIL_COOLDOWN,
         email,
       );
@@ -332,7 +332,7 @@ export async function handleAccountRoutes(
       const authSecret = env.AUTH_SECRET!.trim();
 
       const clientIp = extractClientIp(request);
-      const ipLimit = await checkRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.RESET_IP, clientIp);
+      const ipLimit = await checkRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
       if (!ipLimit.allowed) {
         return tooManyRequestsResponse(
           'Muitas tentativas de redefinição. Aguarde alguns minutos antes de tentar novamente.',
@@ -365,7 +365,7 @@ export async function handleAccountRoutes(
         user && user.active !== 0 ? await findLatestActivePasswordReset(env.DB, email) : null;
 
       if (!user || user.active === 0 || !reset) {
-        await recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.RESET_IP, clientIp);
+        await recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
         return jsonResponse({ error: invalidMessage }, 400);
       }
 
@@ -406,7 +406,7 @@ export async function handleAccountRoutes(
 
       if (!matched) {
         const [, attemptResult] = await Promise.all([
-          recordRateLimitHit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.RESET_IP, clientIp),
+          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp),
           recordFailedPasswordResetAttempt(env.DB, reset.id, MAX_PASSWORD_RESET_ATTEMPTS),
         ]);
         if (attemptResult.invalidated) {
@@ -420,7 +420,7 @@ export async function handleAccountRoutes(
 
       const newHash = await hashPassword(newPassword);
       await consumePasswordReset(env.DB, reset.id, email, newHash);
-      await clearRateLimit(env.AUTH_LIMITS, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, `${clientIp}:${email}`);
+      await clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, `${clientIp}:${email}`);
 
       return jsonResponse(
         {

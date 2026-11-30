@@ -1,3 +1,4 @@
+import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
 // Executor nomeado e resiliente das rotinas agendadas (Cloudflare Cron Triggers).
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
 import { purgeExpiredPasswordResets } from '../account/users-repo';
@@ -109,6 +110,10 @@ export async function runHourlyMaintenance(
     { name: 'purge_whatsapp_signup_data', run: () => purgeWhatsAppSignupData(env) },
     { name: 'purge_support_data', run: () => purgeExpiredSupportData(env.DB) },
     { name: 'purge_simulation_data', run: () => purgeExpiredSimulationData(env.DB) },
+    {
+      name: 'purge_auth_rate_limits',
+      run: () => purgeExpiredAuthRateLimits(env.DB, scheduledTime),
+    },
     { name: 'purge_password_resets', run: () => purgeExpiredPasswordResets(env.DB) },
     { name: 'purge_queue_dead_letters', run: () => purgeDeadLetters(env.DB, scheduledTime) },
   ]);

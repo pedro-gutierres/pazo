@@ -63,7 +63,7 @@ Todas as variáveis e segredos suportados pelo Worker estão documentados em [`.
 
 Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em `wrangler.jsonc`). Para rotação de `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `META_APP_SECRET(S)` e manutenção de `SUPERADMIN_EMAILS`, siga o [runbook de rotação de segredos](docs/runbooks/rotate-secrets.md).
 
-Configure também o binding KV `AUTH_LIMITS` no ambiente publicado. Ele protege os fluxos de autenticação contra excesso de tentativas; sem o binding, o limitador não é aplicado.
+Os limites de autenticação são armazenados no D1.
 
 ## Dados do Negócio, Regras e Canais
 

@@ -115,15 +115,7 @@ if (!fs.existsSync(devVarsExamplePath)) {
   errors.push('Arquivo obrigatório .dev.vars.example não encontrado na raiz.');
 } else if (envBlockMatch) {
   const devVarsExample = fs.readFileSync(devVarsExamplePath, 'utf8');
-  const bindings = new Set([
-    'DB',
-    'INBOX',
-    'WA_IMPORT',
-    'MEDIA_BUCKET',
-    'AI',
-    'ASSETS',
-    'AUTH_LIMITS',
-  ]);
+  const bindings = new Set(['DB', 'INBOX', 'WA_IMPORT', 'MEDIA_BUCKET', 'AI', 'ASSETS']);
   const envKeys = [...envBlockMatch[1].matchAll(/^\s*([A-Z0-9_]+)\??\s*:/gm)].map((m) => m[1]);
 
   for (const key of envKeys) {

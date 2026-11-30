@@ -4,7 +4,6 @@ import type { CatalogCurrency } from '../catalog/price';
 export interface Env {
   // Recursos da Cloudflare (ligados em wrangler.jsonc)
   DB: D1Database;
-  AUTH_LIMITS?: KVNamespace;
   INBOX: Queue<QueueJob>;
   WA_IMPORT?: Queue<{ objectKey: string }>;
   MEDIA_BUCKET?: R2Bucket;

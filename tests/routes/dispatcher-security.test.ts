@@ -7,14 +7,12 @@ import { ROUTE_TABLE } from '../../src/routes/dispatcher';
 import { handleScheduled, runNamedTasks } from '../../src/shared/scheduler';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
-import { MockKVNamespace } from '../helpers/kv-mock';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 
 function createEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
     DB: db as unknown as D1Database,
-    AUTH_LIMITS: new MockKVNamespace() as unknown as KVNamespace,
     INBOX: { send: async () => {}, sendBatch: async () => {} } as unknown as Queue<any>,
     META_APP_SECRETS: 'meta-secret',
     WA_VERIFY_TOKEN: 'verify-token',

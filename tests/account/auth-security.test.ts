@@ -11,15 +11,14 @@ import {
   resolveTenantAccessToken,
   verifySessionToken,
 } from '../../src/account/auth';
+import { consumeRateLimit, recordRateLimitHit } from '../../src/account/rate-limit';
 import { MockD1Database } from '../helpers/d1-mock';
-import { MockKVNamespace } from '../helpers/kv-mock';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 
-function createAuthEnv(db: MockD1Database, kv: MockKVNamespace, overrides: Partial<Env> = {}): Env {
+function createAuthEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
     DB: db as unknown as D1Database,
-    AUTH_LIMITS: kv as unknown as KVNamespace,
     INBOX: {
       send: async () => {},
       sendBatch: async () => {},
@@ -64,12 +63,29 @@ function cookieFrom(res: Response): string {
   return raw.split(';')[0] ?? '';
 }
 
-test('Login aplica rate limit por conta em KV (lockout na 5ª falha) e limpa após login válido', async () => {
+test('Rate limit no D1 mantém incrementos e limita consumo concorrente', async () => {
   const db = new MockD1Database();
   db.applyMigrations(MIGRATIONS_DIR);
-  let now = Date.now();
-  const kv = new MockKVNamespace(() => now);
-  const env = createAuthEnv(db, kv);
+  const conn = db as unknown as D1Database;
+  const policy = { scope: 'parallel', maxAttempts: 5, windowSeconds: 60, lockoutSeconds: 60 };
+  const results = await Promise.all(
+    Array.from({ length: 12 }, () => consumeRateLimit(conn, policy, 'consume', 1000)),
+  );
+  assert.equal(results.filter((result) => result.allowed).length, 5);
+  assert.ok(
+    results.filter((result) => !result.allowed).every((result) => result.retryAfterSeconds === 60),
+  );
+
+  const hits = await Promise.all(
+    Array.from({ length: 12 }, () => recordRateLimitHit(conn, policy, 'record', 1000)),
+  );
+  assert.equal(Math.max(...hits.map((hit) => hit.attempts)), 12);
+});
+
+test('Login aplica rate limit por conta em D1 (lockout na 5ª falha) e limpa após login válido', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
   await seedUser(db, 'ana@clinica.com', 'SenhaForte123');
 
   const attemptLogin = (password: string, ip = '203.0.113.10') =>
@@ -94,7 +110,7 @@ test('Login aplica rate limit por conta em KV (lockout na 5ª falha) e limpa ap�
   assert.ok(Number(blocked.headers.get('Retry-After')) > 0);
 
   // Avança o relógio 16 minutos → lockout expira e login válido funciona
-  now += 16 * 60 * 1000;
+  db.sqlite.exec('UPDATE auth_rate_limits SET window_ends_at=0, locked_until=0');
   const okRes = await attemptLogin('SenhaForte123');
   assert.equal(okRes.status, 200);
   const sessionCookie = cookieFrom(okRes);
@@ -109,9 +125,7 @@ test('Login aplica rate limit por conta em KV (lockout na 5ª falha) e limpa ap�
 test('Forgot-password impõe cooldown de 60s, armazena hashes no D1, usa token no link e limita reset a 5 tentativas', async () => {
   const db = new MockD1Database();
   db.applyMigrations(MIGRATIONS_DIR);
-  let now = Date.now();
-  const kv = new MockKVNamespace(() => now);
-  const env = createAuthEnv(db, kv);
+  const env = createAuthEnv(db);
   await seedUser(db, 'reset@clinica.com', 'SenhaInicial123');
 
   const originalFetch = globalThis.fetch;
@@ -224,8 +238,8 @@ test('Forgot-password impõe cooldown de 60s, armazena hashes no D1, usa token n
     );
     assert.equal(afterLock.status, 400);
 
-    // 6) Após expirar o cooldown/TTL no KV, solicita novo reset e redefine com sucesso usando o token do link
-    now += 95 * 1000;
+    // 6) Após expirar o cooldown no D1, solicita novo reset e redefine com sucesso usando o token do link
+    db.sqlite.exec('UPDATE auth_rate_limits SET window_ends_at=0, locked_until=0');
     const secondReq = await worker.fetch(
       new Request('https://pazo.dev/api/auth/forgot-password', {
         method: 'POST',
@@ -260,8 +274,7 @@ test('Forgot-password impõe cooldown de 60s, armazena hashes no D1, usa token n
 test('session_version revoga sessões antigas após troca de senha, reset e logout-all', async () => {
   const db = new MockD1Database();
   db.applyMigrations(MIGRATIONS_DIR);
-  const kv = new MockKVNamespace();
-  const env = createAuthEnv(db, kv);
+  const env = createAuthEnv(db);
   await seedUser(db, 'sessao@clinica.com', 'SenhaOriginal123');
 
   // Abre duas sessões (Dispositivo A e Dispositivo B)
@@ -356,9 +369,8 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
 
 test('Criptografia de tokens rejeita plaintext silencioso e exige TOKEN_ENCRYPTION_KEY dedicada', async () => {
   const db = new MockD1Database();
-  const kv = new MockKVNamespace();
-  const envWithKey = createAuthEnv(db, kv);
-  const envWithoutKey = createAuthEnv(db, kv, { TOKEN_ENCRYPTION_KEY: undefined });
+  const envWithKey = createAuthEnv(db);
+  const envWithoutKey = createAuthEnv(db, { TOKEN_ENCRYPTION_KEY: undefined });
 
   // decryptTenantToken rejeita texto puro (sem prefixo enc:v1:)
   assert.equal(
@@ -373,7 +385,7 @@ test('Criptografia de tokens rejeita plaintext silencioso e exige TOKEN_ENCRYPTI
   );
 
   // resolveTenantAccessToken rejeita token plaintext gravado no banco (não devolve raw nem mascara com WA_LAB_TOKEN)
-  const envWithLab = createAuthEnv(db, kv, { WA_LAB_TOKEN: 'lab-token' });
+  const envWithLab = createAuthEnv(db, { WA_LAB_TOKEN: 'lab-token' });
   assert.equal(
     await resolveTenantAccessToken({ access_token_enc: 'plain-legacy-token' }, envWithLab),
     null,
