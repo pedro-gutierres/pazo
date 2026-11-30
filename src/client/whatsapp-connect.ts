@@ -22,6 +22,9 @@ let esBusy = false;
 let esNotice = '';
 
 async function loadClinicSettingsView() {
+  const demo = document.getElementById('whatsappReviewDemo');
+  const demoHint = document.getElementById('whatsappReviewDemoHint');
+  if (demo) demo.hidden = true;
   try {
     const res = await fetch('/api/clinic/whatsapp/status');
     if (res.status === 401) {
@@ -33,6 +36,13 @@ async function loadClinicSettingsView() {
     clinicWhatsappState = data.whatsapp;
     canManageWorkspaceState = Boolean(data.canManageWorkspace);
     canConnectOAuthState = data.canConnectOAuth !== false;
+    if (demo && demoHint && data.reviewDemo?.recipientEnd) {
+      demoHint.textContent =
+        'Envia o modelo Olá, Mundo pelo número de teste da Meta para o WhatsApp final ' +
+        data.reviewDemo.recipientEnd +
+        '.';
+      demo.hidden = false;
+    }
     esNotice = '';
     renderWhatsappSettingsCard();
   } catch (error) {
@@ -483,6 +493,31 @@ document.getElementById('btnWhatsappPin')?.addEventListener('click', () => {
 });
 document.getElementById('btnDisconnectWhatsapp')?.addEventListener('click', () => {
   void handleDisconnectWhatsApp();
+});
+document.getElementById('btnWhatsAppReviewDemo')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget as HTMLButtonElement;
+  const result = document.getElementById('whatsappReviewDemoResult');
+  if (button.disabled || !result) return;
+  button.disabled = true;
+  result.textContent = 'Enviando mensagem de teste…';
+  try {
+    const response = await fetch('/api/clinic/whatsapp/review-demo', { method: 'POST' });
+    const data = await response.json();
+    if (response.ok && data.messageId) {
+      result.textContent =
+        'Envio aceito pela Meta. Confira a entrega nos eventos do webhook. ID da mensagem: ' +
+        data.messageId;
+    } else {
+      result.textContent =
+        (data.error || 'Não foi possível confirmar o envio.') +
+        (Number.isInteger(data.code) ? ' Código da Meta: ' + data.code + '.' : '');
+    }
+  } catch {
+    result.textContent =
+      'Não foi possível confirmar o envio. Confira os eventos antes de tentar de novo.';
+  } finally {
+    button.disabled = false;
+  }
 });
 
 export {

@@ -1,5 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
-import { flushWhatsAppAlerts } from '../channels';
+import { flushWhatsAppAlerts, sendWhatsAppReviewDemo, whatsAppReviewDemo } from '../channels';
 import { jsonResponse, readBounded } from '../shared/http';
 import { disconnectTenantWhatsApp, getTenantById } from '../db';
 import {
@@ -28,7 +28,13 @@ export async function handleWhatsAppConnectRoutes(
   const action = url.pathname.slice(base.length);
   if (
     action !== 'status' &&
-    !['embedded-signup/start', 'embedded-signup', 'registration-pin', 'disconnect'].includes(action)
+    ![
+      'embedded-signup/start',
+      'embedded-signup',
+      'registration-pin',
+      'disconnect',
+      'review-demo',
+    ].includes(action)
   ) {
     return jsonResponse({ error: 'Rota não encontrada' }, 404);
   }
@@ -50,6 +56,10 @@ export async function handleWhatsAppConnectRoutes(
   }
   const tenant = await getTenantById(env.DB, dbUser.tenant_id);
   if (!tenant) return jsonResponse({ error: 'Negócio não encontrado.' }, 404);
+  const reviewDemo =
+    activePortal.kind === 'main' && tenant.owner_user_id === dbUser.id
+      ? whatsAppReviewDemo(env, tenant.id)
+      : null;
 
   async function status(current: Tenant) {
     const value = buildClinicWhatsAppStatus(current, env, url.origin);
@@ -78,8 +88,19 @@ export async function handleWhatsAppConnectRoutes(
           whatsapp: await status(tenant),
           canManageWorkspace,
           canConnectOAuth: activePortal.kind === 'main',
+          reviewDemo: reviewDemo ? { recipientEnd: reviewDemo.recipient.slice(-4) } : null,
         },
         200,
+        noStore,
+      );
+    }
+    if (action === 'review-demo') {
+      if (!reviewDemo) return jsonResponse({ error: 'Envio de teste indisponível.' }, 404, noStore);
+      const result = await sendWhatsAppReviewDemo(env, reviewDemo);
+      if ('messageId' in result) return jsonResponse(result, 200, noStore);
+      return jsonResponse(
+        { error: 'A Meta não confirmou o envio de teste.', code: result.code },
+        502,
         noStore,
       );
     }

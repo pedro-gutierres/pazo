@@ -23,6 +23,12 @@ export const INBOX_SETTINGS_VIEW_HTML = `
       <p id="whatsappPinResult" role="status"></p>
       <form method="dialog"><button class="pazo-secondary">Fechar</button></form>
     </dialog>
+    <div id="whatsappReviewDemo" class="space-y-2" hidden>
+      <h3>Envio de teste para a Meta</h3>
+      <p id="whatsappReviewDemoHint" class="pazo-field-hint"></p>
+      <button type="button" id="btnWhatsAppReviewDemo" class="pazo-secondary">Enviar mensagem de teste</button>
+      <p id="whatsappReviewDemoResult" class="break-all text-sm" role="status"></p>
+    </div>
   </section>
 </div></main>`;
 
