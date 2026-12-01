@@ -13,12 +13,11 @@ Use este índice como ordem recomendada de leitura para entender a arquitetura, 
 
 5. [Sistema de Design (`DESIGN.md`)](../DESIGN.md) — princípios visuais, tokens de cor, tipografia e padrões de UI.
 6. [Referência de Design System](design-system.md) — especificações de componentes e acessibilidade.
-7. [Guia de Linguagem e Terminologia](language-guide.md) — regras oficiais de linguagem e conceitos para textos visíveis ao usuário.
 
 ## 3. Homologação e Contribuição
 
-8. [Checklist de Homologação](README-HOMOLOGACAO.md) — validação em ambiente isolado (WhatsApp, CAPI, Webhooks, CRM e Follow-up).
-9. [Guia de Contribuição](../CONTRIBUTING.md) — fluxo de branches, commits, testes e critérios de PR.
+7. [Checklist de Homologação](README-HOMOLOGACAO.md) — validação em ambiente isolado (WhatsApp, CAPI, Webhooks, CRM e Follow-up).
+8. [Guia de Contribuição](../CONTRIBUTING.md) — fluxo de branches, commits, testes e critérios de PR.
 
 ## 4. Decisões de Arquitetura (ADRs)
 

@@ -20,6 +20,7 @@ export interface Env {
   SUPPORT_CLAUDE_MODEL?: string;
   SUPPORT_SIMULATION_MODEL?: string;
   WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando a clínica não tem access_token_enc)
+  WA_REVIEW_DEMO?: string; // JSON com workspaceId, phoneNumberId, recipient e token da conta de teste
   AUTH_SECRET?: string; // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)
   TOKEN_ENCRYPTION_KEY?: string; // chave dedicada obrigatória para criptografia AES-GCM de tokens por clínica (separada de AUTH_SECRET)
 

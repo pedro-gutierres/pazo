@@ -81,7 +81,7 @@ ${INBOX_BLOCKS_VIEW_HTML}
         <!-- CABEÇALHO DA TABELA & FILTROS -->
         <div class="p-4 border-b border-pazo-line flex flex-col sm:flex-row items-center justify-between gap-3 bg-pazo-soft/70">
           <div>
-            <h3 class="text-sm font-semibold text-pazo-text m-0">Todos os agendamentos</h3>
+            <h3 class="text-sm font-semibold text-pazo-text m-0">Todas as consultas</h3>
             <p class="text-[11px] text-pazo-muted">Busque por contato ou serviço.</p>
           </div>
           <div class="flex items-center gap-2 w-full sm:w-auto">

@@ -62,7 +62,7 @@ export async function handleRegistrationVerification(request: Request, env: Env,
   try {
     body = await request.json();
   } catch {
-    return jsonResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
+    return jsonResponse({ error: 'JSON inválido.' }, 400);
   }
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!validRegistrationEmail(email))

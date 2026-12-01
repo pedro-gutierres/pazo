@@ -145,25 +145,25 @@ export function fieldsFor(key: AttendanceObjective): TrustedHtml {
               </div>
               <div class="pazo-field" data-meeting-closers-field hidden>
                 <span class="flex items-center gap-1.5"
-                >Responsável pela reunião (closer)${helpButton(
-                  'Responsável pela reunião',
-                  'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada pessoa como profissional na Agenda do Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.',
-                )}</span
+                  >Closer${helpButton(
+                    'Closer',
+                    'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.',
+                  )}</span
                 >
                 <details class="pazo-rule-closers" data-meeting-closers>
                   <summary class="pazo-control-trigger">
-                  <span data-closer-summary>Selecione quem faz a reunião</span
+                    <span data-closer-summary>Selecione os closers</span
                     ><span aria-hidden="true">⌄</span>
                   </summary>
                   <div data-closer-options class="space-y-2">
-                  <p class="pazo-field-hint">Carregando profissionais…</p>
+                    <p class="pazo-field-hint">Carregando closers…</p>
                   </div>
                 </details>
               </div>
             </div>
             <p data-professionals-status class="pazo-field-hint" role="status"></p>
             <button type="button" class="pazo-text-button" data-refresh-professionals>
-              ${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e profissionais'}
+              ${mode === 'solo' ? 'Atualizar serviços' : 'Atualizar serviços e closers'}
             </button>
           </div>`,
         { card: true },

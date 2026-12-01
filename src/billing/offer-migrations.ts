@@ -329,7 +329,7 @@ export async function billingAdmin(request: Request, env: Env) {
       }
       const reqBody = isRecord(body) ? body : null;
       if (typeof reqBody?.tenant_id !== 'string' || typeof reqBody?.target_offer_id !== 'string') {
-        return jsonResponse({ error: 'Informe o workspace e a nova oferta.' }, 400, noStore);
+        return jsonResponse({ error: 'Informe a clínica e a nova oferta.' }, 400, noStore);
       }
       const tenantId = reqBody.tenant_id;
       const targetOfferId = reqBody.target_offer_id;
@@ -356,7 +356,7 @@ export async function billingAdmin(request: Request, env: Env) {
             .first())
         ) {
           return jsonResponse(
-            { error: 'O workspace ou a oferta não está elegível para esta migração.' },
+            { error: 'A clínica ou a oferta não está elegível para esta migração.' },
             409,
             noStore,
           );

@@ -111,6 +111,52 @@ async function loginAndGetCookie(
   return page.headers.get('set-cookie')?.split(';')[0] || cookie;
 }
 
+test('Envio de análise da Meta exige o workspace e o titular configurados', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  await seedClinicAndUsers(db);
+  const env = createTestEnv(db, {
+    WA_REVIEW_DEMO: JSON.stringify({
+      workspaceId: 'clinica-a',
+      phoneNumberId: '1459702903890342',
+      recipient: '15555550123',
+      token: 'demo-secret',
+    }),
+  });
+  const owner = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
+  const otherOwner = await loginAndGetCookie(env, 'admin@beta.com', 'other123');
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (input, init) => {
+    calls++;
+    assert.equal(String(input), 'https://graph.facebook.com/v26.0/1459702903890342/messages');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer demo-secret');
+    assert.equal(JSON.parse(String(init?.body)).to, '15555550123');
+    return Response.json({ messages: [{ id: 'wamid.demo' }] });
+  };
+  try {
+    const request = (cookie: string, action: string, method = 'GET') =>
+      worker.fetch(
+        new Request('https://pazo.test/api/clinic/whatsapp/' + action, {
+          method,
+          headers: { cookie, 'X-Requested-With': 'Pazo' },
+          body: method === 'POST' ? JSON.stringify({ to: '15555550199' }) : undefined,
+        }),
+        env,
+      );
+    const status = await request(owner, 'status');
+    const metadata = (await status.json()) as { reviewDemo: unknown };
+    assert.deepEqual(metadata.reviewDemo, { recipientEnd: '0123' });
+    assert.equal((await request(otherOwner, 'review-demo', 'POST')).status, 404);
+    const response = await request(owner, 'review-demo', 'POST');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { messageId: 'wamid.demo' });
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Auth crypto: PBKDF2 password hashing and AES-256-GCM token encryption', async () => {
   const hash = await hashPassword('MinhaSenhaForte!');
   assert.ok(hash.startsWith('pbkdf2_v1:'));

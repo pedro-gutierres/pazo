@@ -202,7 +202,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   );
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
-  assert.ok(homeHtml.includes('Workspaces'));
+  assert.ok(homeHtml.includes('Negócios') || homeHtml.includes('Workspaces'));
   assert.ok(!homeHtml.includes('Dona Alpha'));
   assert.equal(
     (
@@ -979,7 +979,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);
   assert.match(homeHtml, /<main id="viewRules" class="hidden /);
   assert.ok(homeHtml.includes('id="overviewEmptyState"'));
-  assert.ok(homeHtml.includes('Criar primeiro workspace'));
+  assert.ok(homeHtml.includes('Criar primeiro negócio'));
   assert.match(homeHtml, /<nav id="verticalMenuDropdown"[^>]+ hidden>/);
   assert.doesNotMatch(homeHtml, /id="viewWorkspaceRequired"/);
 

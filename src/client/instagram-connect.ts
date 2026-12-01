@@ -4,8 +4,7 @@ const connectionMessages: Record<string, string> = {
   canceled: 'Conexão cancelada.',
   unavailable: 'A conexão com Instagram está indisponível neste ambiente.',
   select_one: 'Inicie novamente e compartilhe exatamente uma conta profissional do Instagram.',
-  conflict:
-    'Este perfil já está vinculado ou o workspace já possui outra conta do Instagram ativa.',
+  conflict: 'Este perfil já está vinculado ou o negócio já possui outra conta Instagram ativa.',
   webhook_failed: 'A Meta não confirmou o recebimento de mensagens. Tente conectar novamente.',
   failed: 'Não foi possível conectar a conta. Tente novamente.',
 };

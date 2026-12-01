@@ -33,7 +33,7 @@ export async function readInput(request: Request) {
   try {
     return object(await request.json());
   } catch {
-    throw new CrmInputError('Não foi possível ler os dados enviados.');
+    throw new CrmInputError('JSON inválido.');
   }
 }
 export function requiredText(value: unknown, limit: number, label: string) {

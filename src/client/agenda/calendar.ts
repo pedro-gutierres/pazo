@@ -237,7 +237,7 @@ export function renderDailySchedule() {
         >
           <div class="flex items-center gap-1.5 truncate">
             <i aria-hidden="true" class="fa-solid fa-calendar text-neutral-400 text-[10px]"></i>
-            <span class="font-medium">${appointmentLabel(a, 'Atendimento')}</span>
+            <span class="font-medium">${appointmentLabel(a, 'Consulta')}</span>
           </div>
           ${profBadge ? html`<div class="shrink-0">${profBadge}</div>` : ''}
         </div>

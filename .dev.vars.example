@@ -28,6 +28,9 @@ META_APP_SECRETS=
 META_EMBEDDED_CONFIG_ID=
 WA_VERIFY_TOKEN=
 WA_LAB_TOKEN=
+# Opcional. JSON com workspaceId, phoneNumberId, recipient e token do remetente de teste.
+# Configure como segredo no Worker ao publicar. Deixe vazio fora da demonstração.
+WA_REVIEW_DEMO=
 WA_SIGNUP_WORKSPACES=
 META_IG_CONFIG_ID=
 META_IG_REDIRECT_URI=

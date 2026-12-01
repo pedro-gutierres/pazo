@@ -20,7 +20,7 @@ export const INBOX_MODALS_HTML = `
   </dialog>
 
   <!-- ======================================================================= -->
-  <!-- MODAL: NOVO AGENDAMENTO                                                -->
+  <!-- MODAL: NOVO AGENDAMENTO DE CONSULTA                                     -->
   <!-- ======================================================================= -->
   <dialog id="appointmentModal" aria-labelledby="appointmentModalTitle" class="pazo-native-modal">
     <div class="pazo-modal-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">

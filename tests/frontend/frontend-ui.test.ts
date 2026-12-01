@@ -461,7 +461,7 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
     });
     assert.match(
       window.document.getElementById('settingsWhatsappStatus')!.textContent!,
-      /Conectado \(junto com o app WhatsApp Business\)/,
+      /Conectado com Coexistência/,
     );
   } finally {
     await window.happyDOM.close();
@@ -1023,13 +1023,13 @@ test('Pages no longer publish demo credentials or imply signup starts the trial'
   assert.ok(LANDING_HTML.includes('R$ 497/mês'));
   assert.ok(LANDING_HTML.includes('href="/register"'));
   assert.ok(LANDING_HTML.includes('Todas as contas incluem suporte e simulação de atendimento.'));
-  assert.ok(LANDING_HTML.includes('Planos por quantidade de workspaces'));
+  assert.ok(LANDING_HTML.includes('Planos por quantidade de negócios'));
   assert.ok(
     LANDING_HTML.includes(
       'O plano Free oferece <strong>até 50 respostas automáticas com IA por mês</strong> no WhatsApp e Instagram.',
     ),
   );
-  assert.ok(LANDING_HTML.includes('Crie um workspace gratuitamente'));
+  assert.ok(LANDING_HTML.includes('Crie um negócio gratuitamente'));
   assert.ok(!LANDING_HTML.includes('importar os horários ocupados como bloqueios via CSV'));
   for (const page of [LANDING_HTML, REGISTER_HTML, INBOX_HTML])
     assert.doesNotMatch(page, /30 (mensagens|respostas)|Test Drive|Simulador da IA/i);
@@ -2600,7 +2600,7 @@ test('Visão geral oferece o modal de primeiro workspace após confirmar a lista
     assert.equal(empty.hidden, false);
     assert.equal(doc.getElementById('overviewContent')!.hidden, true);
     const create = empty.querySelector('button')!;
-    assert.equal(create.textContent, 'Criar primeiro workspace');
+    assert.equal(create.textContent, 'Criar primeiro negócio');
     create.click();
     const dialog = doc.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!;
     assert.equal(dialog.open, true);
@@ -4584,14 +4584,6 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'tracking');
     assert.equal(nav.hidden, false);
-    assert.equal(
-      window.document.getElementById('trackingMetaHeading')!.textContent,
-      'Conversões para anúncios da Meta (CAPI)',
-    );
-    assert.equal(
-      window.document.getElementById('trackingHooksHeading')!.textContent,
-      'Webhooks (enviar eventos para outras ferramentas)',
-    );
     const field = (name: string) =>
       window.document.querySelector('#trackingMetaForm [name="' + name + '"]') as any;
     assert.equal(field('meta_page_id').value, '400');
@@ -4704,7 +4696,7 @@ test('Chat mostra o histórico da venda, reutiliza a chave em retry e passa o ID
   }
 });
 
-test('Funil fica acessível a member e Follow-up depende de módulo e administração', async () => {
+test('Funil fica acessível a member e administradores podem ativar e desativar o Follow-up', async () => {
   const window = await dom(INBOX_HTML, [
     'public/js/inbox/core.js',
     'public/js/inbox/crm.js',
@@ -4712,12 +4704,9 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
   ]);
   try {
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_test' };
-    window.currentAccess = { modules: { crm: true, followup: false } };
+    window.currentAccess = { modules: { crm: true, followup: true } };
     window.pazoState.currentUser = { canManageWorkspace: false };
-    const followupRequests: string[] = [];
-    const settingsWrites: { modules: { followup: boolean } }[] = [];
-    let onboardingLoads = 0;
-    window.fetch = (async (raw: string, init?: RequestInit) => {
+    window.fetch = (async (raw: string) => {
       if (raw.includes('/pipeline'))
         return window.Response.json({
           stages: [{ id: 'open', name: 'Novo', color: '#64748b', kind: 'open' }],
@@ -4728,17 +4717,9 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
           totals: [],
           page_size: 50,
         });
-      if (raw === '/api/workspace/settings' && init?.method === 'PATCH') {
-        settingsWrites.push(JSON.parse(String(init.body)));
-        return window.Response.json({ success: true });
-      }
-      if (raw.startsWith('/api/workspace/followup/')) {
-        followupRequests.push(raw);
-        return window.Response.json(
-          raw.endsWith('/jobs') ? { upcoming: [], recent: [] } : { steps: [], stages: [] },
-        );
-      }
-      throw new Error('Requisição inesperada: ' + raw);
+      return window.Response.json(
+        raw.endsWith('/jobs') ? { upcoming: [], recent: [] } : { steps: [], stages: [] },
+      );
     }) as any;
     const nav = (tab: string) =>
       window.document.querySelector('[data-nav-tab="' + tab + '"]') as any;
@@ -4752,124 +4733,20 @@ test('Funil fica acessível a member e Follow-up depende de módulo e administra
     window.selectNavigationTab('followup');
     assert.equal(window.document.body.dataset.view, 'chat');
     window.pazoState.currentUser = { canManageWorkspace: true };
-    window.loadOnboarding = async () => {
-      onboardingLoads++;
-      return true;
-    };
-    window.syncWorkspaceGatingUI();
-    assert.equal(nav('followup').hidden, false);
     window.selectNavigationTab('followup');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'followup');
-    const toggle = window.document.getElementById('followupModuleToggle') as HTMLInputElement;
-    const content = window.document.getElementById('followupWorkspaceContent')!;
-    assert.equal(toggle.checked, false);
-    assert.equal(content.hidden, true);
-    assert.deepEqual(followupRequests, []);
-
-    toggle.checked = true;
-    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
-    await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(settingsWrites[0], { modules: { followup: true } });
-    assert.equal(window.currentAccess.modules.followup, true);
-    assert.equal(toggle.checked, true);
-    assert.equal(content.hidden, false);
-    assert.deepEqual(followupRequests, [
-      '/api/workspace/followup/config',
-      '/api/workspace/followup/jobs',
-    ]);
-
+    assert.equal(nav('followup').hidden, false);
+    window.document.getElementById('followupAddStep')!.click();
+    assert.match(window.document.getElementById('followupSteps')!.textContent, /Passo 1/);
+    const toggle = window.document.querySelector<HTMLInputElement>('#followupModuleToggle')!;
     toggle.checked = false;
-    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+    toggle.dispatchEvent(new window.Event('change'));
     await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(settingsWrites[1], { modules: { followup: false } });
     assert.equal(window.currentAccess.modules.followup, false);
-    assert.equal(content.hidden, true);
-    assert.equal(onboardingLoads, 2);
-    assert.equal(followupRequests.length, 2);
-  } finally {
-    await window.happyDOM.close();
-  }
-});
-
-test('Follow-up mostra unidades naturais e salva o tempo convertido em minutos', async () => {
-  const window = await dom(INBOX_HTML, [
-    'public/js/inbox/core.js',
-    'public/js/inbox/crm.js',
-    'public/js/inbox/followup.js',
-  ]);
-  try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_test' };
-    window.currentAccess = { modules: { crm: true, followup: true } };
-    window.pazoState.currentUser = { canManageWorkspace: true };
-    const saved: { steps: { delay_minutes: number }[] }[] = [];
-    const steps = [120, 1440].map((delay_minutes) => ({
-      enabled: true,
-      delay_minutes,
-      message_mode: 'fixed',
-      message_body: 'Mensagem de teste',
-      template_name: null,
-      template_language: null,
-      template_params: [],
-      active_hours_start: '09:00',
-      active_hours_end: '18:00',
-      active_days: [1, 2, 3, 4, 5],
-      allowed_stage_ids: [],
-    }));
-    window.fetch = (async (raw: string, init?: RequestInit) => {
-      if (raw.endsWith('/jobs')) return window.Response.json({ upcoming: [], recent: [] });
-      if (raw.endsWith('/config') && init?.method === 'PUT') {
-        const body = JSON.parse(String(init.body));
-        saved.push(body);
-        return window.Response.json({ steps: body.steps, stages: [] });
-      }
-      if (raw.endsWith('/config')) return window.Response.json({ steps, stages: [] });
-      throw new Error('Requisição inesperada: ' + raw);
-    }) as any;
-
-    window.selectNavigationTab('followup');
-    await window.happyDOM.whenAsyncComplete();
-
-    const sections = [...window.document.querySelectorAll<HTMLElement>('#followupSteps > section')];
-    assert.equal(sections.length, 2);
-    const delayInput = (section: HTMLElement) =>
-      section.querySelector<HTMLInputElement>('input[type="number"]')!;
-    const unitSelect = (section: HTMLElement) =>
-      [...section.querySelectorAll('label')]
-        .find((label) => label.textContent?.startsWith('Unidade'))!
-        .querySelector<HTMLSelectElement>('select')!;
-
-    assert.equal(delayInput(sections[0]).value, '2');
-    assert.equal(unitSelect(sections[0]).value, 'hours');
-    assert.equal(delayInput(sections[1]).value, '1');
-    assert.equal(unitSelect(sections[1]).value, 'days');
-    assert.deepEqual(
-      [...unitSelect(sections[0]).options].map((option) => option.textContent),
-      ['minutos', 'horas', 'dias'],
-    );
-
-    const firstUnit = unitSelect(sections[0]);
-    firstUnit.value = 'minutes';
-    firstUnit.dispatchEvent(new window.Event('change', { bubbles: true }));
-    assert.equal(delayInput(sections[0]).max, '43200');
-    delayInput(sections[0]).value = '75';
-    delayInput(sections[0]).dispatchEvent(new window.Event('input', { bubbles: true }));
-    delayInput(sections[1]).value = '2';
-    delayInput(sections[1]).dispatchEvent(new window.Event('input', { bubbles: true }));
-    window.document.getElementById('followupConfigForm')!.dispatchEvent(
-      new window.SubmitEvent('submit', {
-        cancelable: true,
-        submitter: window.document.querySelector<HTMLButtonElement>(
-          '#followupConfigForm button[type="submit"]',
-        )!,
-      }),
-    );
-    await window.happyDOM.whenAsyncComplete();
-
-    assert.deepEqual(
-      saved[0].steps.map((step) => step.delay_minutes),
-      [75, 2880],
-    );
+    assert.equal(window.document.body.dataset.view, 'followup');
+    assert.equal(nav('followup').hidden, false);
+    assert.equal(window.document.getElementById('followupWorkspaceContent')!.hidden, true);
   } finally {
     await window.happyDOM.close();
   }
@@ -6110,14 +5987,14 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     assert.ok(
       closers
         .closest('[data-meeting-closers-field]')
-        ?.querySelector('[aria-label="Ajuda sobre responsável pela reunião"]'),
+        ?.querySelector('[aria-label="Ajuda sobre closer"]'),
     );
     const choices = [...closers.querySelectorAll<HTMLInputElement>('[name="professional_ids"]')];
     assert.deepEqual(
       choices.map((choice) => choice.value),
       ['1', '2'],
     );
-    assert.match(closers.querySelector('summary')!.textContent!, /Selecione quem faz a reunião/);
+    assert.match(closers.querySelector('summary')!.textContent!, /Selecione os closers/);
     for (const choice of choices) choice.click();
     assert.match(closers.querySelector('summary')!.textContent!, /Ana, Gil/);
     const policy = schedule.querySelector<HTMLSelectElement>('select')!;

@@ -27,7 +27,7 @@ import type { Env } from '../shared/types';
 
 const base = '/api/channels/instagram';
 const callbackPath = base + '/callback';
-const denied = () => jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403);
+const denied = () => jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 
 function instagramSettings(env: Env) {
   const appId = env.META_APP_ID?.trim(),

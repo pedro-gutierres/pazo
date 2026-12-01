@@ -125,7 +125,7 @@ export async function authorizeWorkspace(
   if (!workspace || workspace.active !== 1) {
     return {
       response: jsonResponse(
-        { error: 'Workspace inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' },
+        { error: 'Negócio inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' },
         404,
       ),
     };
@@ -134,7 +134,7 @@ export async function authorizeWorkspace(
   if (!tenant || tenant.active !== 1) {
     return {
       response: jsonResponse(
-        { error: 'Workspace inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' },
+        { error: 'Negócio inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' },
         404,
       ),
     };
@@ -143,7 +143,7 @@ export async function authorizeWorkspace(
   if (!permissions.workspaceRole) {
     return {
       response: jsonResponse(
-        { error: 'Você não possui acesso a este workspace.', code: 'ACCESS_DENIED' },
+        { error: 'Você não possui acesso a este negócio.', code: 'ACCESS_DENIED' },
         403,
       ),
     };
@@ -169,7 +169,7 @@ export async function requireSession(
   const identifier = selectedWorkspace(request, account.session);
   if (!identifier) {
     return {
-      response: jsonResponse({ error: 'Nenhum workspace selecionado.', code: 'NO_WORKSPACE' }, 400),
+      response: jsonResponse({ error: 'Nenhum negócio selecionado.', code: 'NO_WORKSPACE' }, 400),
     };
   }
   const context = await authorizeWorkspace(env.DB, identifier, account.user.id, account.portal);

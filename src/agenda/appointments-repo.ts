@@ -184,7 +184,7 @@ export async function createAppointment(
       return {
         success: false,
         conflict: true,
-        message: `Conflito de horário! Já existe um agendamento${profSuffix} para ${c.patient_name} (${c.procedure || 'Atendimento'}) em ${c.scheduled_at} (${c.duration || '30 min'}).`,
+        message: `Conflito de horário! Já existe consulta agendada${profSuffix} para ${c.patient_name} (${c.procedure || 'Consulta'}) em ${c.scheduled_at} (${c.duration || '30 min'}).`,
       };
     }
   }

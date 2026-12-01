@@ -97,13 +97,14 @@ e termos cadastradas no app responderam com HTTP 200.
 
 **App Review do WhatsApp**
 
-- O MCP mostra `whatsapp_business_messaging` e
-  `whatsapp_business_management` no rascunho atual. As duas permissões ainda
-  estão sem Advanced Access. Conferir o estado do rascunho no painel antes do envio.
-- Revisar ícone, categoria, site HTTPS, política de privacidade e instruções de exclusão
-  de dados nas configurações básicas. A consulta ao app retornou o campo de exclusão
-  de dados vazio. Conferir no painel e cadastrar a URL de instruções ou o callback
-  correspondente ao procedimento adotado pelo Pazo.
+- Em 1 de dezembro de 2026, o painel da Meta indicava verificação empresarial
+  concluída e análise pendente para `whatsapp_business_messaging` e
+  `whatsapp_business_management`, ambas com acesso padrão. O envio fica bloqueado
+  para alterações durante a análise. Na tela **Ver detalhes do envio → Uso de
+  permissões**, havia um vídeo anexado a cada permissão.
+- As configurações básicas incluem ícone, categoria e os endereços públicos de
+  [privacidade](https://pazo.dev/privacidade), [termos](https://pazo.dev/termos)
+  e [instruções de exclusão de dados](https://pazo.dev/exclusao-de-dados).
 - Preparar dois vídeos curtos. No primeiro, mostrar uma mensagem enviada e recebida
   no WhatsApp de teste. Pode ser pelo Pazo ou pelo exemplo de envio da página **API
   Setup**. No segundo, mostrar a criação de um modelo no **WhatsApp Manager**. O Pazo
@@ -149,8 +150,62 @@ WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes.
   de texto, foto e áudio. Confirmar a resposta da IA e os envios manuais nos três
   formatos. Desconectar, testar o bloqueio de envio e reconectar o mesmo perfil.
   Para atender clientes externos, liberar o app na Meta com Advanced Access.
+- Em 1 de dezembro de 2026, a prévia da configuração **Pazo Instagram** no Login
+  Unificado mostrava exatamente `instagram_basic`, `instagram_manage_messages` e
+  `instagram_manage_events`. O painel mostrava a URL de retorno cadastrada e o
+  webhook `instagram` inscrito em `messages`. As três permissões estavam com
+  acesso padrão e fora do envio de WhatsApp em análise.
 
 [Guia de configuração da Meta](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started)
+
+### Gravação para o App Review do Instagram
+
+**Preparação (fazer antes de gravar):**
+- Usar o workspace de teste no Pazo (`teste`) com @phbgutierres conectado
+- Segunda conta: @palice.z (já é testadora aceita do app)
+- Ensaiar todos os passos abaixo antes de gravar
+- Resolução 1080p, sem áudio, com legendas em inglês
+- Ocultar senhas, tokens e códigos durante a gravação
+
+**Passo 1 — Conexão (`instagram_basic`)**
+
+1. Iniciar com a sessão do Pazo encerrada (tela de login visível)
+2. Entrar em `pazo.dev` com a conta do titular do workspace de teste
+3. No menu lateral, abrir **Instagram** → clicar em **Conectar com Instagram ou Facebook**
+4. Mostrar o diálogo de autorização da Meta (seleção do perfil @phbgutierres)
+5. Concluir a autorização e mostrar o perfil conectado no Pazo com username e status "Conectado"
+
+**Passo 2 — Receber e responder mensagem (`instagram_manage_messages`)**
+
+> Nota: com o app em Standard Access, webhooks reais não chegam durante o desenvolvimento.
+> A gravação demonstra o fluxo completo usando a rota de teste `/inject-test`.
+
+1. Abrir uma segunda janela/aba com @palice.z logado no Instagram (mostrar a DM enviada)
+2. No console do navegador em `pazo.dev`, injetar a mensagem:
+   ```
+   fetch('/api/channels/instagram/inject-test', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sender_username:'palice.z',text:'Olá, gostaria de agendar uma consulta'})}).then(r=>r.json()).then(console.log)
+   ```
+3. Mostrar a conversa aparecer automaticamente em **Conversas → Instagram** no Pazo
+4. Clicar na conversa, digitar uma resposta e clicar **Enviar**
+5. Mostrar a resposta chegando no Instagram de @palice.z
+
+**Passo 3 — Evento de rastreamento (`instagram_manage_events`)**
+
+1. No Pazo, abrir **Tráfego & Integrações → Testar envio na Meta**
+2. Selecionar **Instagram** e a conversa de teste (@palice.z)
+3. Clicar em **Enviar teste**
+4. Mostrar o resultado no painel do Pazo
+5. Abrir o Gerenciador de Eventos da Meta e mostrar o evento registrado
+
+**Descrições para o formulário de review (em inglês):**
+
+- `instagram_basic`: "Pazo connects a business's Instagram professional account via OAuth. After authorization, the app reads the account's basic profile (username and name) to display the connected account in the business dashboard."
+- `instagram_manage_messages`: "Pazo receives incoming DMs from customers via webhook, displays them in a unified inbox, and lets the business owner reply directly from the Pazo dashboard. The app reads conversation history and sends messages on behalf of the connected professional account."
+- `instagram_manage_events`: "Pazo sends Conversions API events to Meta when a customer interaction occurs (e.g. a conversation is started or a service is booked), enabling the business to measure campaign performance in Events Manager."
+
+**Formato do vídeo:** gravar a janela do navegador em 1080p. Incluir o diálogo de autorização OAuth. Legendas em inglês descrevendo cada passo. Sem áudio. Duração recomendada: 2 a 4 minutos por permissão (a Meta aceita um vídeo por permissão ou um vídeo único cobrindo todas).
+
+[Guia de gravação da Meta](https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings/)
 
 ## Organização do código
 

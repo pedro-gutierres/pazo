@@ -23,7 +23,7 @@ class TrackingInputError extends Error {}
 type JsonObject = Record<string, unknown>;
 function object(value: unknown): JsonObject {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new TrackingInputError('Não foi possível ler os dados enviados.');
+    throw new TrackingInputError('JSON inválido.');
   return value as JsonObject;
 }
 
@@ -31,7 +31,7 @@ async function readBody(request: Request) {
   try {
     return object(await request.json());
   } catch {
-    throw new TrackingInputError('Não foi possível ler os dados enviados.');
+    throw new TrackingInputError('JSON inválido.');
   }
 }
 
@@ -184,7 +184,7 @@ async function updateTracking(request: Request, env: Env, tenantId: string) {
         ? toggle(body.meta_instagram_capi_enabled, 'Estado da CAPI do Instagram')
         : wasEnabled;
     let profileId = config?.meta_instagram_account_id ?? null;
-    if (enabled && !dataset) throw new TrackingInputError('Informe o ID do Dataset do Instagram.');
+    if (enabled && !dataset) throw new TrackingInputError('Informe o Dataset ID do Instagram.');
     const changingDataset = dataset !== previousDataset;
     if (dataset && (changingDataset || !profileId || (enabled && !wasEnabled))) {
       const account = await instagramAccountForWorkspace(env.DB, tenantId);
@@ -198,7 +198,7 @@ async function updateTracking(request: Request, env: Env, tenantId: string) {
       }
       if (enabled && !(await canSendInstagramCapi(env, account.access_token_enc))) {
         throw new TrackingInputError(
-          'Reconecte o Instagram autorizando a permissão de eventos (instagram_manage_events) para ativar o envio à Meta.',
+          'Reconecte o Instagram com a permissão instagram_manage_events para ativar a CAPI.',
         );
       }
       profileId = account.external_account_id;
@@ -346,7 +346,7 @@ async function testMeta(request: Request, env: Env, tenant: Tenant) {
   if (channel === 'instagram') {
     if (!config?.meta_instagram_dataset_id || !config.meta_instagram_test_event_code) {
       throw new TrackingInputError(
-        'Salve o ID do Dataset e o código de evento de teste do Instagram antes de testar.',
+        'Salve o Dataset ID e o código de teste do Instagram antes de testar.',
       );
     }
     const conversation =
@@ -373,11 +373,9 @@ async function testMeta(request: Request, env: Env, tenant: Tenant) {
     );
   }
   if (!config?.meta_test_event_code)
-    throw new TrackingInputError('Salve um código de evento de teste antes de testar.');
+    throw new TrackingInputError('Salve um Test Event Code antes de testar.');
   if (!config?.meta_dataset_id || !isEncryptedTenantToken(config.meta_access_token_enc)) {
-    throw new TrackingInputError(
-      'Salve o ID do Pixel/Dataset e a chave de acesso antes de testar.',
-    );
+    throw new TrackingInputError('Salve o Dataset ID e o token antes de testar.');
   }
   const conversation =
     await env.DB.prepare(`SELECT COALESCE(wa_contact_phone,external_contact_id) AS contact_phone,ctwa_clid,unixepoch(attributed_at) AS click_time
@@ -403,7 +401,7 @@ async function testMeta(request: Request, env: Env, tenant: Tenant) {
   );
   if (candidate.error)
     throw new TrackingInputError(
-      'Escolha uma conversa vinda de anúncio recente ou configure o ID da Página do Facebook para usar o telefone.',
+      'Escolha uma conversa com clique recente ou configure o Page ID para usar o telefone.',
     );
   return testDelivery(
     env,
@@ -484,10 +482,7 @@ export async function handleTrackingRoutes(
     if (String(error).includes('WORKSPACE_WEBHOOK_LIMIT'))
       return jsonResponse({ error: 'O workspace já possui cinco webhooks.' }, 409);
     if (String(error).includes('tracking_capi_credentials'))
-      return jsonResponse(
-        { error: 'Informe o ID do Pixel/Dataset e a chave de acesso para ativar o envio à Meta.' },
-        400,
-      );
+      return jsonResponse({ error: 'Informe o Dataset ID e o token para ativar a CAPI.' }, 400);
     console.error('[TRACKING_API] Não foi possível concluir a operação.');
     return jsonResponse({ error: 'Não foi possível concluir a operação.' }, 500);
   }

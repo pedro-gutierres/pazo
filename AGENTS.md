@@ -39,8 +39,7 @@ Use o `index.ts` de um domínio como sua fronteira pública para consumidores do
 5. **Rotas finas:** evite lógica complexa de IA, SQL ou regras de negócio dentro de `src/routes/`; concentre a regra no domínio correspondente.
 6. **Schema D1 limpo e previsível:** no pré-lançamento, mantenha o schema consolidado em `migrations/0001_schema.sql`, valide `PRAGMA foreign_key_check` na suíte local e confira o banco alvo antes de publicar. Após o lançamento confirmado pelo titular, congele a base e use migrações numeradas, conforme o [runbook D1](docs/runbooks/d1-migration.md).
 7. **Artefatos gerados fora do Git e testes por domínio:** nunca versione `public/js/` nem `public/css/tailwind.css`. Organize as suítes por domínio em `tests/` e os helpers em `tests/helpers/`. `scripts/run-tests.mjs` descobre automaticamente toda suíte `tests/**/*.test.ts`.
-8. **Linguagem voltada ao usuário:** todo texto visível ao usuário — UI, erros de API, e-mails e landing — deve seguir o [Guia de Linguagem e Terminologia](docs/language-guide.md).
-9. **Validação obrigatória antes de concluir qualquer alteração:**
+8. **Validação obrigatória antes de concluir qualquer alteração:**
    ```bash
    npm run lint && npm run format:check && npm run typecheck && npm run build && npm run check:docs && npm test
    ```

@@ -22,6 +22,9 @@ let esBusy = false;
 let esNotice = '';
 
 async function loadClinicSettingsView() {
+  const demo = document.getElementById('whatsappReviewDemo');
+  const demoHint = document.getElementById('whatsappReviewDemoHint');
+  if (demo) demo.hidden = true;
   try {
     const res = await fetch('/api/clinic/whatsapp/status');
     if (res.status === 401) {
@@ -33,6 +36,13 @@ async function loadClinicSettingsView() {
     clinicWhatsappState = data.whatsapp;
     canManageWorkspaceState = Boolean(data.canManageWorkspace);
     canConnectOAuthState = data.canConnectOAuth !== false;
+    if (demo && demoHint && data.reviewDemo?.recipientEnd) {
+      demoHint.textContent =
+        'Envia o modelo Olá, Mundo pelo número de teste da Meta para o WhatsApp final ' +
+        data.reviewDemo.recipientEnd +
+        '.';
+      demo.hidden = false;
+    }
     esNotice = '';
     renderWhatsappSettingsCard();
   } catch (error) {
@@ -71,9 +81,7 @@ function renderWhatsappSettingsCard() {
     if (connected) {
       const details = [wa.display_phone_number, wa.verified_name].filter(Boolean).join(' · ');
       const label =
-        wa.connection_mode === 'coexistence'
-          ? 'Conectado (junto com o app WhatsApp Business)'
-          : 'Conectado';
+        wa.connection_mode === 'coexistence' ? 'Conectado com Coexistência' : 'Conectado';
       statusEl.textContent = details ? label + ' · ' + details : label;
     } else if (needsReconnect) {
       statusEl.textContent = 'Reconexão necessária';
@@ -182,11 +190,7 @@ function ensureMetaSdkLoaded(appId: string, graphVersion?: string) {
   esMetaSdkPromise = new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       document.getElementById('facebook-jssdk')?.remove();
-      reject(
-        new Error(
-          'Não foi possível abrir a janela de conexão da Meta. Tente novamente em alguns instantes.',
-        ),
-      );
+      reject(new Error('Tempo esgotado ao carregar o SDK da Meta (connect.facebook.net).'));
     }, 12000);
 
     const finishInit = () => {
@@ -222,7 +226,7 @@ function ensureMetaSdkLoaded(appId: string, graphVersion?: string) {
         js.remove();
         reject(
           new Error(
-            'Não foi possível abrir a janela de conexão da Meta. Verifique se há bloqueador de pop-ups ou anúncios ativado.',
+            'Não foi possível baixar o SDK da Meta. Verifique bloqueadores de anúncio/popup.',
           ),
         );
       };
@@ -275,7 +279,7 @@ function handleMetaEmbeddedMessage(event: MessageEvent) {
     !Array.isArray(payload.messaging_account_ids) ||
     typeof payload.is_on_biz_app !== 'boolean'
   ) {
-    stopSignup('A Meta não concluiu a seleção do número. Abra a janela e tente novamente.');
+    stopSignup('A Meta não retornou os dados do cadastro v5. Abra a conexão novamente.');
     return;
   }
   esSessionPayload = {
@@ -432,10 +436,10 @@ pinForm?.addEventListener('submit', async (event) => {
     });
     const data = await response.json();
     if (view === pinView && pinDialog?.open)
-      pinResult.textContent = response.ok ? 'Código de segurança (PIN) · ' + data.pin : data.error;
+      pinResult.textContent = response.ok ? 'PIN de registro · ' + data.pin : data.error;
   } catch {
     if (view === pinView)
-      pinResult.textContent = 'Não foi possível consultar o código de segurança. Tente novamente.';
+      pinResult.textContent = 'Não foi possível consultar o PIN. Tente novamente.';
   } finally {
     if (submit) submit.disabled = false;
   }
@@ -448,7 +452,7 @@ async function handleDisconnectWhatsApp() {
     {
       title: 'Desconectar o WhatsApp?',
       message: clinicWhatsappState?.has_registration_pin
-        ? 'Guarde o código de segurança (PIN) antes de desconectar. O atendimento automático será interrompido.'
+        ? 'Guarde o PIN de registro antes de desconectar. O atendimento automático será interrompido.'
         : 'O atendimento automático será interrompido até reconectar.',
       action: 'Desconectar WhatsApp',
       danger: true,
@@ -489,6 +493,31 @@ document.getElementById('btnWhatsappPin')?.addEventListener('click', () => {
 });
 document.getElementById('btnDisconnectWhatsapp')?.addEventListener('click', () => {
   void handleDisconnectWhatsApp();
+});
+document.getElementById('btnWhatsAppReviewDemo')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget as HTMLButtonElement;
+  const result = document.getElementById('whatsappReviewDemoResult');
+  if (button.disabled || !result) return;
+  button.disabled = true;
+  result.textContent = 'Enviando mensagem de teste…';
+  try {
+    const response = await fetch('/api/clinic/whatsapp/review-demo', { method: 'POST' });
+    const data = await response.json();
+    if (response.ok && data.messageId) {
+      result.textContent =
+        'Envio aceito pela Meta. Confira a entrega nos eventos do webhook. ID da mensagem: ' +
+        data.messageId;
+    } else {
+      result.textContent =
+        (data.error || 'Não foi possível confirmar o envio.') +
+        (Number.isInteger(data.code) ? ' Código da Meta: ' + data.code + '.' : '');
+    }
+  } catch {
+    result.textContent =
+      'Não foi possível confirmar o envio. Confira os eventos antes de tentar de novo.';
+  } finally {
+    button.disabled = false;
+  }
 });
 
 export {

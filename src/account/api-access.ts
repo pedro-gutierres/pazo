@@ -38,7 +38,7 @@ export async function preflightApi(
   );
   const readOnly = request.method === 'GET' || request.method === 'HEAD';
   const adminOnly = () =>
-    jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403);
+    jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 
   if (path.startsWith('/api/billing')) {
     if (business.portal.kind === 'team' || !canManageBilling) {

@@ -23,7 +23,7 @@ export async function requireActiveClinicUser(
   if ('response' in context) return { response: context.response };
   if (adminOnly && !context.canManageWorkspace) {
     return {
-      response: jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403),
+      response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403),
     };
   }
   return {

@@ -161,7 +161,7 @@ export function validateRuleBehavior(value: unknown = {}): RuleBehavior {
     return found;
   };
   const result: RuleBehavior = {
-    effort: choice('effort', ['auto', 'low', 'medium'], 'Nível de raciocínio da IA'),
+    effort: choice('effort', ['auto', 'low', 'medium'], 'Esforço do modelo'),
     tone: choice('tone', ruleTones, 'Tom'),
     price_strategy: choice('price_strategy', rulePriceStrategies, 'Comportamento de preços'),
     unfilled_fallback: choice('unfilled_fallback', ruleFallbacks, 'Encaminhamento'),
@@ -262,9 +262,7 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         professional_ids.some((id) => !Number.isSafeInteger(id) || id < 1) ||
         new Set(professional_ids).size !== professional_ids.length
       ) {
-        throw new RuleInputError(
-          'Selecione um ou mais responsáveis pela reunião cadastrados na Agenda.',
-        );
+        throw new RuleInputError('Selecione um ou mais closers cadastrados na Agenda.');
       }
       const scheduling_policy = meetingSchedulingPolicies.find(
         (policy) => policy === steps.scheduling_policy,

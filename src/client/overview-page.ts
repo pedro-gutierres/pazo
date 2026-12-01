@@ -23,8 +23,8 @@ const states = {
   error: 'Falha na conexão',
   unconfigured: 'Nunca configurado',
   unknown: 'Aguardando verificação',
-  exhausted: 'Limite atingido',
-  warning: 'Acima de 80% do limite',
+  exhausted: 'Sub-cota esgotada',
+  warning: 'Sub-cota acima de 80%',
 };
 
 let overview: Overview | null = null;
@@ -73,7 +73,7 @@ function quotaMeter(used: number, limit: number | null, state = 'ok'): TrustedHt
           max="${Math.max(limit, 1)}"
           aria-label="Uso de respostas"
         ></progress>`;
-  return html`<span>${number.format(used)} / ${limit === null ? 'sem limite' : number.format(limit)}</span>${bar}`;
+  return html`<span>${number.format(used)} / ${limit === null ? 'sem teto' : number.format(limit)}</span>${bar}`;
 }
 
 const channels = ['whatsapp', 'instagram'] as const;
@@ -137,7 +137,7 @@ function renderRows() {
         <td>
           <div class="pazo-overview-actions">
             ${channels.map((channel) => channelActions(row, channel))}
-            ${row.owns ? html`<button class="pazo-text-button" type="button" data-overview-quota="${row.slug}">Editar limite</button>` : ''}
+            ${row.owns ? html`<button class="pazo-text-button" type="button" data-overview-quota="${row.slug}">Editar teto</button>` : ''}
           </div>
         </td>
       </tr>`,
@@ -168,7 +168,7 @@ function renderOverview() {
     renderHtml(
       node('overviewPool'),
       html`${quotaMeter(pool.used, pool.limit)}<p class="pazo-field-hint">
-          ${number.format(pool.allocated)} respostas reservadas em limites individuais${pool.available !== null ? ' · ' + number.format(pool.available) + ' disponíveis' : ''}${pool.reset_at ? ' · Renova em ' + date.format(new Date(pool.reset_at)) : ''}
+          ${number.format(pool.allocated)} respostas em tetos configurados${pool.available !== null ? ' · ' + number.format(pool.available) + ' disponíveis' : ''}${pool.reset_at ? ' · Renova em ' + date.format(new Date(pool.reset_at)) : ''}
         </p>`,
     );
   }
@@ -191,7 +191,7 @@ function renderOverview() {
           connection
             ? html`<a class="pazo-text-button" href="${connectionPath(row.slug, channel)}">Reconectar ${channelNames[channel]}</a>`
             : row.owns
-              ? html`<button class="pazo-text-button" type="button" data-overview-quota="${row.slug}">Editar limite</button>`
+              ? html`<button class="pazo-text-button" type="button" data-overview-quota="${row.slug}">Editar teto</button>`
               : ''
         }
       </li>`;

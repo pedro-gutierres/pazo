@@ -537,8 +537,8 @@ export async function whatsappGraphPost(
   env: Env,
   token: string,
   id: string,
-  edge: 'register' | 'subscribed_apps' | 'smb_app_data',
-  body?: Record<string, string>,
+  edge: 'register' | 'subscribed_apps' | 'smb_app_data' | 'messages',
+  body?: Record<string, unknown>,
 ) {
   const response = await fetch(
     `https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/${encodeURIComponent(id)}/${edge}`,
@@ -556,6 +556,7 @@ export async function whatsappGraphPost(
     data: (await response.json().catch(() => null)) as {
       success?: boolean;
       request_id?: string;
+      messages?: { id?: string }[];
       error?: { code?: number };
     } | null,
   };

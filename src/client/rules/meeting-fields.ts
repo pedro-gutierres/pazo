@@ -25,7 +25,7 @@ export function syncCloserSummary() {
     (input) => input.closest('label').textContent.trim(),
   );
   fields.querySelector('[data-closer-summary]').textContent =
-    names.join(', ') || 'Selecione quem faz a reunião';
+    names.join(', ') || 'Selecione os closers';
 }
 
 export async function refreshMeetingOptions(
@@ -43,7 +43,7 @@ export async function refreshMeetingOptions(
   hint.textContent =
     isSoloMeeting || window.isSoloWorkspace?.() === true
       ? 'Carregando serviços…'
-      : 'Carregando serviços e profissionais…';
+      : 'Carregando serviços e closers…';
   try {
     const data = await catalogApi.list(activeWorkspace);
     if (ruleWorkspace() !== activeWorkspace || !service.isConnected) return;
@@ -53,9 +53,7 @@ export async function refreshMeetingOptions(
     ) as unknown as HTMLElement | null;
     if (closersField) closersField.hidden = isSoloMeeting;
     if (refresh)
-      refresh.textContent = isSoloMeeting
-        ? 'Atualizar serviços'
-        : 'Atualizar serviços e profissionais';
+      refresh.textContent = isSoloMeeting ? 'Atualizar serviços' : 'Atualizar serviços e closers';
     const choices = data.items.filter((item) => item.kind === 'service' && item.eligible);
     service.replaceChildren(
       meetingOption(choices.length ? 'Selecione o serviço' : 'Nenhum serviço disponível', ''),
@@ -99,7 +97,7 @@ export async function refreshMeetingOptions(
         : item && !options.length
           ? isSoloMeeting
             ? 'Configure seus horários em Configurações para agendar reuniões.'
-            : 'Vincule pelo menos um profissional ao serviço no catálogo.'
+            : 'Vincule pelo menos um closer ao serviço no catálogo.'
           : '';
       window.pazoUI?.refresh();
     }

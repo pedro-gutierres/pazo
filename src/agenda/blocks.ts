@@ -24,7 +24,7 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
   try {
     rawBody = await request.json();
   } catch {
-    return jsonResponse({ error: 'Não foi possível ler os dados enviados.' }, 400);
+    return jsonResponse({ error: 'JSON inválido.' }, 400);
   }
   if (!rawBody || typeof rawBody !== 'object')
     return jsonResponse({ error: 'Dados de bloqueio inválidos.' }, 400);

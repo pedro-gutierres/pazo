@@ -188,8 +188,8 @@ export function checkLocalConflict(
       const aEndM = String(aEnd % 60).padStart(2, '0');
       return {
         conflict: true,
-        patientName: a.patient_name || 'Contato',
-        procedure: a.procedure || 'Atendimento',
+        patientName: a.patient_name || 'Paciente',
+        procedure: a.procedure || 'Consulta',
         startStr: aTime,
         endStr: aEndH + ':' + aEndM,
       };
@@ -256,7 +256,7 @@ export function onAppointmentTimeOrProcChange() {
     const conflictDetail = check.reason
       ? html`<span>${check.reason}</span>`
       : html`<span
-          >Já existe agendamento para <strong>${check.patientName}</strong> agendado das
+          >Já existe consulta para <strong>${check.patientName}</strong> agendada das
           <strong>${check.startStr} às ${check.endStr}</strong>. Escolha outro horário, profissional
           ou data.</span
         >`;
@@ -379,12 +379,12 @@ export async function handleSaveAppointment(e) {
     {
       field: document.getElementById('appPatientName') as HTMLInputElement,
       missing: !patientName,
-      message: 'Informe o nome do contato.',
+      message: 'Informe o nome do paciente.',
     },
     {
       field: document.getElementById('appPatientPhone') as HTMLInputElement,
       missing: !appointmentFromInstagram && !contactWaId,
-      message: 'Informe o WhatsApp do contato.',
+      message: 'Informe o telefone do paciente.',
     },
     {
       field: document.getElementById('appProcedure') as unknown as HTMLSelectElement,
@@ -399,7 +399,7 @@ export async function handleSaveAppointment(e) {
     {
       field: document.getElementById('appDate') as HTMLInputElement,
       missing: !dateVal,
-      message: 'Selecione a data do agendamento.',
+      message: 'Selecione a data da consulta.',
     },
   ]
     .filter((issue) => issue.missing)

@@ -1,5 +1,6 @@
 // Barrel público — importadores fora de src/channels/ usam este arquivo.
 // Arquivos dentro de src/channels/{core,whatsapp,instagram}/ usam caminhos relativos diretos.
+export { whatsAppReviewDemo, sendWhatsAppReviewDemo } from './whatsapp/whatsapp-review-demo';
 
 export type { SupportedChannel } from './core/channels';
 export { isSupportedChannel } from './core/channels';
