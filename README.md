@@ -84,8 +84,5 @@ O Pazo está em **pré-lançamento, sem usuários reais**. O ambiente público s
 
 ## Documentação e Convenções
 
-- [Índice da Documentação (`docs/README.md`)](docs/README.md) — ponto de partida para arquitetura, design system, homologação, ADRs e runbooks.
-- [Guia de Arquitetura e Regras do Repositório (`AGENTS.md`)](AGENTS.md) — mapa de domínios e regras de ouro para desenvolvedores e agentes de IA.
-- [Sistema de Design (`DESIGN.md`)](DESIGN.md) — identidade visual, tokens e componentes de interface.
-- [Guia de Contribuição (`CONTRIBUTING.md`)](CONTRIBUTING.md) — padrão de branches, commits, testes e PRs.
-- `skills-lock.json` — lockfile mantido na raiz pela CLI `skills` para sincronizar skills locais de agentes (`.agents/`, ignorado no Git).
+- [`AGENTS.md`](AGENTS.md) — mapa de domínios, regras de ouro, validação, deploy e commits para desenvolvedores e agentes de IA. O [`CLAUDE.md`](CLAUDE.md) apenas importa esse arquivo.
+- [Índice da Documentação (`docs/README.md`)](docs/README.md) — arquitetura, homologação, Meta, ADRs e runbooks.

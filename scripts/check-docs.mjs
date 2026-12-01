@@ -25,7 +25,7 @@ const existingMigrations = new Set(
 );
 const existingMigrationNums = new Set([...existingMigrations].map((f) => f.slice(0, 4)));
 
-const rootDocs = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md']
+const rootDocs = ['README.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md']
   .map((f) => path.join(ROOT, f))
   .filter((f) => fs.existsSync(f));
 const docsFiles = walkMarkdown(path.join(ROOT, 'docs'));
@@ -85,7 +85,8 @@ const activeDocs = [
   'AGENTS.md',
   'docs/README.md',
   'docs/architecture.md',
-  'docs/README-HOMOLOGACAO.md',
+  'docs/homologacao.md',
+  'docs/meta-app-review.md',
 ];
 const forbiddenPatterns = [
   { regex: /\bpaddle\b/i, hint: 'use Stripe Billing (Paddle foi substituído)' },

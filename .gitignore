@@ -7,7 +7,6 @@ node_modules/
 .env*
 *.log
 .DS_Store
-.agents/
 repomix-output.xml
 # Artefatos gerados pelo build (src/client/* e src/styles/tailwind.css)
 public/js/

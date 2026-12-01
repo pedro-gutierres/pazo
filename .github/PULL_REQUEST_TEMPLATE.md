@@ -12,11 +12,6 @@
 
 ## Checklist de validação
 
-- [ ] `npm run lint`
-- [ ] `npm run format:check`
-- [ ] `npm run typecheck`
-- [ ] `npm run build`
-- [ ] `npm run check:docs`
-- [ ] `npm test`
-- [ ] Documentação (`README.md`, `AGENTS.md`, `docs/`) atualizada se aplicável
+- [ ] Validação completa do [`AGENTS.md`](../AGENTS.md) passou (`lint`, `format:check`, `typecheck`, `build`, `check:docs`, `test`)
+- [ ] Documentação atualizada se contratos, variáveis ou schema mudaram
 - [ ] Se houve mudança de schema D1, `PRAGMA foreign_key_check` passou e o rollout foi revisado

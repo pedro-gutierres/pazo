@@ -43,3 +43,24 @@ Use o `index.ts` de um domínio como sua fronteira pública para consumidores do
    ```bash
    npm run lint && npm run format:check && npm run typecheck && npm run build && npm run check:docs && npm test
    ```
+
+## Fluxo de trabalho
+
+- **Deploy:** publique só com `npm run deploy`. O `build.command` do `wrangler.jsonc` compila `public/js/` e `public/css/tailwind.css` em todo `wrangler deploy`, e o `predeploy` confere o schema do D1 remoto. Publicar no ambiente público exige pedido explícito do titular.
+- **Commits:** uma frase curta em português, no presente e com verbo no início, descrevendo o efeito da mudança (ex.: "Garante o build do frontend em todo deploy do Wrangler"). Corpo opcional explicando o motivo.
+- **Idioma:** código e identificadores em inglês; documentação, textos de interface e commits em português (PT-BR).
+- **Design e frontend:** em reformulação. Não há guia de design vigente. A fonte da verdade atual dos tokens visuais é `public/css/pazo.css` (variáveis `--pazo-*`, claro/escuro e temas por canal) e `tailwind.config.cjs`. Ao mexer na interface, preserve `id`, `name`, `data-*` e `aria-*` usados por `src/client/` e por `tests/frontend/`.
+
+## Documentação
+
+| Arquivo | Conteúdo |
+|---|---|
+| [`README.md`](README.md) | Setup local, comandos, variáveis e visão geral. |
+| [`docs/architecture.md`](docs/architecture.md) | Contratos, caminho de uma mensagem, banco e convenções de formulários. |
+| [`docs/tracking-webhooks.md`](docs/tracking-webhooks.md) | Contrato dos webhooks de saída. |
+| [`docs/homologacao.md`](docs/homologacao.md) | Checklist funcional de homologação em ambiente isolado. |
+| [`docs/meta-app-review.md`](docs/meta-app-review.md) | Configuração e App Review do WhatsApp e do Instagram na Meta. |
+| [`docs/runbooks/`](docs/runbooks/) | Procedimentos operacionais (D1, filas, segredos). |
+| [`docs/adr/`](docs/adr/) | Decisões de arquitetura. |
+
+Não crie documentos de sessão ou de handoff no repositório; registre o contexto no commit ou no PR. Ao mudar contratos, variáveis ou schema, atualize o documento correspondente acima.

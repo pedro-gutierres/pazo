@@ -1,0 +1,170 @@
+# Homologação e App Review da Meta
+
+Configuração, homologação e App Review do WhatsApp e do Instagram na Meta. O checklist funcional de homologação fica em [homologacao.md](homologacao.md).
+
+## WhatsApp: homologação e liberação
+
+- Usar um app Meta e um Worker de homologação com D1, R2 e filas separados de produção.
+  Preparar a configuração Facebook Login for Business com WhatsApp Embedded Signup v5,
+  o domínio HTTPS permitido e o callback `/webhook`. Assinar os campos `messages`,
+  `account_update`, `history`, `smb_app_state_sync` e `smb_message_echoes` no tópico
+  `whatsapp_business_account`.
+- Configurar `META_APP_ID`, `META_EMBEDDED_CONFIG_ID` e `WA_VERIFY_TOKEN`. Usar
+  `META_APP_SECRET` como segredo primário de OAuth. Segredos adicionais em
+  `META_APP_SECRETS` também são aceitos na verificação de assinatura. Provisionar as
+  filas de importação e de falhas declaradas no Wrangler e aplicar o schema consolidado
+  `migrations/0001_schema.sql` antes do deploy.
+- Testar com um número novo e outro no WhatsApp Business. Confirmar conexão, mensagens
+  nos dois sentidos, importação autorizada e recusada, espelhamento das respostas do celular,
+  cancelamento da resposta pendente e recuperação do PIN do número novo pelo titular.
+  Conferir também a operação das conexões anteriores.
+- Na homologação da mensageria, testar mensagens de um contato com BSUID e sem telefone
+  no webhook, incluindo resposta pelo painel e pela IA. Na Coexistência, conferir se uma
+  resposta pelo celular interrompe apenas o turno atendido. Quando o horário empata e
+  a Meta não identifica a mensagem respondida, o Pazo mantém a nova resposta pendente.
+- Confirmar o App Review, as permissões para clientes externos, a verificação do negócio
+  e o status de Tech Provider na Meta antes da liberação. Para o piloto, definir
+  `WA_SIGNUP_WORKSPACES` com os IDs dos workspaces autorizados, separados por vírgulas.
+  A restrição atua no cadastro e na reconexão, e não interrompe números ativos.
+  Acompanhar duração da importação, falhas de conexão e a fila de falhas.
+  Remover a restrição após aprovar os dois fluxos.
+- Os objetos temporários da importação ficam privados no prefixo `whatsapp-sync/`.
+  O Worker remove os objetos processados e limpa lotes expirados. Configurar expiração
+  de 3 dias para esse prefixo no R2 como proteção adicional.
+
+[Embedded Signup v5](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5) · [Coexistência](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)
+
+### Preparação para verificação empresarial e App Review
+
+O app **PAZO** (ID `2185740141977159`) está vinculado a um portfólio empresarial.
+No painel da Meta, abrir **Casos de uso → WhatsApp → Personalizar → Tech Provider
+onboarding**. A verificação empresarial vem antes do envio do App Review.
+O titular faz os dois envios pelo painel. [Painel do app](https://developers.facebook.com/apps/2185740141977159/) · [Guia da Meta para Tech Providers](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers)
+
+Em 27 de novembro de 2026, a Meta confirmou `history`, `smb_app_state_sync` e
+`smb_message_echoes` na assinatura ativa de `whatsapp_business_account`, com o
+callback e os campos anteriores preservados. A entrega desses eventos com uma
+conta elegível segue como teste de homologação. As URLs de política de privacidade
+e termos cadastradas no app responderam com HTTP 200.
+
+**Verificação do portfólio**
+
+- Conferir razão social, endereço, telefone, e-mail comercial e site do portfólio com
+  os dados oficiais da empresa. Separar os comprovantes aceitos para o Brasil que
+  a Meta solicitar. Usar o contato comercial que a empresa controla para confirmação.
+- Confirmar no painel que o app está vinculado ao portfólio correto antes de enviar.
+  Depois da aprovação, conferir se a etapa **Verify your business** aparece concluída. [Central de Segurança do portfólio](https://business.facebook.com/settings/security/)
+
+**App Review do WhatsApp**
+
+- Em 1 de dezembro de 2026, o painel da Meta indicava verificação empresarial
+  concluída e análise pendente para `whatsapp_business_messaging` e
+  `whatsapp_business_management`, ambas com acesso padrão. O envio fica bloqueado
+  para alterações durante a análise. Na tela **Ver detalhes do envio → Uso de
+  permissões**, havia um vídeo anexado a cada permissão.
+- As configurações básicas incluem ícone, categoria e os endereços públicos de
+  [privacidade](https://pazo.dev/privacidade), [termos](https://pazo.dev/termos)
+  e [instruções de exclusão de dados](https://pazo.dev/exclusao-de-dados).
+- Preparar dois vídeos curtos. No primeiro, mostrar uma mensagem enviada e recebida
+  no WhatsApp de teste. Pode ser pelo Pazo ou pelo exemplo de envio da página **API
+  Setup**. No segundo, mostrar a criação de um modelo no **WhatsApp Manager**. O Pazo
+  usa modelos existentes, e a Meta aceita essa gravação no gerenciador. Usar números
+  de teste e manter tokens, PINs e dados de clientes fora da gravação.
+- Preparar as instruções do revisor com o endereço do ambiente de teste, a conta
+  de teste e os passos para abrir **Conversas → WhatsApp**, selecionar a conversa
+  de teste e enviar a mensagem. Informar onde o revisor encontrará a evidência
+  de recebimento e o vídeo de criação do modelo. Usar o canal de credenciais
+  indicado no formulário do App Review. [Guia do App Review de WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/app-review)
+
+**Textos para o rascunho**
+
+- `whatsapp_business_messaging` — O Pazo permite que empresas recebam mensagens
+  dos clientes em uma caixa de entrada e respondam pelo número de WhatsApp Business
+  que autorizaram. A equipe pode responder manualmente ou ativar a automação de
+  atendimento para esse canal.
+- `whatsapp_business_management` — Com a autorização da empresa, o Pazo identifica
+  a conta de mensagens e o número selecionado no Embedded Signup, confirma a
+  associação entre eles, configura a assinatura de webhooks e consulta os modelos
+  aprovados disponíveis para os fluxos de acompanhamento.
+
+O sandbox do Embedded Signup permite conferir a autorização e o retorno dos ativos.
+Para gravar a mensageria, usar o número de teste da Cloud API e um destinatário de
+teste autorizado. Validar a Coexistência ponta a ponta com um número elegível do
+WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes. [Sandbox do Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview#sandbox-accounts)
+
+## Instagram: homologação
+
+- Usar um Worker de homologação com D1, fila e R2 próprios. Aplicar as migrações
+  sequenciais de `migrations/` antes de publicar o código. O schema do Instagram
+  faz parte de `0001_schema.sql`.
+- No App Dashboard da Meta, configurar **Instagram API with Unified Login** com
+  `instagram_basic`, `instagram_manage_messages` e `instagram_manage_events` (esta
+  última com Advanced Access, exigida pela CAPI de mensagens). Cadastrar os
+  endpoints HTTPS `/api/channels/instagram/callback` e `/webhook/instagram`, com o
+  campo `messages`.
+- Definir `META_APP_ID`, `META_IG_CONFIG_ID` e `META_IG_REDIRECT_URI`, com a URL
+  completa cadastrada para o callback. Usar os secrets `META_APP_SECRET` ou
+  `META_APP_SECRETS`, `IG_VERIFY_TOKEN` e a chave de criptografia já configurada
+  para o Worker. O valor de `IG_VERIFY_TOKEN` deve corresponder ao usado pela Meta.
+- Conectar um perfil profissional de teste sem Página vinculada e enviar DMs reais
+  de texto, foto e áudio. Confirmar a resposta da IA e os envios manuais nos três
+  formatos. Desconectar, testar o bloqueio de envio e reconectar o mesmo perfil.
+  Para atender clientes externos, liberar o app na Meta com Advanced Access.
+- Em 1 de dezembro de 2026, a prévia da configuração **Pazo Instagram** no Login
+  Unificado mostrava exatamente `instagram_basic`, `instagram_manage_messages` e
+  `instagram_manage_events`. O painel mostrava a URL de retorno cadastrada e o
+  webhook `instagram` inscrito em `messages`. As três permissões estavam com
+  acesso padrão e fora do envio de WhatsApp em análise.
+
+[Guia de configuração da Meta](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started)
+
+### Gravação para o App Review do Instagram
+
+**Preparação (fazer antes de gravar):**
+- Usar o workspace de teste no Pazo (`teste`) com @phbgutierres conectado
+- Segunda conta: @palice.z (já é testadora aceita do app)
+- Ensaiar todos os passos abaixo antes de gravar
+- Resolução 1080p, sem áudio, com legendas em inglês
+- Ocultar senhas, tokens e códigos durante a gravação
+
+**Passo 1 — Conexão (`instagram_basic`)**
+
+1. Iniciar com a sessão do Pazo encerrada (tela de login visível)
+2. Entrar em `pazo.dev` com a conta do titular do workspace de teste
+3. No menu lateral, abrir **Instagram** → clicar em **Conectar com Instagram ou Facebook**
+4. Mostrar o diálogo de autorização da Meta (seleção do perfil @phbgutierres)
+5. Concluir a autorização e mostrar o perfil conectado no Pazo com username e status "Conectado"
+
+**Passo 2 — Receber e responder mensagem (`instagram_manage_messages`)**
+
+> **Registro histórico (01/12/2026):** o vídeo do Instagram já foi gravado com este roteiro e aguarda envio, depois da análise das permissões de WhatsApp. A rota `/api/channels/instagram/inject-test` foi usada só num deploy temporário e nunca entrou no Git; ela não existe no código nem em produção. Para regravar, será preciso recriá-la ou usar uma DM real.
+>
+> Nota: com o app em Standard Access, webhooks reais não chegam durante o desenvolvimento.
+> A gravação demonstra o fluxo completo usando a rota de teste `/inject-test`.
+
+1. Abrir uma segunda janela/aba com @palice.z logado no Instagram (mostrar a DM enviada)
+2. No console do navegador em `pazo.dev`, injetar a mensagem:
+   ```
+   fetch('/api/channels/instagram/inject-test', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sender_username:'palice.z',text:'Olá, gostaria de agendar uma consulta'})}).then(r=>r.json()).then(console.log)
+   ```
+3. Mostrar a conversa aparecer automaticamente em **Conversas → Instagram** no Pazo
+4. Clicar na conversa, digitar uma resposta e clicar **Enviar**
+5. Mostrar a resposta chegando no Instagram de @palice.z
+
+**Passo 3 — Evento de rastreamento (`instagram_manage_events`)**
+
+1. No Pazo, abrir **Tráfego & Integrações → Testar envio na Meta**
+2. Selecionar **Instagram** e a conversa de teste (@palice.z)
+3. Clicar em **Enviar teste**
+4. Mostrar o resultado no painel do Pazo
+5. Abrir o Gerenciador de Eventos da Meta e mostrar o evento registrado
+
+**Descrições para o formulário de review (em inglês):**
+
+- `instagram_basic`: "Pazo connects a business's Instagram professional account via OAuth. After authorization, the app reads the account's basic profile (username and name) to display the connected account in the business dashboard."
+- `instagram_manage_messages`: "Pazo receives incoming DMs from customers via webhook, displays them in a unified inbox, and lets the business owner reply directly from the Pazo dashboard. The app reads conversation history and sends messages on behalf of the connected professional account."
+- `instagram_manage_events`: "Pazo sends Conversions API events to Meta when a customer interaction occurs (e.g. a conversation is started or a service is booked), enabling the business to measure campaign performance in Events Manager."
+
+**Formato do vídeo:** gravar a janela do navegador em 1080p. Incluir o diálogo de autorização OAuth. Legendas em inglês descrevendo cada passo. Sem áudio. Duração recomendada: 2 a 4 minutos por permissão (a Meta aceita um vídeo por permissão ou um vídeo único cobrindo todas).
+
+[Guia de gravação da Meta](https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings/)
