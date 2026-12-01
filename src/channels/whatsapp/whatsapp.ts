@@ -540,24 +540,32 @@ export async function whatsappGraphPost(
   edge: 'register' | 'subscribed_apps' | 'smb_app_data' | 'messages',
   body?: Record<string, unknown>,
 ) {
-  const response = await fetch(
-    `https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/${encodeURIComponent(id)}/${edge}`,
-    {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(8000),
-      redirect: 'error',
-    },
-  );
-  return {
-    ok: response.ok,
-    status: response.status,
-    data: (await response.json().catch(() => null)) as {
-      success?: boolean;
-      request_id?: string;
-      messages?: { id?: string }[];
-      error?: { code?: number };
-    } | null,
-  };
+  try {
+    const response = await fetch(
+      `https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/${encodeURIComponent(id)}/${edge}`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
+      },
+    );
+    return {
+      ok: response.ok,
+      status: response.status,
+      data: (await response.json().catch(() => null)) as {
+        success?: boolean;
+        request_id?: string;
+        messages?: { id?: string }[];
+        error?: { code?: number };
+      } | null,
+    };
+  } catch (error) {
+    console.error('[WHATSAPP_GRAPH_REQUEST_FAILED]', {
+      edge,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { ok: false, status: 503, data: null };
+  }
 }
