@@ -26,7 +26,7 @@ npm run db:migrate:local
 npm run dev
 ```
 
-> **Artefatos de build:** os bundles gerados em `public/js/` e `public/css/tailwind.css` não são versionados no Git — eles são compilados automaticamente por `npm run build` (e pelos hooks `predev` e `predeploy`). Apenas `public/css/pazo.css`, `public/brand/` e `public/_headers` permanecem rastreados.
+> **Artefatos de build:** os bundles gerados em `public/js/` e `public/css/tailwind.css` não são versionados no Git — eles são compilados automaticamente por `npm run build` (e pelo `build.command` do `wrangler.jsonc`, que roda em todo `wrangler dev` e `wrangler deploy`, inclusive quando chamados direto via `npx`). Apenas `public/css/pazo.css`, `public/brand/` e `public/_headers` permanecem rastreados.
 
 ## Validação e Testes
 

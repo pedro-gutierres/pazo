@@ -7,6 +7,10 @@
   "keep_vars": true,
   "observability": { "enabled": true },
 
+  // Gera public/js/ e public/css/tailwind.css (fora do Git) antes de todo `wrangler deploy`
+  // ou `wrangler dev`, mesmo quando chamado direto sem `npm run`.
+  "build": { "command": "npm run build", "watch_dir": "src" },
+
   // Assets estáticos públicos (JS modular do painel /inbox)
   "assets": {
     "directory": "./public",
