@@ -53,6 +53,7 @@ export function SelectControl({
   id,
   disabled,
   'aria-describedby': describedBy,
+  defaultValue,
   ...rest
 }: SelectControlProps) {
   const select = useRef<HTMLSelectElement>(null);
@@ -70,6 +71,11 @@ export function SelectControl({
   useLayoutEffect(() => {
     const element = select.current;
     if (!element) return;
+    // O Preact não aplica `defaultValue` em `<select>`: o valor inicial entra na montagem.
+    if (defaultValue !== undefined && rest.value === undefined) {
+      element.value = String(defaultValue);
+      refresh();
+    }
     element.addEventListener('change', refresh);
     element.addEventListener(selectSyncEvent, refresh);
     return () => {

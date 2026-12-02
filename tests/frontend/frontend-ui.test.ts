@@ -511,8 +511,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
       assert.equal(business.querySelector('#' + id), null);
     assert.equal(business.querySelector('#businessRegistrationDetails'), null);
     assert.ok(business.querySelector('#btnSaveBusinessConfig'));
-    for (const id of ['catalogRows', 'createProduct', 'createService', 'saveCatalogItem'])
-      assert.ok(offers.querySelector('#' + id), id);
+    assert.ok(offers.querySelector('#catalogRoot'));
     assert.equal(business.querySelector('#generalServicesList'), null);
     assert.equal(business.querySelector('#addBusinessOffer'), null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'), null);
@@ -2767,7 +2766,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para regras"]'));
     assert.match(serviceRows[1].textContent!, /EUR 125,50/);
     assert.ok(serviceRows[1].querySelector('[aria-label="Fora das regras"]'));
-    assert.ok(serviceRows[2].querySelector('.pazo-catalog-pending'));
+    assert.ok(serviceRows[2].querySelector('[data-catalog-usage="pending"]'));
     assert.match(serviceRows[2].textContent!, /Informações incompletas/);
     serviceRows[2].querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
     const serviceForm = field('catalogForm');
@@ -2947,7 +2946,9 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       cells.map((cell) => cell.textContent),
       ['Álbum impresso', 'EUR 129,90', 'Físico', ''],
     );
-    assert.ok(cells[3].querySelector('.fa-circle-check[aria-label="Pronto para regras"]'));
+    assert.ok(
+      cells[3].querySelector('[data-catalog-usage="ready"][aria-label="Pronto para regras"]'),
+    );
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
     const labelSelector = 'label[for="catalog-product-fulfillment"]';
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
@@ -3035,7 +3036,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       field('catalogRows').textContent!,
       /Guia digital.*Digital.*Informações incompletas/s,
     );
-    assert.ok(field('catalogRows').querySelector('.fa-triangle-exclamation.pazo-catalog-pending'));
+    assert.ok(field('catalogRows').querySelector('[data-catalog-usage="pending"]'));
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
     assert.equal(form.querySelector(labelSelector)!.textContent, 'Como o cliente recebe o acesso');

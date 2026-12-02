@@ -15,7 +15,12 @@ export const controlClass = cx(
 );
 
 /** Botão "?" que abre a ajuda flutuante compartilhada do painel (`data-pazo-help`). */
-export function HelpButton({ title, text, ...rest }: { title: string; text: string } & Record<string, unknown>) {
+export function HelpButton({
+  title,
+  text,
+  symbol = '?',
+  ...rest
+}: { title: string; text: string; symbol?: string } & Record<string, unknown>) {
   return (
     <button
       type="button"
@@ -29,7 +34,7 @@ export function HelpButton({ title, text, ...rest }: { title: string; text: stri
       )}
       {...rest}
     >
-      ?
+      {symbol}
     </button>
   );
 }
@@ -38,6 +43,8 @@ type ShellProps = {
   id: string;
   label: string;
   help?: string;
+  /** Símbolo do botão de ajuda: "?" para dúvidas, "i" para informação. */
+  helpSymbol?: string;
   hint?: string;
   hidden?: boolean;
   class?: string;
@@ -45,7 +52,17 @@ type ShellProps = {
 } & Record<`data-${string}`, string | boolean | undefined>;
 
 /** Rótulo, ajuda opcional, controle e dica de um campo. */
-export function FieldShell({ id, label, help, hint, hidden, class: className, children, ...data }: ShellProps) {
+export function FieldShell({
+  id,
+  label,
+  help,
+  helpSymbol,
+  hint,
+  hidden,
+  class: className,
+  children,
+  ...data
+}: ShellProps) {
   return (
     <div class={cx('flex flex-col gap-1.5', className)} hidden={hidden} {...data}>
       <span class="flex items-center gap-1.5">
@@ -63,7 +80,7 @@ export function FieldShell({ id, label, help, hint, hidden, class: className, ch
         >
           {label}
         </label>
-        {help && <HelpButton title={label} text={help} />}
+        {help && <HelpButton title={label} text={help} symbol={helpSymbol} />}
       </span>
       {children}
       {hint && (
