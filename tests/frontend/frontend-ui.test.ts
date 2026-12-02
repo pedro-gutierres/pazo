@@ -516,7 +516,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     assert.equal(business.querySelector('#generalServicesList'), null);
     assert.equal(business.querySelector('#addBusinessOffer'), null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'), null);
-    assert.equal(funnels.querySelectorAll('input[name="objective"]').length, 4);
+    assert.ok(funnels.querySelector('form#ruleObjectiveForm'));
     assert.ok(whatsapp.querySelector('#channelRule'));
     for (const id of [
       'odontoList',

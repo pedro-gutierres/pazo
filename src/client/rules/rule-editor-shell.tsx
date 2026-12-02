@@ -1,0 +1,204 @@
+import { type AttendanceObjective, ruleDescriptions, ruleObjectives } from '../../rules/contract';
+import { Button, cx } from '../components';
+
+export type EditorSection = 'ruleConfig' | 'ruleReplies' | 'ruleBehavior' | 'ruleKnowledge';
+
+export type EditorShellState = {
+  step: 1 | 2;
+  editing: boolean;
+  name: string;
+  section: EditorSection;
+  showReplies: boolean;
+  writing: boolean;
+  error: string;
+  objective?: AttendanceObjective;
+  /** Muda a cada abertura do seletor, para recomeçar a escolha do objetivo. */
+  pickerKey: number;
+};
+
+export type EditorShellActions = {
+  onSection: (section: EditorSection) => void;
+  onCancelObjective: () => void;
+  onBack: () => void;
+  onCancel: () => void;
+  onChangeObjective: () => void;
+  onSimulate: () => void;
+  onDelete: () => void;
+};
+
+const sections: { id: EditorSection; tab: string; label: string }[] = [
+  { id: 'ruleConfig', tab: 'ruleConfigTab', label: 'Configuração' },
+  { id: 'ruleReplies', tab: 'ruleRepliesTab', label: 'Dúvidas e objeções' },
+  { id: 'ruleBehavior', tab: 'ruleBehaviorTab', label: 'Como a IA responde' },
+  { id: 'ruleKnowledge', tab: 'ruleKnowledgeTab', label: 'O que a IA sabe' },
+];
+
+export function EditorHeader({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+  const title =
+    state.step === 1
+      ? state.editing
+        ? 'Alterar objetivo'
+        : 'Escolha o objetivo da regra'
+      : state.name || 'Configure a regra';
+  return (
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="flex min-w-0 flex-col gap-1">
+        <p id="ruleStep" class="m-0 text-xs font-medium text-pz-muted" hidden={state.editing}>
+          Passo {state.step} de 2
+        </p>
+        <h2
+          id="ruleEditorHeading"
+          tabindex={-1}
+          class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink focus:outline-none"
+        >
+          {title}
+        </h2>
+      </div>
+      <Button
+        id="deleteRule"
+        variant="danger"
+        hidden={!state.editing || state.step !== 2}
+        disabled={state.writing}
+        onClick={actions.onDelete}
+      >
+        Excluir regra
+      </Button>
+    </div>
+  );
+}
+
+export function ObjectivePicker({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+  return (
+    <div class="flex flex-col gap-5" key={state.pickerKey}>
+      <fieldset class="m-0 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2" data-pazo-field-group>
+        <legend class="sr-only">Objetivo da regra</legend>
+        {ruleObjectives.map((key) => {
+          const title = ruleDescriptions[key].label;
+          return (
+            <div
+              key={key}
+              class="pazo-rule-objective relative flex items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-brand has-[:checked]:bg-pz-brand-soft"
+            >
+              <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                <input
+                  type="radio"
+                  name="objective"
+                  value={key}
+                  required
+                  defaultChecked={state.objective === key}
+                  class="mt-0.5 h-4 w-4 accent-[var(--pz-brand)]"
+                />
+                <strong class="block text-base font-semibold text-pz-ink">{title}</strong>
+              </label>
+              <button
+                type="button"
+                class="pazo-inline-help shrink-0"
+                data-rule-objective-help={key}
+                aria-label={`Ajuda sobre ${title.toLocaleLowerCase('pt-BR')}`}
+                data-pazo-help={ruleDescriptions[key].summary}
+                data-pazo-help-hover
+              >
+                ?
+              </button>
+            </div>
+          );
+        })}
+      </fieldset>
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-4">
+        <Button id="cancelRuleObjective" variant="ghost" onClick={actions.onCancelObjective}>
+          {state.editing ? 'Voltar' : 'Cancelar'}
+        </Button>
+        <Button id="continueRuleObjective" type="submit" variant="primary">
+          {state.editing ? 'Aplicar objetivo' : 'Continuar'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function RuleTabs({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+  const available = sections.filter((item) => item.id !== 'ruleReplies' || state.showReplies);
+  const select = (section: EditorSection, focus = false) => {
+    actions.onSection(section);
+    if (focus) document.getElementById(sections.find((item) => item.id === section)!.tab)?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent, index: number) => {
+    const last = available.length - 1;
+    const target =
+      event.key === 'ArrowLeft'
+        ? (index + last) % available.length
+        : event.key === 'ArrowRight'
+          ? (index + 1) % available.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : -1;
+    if (target < 0) return;
+    event.preventDefault();
+    select(available[target].id, true);
+  };
+  return (
+    <div role="tablist" aria-label="Seções da regra" class="flex flex-wrap gap-1 border-b border-pz-line">
+      {sections.map((item) => {
+        const selected = state.section === item.id;
+        const index = available.findIndex((entry) => entry.id === item.id);
+        return (
+          <button
+            key={item.id}
+            id={item.tab}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={item.id}
+            tabindex={selected ? 0 : -1}
+            hidden={index < 0}
+            onClick={() => select(item.id)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            class={cx(
+              '-mb-px min-h-11 border-b-2 px-3 text-sm font-medium transition-colors',
+              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-brand',
+              selected ? 'border-pz-brand text-pz-ink' : 'border-transparent text-pz-muted hover:text-pz-ink',
+            )}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function EditorFooter({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+  return (
+    <div class="flex flex-col gap-3">
+      <p
+        id="ruleEditorError"
+        role="alert"
+        tabindex={-1}
+        hidden={!state.error}
+        class="m-0 rounded-lg bg-pz-danger-soft px-4 py-3 text-sm text-pz-danger focus:outline-none"
+      >
+        {state.error}
+      </p>
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-4">
+        <div class="flex flex-wrap gap-2">
+          <Button id="ruleBack" variant="ghost" hidden={state.editing} onClick={actions.onBack}>
+            Voltar
+          </Button>
+          <Button id="cancelRuleDetails" variant="ghost" onClick={actions.onCancel}>
+            Cancelar
+          </Button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <Button id="simulateDraftRule" onClick={actions.onSimulate}>
+            Simular rascunho
+          </Button>
+          <Button id="saveRule" type="submit" variant="primary" formNoValidate disabled={state.writing}>
+            {state.editing ? 'Salvar alterações' : 'Criar regra'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

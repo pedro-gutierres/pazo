@@ -3,7 +3,6 @@ import {
   objective,
   identity,
   fields,
-  repliesTab,
   type ServiceCondition,
   replies,
   detailsForm,
@@ -16,6 +15,7 @@ import { cardClasses, fieldsFor, group } from './objective-fields';
 import { catalogFields, renderCatalogChoices, catalogFieldsState } from './catalog-fields';
 import { syncBehaviorVisibility } from './behavior-form';
 import { refreshKnowledgePanel } from './knowledge-panel';
+import { setRepliesAvailable } from './editor-view';
 import { ruleDescriptions } from '../../rules/contract';
 import { renderHtml, html, emptyHtml } from '../html';
 import { loadPlaybook, readPlaybook } from '../studio-fields';
@@ -36,7 +36,7 @@ export function renderDetails(saved: Parts) {
     objective === 'schedule_service' && catalogFieldsState.serviceCondition === 'free';
   syncBehaviorVisibility();
   document.getElementById('ruleCurrentObjective').textContent = ruleDescriptions[objective].label;
-  repliesTab.hidden = !supportsReplies;
+  setRepliesAvailable(supportsReplies);
   renderHtml(fields, html`${usesCatalog ? catalogFields() : ''}${fieldsFor(objective)}`);
   const pricing = fields.querySelector(
     '#ruleServicePricing',

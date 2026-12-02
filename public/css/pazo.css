@@ -901,17 +901,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-rule-name:hover{text-decoration-color:currentColor}
 .pazo-knowledge-list{display:grid;gap:.375rem;margin:0;padding-left:1.1rem;list-style:revert;color:var(--pazo-muted);font-size:.875rem}
 .pazo-knowledge-list strong{color:var(--pazo-text);font-weight:600}
-.pazo-rule-editor-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem}
-.pazo-rule-editor-heading h2{font-size:clamp(1.375rem,3vw,1.75rem);font-weight:650;letter-spacing:-.025em;overflow-wrap:anywhere}
 #deleteRule{color:var(--pazo-danger)}
-.pazo-rule-objective{display:flex;align-items:flex-start;gap:.75rem;padding:.875rem .75rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent);cursor:pointer}
-.pazo-rule-objective:first-of-type{border-top:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}
-.pazo-rule-objective:has(:checked),.pazo-rule-objective:hover{background:var(--pazo-accent-soft)}
-.pazo-rule-objective input{flex:none;margin-top:.25rem}
-.pazo-rule-tabs{display:flex;flex-wrap:wrap;gap:0 1rem;border-bottom:1px solid var(--pazo-line)}
-.pazo-rule-tabs button{min-height:44px;padding:.5rem .125rem;border-bottom:2px solid transparent;color:var(--pazo-muted);font-size:.8125rem;font-weight:600;text-align:left}
-.pazo-rule-tabs button:hover,.pazo-rule-tabs button[aria-selected="true"]{color:var(--pazo-text)}
-.pazo-rule-tabs button[aria-selected="true"]{border-bottom-color:var(--pazo-accent)}
 .pazo-rule-config-objective{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem}
 .pazo-rule-section{padding-block:.75rem 1rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}
 .pazo-rule-section h3,.pazo-rule-section legend{font-size:.9375rem;font-weight:650}
@@ -923,7 +913,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 #ruleBehavior > .pazo-rule-section{margin-top:1.25rem}
 .pazo-rule-playbook-row{padding-block:.5rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 45%,transparent)}
 #ruleDetailsFields [data-playbook-group="faq_items"] .pazo-rule-playbook-row{padding:.75rem;border:1px solid var(--pazo-line);border-radius:.75rem}
-#ruleEditor .pazo-save-bar{scroll-margin-block-end:4.5rem}
 @media(max-width:640px){
   .pazo-rule-table:where(:not(.pazo-catalog-table)),.pazo-rule-table:where(:not(.pazo-catalog-table)) tbody{display:block}
   .pazo-rule-table:where(:not(.pazo-catalog-table)) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

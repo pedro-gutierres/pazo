@@ -24,15 +24,16 @@ import {
   showDirectoryStatus,
 } from './rules/directory-view';
 import {
+  deleteButton,
   detailsForm,
+  initEditorShell,
   objectiveForm,
-  remove,
-  save,
+  setWriting,
   showError,
   showSection,
   showStep,
-  tabs,
 } from './rules/editor-view';
+import type { EditorSection } from './rules/rule-editor-shell';
 
 export { detailsForm } from './rules/editor-view';
 
@@ -59,7 +60,6 @@ const editor = document.getElementById('ruleEditor');
 export const identity = document.getElementById('ruleIdentity');
 export const fields = document.getElementById('ruleDetailsFields');
 export const replies = document.getElementById('ruleReplies');
-export const repliesTab = document.getElementById('ruleRepliesTab');
 export const behaviorFields = document.getElementById('ruleBehavior');
 export const pricingHandoffCard = behaviorFields?.querySelector(
   '[data-pricing-handoff-card]',
@@ -84,7 +84,7 @@ export const dirtyRef = { value: false };
 let writing = false;
 
 function setStep(step: 1 | 2) {
-  showStep(step, existing);
+  showStep(step, existing, objective);
 }
 
 async function loadDirectory(focusId?: string) {
@@ -162,8 +162,6 @@ async function openEditor(options: Entry = {}) {
 }
 
 function showObjectivePicker() {
-  for (const input of editableFields(objectiveForm) as HTMLInputElement[])
-    input.checked = input.value === objective;
   setStep(1);
 }
 
@@ -205,7 +203,7 @@ function validateDetailsForm() {
     if (!field.willValidate) continue;
     const message = fieldProblem(field);
     if (field.validity.valid && !message) continue;
-    showSection(field.closest('[role="tabpanel"]').id);
+    showSection(field.closest('[role="tabpanel"]').id as EditorSection);
     if (!field.validity.valid) return window.pazoUI.validateField(field);
     return window.pazoUI.showFieldErrors([
       { field, message, resolved: () => !fieldProblem(field) },
@@ -220,7 +218,7 @@ async function confirmDeletion(rule: RuleDetail, channels: RuleChannel[]) {
       'Excluir regra?',
       'A regra “' + rule.name + '” será excluída.',
       'Excluir regra',
-      remove,
+      deleteButton(),
     );
   }
   const names = channels.map((item) => channelNames[item.channel]).join(' e ');
@@ -230,7 +228,7 @@ async function confirmDeletion(rule: RuleDetail, channels: RuleChannel[]) {
       names +
       '. Excluí-la vai desvincular a regra e pausar o atendimento automático nesses canais.',
     'Excluir regra',
-    remove,
+    deleteButton(),
   );
 }
 
@@ -279,43 +277,9 @@ if (overview) {
       if (!writing) void openEditor({ duplicateRuleId });
     },
   });
-  for (const id of ['ruleBack', 'changeRuleObjective']) {
-    document.getElementById(id).addEventListener('click', () => {
-      if (!writing) showObjectivePicker();
-    });
-  }
-  for (const tab of tabs) {
-    const selectTab = (next: HTMLElement) => {
-      const panelId = next.getAttribute('aria-controls');
-      showSection(panelId);
-      if (panelId === 'ruleKnowledge') refreshKnowledgePanel();
-    };
-    tab.addEventListener('click', () => selectTab(tab));
-    tab.addEventListener('keydown', (event: KeyboardEvent) => {
-      const available = tabs.filter((item) => !item.hidden);
-      const index = available.indexOf(tab);
-      let next: HTMLElement;
-      switch (event.key) {
-        case 'ArrowLeft':
-          next = available[(index + available.length - 1) % available.length];
-          break;
-        case 'ArrowRight':
-          next = available[(index + 1) % available.length];
-          break;
-        case 'Home':
-          next = available[0];
-          break;
-        case 'End':
-          next = available[available.length - 1];
-          break;
-        default:
-          return;
-      }
-      event.preventDefault();
-      selectTab(next);
-      next.focus();
-    });
-  }
+  document.getElementById('changeRuleObjective').addEventListener('click', () => {
+    if (!writing) showObjectivePicker();
+  });
   detailsForm.addEventListener('input', () => {
     dirtyRef.value = true;
   });
@@ -341,11 +305,30 @@ if (overview) {
       return;
     if (inEditor(revision, activeWorkspace)) await leaveEditor();
   };
-  document.getElementById('cancelRuleObjective').addEventListener('click', () => {
-    if (existing) setStep(2);
-    else void cancel();
-  });
-  document.getElementById('cancelRuleDetails').addEventListener('click', () => void cancel());
+  const simulateDraft = () => {
+    showError('');
+    if (writing || !validateDetailsForm()) return;
+    try {
+      window.setAttendanceSimulationDraft?.(
+        {
+          ...validateRuleDefinition(objective, readDetails()),
+          behavior: readBehavior(),
+          name: validRuleName(nameInput.value),
+        },
+        (errors) => {
+          if (errors.steps) showSection('ruleConfig');
+          if (errors.behavior) showSection('ruleBehavior');
+          if (errors.name) {
+            showSection('ruleConfig');
+            window.pazoUI.showFieldErrors([{ field: nameInput, message: errors.name }]);
+          }
+          showError(Object.values(errors).join(' '));
+        },
+      );
+    } catch (error) {
+      showError(error.message);
+    }
+  };
   objectiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const choice = (objectiveForm.querySelector(':checked') as unknown as HTMLInputElement)
@@ -387,30 +370,6 @@ if (overview) {
     }
     setStep(2);
   });
-  document.getElementById('simulateDraftRule')?.addEventListener('click', () => {
-    showError('');
-    if (writing || !validateDetailsForm()) return;
-    try {
-      window.setAttendanceSimulationDraft?.(
-        {
-          ...validateRuleDefinition(objective, readDetails()),
-          behavior: readBehavior(),
-          name: validRuleName(nameInput.value),
-        },
-        (errors) => {
-          if (errors.steps) showSection('ruleConfig');
-          if (errors.behavior) showSection('ruleBehavior');
-          if (errors.name) {
-            showSection('ruleConfig');
-            window.pazoUI.showFieldErrors([{ field: nameInput, message: errors.name }]);
-          }
-          showError(Object.values(errors).join(' '));
-        },
-      );
-    } catch (error) {
-      showError(error.message);
-    }
-  });
   detailsForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (writing) return;
@@ -427,8 +386,7 @@ if (overview) {
     const current = () => inEditor(revision, activeWorkspace);
     const previous = existing;
     writing = true;
-    save.disabled = true;
-    remove.disabled = true;
+    setWriting(true);
     try {
       const definition = validateRuleDefinition(objective, readDetails());
       const payload = {
@@ -458,11 +416,10 @@ if (overview) {
       if (current()) showError(error.message);
     } finally {
       writing = false;
-      save.disabled = false;
-      remove.disabled = false;
+      setWriting(false);
     }
   });
-  remove.addEventListener('click', async () => {
+  const removeRule = async () => {
     if (writing || !existing) return;
     const rule = existing;
     const activeWorkspace = workspace;
@@ -471,8 +428,7 @@ if (overview) {
     writing = true;
     try {
       if (!(await confirmDeletion(rule, rule.channels)) || !current()) return;
-      remove.disabled = true;
-      save.disabled = true;
+      setWriting(true);
       showError('');
       const payload = { updated_at: rule.updated_at };
       let response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', payload);
@@ -500,8 +456,26 @@ if (overview) {
       if (current()) showError(error.message);
     } finally {
       writing = false;
-      remove.disabled = false;
-      save.disabled = false;
+      setWriting(false);
     }
+  };
+  initEditorShell({
+    onSection: (section) => {
+      showSection(section);
+      if (section === 'ruleKnowledge') refreshKnowledgePanel();
+    },
+    onCancelObjective: () => {
+      if (existing) setStep(2);
+      else void cancel();
+    },
+    onBack: () => {
+      if (!writing) showObjectivePicker();
+    },
+    onCancel: () => void cancel(),
+    onChangeObjective: () => {
+      if (!writing) showObjectivePicker();
+    },
+    onSimulate: simulateDraft,
+    onDelete: () => void removeRule(),
   });
 }

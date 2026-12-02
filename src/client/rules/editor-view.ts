@@ -1,54 +1,100 @@
-import type { RuleDetail } from '../../rules/contract';
+import { h } from 'preact';
+import type { AttendanceObjective, RuleDetail } from '../../rules/contract';
+import { mountScreen } from '../components';
+import {
+  EditorFooter,
+  EditorHeader,
+  type EditorSection,
+  type EditorShellActions,
+  type EditorShellState,
+  ObjectivePicker,
+  RuleTabs,
+} from './rule-editor-shell';
 
 export const objectiveForm = document.getElementById('ruleObjectiveForm') as HTMLFormElement;
 export const detailsForm = document.getElementById('ruleDetailsForm') as HTMLFormElement;
-export const save = document.getElementById('saveRule') as HTMLButtonElement;
-export const remove = document.getElementById('deleteRule') as HTMLButtonElement;
-export const tabs = Array.from(
-  detailsForm?.querySelectorAll('[role="tab"]') ?? [],
-) as unknown as HTMLElement[];
-const heading = document.getElementById('ruleEditorHeading');
-const failure = document.getElementById('ruleEditorError');
+const headerRoot = document.getElementById('ruleEditorHeaderRoot');
+const tabsRoot = document.getElementById('ruleTabsRoot');
+const footerRoot = document.getElementById('ruleEditorFooterRoot');
+const sections: EditorSection[] = ['ruleConfig', 'ruleReplies', 'ruleBehavior', 'ruleKnowledge'];
 
-export function showSection(id: string) {
-  for (const tab of tabs) {
-    const panelId = tab.getAttribute('aria-controls');
-    const selected = panelId === id;
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    document.getElementById(panelId).hidden = !selected;
+let state: EditorShellState = {
+  step: 1,
+  editing: false,
+  name: '',
+  section: 'ruleConfig',
+  showReplies: true,
+  writing: false,
+  error: '',
+  pickerKey: 0,
+};
+let actions: EditorShellActions | undefined;
+
+function draw() {
+  if (!actions) return;
+  const props = { state, actions };
+  if (headerRoot) mountScreen(headerRoot, h(EditorHeader, props));
+  if (objectiveForm) mountScreen(objectiveForm, h(ObjectivePicker, props));
+  if (tabsRoot) mountScreen(tabsRoot, h(RuleTabs, props));
+  if (footerRoot) mountScreen(footerRoot, h(EditorFooter, props));
+}
+
+function update(next: Partial<EditorShellState>) {
+  state = { ...state, ...next };
+  draw();
+}
+
+/** Liga a moldura do editor às ações da tela de regras. */
+export function initEditorShell(next: EditorShellActions) {
+  actions = next;
+  draw();
+}
+
+export function showSection(section: EditorSection) {
+  update({ section });
+  for (const id of sections) {
+    const panel = document.getElementById(id);
+    if (panel) panel.hidden = id !== section;
   }
 }
 
-export function showError(message: string) {
-  failure.textContent = message;
-  failure.hidden = !message;
-  if (message) failure.focus();
+export function showError(error: string) {
+  update({ error });
+  if (error) document.getElementById('ruleEditorError')?.focus();
 }
 
-export function showStep(step: 1 | 2, existing: Pick<RuleDetail, 'name'> | undefined) {
+export function setWriting(writing: boolean) {
+  update({ writing });
+}
+
+export function setRepliesAvailable(showReplies: boolean) {
+  update({ showReplies });
+}
+
+export function deleteButton() {
+  return document.getElementById('deleteRule') as HTMLButtonElement;
+}
+
+export function showStep(
+  step: 1 | 2,
+  existing: Pick<RuleDetail, 'name'> | undefined,
+  objective?: AttendanceObjective,
+) {
   objectiveForm.hidden = step !== 1;
   detailsForm.hidden = step !== 2;
-  const progress = document.getElementById('ruleStep');
-  progress.hidden = Boolean(existing);
-  progress.textContent = 'Passo ' + step + ' de 2';
-  heading.textContent =
-    step === 1
-      ? existing
-        ? 'Alterar objetivo'
-        : 'Escolha o objetivo da regra'
-      : existing?.name || 'Configure a regra';
-  remove.hidden = !existing || step !== 2;
-  document.getElementById('cancelRuleObjective').textContent = existing ? 'Voltar' : 'Cancelar';
-  document.getElementById('continueRuleObjective').textContent = existing
-    ? 'Aplicar objetivo'
-    : 'Continuar';
-  document.getElementById('ruleBack').hidden = Boolean(existing);
-  document.getElementById('changeRuleObjective').hidden = !existing;
-  save.textContent = existing ? 'Salvar alterações' : 'Criar regra';
+  update({
+    step,
+    editing: Boolean(existing),
+    name: existing?.name ?? '',
+    error: '',
+    objective,
+    pickerKey: step === 1 ? state.pickerKey + 1 : state.pickerKey,
+  });
+  const change = document.getElementById('changeRuleObjective');
+  if (change) change.hidden = !existing;
   window.syncAdaptiveTeamCopy?.();
   if (step === 2) showSection('ruleConfig');
-  showError('');
-  heading.scrollIntoView({ block: 'start' });
-  heading.focus();
+  const heading = document.getElementById('ruleEditorHeading');
+  heading?.scrollIntoView({ block: 'start' });
+  heading?.focus();
 }

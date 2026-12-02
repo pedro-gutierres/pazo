@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Nas telas Preact, o atributo hidden sempre esconde, mesmo com classes de display. */
+@layer base {
+  .pz-root [hidden],
+  .pz-root[hidden] {
+    display: none !important;
+  }
+}
+
 /* Identidade B do painel: tokens usados pelos componentes de src/client/components. */
 @layer base {
   :root {
