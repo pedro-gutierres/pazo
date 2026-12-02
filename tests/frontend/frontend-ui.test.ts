@@ -1383,11 +1383,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       ['instagram', '-instagram'],
     ]) {
       const panel = doc.getElementById(`${channel}RuleCard`)!;
-      assert.equal(panel.querySelectorAll('.pazo-card').length, 1);
+      assert.equal(panel.querySelectorAll(':scope > section').length, 1);
       assert.doesNotMatch(panel.textContent!, /Novos clientes|Como a IA atende clientes antigos/);
       assert.equal(
-        doc.getElementById(`ruleBindingForm${suffix}`)!.closest('.pazo-card'),
-        doc.getElementById(`${channel}ChatHeading`)!.closest('.pazo-card'),
+        doc.getElementById(`ruleBindingForm${suffix}`)!.closest('section'),
+        doc.getElementById(`${channel}ChatHeading`)!.closest('section'),
       );
       const funnelLabel = panel.querySelector(`label[for="channelRule${suffix}"]`)!;
       assert.equal(funnelLabel.textContent, 'Regra do canal');

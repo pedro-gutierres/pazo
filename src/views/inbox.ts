@@ -80,8 +80,8 @@ ${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
 ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_OFFERS_VIEW_HTML}
 ${INBOX_RULES_VIEW_HTML}
-<main id="viewActivation" class="hidden flex-1 overflow-y-auto p-4 lg:p-8">
-  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">${ACTIVATION_CHANNELS_HTML}</div>
+<main id="viewActivation" class="hidden flex-1 overflow-y-auto">
+  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">${ACTIVATION_CHANNELS_HTML}</div>
 </main>
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}

@@ -3,6 +3,7 @@ import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
 import { h, render } from 'preact';
 import { type AgendaBlock, BlockList, formatBlockPeriod } from './agenda/blocks-list';
+import { ReadinessRows } from './activation/readiness-rows';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
@@ -224,50 +225,36 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
   const signature = JSON.stringify(rows);
   if (table.dataset.rows === signature) return;
   table.dataset.rows = signature;
-  table.replaceChildren(
-    ...rows.map(({ key, title, detail, pending }) => {
-      const row = document.createElement('tr');
-      const heading = document.createElement('th');
-      heading.scope = 'row';
-      heading.textContent = title;
-      if (detail) {
-        const value = document.createElement('span');
-        value.className = 'pazo-field-hint';
-        value.textContent = detail;
-        heading.append(value);
-      }
-      const cell = document.createElement('td');
-      const badge = document.createElement('span');
-      badge.className = 'pazo-readiness-badge ' + (pending ? 'is-pending' : 'is-ready');
-      badge.textContent = pending ? 'Pendente' : 'Pronto';
-      cell.append(badge);
-      if (pending && key !== 'rule') {
-        const action = readinessAction(key, channel);
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'pazo-text-button';
-        button.textContent = action.label;
-        button.onclick = () => {
-          if (action.tab === 'ativacao') {
-            const ruleId = currentAccess?.channels[channel].rule?.id;
-            if ((key === 'catalog_items' || key === 'closer_professional') && ruleId) {
-              selectNavigationTab('regras', { ruleId, returnChannel: channel });
-            } else {
-              const control =
-                document.querySelector(`[data-for="${action.focus}"] button`) ||
-                document.getElementById(action.focus);
-              control?.scrollIntoView({ block: 'center' });
-              control?.focus?.({ preventScroll: true });
-            }
-            return;
+  const open = (key: Exclude<ReadinessBlocker, 'rule'>) => {
+    const action = readinessAction(key, channel);
+    return {
+      label: action.label,
+      onClick: () => {
+        if (action.tab === 'ativacao') {
+          const ruleId = currentAccess?.channels[channel].rule?.id;
+          if ((key === 'catalog_items' || key === 'closer_professional') && ruleId) {
+            selectNavigationTab('regras', { ruleId, returnChannel: channel });
+          } else {
+            const control =
+              document.querySelector(`[data-for="${action.focus}"] button`) ||
+              document.getElementById(action.focus);
+            control?.scrollIntoView({ block: 'center' });
+            control?.focus?.({ preventScroll: true });
           }
-          selectNavigationTab(action.tab, action);
-        };
-        cell.append(button);
-      }
-      row.append(heading, cell);
-      return row;
+          return;
+        }
+        selectNavigationTab(action.tab, action);
+      },
+    };
+  };
+  render(
+    h(ReadinessRows, {
+      rows: rows.map((row) => ({
+        ...row,
+        action: row.pending && row.key !== 'rule' ? open(row.key) : undefined,
+      })),
     }),
+    table,
   );
 }
 

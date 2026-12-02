@@ -159,7 +159,7 @@ html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .pazo-filled:hover:not(:disabled){filter:brightness(.92)}
 .custom-scroll{scrollbar-width:thin;scrollbar-color:var(--pazo-muted) transparent}
 *{box-sizing:border-box}body.pazo-dashboard,body.pazo-public{font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;color:var(--pazo-text);background:var(--pazo-bg)}
-.pazo-sidebar,.pazo-dashboard-page-header,.pazo-dashboard-content>main,.pazo-card,.pazo-attendance-tab{transition:background-color .2s ease,border-color .2s ease,color .18s ease}
+.pazo-sidebar,.pazo-dashboard-page-header,.pazo-dashboard-content>main,.pazo-card{transition:background-color .2s ease,border-color .2s ease,color .18s ease}
 .pazo-channel-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid var(--pazo-accent-line);background:var(--pazo-accent-soft);color:var(--pazo-accent);font-size:11px;font-weight:600;line-height:1.4;white-space:nowrap}
 .pazo-channel-pill i{font-size:11px}
 button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-action:manipulation}button:disabled{cursor:not-allowed}button:not(:disabled),summary{cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--pazo-accent);outline-offset:3px}button:disabled{opacity:.45}input,textarea{accent-color:var(--pazo-accent)}
@@ -520,9 +520,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-onboarding-hub .pazo-step-card{display:flex;flex-direction:column;min-width:0}
 .pazo-step-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .pazo-step-heading h3{font-size:14px;line-height:1.5;margin:0}
-.pazo-readiness-badge{display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap;font-size:10px;line-height:1.5;font-weight:600;padding:4px 8px;border-radius:999px}
-.pazo-readiness-badge.is-ready{background:var(--pazo-accent-soft);color:var(--pazo-accent)}
-.pazo-readiness-badge.is-pending{background:var(--pazo-warning-soft);color:var(--pazo-warning)}
+
+
+
 .pazo-onboarding-hub .pazo-step-actions{margin-top:auto;padding-top:20px;gap:12px}
 .pazo-onboarding-hub .pazo-step-actions>.pazo-secondary{width:100%;font-size:11px;padding:10px}
 .pazo-onboarding-hub .pazo-step-card p{min-height:0;margin-bottom:0}
@@ -794,26 +794,25 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 
 
 
-/* Atendimento IA */
-.pazo-attendance-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.pazo-attendance-tab{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;padding:10px 14px;border:1px solid var(--pazo-line);border-radius:10px;background:var(--pazo-panel);color:var(--pazo-text);text-align:left;font-size:13px;font-weight:650}
-.pazo-attendance-tab-icon{color:var(--pazo-accent);font-size:15px}
-.pazo-attendance-tab[aria-selected=true]{border-color:var(--pazo-accent);background:var(--pazo-accent-soft)}
-.pazo-attendance-tab .pazo-readiness-badge{margin-left:auto;background:var(--pazo-soft);color:var(--pazo-muted)}
-.pazo-attendance-tab .pazo-readiness-badge.is-ready{background:var(--pazo-accent-soft);color:var(--pazo-accent)}
-.pazo-attendance-tab .pazo-readiness-badge.is-pending{background:var(--pazo-warning-soft);color:var(--pazo-warning)}
-.pazo-attendance-panel{display:grid;gap:16px}
-.pazo-attendance-panel[hidden]{display:none}
-.pazo-attendance-chat-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:12px}
-.pazo-attendance-chat-head h3{margin-bottom:2px}
-.pazo-attendance-table{width:100%;table-layout:fixed;font-size:13px}
-.pazo-attendance-table th,.pazo-attendance-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--pazo-line);overflow-wrap:anywhere}
-.pazo-attendance-table thead th{background:var(--pazo-soft);color:var(--pazo-muted);font-size:11px}
-.pazo-attendance-table tbody th{font-weight:600}
-.pazo-attendance-table tbody th .pazo-field-hint{display:block}
-.pazo-attendance-table .pazo-text-button{justify-content:start;min-height:28px;padding:4px 0;text-align:left}
-.pazo-attendance-table td .pazo-readiness-badge{margin-right:8px}
-.pazo-attendance-current{color:var(--pazo-text);font-size:13px;font-weight:600}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* Regras */
 #deleteRule{color:var(--pazo-danger)}
