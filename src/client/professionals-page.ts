@@ -15,22 +15,6 @@ function sanitizeHexColor(hex) {
   return /^#[0-9a-fA-F]{3,8}$/.test(String(hex || '').trim()) ? String(hex).trim() : '#10b981';
 }
 
-function getProfessionalBadgeHtml(profId, profName): TrustedHtml | null {
-  if (window.isSoloWorkspace?.()) return null;
-  const prof = profId ? professionals.find((p) => Number(p.id) === Number(profId)) : null;
-  const name = prof ? prof.name : profName || '';
-  if (!name) return null;
-  const color = sanitizeHexColor(prof ? prof.color : '#0ea5e9');
-  return html`<span
-    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-[10px] font-semibold text-neutral-700 dark:text-neutral-200 max-w-full"
-    ><span
-      class="w-2 h-2 rounded-full shrink-0 pazo-professional-dot"
-      style="background-color:${color}"
-    ></span
-    ><span class="truncate">${name}</span></span
-  >`;
-}
-
 type AgendaService = { id: string; name: string; duration: string; professionalIds: number[] };
 let agendaServices: AgendaService[] = [];
 const professionalsView = 'agenda/profissionais';
@@ -567,7 +551,6 @@ Object.assign(window, {
   PROF_WEEKDAY_SHORT,
   parseProfWorkingDays,
   sanitizeHexColor,
-  getProfessionalBadgeHtml,
   loadProfessionals,
   renderProfessionalsFilter,
   getAgendaServices,

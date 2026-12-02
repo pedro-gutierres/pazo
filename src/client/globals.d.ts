@@ -330,10 +330,6 @@ declare global {
     conversationId?: string,
     channel?: 'instagram',
   ) => void;
-  const getProfessionalBadgeHtml: (
-    profId: number | string | null | undefined,
-    profName?: string | null,
-  ) => import('./html').TrustedHtml | null;
   const getAgendaServices: () => Array<{
     id: string;
     name: string;

@@ -1,3 +1,6 @@
+import { h } from 'preact';
+import { mountScreen } from './components';
+import { AppointmentFilters } from './agenda/agenda-views';
 import {
   renderAppointmentsTable,
   filterAppointments,
@@ -81,12 +84,8 @@ document.getElementById('viewAgenda')?.addEventListener('click', (event) => {
 document.getElementById('dailyProfessionalFilter')?.addEventListener('change', () => {
   renderDailySchedule();
 });
-document.getElementById('appointmentSearchInput')?.addEventListener('input', () => {
-  filterAppointments();
-});
-document.getElementById('appointmentStatusFilter')?.addEventListener('change', () => {
-  filterAppointments();
-});
+const filtersRoot = document.getElementById('appointmentFiltersRoot');
+if (filtersRoot) mountScreen(filtersRoot, h(AppointmentFilters, { onChange: filterAppointments }));
 
 document.getElementById('appointmentModal')?.addEventListener('cancel', (event) => {
   event.preventDefault();
