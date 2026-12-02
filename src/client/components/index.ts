@@ -15,10 +15,9 @@ export {
   HelpButton,
   InputField,
   PanelSection,
-  SelectControl,
-  type SelectOption,
   SelectField,
   TextAreaField,
 } from './form';
 export { mountScreen } from './mount';
+export { SelectControl, type SelectOption, selectSyncEvent, syncSelects } from './select';
 export { Switch } from './switch';

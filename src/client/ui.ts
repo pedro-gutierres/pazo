@@ -502,6 +502,9 @@ import { appendHtml, raw } from './html';
 
   function refresh() {
     refreshQueued = false;
+    // Seletores das telas novas (components/select.tsx) releem o texto das opções.
+    for (const select of Array.from(document.querySelectorAll('[data-pz-select] select')))
+      select.dispatchEvent(new Event('pz-select-sync'));
     document
       .querySelectorAll<ManagedControlInput>('select,input[type=date],input[type=time]')
       .forEach((el) => {

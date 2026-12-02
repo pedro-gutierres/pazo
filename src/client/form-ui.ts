@@ -40,6 +40,8 @@ export function refreshForms(root: ParentNode = document) {
 }
 
 function fieldTarget(field: FormField): HTMLElement {
+  const custom = field.closest('[data-pz-select]')?.querySelector('[role="combobox"]');
+  if (custom) return custom as unknown as HTMLElement;
   return (
     (field
       .closest('.pazo-control')
@@ -50,7 +52,7 @@ function fieldTarget(field: FormField): HTMLElement {
 
 function fieldAnchor(field: FormField): HTMLElement {
   return (field.closest('[data-pazo-field-group], .pazo-password-field') ??
-    field.closest('.pazo-control') ??
+    field.closest('.pazo-control, [data-pz-select]') ??
     field) as unknown as HTMLElement;
 }
 

@@ -1,5 +1,5 @@
 import { ruleTextLimits as limits, playbookLimits } from '../../rules/contract';
-import { Button, controlClass, cx, FieldShell, HelpButton } from '../components';
+import { Button, controlClass, cx, FieldShell, HelpButton, SelectControl } from '../components';
 
 export type PlaybookKey = 'qualification_questions' | 'objections' | 'faq_items';
 export type PlaybookTarget = { id: string; name: string };
@@ -76,21 +76,17 @@ export function PlaybookGroup({
           >
             {withTargets && (
               <FieldShell id={`playbook-${row.uid}-target`} label="Sobre qual serviço ou produto?">
-                <select
+                <SelectControl
                   id={`playbook-${row.uid}-target`}
-                  data-native
+                  labelledBy={`playbook-${row.uid}-target-label`}
                   data-playbook-field="target_id"
                   data-optional="true"
-                  class={cx(controlClass, 'h-11')}
                   value={targets.some((target) => target.id === row.targetId) ? row.targetId : ''}
-                >
-                  <option value="">Geral / Todos</option>
-                  {targets.map((target) => (
-                    <option key={target.id} value={target.id}>
-                      {target.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Geral / Todos' },
+                    ...targets.map((target) => ({ value: target.id, label: target.name })),
+                  ]}
+                />
               </FieldShell>
             )}
             {playbookFields[spec.key].map((field) => {

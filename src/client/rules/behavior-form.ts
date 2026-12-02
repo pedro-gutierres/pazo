@@ -10,7 +10,7 @@ import {
 import { catalogFieldsState } from './config-fields';
 import type { RuleBehavior } from '../../rules/contract';
 import { validateRuleBehavior } from '../../rules/validation';
-import { mountScreen } from '../components';
+import { mountScreen, syncSelects } from '../components';
 import { type BehaviorPanelState, RuleBehaviorPanel } from './rule-behavior-panel';
 
 let fallback: BehaviorPanelState['fallback'] = 'aguardar_especialista';
@@ -63,6 +63,7 @@ export function loadBehavior(behavior: RuleBehavior = {}) {
     } else if (field.name === 'unfilled_fallback') field.value = fallback;
     else field.value = value === undefined ? '' : String(value);
   }
+  syncSelects(behaviorFields);
 }
 
 export function readBehavior() {

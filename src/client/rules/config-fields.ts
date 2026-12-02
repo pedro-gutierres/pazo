@@ -3,7 +3,7 @@ import type { AttendanceObjective } from '../../rules/contract';
 import { formatCatalogPrice, formatServicePrice } from '../../catalog/price';
 import { catalogApi } from '../catalog-api';
 import { ruleWorkspace } from '../rules-api';
-import { mountScreen } from '../components';
+import { mountScreen, syncSelects } from '../components';
 import {
   type Parts,
   dirtyRef,
@@ -278,6 +278,7 @@ export function finishConfig(saved: Parts) {
     saved.scheduling_policy === undefined
   )
     policy.value = 'customer_preference';
+  if (policy) syncSelects(fields);
   if (state.mode === 'local_agenda_with_room_link')
     void refreshMeetingOptions(state.meeting.serviceId, pendingClosers);
   if (catalogObjective(objective)) void renderCatalogChoices(saved);

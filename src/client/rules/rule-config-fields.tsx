@@ -293,6 +293,7 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
         <FieldShell id="ruleMeetingService" label="Serviço" help={meetingServiceHelp}>
           <SelectControl
             id="ruleMeetingService"
+            labelledBy="ruleMeetingService-label"
             name="service_id"
             required
             disabled={!online}

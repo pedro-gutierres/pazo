@@ -17,6 +17,7 @@ import {
   startConfig,
 } from './config-fields';
 import { refreshKnowledgePanel } from './knowledge-panel';
+import { syncSelects } from '../components';
 import { setRepliesAvailable } from './editor-view';
 import { renderHtml, html, emptyHtml } from '../html';
 import { loadPlaybook, playbookSlot, readPlaybook } from './playbook';
@@ -46,6 +47,7 @@ export function renderDetails(saved: Parts) {
       continue;
     input.value = String(value);
   }
+  syncSelects(fields);
   finishConfig(saved);
   refreshKnowledgePanel();
 }

@@ -5,6 +5,7 @@ import type {
   TextareaHTMLAttributes,
 } from 'preact';
 import { cx } from './cx';
+import { type SelectOption, SelectControl } from './select';
 
 /** Aparência comum de campos de texto, seletores e áreas de texto. */
 export const controlClass = cx(
@@ -48,7 +49,18 @@ export function FieldShell({ id, label, help, hint, hidden, class: className, ch
   return (
     <div class={cx('flex flex-col gap-1.5', className)} hidden={hidden} {...data}>
       <span class="flex items-center gap-1.5">
-        <label for={id} class="text-sm font-medium text-pz-ink">
+        <label
+          id={`${id}-label`}
+          for={id}
+          class="text-sm font-medium text-pz-ink"
+          onClick={(event) => {
+            // No seletor próprio, o toque no rótulo vai para o botão, não para o nativo escondido.
+            const custom = document.getElementById(id)?.closest('[data-pz-select]');
+            if (!custom) return;
+            event.preventDefault();
+            custom.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+          }}
+        >
           {label}
         </label>
         {help && <HelpButton title={label} text={help} />}
@@ -63,11 +75,6 @@ export function FieldShell({ id, label, help, hint, hidden, class: className, ch
   );
 }
 
-export type SelectOption = { value: string; label: string; selected?: boolean } & Record<
-  `data-${string}`,
-  string
->;
-
 type SelectProps = Omit<PartialSelectHTMLAttributes<HTMLSelectElement>, 'id' | 'label' | 'class' | 'role' | 'multiple'> & {
   id: string;
   label: string;
@@ -78,37 +85,16 @@ type SelectProps = Omit<PartialSelectHTMLAttributes<HTMLSelectElement>, 'id' | '
   hidden?: boolean;
 };
 
-type SelectControlProps = Omit<
-  PartialSelectHTMLAttributes<HTMLSelectElement>,
-  'label' | 'class' | 'role' | 'multiple'
-> & { options: SelectOption[] };
-
-/** Seletor nativo estilizado (`data-native` dispensa o controle antigo do painel). */
-export function SelectControl({ options, ...rest }: SelectControlProps) {
-  return (
-    <span class="relative block">
-      <select data-native class={cx(controlClass, 'h-11 appearance-none pr-9')} {...rest}>
-        {options.map(({ value, label: text, selected, ...data }) => (
-          <option key={value} value={value} selected={selected} {...data}>
-            {text}
-          </option>
-        ))}
-      </select>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pz-muted"
-      >
-        <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-      </svg>
-    </span>
-  );
-}
-
 export function SelectField({ id, label, options, help, hint, shell, hidden, ...rest }: SelectProps) {
   return (
     <FieldShell id={id} label={label} help={help} hint={hint} hidden={hidden} {...shell}>
-      <SelectControl id={id} options={options} aria-describedby={hint ? `${id}-hint` : undefined} {...rest} />
+      <SelectControl
+        id={id}
+        options={options}
+        labelledBy={`${id}-label`}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        {...rest}
+      />
     </FieldShell>
   );
 }
