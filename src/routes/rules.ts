@@ -8,7 +8,6 @@ import {
   attendanceSnapshot,
   liveRuleImpact,
   ruleConfirmation,
-  sameAttendanceSnapshot,
 } from '../rules/changes';
 import type { RuleChannel, ResolvedRule } from '../rules/contract';
 import {
@@ -21,11 +20,12 @@ import {
 } from '../rules/validation';
 import { jsonResponse, readBounded } from '../shared/http';
 import {
-  allRuleClosersActiveSql,
   createRule,
+  deleteRuleAndUnlink,
   findRule,
   ruleVersion,
   listRules,
+  updateRuleAndPause,
   validateEffectiveRule,
 } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
@@ -111,35 +111,11 @@ export async function handleRuleRoutes(
           409,
         );
       if (!confirmation && input.confirmation) return conflict();
-      const whatsapp = channels.some((item) => item.channel === 'whatsapp');
-      const ig = channels.some((item) => item.channel === 'instagram');
-      const deleted = db
-        .prepare(`DELETE FROM rules WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(4)})`)
-        .bind(tenant.id, previous.id, previous.updated_at, ...snapshot);
-      const paths = [
-        whatsapp && "'$.channels.whatsapp.rule_id'",
-        ig && "'$.channels.instagram.rule_id'",
-      ].filter(Boolean);
-      const configUpdate = paths.length
-        ? `json_remove(bot_config,${paths.join(',')})`
-        : 'bot_config';
-      const update = db
-        .prepare(`UPDATE tenants SET bot_config=${configUpdate},
-        whatsapp_ai_enabled=CASE WHEN ?2 THEN 0 ELSE whatsapp_ai_enabled END,
-        whatsapp_ai_version=whatsapp_ai_version + CASE WHEN ?2 THEN 1 ELSE 0 END
-        WHERE id=?1 AND changes()=1`)
-        .bind(tenant.id, whatsapp ? 1 : 0);
-      const statements = [deleted, update];
-      if (ig)
-        statements.push(
-          db
-            .prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
-        WHERE tenant_id=?1 AND channel='instagram' AND changes()=1`)
-            .bind(tenant.id),
-        );
-      const [result] = await db.batch(statements);
-      return result.meta.changes ? jsonResponse({ success: true }) : conflict();
+      const deleted = await deleteRuleAndUnlink(db, tenant.id, previous, snapshot, {
+        whatsapp: channels.some((item) => item.channel === 'whatsapp'),
+        instagram: channels.some((item) => item.channel === 'instagram'),
+      });
+      return deleted ? jsonResponse({ success: true }) : conflict();
     }
 
     expectFields(input, [
@@ -207,44 +183,14 @@ export async function handleRuleRoutes(
         409,
       );
 
-    const pauseWhatsApp = impact.some((item) => item.channel === 'whatsapp' && item.pauses);
-    const pauseInstagram = impact.some((item) => item.channel === 'instagram' && item.pauses);
-    const statements = [
-      db
-        .prepare(`UPDATE rules SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?9
-      WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-      ${input.steps !== undefined ? `AND ${allRuleClosersActiveSql('?6', '?1')}` : ''}
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(10)}
-)`)
-        .bind(
-          tenant.id,
-          previous.id,
-          previous.updated_at,
-          rule.name,
-          rule.objective_type,
-          JSON.stringify(rule.steps),
-          1,
-          rule.updated_at,
-          JSON.stringify(rule.behavior ?? {}),
-          ...snapshot,
-        ),
-    ];
-    if (pauseWhatsApp)
-      statements.push(
-        db
-          .prepare(`UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
-      WHERE id=?1 AND changes()=1`)
-          .bind(tenant.id),
-      );
-    if (pauseInstagram)
-      statements.push(
-        db
-          .prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
-      WHERE tenant_id=?1 AND id=?2 AND changes()=1`)
-          .bind(tenant.id, instagram?.id ?? null),
-      );
-    const [result] = await db.batch(statements);
-    if (!result.meta.changes) return conflict();
+    const saved = await updateRuleAndPause(db, tenant.id, previous, rule, snapshot, {
+      stepsChanged: input.steps !== undefined,
+      pauseWhatsApp: impact.some((item) => item.channel === 'whatsapp' && item.pauses),
+      pauseInstagramAccountId: impact.some((item) => item.channel === 'instagram' && item.pauses)
+        ? (instagram?.id ?? null)
+        : null,
+    });
+    if (!saved) return conflict();
     return jsonResponse({
       rule: {
         ...detail(rule),

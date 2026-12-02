@@ -1,7 +1,7 @@
 import { authenticateAccount, authorizeWorkspace } from '../account/api-auth';
 import { isSuperAdminAuthorized } from '../account/auth';
 import { jsonResponse } from '../shared/http';
-import { accountOverview, periodRange } from '../account/overview-repo';
+import { accountOverview, periodRange, setMonthlyResponsesLimit } from '../account/overview-repo';
 import type { RequestPortalContext } from '../account/portal-host';
 import type { Env } from '../shared/types';
 
@@ -54,12 +54,8 @@ export async function handleOverviewRoutes(
         (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)
       )
         return invalid('Informe um teto inteiro a partir de zero ou remova o teto.');
-      const write = await env.DB.prepare(
-        'UPDATE tenants SET monthly_responses_limit=?3 WHERE id=?1 AND owner_user_id=?2 AND active=1',
-      )
-        .bind(workspace.tenant.id, user.id, limit)
-        .run();
-      return write.meta.changes ? jsonResponse({ monthly_responses_limit: limit }) : denied();
+      const saved = await setMonthlyResponsesLimit(env.DB, workspace.tenant.id, user.id, limit);
+      return saved ? jsonResponse({ monthly_responses_limit: limit }) : denied();
     }
     return invalid('Rota não encontrada.', 404);
   } catch (error) {

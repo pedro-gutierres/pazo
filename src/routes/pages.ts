@@ -1,7 +1,7 @@
 import { accountOverviewPath, connectionTab } from '../shared/dashboard-navigation';
 import { publishedOffers } from '../billing/plans';
 import type { Env, PortalContextSummary, Tenant, WorkspaceRole } from '../shared/types';
-import { getUserById, type UserRecord } from '../db';
+import { ensureUserSlug, getUserById, type UserRecord } from '../db';
 import {
   getSessionFromRequest,
   createSessionToken,
@@ -20,7 +20,7 @@ import { inboxHtml } from '../views/inbox';
 import { ADMIN_HTML } from '../views/admin';
 import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
 import { authorizeWorkspace, requireSuperAdmin } from '../account/api-auth';
-import { generateUserSlug } from '../shared/slug';
+import { firstOwnedWorkspace } from '../account/workspace';
 import type { RequestPortalContext } from '../account/portal-host';
 import {
   findFirstAccessibleWorkspaceSlugInTeam,
@@ -53,14 +53,6 @@ async function resolvePageSession(
   const teamRole = await resolveUserTeamRole(env.DB, portal.team, dbUser.id);
   if (!teamRole) return null;
   return { session, dbUser, teamRole };
-}
-
-async function ensureUserSlug(db: D1Database, dbUser: UserRecord): Promise<string> {
-  if (dbUser.slug) return dbUser.slug;
-  const slug = generateUserSlug();
-  await db.prepare('UPDATE users SET slug = ?1 WHERE id = ?2').bind(slug, dbUser.id).run();
-  dbUser.slug = slug;
-  return slug;
 }
 
 function buildPortalSummary(
@@ -254,11 +246,7 @@ export async function handlePageRoutes(
           if (!('response' in ctx)) targetWs = ctx.tenant;
         }
       } else {
-        targetWs = await env.DB.prepare(
-          'SELECT t.* FROM tenants t WHERE t.owner_user_id = ?1 AND t.active = 1 ORDER BY t.created_at ASC LIMIT 1',
-        )
-          .bind(auth.dbUser.id)
-          .first<Tenant>();
+        targetWs = await firstOwnedWorkspace(env.DB, auth.dbUser.id);
       }
     }
 

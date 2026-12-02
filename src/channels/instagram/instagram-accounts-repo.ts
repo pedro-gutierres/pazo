@@ -136,3 +136,35 @@ export async function disconnectWorkspaceInstagram(db: D1Database, tenantId: str
       .bind(tenantId, new Date().toISOString()),
   ]);
 }
+
+/** Guarda o estado do login do Instagram (só o hash) e limpa os vencidos. */
+export async function createInstagramOAuthState(
+  db: D1Database,
+  stateHash: string,
+  tenantId: string,
+  userId: number,
+  now: number,
+  expiresAt: number,
+) {
+  await db.batch([
+    db.prepare('DELETE FROM oauth_states WHERE expires_at<=?1').bind(now),
+    db
+      .prepare(`INSERT INTO oauth_states(state_hash,tenant_id,user_id,channel,expires_at)
+        VALUES(?1,?2,?3,'instagram',?4)`)
+      .bind(stateHash, tenantId, userId, expiresAt),
+  ]);
+}
+
+/** Consome o estado do login uma única vez e devolve o negócio que iniciou a conexão. */
+export function consumeInstagramOAuthState(
+  db: D1Database,
+  stateHash: string,
+  userId: number,
+  now: number,
+) {
+  return db
+    .prepare(`UPDATE oauth_states SET consumed_at=?3 WHERE state_hash=?1 AND user_id=?2
+      AND channel='instagram' AND consumed_at IS NULL AND expires_at>?3 RETURNING tenant_id`)
+    .bind(stateHash, userId, now)
+    .first<{ tenant_id: string }>();
+}

@@ -19,6 +19,8 @@ import {
 } from '../channels';
 import {
   connectedInstagramByExternalId,
+  consumeInstagramOAuthState,
+  createInstagramOAuthState,
   instagramAccountForWorkspace,
   saveInstagramConnection,
   disconnectWorkspaceInstagram,
@@ -144,11 +146,7 @@ async function instagramCallback(
   if (!/^[a-f0-9-]{36}$/.test(state))
     return jsonResponse({ error: 'Solicitação de conexão inválida ou expirada.' }, 400);
   const hash = await stateHash(state);
-  const stored =
-    await env.DB.prepare(`UPDATE oauth_states SET consumed_at=?3 WHERE state_hash=?1 AND user_id=?2
-    AND channel='instagram' AND consumed_at IS NULL AND expires_at>?3 RETURNING tenant_id`)
-      .bind(hash, account.user.id, Date.now())
-      .first<{ tenant_id: string }>();
+  const stored = await consumeInstagramOAuthState(env.DB, hash, account.user.id, Date.now());
   if (!stored) return jsonResponse({ error: 'Solicitação de conexão inválida ou expirada.' }, 400);
   const workspace = await authorizeWorkspace(
     env.DB,
@@ -327,16 +325,14 @@ export async function handleInstagramConnect(
     }
     const state = crypto.randomUUID();
     const now = Date.now();
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM oauth_states WHERE expires_at<=?1').bind(now),
-      env.DB.prepare(`INSERT INTO oauth_states(state_hash,tenant_id,user_id,channel,expires_at)
-        VALUES(?1,?2,?3,'instagram',?4)`).bind(
-        await stateHash(state),
-        tenantId,
-        workspace.user.id,
-        now + 600_000,
-      ),
-    ]);
+    await createInstagramOAuthState(
+      env.DB,
+      await stateHash(state),
+      tenantId,
+      workspace.user.id,
+      now,
+      now + 600_000,
+    );
     const login = new URL('https://www.facebook.com/dialog/oauth');
     login.search = new URLSearchParams({
       client_id: settings.appId,

@@ -1,3 +1,5 @@
+import { generateUserSlug } from '../shared/slug';
+
 export interface UserRecord {
   id: number;
   slug?: string;
@@ -186,4 +188,16 @@ export async function purgeExpiredPasswordResets(db: D1Database): Promise<void> 
     )
     .bind(cutoffIso)
     .run();
+}
+
+/** Garante que o usuário tenha um slug público e o grava no registro em memória. */
+export async function ensureUserSlug(
+  db: D1Database,
+  user: Pick<UserRecord, 'id' | 'slug'>,
+): Promise<string> {
+  if (user.slug) return user.slug;
+  const slug = generateUserSlug();
+  await db.prepare('UPDATE users SET slug = ?1 WHERE id = ?2').bind(slug, user.id).run();
+  user.slug = slug;
+  return slug;
 }

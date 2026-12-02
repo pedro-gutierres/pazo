@@ -172,6 +172,8 @@ export {
   connectedInstagramForConversation,
   connectedInstagramByExternalId,
   instagramConnectionMatches,
+  createInstagramOAuthState,
+  consumeInstagramOAuthState,
   saveInstagramConnection,
   invalidateInstagramCredential,
   disconnectWorkspaceInstagram,

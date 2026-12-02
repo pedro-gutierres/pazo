@@ -347,3 +347,13 @@ export async function handleWorkspaceRoutes(
     return jsonResponse({ error: message }, 400);
   }
 }
+
+/** Primeiro espaço de trabalho ativo do titular, o mais antigo. */
+export function firstOwnedWorkspace(db: D1Database, userId: number) {
+  return db
+    .prepare(
+      'SELECT t.* FROM tenants t WHERE t.owner_user_id = ?1 AND t.active = 1 ORDER BY t.created_at ASC LIMIT 1',
+    )
+    .bind(userId)
+    .first<Tenant>();
+}

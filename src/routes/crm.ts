@@ -20,7 +20,7 @@ import {
   type Actor,
   type Input,
 } from '../crm';
-import { followupRules } from '../crm/followup-repo';
+import { followupAudit, followupRules, replaceFollowupRules } from '../crm/followup-repo';
 import { conversionKey, validReais } from '../crm/tracking-repo';
 import type { Env, Tenant } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
@@ -219,77 +219,8 @@ async function putFollowupConfig(request: Request, env: Env, tenant: Tenant) {
   const previous = await followupRules(env.DB, tenant.id);
   if (layout(previous) === layout(rules)) return jsonResponse(await followupConfig(env, tenant));
 
-  const db = env.DB;
-  const allowed = [
-    ...new Set(rules.flatMap((rule) => JSON.parse(rule.allowed_stage_ids_json) as string[])),
-  ];
-  const statements = [
-    db
-      .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND active=1 AND waba_id IS ?2
-      AND coalesce(json_extract(modules_json,'$.followup'),0)=1)
-      AND NOT EXISTS(SELECT 1 FROM json_each(?3) WHERE value NOT IN (SELECT id FROM crm_stages WHERE tenant_id=?1 AND kind='open'))
-      AND coalesce((SELECT json_group_array(id) FROM (SELECT id FROM followup_rules WHERE tenant_id=?1 ORDER BY position)),'[]')=?4`)
-      .bind(
-        tenant.id,
-        tenant.waba_id,
-        JSON.stringify(allowed),
-        JSON.stringify(previous.map((rule) => rule.id)),
-      ),
-    db
-      .prepare(`UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END,
-      stop_after_send=1,cancel_reason='configuration_changed',updated_at=?2 WHERE tenant_id=?1 AND status IN ('pending','processing')`)
-      .bind(tenant.id, Date.now()),
-    db.prepare('DELETE FROM followup_rules WHERE tenant_id=?1').bind(tenant.id),
-    ...rules.map((rule) =>
-      db
-        .prepare(`INSERT INTO followup_rules(id,tenant_id,position,enabled,delay_minutes,window_mode,message_mode,
-      message_body,template_name,template_language,template_waba_id,template_params_json,allowed_stage_ids_json,active_hours_start,
-      active_hours_end,active_days_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)`)
-        .bind(
-          rule.id,
-          tenant.id,
-          rule.position,
-          rule.enabled,
-          rule.delay_minutes,
-          rule.window_mode,
-          rule.message_mode,
-          rule.message_body,
-          rule.template_name,
-          rule.template_language,
-          rule.template_waba_id,
-          rule.template_params_json,
-          rule.allowed_stage_ids_json,
-          rule.active_hours_start,
-          rule.active_hours_end,
-          rule.active_days_json,
-        ),
-    ),
-  ];
-  await db.batch(statements);
+  await replaceFollowupRules(env.DB, tenant, previous, rules);
   return jsonResponse(await followupConfig(env, tenant));
-}
-
-async function followupAudit(db: D1Database, tenantId: string) {
-  const query = `SELECT j.id,j.conversation_id,j.step_position,j.scheduled_for,j.next_attempt_at,j.status,j.cancel_reason,j.attempts,j.last_error,
-    j.sent_message_id,j.updated_at,c.contact_name FROM followup_jobs j JOIN conversations c ON c.id=j.conversation_id AND c.tenant_id=j.tenant_id
-    WHERE j.tenant_id=?1`;
-  const [upcoming, recent] = await Promise.all([
-    db
-      .prepare(
-        query +
-          " AND j.status IN ('pending','processing') ORDER BY j.next_attempt_at,j.id LIMIT 30",
-      )
-      .bind(tenantId)
-      .all(),
-    db
-      .prepare(
-        query +
-          " AND j.status IN ('sent','failed','canceled') ORDER BY j.updated_at DESC,j.id LIMIT 30",
-      )
-      .bind(tenantId)
-      .all(),
-  ]);
-  return { upcoming: upcoming.results, recent: recent.results };
 }
 
 export async function workspaceCrmRoutes(

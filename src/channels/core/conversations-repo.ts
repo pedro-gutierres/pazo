@@ -152,3 +152,17 @@ export async function markAnswered(db: D1Database, waMessageId: string): Promise
     .bind(waMessageId)
     .run();
 }
+
+/** Anexo de uma mensagem do Instagram (que pode ter vários), pela posição. */
+export function getInstagramAttachmentForTenant(
+  db: D1Database,
+  tenantId: string,
+  msgId: number,
+  position: number,
+) {
+  return db
+    .prepare(`SELECT a.media_key,a.media_mime FROM message_attachments a JOIN messages m ON m.id=a.message_id
+      WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3`)
+    .bind(tenantId, msgId, position)
+    .first<{ media_key: string; media_mime: string }>();
+}

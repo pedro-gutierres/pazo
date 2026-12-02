@@ -6,6 +6,7 @@ import type { Rule, RuleSummary, ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
 import type { SupportedChannel } from '../channels/core/channels';
 import type { BotConfig } from '../shared/types';
+import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
 
 type RuleRow = RuleSummary & {
   active: number;
@@ -179,3 +180,98 @@ export const ruleCanScheduleSql = (options: {
           AND p.id IN (SELECT value FROM json_each(r.steps_json,'$.professional_ids'))${professional ? ` AND p.id=${professional}` : ''})
         ${service ? `AND ${service}=json_extract(r.steps_json,'$.service_id')` : ''})))`;
 };
+
+type AttendanceSnapshot = ReturnType<typeof attendanceSnapshot>;
+
+/**
+ * Exclui a regra, desvincula dos canais que a usam e pausa a IA desses canais, só se a
+ * versão da regra e o estado do atendimento não mudaram desde a confirmação.
+ */
+export async function deleteRuleAndUnlink(
+  db: D1Database,
+  tenantId: string,
+  previous: Pick<Rule, 'id' | 'updated_at'>,
+  snapshot: AttendanceSnapshot,
+  channels: { whatsapp: boolean; instagram: boolean },
+) {
+  const deleted = db
+    .prepare(`DELETE FROM rules WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(4)})`)
+    .bind(tenantId, previous.id, previous.updated_at, ...snapshot);
+  const paths = [
+    channels.whatsapp && "'$.channels.whatsapp.rule_id'",
+    channels.instagram && "'$.channels.instagram.rule_id'",
+  ].filter(Boolean);
+  const configUpdate = paths.length ? `json_remove(bot_config,${paths.join(',')})` : 'bot_config';
+  const statements = [
+    deleted,
+    db
+      .prepare(`UPDATE tenants SET bot_config=${configUpdate},
+        whatsapp_ai_enabled=CASE WHEN ?2 THEN 0 ELSE whatsapp_ai_enabled END,
+        whatsapp_ai_version=whatsapp_ai_version + CASE WHEN ?2 THEN 1 ELSE 0 END
+        WHERE id=?1 AND changes()=1`)
+      .bind(tenantId, channels.whatsapp ? 1 : 0),
+  ];
+  if (channels.instagram)
+    statements.push(
+      db
+        .prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
+          WHERE tenant_id=?1 AND channel='instagram' AND changes()=1`)
+        .bind(tenantId),
+    );
+  const [result] = await db.batch(statements);
+  return result.meta.changes > 0;
+}
+
+/**
+ * Salva a regra editada e pausa a IA dos canais afetados, só se a versão da regra e o estado
+ * do atendimento não mudaram desde a confirmação.
+ */
+export async function updateRuleAndPause(
+  db: D1Database,
+  tenantId: string,
+  previous: Pick<Rule, 'id' | 'updated_at'>,
+  rule: ResolvedRule,
+  snapshot: AttendanceSnapshot,
+  options: {
+    stepsChanged: boolean;
+    pauseWhatsApp: boolean;
+    pauseInstagramAccountId: number | null;
+  },
+) {
+  const statements = [
+    db
+      .prepare(`UPDATE rules SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?9
+        WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
+        ${options.stepsChanged ? `AND ${allRuleClosersActiveSql('?6', '?1')}` : ''}
+        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(10)})`)
+      .bind(
+        tenantId,
+        previous.id,
+        previous.updated_at,
+        rule.name,
+        rule.objective_type,
+        JSON.stringify(rule.steps),
+        1,
+        rule.updated_at,
+        JSON.stringify(rule.behavior ?? {}),
+        ...snapshot,
+      ),
+  ];
+  if (options.pauseWhatsApp)
+    statements.push(
+      db
+        .prepare(`UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
+          WHERE id=?1 AND changes()=1`)
+        .bind(tenantId),
+    );
+  if (options.pauseInstagramAccountId !== undefined && options.pauseInstagramAccountId !== null)
+    statements.push(
+      db
+        .prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
+          WHERE tenant_id=?1 AND id=?2 AND changes()=1`)
+        .bind(tenantId, options.pauseInstagramAccountId),
+    );
+  const [result] = await db.batch(statements);
+  return result.meta.changes > 0;
+}

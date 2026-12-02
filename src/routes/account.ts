@@ -16,6 +16,7 @@ import {
   markPasswordResetUsed,
   consumePasswordReset,
   revokeUserSessions,
+  ensureUserSlug,
 } from '../db';
 import { sendPasswordResetEmail } from '../account/email';
 import {
@@ -40,7 +41,6 @@ import {
 } from '../account/rate-limit';
 import { jsonResponse, timingSafeEqual } from '../shared/http';
 import { billingAdmin } from '../billing/offer-migrations';
-import { generateUserSlug } from '../shared/slug';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import type { RequestPortalContext } from '../account/portal-host';
 import { resolvePortalLandingPath, resolveUserTeamRole } from '../account/team-access';
@@ -132,14 +132,7 @@ export async function handleAccountRoutes(
 
       await clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey);
 
-      let userSlug = user.slug;
-      if (!userSlug) {
-        userSlug = generateUserSlug();
-        await env.DB.prepare('UPDATE users SET slug = ?1 WHERE id = ?2')
-          .bind(userSlug, user.id)
-          .run();
-        user.slug = userSlug;
-      }
+      await ensureUserSlug(env.DB, user);
 
       const isSuperAdmin = isSuperAdminAuthorized(user.email, user.role, env);
       const sessionVersion = user.session_version ?? 1;

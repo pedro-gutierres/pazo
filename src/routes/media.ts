@@ -1,7 +1,7 @@
 import type { Env } from '../shared/types';
 import { authenticateAccount, requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
-import { getMessageMediaForTenant } from '../db';
+import { getInstagramAttachmentForTenant, getMessageMediaForTenant } from '../db';
 import { mimeToExtension } from '../shared/media';
 import { jsonResponse } from '../shared/http';
 
@@ -43,10 +43,12 @@ export async function handleMediaRoutes(
     const record =
       attachment === null
         ? await getMessageMediaForTenant(env.DB, auth.session.tenantId, msgId)
-        : await env.DB.prepare(`SELECT a.media_key,a.media_mime FROM message_attachments a JOIN messages m ON m.id=a.message_id
-          WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3`)
-            .bind(auth.session.tenantId, msgId, Number(attachment))
-            .first<{ media_key: string; media_mime: string }>();
+        : await getInstagramAttachmentForTenant(
+            env.DB,
+            auth.session.tenantId,
+            msgId,
+            Number(attachment),
+          );
     if (!record?.media_key) {
       return jsonResponse({ error: 'Mídia não encontrada.' }, 404);
     }
