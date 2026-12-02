@@ -8,7 +8,7 @@ const primary =
 export function inboxOverviewViewHtml(isHidden: boolean) {
   return `
 <main id="viewOverview" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
-  <div class="pazo-view-content pz-root font-pz text-pz-ink p-4 lg:p-8">
+  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto w-full">
     <div id="overviewEmptyState" class="mx-auto flex max-w-xl flex-col items-start gap-3 rounded-xl border border-dashed border-pz-control px-6 py-8" hidden>
       <strong class="text-base font-semibold text-pz-ink">Você ainda não tem nenhum negócio.</strong>
       <p class="m-0 text-[15px] text-pz-muted">Crie o primeiro para conectar o WhatsApp ou o Instagram e configurar o atendimento.</p>
