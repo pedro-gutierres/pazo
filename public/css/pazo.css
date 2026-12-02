@@ -750,8 +750,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-admin-table th{background:var(--pazo-soft)}
 
 .pazo-dashboard [data-nav-tab][hidden]{display:none}
-.pazo-dashboard-content>main>.pazo-workspace-picker{width:min(100%,32rem);margin-inline:auto;display:grid;gap:1rem}
-.pazo-workspace-picker .pazo-primary{justify-self:start}
 
 [data-response-delay][aria-pressed="true"]{border-color:var(--pazo-accent);color:var(--pazo-accent);font-weight:700}
 
@@ -794,34 +792,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 
 #viewCrm [hidden],#viewFollowup [hidden],#chatTrackingCard [hidden]{display:none!important}
 
-.pazo-overview{max-width:85rem;margin:auto;display:grid;gap:20px}
-.pazo-overview [hidden],#overviewContent[hidden],#overviewEmptyState[hidden]{display:none!important}
-.pazo-overview h2{font-size:15px;font-weight:650;letter-spacing:-.015em;margin:0 0 12px}
-#overviewAlertPanel{border-left:3px solid var(--pazo-danger)}
-.pazo-overview-toolbar,.pazo-overview-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.pazo-overview-toolbar{align-items:end;margin-bottom:16px}
-.pazo-overview-toolbar h2{margin:0 auto 0 0}
-.pazo-overview-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10.5rem,100%),1fr));gap:12px}
-.pazo-overview-metrics>div{background:var(--pazo-bg);border:1px solid var(--pazo-line);border-radius:12px;padding:14px 16px}
-.pazo-overview-metrics dt{font-size:12px;font-weight:500;color:var(--pazo-muted);margin-bottom:6px}
-.pazo-overview-metrics dd{margin:0;font-size:22px;line-height:1.2;letter-spacing:-.025em;font-weight:650;font-variant-numeric:tabular-nums;color:var(--pazo-text)}
-.pazo-overview-list{list-style:none;margin:0;padding:0}
-.pazo-overview-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 0}
-.pazo-overview-list li+li{border-top:1px solid var(--pazo-line)}
-.pazo-overview-list li>strong{margin-right:auto;font-weight:600}
-.pazo-overview-table{overflow-x:auto;border:1px solid var(--pazo-line);border-radius:12px}
-.pazo-overview-table table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
-.pazo-overview-table th,.pazo-overview-table td{padding:12px 14px;border-bottom:1px solid var(--pazo-line);vertical-align:middle;font-variant-numeric:tabular-nums}
-.pazo-overview-table tbody tr:last-child :is(th,td){border-bottom:0}
-.pazo-overview-table tbody tr:hover{background:var(--pazo-soft)}
-.pazo-overview-table thead th{background:var(--pazo-soft);font-size:11px;font-weight:600;color:var(--pazo-muted);white-space:nowrap}
-.pazo-overview-table td>div+div{margin-top:6px}
-.pazo-overview-table .pazo-overview-actions{min-width:10rem;column-gap:12px;row-gap:2px}
-.pazo-overview-table small{display:block;color:var(--pazo-muted);font-size:11px;margin-top:2px}
-.pazo-overview-meter{width:100%;min-width:5rem;height:6px;display:block;margin:6px 0 2px;accent-color:var(--pazo-accent)}
-.pazo-overview-meter[data-state=warning]{accent-color:#ba7800}
-.pazo-overview-meter[data-state=exhausted]{accent-color:var(--pazo-danger)}
-.pazo-overview-critical{color:var(--pazo-danger)}
 
 
 /* Atendimento IA */
