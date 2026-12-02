@@ -106,17 +106,61 @@ WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes.
   completa cadastrada para o callback. Usar os secrets `META_APP_SECRET` ou
   `META_APP_SECRETS`, `IG_VERIFY_TOKEN` e a chave de criptografia já configurada
   para o Worker. O valor de `IG_VERIFY_TOKEN` deve corresponder ao usado pela Meta.
-- Conectar um perfil profissional de teste sem Página vinculada e enviar DMs reais
-  de texto, foto e áudio. Confirmar a resposta da IA e os envios manuais nos três
-  formatos. Desconectar, testar o bloqueio de envio e reconectar o mesmo perfil.
+- Conectar um perfil profissional de teste e enviar DMs reais de texto, foto e
+  áudio. Confirmar a resposta da IA e os envios manuais nos três formatos.
+  Desconectar, testar o bloqueio de envio e reconectar o mesmo perfil. Se o perfil
+  tiver Página vinculada, selecionar também a Página no login (ver a seção abaixo).
   Para atender clientes externos, liberar o app na Meta com Advanced Access.
-- Em 1 de dezembro de 2026, a prévia da configuração **Pazo Instagram** no Login
-  Unificado mostrava exatamente `instagram_basic`, `instagram_manage_messages` e
-  `instagram_manage_events`. O painel mostrava a URL de retorno cadastrada e o
-  webhook `instagram` inscrito em `messages`. As três permissões estavam com
-  acesso padrão e fora do envio de WhatsApp em análise.
 
 [Guia de configuração da Meta](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started)
+
+### DMs reais e Página vinculada
+
+**Sintoma (até 01/12/2026):** DMs reais enviadas para a conta conectada nunca
+chegavam a `/webhook/instagram`. Só chegavam as amostras do botão **Test** do
+painel, no formato `changes`; DMs reais chegam no formato `messaging`. A inscrição
+em `subscribed_apps` respondia com sucesso.
+
+**Causa:** limitação temporária documentada pela Meta no
+[guia de webhooks](https://developers.facebook.com/documentation/instagram-platform/webhooks/setup).
+Se o cliente compartilha a conta do Instagram mas não a Página do Facebook
+vinculada a ela, a Meta pode não entregar `messages`. Nem a inscrição bem-sucedida
+nem a amostra do painel confirmam a entrega. A configuração **Pazo Instagram**
+(`META_IG_CONFIG_ID` = `4819205925068128`) pedia só a conta do Instagram.
+
+**Correção aplicada em 02/12/2026, sem mudança de código:**
+
+- A configuração **Pazo Instagram**, em Login do Facebook para Empresas, passou a
+  pedir também a Página e a permissão `pages_show_list`. O ID não mudou, então o
+  secret continuou o mesmo.
+- Com isso ela deixou de ser **Compatível com o Login do Instagram** e saiu do
+  espaço de configuração do caso de uso de Login Unificado. O Pazo não depende
+  desse espaço, porque monta o próprio link `facebook.com/dialog/oauth` com o
+  `config_id`. Mas o login passa a ser obrigatoriamente pelo Facebook.
+- Enquanto `public_profile` e `pages_show_list` tiverem só acesso padrão, o login
+  pelo Facebook só funciona para contas com papel no app. Para as demais, a Meta
+  mostra "Recurso indisponível… o Login do Facebook está indisponível para ele no
+  momento", e o callback do Pazo nem é chamado. No teste, a conta do Facebook que
+  administra o app recebeu acesso de administrador à Página PG HOLD, vinculada à
+  @phbgutierres.
+- Ao reconectar selecionando @phbgutierres e a PG HOLD, a primeira DM real da
+  @palice.z chegou e entrou na fila (`[INSTAGRAM_WEBHOOK_RECEIVED]` com `parsed: 1`
+  e `queued: 1`).
+
+**Pendências antes do lançamento:**
+
+- **Contas sem Página.** A configuração atual exige Página. A Meta recomenda
+  manter também uma configuração compatível com Instagram para clientes sem
+  Página vinculada (esses não precisam criar uma). Para isso, o Pazo precisa
+  escolher a configuração conforme o caso, o que é mudança de código, e a
+  interface precisa explicar ao cliente quando selecionar a Página. Definir o
+  fluxo antes do lançamento.
+- **App Review.** Para clientes sem papel no app, incluir acesso avançado a
+  `public_profile` e `pages_show_list` no envio do Instagram, junto com
+  `instagram_basic`, `instagram_manage_messages` e `instagram_manage_events`.
+- **Mensagens perdidas.** DMs que chegaram durante a falha podem ser consultadas
+  em `GET /{ig-user-id}/conversations?fields=messages{id,created_time,from,to,message}`
+  com o token do usuário do sistema, mas a API pode não devolver as mais antigas.
 
 ### Gravação para o App Review do Instagram
 
