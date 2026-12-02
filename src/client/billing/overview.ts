@@ -219,7 +219,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
         tier === 'free' &&
         (data.can_select_free === false ||
           (data.can_select_free === undefined && data.plan !== 'free'));
-      const actions = card.querySelector<HTMLElement>('.pazo-plan-actions')!;
+      const actions = card.querySelector<HTMLElement>('[data-plan-actions]')!;
       const blocked = Boolean(scheduled || freeUnavailable || (current && tier === 'free'));
       actions.dataset.blocked = String(blocked);
       actions.dataset.currentCycle =
@@ -242,7 +242,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
           Boolean(data.migration) ||
           Boolean(data.review);
       }
-      const badge = card.querySelector<HTMLElement>('.pazo-price-badge')!;
+      const badge = card.querySelector<HTMLElement>('[data-plan-badge]')!;
       badge.classList.toggle('hidden', !current && !scheduled);
       badge.textContent = current
         ? 'Plano atual'
@@ -272,7 +272,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
     if (avail)
       avail.textContent = 'Não foi possível atualizar o plano. Recarregue para tentar novamente.';
     for (const button of document.querySelectorAll(
-      '.pazo-plan-actions button, #billingPortal',
+      '[data-plan-actions] button, #billingPortal',
     ) as Iterable<HTMLButtonElement>) {
       button.disabled = true;
     }
@@ -283,7 +283,7 @@ export function setPlanCycle(cycle: string) {
   const offers = document.getElementById('planOffers');
   if (!offers || offers.dataset.cycle === cycle) return;
   offers.dataset.cycle = cycle;
-  for (const actions of offers.querySelectorAll('.pazo-plan-actions') as Iterable<HTMLElement>) {
+  for (const actions of offers.querySelectorAll('[data-plan-actions]') as Iterable<HTMLElement>) {
     actions.classList.toggle(
       'hidden',
       actions.dataset.blocked === 'true' ||

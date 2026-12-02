@@ -542,19 +542,19 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-activation-progress>span{display:block;width:0;height:100%;background:var(--pazo-accent);border-radius:inherit;transition:width .2s}
 .pazo-activation-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pazo-hub-billing>h3{font-size:20px;line-height:1.5;margin-bottom:12px}
-.pazo-hub-pricing{margin-top:24px;gap:20px}
-.pazo-hub-pricing .pazo-pricing-card{padding:24px}
-.pazo-hub-pricing .pazo-price-value{font-size:38px}
-.pazo-hub-pricing .pazo-price-value span{font-size:11px}
-.pazo-hub-pricing .pazo-price-badge{font-size:9px}
-.pazo-hub-pricing .pazo-pricing-detail{min-height:45px}
-.pazo-hub-pricing .pazo-pricing-list{margin:0 0 24px;padding-top:20px;font-size:12px}
-.pazo-hub-pricing .pazo-pricing-card>button{margin-top:auto;min-height:44px;width:100%}
+
+
+
+
+
+
+
+
 .pazo-hub-billing-footer{display:flex;flex-direction:column;align-items:flex-start;gap:16px;margin-top:24px;padding-top:24px;border-top:1px solid var(--pazo-line)}
 .pazo-hub-billing-footer>p{margin:0}
 @media(max-width:1100px){.pazo-onboarding-hub .pazo-setup-grid{grid-template-columns:1fr}.pazo-onboarding-hub .pazo-step-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 20px;padding-left:66px;position:relative}.pazo-onboarding-hub .pazo-step-index{position:absolute;left:22px;top:24px}.pazo-onboarding-hub .pazo-step-heading{grid-column:1;justify-content:flex-start}.pazo-onboarding-hub .pazo-step-card>.pazo-description{grid-column:1}.pazo-onboarding-hub .pazo-step-actions{grid-column:2;grid-row:1/span 2;align-self:center;padding-top:0;margin-top:0;flex-direction:column}}
-@media(max-width:860px){.pazo-hub-pricing{grid-template-columns:minmax(0,1fr)}.pazo-hub-pricing .pazo-pricing-detail{min-height:0}.pazo-agenda-mode>summary{padding:18px 20px}.pazo-agenda-mode .pazo-disclosure-content{padding:20px}}
-@media(max-width:600px){.pazo-onboarding-hub .pazo-step-card{display:flex;padding-left:20px}.pazo-onboarding-hub .pazo-step-index{position:static;margin-bottom:14px}.pazo-onboarding-hub .pazo-step-actions{align-self:stretch;align-items:stretch;margin-top:0;padding-top:18px}.pazo-onboarding-hub .pazo-step-actions>.pazo-text-button{align-self:flex-start}.pazo-step-heading{justify-content:space-between}.pazo-activation-actions{align-items:stretch;flex-direction:column}.pazo-hub-pricing .pazo-pricing-card{padding:20px}.pazo-hub-pricing .pazo-price-value{font-size:34px}.pazo-agenda-mode>summary{align-items:flex-start}}
+@media(max-width:860px){.pazo-agenda-mode>summary{padding:18px 20px}.pazo-agenda-mode .pazo-disclosure-content{padding:20px}}
+@media(max-width:600px){.pazo-onboarding-hub .pazo-step-card{display:flex;padding-left:20px}.pazo-onboarding-hub .pazo-step-index{position:static;margin-bottom:14px}.pazo-onboarding-hub .pazo-step-actions{align-self:stretch;align-items:stretch;margin-top:0;padding-top:18px}.pazo-onboarding-hub .pazo-step-actions>.pazo-text-button{align-self:flex-start}.pazo-step-heading{justify-content:space-between}.pazo-activation-actions{align-items:stretch;flex-direction:column}.pazo-agenda-mode>summary{align-items:flex-start}}
 .pazo-sidebar .pazo-topbar-title{display:none}
 @media(max-width:860px){.pazo-sidebar .pazo-topbar-title{display:flex;position:fixed;top:8px;left:calc(100% + 12px);background:var(--pazo-panel);border:1px solid var(--pazo-line);padding:6px;border-radius:10px;white-space:nowrap;z-index:46}.pazo-sidebar{overflow:visible}.pazo-sidebar .pazo-topbar-title .pazo-page-title{font-size:12px}.pazo-nav-open .pazo-sidebar .pazo-topbar-title{left:12px}.pazo-nav-open .pazo-sidebar{padding-top:68px}}
 .pazo-quiz-layout{max-width:640px;margin:48px auto 80px;padding:0 24px}.pazo-quiz-card{position:relative;padding:40px;min-height:390px}.pazo-quiz-card h1{font-size:30px;line-height:1.3;letter-spacing:-1px;margin:24px 0 12px;font-weight:650;outline:none}.pazo-quiz-card section>p{font-size:14px;color:var(--pazo-muted);line-height:1.8;margin:0 0 28px}.pazo-quiz-card input:not([type=radio]):not([type=checkbox]):not([type=hidden]){width:100%;padding:12px;min-height:48px}#verificationCode{max-width:11rem}.pazo-quiz-card .pazo-field{margin:18px 0 8px}.pazo-quiz-name{display:flex;align-items:center;gap:12px}.pazo-quiz-name input{min-width:0}.pazo-quiz-name button{min-width:48px;min-height:48px;font-size:22px}.pazo-quiz-options{border:0;padding:0;margin:0;display:grid;gap:12px}.pazo-quiz-option{display:flex;align-items:flex-start;gap:14px;padding:20px;border:1px solid var(--pazo-control-line);border-radius:12px;cursor:pointer}.pazo-quiz-option:has(input:checked){border-color:var(--pazo-accent);background:var(--pazo-accent-soft)}.pazo-quiz-option input{margin:4px 0 0;accent-color:var(--pazo-accent);flex-shrink:0}.pazo-quiz-option strong{font-size:14px}.pazo-quiz-option small{display:block;color:var(--pazo-muted);font-size:12px;line-height:1.8;margin-top:6px}.pazo-quiz-navigation{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:32px}.pazo-quiz-page [hidden]{display:none!important}.pazo-quiz-note{text-align:center;color:var(--pazo-muted);font-size:11px;line-height:1.9;margin-top:24px}.pazo-sr-only{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.pazo-quiz-card form{transition:filter 450ms ease,opacity 450ms ease,transform 450ms ease}.pazo-quiz-card form.is-preparing{filter:blur(10px);opacity:0;transform:scale(.98);pointer-events:none}.pazo-account-preparation{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:32px;animation:pazo-preparation-in 450ms ease}.pazo-account-preparation h2{font-size:19px;line-height:1.6;max-width:360px;margin:30px 0 8px}.pazo-account-preparation>p{color:var(--pazo-muted);font-size:12px}.pazo-preparation-mark{position:relative;width:66px;height:66px;display:grid;place-items:center;color:var(--pazo-accent);font-size:40px;font-weight:700}.pazo-preparation-mark:before,.pazo-preparation-mark:after{content:'';position:absolute;inset:-6px;border:1px solid var(--pazo-accent);border-radius:50%;animation:pazo-ring 2.4s ease-in-out infinite}.pazo-preparation-mark:after{inset:-17px;animation-delay:.6s;opacity:.4}@keyframes pazo-ring{50%{transform:scale(1.12);opacity:.2}}@keyframes pazo-preparation-in{from{opacity:0}to{opacity:1}}html.pazo-entry-pending{background:var(--pazo-bg)}html.pazo-entry-pending body.pazo-dashboard{opacity:0;filter:blur(14px);transform:scale(1.01)}html.pazo-entry-revealing body.pazo-dashboard{opacity:1;filter:blur(0);transform:scale(1);transition:opacity 550ms cubic-bezier(.22,1,.36,1),filter 550ms cubic-bezier(.22,1,.36,1),transform 550ms cubic-bezier(.22,1,.36,1)}@media(max-width:600px){.pazo-quiz-layout{margin:24px auto 40px;padding:0 20px}.pazo-quiz-card{padding:24px;min-height:380px}.pazo-quiz-card h1{font-size:26px}}@media(prefers-reduced-motion:reduce){html.pazo-entry-pending body.pazo-dashboard,html.pazo-entry-revealing body.pazo-dashboard{opacity:1;filter:none;transform:none;transition:none}.pazo-quiz-card form.is-preparing{transform:none;filter:none}.pazo-preparation-mark:before,.pazo-preparation-mark:after{animation:none}}
@@ -690,31 +690,31 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 
 /* Plan comparison and floating Stripe checkout modals. */
 .pazo-plan-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
-.pazo-plan-quota-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:14px 0}
-.pazo-plan-quota-list>div{border:1px solid var(--pazo-line);border-radius:8px;padding:12px}
-.pazo-plan-quota-list dd{margin:4px 0 0;color:var(--pazo-muted);font-size:13px;font-variant-numeric:tabular-nums}
-#billingAgendaList{margin:8px 0;padding-left:24px}
-#billingAgendaList button{margin-left:12px}
+
+
+
+
+
 .pazo-plan-grid .pazo-pricing-card{min-width:0}
 .pazo-plan-grid .pazo-pricing-list{flex:1}
 .pazo-plan-grid .pazo-pricing-card>a{margin-top:auto;text-align:center}
-.pazo-plan-actions{display:grid;margin-top:auto}
-.pazo-plan-cycle{display:flex;width:max-content;max-width:100%;margin:0 auto;padding:4px;gap:4px;border:1px solid var(--pazo-control-line);border-radius:999px;background:var(--pazo-panel)}
-.pazo-plan-cycle label{position:relative;cursor:pointer}
-.pazo-plan-cycle input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
-.pazo-plan-cycle span{display:block;min-width:92px;padding:8px 16px;border-radius:999px;text-align:center;color:var(--pazo-muted);font-size:13px;font-weight:650;transition:background-color .18s,color .18s}
-.pazo-plan-cycle input:checked+span{background:var(--pazo-accent);color:var(--pazo-on-accent)}
 
-.pazo-plan-cycle input:focus-visible+span{outline:2px solid var(--pazo-accent);outline-offset:3px}
-#planOffers .pazo-price-value b{font-weight:inherit}
-#planOffers[data-cycle="yearly"] [data-plan-cycle="monthly"]{visibility:hidden}
-#planOffers[data-cycle="monthly"] [data-plan-cycle="yearly"]{display:none}
-@media(prefers-reduced-motion:reduce){.pazo-plan-cycle span{transition:none}}
-.pazo-plan-status{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;align-items:start;gap:20px}
+
+
+
+
+
+
+
+
+
+
+
+
 #billingPortalActions{grid-column:3}
-#billingPortal,#billingUpdatePaymentMethod,#billingRenewalAction{padding:0;text-align:left}
-.pazo-stripe-element{min-height:140px;margin:4px 0}
-@media(max-width:860px){.pazo-plan-grid,.pazo-plan-status{grid-template-columns:1fr}#billingPortalActions{grid-column:auto}}
+
+
+@media(max-width:860px){.pazo-plan-grid{grid-template-columns:1fr}#billingPortalActions{grid-column:auto}}
 
 /* The same vector follows the page theme when used as a mask. */
 .pazo-brand-mark,.pazo-brand-name,.pazo-chat-avatar,.pazo-preparation-mark{

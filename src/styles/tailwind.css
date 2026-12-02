@@ -216,3 +216,13 @@
     @apply text-[13px] text-pz-muted;
   }
 }
+
+/* Preço dos planos: o painel troca `data-cycle` entre anual e mensal (src/client/billing/overview.ts). */
+@layer components {
+  #planOffers[data-cycle='yearly'] [data-plan-cycle='monthly'] {
+    visibility: hidden;
+  }
+  #planOffers[data-cycle='monthly'] [data-plan-cycle='yearly'] {
+    display: none;
+  }
+}

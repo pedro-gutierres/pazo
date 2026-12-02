@@ -294,52 +294,48 @@ export const INBOX_MODALS_HTML = `
     </div>
   </dialog>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL 6: CHECKOUT FLUTUANTE DO PLANO (STRIPE ELEMENTS)                  -->
-  <!-- ======================================================================= -->
-  <div id="billingCheckoutModal" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
-    <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
-      <div class="pazo-modal-head">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <h3 id="billingCheckoutTitle" class="text-sm font-semibold truncate">Confirmar plano</h3>
-          <span id="billingCheckoutCycleBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-pazo-soft text-pazo-muted border border-pazo-line shrink-0"></span>
+  <!-- Checkout do plano (Stripe Elements) -->
+  <div id="billingCheckoutModal" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
+    <div class="${pz.dialogCard} max-w-lg">
+      <div class="${pz.dialogHead}">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <h3 id="billingCheckoutTitle" class="${pz.dialogTitle} truncate">Confirmar plano</h3>
+          <span id="billingCheckoutCycleBadge" class="hidden inline-flex h-[22px] shrink-0 items-center rounded bg-pz-soft px-2 text-xs font-medium text-pz-muted"></span>
         </div>
-        <button type="button" aria-label="Fechar pagamento" data-billing-close="checkout" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <button type="button" aria-label="Fechar pagamento" data-billing-close="checkout" class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
       </div>
-      <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
-        <div id="billingCheckoutSummaryBox" class="p-3.5 rounded-xl bg-pazo-soft border border-pazo-line space-y-1 hidden">
-          <p id="billingCheckoutSummary" class="font-semibold text-pazo-text"></p>
-          <p id="billingCheckoutEffective" class="text-xs text-pazo-muted"></p>
+      <div class="${pz.dialogBody}">
+        <div id="billingCheckoutSummaryBox" class="hidden flex flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3.5">
+          <p id="billingCheckoutSummary" class="m-0 text-sm font-semibold text-pz-ink"></p>
+          <p id="billingCheckoutEffective" class="m-0 text-[13px] text-pz-muted"></p>
         </div>
-        <p id="billingCheckoutStatus" class="text-xs text-pazo-muted" role="status"></p>
+        <p id="billingCheckoutStatus" class="m-0 text-[13px] text-pz-muted empty:hidden" role="status"></p>
         <div id="billingPaymentElementWrap" class="hidden">
-          <div id="billingPaymentElement" class="pazo-stripe-element"></div>
+          <div id="billingPaymentElement" class="min-h-[140px]"></div>
         </div>
-        <div class="pazo-modal-foot">
-          <button type="button" data-billing-close="checkout" class="pazo-secondary">Cancelar</button>
-          <button type="button" id="billingCheckoutSubmit" class="pazo-primary" disabled>Concluir pagamento</button>
+        <div class="${pz.dialogFoot}">
+          <button type="button" data-billing-close="checkout" class="${pz.secondary}">Cancelar</button>
+          <button type="button" id="billingCheckoutSubmit" class="${pz.primary}" disabled>Concluir pagamento</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL 7: ATUALIZAR MEIO DE PAGAMENTO (STRIPE SETUP INTENT)              -->
-  <!-- ======================================================================= -->
-  <div id="billingPaymentMethodModal" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
-    <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
-      <div class="pazo-modal-head">
-        <h3 id="billingPaymentMethodTitle" class="text-sm font-semibold">Atualizar meio de pagamento</h3>
-        <button type="button" aria-label="Fechar atualização de cartão" data-billing-close="payment-method" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  <!-- Atualizar meio de pagamento (Stripe Setup Intent) -->
+  <div id="billingPaymentMethodModal" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
+    <div class="${pz.dialogCard} max-w-lg">
+      <div class="${pz.dialogHead}">
+        <h3 id="billingPaymentMethodTitle" class="${pz.dialogTitle}">Atualizar meio de pagamento</h3>
+        <button type="button" aria-label="Fechar atualização de cartão" data-billing-close="payment-method" class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
       </div>
-      <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
-        <p id="billingPaymentMethodStatus" class="text-xs text-pazo-muted" role="status">Carregando formulário seguro da Stripe…</p>
+      <div class="${pz.dialogBody}">
+        <p id="billingPaymentMethodStatus" class="m-0 text-[13px] text-pz-muted empty:hidden" role="status">Carregando formulário seguro da Stripe…</p>
         <div id="billingSetupElementWrap" class="hidden">
-          <div id="billingSetupElement" class="pazo-stripe-element"></div>
+          <div id="billingSetupElement" class="min-h-[140px]"></div>
         </div>
-        <div class="pazo-modal-foot">
-          <button type="button" data-billing-close="payment-method" class="pazo-secondary">Cancelar</button>
-          <button type="button" id="billingPaymentMethodSubmit" class="pazo-primary" disabled>Salvar cartão</button>
+        <div class="${pz.dialogFoot}">
+          <button type="button" data-billing-close="payment-method" class="${pz.secondary}">Cancelar</button>
+          <button type="button" id="billingPaymentMethodSubmit" class="${pz.primary}" disabled>Salvar cartão</button>
         </div>
       </div>
     </div>

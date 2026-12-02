@@ -22,12 +22,13 @@ export function stripeAppearance() {
   const dark = document.documentElement.classList.contains('dark');
   return {
     theme: dark ? 'night' : 'stripe',
+    // Mesmas cores dos tokens --pz-* (src/styles/tailwind.css).
     variables: {
-      colorPrimary: dark ? '#34d399' : '#0f172a',
-      colorBackground: dark ? '#1f1f1f' : '#ffffff',
-      colorText: dark ? '#f5f5f5' : '#111827',
-      colorDanger: '#ef4444',
-      borderRadius: '10px',
+      colorPrimary: dark ? '#f4f4f5' : '#0b0b0f',
+      colorBackground: dark ? '#141416' : '#ffffff',
+      colorText: dark ? '#f4f4f5' : '#0b0b0f',
+      colorDanger: dark ? '#f5949c' : '#b42334',
+      borderRadius: '8px',
     },
   };
 }

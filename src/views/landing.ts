@@ -152,7 +152,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <h2 id="pricingTitle">Planos por quantidade de negócios</h2>
       <p class="pazo-section-intro">Todas as contas incluem suporte e simulação de atendimento. O plano Free oferece <strong>até 50 respostas automáticas com IA por mês</strong> no WhatsApp e Instagram. Você decide quando ativar.</p>
     </div>
-    ${planCards(false, offers)}
+    ${planCards(offers)}
     <p class="pazo-pricing-transparency">Escolha cobrança mensal ou anual e configure a renovação automática no checkout. As cotas reiniciam mensalmente, inclusive nos planos anuais.</p>
   </section>
 
