@@ -16,7 +16,7 @@ import {
   isCrucialConfigComplete,
   createAppointmentFromConversation,
 } from '../../src/db';
-import { channelConfig } from '../../src/channels';
+import { channelConfig, instagramLinkedPage } from '../../src/channels';
 import { loadChannelRule } from '../../src/rules/repository';
 import {
   ensureConversation,
@@ -574,6 +574,33 @@ test('preserves WhatsApp account aliases and enforces ownership of connected Ins
   );
 });
 
+test('Linked Page detection reads the Pages assigned to the Business Integration token', async () => {
+  const original = globalThis.fetch;
+  let scopes: string[] = [];
+  let pages: { id: string }[] = [];
+  globalThis.fetch = async (input) => {
+    const target = new URL(String(input));
+    if (target.pathname.endsWith('/debug_token'))
+      return Response.json({
+        data: { granular_scopes: scopes.map((scope) => ({ scope })) },
+      });
+    if (target.pathname.endsWith('/assigned_pages')) return Response.json({ data: pages });
+    return new Response(null, { status: 500 });
+  };
+  try {
+    scopes = ['instagram_basic', 'instagram_manage_messages'];
+    assert.equal(await instagramLinkedPage('token', '100', 'secret'), 'not_requested');
+    scopes.push('pages_show_list');
+    assert.equal(await instagramLinkedPage('token', '100', 'secret'), 'not_shared');
+    pages = [{ id: '2002' }];
+    assert.equal(await instagramLinkedPage('token', '100', 'secret'), 'shared');
+    scopes = [];
+    assert.equal(await instagramLinkedPage('token', '100', 'secret'), 'unknown');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('Unified Login protects state, binds the initiating workspace and stores only an encrypted token', async () => {
   const db = setup();
   db.sqlite.exec(`INSERT INTO tenants(id,name,slug,phone_number_id) VALUES ('a','A','a','wa-a'),('b','B','b','wa-b');
@@ -675,6 +702,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
       });
     }
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer portfolio-secret');
+    if (target.pathname.endsWith('/assigned_pages')) return Response.json({ data: [] });
     if (target.pathname.endsWith('/me')) return Response.json({ client_business_id: '77' });
     if (target.pathname.endsWith('/assigned_instagram_accounts'))
       return Response.json({ data: [{ id: '1001', username: 'pazo' }] });

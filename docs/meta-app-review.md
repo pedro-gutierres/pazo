@@ -154,10 +154,15 @@ nem a amostra do painel confirmam a entrega. A configuração **Pazo Instagram**
 do Instagram tem Página do Facebook vinculada. **Sim** usa `META_IG_PAGE_CONFIG_ID`
 (login pelo Facebook, selecionando a conta e a Página); **Não** usa
 `META_IG_CONFIG_ID` (login do Instagram). No callback, o Pazo consulta
-`/debug_token` e grava em `metadata_json.linked_page` se a Página foi compartilhada
-(`shared`), se o login foi pelo Facebook sem Página (`not_shared`, com aviso na
-tela para reconectar), se a configuração não pede Página (`not_requested`) ou se a
-Meta não confirmou (`unknown`).
+`/debug_token` para saber se `pages_show_list` foi concedida e, se foi,
+`/me/assigned_pages` para saber se alguma Página foi atribuída ao token (tokens de
+usuário do sistema não listam as Páginas em `granular_scopes`). O resultado fica
+em `metadata_json.linked_page`: `shared`, `not_shared` (login pelo Facebook sem
+Página, com aviso na tela para reconectar), `not_requested` (configuração sem
+Página) ou `unknown` (a Meta não confirmou).
+Se a Página já tinha sido compartilhada numa conexão anterior, a tela da Meta a
+mostra como "já compartilhada" e não deixa marcá-la de novo; ela continua
+atribuída ao app até o cliente remover a integração nas configurações do negócio.
 
 **Pendências antes do lançamento:**
 

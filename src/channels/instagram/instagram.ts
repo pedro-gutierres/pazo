@@ -43,12 +43,40 @@ export function instagramId(value: unknown): string | null {
 /**
  * Se a Página do Facebook vinculada foi compartilhada no login. Sem ela, a Meta pode não
  * entregar webhooks de `messages` (limitação temporária do Login Unificado).
- * - `shared`: `pages_show_list` concedida com pelo menos uma Página.
- * - `not_shared`: login pelo Facebook sem nenhuma Página selecionada.
+ * - `shared`: o token tem pelo menos uma Página atribuída.
+ * - `not_shared`: login pelo Facebook (`pages_show_list` concedida) sem nenhuma Página.
  * - `not_requested`: configuração compatível com o Login do Instagram, que não pede Página.
- * - `unknown`: a Meta não confirmou as permissões concedidas.
+ * - `unknown`: a Meta não confirmou as permissões ou as Páginas.
+ *
+ * Tokens de usuário do sistema (BISU) não listam as Páginas em `granular_scopes`; as
+ * Páginas escolhidas aparecem em `/me/assigned_pages`, como as contas do Instagram em
+ * `/me/assigned_instagram_accounts`.
  */
 export type InstagramLinkedPage = 'shared' | 'not_shared' | 'not_requested' | 'unknown';
+
+async function instagramGrantedScopes(token: string, appId: string, appSecret: string) {
+  const url = new URL(instagramGraph + '/debug_token');
+  url.searchParams.set('input_token', token);
+  const response = await fetch(url, {
+    headers: { authorization: `Bearer ${appId}|${appSecret}` },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    await instagramGraphFailure('read_granted_scopes', response);
+    return null;
+  }
+  const data = object((await response.json<{ data?: unknown }>()).data);
+  const scopes = new Set<string>();
+  if (Array.isArray(data?.scopes))
+    for (const scope of data.scopes) if (typeof scope === 'string') scopes.add(scope);
+  if (Array.isArray(data?.granular_scopes))
+    for (const item of data.granular_scopes) {
+      const scope = object(item)?.scope;
+      if (typeof scope === 'string') scopes.add(scope);
+    }
+  return scopes.size ? scopes : null;
+}
 
 export async function instagramLinkedPage(
   token: string,
@@ -56,27 +84,21 @@ export async function instagramLinkedPage(
   appSecret: string,
 ): Promise<InstagramLinkedPage> {
   try {
-    const url = new URL(instagramGraph + '/debug_token');
-    url.searchParams.set('input_token', token);
-    const response = await fetch(url, {
-      headers: { authorization: `Bearer ${appId}|${appSecret}` },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) {
-      await instagramGraphFailure('read_granted_scopes', response);
-      return 'unknown';
-    }
-    const data = object((await response.json<{ data?: unknown }>()).data);
-    const scopes = Array.isArray(data?.granular_scopes) ? data.granular_scopes : null;
+    const scopes = await instagramGrantedScopes(token, appId, appSecret);
     if (!scopes) return 'unknown';
-    const pages = scopes.map(object).find((scope) => scope?.scope === 'pages_show_list');
-    if (!pages) return 'not_requested';
-    return Array.isArray(pages.target_ids) && pages.target_ids.some((id) => instagramId(id))
-      ? 'shared'
-      : 'not_shared';
-  } catch {
-    await instagramGraphFailure('read_granted_scopes');
+    if (!scopes.has('pages_show_list')) return 'not_requested';
+    const pages = await instagramGraphGet<{ data?: unknown[] }>(
+      '/me/assigned_pages?fields=id&limit=1',
+      token,
+      'list_assigned_pages',
+    );
+    const shared =
+      Array.isArray(pages.data) && pages.data.some((page) => instagramId(object(page)?.id));
+    console.info('[INSTAGRAM_LINKED_PAGE]', { shared });
+    return shared ? 'shared' : 'not_shared';
+  } catch (error) {
+    if (!(error instanceof Error && error.message === 'INSTAGRAM_GRAPH_REJECTED'))
+      await instagramGraphFailure('read_linked_page');
     return 'unknown';
   }
 }
