@@ -4,6 +4,14 @@ import {
   type TextTrackingRule,
   type TrackingWebhookEvent,
 } from '../crm/tracking-contract';
+import { h } from 'preact';
+import { controlClass, mountScreen } from './components';
+import {
+  type DeliveryRow,
+  DeliveryRows,
+  type HookAction,
+  TrackingHooks,
+} from './tracking/tracking-lists';
 
 interface Hook {
   id: string;
@@ -53,7 +61,6 @@ const testDialog = document.getElementById('trackingMetaTestDialog') as HTMLDial
 const status = document.getElementById('trackingStatus')!;
 const testStatus = document.getElementById('trackingTestStatus')!;
 const eventFlags = Object.keys(defaultCapiEvents) as (keyof CapiEvents)[];
-const statusLabel = { pending: 'Pendente', failed: 'Falhou', sent: 'Enviado' };
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 let state: TrackingState | undefined;
@@ -127,7 +134,7 @@ function ruleLimit() {
 function appendRule(rule: TextTrackingRule) {
   const row = document.createElement('div');
   row.className =
-    'grid gap-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-700 sm:grid-cols-2 lg:grid-cols-4';
+    'grid items-end gap-3 rounded-lg border border-pz-line p-4 sm:grid-cols-2 lg:grid-cols-4';
   row.dataset.ruleId = rule.id;
   for (const [key, title, size] of [
     ['matchText', 'Frase ou código', 200],
@@ -135,20 +142,22 @@ function appendRule(rule: TextTrackingRule) {
     ['campaignLabel', 'Campanha', 100],
   ] as const) {
     const label = document.createElement('label');
-    label.className = 'pazo-field';
+    label.className = 'flex min-w-0 flex-col gap-1.5 text-sm font-medium text-pz-ink';
     label.textContent = title;
     const input = document.createElement('input');
     input.name = key;
     input.required = true;
     input.maxLength = size;
     input.value = rule[key];
+    input.className = controlClass + ' h-11';
     label.append(input);
     row.append(label);
   }
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.textContent = 'Remover regra';
-  remove.className = 'pazo-text-button self-end';
+  remove.className =
+    'inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger';
   remove.addEventListener('click', () => {
     row.remove();
     ruleLimit();
@@ -188,117 +197,77 @@ function hideHookForm() {
   hookForm.hidden = true;
 }
 
-function actionButton(label: string, work: (button: HTMLButtonElement) => void) {
-  const button = document.createElement('button');
-  button.className = 'pazo-secondary';
-  button.type = 'button';
-  button.textContent = label;
-  button.addEventListener('click', () => work(button));
-  return button;
+function hookAction(kind: HookAction, id: string, button: HTMLButtonElement) {
+  const hook = state?.webhooks.find((item) => item.id === id);
+  if (!hook) return;
+  const path = hooksPath + '/' + encodeURIComponent(hook.id);
+  if (kind === 'edit') return editHook(hook);
+  if (kind === 'toggle')
+    return void act(button, async () => {
+      await api(path, 'PATCH', { active: !hook.active });
+      await refreshHooks();
+      status.textContent = hook.active ? 'Webhook pausado.' : 'Webhook ativado.';
+    });
+  if (kind === 'test')
+    return void act(button, async () => {
+      const result = await api<{ success: boolean; delivery: DeliverySummary }>(
+        path + '/test',
+        'POST',
+      );
+      await refreshLogs();
+      status.textContent = testMessage(result);
+    });
+  void act(button, async () => {
+    if (
+      !(await window.pazoUI.confirmAction({
+        title: 'Excluir webhook?',
+        message: 'O webhook “' + hook.name + '” será excluído.',
+        action: 'Excluir webhook',
+        danger: true,
+        opener: button,
+      }))
+    )
+      return;
+    await api(path, 'DELETE');
+    if (editingHook === hook.id) hideHookForm();
+    await refreshHooks();
+    status.textContent = 'Webhook excluído.';
+  });
 }
 
 function renderHooks(data: TrackingState) {
-  const list = document.getElementById('trackingHookList')!;
-  list.replaceChildren();
   document.getElementById('trackingNewHook')!.disabled = data.webhooks.length >= 5;
-  if (!data.webhooks.length) list.textContent = 'Nenhum webhook configurado.';
-  for (const hook of data.webhooks) {
-    const card = document.createElement('article');
-    card.className = 'space-y-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-700';
-    const title = document.createElement('h3');
-    title.className = 'font-semibold';
-    title.textContent = hook.name;
-    const address = document.createElement('p');
-    address.className = 'break-all text-xs text-neutral-500 dark:text-neutral-400';
-    address.textContent = hook.url;
-    const events = document.createElement('p');
-    events.className = 'text-xs';
-    events.textContent = (hook.active ? 'Ativo' : 'Pausado') + ' · ' + hook.events.join(', ');
-    const actions = document.createElement('div');
-    actions.className = 'flex flex-wrap gap-2';
-    const path = hooksPath + '/' + encodeURIComponent(hook.id);
-    actions.append(
-      actionButton('Editar', () => editHook(hook)),
-      actionButton(
-        hook.active ? 'Pausar' : 'Ativar',
-        (button) =>
-          void act(button, async () => {
-            await api(path, 'PATCH', { active: !hook.active });
-            await refreshHooks();
-            status.textContent = hook.active ? 'Webhook pausado.' : 'Webhook ativado.';
-          }),
-      ),
-      actionButton(
-        'Enviar teste',
-        (button) =>
-          void act(button, async () => {
-            const result = await api<{ success: boolean; delivery: DeliverySummary }>(
-              path + '/test',
-              'POST',
-            );
-            await refreshLogs();
-            status.textContent = testMessage(result);
-          }),
-      ),
-      actionButton(
-        'Excluir',
-        (button) =>
-          void act(button, async () => {
-            if (
-              !(await window.pazoUI.confirmAction({
-                title: 'Excluir webhook?',
-                message: 'O webhook “' + hook.name + '” será excluído.',
-                action: 'Excluir webhook',
-                danger: true,
-                opener: button,
-              }))
-            )
-              return;
-            await api(path, 'DELETE');
-            if (editingHook === hook.id) hideHookForm();
-            await refreshHooks();
-            status.textContent = 'Webhook excluído.';
-          }),
-      ),
-    );
-    card.append(title, address, events, actions);
-    list.append(card);
-  }
+  mountScreen(
+    document.getElementById('trackingHookList')!,
+    h(TrackingHooks, { hooks: data.webhooks, onAction: hookAction }),
+  );
 }
 
 function renderLogs(data: TrackingState) {
-  const list = document.getElementById('trackingDeliveryList')!;
-  list.replaceChildren();
   document.getElementById('trackingDeliveryTable')!.hidden = !data.deliveries.length;
   document.getElementById('trackingNoDeliveries')!.hidden = Boolean(data.deliveries.length);
-  for (const delivery of data.deliveries) {
-    const row = document.createElement('tr');
-    row.className = 'border-t border-neutral-200 dark:border-neutral-700';
+  const rows: DeliveryRow[] = data.deliveries.map((delivery, index) => {
     const timestamp = new Date(delivery.created_at.replace(' ', 'T') + 'Z');
-    const target =
-      delivery.kind === 'meta_capi'
-        ? 'Meta CAPI'
-        : data.webhooks.find((hook) => hook.id === delivery.target_id)?.name || 'Webhook';
-    for (const value of [
-      Number.isNaN(timestamp.valueOf()) ? '—' : dateFormat.format(timestamp),
-      target,
-      delivery.channel === 'instagram'
-        ? 'Instagram'
-        : delivery.channel === 'whatsapp'
-          ? 'WhatsApp'
-          : '—',
-      delivery.event_name + (delivery.is_test ? ' · teste' : ''),
-      statusLabel[delivery.status],
-      delivery.http_status ?? '—',
-      delivery.response_excerpt || delivery.error_code || '—',
-    ]) {
-      const cell = document.createElement('td');
-      cell.className = 'p-2 align-top break-words';
-      cell.textContent = String(value);
-      row.append(cell);
-    }
-    list.append(row);
-  }
+    return {
+      key: index + delivery.created_at,
+      when: Number.isNaN(timestamp.valueOf()) ? '—' : dateFormat.format(timestamp),
+      target:
+        delivery.kind === 'meta_capi'
+          ? 'Meta CAPI'
+          : data.webhooks.find((hook) => hook.id === delivery.target_id)?.name || 'Webhook',
+      channel:
+        delivery.channel === 'instagram'
+          ? 'Instagram'
+          : delivery.channel === 'whatsapp'
+            ? 'WhatsApp'
+            : '—',
+      event: delivery.event_name + (delivery.is_test ? ' · teste' : ''),
+      status: delivery.status,
+      http: String(delivery.http_status ?? '—'),
+      details: delivery.response_excerpt || delivery.error_code || '—',
+    };
+  });
+  mountScreen(document.getElementById('trackingDeliveryList')!, h(DeliveryRows, { rows }));
 }
 
 async function refreshLogs() {
