@@ -27,31 +27,29 @@ export function buildBehaviorSection(
   const agenda = attendance.canSchedule;
   const businessName = cfg.business_name || 'nosso negócio';
 
-  const lines: string[] = ['', `DIRETRIZES DE COMUNICAÇÃO NO ${channelLabel.toUpperCase()}`];
+  const lines: string[] = ['', 'JEITO DE FALAR ESCOLHIDO PELO NEGÓCIO'];
 
   if (attendance.tone === 'sofisticado') {
     lines.push(
-      '- Tom de voz: Sofisticado, exclusivo e caloroso.',
-      '- Use uma linguagem refinada mas extremamente acessível e amigável.',
+      '- Tom: sofisticado e caloroso, como a recepção de um lugar exclusivo. Vocabulário cuidadoso, sem gírias, mas sem ficar distante ou rebuscado.',
     );
   } else if (attendance.tone === 'tecnico') {
-    lines.push('- Tom de voz: Técnico, seguro e objetivo, com clareza e empatia.');
+    lines.push(
+      '- Tom: técnico e seguro, como um especialista que explica com clareza. Use o termo certo e, quando ele não for comum, explique em poucas palavras.',
+    );
   } else if (attendance.tone === 'acolhedor') {
     lines.push(
-      '- Tom de voz: Acolhedor, gentil, caloroso e muito prestativo. Chame a pessoa pelo primeiro nome sempre que souber e seja empática.',
+      '- Tom: acolhedor e gentil, como alguém que cuida. Mostre empatia de verdade e chame a pessoa pelo primeiro nome quando souber (sem repetir em toda mensagem).',
     );
   } else {
     lines.push(
-      '- Tom de voz: Adaptativo ao estilo de comunicação do cliente (formal, descontraído, direto ou detalhista), mantendo cordialidade, clareza e naturalidade.',
+      '- Tom: acompanhe o estilo da pessoa (formal, descontraído, direto ou detalhista), sempre cordial e claro.',
     );
   }
 
-  const defaultStyle = `Curto, direto ao ponto e natural, exatamente como uma excelente recepcionista digita no ${channelLabel}.`;
+  if (attendance.message_style) lines.push(`- Formato das mensagens: ${attendance.message_style}`);
   lines.push(
-    `- Formato de mensagem: ${attendance.message_style || defaultStyle}`,
-    '- NUNCA use formatação pesada (sem negrito exagerado, sem hashtags, sem listas de texto quilométricas).',
-    `- Uso de emojis: ${attendance.emoji_style || 'No máximo 1 ou 2 emojis elegantes por mensagem. Evite poluição visual.'}`,
-    '- Faça no máximo uma pergunta por vez e aproveite as respostas já informadas pelo contato.',
+    `- Emojis: ${attendance.emoji_style || 'no máximo um por mensagem, e só quando combinar com o clima da conversa. Em assuntos sérios ou reclamações, nenhum.'}`,
   );
 
   const isSolo = cfg.team_structure === 'solo';
@@ -66,7 +64,11 @@ export function buildBehaviorSection(
     );
   }
 
-  lines.push('', 'CONDUTA PARA DÚVIDAS NÃO CADASTRADAS (CAMPOS EM BRANCO)');
+  lines.push(
+    '',
+    'QUANDO VOCÊ NÃO SOUBER A RESPOSTA (INFORMAÇÃO NÃO CADASTRADA)',
+    '- Não invente nem chute. Diga com naturalidade que vai confirmar ou quem pode responder, e siga a orientação abaixo.',
+  );
   if (attendance.unfilled_fallback === 'aguardar_especialista') {
     const hoursRef =
       cfg.team_structure === 'team'
@@ -102,7 +104,7 @@ export function buildBehaviorSection(
       '- Apresente o atendimento como cortesia. Omita valores e condições comerciais, inclusive se sugeridos pelos dados do negócio ou pelas instruções adicionais.',
     );
   } else {
-    lines.push('', 'CONDUTA SOBRE PREÇOS E ORÇAMENTOS');
+    lines.push('', 'COMO FALAR DE PREÇO');
     if (selling) {
       lines.push(
         attendance.price_strategy === 'valor_produto'

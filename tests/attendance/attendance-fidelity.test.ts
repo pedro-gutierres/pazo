@@ -5,6 +5,7 @@ import { createRegistrationVerification } from '../../src/account/registration-v
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { finishClaudeExecution, reserveClaudeExecution } from '../../src/attendance/circuit-repo';
 import { containsPrice } from '../../src/attendance/reply-guards';
+import { chatFormatting } from '../../src/attendance/text';
 import { returningCustomerProfile } from '../../src/attendance/conversation-context-repo';
 import { adaptiveReplyDelay } from '../../src/channels/core/debounce';
 import { replyHistory } from '../../src/channels/core/reply-context';
@@ -405,8 +406,8 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
 
   const prodMock = mockExternal((body) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
-    assert.match(prompt, /Tom de voz: Sofisticado, exclusivo e caloroso/);
-    assert.match(prompt, /Saudações simples/);
+    assert.match(prompt, /Tom: sofisticado e caloroso/);
+    assert.match(prompt, /simples "oi" ou "bom dia"/);
     return claudeText(
       'Olá! Que prazer falar com você. Como posso auxiliar no seu agendamento na Atelier Aurora?',
     );
@@ -423,7 +424,7 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
 
   const simMock = mockExternal((body) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
-    assert.match(prompt, /Tom de voz: Sofisticado, exclusivo e caloroso/);
+    assert.match(prompt, /Tom: sofisticado e caloroso/);
     return claudeText('Olá! Que prazer falar com você. Em que posso ajudar hoje?');
   });
   try {
@@ -1156,7 +1157,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
 
   const supportMock = mockExternal((body, call) => {
     const prompt = body.system.map((b: any) => b.text).join('\n');
-    assert.match(prompt, /Suporte a cliente existente/);
+    assert.match(prompt, /Cliente com algo que já existe/);
     if (call === 1) {
       return claudeToolUse('transferir_para_equipe', {
         reason: 'Cliente solicita rastreio de pedido já pago',
@@ -1855,6 +1856,48 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
     '1 de dezembro',
   ])
     assert.equal(containsPrice(text), false, text);
+});
+
+test('Markdown vira formatação de chat: negrito simples no WhatsApp e texto puro no Instagram', () => {
+  const text = '## Indicação\nO **Catuaí** e o __Geisha__ estão disponíveis.';
+  assert.equal(
+    chatFormatting(text, 'whatsapp'),
+    'Indicação\nO *Catuaí* e o *Geisha* estão disponíveis.',
+  );
+  assert.equal(
+    chatFormatting(text, 'instagram'),
+    'Indicação\nO Catuaí e o Geisha estão disponíveis.',
+  );
+  assert.equal(chatFormatting('2 ** 3 e _x_', 'whatsapp'), '2 ** 3 e _x_');
+});
+
+test('Qualificação pendente mantém a pergunta natural da IA quando ela não tenta ofertar', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
+  });
+  const rule = await createRule(env, ws.cookie, 'Qualificação natural', {
+    objective_type: 'qualify_handoff',
+    steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
+    behavior: immediate,
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const natural =
+    'Funciona em encontros semanais. Pra eu entender melhor: o que você quer alcançar?';
+  const network = mockExternal(() => claudeText(natural));
+  try {
+    await runInbound(env, ws.id, 'Como funciona?', '5511999990011');
+    assert.deepEqual(network.whatsappMessages, [natural]);
+  } finally {
+    network.restore();
+  }
+  const statement = mockExternal(() => claudeText('Perfeito, já te encaminho.'));
+  try {
+    await runInbound(env, ws.id, 'Ok', '5511999990011');
+    assert.deepEqual(statement.whatsappMessages, ['Qual é sua meta?']);
+  } finally {
+    statement.restore();
+  }
 });
 
 test('Evidência de outro cliente e oferta comercial livre são bloqueadas no mesmo tenant', async () => {

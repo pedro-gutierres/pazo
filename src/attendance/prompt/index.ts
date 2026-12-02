@@ -8,6 +8,7 @@ import { buildObjectiveSection } from './objectives';
 import { buildPlaybookSection } from './playbook';
 import { buildMediaConductSection, buildSecuritySection } from './security';
 import type { PromptContext, SystemPromptParts } from './types';
+import { buildVoiceSection } from './voice';
 
 export type { PromptContext, SystemPromptParts } from './types';
 
@@ -109,23 +110,17 @@ export function buildSystemPromptParts(
       ? ` sob responsabilidade de ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`
       : '';
 
-  const identityLines = [
-    `Você é a assistente virtual de ${businessName}${doctorInfo}. Responda em português no estilo de uma conversa de ${channelLabel}.`,
-    'As instruções de atendimento abaixo devem respeitar o expediente, os preços cadastrados e as políticas do negócio.',
-    '',
-    context?.support
-      ? `INSTRUÇÕES DE SUPORTE PARA ${channelLabel.toUpperCase()}`
-      : `INSTRUÇÕES DE ATENDIMENTO DA REGRA PARA ${channelLabel.toUpperCase()}`,
-  ];
-
   const staticPrompt = [
+    ...buildVoiceSection(businessName, channelLabel, cfg.team_structure === 'solo', doctorInfo),
+    '',
     ...buildSecuritySection(cfg, health),
     '',
     ...buildBusinessSection(cfg, context, canBookAny),
     ...buildCatalogSection(cfg, context, canBookAny, allFree),
     ...buildPlaybookSection(cfg, rule),
     '',
-    ...identityLines,
+    context?.support ? 'O QUE FAZER NESTA CONVERSA (SUPORTE)' : 'O QUE FAZER NESTA CONVERSA',
+    'Siga o expediente, os preços cadastrados e as políticas do negócio acima.',
     ...buildObjectiveSection(cfg, context, attendance),
     ...buildBehaviorSection(cfg, context, attendance, channel, channelLabel, allFree, singleLink),
     '',

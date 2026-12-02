@@ -287,7 +287,7 @@ test('simulação do Instagram usa o objetivo e o link do próprio canal', async
 test('A simulação trata suporte de cliente existente e novas compras no mesmo motor natural', async () => {
   const network = mockClaude((body, _headers, call) => {
     const prompt = body.system.map((block: { text: string }) => block.text).join('\n');
-    assert.match(prompt, /Suporte a cliente existente/);
+    assert.match(prompt, /Cliente com algo que já existe/);
     assert.match(prompt, /https:\/\/example\.test\/comprar/);
     if (call === 1) {
       return claudeText('A equipe pode verificar seu pedido.');
@@ -599,7 +599,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
   assert.match(scheduling, /DEMAIS ITENS DO CATÁLOGO DO NEGÓCIO/);
   assert.match(scheduling, /Ações fora da regra DESATIVADAS/);
   assert.match(scheduling, /Condução ao agendamento: Explique como chegar/);
-  assert.match(scheduling, /Uso de emojis: Evite emojis/);
+  assert.match(scheduling, /Emojis: Evite emojis/);
   assert.match(scheduling, /BRL 100,00/);
   assert.match(scheduling, /agendar_horario/);
   assert.match(scheduling, /confirmar_agendamento/);
@@ -613,7 +613,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     steps: { service_ids: ['cortesia'] },
   }).staticPrompt;
   assert.match(freeOnly, /Apresente o atendimento como cortesia/);
-  assert.doesNotMatch(freeOnly, /CONDUTA SOBRE PREÇOS/);
+  assert.doesNotMatch(freeOnly, /COMO FALAR DE PREÇO/);
 
   const mixed = build({
     objective_type: 'schedule_service',
@@ -653,10 +653,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     ...salesRule,
     steps: { products: [{ id: 'kit' }, { id: 'consulta' }] },
   }).staticPrompt;
-  assert.match(
-    multiple,
-    /pergunte qual produto ou plano o contato quer e aguarde a escolha explícita/,
-  );
+  assert.match(multiple, /pergunte qual produto ou plano o contato quer e aguarde a escolha/);
   assert.match(multiple, /Consulta \(Produto digital\)/);
   assert.match(multiple, /Local Rua do Comércio\. Link \. Deixe/);
 

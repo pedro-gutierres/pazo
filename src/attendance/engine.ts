@@ -32,7 +32,13 @@ import type { SimulationAction } from './actions';
 import type { QualificationEvidence } from './qualification-repo';
 import { approvedFallback, containsPrice } from './reply-guards';
 import { buildSystemPromptParts } from './prompt';
-import { EMPTY_REPLY_MESSAGE, redactSecrets, WAIT_FOR_TEAM, withoutActionTags } from './text';
+import {
+  chatFormatting,
+  EMPTY_REPLY_MESSAGE,
+  redactSecrets,
+  WAIT_FOR_TEAM,
+  withoutActionTags,
+} from './text';
 import { buildAttendanceTools, executeCatalogLookup, executeGetCheckoutLink } from './tools';
 
 const MAX_TOOL_ROUNDS = 4;
@@ -308,6 +314,7 @@ export async function runAttendanceEngine(
   let checkoutLink: string | undefined;
   let finalText = '';
   let lastToolFallback = '';
+  let offerBlocked = false;
   let followUpLink: string | undefined;
   let handoff: string | undefined;
   let supportHandoff: true | undefined;
@@ -376,6 +383,7 @@ export async function runAttendanceEngine(
         case 'obter_link_compra': {
           if (missing() >= 0) {
             console.info('[ATTENDANCE_OFFER_BLOCKED]', { channel, mode, action: tool.name });
+            offerBlocked = true;
             isError = true;
             payload = { ok: false, error: 'not_qualified' };
             break;
@@ -407,6 +415,7 @@ export async function runAttendanceEngine(
             break;
           }
           if (missing() >= 0) {
+            offerBlocked = true;
             isError = true;
             payload = {
               ok: false,
@@ -464,6 +473,7 @@ export async function runAttendanceEngine(
             args,
           );
           if (missing() >= 0) {
+            offerBlocked = true;
             isError = true;
             payload = {
               ok: false,
@@ -616,6 +626,7 @@ export async function runAttendanceEngine(
             break;
           }
           if (rule?.objective_type === 'qualify_handoff' && !isSupport && missing() >= 0) {
+            offerBlocked = true;
             isError = true;
             payload = {
               ok: false,
@@ -721,7 +732,7 @@ export async function runAttendanceEngine(
     });
   }
 
-  let reply = withoutActionTags(finalText, Infinity);
+  let reply = chatFormatting(withoutActionTags(finalText, Infinity), channel);
   if (simulation) reply = redactSecrets(reply);
   reply = catalogCheckoutReply(reply, config, rule, {
     allowCatalogActions,
@@ -738,11 +749,16 @@ export async function runAttendanceEngine(
     }
   }
 
+  // While qualification is pending, keep the model's own wording only when it is still asking
+  // (no attempted offer). Otherwise fall back to the rule's next question verbatim.
   if (!canonicalReply && missing() >= 0) {
-    console.info('[ATTENDANCE_QUALIFICATION_PENDING]', { channel, mode });
-    reply = supportHandoff ? WAIT_FOR_TEAM : questions[missing()];
     if (!supportHandoff) followUpLink = undefined;
-    if (simulation) reply = redactSecrets(reply);
+    const naturalQuestion = !offerBlocked && !supportHandoff && reply.includes('?');
+    if (!naturalQuestion) {
+      console.info('[ATTENDANCE_QUALIFICATION_PENDING]', { channel, mode });
+      reply = supportHandoff ? WAIT_FOR_TEAM : questions[missing()];
+      if (simulation) reply = redactSecrets(reply);
+    }
   }
 
   if (!canonicalReply && attendance.price_strategy === 'nunca' && containsPrice(reply)) {

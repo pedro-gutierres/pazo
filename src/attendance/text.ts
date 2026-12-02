@@ -59,3 +59,12 @@ export function withoutActionTags(text: string, limit = 5000): string {
     .trim()
     .slice(0, limit);
 }
+
+// Chat apps do not render Markdown: WhatsApp bolds with single asterisks and Instagram has no bold.
+export function chatFormatting(text: string, channel: string): string {
+  const bold = channel === 'whatsapp' ? '*$1*' : '$1';
+  return text
+    .replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, bold)
+    .replace(/__(?=\S)([^_\n]+?)__/g, bold)
+    .replace(/^#{1,6}[ \t]+/gm, '');
+}

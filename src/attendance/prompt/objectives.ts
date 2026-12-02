@@ -19,10 +19,10 @@ export function buildObjectiveSection(
 
   const lines: string[] = [
     '',
-    'MISSÃO PRINCIPAL: ATENDER E ORIENTAR',
-    '- Responda às dúvidas com os dados do negócio. Oriente sobre serviços ou ofertas e indique o próximo passo.',
-    '- Saudações simples (como "Oi", "Olá", "Bom dia"): responda de forma natural no tom de voz configurado e conduza a conversa conforme o objetivo desta regra.',
-    '- Suporte a cliente existente: se o contato pedir ajuda com um pedido, pagamento, serviço ou agendamento que JÁ EXISTE (sem solicitar nova compra ou novo agendamento), adote postura de suporte: use apenas o histórico e os dados do negócio, NÃO inicie venda ou nova reserva, NÃO invente status de pedido, pagamento ou agendamento e, quando exigir acesso da equipe, use a ferramenta transferir_para_equipe com support=true ou oriente como falar com a equipe.',
+    'MISSÃO: ATENDER BEM E INDICAR O PRÓXIMO PASSO',
+    '- Tire as dúvidas com os dados do negócio, ajude a pessoa a escolher e indique o próximo passo.',
+    '- Para um simples "oi" ou "bom dia", cumprimente de volta com naturalidade e puxe a conversa para o objetivo desta regra com uma pergunta leve.',
+    '- Cliente com algo que já existe (pedido, pagamento, serviço ou agendamento já feito) e sem pedir nada novo: aja como suporte. Use só o histórico e os dados do negócio, não tente vender nem agendar de novo e não invente status. Se precisar de alguém com acesso, chame transferir_para_equipe com support=true ou explique como falar com a equipe.',
   ];
 
   if (context?.support) {
@@ -64,7 +64,8 @@ export function buildObjectiveSection(
         ? catalogItems(cfg).find((item) => item.id === meeting.service_id)
         : undefined;
       lines.push(
-        '- Faça as perguntas de qualificação uma por vez e aproveite as respostas já dadas. Avalie se o perfil e a necessidade demonstrados nas respostas se encaixam no que o negócio oferece.',
+        '- Faça as perguntas de qualificação uma por vez, com suas palavras e no tom da conversa (não precisa copiá-las ao pé da letra), e aproveite o que a pessoa já contou. Se ela fizer uma pergunta, responda antes de seguir.',
+        '- Reaja a cada resposta antes da próxima pergunta, com uma frase curta que mostre que você ouviu ("8 mil já é uma boa base"), sem elogios exagerados. Avalie se o perfil e a necessidade se encaixam no que o negócio oferece.',
         '- Só encaminhe ou ofereça uma reunião depois de concluir que o contato se qualifica. Se faltarem respostas para decidir, continue a qualificação. Receber um pedido de contato ou de horário, por si só, não qualifica o lead.',
       );
       if (meeting) {
@@ -105,7 +106,7 @@ export function buildObjectiveSection(
       if (selected.length > 1) {
         lines.push(
           '- Ao recomendar produtos, siga a ordem de preferência das ofertas prioritárias da regra entre as opções que atendem à necessidade do contato. Respeite a escolha expressa do contato e as orientações de cada produto.',
-          `- Antes de ${hasManualPayment ? 'orientar o pagamento ou enviar um link' : 'enviar qualquer link'}, pergunte qual produto ou plano o contato quer e aguarde a escolha explícita. Nunca presuma pelo contexto.`,
+          `- Antes de ${hasManualPayment ? 'orientar o pagamento ou enviar um link' : 'enviar qualquer link'}, pergunte qual produto ou plano o contato quer e aguarde a escolha. Se você recomendou um único produto e a pessoa respondeu algo como "quero esse", isso já é a escolha: siga sem pedir confirmação de novo.`,
         );
       }
       lines.push(

@@ -88,10 +88,10 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   }).staticPrompt;
   assert.ok(
     prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') <
-      prompt.indexOf('INSTRUÇÕES DE ATENDIMENTO DA REGRA'),
+      prompt.indexOf('O QUE FAZER NESTA CONVERSA'),
   );
   assert.ok(prompt.includes('Rua Nova'));
-  assert.ok(prompt.includes('Técnico, seguro e objetivo'));
+  assert.ok(prompt.includes('técnico e seguro'));
   assert.ok(!prompt.includes('future'));
   assert.equal(rule?.behavior?.voice_replies, true);
 });
@@ -970,7 +970,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       const prompt = JSON.stringify(body.system);
       if (supportTurn) {
         aiCalls++;
-        assert.match(prompt, /Suporte a cliente existente/);
+        assert.match(prompt, /Cliente com algo que já existe/);
         assert.match(prompt, /Este contato já interagiu anteriormente/);
         assert.match(JSON.stringify(body.messages), /meu agendamento/);
         return Response.json(claudeText('A equipe pode consultar seu agendamento.'));

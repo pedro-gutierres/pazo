@@ -286,7 +286,7 @@ test('WhatsApp alterna entre suporte e funil no mesmo contato e respeita pausa i
       aiTurns++;
       const prompt = JSON.stringify(body.system);
       if (aiTurns === 1) {
-        assert.match(prompt, /Suporte a cliente existente/);
+        assert.match(prompt, /Cliente com algo que já existe/);
         return Response.json(
           claudeText('A equipe pode ajudar com horários e disponibilidade por aqui.'),
         );
