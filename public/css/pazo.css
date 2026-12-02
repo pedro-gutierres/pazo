@@ -222,7 +222,9 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 }
 .pazo-support-open .pazo-support-panel { visibility: visible; transition-delay: 0s; }
 /* Suporte na identidade nova: as variáveis antigas apontam para os tokens --pz-*. */
-.pazo-support-panel,.pazo-support-launcher{--pazo-bg:var(--pz-bg);--pazo-panel:var(--pz-panel);--pazo-soft:var(--pz-soft);--pazo-text:var(--pz-ink);--pazo-muted:var(--pz-muted);--pazo-line:var(--pz-line);--pazo-control-line:var(--pz-control);--pazo-accent:var(--pz-primary);--pazo-accent-soft:var(--pz-soft);--pazo-accent-line:var(--pz-control);--pazo-on-accent:var(--pz-on-primary);font-family:'Onest',ui-sans-serif,system-ui,sans-serif;color:var(--pz-ink)}
+.pazo-support-panel,.pazo-support-launcher{--pazo-bg:var(--pz-bg);--pazo-panel:var(--pz-panel);--pazo-soft:var(--pz-soft);--pazo-text:var(--pz-ink);--pazo-muted:var(--pz-muted);--pazo-line:var(--pz-line);--pazo-control-line:var(--pz-control);--pazo-accent:var(--pz-primary);--pazo-accent-soft:var(--pz-soft);--pazo-accent-line:var(--pz-control);--pazo-on-accent:var(--pz-on-primary);font-family:'Onest',ui-sans-serif,system-ui,sans-serif}
+.pazo-support-panel{color:var(--pz-ink)}
+.pazo-support-launcher{color:var(--pz-on-primary);background:var(--pz-primary);border-color:var(--pz-primary)}
 .pazo-support-panel :focus-visible,.pazo-support-launcher:focus-visible{outline-color:var(--pz-accent)}
 .pazo-support-panel #supportMessageInput:focus{border-color:var(--pz-accent)!important;box-shadow:0 0 0 3px var(--pz-accent-soft)}
 .pazo-support-panel .pazo-primary{font-weight:600}
