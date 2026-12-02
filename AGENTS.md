@@ -26,7 +26,7 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 | `src/shared/` | Infraestrutura transversal sem regra de negócio específica (`types.ts`, `claude.ts`, `http.ts`, `dates.ts`, `media.ts`, `voice.ts`, `slug.ts`, `dashboard-navigation.ts`). |
 | `src/routes/` | Handlers HTTP finos: validam sessão/permissão/payload e delegam a regra de negócio ao módulo do domínio. |
 | `src/views/` | Templates HTML renderizados no servidor (SSR). |
-| `src/client/` | Frontend TypeScript do painel compilado via `npm run build:client` para `public/js/` (não versionado no Git). |
+| `src/client/` | Frontend TypeScript do painel compilado via `npm run build:client` para `public/js/` (não versionado no Git). Telas novas são componentes Preact (`.tsx`) montados com as peças de `src/client/components/`. |
 
 Use o `index.ts` de um domínio como sua fronteira pública para consumidores do backend. Dentro do domínio, importe o módulo responsável diretamente. O frontend deve importar apenas contratos, tipos ou funções que possam rodar no navegador, nunca um `index.ts` que traga dependências do Worker. Use `*-repo.ts` para persistência SQL/D1 e `*-contract.ts` para schemas e validações de contratos.
 
@@ -49,7 +49,7 @@ Use o `index.ts` de um domínio como sua fronteira pública para consumidores do
 - **Deploy:** publique só com `npm run deploy`. O `build.command` do `wrangler.jsonc` compila `public/js/` e `public/css/tailwind.css` em todo `wrangler deploy`, e o `predeploy` confere o schema do D1 remoto. Publicar no ambiente público exige pedido explícito do titular.
 - **Commits:** uma frase curta em português, no presente e com verbo no início, descrevendo o efeito da mudança (ex.: "Garante o build do frontend em todo deploy do Wrangler"). Corpo opcional explicando o motivo.
 - **Idioma:** código e identificadores em inglês; documentação, textos de interface e commits em português (PT-BR).
-- **Design e frontend:** em reformulação. Não há guia de design vigente. A fonte da verdade atual dos tokens visuais é `public/css/pazo.css` (variáveis `--pazo-*`, claro/escuro e temas por canal) e `tailwind.config.cjs`. Ao mexer na interface, preserve `id`, `name`, `data-*` e `aria-*` usados por `src/client/` e por `tests/frontend/`.
+- **Design e frontend:** em migração, tela a tela, para componentes Preact com a identidade nova (fonte Onest, ultramar como cor da marca, da IA e da ação principal, losango da logo em avatares, estados e item ativo; logo na cor do texto, sem moldura). Os tokens novos ficam em `src/styles/tailwind.css` (`--pz-*`, claro e escuro) e viram as classes `pz-*` do `tailwind.config.cjs`; as peças ficam em `src/client/components/`. Telas ainda não migradas seguem `public/css/pazo.css` (`--pazo-*`). Não misture os dois conjuntos de tokens na mesma tela. Ao mexer na interface, preserve `id`, `name`, `data-*` e `aria-*` usados por `src/client/` e por `tests/frontend/`.
 
 ## Documentação
 

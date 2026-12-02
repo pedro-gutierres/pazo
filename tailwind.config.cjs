@@ -1,9 +1,34 @@
 module.exports = {
-  content: ['./src/views/**/*.ts', './src/client/**/*.ts', './public/js/**/*.js'],
+  content: ['./src/views/**/*.ts', './src/client/**/*.{ts,tsx}', './public/js/**/*.js'],
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
+        // Identidade B (ultramar + losango), usada pelos componentes Preact em src/client/components.
+        pz: {
+          bg: 'var(--pz-bg)',
+          panel: 'var(--pz-panel)',
+          soft: 'var(--pz-soft)',
+          line: 'var(--pz-line)',
+          control: 'var(--pz-control)',
+          ink: 'var(--pz-ink)',
+          muted: 'var(--pz-muted)',
+          brand: 'var(--pz-brand)',
+          'brand-hover': 'var(--pz-brand-hover)',
+          'brand-soft': 'var(--pz-brand-soft)',
+          'on-brand': 'var(--pz-on-brand)',
+          whatsapp: 'var(--pz-whatsapp)',
+          'whatsapp-soft': 'var(--pz-whatsapp-soft)',
+          instagram: 'var(--pz-instagram)',
+          'instagram-soft': 'var(--pz-instagram-soft)',
+          attention: 'var(--pz-attention)',
+          'attention-mark': 'var(--pz-attention-mark)',
+          'attention-soft': 'var(--pz-attention-soft)',
+          success: 'var(--pz-success)',
+          'success-soft': 'var(--pz-success-soft)',
+          danger: 'var(--pz-danger)',
+          'danger-soft': 'var(--pz-danger-soft)',
+        },
         pazo: {
           bg: 'var(--pazo-bg)',
           panel: 'var(--pazo-panel)',
@@ -26,6 +51,7 @@ module.exports = {
       },
       fontFamily: {
         sans: ["'Plus Jakarta Sans'", 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        pz: ["'Onest'", 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
     },
   },

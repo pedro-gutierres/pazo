@@ -1,3 +1,55 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Identidade B do painel: tokens usados pelos componentes de src/client/components. */
+@layer base {
+  :root {
+    --pz-bg: #f3f4fa;
+    --pz-panel: #ffffff;
+    --pz-soft: #eef0f7;
+    --pz-line: #e1e3ef;
+    --pz-control: #c9ccdd;
+    --pz-ink: #0b0d1f;
+    --pz-muted: #535874;
+    --pz-brand: #2433ff;
+    --pz-brand-hover: #1a26c2;
+    --pz-brand-soft: #e8eaff;
+    --pz-on-brand: #ffffff;
+    --pz-whatsapp: #1f6b4b;
+    --pz-whatsapp-soft: #e6f2eb;
+    --pz-instagram: #a6245b;
+    --pz-instagram-soft: #f8e3ec;
+    --pz-attention: #7a4f00;
+    --pz-attention-mark: #b07d24;
+    --pz-attention-soft: #fff1cc;
+    --pz-success: #1f6b4b;
+    --pz-success-soft: #e6f4ec;
+    --pz-danger: #b42334;
+    --pz-danger-soft: #fbe4e7;
+  }
+  :root.dark {
+    --pz-bg: #090b18;
+    --pz-panel: #11142a;
+    --pz-soft: #181c36;
+    --pz-line: #252a48;
+    --pz-control: #343a60;
+    --pz-ink: #f1f2fa;
+    --pz-muted: #a3a8c6;
+    --pz-brand: #7c86ff;
+    --pz-brand-hover: #a9b0ff;
+    --pz-brand-soft: #1c2150;
+    --pz-on-brand: #0b0d1f;
+    --pz-whatsapp: #78cfa6;
+    --pz-whatsapp-soft: #1b3328;
+    --pz-instagram: #ef87b4;
+    --pz-instagram-soft: #361a27;
+    --pz-attention: #f5cf84;
+    --pz-attention-mark: #f5cf84;
+    --pz-attention-soft: #3a2d15;
+    --pz-success: #78cfa6;
+    --pz-success-soft: #1b3328;
+    --pz-danger: #f5949c;
+    --pz-danger-soft: #3a1a20;
+  }
+}

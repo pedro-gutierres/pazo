@@ -69,6 +69,8 @@ async function runSuite(testFile) {
     packages: 'external',
     platform: 'node',
     format: 'esm',
+    jsx: 'automatic',
+    jsxImportSource: 'preact',
     logLevel: 'error',
   });
 

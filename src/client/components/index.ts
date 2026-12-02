@@ -1,0 +1,12 @@
+// Peças da identidade visual do painel (Preact). Telas migradas importam daqui.
+export { Avatar, initials, type AvatarTone } from './avatar';
+export { Badge, type BadgeTone } from './badge';
+export { InstagramIcon, PazoLogo, WhatsAppIcon } from './brand-icons';
+export { Button, type ButtonVariant } from './button';
+export { Card } from './card';
+export { cx } from './cx';
+export { Diamond } from './diamond';
+export { EmptyState } from './empty-state';
+export { TextField } from './field';
+export { mountScreen } from './mount';
+export { Switch } from './switch';

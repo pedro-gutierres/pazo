@@ -34,6 +34,8 @@ await Promise.all(
       format: 'iife',
       platform: 'browser',
       target: 'es2022',
+      jsx: 'automatic',
+      jsxImportSource: 'preact',
       logLevel: 'info',
     }),
   ),
