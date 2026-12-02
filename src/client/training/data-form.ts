@@ -1,6 +1,11 @@
 import { renderHtml, html } from '../html';
 import { trainingOptions, renderTrainingSchedule, renderTrainingChecks } from './schedule';
 import { getSelect, getInput, byId, getTrimmedValue } from '../dom';
+import { controlClass } from '../components';
+
+// Campos gerados dentro da página de Configurações, já no visual novo.
+const subField = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-pz-muted';
+const textControl = controlClass + ' h-11';
 
 export function loadStructuredTraining(config) {
   const el = (id: string) =>
@@ -31,8 +36,8 @@ export function loadStructuredTraining(config) {
       match = cro.match(/^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/);
     renderHtml(
       councilEl,
-      html`<div class="pazo-council-fields">
-          <label
+      html`<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1.2fr)]">
+          <label class="${subField}"
             >Conselho<select id="trainingCouncilType">
               ${trainingOptions(
                 ['CRO', 'CRM', 'CRBM', 'COREN', 'COFFITO'],
@@ -40,7 +45,7 @@ export function loadStructuredTraining(config) {
                 'Não informar',
               )}
             </select></label
-          ><label
+          ><label class="${subField}"
             >UF<select id="trainingCouncilState">
               ${trainingOptions(
                 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
@@ -49,11 +54,15 @@ export function loadStructuredTraining(config) {
                 match?.[2] || 'SP',
               )}
             </select></label
-          ><label
-            >Número<input id="trainingCouncilNumber" maxlength="30" value="${match?.[3] || ''}"
+          ><label class="${subField} col-span-2 sm:col-span-1"
+            >Número<input
+              id="trainingCouncilNumber"
+              maxlength="30"
+              value="${match?.[3] || ''}"
+              class="${textControl}"
           /></label>
         </div>
-        <p id="unstructuredCouncil" class="pazo-field-hint"></p>`,
+        <p id="unstructuredCouncil" class="m-0 text-[13px] font-normal text-pz-muted empty:hidden"></p>`,
     );
     document.getElementById('trainingCouncilType').value = match?.[1] || '';
     document.getElementById('trainingCouncilState').value = match?.[2] || 'SP';
@@ -100,14 +109,15 @@ export function loadStructuredTraining(config) {
       mode = insuranceOptions.find((v) => insurance.startsWith(v)) || insurance;
     renderHtml(
       insuranceEl,
-      html`<label
+      html`<label class="${subField}"
           >Modalidade<select id="trainingInsuranceMode">
             ${trainingOptions(insuranceOptions, mode)}
           </select></label
-        ><label id="trainingInsuranceNamesLabel"
+        ><label id="trainingInsuranceNamesLabel" class="${subField}"
           >Nomes dos convênios<input
             id="trainingInsuranceNames"
             maxlength="500"
+            class="${textControl}"
             value="${
               insurance.startsWith(insuranceOptions[2] + ': ')
                 ? insurance.slice(insuranceOptions[2].length + 2)

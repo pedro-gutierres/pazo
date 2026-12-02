@@ -17,6 +17,11 @@ export const pz = {
   textarea:
     'w-full rounded-lg border border-pz-control bg-pz-panel px-3 py-2.5 text-[15px] font-normal leading-relaxed text-pz-ink placeholder:text-pz-muted focus:border-pz-accent focus:outline-none focus:ring-[3px] focus:ring-pz-accent-soft',
   checkbox: 'h-4 w-4 shrink-0 accent-pz-primary',
+  /** Opção marcável em forma de botão (rádio ou caixa), com a borda preta quando marcada. */
+  choice:
+    'inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-pz-control bg-pz-panel px-3.5 py-2 text-sm text-pz-ink hover:bg-pz-soft has-[:checked]:border-pz-primary has-[:checked]:ring-1 has-[:checked]:ring-pz-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent',
+  help: 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-pz-control text-[11px] font-semibold leading-none text-pz-muted hover:border-pz-accent hover:text-pz-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
+  notice: 'rounded-lg bg-pz-attention-soft p-3 text-[13px] leading-relaxed text-pz-attention',
   /** Janela modal: o `<dialog>` cobre a tela e o cartão segue a identidade nova. */
   dialogCard:
     'pz-root font-pz text-pz-ink flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-xl border border-pz-line bg-pz-panel shadow-[0_16px_48px_rgba(11,11,15,0.18)]',

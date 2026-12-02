@@ -60,7 +60,7 @@ export function syncTrainingSchedule() {
     const row = document.querySelector<HTMLElement>('[data-training-day="' + day.day + '"]');
     if (!row) continue;
     row.classList.toggle('is-disabled', !day.enabled);
-    const dt = row.querySelector<HTMLElement>('.pazo-day-times');
+    const dt = row.querySelector<HTMLElement>('[data-day-times]');
     if (dt) dt.hidden = !day.enabled;
     for (const select of queryAll<HTMLSelectElement>('select', row)) select.disabled = !day.enabled;
     if (day.enabled) {
@@ -102,7 +102,7 @@ export function renderTrainingSchedule(config) {
       const fields = ['startHour', 'startMinute', 'endHour', 'endMinute'].map((part) => {
         const list = part.endsWith('Hour') ? hours : minutes;
         return html`<label
-          ><span class="pazo-sr-only">${label} ${part}</span
+          ><span class="sr-only">${label} ${part}</span
           ><select data-part="${part}" aria-label="${label} ${part}">
             ${list.map((v) =>
               v === value[part]
@@ -112,16 +112,22 @@ export function renderTrainingSchedule(config) {
           </select></label
         >`;
       });
-      return html`<div class="pazo-training-day" data-training-day="${day}">
-        <label class="pazo-day-label">
+      return html`<div
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 [&.is-disabled_label]:text-pz-muted"
+        data-training-day="${day}"
+      >
+        <label class="flex min-w-[9rem] cursor-pointer items-center gap-2 text-sm font-medium text-pz-ink">
           ${
             value.enabled
-              ? html`<input type="checkbox" checked />`
-              : html`<input type="checkbox" />`
+              ? html`<input type="checkbox" class="h-4 w-4 shrink-0 accent-pz-primary" checked />`
+              : html`<input type="checkbox" class="h-4 w-4 shrink-0 accent-pz-primary" />`
           }
           ${label}
         </label>
-        <div class="pazo-day-times">
+        <div
+          data-day-times
+          class="flex flex-wrap items-center gap-1.5 text-[13px] text-pz-muted [&_.pazo-control]:w-[4.5rem] [&_.pazo-control-trigger]:px-2.5"
+        >
           <span>Das</span>${fields[0]}:${fields[1]}<span>às</span>${fields[2]}:${fields[3]}
         </div>
       </div>`;
@@ -162,11 +168,12 @@ export function renderTrainingChecks(container, options, current, target) {
     box,
     html`${[...options, ...extra].map((v) => {
       const checked = known.includes(v) || extra.includes(v);
-      return html`<label class="pazo-quick-choice"
+      return html`<label
+        class="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-pz-control bg-pz-panel px-3.5 py-2 text-sm text-pz-ink hover:bg-pz-soft has-[:checked]:border-pz-primary has-[:checked]:ring-1 has-[:checked]:ring-pz-primary"
         >${
           checked
-            ? html`<input type="checkbox" value="${v}" checked />`
-            : html`<input type="checkbox" value="${v}" />`
+            ? html`<input type="checkbox" class="h-4 w-4 shrink-0 accent-pz-primary" value="${v}" checked />`
+            : html`<input type="checkbox" class="h-4 w-4 shrink-0 accent-pz-primary" value="${v}" />`
         }
         ${v}</label
       >`;

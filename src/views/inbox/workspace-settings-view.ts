@@ -1,6 +1,9 @@
 import { escapeHtml } from '../../shared/http';
+import { pz } from './pz-classes';
 
-// Visual da Página de Configurações
+// Página de Configurações. As perguntas em cascata e as seções condicionais são mostradas
+// ou escondidas por src/client/training/business-profile.ts, que também move alguns campos
+// entre os blocos "Sobre você" e "Sobre o negócio"; por isso a moldura fica no servidor.
 const HEALTH_HELP = escapeHtml(
   'Atendimentos na área da saúde (consultórios, clínicas, psicologia, odontologia, estética clínica etc.) exigem cuidados extras: a IA evita dar diagnósticos ou prescrições e solicita seu registro profissional e convênios.',
 );
@@ -11,260 +14,225 @@ const SOLO_IDENTITY_HELP = escapeHtml(
   'Define como a IA se refere a você nas conversas — por exemplo, "Dra. Ana" (marca pessoal) ou "Estúdio Bela Forma" (marca comercial).',
 );
 
+const help = (label: string, text: string) =>
+  `<button type="button" class="${pz.help}" aria-label="Ajuda sobre ${label}" data-pazo-help="${text}" data-pazo-help-hover>?</button>`;
+
+/** Opção de rádio em forma de botão; `labelId` permite ao painel trocar o texto. */
+const choice = (
+  name: string,
+  value: string,
+  label: string,
+  options: { labelId?: string; checked?: boolean } = {},
+) =>
+  `<label class="${pz.choice}"><input type="radio" name="${name}" value="${value}"${options.checked ? ' checked' : ''} class="${pz.checkbox}" data-business-flow-trigger><span${options.labelId ? ` id="${options.labelId}"` : ''}>${label}</span></label>`;
+
+/** Pergunta da cascata: um grupo de opções com a pergunta como legenda. */
+const step = (
+  id: string,
+  stepName: string,
+  question: string,
+  choices: string,
+  extra = '',
+  first = false,
+) => `
+            <fieldset id="${id}" class="${first ? '' : 'hidden border-t border-pz-line pt-5'} m-0 flex min-w-0 flex-col gap-3 border-0 p-0" data-business-step="${stepName}"${first ? '' : ' hidden'}>
+              <legend class="float-left mb-3 flex w-full items-center gap-1.5 p-0 text-sm font-semibold text-pz-ink">${question}</legend>
+              <div class="flex flex-wrap gap-2">${choices}</div>${extra}
+            </fieldset>`;
+
+const section = (id: string, titleId: string, title: string, body: string) => `
+        <section id="${id}" class="hidden ${pz.panel} flex flex-col gap-5 p-5" hidden>
+          <h3 id="${titleId}" class="m-0 border-b border-pz-line pb-3 text-base font-semibold text-pz-ink">${title}</h3>${body}
+        </section>`;
+
 export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
-<main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto p-4 lg:p-8 relative">
-  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    <section id="businessConfiguration" class="space-y-6">
-      <form id="businessConfigForm" class="space-y-6">
-        <!-- Faixa superior: Nome do workspace (identificação organizacional) -->
-        <section id="wsWorkspaceIdentityCard" class="pazo-card space-y-3 text-xs">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-              <i class="fa-solid fa-layer-group text-pazo-muted" aria-hidden="true"></i>
-              <span>Nome do workspace</span>
-            </h3>
-            <p class="text-[11px] text-pazo-muted m-0">
-              Esse nome serve apenas para identificar este espaço de trabalho. Ele não se refere ao seu nome nem ao nome do seu negócio.
-            </p>
+<main id="viewWorkspaceSettings" class="hidden flex-1 overflow-y-auto relative">
+  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+    <section id="businessConfiguration">
+      <form id="businessConfigForm" class="flex flex-col gap-4">
+        <section id="wsWorkspaceIdentityCard" class="${pz.panel} flex flex-col gap-3 p-5">
+          <div class="flex flex-col gap-1">
+            <h3 class="m-0 text-base font-semibold text-pz-ink">Nome do workspace</h3>
+            <p class="${pz.hint}">Esse nome serve apenas para identificar este espaço de trabalho. Ele não se refere ao seu nome nem ao nome do seu negócio.</p>
           </div>
-          <label class="pazo-field">
-            <span class="pazo-sr-only">Nome do workspace</span>
-            <input id="wsEditName" required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="w-full max-w-md">
+          <label class="${pz.field}">
+            <span class="sr-only">Nome do workspace</span>
+            <input id="wsEditName" required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="${pz.control} max-w-md">
           </label>
         </section>
 
-        <!-- Card: Dados (Perfil Dinâmico em Cascata) -->
-        <section class="pazo-card space-y-5 text-xs">
-          <div class="flex items-center justify-between border-b border-pazo-line pb-3">
-            <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-              <i class="fa-solid fa-cube text-pazo-muted" aria-hidden="true"></i>
-              <span>Dados</span>
-            </h3>
-          </div>
-
-          <div class="space-y-5">
-            <!-- Pergunta 1: Trabalho sozinho ou equipe (primeiro passo da cascata) -->
-            <fieldset id="wsStepTeam" class="space-y-2 border-0 p-0 m-0" data-business-step="team">
-              <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
-                <span>Você trabalha sozinho ou possui equipe?</span>
-              </legend>
-              <div class="flex flex-wrap gap-3">
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsTeamStructure" value="solo" data-business-flow-trigger>
-                  <span>Trabalho sozinho</span>
-                </label>
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsTeamStructure" value="team" data-business-flow-trigger>
-                  <span>Possui equipe</span>
-                </label>
-              </div>
-              <div id="wsSoloBlockedNotice" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs leading-relaxed" role="alert" hidden></div>
-            </fieldset>
-
-            <!-- Pergunta 2: Nicho de saúde -->
-            <fieldset id="wsStepHealth" class="hidden space-y-2 border-0 p-0 m-0 pt-2 border-t border-pazo-line/60" data-business-step="health" hidden>
-              <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
-                <span id="wsHealthQuestionLabel">O negócio faz parte do nicho de saúde?</span>
-                <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre nicho de saúde" data-pazo-help="${HEALTH_HELP}" data-pazo-help-hover>?</button>
-              </legend>
-              <div class="flex flex-wrap gap-3">
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHealthMode" value="yes" data-business-flow-trigger>
-                  <span id="wsHealthYesLabel">Sim, faz parte da área de saúde</span>
-                </label>
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHealthMode" value="no" data-business-flow-trigger>
-                  <span>Não</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <!-- Pergunta 3: Formato de atendimento -->
-            <fieldset id="wsStepService" class="hidden space-y-2 border-0 p-0 m-0 pt-2 border-t border-pazo-line/60" data-business-step="service" hidden>
-              <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
-                <span id="wsServiceQuestionLabel">Como o negócio atende os clientes?</span>
-              </legend>
-              <div class="flex flex-wrap gap-3">
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsServiceMode" value="in_person" data-business-flow-trigger>
-                  <span>Presencial</span>
-                </label>
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsServiceMode" value="online" data-business-flow-trigger>
-                  <span>Online</span>
-                </label>
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsServiceMode" value="hybrid" data-business-flow-trigger>
-                  <span>Híbrido (presencial e online)</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <!-- Pergunta 4: Endereço físico -->
-            <fieldset id="wsStepPhysicalAddress" class="hidden space-y-2 border-0 p-0 m-0 pt-2 border-t border-pazo-line/60" data-business-step="physical_address" hidden>
-              <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
-                <span id="wsPhysicalQuestionLabel">O negócio possui endereço físico?</span>
-                <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre endereço físico" data-pazo-help="${PHYSICAL_ADDRESS_HELP}" data-pazo-help-hover>?</button>
-              </legend>
-              <div class="flex flex-wrap gap-3">
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHasPhysicalAddress" value="yes" data-business-flow-trigger>
-                  <span id="wsPhysicalYesLabel">Sim, possui endereço físico</span>
-                </label>
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHasPhysicalAddress" value="no" data-business-flow-trigger>
-                  <span id="wsPhysicalNoLabel">Não possui endereço físico</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <!-- Pergunta 5: Horários de atendimento (exclusiva do modo Trabalho sozinho) -->
-            <fieldset id="wsStepHours" class="hidden space-y-2 border-0 p-0 m-0 pt-2 border-t border-pazo-line/60" data-business-step="hours" hidden>
-              <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
-                <span id="wsHoursQuestionLabel">Como funcionam os seus horários?</span>
-              </legend>
-              <div class="flex flex-wrap gap-3">
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHoursMode" value="scheduled" data-business-flow-trigger>
-                  <span>Horários definidos</span>
-                </label>
-                <label class="pazo-quick-choice cursor-pointer">
-                  <input type="radio" name="wsHoursMode" value="always" data-business-flow-trigger>
-                  <span>Todos os dias / 24 horas</span>
-                </label>
-              </div>
-              <div id="wsHoursAlwaysWarning" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs leading-relaxed" role="status" hidden>
+        <section class="${pz.panel} flex flex-col gap-5 p-5">
+          <h3 class="m-0 border-b border-pz-line pb-3 text-base font-semibold text-pz-ink">Dados</h3>
+          <div class="flex flex-col gap-5">${step(
+            'wsStepTeam',
+            'team',
+            '<span>Você trabalha sozinho ou possui equipe?</span>',
+            choice('wsTeamStructure', 'solo', 'Trabalho sozinho') +
+              choice('wsTeamStructure', 'team', 'Possui equipe'),
+            `
+              <div id="wsSoloBlockedNotice" class="hidden ${pz.notice}" role="alert" hidden></div>`,
+            true,
+          )}${step(
+            'wsStepHealth',
+            'health',
+            `<span id="wsHealthQuestionLabel">O negócio faz parte do nicho de saúde?</span>${help('nicho de saúde', HEALTH_HELP)}`,
+            choice('wsHealthMode', 'yes', 'Sim, faz parte da área de saúde', {
+              labelId: 'wsHealthYesLabel',
+            }) + choice('wsHealthMode', 'no', 'Não'),
+          )}${step(
+            'wsStepService',
+            'service',
+            '<span id="wsServiceQuestionLabel">Como o negócio atende os clientes?</span>',
+            choice('wsServiceMode', 'in_person', 'Presencial') +
+              choice('wsServiceMode', 'online', 'Online') +
+              choice('wsServiceMode', 'hybrid', 'Híbrido (presencial e online)'),
+          )}${step(
+            'wsStepPhysicalAddress',
+            'physical_address',
+            `<span id="wsPhysicalQuestionLabel">O negócio possui endereço físico?</span>${help('endereço físico', PHYSICAL_ADDRESS_HELP)}`,
+            choice('wsHasPhysicalAddress', 'yes', 'Sim, possui endereço físico', {
+              labelId: 'wsPhysicalYesLabel',
+            }) +
+              choice('wsHasPhysicalAddress', 'no', 'Não possui endereço físico', {
+                labelId: 'wsPhysicalNoLabel',
+              }),
+          )}${step(
+            'wsStepHours',
+            'hours',
+            '<span id="wsHoursQuestionLabel">Como funcionam os seus horários?</span>',
+            choice('wsHoursMode', 'scheduled', 'Horários definidos') +
+              choice('wsHoursMode', 'always', 'Todos os dias / 24 horas'),
+            `
+              <div id="wsHoursAlwaysWarning" class="hidden ${pz.notice}" role="status" hidden>
                 <strong>Atenção:</strong> com o atendimento 24 horas ativado, a IA poderá agendar serviços e atendimentos presenciais ou online em qualquer dia e horário, inclusive de madrugada.
-              </div>
-            </fieldset>
+              </div>`,
+          )}
           </div>
         </section>
-
-        <!-- SEÇÃO CONDICIONAL: SOBRE VOCÊ (MODO TRABALHO SOZINHO) -->
-        <details id="businessSoloSection" class="pazo-training-section hidden" open hidden><summary>Sobre você</summary><div class="pazo-training-body space-y-5 text-xs">
-          <fieldset id="soloIdentityModeGroup" class="space-y-2 border-0 p-0 m-0">
-            <legend class="font-semibold text-pazo-text flex items-center gap-1.5 mb-2">
-              <span>Como você se apresenta para os clientes?</span>
-              <button type="button" class="pazo-inline-help shrink-0" aria-label="Ajuda sobre nome pessoal ou marca" data-pazo-help="${SOLO_IDENTITY_HELP}" data-pazo-help-hover>?</button>
+${section(
+  'businessSoloSection',
+  'businessSoloTitle',
+  'Sobre você',
+  `
+          <fieldset id="soloIdentityModeGroup" class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+            <legend class="float-left mb-3 flex w-full items-center gap-1.5 p-0 text-sm font-semibold text-pz-ink">
+              <span>Como você se apresenta para os clientes?</span>${help('nome pessoal ou marca', SOLO_IDENTITY_HELP)}
             </legend>
-            <div class="flex flex-wrap gap-3">
-              <label class="pazo-quick-choice cursor-pointer">
-                <input type="radio" name="wsSoloIdentityMode" value="personal" checked data-business-flow-trigger>
-                <span>Com o meu próprio nome (marca pessoal)</span>
-              </label>
-              <label class="pazo-quick-choice cursor-pointer">
-                <input type="radio" name="wsSoloIdentityMode" value="brand" data-business-flow-trigger>
-                <span>Com uma marca / nome comercial</span>
-              </label>
-            </div>
+            <div class="flex flex-wrap gap-2">${choice('wsSoloIdentityMode', 'personal', 'Com o meu próprio nome (marca pessoal)', { checked: true })}${choice('wsSoloIdentityMode', 'brand', 'Com uma marca / nome comercial')}</div>
           </fieldset>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div id="soloBrandNameSlot" class="hidden" hidden></div>
-            <label class="pazo-field">Seu nome *
-              <input type="text" id="cfgSoloName" maxlength="120" placeholder="Ex: Ana Souza" class="w-full max-w-md">
+            <label class="${pz.field}">Seu nome *
+              <input type="text" id="cfgSoloName" maxlength="120" placeholder="Ex: Ana Souza" class="${pz.control} max-w-md">
             </label>
             <div id="soloCouncilSlot" class="hidden" hidden></div>
           </div>
 
-          <div id="soloScheduleSlot" class="hidden space-y-4" hidden>
-            <div id="businessScheduleBlock" class="pazo-training-hours-column text-xs hidden" hidden>
-              <div class="flex items-center justify-between mb-1">
-                <label id="lblCfgHours" class="font-semibold text-pazo-text flex items-center gap-2">
+          <div id="soloScheduleSlot" class="hidden flex flex-col gap-4" hidden>
+            <div id="businessScheduleBlock" class="hidden flex flex-col gap-2" hidden>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label id="lblCfgHours" class="text-sm font-semibold text-pz-ink">
                   <span>Seus horários de atendimento</span>
                 </label>
                 <div id="soloHolidaySlot">
-                  <label id="holidayControlWrap" class="flex items-center gap-1.5 cursor-pointer text-pazo-muted font-semibold text-[11px]">
-                    <input type="checkbox" id="cfgHolidayService">
+                  <label id="holidayControlWrap" class="inline-flex cursor-pointer items-center gap-2 text-sm text-pz-ink">
+                    <input type="checkbox" id="cfgHolidayService" class="${pz.checkbox}">
                     <span id="lblHolidayService">Atende em feriados</span>
                   </label>
                 </div>
               </div>
-              <p id="lblCfgHoursHint" class="pazo-field-hint">Estes horários valem para a sua Agenda e para a IA agendar ou encaminhar conversas.</p>
-              <input type="hidden" id="cfgHours"><div id="trainingSchedule"></div><p id="trainingScheduleError" class="pazo-field-hint" role="status"></p>
+              <p id="lblCfgHoursHint" class="${pz.hint}">Estes horários valem para a sua Agenda e para a IA agendar ou encaminhar conversas.</p>
+              <input type="hidden" id="cfgHours"><div id="trainingSchedule" class="flex flex-col divide-y divide-pz-line"></div><p id="trainingScheduleError" class="m-0 text-[13px] text-pz-danger empty:hidden" role="status"></p>
             </div>
           </div>
 
-          <div id="soloBreakBlock" class="hidden space-y-2.5 pt-2 border-t border-pazo-line/60" hidden>
-            <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
-              <input type="checkbox" id="cfgSoloBreakEnabled" data-business-flow-trigger>
+          <div id="soloBreakBlock" class="hidden flex flex-col gap-3 border-t border-pz-line pt-4" hidden>
+            <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
+              <input type="checkbox" id="cfgSoloBreakEnabled" class="${pz.checkbox}" data-business-flow-trigger>
               <span>Você faz pausa para almoço?</span>
             </label>
-            <div id="soloBreakFields" class="hidden grid grid-cols-2 gap-3 max-w-xs" hidden>
-              <label class="pazo-field" for="cfgSoloBreakStart">Início do almoço
+            <div id="soloBreakFields" class="hidden grid max-w-xs grid-cols-2 gap-3" hidden>
+              <label class="${pz.field}" for="cfgSoloBreakStart">Início do almoço
                 <input type="time" id="cfgSoloBreakStart" value="12:00" disabled>
               </label>
-              <label class="pazo-field" for="cfgSoloBreakEnd">Fim do almoço
+              <label class="${pz.field}" for="cfgSoloBreakEnd">Fim do almoço
                 <input type="time" id="cfgSoloBreakEnd" value="13:00" disabled>
               </label>
             </div>
-          </div>
-        </div></details>
-
-        <!-- SEÇÃO CONDICIONAL: SOBRE O NEGÓCIO (MODO POSSUI EQUIPE) -->
-        <details id="businessTeamIdentitySection" class="pazo-training-section hidden" open hidden><summary>Sobre o negócio</summary><div class="pazo-training-body space-y-4 text-xs">
+          </div>`,
+)}
+${section(
+  'businessTeamIdentitySection',
+  'businessTeamIdentityTitle',
+  'Sobre o negócio',
+  `
           <div id="teamBusinessNameSlot">
-            <div id="businessNameFieldWrap" class="pazo-field">
+            <div id="businessNameFieldWrap" class="${pz.field}">
               <label id="lblBusinessNameField" for="cfgBusinessName">Nome do negócio *</label>
-              <input type="text" id="cfgBusinessName" maxlength="120" placeholder="Ex: Estúdio Sorriso" class="w-full max-w-md">
+              <input type="text" id="cfgBusinessName" maxlength="120" placeholder="Ex: Estúdio Sorriso" class="${pz.control} max-w-md">
             </div>
-          </div>
-        </div></details>
-
-        <!-- SEÇÃO CONDICIONAL: MÓDULO DE SAÚDE -->
-        <details id="businessHealthSection" class="pazo-training-section hidden" open hidden><summary id="businessHealthSummary">Profissional responsável e saúde</summary><div class="pazo-training-body space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <label id="healthDoctorNameWrap" class="pazo-field">Doutor(a) / Responsável Técnico
-              <input type="text" id="cfgDoctorName" maxlength="120" placeholder="Ex: Dr. Roberto Silva" class="w-full max-w-md">
+          </div>`,
+)}
+${section(
+  'businessHealthSection',
+  'businessHealthSummary',
+  'Profissional responsável e saúde',
+  `
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label id="healthDoctorNameWrap" class="${pz.field}">Doutor(a) / Responsável Técnico
+              <input type="text" id="cfgDoctorName" maxlength="120" placeholder="Ex: Dr. Roberto Silva" class="${pz.control} max-w-md">
             </label>
             <div id="teamCouncilSlot">
-              <div id="councilFieldWrap" class="pazo-field">
+              <div id="councilFieldWrap" class="${pz.field}">
                 <label id="lblCouncilField">Registro profissional (CRO / CRM)</label>
                 <input type="hidden" id="cfgDoctorCro"><div id="trainingCouncil"></div>
               </div>
             </div>
-            <div class="pazo-field">
+            <div class="${pz.field}">
               <label>Planos e convênios</label>
-              <input type="hidden" id="cfgInsurance"><div id="trainingInsurance"></div>
+              <input type="hidden" id="cfgInsurance"><div id="trainingInsurance" class="flex flex-col gap-3"></div>
             </div>
-            <div class="pazo-field">
+            <div class="${pz.field}">
               <label for="cfgClinicalRules">Regras clínicas e biossegurança</label>
-              <textarea id="cfgClinicalRules" rows="3" placeholder="Ex: obrigatório uso de máscara, trazer exames anteriores..." class="w-full leading-relaxed"></textarea>
+              <textarea id="cfgClinicalRules" rows="3" placeholder="Ex: obrigatório uso de máscara, trazer exames anteriores..." class="${pz.textarea}"></textarea>
             </div>
-          </div>
-        </div></details>
-
-        <!-- SEÇÃO CONDICIONAL: LOCALIZAÇÃO E ATENDIMENTO -->
-        <details id="businessOperationSection" class="pazo-training-section hidden" open hidden><summary id="businessOperationSummary">Localização e atendimento</summary><div class="pazo-training-body space-y-5">
-          <div id="businessLocationBlock" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 text-xs" hidden>
-            <div id="businessAddressBlock" class="hidden pazo-field" hidden>
+          </div>`,
+)}
+${section(
+  'businessOperationSection',
+  'businessOperationSummary',
+  'Localização e atendimento',
+  `
+          <div id="businessLocationBlock" class="hidden grid grid-cols-1 gap-4 md:grid-cols-2" hidden>
+            <div id="businessAddressBlock" class="hidden ${pz.field}" hidden>
               <label for="cfgAddress">Endereço completo e pontos de referência</label>
-              <textarea id="cfgAddress" rows="3" placeholder="Endereço completo e uma referência, se necessário." class="w-full leading-relaxed"></textarea>
+              <textarea id="cfgAddress" rows="3" placeholder="Endereço completo e uma referência, se necessário." class="${pz.textarea}"></textarea>
             </div>
-            <div id="businessParkingBlock" class="hidden pazo-field" hidden>
+            <div id="businessParkingBlock" class="hidden ${pz.field}" hidden>
               <label>Estacionamento, valet e logística de chegada</label>
-              <input type="hidden" id="cfgParking"><div id="trainingParking"></div>
+              <input type="hidden" id="cfgParking"><div id="trainingParking" class="flex flex-wrap gap-2"></div>
             </div>
           </div>
 
-          <div id="businessOnlineBlock" class="hidden text-xs" hidden>
-            <div class="pazo-field">
+          <div id="businessOnlineBlock" class="hidden" hidden>
+            <div class="${pz.field}">
               <label for="cfgOnlineServiceDetails">Como funciona o atendimento online e região atendida (opcional)</label>
-              <textarea id="cfgOnlineServiceDetails" rows="3" maxlength="600" placeholder="Ex: atendimento para todo o Brasil via Google Meet, Zoom ou WhatsApp." class="w-full leading-relaxed"></textarea>
+              <textarea id="cfgOnlineServiceDetails" rows="3" maxlength="600" placeholder="Ex: atendimento para todo o Brasil via Google Meet, Zoom ou WhatsApp." class="${pz.textarea}"></textarea>
             </div>
           </div>
 
-          <div id="businessDelayBlock" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 text-xs" hidden>
-            <div class="pazo-field">
+          <div id="businessDelayBlock" class="hidden grid grid-cols-1 gap-4 md:grid-cols-2" hidden>
+            <div class="${pz.field}">
               <label for="cfgDelayTolerance">Tolerância para atrasos e políticas de comparecimento (opcional)</label>
               <select id="cfgDelayTolerance" aria-label="Tolerância para atrasos"></select>
             </div>
           </div>
 
-          <div id="teamHolidaySlot" class="hidden text-xs pt-2 border-t border-pazo-line/60" hidden></div>
-        </div></details>
+          <div id="teamHolidaySlot" class="hidden border-t border-pz-line pt-4" hidden></div>`,
+)}
 
-        <div id="businessSaveBar" class="hidden pt-2" hidden><button type="submit" id="btnSaveBusinessConfig" class="pazo-primary"><span id="btnSaveBusinessConfigText">Salvar configurações</span></button></div>
+        <div id="businessSaveBar" class="hidden" hidden><button type="submit" id="btnSaveBusinessConfig" class="${pz.primary}"><span id="btnSaveBusinessConfigText">Salvar configurações</span></button></div>
       </form>
     </section>
   </div>
