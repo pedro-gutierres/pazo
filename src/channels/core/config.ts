@@ -20,7 +20,6 @@ const BUSINESS_FIELDS = [
   'address',
   'parking',
   'insurance',
-  'procedure_items',
   'specialties',
   'extra',
   'delay_tolerance',
@@ -115,16 +114,6 @@ export function validateConfigPatch(patch: Record<string, unknown>, area: 'busin
         throw new Error('Informe o início e o término da pausa para almoço corretamente.');
       }
     }
-    const offers = patch.procedure_items;
-    if (
-      offers != null &&
-      (!Array.isArray(offers) ||
-        offers.some((item) => {
-          if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
-          return item.kind !== undefined && !['physical', 'digital', 'service'].includes(item.kind);
-        }))
-    )
-      throw new Error('Informe um tipo válido para cada oferta.');
     return;
   }
 

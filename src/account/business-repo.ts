@@ -78,9 +78,6 @@ export async function patchTenantConfig(
     } catch {
       old = { clinic_name: row.name };
     }
-    if (area === 'business' && old.catalog_revision && Object.hasOwn(patch, 'procedure_items')) {
-      throw new ConfigChangedError();
-    }
     const next = { ...old };
     if (area === 'business') {
       for (const [key, value] of Object.entries(patch)) {

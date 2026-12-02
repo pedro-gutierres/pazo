@@ -291,7 +291,7 @@ export function executeCatalogLookup(
         ? undefined
         : isService
           ? formatServicePrice(item)
-          : (formatCatalogPrice(item) ?? item.price);
+          : formatCatalogPrice(item);
       return {
         id: item.id,
         name: cleanText(item.name, 160),
@@ -364,10 +364,7 @@ export function executeGetCheckoutLink(
     };
   }
 
-  const price =
-    rule?.behavior?.price_strategy === 'nunca'
-      ? undefined
-      : (formatCatalogPrice(item) ?? item.price);
+  const price = rule?.behavior?.price_strategy === 'nunca' ? undefined : formatCatalogPrice(item);
   if (item.no_checkout_url === true) {
     return {
       ok: true as const,

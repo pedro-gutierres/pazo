@@ -66,19 +66,12 @@ export async function updateAppointmentDetails(
   if (updates.service) {
     sql +=
       ' AND ' +
-      matchingServiceSnapshot(
-        tenant,
-        `?${paramIdx++}`,
-        `?${paramIdx++}`,
-        `?${paramIdx++}`,
-        `?${paramIdx++}`,
-      );
+      matchingServiceSnapshot(tenant, `?${paramIdx++}`, `?${paramIdx++}`, `?${paramIdx++}`);
     sql += ` AND professional_id IS ?${paramIdx++} AND service_id IS ?${paramIdx++} AND scheduled_at IS ?${paramIdx++}`;
     bindings.push(
       updates.service.professionalId,
       updates.service.config,
       updates.service.scope,
-      updates.service.legacy,
       updates.service.previousProfessionalId,
       updates.service.id,
       updates.service.previousScheduledAt,

@@ -26,15 +26,6 @@ export type CatalogDirectory = {
   service_mode?: BusinessServiceMode;
 };
 
-export const catalogMigrationMessage =
-  'O cadastro está temporariamente indisponível enquanto o banco do catálogo é atualizado.';
-
-export function catalogMigrationPending(error: unknown) {
-  return [error, error instanceof Error ? error.cause : undefined].some((cause) =>
-    /(?:no such column:|no column named)\s+(?:\w+\.)?catalog_scope_json\b/i.test(String(cause)),
-  );
-}
-
 export const catalogName = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
 
 export function normalizeCatalogText(name: string) {
@@ -100,36 +91,12 @@ export function professionalOffersService(
   config: BotConfig | null | undefined,
   serviceId: string,
 ) {
-  return Boolean(
-    config &&
-      professionalOffers(professionalScope(professional, catalogServices(config)), serviceId),
-  );
+  return Boolean(config && professionalOffers(professionalScope(professional), serviceId));
 }
 
-export function professionalScope(
-  professional: ProfessionalRecord,
-  services: CatalogItem[],
-): ProfessionalScope {
-  if (professional.catalog_scope_json) {
-    return JSON.parse(professional.catalog_scope_json) as ProfessionalScope;
-  }
-  let names: string[] = [];
-  try {
-    const raw: unknown = JSON.parse(professional.procedures_json || '[]');
-    if (Array.isArray(raw))
-      names = raw.filter(
-        (name): name is string => typeof name === 'string' && Boolean(name.trim()),
-      );
-  } catch {}
-  return names.length
-    ? {
-        mode: 'only',
-        ids: services
-          .filter((service) =>
-            names.some((name) => catalogName(name) === catalogName(service.name)),
-          )
-          .map((service) => service.id),
-      }
+export function professionalScope(professional: ProfessionalRecord): ProfessionalScope {
+  return professional.catalog_scope_json
+    ? (JSON.parse(professional.catalog_scope_json) as ProfessionalScope)
     : { mode: 'all', ids: [] };
 }
 
@@ -260,20 +227,18 @@ export function catalogReady(
   )
     return false;
   if (!serviceIds(rule) || !professionals) return true;
-  const services = catalogServices(config);
   const meeting = ruleMeeting(rule);
   if (meeting) {
     return meeting.professional_ids.every((id) => {
       const professional = professionals.find((pro) => pro.id === id && pro.active === 1);
       return Boolean(
-        professional &&
-          professionalOffers(professionalScope(professional, services), meeting.service_id),
+        professional && professionalOffers(professionalScope(professional), meeting.service_id),
       );
     });
   }
   const scopes = professionals
     .filter((professional) => professional.active === 1)
-    .map((professional) => professionalScope(professional, services));
+    .map((professional) => professionalScope(professional));
   return selected.every((item) => scopes.some((scope) => professionalOffers(scope, item.id)));
 }
 

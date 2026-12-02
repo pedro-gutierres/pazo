@@ -2,8 +2,6 @@ import type { AppointmentService } from '../agenda';
 import {
   bookableCatalogServices,
   professionalOffersService,
-  catalogMigrationMessage,
-  catalogMigrationPending,
   catalogServices,
   type ProfessionalScope,
 } from '../catalog/catalog';
@@ -93,7 +91,6 @@ function appointmentServiceSnapshot(
     id: serviceId,
     config,
     scope: professional.catalog_scope_json ?? null,
-    legacy: professional.procedures_json,
   };
 }
 
@@ -149,7 +146,6 @@ export async function handleAgendaRoutes(
           endHour?: string;
           breakStart?: string | null;
           breakEnd?: string | null;
-          procedures?: string[];
           catalogScope?: unknown;
           color?: string;
           active?: boolean;
@@ -191,18 +187,12 @@ export async function handleAgendaRoutes(
           endHour,
           breakStart,
           breakEnd,
-          procedures: Array.isArray(body.procedures) ? body.procedures : [],
           catalogScope,
           color: body.color,
           active: body.active,
         });
         return jsonResponse({ success: true, id });
       } catch (err) {
-        if (catalogMigrationPending(err))
-          return jsonResponse(
-            { error: catalogMigrationMessage, code: 'CATALOG_MIGRATION_PENDING' },
-            503,
-          );
         console.error('Erro em POST /api/professionals:', String(err));
         return jsonResponse({ error: 'Erro ao cadastrar profissional.' }, 500);
       }
@@ -228,9 +218,8 @@ export async function handleAgendaRoutes(
           endHour?: string;
           breakStart?: string | null;
           breakEnd?: string | null;
-          procedures?: string[];
           catalogScope?: unknown;
-          expectedCatalogScope?: { scope: string | null; procedures: string };
+          expectedCatalogScope?: { scope: string | null };
           color?: string;
           active?: boolean;
         };
@@ -254,9 +243,7 @@ export async function handleAgendaRoutes(
         const expected = body.expectedCatalogScope;
         if (
           expected !== undefined &&
-          (!expected ||
-            (expected.scope !== null && typeof expected.scope !== 'string') ||
-            typeof expected.procedures !== 'string')
+          (!expected || (expected.scope !== null && typeof expected.scope !== 'string'))
         ) {
           return jsonResponse({ error: 'Vínculo de serviços inválido.' }, 400);
         }
@@ -300,11 +287,6 @@ export async function handleAgendaRoutes(
         }
         return jsonResponse({ success: true });
       } catch (err) {
-        if (catalogMigrationPending(err))
-          return jsonResponse(
-            { error: catalogMigrationMessage, code: 'CATALOG_MIGRATION_PENDING' },
-            503,
-          );
         console.error('Erro em PATCH /api/professionals:', String(err));
         return jsonResponse({ error: 'Erro ao atualizar profissional.' }, 500);
       }

@@ -71,7 +71,6 @@ export type AppointmentService = {
   id: string;
   config: string;
   scope: string | null;
-  legacy: string;
 };
 
 export const matchingServiceSnapshot = (
@@ -79,11 +78,10 @@ export const matchingServiceSnapshot = (
   professional: string,
   config: string,
   scope: string,
-  legacy: string,
 ) =>
   `(${config} IS NULL OR EXISTS (SELECT 1 FROM tenants t JOIN professionals p ON p.tenant_id=t.id
     WHERE t.id=${tenant} AND t.bot_config IS ${config} AND p.id=${professional} AND p.active=1
-    AND p.catalog_scope_json IS ${scope} AND p.procedures_json IS ${legacy}))`;
+    AND p.catalog_scope_json IS ${scope}))`;
 
 export const currentAiWindow = (
   conversation: string,
@@ -104,11 +102,11 @@ export const currentAiWindow = (
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
       AND (${
         booking
-          ? `(?25=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
+          ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
         AND json_type(t.bot_config,'$.channels.' || c.channel || '.allow_catalog_actions')='true'
         AND EXISTS (SELECT 1 FROM rules ru WHERE ru.tenant_id=t.id AND ru.id=${ruleId} AND ru.updated_at=${version}
           AND ru.id=json_extract(t.bot_config,'$.channels.' || c.channel || '.rule_id')))
-        OR (?25=0 AND `
+        OR (?24=0 AND `
           : ''
       }${ruleCanScheduleSql({
         channel: 'c.channel',
@@ -208,7 +206,7 @@ export async function createAppointment(
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
          CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?18,?21
        WHERE (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
-         AND ${matchingServiceSnapshot('?1', '?9', '?22', '?23', '?24')}`,
+         AND ${matchingServiceSnapshot('?1', '?9', '?22', '?23')}`,
       )
       .bind(
         tenantId,
@@ -234,7 +232,6 @@ export async function createAppointment(
         ruleRevision,
         service?.config ?? null,
         service?.scope ?? null,
-        service?.legacy ?? null,
         Number(aiAction?.catalog === true),
       )
       .run();
@@ -299,7 +296,7 @@ export async function createAppointmentFromConversation(
       status,notes,duration,professional_id,professional_name,ends_at,created_by_name,origin_conversation_id,origin_channel,confirmed_at,confirmed_by,service_id)
       SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,
         CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?15
-      WHERE ${matchingServiceSnapshot('?1', '?9', '?16', '?17', '?18')}`)
+      WHERE ${matchingServiceSnapshot('?1', '?9', '?16', '?17')}`)
       .bind(
         tenantId,
         conversation.channel === 'whatsapp' ? conversation.external_contact_id : null,
@@ -318,7 +315,6 @@ export async function createAppointmentFromConversation(
         service?.id ?? null,
         service?.config ?? null,
         service?.scope ?? null,
-        service?.legacy ?? null,
       )
       .run();
     if (!result.meta.changes)

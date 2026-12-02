@@ -82,6 +82,15 @@ const config = {
     },
   ],
 };
+const { procedure_items: catalog, ...businessConfig } = config;
+// O catálogo é gravado só por /api/catalog; aqui os testes o colocam direto no banco.
+const seedCatalog = (db: D1Database, tenantId: string, items: unknown[] = catalog) =>
+  db
+    .prepare(
+      "UPDATE tenants SET bot_config=json_set(bot_config,'$.procedure_items',json(?2)) WHERE id=?1",
+    )
+    .bind(tenantId, JSON.stringify(items))
+    .run();
 const immediate = { response_delay_seconds: 0 };
 const attendanceConfig = (ruleId: string) => ({
   ...config,
@@ -161,7 +170,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
     .bind(email, String(overrides.adminName || 'Responsável'))
     .run();
   await env.DB.prepare(
-    "INSERT INTO professionals (tenant_id,name,working_days,start_hour,end_hour,break_start,break_end,procedures_json,color,active) VALUES (?1,'Profissional','[1,2,3,4,5]','08:00','18:00','12:00','13:00','[]','#10b981',1)",
+    "INSERT INTO professionals (tenant_id,name,working_days,start_hour,end_hour,break_start,break_end,color,active) VALUES (?1,'Profissional','[1,2,3,4,5]','08:00','18:00','12:00','13:00','#10b981',1)",
   )
     .bind(workspace.id)
     .run();
@@ -801,41 +810,32 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
     200,
   );
   assert.equal(
-    (
-      await api(
-        env,
-        '/api/business/config',
-        workspace.cookie,
-        {
-          hours: config.hours,
-          procedure_items: [
-            {
-              id: 'kit',
-              name: 'Kit',
-              kind: 'physical',
-              checked: true,
-              price: '50',
-              currency: 'BRL',
-              note: 'Kit completo.',
-              fulfillment: 'Retirada',
-              checkout_url: 'https://example.test/comprar',
-            },
-            {
-              id: 'consultoria',
-              name: 'Consultoria',
-              kind: 'service',
-              modality: 'online',
-              duration: '30 min',
-              pricing: 'free',
-              checked: true,
-            },
-          ],
-        },
-        'PATCH',
-      )
-    ).status,
+    (await api(env, '/api/business/config', workspace.cookie, { hours: config.hours }, 'PATCH'))
+      .status,
     200,
   );
+  await seedCatalog(env.DB, workspace.id, [
+    {
+      id: 'kit',
+      name: 'Kit',
+      kind: 'physical',
+      checked: true,
+      price: '50',
+      currency: 'BRL',
+      note: 'Kit completo.',
+      fulfillment: 'Retirada',
+      checkout_url: 'https://example.test/comprar',
+    },
+    {
+      id: 'consultoria',
+      name: 'Consultoria',
+      kind: 'service',
+      modality: 'online',
+      duration: '30 min',
+      pricing: 'free',
+      checked: true,
+    },
+  ]);
   assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda']);
   assert.equal(
     (await api(env, '/api/onboarding/agenda', workspace.cookie, { mode: 'pazo' })).status,
@@ -1786,13 +1786,18 @@ test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia op
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  assert.equal((await api(env, '/api/business/config', user.cookie, config, 'PATCH')).status, 200);
+  await seedCatalog(env.DB, user.id);
+  assert.equal(
+    (await api(env, '/api/business/config', user.cookie, businessConfig, 'PATCH')).status,
+    200,
+  );
   assert.equal(
     (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!)).can_operate,
     true,
   );
   assert.equal(
-    (await api(env, '/api/business/config', user.cookie, { ...config, hours: '' }, 'PATCH')).status,
+    (await api(env, '/api/business/config', user.cookie, { ...businessConfig, hours: '' }, 'PATCH'))
+      .status,
     200,
   );
   assert.equal(
@@ -3026,7 +3031,7 @@ test('Training persists canonical hours within the authenticated workspace', asy
     endHour: '18',
     endMinute: '00',
   }));
-  const payload = { ...config, schedule_days };
+  const payload = { ...businessConfig, schedule_days };
   assert.equal((await api(env, '/api/business/config', a.cookie, payload, 'PATCH')).status, 200);
   const tenant = (await getTenantById(env.DB, a.id))!;
   const saved = JSON.parse(tenant.bot_config);
@@ -6280,7 +6285,6 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
           catalogScope: { mode: 'only', ids: [item.id] },
           expectedCatalogScope: {
             scope: JSON.stringify({ mode: 'only', ids: [item.id] }),
-            procedures: '[]',
           },
         },
         'PATCH',
@@ -6423,8 +6427,8 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     .bind(JSON.stringify({ mode: 'only', ids: [spareService.id, item.id] }), first)
     .run();
   await db
-    .prepare('UPDATE professionals SET catalog_scope_json=NULL, procedures_json=?1 WHERE id=?2')
-    .bind(JSON.stringify([spareService.name]), second)
+    .prepare('UPDATE professionals SET catalog_scope_json=?1 WHERE id=?2')
+    .bind(JSON.stringify({ mode: 'only', ids: [spareService.id] }), second)
     .run();
   const removedService = await remove(spareService.id, (await read()).revision);
   assert.equal(removedService.status, 200);
@@ -6432,25 +6436,21 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.equal(((await removedService.json()) as any).revision, afterServiceRemoval.revision);
   assert.ok(!afterServiceRemoval.items.some((row: any) => row.id === spareService.id));
   const scope = async (id: number) =>
-    db
-      .prepare('SELECT catalog_scope_json, procedures_json FROM professionals WHERE id=?1')
-      .bind(id)
-      .first();
+    db.prepare('SELECT catalog_scope_json FROM professionals WHERE id=?1').bind(id).first();
   assert.equal(
     (await scope(first))?.catalog_scope_json,
     JSON.stringify({ mode: 'only', ids: [item.id] }),
   );
   assert.deepEqual(
     { ...(await scope(second)) },
-    { catalog_scope_json: JSON.stringify({ mode: 'only', ids: [] }), procedures_json: '[]' },
+    { catalog_scope_json: JSON.stringify({ mode: 'only', ids: [] }) },
   );
   assert.ok((await getTenantById(db, owner.id))?.agenda_ready_at);
 });
 
-test('Catálogo informa migração pendente e aceita cadastros incompletos após a criação da coluna', async () => {
-  const { db, env } = setup();
+test('Catálogo aceita cadastros incompletos de serviços e produtos', async () => {
+  const { env } = setup();
   const owner = await account(env);
-  db.sqlite.exec('ALTER TABLE professionals DROP COLUMN catalog_scope_json');
   const create = async (kind: string, name: string, checked: boolean) => {
     const directory = (await (await api(env, '/api/catalog', owner.cookie)).json()) as {
       revision: string;
@@ -6465,15 +6465,6 @@ test('Catálogo informa migração pendente e aceita cadastros incompletos após
         : { duration: '30', modality: 'presencial' }),
     });
   };
-  for (const kind of ['service', 'physical']) {
-    const pending = await create(kind, 'Antes da migração', true);
-    assert.equal(pending.status, 503);
-    assert.equal(((await pending.json()) as any).code, 'CATALOG_MIGRATION_PENDING');
-  }
-  const pendingProfessional = await api(env, '/api/professionals', owner.cookie, { name: 'Ana' });
-  assert.equal(pendingProfessional.status, 503);
-  assert.equal(((await pendingProfessional.json()) as any).code, 'CATALOG_MIGRATION_PENDING');
-  db.sqlite.exec('ALTER TABLE professionals ADD COLUMN catalog_scope_json TEXT');
   for (const [kind, name] of [
     ['service', 'Novo serviço'],
     ['physical', 'Novo produto'],

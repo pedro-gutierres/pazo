@@ -359,7 +359,6 @@ export interface ProfessionalRecord {
   break_start: string | null;
   break_end: string | null;
   daily_hours_json?: string | null;
-  procedures_json: string; // JSON array de nomes de procedimentos
   catalog_scope_json?: string | null;
   color: string;
   active: number;

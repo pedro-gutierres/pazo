@@ -785,7 +785,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
         name: 'Consulta',
         duration: '30 min',
         pricing: 'paid',
-        price: 'R$ 125',
+        price: '125',
         note: 'Consulta inicial.',
       },
       {
@@ -796,7 +796,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
         name: 'Serviço fora da regra',
         duration: '45 min',
         pricing: 'paid',
-        price: 'R$ 190',
+        price: '190',
       },
     ],
     channels: { whatsapp: { rule_id: 'a-whatsapp' }, instagram: { rule_id: 'a-schedule_service' } },
@@ -985,7 +985,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       assert.match(prompt, /Instagram Direct/);
       assert.doesNotMatch(prompt, /MARCADOR_WHATSAPP/);
       assert.match(prompt, /Ações fora da regra DESATIVADAS/);
-      assert.match(prompt, /Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125\]/);
+      assert.match(prompt, /Consulta \(Agendável, duração: 30 min\) \[Preço: BRL 125,00\]/);
       return Response.json(
         claudeToolUse('agendar_horario', {
           customer_name: 'Contato',
@@ -1248,7 +1248,14 @@ test('3-screen independent configuration generates accurate prompt', async () =>
     clinic_name: 'Negócio 3 Telas',
     hours: 'Segunda a Sexta, das 09h às 18h',
     procedure_items: [
-      { name: 'Limpeza Dental', checked: true, duration: '40 min', category: 'Odontologia' },
+      {
+        id: 'consultoria-premium',
+        name: 'Consultoria Premium',
+        checked: true,
+        duration: '60 min',
+        price: '500',
+        category: 'Estratégia',
+      },
     ],
   };
   await db
@@ -1256,19 +1263,10 @@ test('3-screen independent configuration generates accurate prompt', async () =>
     .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(initialConfig))
     .run();
 
-  // 1. Tela 1 (Dados do Negócio): Atualiza dados factuais sem alterar playbook nem canal
+  // 1. Tela 1 (Dados do Negócio): atualiza dados factuais sem alterar catálogo, playbook nem canal
   const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {
     address: 'Av. Paulista, 1000',
     extra: 'Estacionamento com manobrista no subsolo.',
-    procedure_items: [
-      {
-        name: 'Consultoria Premium',
-        checked: true,
-        duration: '60 min',
-        price: 'R$ 500',
-        category: 'Estratégia',
-      },
-    ],
   });
   assert.equal(afterTela1.address, 'Av. Paulista, 1000');
   assert.equal(afterTela1.procedure_items?.[0].category, 'Estratégia');

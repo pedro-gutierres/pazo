@@ -309,7 +309,6 @@ CREATE TABLE professionals (
   end_hour        TEXT NOT NULL DEFAULT '18:00',
   break_start     TEXT DEFAULT '12:00',
   break_end       TEXT DEFAULT '13:00',
-  procedures_json TEXT NOT NULL DEFAULT '[]',           -- Lista JSON de procedimentos (vazio = atende todos)
   color           TEXT NOT NULL DEFAULT '#10b981',
   active          INTEGER NOT NULL DEFAULT 1,
   created_at      TEXT NOT NULL DEFAULT (datetime('now'))
@@ -1146,7 +1145,7 @@ END;
 CREATE TRIGGER professional_removed AFTER DELETE ON professionals BEGIN
   UPDATE tenants SET agenda_ready_at=NULL WHERE id=OLD.tenant_id;
 END;
-CREATE TRIGGER professional_schedule_changed AFTER UPDATE OF working_days,start_hour,end_hour,break_start,break_end,active,procedures_json ON professionals BEGIN
+CREATE TRIGGER professional_schedule_changed AFTER UPDATE OF working_days,start_hour,end_hour,break_start,break_end,active,catalog_scope_json ON professionals BEGIN
   UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
 END;
 CREATE TRIGGER tracking_appointment_confirmed AFTER UPDATE OF confirmed_at ON appointments

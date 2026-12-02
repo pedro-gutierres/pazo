@@ -911,7 +911,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
             name: 'Consultoria',
             duration: '1h',
             pricing: 'paid',
-            price: 'R$ 200',
+            price: '200',
             note: 'Sessão individual',
             eligible: true,
             pending: [],
@@ -2683,8 +2683,9 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
         name: 'Revisão',
         duration: '25 min',
         pricing: 'paid',
-        price: 'US$ 75',
-        category: 'Legado',
+        price: '75',
+        currency: 'USD',
+        category: 'Consultoria',
         eligible: false,
         pending: ['Profissionais'],
         professional_ids: [],
@@ -5614,7 +5615,6 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
             end_hour: '18:00',
             break_start: body.breakStart,
             break_end: body.breakEnd,
-            procedures_json: JSON.stringify(body.procedures),
             catalog_scope_json: JSON.stringify(body.catalogScope),
           });
         } else {
@@ -5624,7 +5624,6 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
           if ('breakEnd' in body) team[0].break_end = body.breakEnd;
           if ('catalogScope' in body) {
             team[0].catalog_scope_json = JSON.stringify(body.catalogScope);
-            team[0].procedures_json = JSON.stringify(body.procedures);
           }
         }
         return window.Response.json({ success: true, id: 1 });
@@ -6423,7 +6422,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
             name: 'Sessão',
             duration: '50 min',
             pricing: 'paid',
-            price: 'R$ 150',
+            price: '150',
             note: 'Online',
             eligible: true,
             pending: [],

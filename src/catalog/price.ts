@@ -15,28 +15,6 @@ export function readCatalogPrice(item: { price?: string; currency?: CatalogCurre
   if (item.currency !== undefined && !isCatalogCurrency(item.currency)) return;
   const amount = catalogPriceAmount(item.price);
   if (amount !== undefined) return { amount, currency: item.currency ?? 'BRL' };
-  if (item.currency || typeof item.price !== 'string') return;
-
-  // Older catalog items stored the currency and amount together as text.
-  const legacy = item.price
-    .trim()
-    .match(/^(R\$|US\$|BRL|USD|EUR|€|\$)?\s*([0-9][0-9.,]*)\s*(BRL|USD|EUR)?$/i);
-  if (!legacy) return;
-  const code = (legacy[1] ?? legacy[3])?.toUpperCase();
-  const currency =
-    code === 'US$' || code === '$'
-      ? 'USD'
-      : code === '€'
-        ? 'EUR'
-        : isCatalogCurrency(code)
-          ? code
-          : 'BRL';
-  let value = legacy[2];
-  if (/^[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?$/.test(value)) value = value.replaceAll('.', '');
-  else if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$/.test(value))
-    value = value.replaceAll(',', '');
-  const normalized = catalogPriceAmount(value);
-  if (normalized !== undefined) return { amount: normalized, currency };
 }
 
 export function formatCatalogPrice(
@@ -52,5 +30,5 @@ export function formatServicePrice(
   item: Parameters<typeof readCatalogPrice>[0] & { pricing?: 'paid' | 'free' },
 ) {
   if (item.pricing === 'free') return 'Gratuito';
-  return item.currency ? (formatCatalogPrice(item) ?? item.price) : item.price;
+  return formatCatalogPrice(item);
 }

@@ -37,7 +37,6 @@ export async function createProfessional(
     breakStart?: string | null;
     breakEnd?: string | null;
     dailyHoursJson?: string | null;
-    procedures?: string[];
     catalogScope?: ProfessionalScope;
     color?: string;
     active?: boolean;
@@ -48,12 +47,11 @@ export async function createProfessional(
       ? input.workingDays
       : [1, 2, 3, 4, 5],
   );
-  const proceduresJson = JSON.stringify(Array.isArray(input.procedures) ? input.procedures : []);
   const insert = db
     .prepare(
       `INSERT INTO professionals
-         (tenant_id, name, cro_crm, working_days, start_hour, end_hour, break_start, break_end, daily_hours_json, procedures_json, color, active, catalog_scope_json)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`,
+         (tenant_id, name, cro_crm, working_days, start_hour, end_hour, break_start, break_end, daily_hours_json, color, active, catalog_scope_json)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
     )
     .bind(
       tenantId,
@@ -65,7 +63,6 @@ export async function createProfessional(
       input.breakStart?.trim() || null,
       input.breakEnd?.trim() || null,
       input.dailyHoursJson ?? null,
-      proceduresJson,
       input.color || '#10b981',
       input.active === false ? 0 : 1,
       input.catalogScope ? JSON.stringify(input.catalogScope) : null,
@@ -87,9 +84,8 @@ export async function updateProfessional(
     breakStart?: string | null;
     breakEnd?: string | null;
     dailyHoursJson?: string | null;
-    procedures?: string[];
     catalogScope?: ProfessionalScope;
-    expectedCatalogScope?: { scope: string | null; procedures: string };
+    expectedCatalogScope?: { scope: string | null };
     expectedHours?: Pick<
       ProfessionalRecord,
       'start_hour' | 'end_hour' | 'break_start' | 'break_end'
@@ -135,13 +131,9 @@ export async function updateProfessional(
     sets.push(`daily_hours_json = ?${idx++}`);
     bindings.push(updates.dailyHoursJson ?? null);
   }
-  if (Array.isArray(updates.procedures)) {
-    sets.push(`procedures_json = ?${idx++}`);
-    bindings.push(JSON.stringify(updates.procedures));
-  }
-  if (updates.catalogScope || Array.isArray(updates.procedures)) {
+  if (updates.catalogScope) {
     sets.push(`catalog_scope_json = ?${idx++}`);
-    bindings.push(updates.catalogScope ? JSON.stringify(updates.catalogScope) : null);
+    bindings.push(JSON.stringify(updates.catalogScope));
   }
   if (typeof updates.color === 'string' && updates.color.trim()) {
     sets.push(`color = ?${idx++}`);
@@ -157,8 +149,8 @@ export async function updateProfessional(
   const where = [`id = ?${idx++}`, `tenant_id = ?${idx++}`];
   bindings.push(id, tenantId);
   if (updates.expectedCatalogScope) {
-    where.push(`catalog_scope_json IS ?${idx++}`, `procedures_json IS ?${idx++}`);
-    bindings.push(updates.expectedCatalogScope.scope, updates.expectedCatalogScope.procedures);
+    where.push(`catalog_scope_json IS ?${idx++}`);
+    bindings.push(updates.expectedCatalogScope.scope);
   }
   if (updates.expectedHours) {
     const { start_hour, end_hour, break_start, break_end } = updates.expectedHours;

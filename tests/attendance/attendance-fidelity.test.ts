@@ -101,8 +101,8 @@ async function createWorkspace(
   for (const pro of pros) {
     const inserted = await db
       .prepare(
-        `INSERT INTO professionals (tenant_id, name, working_days, start_hour, end_hour, break_start, break_end, procedures_json, catalog_scope_json, color, active)
-       VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, '[]', ?6, '#10b981', 1)`,
+        `INSERT INTO professionals (tenant_id, name, working_days, start_hour, end_hour, break_start, break_end, catalog_scope_json, color, active)
+       VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, ?6, '#10b981', 1)`,
       )
       .bind(
         workspace.id,
@@ -1502,7 +1502,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
         modality: 'ambos',
         duration: '1h',
         pricing: 'paid',
-        price: 'R$ 300',
+        price: '300',
       },
     ],
   };
@@ -1546,7 +1546,6 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
         end_hour: '23:59',
         break_start: null,
         break_end: null,
-        procedures_json: '[]',
         catalog_scope_json: '{"mode":"all","ids":[]}',
         color: '#10b981',
         active: 1,

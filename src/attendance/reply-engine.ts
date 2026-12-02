@@ -395,7 +395,6 @@ export async function generateReplyDelivery(
             id: offer.id,
             config: tenant.bot_config,
             scope: professional.catalog_scope_json ?? null,
-            legacy: professional.procedures_json,
           },
         );
 

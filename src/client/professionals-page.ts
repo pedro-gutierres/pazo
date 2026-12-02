@@ -181,7 +181,7 @@ function populateProfProceduresCheckboxes(prof?: import('../shared/types').Profe
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
   const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: '' });
-  const scope = prof ? professionalScope(prof, services) : { mode: 'only' as const, ids: [] };
+  const scope = prof ? professionalScope(prof) : { mode: 'only' as const, ids: [] };
   renderHtml(
     container,
     services.length
@@ -321,7 +321,7 @@ function renderProfessionalsList() {
         .map((d) => PROF_WEEKDAY_SHORT[d] || '')
         .filter(Boolean)
         .join(', ');
-      const scope = professionalScope(p, services);
+      const scope = professionalScope(p);
       const offers = services.filter(
         (item) => item.checked !== false && professionalOffers(scope, item.id),
       );
@@ -500,12 +500,9 @@ async function handleSaveProfessional(e) {
         endHour,
         breakStart,
         breakEnd,
-        procedures: updateServices ? selected.map((cb) => cb.value) : undefined,
         catalogScope: updateServices ? catalogScope : undefined,
         expectedCatalogScope:
-          updateServices && previous
-            ? { scope: previous.catalog_scope_json ?? null, procedures: previous.procedures_json }
-            : undefined,
+          updateServices && previous ? { scope: previous.catalog_scope_json ?? null } : undefined,
         color,
       }),
     });

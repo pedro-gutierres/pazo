@@ -1,15 +1,11 @@
 import { tenantConfig } from '../account/access';
-import { refreshAgendaAfterProfessionalChange } from '../agenda/readiness';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { catalogPriceAmount, isCatalogCurrency } from '../catalog/price';
 import {
-  catalogMigrationMessage,
-  catalogMigrationPending,
   catalogItems,
   catalogName,
   catalogPending,
-  catalogServices,
   productPaymentInstructionsLimit,
   professionalOffers,
   professionalScope,
@@ -18,6 +14,7 @@ import {
   type CatalogDirectory,
   type CatalogItem,
 } from '../catalog/catalog';
+import { rulesUsingCatalogItem, writeCatalog } from '../catalog/catalog-repo';
 import { ruleConfirmation } from '../rules/changes';
 import { durationMinutes } from '../shared/dates';
 import {
@@ -30,7 +27,7 @@ import {
 } from '../rules/validation';
 import { jsonResponse, readBounded } from '../shared/http';
 import { listProfessionals } from '../agenda';
-import type { BotConfig, Env, ProcedureItem, ProfessionalRecord, Tenant } from '../shared/types';
+import type { BotConfig, Env, ProcedureItem, ProfessionalRecord } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 
 function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
@@ -167,11 +164,6 @@ function validatedPrice(
   return { price, currency };
 }
 
-const referenced = `SELECT r.name FROM rules r WHERE r.tenant_id=?1 AND (
-  EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.service_ids') WHERE value=?2)
-  OR json_extract(r.steps_json,'$.service_id')=?2
-  OR EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))`;
-
 function directory(
   items: ProcedureItem[],
   all: ProfessionalRecord[],
@@ -180,10 +172,9 @@ function directory(
   serviceMode?: BotConfig['service_mode'],
 ): CatalogDirectory {
   const professionals = all.filter((item) => item.active === 1);
-  const services = catalogServices({ clinic_name: '', procedure_items: items });
   const scopes = professionals.map((item) => ({
     id: item.id,
-    scope: professionalScope(item, services),
+    scope: professionalScope(item),
   }));
   return {
     agenda,
@@ -218,99 +209,18 @@ function directory(
 }
 
 const catalogRevision = (items: ProcedureItem[], professionals: ProfessionalRecord[]) =>
-  ruleConfirmation([
-    items,
-    professionals.map((p) => [p.id, p.active, p.procedures_json, p.catalog_scope_json]),
-  ]);
+  ruleConfirmation([items, professionals.map((p) => [p.id, p.active, p.catalog_scope_json])]);
 
-function removeProfessionalService(
-  pro: ProfessionalRecord,
-  service: CatalogItem,
-  services: CatalogItem[],
-): ProfessionalRecord {
-  const scope = professionalScope(pro, services);
-  const scopeIds = scope.ids.filter((id) => id !== service.id);
-  let legacy = pro.procedures_json;
-  try {
-    const names: unknown = JSON.parse(legacy);
-    if (Array.isArray(names)) {
-      const remaining = names.filter(
-        (name) => typeof name !== 'string' || catalogName(name) !== catalogName(service.name),
-      );
-      if (remaining.length !== names.length) legacy = JSON.stringify(remaining);
-    }
-  } catch {}
-  if (scopeIds.length === scope.ids.length && legacy === pro.procedures_json) return pro;
+function removeProfessionalService(pro: ProfessionalRecord, serviceId: string): ProfessionalRecord {
+  const scope = professionalScope(pro);
+  if (!scope.ids.includes(serviceId)) return pro;
   return {
     ...pro,
-    procedures_json: legacy,
-    catalog_scope_json: JSON.stringify({ ...scope, ids: scopeIds }),
-  };
-}
-
-async function writeCatalog(
-  db: Env['DB'],
-  tenant: Tenant,
-  itemId: string,
-  items: ProcedureItem[],
-  professionals: ProfessionalRecord[],
-  nextProfessionals: ProfessionalRecord[],
-  rejectReferenced: boolean,
-) {
-  const nextConfig = {
-    ...tenantConfig(tenant),
-    catalog_revision: crypto.randomUUID(),
-    procedure_items: items,
-  };
-  const serialized = JSON.stringify(nextConfig);
-  const update = db
-    .prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4
-    AND (?5=0 OR NOT EXISTS (${referenced}))
-    AND (SELECT count(*) FROM professionals WHERE tenant_id=?1)=json_array_length(?6)
-    AND NOT EXISTS (SELECT 1 FROM json_each(?6) input WHERE NOT EXISTS
-      (SELECT 1 FROM professionals p WHERE p.tenant_id=?1 AND p.id=json_extract(input.value,'$.id')
-       AND p.active IS json_extract(input.value,'$.active') AND p.procedures_json IS json_extract(input.value,'$.legacy')
-       AND p.catalog_scope_json IS json_extract(input.value,'$.scope')))`)
-    .bind(
-      tenant.id,
-      itemId,
-      serialized,
-      tenant.bot_config,
-      Number(rejectReferenced),
-      JSON.stringify(
-        professionals.map((p) => ({
-          id: p.id,
-          active: p.active,
-          legacy: p.procedures_json,
-          scope: p.catalog_scope_json ?? null,
-        })),
-      ),
-    );
-  let refreshAgenda = false;
-  const statements = [
-    update,
-    ...nextProfessionals.flatMap((pro, index) => {
-      const previous = professionals[index];
-      if (pro === previous) return [];
-      const legacyChanged = pro.procedures_json !== previous.procedures_json;
-      refreshAgenda ||= legacyChanged;
-      return [
-        db
-          .prepare(`UPDATE professionals SET catalog_scope_json=?1${legacyChanged ? ', procedures_json=?5' : ''}
-      WHERE tenant_id=?2 AND id=?3 AND EXISTS (SELECT 1 FROM tenants WHERE id=?2 AND bot_config IS ?4)`)
-          .bind(
-            pro.catalog_scope_json ?? null,
-            tenant.id,
-            pro.id,
-            serialized,
-            ...(legacyChanged ? [pro.procedures_json] : []),
-          ),
-      ];
+    catalog_scope_json: JSON.stringify({
+      ...scope,
+      ids: scope.ids.filter((id) => id !== serviceId),
     }),
-  ];
-  if (refreshAgenda) statements.push(refreshAgendaAfterProfessionalChange(db, tenant.id));
-  const [saved] = await db.batch(statements);
-  return Boolean(saved.meta.changes);
+  };
 }
 
 export async function handleCatalogRoutes(
@@ -332,28 +242,10 @@ export async function handleCatalogRoutes(
       ? config.team_structure
       : undefined;
   const db = env.DB;
-  const original = catalogItems(config);
-  const items = original.map((item) => (item.id ? item : { ...item, id: crypto.randomUUID() }));
+  const items = catalogItems(config);
   const agenda = parseWorkspaceModules(tenant).agenda;
   const professionals = await listProfessionals(db, tenant.id);
   if (!match[1] && request.method === 'GET') {
-    // Imports through the legacy business API can still contain items without IDs.
-    if (items.some((item, index) => item !== original[index])) {
-      const updated = await db
-        .prepare('UPDATE tenants SET bot_config=?1 WHERE id=?2 AND bot_config IS ?3')
-        .bind(
-          JSON.stringify({
-            ...config,
-            procedure_items: items,
-            catalog_revision: crypto.randomUUID(),
-          }),
-          tenant.id,
-          tenant.bot_config,
-        )
-        .run();
-      if (!updated.meta.changes)
-        return jsonResponse({ error: 'O catálogo mudou. Atualize a página.' }, 409);
-    }
     return jsonResponse({
       ...directory(items, professionals, agenda, teamStructure, config.service_mode),
       revision: await catalogRevision(items, professionals),
@@ -374,24 +266,21 @@ export async function handleCatalogRoutes(
     const id = match[1] ? catalogId(match[1]) : crypto.randomUUID();
     const before = items.find((item) => item.id === id);
     if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
-    if (body.revision !== (await catalogRevision(original, professionals)))
+    if (body.revision !== (await catalogRevision(items, professionals)))
       throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
     if (request.method === 'DELETE' && before) {
       expectFields(body, ['revision']);
       const service = !before.kind || before.kind === 'service';
       const label = service ? 'serviço' : 'produto';
-      const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
-      if (results.length)
+      const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+      if (rules.length)
         throw new RuleInputError(
-          `Retire o ${label} destas regras antes de excluir: ` +
-            results.map((row) => row.name).join(', ') +
-            '.',
+          `Retire o ${label} destas regras antes de excluir: ` + rules.join(', ') + '.',
           409,
         );
       const remaining = items.filter((item) => item.id !== id);
-      const services = catalogServices({ ...config, procedure_items: items });
       const nextProfessionals = service
-        ? professionals.map((pro) => removeProfessionalService(pro, { ...before, id }, services))
+        ? professionals.map((pro) => removeProfessionalService(pro, id))
         : professionals;
       if (
         !(await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true))
@@ -409,7 +298,6 @@ export async function handleCatalogRoutes(
     const item = parseItem(body, id, before);
     const service = item.kind === 'service';
     const wasService = before && (!before.kind || before.kind === 'service');
-    const oldServices = catalogServices({ ...config, procedure_items: items });
     if (before && wasService !== service)
       throw new RuleInputError('O tipo serviço ou produto é definido no cadastro.');
     if (
@@ -434,12 +322,11 @@ export async function handleCatalogRoutes(
     }
     const scopeUpdates = professionals.flatMap((pro) => {
       if (!service) return [];
-      const scope = professionalScope(pro, oldServices);
+      const scope = professionalScope(pro);
       const included = professionalOffers(scope, id);
       const desired =
         Array.isArray(selected) && pro.active === 1 ? selected.includes(pro.id) : included;
-      if (desired === included && (pro.catalog_scope_json || !before || before.name === item.name))
-        return [];
+      if (desired === included) return [];
       const ids = scope.ids.filter((value) => value !== id);
       if (scope.mode === 'all' ? !desired : desired) ids.push(id);
       return [{ pro, scope: JSON.stringify({ mode: scope.mode, ids }) }];
@@ -467,12 +354,10 @@ export async function handleCatalogRoutes(
     }
     const invalidates = Boolean(before && !currentItem.eligible);
     if (invalidates) {
-      const { results } = await db.prepare(referenced).bind(tenant.id, id).all<{ name: string }>();
-      if (results.length)
+      const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+      if (rules.length)
         throw new RuleInputError(
-          'Substitua ou retire o item destas regras antes de salvar: ' +
-            results.map((row) => row.name).join(', ') +
-            '.',
+          'Substitua ou retire o item destas regras antes de salvar: ' + rules.join(', ') + '.',
           409,
         );
     }
@@ -505,11 +390,6 @@ export async function handleCatalogRoutes(
       return jsonResponse({ error: 'Item do catálogo inválido.' }, 400);
     if (error instanceof RuleInputError)
       return jsonResponse({ error: error.message }, error.status);
-    if (catalogMigrationPending(error))
-      return jsonResponse(
-        { error: catalogMigrationMessage, code: 'CATALOG_MIGRATION_PENDING' },
-        503,
-      );
     throw error;
   }
 }

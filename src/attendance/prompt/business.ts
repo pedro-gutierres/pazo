@@ -1,7 +1,6 @@
 import { formatProfessionalDailySchedule } from '../../agenda/solo';
 import {
   bookableCatalogServices,
-  catalogServices,
   professionalOffers,
   professionalScope,
   selectedCatalogItems,
@@ -16,8 +15,7 @@ function formatProfessionalServices(
   rule: RuleDefinition | null | undefined,
   allowCatalogActions: boolean,
 ): string {
-  const allServices = catalogServices(cfg);
-  const scope = professionalScope(professional, allServices);
+  const scope = professionalScope(professional);
   const ruleServices =
     rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
       ? selectedCatalogItems(cfg, rule)

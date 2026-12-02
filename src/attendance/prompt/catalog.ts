@@ -26,7 +26,7 @@ function formatCatalogLine(
 
   const price =
     item.kind === 'physical' || item.kind === 'digital'
-      ? (formatCatalogPrice(item) ?? item.price)
+      ? formatCatalogPrice(item)
       : formatServicePrice(item);
   if (price && !options.hidePrice) line += ` [Preço: ${price}]`;
 
