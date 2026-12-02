@@ -1,18 +1,20 @@
+import { h } from 'preact';
 import type { SimulationAction } from '../attendance/actions';
-import type { RuleDefinition } from '../rules/contract';
+import type { ListedRule, RuleDefinition } from '../rules/contract';
 import type { SupportedChannel } from '../channels/core/channels';
 import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,
   simulationFileType,
 } from '../attendance/simulation-media';
-import {
-  createChatAudioPlayers,
-  renderChatBubble,
-  renderChatMessageBody,
-} from './chat-message-view';
-import { html, renderHtml, type TrustedHtml } from './html';
+import { mountScreen } from './components';
 import { startSimulationRecording } from './simulation-recording';
+import {
+  type RecordingState,
+  SimulationPanel,
+  type SimulationTurn,
+  simulationActionLabels,
+} from './simulation/simulation-panel';
 
 type Media = { file: File; url: string; kind: 'audio' | 'image' | 'pdf' | 'text' };
 type Turn = {
@@ -38,11 +40,6 @@ type Session = {
   retry: boolean;
   cancelPending?: () => void;
 };
-const simulationActionLabels: Record<SimulationAction, string> = {
-  handoff: 'Encaminhamento simulado',
-  schedule: 'Agendamento simulado',
-  confirm: 'Confirmação de horário simulada',
-};
 const newSession = (ruleVersion = ''): Session => ({
   ruleVersion,
   turns: [],
@@ -55,41 +52,22 @@ const newSession = (ruleVersion = ''): Session => ({
 const root = document.getElementById('attendanceSimulation');
 if (root) {
   const field = (id: string) => document.getElementById(id);
-  const option = (label: string, value: string) => {
-    const item = document.createElement('option');
-    item.textContent = label;
-    item.value = value;
-    return item;
-  };
   const home = root.parentElement;
-  const returningCustomer = field('simulationReturningCustomer') as HTMLInputElement;
   let draftRule: (RuleDefinition & { name: string }) | undefined;
   let draftError: ((fields: Record<string, string>) => void) | undefined;
-  const messages = field('simulationMessages');
-  const input = field('simulationInput') as HTMLInputElement;
-  const ruleSelect = field('simulationRuleSelect') as unknown as HTMLSelectElement;
-  let rules: import('../rules/contract').ListedRule[] = [];
-  const channelSelect = field('simulationChannel') as unknown as HTMLSelectElement;
-  const fileInput = field('simulationFile') as HTMLInputElement;
-  const attach = field('simulationAttach');
-  const microphone = field('simulationRecord');
-  const reset = field('simulationReset');
-  const recordingCancel = field('simulationCancelRecording');
-  const retry = field('simulationRetry');
-  const notice = field('simulationNotice');
-  const preview = field('simulationAttachment');
-  const players = createChatAudioPlayers(() => messages);
+  let rules: ListedRule[] = [];
+  let ruleId = '';
+  let returning = false;
   const sessions = { whatsapp: newSession(), instagram: newSession() };
   let workspace = '';
   let channel: SupportedChannel = 'whatsapp';
+  let selectedChannel: SupportedChannel = 'whatsapp';
   let blocker = '';
   let canManage = false;
+  let ruleName = '';
   let recording:
     | { controller: AbortController; stop?: () => void; converting?: boolean }
     | undefined;
-  let previousTurns: Turn[];
-  let previousPending: Attempt | undefined;
-  let previousPreview: Media | undefined;
   let mediaId = 0;
   const audioSupported = () =>
     Boolean(
@@ -102,10 +80,7 @@ if (root) {
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date());
-  const visible = (element: HTMLElement, show: boolean) => {
-    element.hidden = !show;
-    element.classList.toggle('hidden', !show);
-  };
+
   function discardRecording() {
     recording?.controller.abort();
     recording = undefined;
@@ -117,101 +92,28 @@ if (root) {
     for (const item of state.turns) if (item.attachment) URL.revokeObjectURL(item.attachment.url);
   }
 
-  function renderTurn(turn: Omit<Turn, 'context'>) {
-    const media = turn.attachment;
-    let bodyHtml: TrustedHtml;
-    if (media?.kind === 'audio' || media?.kind === 'image') {
-      bodyHtml = renderChatMessageBody(
-        {
-          id: turn.id,
-          media_type: media.kind,
-          media_key: true,
-          body: turn.transcript ? '[Áudio transcrito]: ' + turn.transcript : turn.content,
-          caption: media.kind === 'audio' ? turn.content : undefined,
-        },
-        () => media.url,
-        'indisponível',
-      );
-    } else {
-      bodyHtml = html`${
-        media
-          ? html`<a class="pazo-text-button" href="${media.url}" download="${media.file.name}"
-              ><i class="fa-regular fa-file-lines" aria-hidden="true"></i>${media.file.name}</a
-            >`
-          : ''
-      }<div class="whitespace-pre-wrap break-words">${turn.content}</div>`;
-    }
-    if (turn.action) {
-      bodyHtml = html`${bodyHtml}<p class="pazo-simulation-action">
-          ${simulationActionLabels[turn.action]}
-        </p>`;
-    }
-    return renderChatBubble({ isPatient: turn.role === 'user', bodyHtml, timeStr: turn.time });
-  }
+  const view = (media?: Media) =>
+    media ? { name: media.file.name, url: media.url, kind: media.kind } : undefined;
 
-  function renderMessages(state: Session) {
-    const pending = state.sending ? state.attempt : undefined;
-    if (previousTurns === state.turns && previousPending === pending) return;
-    previousTurns = state.turns;
-    previousPending = pending;
-    players.pause();
-    const content: TrustedHtml[] = state.turns.map(renderTurn);
-    if (pending)
-      content.push(
-        renderTurn({
-          id: 'sim-pending',
-          role: 'user',
-          content: pending.text,
-          attachment: pending.attachment,
-          time: time(),
-        }),
-      );
-    renderHtml(
-      messages,
-      content.length
-        ? html`${content}`
-        : html`<div class="h-full flex items-center justify-center text-neutral-400 text-xs">
-            Escreva como se fosse um cliente do negócio.
-          </div>`,
-    );
-    players.bindAudioPlayers();
-    messages.scrollTop = messages.scrollHeight;
+  function recordingState(): RecordingState {
+    if (!recording) return 'idle';
+    if (recording.converting) return 'converting';
+    return recording.stop ? 'recording' : 'waiting';
   }
 
   function render() {
     const state = active();
     const ready = !blocker;
     const editable = canManage && ready && !state.sending;
-    visible(root, canManage);
-    const form = field('simulationForm');
-    form.classList.toggle('pazo-simulation-locked', !ready);
-    if (ready) {
-      form.removeAttribute('tabindex');
-      form.removeAttribute('aria-label');
-    } else {
-      form.tabIndex = 0;
-      form.setAttribute('aria-label', 'Selecione uma regra para começar.');
-    }
-    field('simulationChannelIcon').className = 'fa-brands fa-' + channel;
+    root.hidden = !canManage;
     root.dataset.channelTheme = channel;
-    input.disabled = !editable;
-    attach.disabled = !editable || Boolean(recording);
-    microphone.disabled =
-      !editable || Boolean(recording && (!recording.stop || recording.converting));
-    microphone.setAttribute('aria-label', recording ? 'Concluir gravação' : 'Gravar áudio');
-    microphone.firstElementChild.className = recording
-      ? 'fa-solid fa-stop'
-      : 'fa-solid fa-microphone';
-    field('simulationSend').disabled =
-      !editable || Boolean(recording) || (!state.draft.trim() && !state.attachment);
-    reset.disabled =
+    const resetDisabled =
       !state.turns.length &&
       !state.draft &&
       !state.attachment &&
       !state.sending &&
       !recording &&
       !state.error;
-    visible(reset, ready || !reset.disabled);
     const status = recording
       ? recording.converting
         ? 'Preparando áudio…'
@@ -221,35 +123,50 @@ if (root) {
       : state.sending
         ? 'A IA está respondendo…'
         : state.error;
-    notice.textContent = status;
-    visible(notice, Boolean(status));
-    visible(retry, editable && state.retry && !recording);
-    visible(recordingCancel, Boolean(recording));
-    if (previousPreview !== state.attachment) {
-      previousPreview = state.attachment;
-      preview.replaceChildren();
-      if (state.attachment) {
-        const name = document.createElement('span');
-        name.textContent = state.attachment.file.name;
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'pazo-text-button';
-        remove.textContent = 'Remover anexo';
-        remove.onclick = () => setAttachment(undefined);
-        preview.append(name, remove);
-        if (state.attachment.kind === 'audio') {
-          const player = document.createElement('audio');
-          player.controls = true;
-          player.src = state.attachment.url;
-          player.setAttribute('aria-label', 'Ouvir áudio antes de enviar');
-          preview.append(player);
-        }
-      }
-    }
-    const remove = preview.querySelector('button');
-    if (remove) remove.disabled = !editable || Boolean(recording);
-    visible(preview, Boolean(state.attachment) && !state.sending);
-    renderMessages(state);
+    const pending = state.sending ? state.attempt : undefined;
+    const turns: SimulationTurn[] = state.turns.map((turn) => ({
+      id: turn.id,
+      role: turn.role,
+      content: turn.content,
+      time: turn.time,
+      attachment: view(turn.attachment),
+      transcript: turn.transcript,
+      action: turn.action,
+    }));
+    mountScreen(
+      root,
+      h(SimulationPanel, {
+        state: {
+          channel,
+          rules: rules.map((rule) => ({ value: rule.id, label: rule.name })),
+          rule: ruleId,
+          draft: Boolean(draftRule),
+          ruleName,
+          returning,
+          turns,
+          pending: pending
+            ? {
+                id: 'sim-pending',
+                role: 'user',
+                content: pending.text,
+                attachment: view(pending.attachment),
+                time: time(),
+              }
+            : undefined,
+          message: state.draft,
+          ready,
+          editable,
+          recording: recordingState(),
+          status,
+          retry: state.retry,
+          resetVisible: ready || !resetDisabled,
+          resetDisabled,
+          attachment: view(state.attachment),
+          sending: state.sending,
+        },
+        actions,
+      }),
+    );
   }
 
   function setAttachment(file: File | undefined) {
@@ -288,8 +205,8 @@ if (root) {
     state.error = '';
     render();
     const data = {
-      ...(draftRule ? { draftRule } : { ruleId: ruleSelect.value }),
-      ...(returningCustomer?.checked ? { returningCustomer: true } : {}),
+      ...(draftRule ? { draftRule } : { ruleId }),
+      ...(returning ? { returningCustomer: true } : {}),
       ...(state.previousRequestId ? { previousRequestId: state.previousRequestId } : {}),
       channel: origin,
       requestId: attempt.id,
@@ -359,7 +276,6 @@ if (root) {
       state.draft = '';
       state.attachment = undefined;
       state.attempt = undefined;
-      if (origin === channel) input.value = '';
     } catch {
       if (sessions[origin] === state) {
         state.error = 'Não foi possível concluir o envio. Tente novamente.';
@@ -413,12 +329,11 @@ if (root) {
   }
 
   const closeMedia = () => {
-    players.pause();
-    preview.querySelector('audio')?.pause();
+    for (const audio of Array.from(root.querySelectorAll('audio'))) audio.pause();
     const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
     if (modal?.dataset.simulation === 'true') {
       modal.close();
-      field('lightboxImg').src = '';
+      (field('lightboxImg') as HTMLImageElement).src = '';
       delete modal.dataset.simulation;
     }
   };
@@ -435,51 +350,96 @@ if (root) {
         draftRule = undefined;
         draftError = undefined;
         home?.append(root);
-        ruleSelect.hidden = false;
       }
-      if (returningCustomer) returningCustomer.checked = false;
+      returning = false;
       rules = [];
-      ruleSelect.replaceChildren(option('Selecione uma regra', ''));
+      ruleId = '';
     }
     workspace = scope;
-    const nextChannel = channelSelect.value === 'instagram' ? 'instagram' : 'whatsapp';
-    const selected = rules.find((rule) => rule.id === ruleSelect.value);
+    const selected = rules.find((rule) => rule.id === ruleId);
     const version = JSON.stringify([
-      returningCustomer?.checked === true,
+      returning,
       draftRule ?? (selected ? selected.id + ':' + selected.updated_at : ''),
     ]);
     const changed =
-      workspaceChanged || nextChannel !== channel || sessions[channel].ruleVersion !== version;
+      workspaceChanged || selectedChannel !== channel || sessions[channel].ruleVersion !== version;
     if (changed) {
       discardRecording();
       closeMedia();
-      fileInput.value = '';
       for (const key of ['whatsapp', 'instagram'] as const) {
         clearSession(sessions[key]);
         sessions[key] = newSession(version);
       }
     }
-    channel = nextChannel;
+    channel = selectedChannel;
     blocker = selected || draftRule ? '' : 'Selecione uma regra para simular.';
-    field('simulationRule').textContent = draftRule
-      ? 'Rascunho · ' + draftRule.name
-      : selected?.name || '';
-    if (input.value !== active().draft) input.value = active().draft;
+    ruleName = draftRule ? 'Rascunho · ' + draftRule.name : selected?.name || '';
     render();
   }
+
+  const actions = {
+    onRule: (next: string) => {
+      ruleId = next;
+      refresh();
+    },
+    onChannel: (next: SupportedChannel) => {
+      selectedChannel = next;
+      refresh();
+    },
+    onReturning: (next: boolean) => {
+      returning = next;
+      refresh();
+    },
+    onReset: () => {
+      discardRecording();
+      closeMedia();
+      clearSession(active());
+      sessions[channel] = newSession(active().ruleVersion);
+      render();
+      field('simulationInput')?.focus();
+    },
+    onMessage: (message: string) => {
+      const state = active();
+      state.draft = message;
+      if (state.attempt) {
+        state.attempt = undefined;
+        state.retry = false;
+        state.error = '';
+      }
+      render();
+    },
+    onSubmit: () => void submit(),
+    onFile: (file: File | undefined) => {
+      if (file) setAttachment(file);
+    },
+    onRecord: () => void record(),
+    onCancelRecording: () => {
+      discardRecording();
+      render();
+    },
+    onRetry: () => void submit(),
+    onRemoveAttachment: () => setAttachment(undefined),
+    onImage: (url: string) => {
+      const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
+      if (!modal) return;
+      (field('lightboxImg') as HTMLImageElement).src = url;
+      (field('lightboxDownloadBtn') as HTMLAnchorElement).href = url;
+      modal.dataset.simulation = 'true';
+      if (!modal.open) modal.showModal();
+    },
+  };
+
   window.setAttendanceSimulationDraft = (draft, onError) => {
     if (!draft && !draftRule) return;
     draftRule = draft;
     draftError = onError;
     (draft ? field('draftSimulationSlot') : home)?.append(root);
-    ruleSelect.hidden = Boolean(draft);
     refresh();
     if (draft) {
       root.hidden = false;
-      input.focus();
+      field('simulationInput')?.focus();
     }
   };
-  returningCustomer?.addEventListener('change', refresh);
   window.refreshAttendanceSimulation = refresh;
   window.pauseAttendanceSimulation = () => {
     discardRecording();
@@ -487,74 +447,11 @@ if (root) {
     render();
   };
   window.addEventListener('pagehide', window.pauseAttendanceSimulation);
-  channelSelect.addEventListener('change', refresh);
-  ruleSelect.addEventListener('change', refresh);
   window.refreshSimulationRules = (items) => {
     refresh();
-    const selected = ruleSelect.value;
     rules = items;
-    ruleSelect.replaceChildren(
-      option('Selecione uma regra', ''),
-      ...items.map((item) => option(item.name, item.id)),
-    );
-    ruleSelect.value = items.some((item) => item.id === selected) ? selected : '';
+    if (!items.some((item) => item.id === ruleId)) ruleId = '';
     refresh();
-    window.pazoUI?.refresh();
   };
-
-  input.addEventListener('input', () => {
-    const state = active();
-    state.draft = input.value;
-    if (state.attempt) {
-      state.attempt = undefined;
-      state.retry = false;
-      state.error = '';
-    }
-    render();
-  });
-  attach.addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', () => {
-    const file = fileInput.files?.[0];
-    fileInput.value = '';
-    if (file) setAttachment(file);
-  });
-  microphone.addEventListener('click', record);
-  recordingCancel.addEventListener('click', () => {
-    discardRecording();
-    render();
-  });
-  retry.addEventListener('click', submit);
-  field('simulationForm').addEventListener('submit', (event) => {
-    event.preventDefault();
-    void submit();
-  });
-  reset.addEventListener('click', () => {
-    discardRecording();
-    closeMedia();
-    clearSession(active());
-    sessions[channel] = newSession(active().ruleVersion);
-    fileInput.value = '';
-    input.value = '';
-    render();
-    input.focus();
-  });
-  messages.addEventListener('click', (event) => {
-    const control = event.target.closest('[data-chat-action]');
-    if (!control) return;
-    const id = control.dataset.msgId;
-    if (control.dataset.chatAction === 'play') players.toggleAudioPlayback(id);
-    if (control.dataset.chatAction === 'transcript') players.toggleAudioTranscript(id);
-    if (control.dataset.chatAction === 'image') {
-      const media =
-        active().turns.find((turn) => turn.id === id)?.attachment ??
-        (id === 'sim-pending' ? active().attempt?.attachment : undefined);
-      const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
-      if (!media || !modal) return;
-      field('lightboxImg').src = media.url;
-      field('lightboxDownloadBtn').href = media.url;
-      modal.dataset.simulation = 'true';
-      if (!modal.open) modal.showModal();
-    }
-  });
   refresh();
 }

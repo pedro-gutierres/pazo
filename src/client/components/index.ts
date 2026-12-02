@@ -4,6 +4,7 @@ export { Badge, type BadgeTone } from './badge';
 export { InstagramIcon, PazoLogo, WhatsAppIcon } from './brand-icons';
 export { Button, type ButtonVariant } from './button';
 export { Card } from './card';
+export { type ChatAuthor, ChatAudio, ChatBubble, ChatFile, ChatImage, ChatText } from './chat';
 export { cx } from './cx';
 export { Diamond } from './diamond';
 export { EmptyState } from './empty-state';
