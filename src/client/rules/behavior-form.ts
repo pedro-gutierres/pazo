@@ -7,7 +7,7 @@ import {
   existing,
   type Parts,
 } from '../rules-page';
-import { catalogFieldsState } from './catalog-fields';
+import { catalogFieldsState } from './config-fields';
 import type { RuleBehavior } from '../../rules/contract';
 import { validateRuleBehavior } from '../../rules/validation';
 import { mountScreen } from '../components';

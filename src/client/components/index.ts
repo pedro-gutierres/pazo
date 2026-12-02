@@ -14,6 +14,8 @@ export {
   FormSection,
   HelpButton,
   InputField,
+  PanelSection,
+  SelectControl,
   type SelectOption,
   SelectField,
   TextAreaField,

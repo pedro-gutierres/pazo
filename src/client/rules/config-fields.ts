@@ -1,0 +1,438 @@
+import { h } from 'preact';
+import type { AttendanceObjective } from '../../rules/contract';
+import { formatCatalogPrice, formatServicePrice } from '../../catalog/price';
+import { catalogApi } from '../catalog-api';
+import { ruleWorkspace } from '../rules-api';
+import { mountScreen } from '../components';
+import {
+  type Parts,
+  dirtyRef,
+  digitsOnly,
+  existing,
+  fields,
+  identity,
+  objective,
+  workspace,
+} from '../rules-page';
+import { syncBehaviorVisibility } from './behavior-form';
+import { readDetails, renderDetails } from './details-form';
+import { refreshKnowledgePanel } from './knowledge-panel';
+import { registerPlaybook, setPlaybookTargets } from './playbook';
+import {
+  type CatalogChoice,
+  type ConfigState,
+  type MeetingView,
+  qualificationHelp,
+  RuleConfigFields,
+  RuleIdentity,
+  type ServiceCondition,
+  type TeamCopy,
+} from './rule-config-fields';
+
+/** Condição dos serviços e se ela deve ser deduzida dos serviços salvos. */
+export const catalogFieldsState = {
+  serviceCondition: 'paid' as ServiceCondition,
+  inferServiceCondition: false,
+  hasOnlyFreeServices: false,
+};
+
+const emptyMeeting = (): MeetingView => ({
+  loading: false,
+  loaded: false,
+  hint: '',
+  services: [],
+  serviceId: '',
+  professionals: [],
+  closers: [],
+  solo: false,
+});
+
+let state: ConfigState = {
+  teamCopy: 'neutral',
+  condition: 'paid',
+  catalog: { status: 'loading', message: '', choices: [], canCreate: false },
+  guidance: {},
+  checked: [],
+  order: [],
+  mode: '',
+  optionalPhone: false,
+  meeting: emptyMeeting(),
+  soloWorkspace: false,
+};
+/** Muda a cada novo desenho completo, para recriar os campos do zero. */
+let version = 0;
+let editing = false;
+let onChangeObjective = () => {};
+let serviceIds = new Map<string, number[]>();
+let pricingById = new Map<string, string>();
+let allProfessionals: { id: number; name: string }[] = [];
+
+export function catalogObjective(key?: AttendanceObjective) {
+  return key === 'schedule_service' || key === 'sell_link';
+}
+
+export function catalogOrder() {
+  return state.order;
+}
+
+export function selectedMeetingClosers() {
+  if (state.meeting.solo) return state.meeting.professionals.map((pro) => pro.id);
+  return Array.from(
+    fields.querySelectorAll<HTMLInputElement>('[name="professional_ids"]:checked'),
+  ).map((input) => Number(input.value));
+}
+
+function teamCopy(): TeamCopy {
+  const raw = window.workspaceTeamStructure?.() ?? (state.meeting.solo ? 'solo' : null);
+  return raw === 'solo' ? 'solo' : raw === 'team' ? 'team' : 'neutral';
+}
+
+function drawIdentity() {
+  if (identity) mountScreen(identity, h(RuleIdentity, { objective, editing, onChangeObjective }));
+}
+
+/** Desenha o nome da regra; chamado na carga para o campo existir desde o início. */
+export function initIdentity(onChange: () => void) {
+  onChangeObjective = onChange;
+  drawIdentity();
+}
+
+export function setIdentity(nextEditing: boolean) {
+  editing = nextEditing;
+  drawIdentity();
+}
+
+function draw() {
+  if (!fields) return;
+  state = {
+    ...state,
+    objective,
+    teamCopy: teamCopy(),
+    soloWorkspace: window.isSoloWorkspace?.() === true,
+  };
+  mountScreen(fields, h(RuleConfigFields, { key: version, state, actions }));
+}
+
+function update(next: Partial<ConfigState>) {
+  state = { ...state, ...next };
+  draw();
+}
+
+function meeting(next: Partial<MeetingView>) {
+  update({ meeting: { ...state.meeting, ...next } });
+}
+
+/** Sincroniza comportamento, assuntos das dúvidas e resumo com os itens marcados. */
+function syncCatalogChoices() {
+  const service = objective === 'schedule_service';
+  const checked = state.checked;
+  catalogFieldsState.hasOnlyFreeServices =
+    service &&
+    ((checked.length > 0 && checked.every((id) => pricingById.get(id) === 'free')) ||
+      (checked.length === 0 && catalogFieldsState.serviceCondition === 'free'));
+  syncBehaviorVisibility();
+  const names = new Map(state.catalog.choices.map((item) => [item.id, item.name]));
+  setPlaybookTargets(checked.map((id) => ({ id, name: names.get(id) ?? id })));
+  refreshKnowledgePanel();
+}
+
+function closersFor(serviceId: string, selected: number[] | null) {
+  const allowed = serviceIds.get(serviceId);
+  const professionals = allProfessionals.filter((pro) => !allowed || allowed.includes(pro.id));
+  const closers =
+    state.meeting.solo || selected === null
+      ? professionals.map((pro) => pro.id)
+      : selected.filter((id) => professionals.some((pro) => pro.id === id));
+  return { professionals, closers };
+}
+
+function meetingHint(serviceId: string, professionals: unknown[]) {
+  if (!state.meeting.services.length) return 'A reunião precisa de um serviço cadastrado.';
+  if (serviceId && !professionals.length)
+    return state.meeting.solo
+      ? 'Configure seus horários em Configurações para agendar reuniões.'
+      : 'Vincule pelo menos um closer ao serviço no catálogo.';
+  return '';
+}
+
+const actions = {
+  onCondition: (condition: ServiceCondition) => {
+    const draft = readDetails();
+    catalogFieldsState.serviceCondition = condition;
+    catalogFieldsState.inferServiceCondition = false;
+    renderDetails(draft);
+    (fields.querySelector('#ruleServicePricing') as HTMLElement | null)?.focus();
+  },
+  onChoice: (id: string, checked: boolean) => {
+    const order = checked
+      ? state.order.includes(id)
+        ? state.order
+        : [...state.order, id]
+      : state.order.filter((item) => item !== id);
+    const ids = checked
+      ? [...new Set([...state.checked, id])]
+      : state.checked.filter((item) => item !== id);
+    captureGuidance();
+    update({ order, checked: ids });
+    syncCatalogChoices();
+  },
+  onMove: (id: string, delta: -1 | 1) => {
+    const order = [...state.order];
+    const index = order.indexOf(id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= order.length) return;
+    [order[index], order[target]] = [order[target], order[index]];
+    dirtyRef.value = true;
+    captureGuidance();
+    update({ order });
+  },
+  onCreateItem: () => {
+    const service = objective === 'schedule_service';
+    selectNavigationTab(service ? 'catalogo/servicos' : 'catalogo/produtos', {
+      createCatalogItem: true,
+      returnToRule: true,
+      servicePricing:
+        service && catalogFieldsState.serviceCondition !== 'both'
+          ? catalogFieldsState.serviceCondition
+          : undefined,
+    });
+  },
+  onMode: (mode: string) => {
+    update({ mode });
+    if (mode === 'local_agenda_with_room_link' && !state.meeting.loaded && !state.meeting.loading)
+      void refreshMeetingOptions(state.meeting.serviceId, pendingClosers);
+    window.pazoUI?.refresh();
+  },
+  onDigits: digitsOnly,
+  onService: (serviceId: string) => {
+    meeting({ serviceId, ...closersFor(serviceId, selectedMeetingClosers()) });
+    meeting({ hint: meetingHint(serviceId, state.meeting.professionals) });
+  },
+  onClosers: () => meeting({ closers: selectedMeetingClosers() }),
+  onRefreshMeeting: () => void refreshMeetingOptions(),
+};
+
+let pendingClosers: number[] | null = null;
+
+function captureGuidance() {
+  const guidance = { ...state.guidance };
+  for (const field of Array.from(
+    fields.querySelectorAll<HTMLTextAreaElement>('[data-catalog-guidance]'),
+  )) {
+    const id = field.closest('li')?.querySelector<HTMLInputElement>('[data-catalog-choice]')?.value;
+    if (id) guidance[id] = field.value;
+  }
+  state = { ...state, guidance };
+}
+
+/** Recria os campos da configuração para o objetivo atual, com os valores salvos. */
+export function startConfig(saved: Parts) {
+  version += 1;
+  const mode = typeof saved.attendance_mode === 'string' ? saved.attendance_mode : '';
+  pendingClosers = Array.isArray(saved.professional_ids)
+    ? (saved.professional_ids as number[])
+    : null;
+  const optionalPhone =
+    existing?.objective_type === 'qualify_handoff' &&
+    existing.steps.attendance_mode === 'chat' &&
+    !existing.steps.whatsapp_phone;
+  if (objective === 'qualify_handoff')
+    registerPlaybook({
+      key: 'qualification_questions',
+      title: 'Perguntas de qualificação',
+      action: 'Adicionar pergunta',
+      required: false,
+      help: qualificationHelp,
+    });
+  if (objective === 'support_triage')
+    registerPlaybook({
+      key: 'faq_items',
+      title: 'Perguntas frequentes',
+      action: 'Adicionar pergunta',
+      required: true,
+    });
+  state = {
+    ...state,
+    condition: catalogFieldsState.serviceCondition,
+    catalog: { status: 'loading', message: '', choices: [], canCreate: false },
+    guidance: {},
+    checked: [],
+    order: [],
+    mode,
+    optionalPhone,
+    meeting: {
+      ...emptyMeeting(),
+      serviceId: typeof saved.service_id === 'string' ? saved.service_id : '',
+    },
+  };
+  drawIdentity();
+  draw();
+}
+
+/** Depois de preencher os valores salvos, ajusta o que depende deles e busca os dados. */
+export function finishConfig(saved: Parts) {
+  const policy = fields.querySelector<HTMLSelectElement>('[name="scheduling_policy"]');
+  if (
+    policy &&
+    saved.attendance_mode === 'local_agenda_with_room_link' &&
+    saved.scheduling_policy === undefined
+  )
+    policy.value = 'customer_preference';
+  if (state.mode === 'local_agenda_with_room_link')
+    void refreshMeetingOptions(state.meeting.serviceId, pendingClosers);
+  if (catalogObjective(objective)) void renderCatalogChoices(saved);
+}
+
+/** Limpa a configuração enquanto a pessoa ainda escolhe o objetivo. */
+export function clearConfig() {
+  version += 1;
+  if (fields) mountScreen(fields, null);
+  drawIdentity();
+}
+
+export function readCatalogChoice(): Parts {
+  const checked = new Map(
+    Array.from(fields.querySelectorAll<HTMLInputElement>('[data-catalog-choice]:checked')).map(
+      (item) => [item.value, item],
+    ),
+  );
+  const ordered = state.order.filter((id) => checked.has(id));
+  for (const id of checked.keys()) if (!ordered.includes(id)) ordered.push(id);
+  if (objective === 'schedule_service') return { service_ids: ordered };
+  return {
+    products: ordered.map((id) => ({
+      id,
+      guidance:
+        checked
+          .get(id)
+          ?.closest('li')
+          ?.querySelector<HTMLTextAreaElement>('[data-catalog-guidance]')
+          ?.value.trim() || undefined,
+    })),
+  };
+}
+
+export async function renderCatalogChoices(saved: Parts) {
+  if (!catalogObjective(objective)) return;
+  const service = objective === 'schedule_service';
+  const selected = new Map<string, string>(
+    service
+      ? ((saved.service_ids as string[]) ?? []).map((id) => [id, ''])
+      : ((saved.products as { id: string; guidance?: string }[]) ?? []).map((item) => [
+          item.id,
+          item.guidance ?? '',
+        ]),
+  );
+  const activeWorkspace = workspace;
+  const activeVersion = version;
+  update({ catalog: { status: 'loading', message: '', choices: [], canCreate: false } });
+  try {
+    const data = await catalogApi.list(activeWorkspace);
+    if (activeVersion !== version || activeWorkspace !== ruleWorkspace()) return;
+    if (service && catalogFieldsState.inferServiceCondition) {
+      catalogFieldsState.inferServiceCondition = false;
+      const savedPricings = new Set(
+        Array.from(selected.keys())
+          .map((id) => data.items.find((item) => item.id === id)?.pricing)
+          .filter(
+            (pricing): pricing is 'paid' | 'free' => pricing === 'paid' || pricing === 'free',
+          ),
+      );
+      catalogFieldsState.serviceCondition =
+        savedPricings.size > 1 ? 'both' : savedPricings.has('free') ? 'free' : 'paid';
+    }
+    const condition = catalogFieldsState.serviceCondition;
+    const both = service && condition === 'both';
+    const matches = data.items.filter(
+      (item) =>
+        item.eligible &&
+        (service
+          ? item.kind === 'service' && (both || item.pricing === condition)
+          : item.kind === 'physical' || item.kind === 'digital'),
+    );
+    const choices: CatalogChoice[] = matches.map((item) => ({
+      id: item.id,
+      name: item.name,
+      details: [
+        service ? item.duration : item.kind === 'physical' ? 'Físico' : 'Digital',
+        both ? (item.pricing === 'free' ? 'Gratuito' : 'Pago') : '',
+        service ? formatServicePrice(item) : formatCatalogPrice(item),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    }));
+    for (const id of selected.keys()) {
+      if (choices.some((item) => item.id === id)) continue;
+      const entry = data.items.find((item) => item.id === id);
+      if (!service || !entry?.eligible)
+        choices.push({
+          id,
+          name: entry?.name ?? 'Item removido',
+          details: 'Indisponível. Desmarque para salvar.',
+        });
+    }
+    pricingById = new Map(matches.map((item) => [item.id, item.pricing]));
+    const visible = new Set(choices.map((item) => item.id));
+    const checked = Array.from(selected.keys()).filter((id) => visible.has(id));
+    update({
+      condition,
+      catalog: { status: 'ready', message: '', choices, canCreate: !matches.length },
+      guidance: Object.fromEntries(selected),
+      checked,
+      order: checked,
+    });
+    syncCatalogChoices();
+  } catch (error) {
+    if (activeVersion === version && activeWorkspace === ruleWorkspace())
+      update({
+        catalog: { status: 'error', message: error.message, choices: [], canCreate: false },
+      });
+  }
+}
+
+/** Busca serviços e closers para a reunião; sem argumentos, mantém o que está marcado. */
+export async function refreshMeetingOptions(
+  initialService?: string,
+  initialClosers?: number[] | null,
+) {
+  if (!fields.querySelector('[name="service_id"]')) return;
+  const activeWorkspace = workspace;
+  const activeVersion = version;
+  const selectedService = initialService ?? state.meeting.serviceId;
+  const preferred = initialClosers === undefined ? selectedMeetingClosers() : initialClosers;
+  meeting({
+    loading: true,
+    hint:
+      state.meeting.solo || window.isSoloWorkspace?.() === true
+        ? 'Carregando serviços…'
+        : 'Carregando serviços e closers…',
+  });
+  try {
+    const data = await catalogApi.list(activeWorkspace);
+    if (ruleWorkspace() !== activeWorkspace || activeVersion !== version) return;
+    const choices = data.items.filter((item) => item.kind === 'service' && item.eligible);
+    serviceIds = new Map(choices.map((item) => [item.id, item.professional_ids]));
+    allProfessionals = data.professionals.map((pro) => ({ id: pro.id, name: pro.name }));
+    const services = choices.map((item) => ({
+      id: item.id,
+      label: item.name + ' · ' + item.duration,
+    }));
+    const serviceId = services.some((item) => item.id === selectedService) ? selectedService : '';
+    state = {
+      ...state,
+      meeting: {
+        ...state.meeting,
+        solo: data.team_structure === 'solo',
+        services,
+        loaded: true,
+        loading: false,
+      },
+    };
+    const { professionals, closers } = closersFor(serviceId, preferred);
+    meeting({ serviceId, professionals, closers, hint: meetingHint(serviceId, professionals) });
+    window.pazoUI?.refresh();
+  } catch (error) {
+    if (ruleWorkspace() === activeWorkspace && activeVersion === version)
+      meeting({ loading: false, hint: error.message });
+  }
+}

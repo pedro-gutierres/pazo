@@ -21,8 +21,13 @@ let nextUid = 0;
 
 /** Marca o lugar de uma lista no HTML do formulário; `loadPlaybook` a desenha ali. */
 export function playbookSlot(spec: PlaybookSpec): TrustedHtml {
-  groups.set(spec.key, { spec, container: null, rows: [] });
+  registerPlaybook(spec);
   return html`<div data-playbook-mount="${spec.key}"></div>`;
+}
+
+/** Registra uma lista que um componente desenha com `data-playbook-mount`. */
+export function registerPlaybook(spec: PlaybookSpec) {
+  groups.set(spec.key, { spec, container: null, rows: [] });
 }
 
 function rowElement(group: Group, uid: number) {

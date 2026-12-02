@@ -78,32 +78,37 @@ type SelectProps = Omit<PartialSelectHTMLAttributes<HTMLSelectElement>, 'id' | '
   hidden?: boolean;
 };
 
+type SelectControlProps = Omit<
+  PartialSelectHTMLAttributes<HTMLSelectElement>,
+  'label' | 'class' | 'role' | 'multiple'
+> & { options: SelectOption[] };
+
 /** Seletor nativo estilizado (`data-native` dispensa o controle antigo do painel). */
+export function SelectControl({ options, ...rest }: SelectControlProps) {
+  return (
+    <span class="relative block">
+      <select data-native class={cx(controlClass, 'h-11 appearance-none pr-9')} {...rest}>
+        {options.map(({ value, label: text, selected, ...data }) => (
+          <option key={value} value={value} selected={selected} {...data}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pz-muted"
+      >
+        <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+    </span>
+  );
+}
+
 export function SelectField({ id, label, options, help, hint, shell, hidden, ...rest }: SelectProps) {
   return (
     <FieldShell id={id} label={label} help={help} hint={hint} hidden={hidden} {...shell}>
-      <span class="relative block">
-        <select
-          id={id}
-          data-native
-          aria-describedby={hint ? `${id}-hint` : undefined}
-          class={cx(controlClass, 'h-11 appearance-none pr-9')}
-          {...rest}
-        >
-          {options.map(({ value, label: text, selected, ...data }) => (
-            <option key={value} value={value} selected={selected} {...data}>
-              {text}
-            </option>
-          ))}
-        </select>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pz-muted"
-        >
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-        </svg>
-      </span>
+      <SelectControl id={id} options={options} aria-describedby={hint ? `${id}-hint` : undefined} {...rest} />
     </FieldShell>
   );
 }
@@ -163,6 +168,23 @@ type SectionProps = {
 } & Record<`data-${string}`, string | boolean | undefined>;
 
 /** Grupo de campos com título, em superfície de painel. */
+/** Seção de formulário com título `h3`, em superfície de painel. */
+export function PanelSection({ title, help, hidden, children, ...data }: SectionProps) {
+  return (
+    <section
+      class="flex min-w-0 flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5"
+      hidden={hidden}
+      {...data}
+    >
+      <h3 class="m-0 flex items-center gap-1.5 text-base font-semibold text-pz-ink">
+        <span>{title}</span>
+        {help && <HelpButton title={title} text={help} />}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 export function FormSection({ title, help, hidden, children, ...data }: SectionProps) {
   return (
     <fieldset

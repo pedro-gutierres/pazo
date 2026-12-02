@@ -8,14 +8,21 @@ import {
 } from '../rules/contract';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace, rulesApi, confirmRuleAction, confirmRuleImpact } from './rules-api';
-import { renderCatalogChoices, catalogFieldsState } from './rules/catalog-fields';
+import {
+  catalogFieldsState,
+  catalogObjective,
+  clearConfig,
+  initIdentity,
+  readCatalogChoice,
+  refreshMeetingOptions,
+  renderCatalogChoices,
+  setIdentity,
+} from './rules/config-fields';
 import { initBehaviorPanel, loadBehavior, readBehavior } from './rules/behavior-form';
 import { renderDetails, readDetails } from './rules/details-form';
 import { refreshKnowledgePanel } from './rules/knowledge-panel';
 import type { FormField } from './form-ui';
 import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
-import { refreshMeetingOptions } from './rules/meeting-fields';
-import { catalogObjective, readCatalogChoice } from './rules/catalog-selection';
 import {
   clearDirectory,
   focusDirectory,
@@ -66,7 +73,9 @@ export function digitsOnly(event: Event) {
   const digits = input.value.replace(/\D+/g, '');
   if (input.value !== digits) input.value = digits;
 }
-const nameInput = detailsForm?.querySelector('[name="name"]') as unknown as HTMLInputElement;
+function nameInput() {
+  return detailsForm.querySelector('[name="name"]') as unknown as HTMLInputElement;
+}
 
 export let workspace = '';
 let requestVersion = 0;
@@ -78,6 +87,7 @@ export const dirtyRef = { value: false };
 let writing = false;
 
 function setStep(step: 1 | 2) {
+  setIdentity(Boolean(existing));
   showStep(step, existing, objective);
 }
 
@@ -134,13 +144,13 @@ async function openEditor(options: Entry = {}) {
     objective = source?.objective_type;
     catalogFieldsState.serviceCondition = 'paid';
     catalogFieldsState.inferServiceCondition = source?.objective_type === 'schedule_service';
-    nameInput.value = duplicating
+    nameInput().value = duplicating
       ? ('Cópia de ' + source.name).slice(0, ruleTextLimits.name)
       : existing?.name || '';
     loadBehavior(source?.behavior);
     if (source) renderDetails(source.steps);
     else {
-      fields.replaceChildren();
+      clearConfig();
       replies.replaceChildren();
     }
     dirtyRef.value = false;
@@ -249,11 +259,7 @@ window.loadRulesView = (options: Entry = {}) => {
     scope === workspace
   ) {
     const saved = readCatalogChoice();
-    const picker = fields.querySelector('[data-catalog-picker]');
-    if (picker) {
-      picker.replaceWith(picker.cloneNode(false));
-      return renderCatalogChoices(saved);
-    }
+    if (fields.querySelector('[data-catalog-picker]')) return renderCatalogChoices(saved);
   }
   if (options.createRule || options.ruleId || options.duplicateRuleId) return openEditor(options);
   return loadDirectory();
@@ -270,9 +276,6 @@ if (overview) {
     onDuplicate: (duplicateRuleId) => {
       if (!writing) void openEditor({ duplicateRuleId });
     },
-  });
-  document.getElementById('changeRuleObjective').addEventListener('click', () => {
-    if (!writing) showObjectivePicker();
   });
   detailsForm.addEventListener('input', () => {
     dirtyRef.value = true;
@@ -307,14 +310,14 @@ if (overview) {
         {
           ...validateRuleDefinition(objective, readDetails()),
           behavior: readBehavior(),
-          name: validRuleName(nameInput.value),
+          name: validRuleName(nameInput().value),
         },
         (errors) => {
           if (errors.steps) showSection('ruleConfig');
           if (errors.behavior) showSection('ruleBehavior');
           if (errors.name) {
             showSection('ruleConfig');
-            window.pazoUI.showFieldErrors([{ field: nameInput, message: errors.name }]);
+            window.pazoUI.showFieldErrors([{ field: nameInput(), message: errors.name }]);
           }
           showError(Object.values(errors).join(' '));
         },
@@ -386,7 +389,7 @@ if (overview) {
       const payload = {
         ...definition,
         behavior: readBehavior(),
-        name: nameInput.value.trim(),
+        name: nameInput().value.trim(),
         ...(previous ? { updated_at: previous.updated_at } : {}),
       };
       const send = (body: unknown) =>
@@ -454,6 +457,9 @@ if (overview) {
     }
   };
   initBehaviorPanel();
+  initIdentity(() => {
+    if (!writing) showObjectivePicker();
+  });
   initEditorShell({
     onSection: (section) => {
       showSection(section);

@@ -2,7 +2,7 @@ import type { RuleBehavior } from '../../rules/contract';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { existing, fields, objective } from '../rules-page';
 import { readBehavior } from './behavior-form';
-import { selectedCatalogOrderRef } from './catalog-selection';
+import { catalogOrder } from './config-fields';
 import { h } from 'preact';
 import { mountScreen } from '../components';
 import {
@@ -109,7 +109,7 @@ function offerContent(): KnowledgeOffers {
       text: 'Escolha como encaminhar ou agendar para a IA saber qual é o próximo passo.',
     };
   }
-  const ids = selectedCatalogOrderRef.value;
+  const ids = catalogOrder();
   if (!ids.length)
     return {
       kind: 'note',

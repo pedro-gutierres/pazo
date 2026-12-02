@@ -1,5 +1,5 @@
 import { type AttendanceObjective, ruleDescriptions, ruleObjectives } from '../../rules/contract';
-import { Button, cx } from '../components';
+import { Button, cx, HelpButton } from '../components';
 
 export type EditorSection = 'ruleConfig' | 'ruleReplies' | 'ruleBehavior' | 'ruleKnowledge';
 
@@ -90,16 +90,11 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
                 />
                 <strong class="block text-base font-semibold text-pz-ink">{title}</strong>
               </label>
-              <button
-                type="button"
-                class="pazo-inline-help shrink-0"
+              <HelpButton
+                title={title}
+                text={ruleDescriptions[key].summary}
                 data-rule-objective-help={key}
-                aria-label={`Ajuda sobre ${title.toLocaleLowerCase('pt-BR')}`}
-                data-pazo-help={ruleDescriptions[key].summary}
-                data-pazo-help-hover
-              >
-                ?
-              </button>
+              />
             </div>
           );
         })}

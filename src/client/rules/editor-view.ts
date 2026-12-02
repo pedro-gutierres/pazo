@@ -90,8 +90,6 @@ export function showStep(
     objective,
     pickerKey: step === 1 ? state.pickerKey + 1 : state.pickerKey,
   });
-  const change = document.getElementById('changeRuleObjective');
-  if (change) change.hidden = !existing;
   window.syncAdaptiveTeamCopy?.();
   if (step === 2) showSection('ruleConfig');
   const heading = document.getElementById('ruleEditorHeading');
