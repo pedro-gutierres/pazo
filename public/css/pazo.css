@@ -793,9 +793,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 
 
 .crm-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;align-items:end}
-.crm-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(248px,1fr);align-items:start;gap:14px;overflow-x:auto;padding-bottom:12px}
-.crm-column{min-width:0;display:grid;gap:10px;padding:12px;background:var(--pazo-soft);border:1px solid var(--pazo-line);border-radius:12px}
-.crm-column-heading{border-left:3px solid;padding-left:10px}
 .crm-card{display:grid;gap:8px;border:1px solid var(--pazo-line);border-radius:12px;padding:12px 14px;background:var(--pazo-panel);overflow-wrap:anywhere;transition:border-color .15s ease}
 .crm-card:hover{border-color:var(--pazo-control-line)}
 .crm-chip{display:inline-flex;gap:5px;align-items:center;width:fit-content;border-radius:999px;border:1px solid var(--pazo-line);background:var(--pazo-soft);padding:2px 8px;font-size:11px;font-weight:500}
