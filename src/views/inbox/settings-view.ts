@@ -1,60 +1,81 @@
+import { icon } from '../../shared/icons';
+import { pz } from './pz-classes';
+
+// Páginas de conexão dos canais. src/client/whatsapp-connect.ts e instagram-connect.ts
+// preenchem os textos e mostram ou escondem os botões pelos ids.
+const card = `${pz.panel} flex flex-col gap-4 p-5`;
+const title = (id: string, channel: 'whatsapp' | 'instagram', text: string) =>
+  `<h2 id="${id}" class="m-0 flex items-center gap-2 text-base font-semibold text-pz-ink">${icon(channel, `h-5 w-5 ${channel === 'whatsapp' ? 'text-pz-whatsapp' : 'text-pz-instagram'}`)}${text}</h2>`;
+const status = 'm-0 text-sm font-semibold text-pz-ink';
+const strong = 'font-semibold text-pz-ink';
+
 export const INBOX_SETTINGS_VIEW_HTML = `
 <main id="viewSettings" class="hidden flex-1 overflow-y-auto relative">
-  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-  <section class="pazo-card space-y-3" id="settingsWhatsappCard" aria-labelledby="settingsWhatsappTitle">
-    <h2 id="settingsWhatsappTitle">Número do WhatsApp</h2>
-    <p id="settingsWhatsappStatus" class="text-sm font-semibold">Verificando conexão…</p>
-    <p id="settingsWhatsappNotice" class="pazo-field-hint" role="status"></p>
-    <div class="flex flex-wrap gap-2">
-      <button type="button" id="btnLaunchEmbeddedSignup" class="pazo-primary" disabled>Conectar WhatsApp</button>
-      <button type="button" id="btnWhatsappPin" class="pazo-secondary" hidden>Ver PIN de registro</button>
-      <button type="button" id="btnDisconnectWhatsapp" class="pazo-secondary" hidden>Desconectar</button>
+  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+  <section class="${card}" id="settingsWhatsappCard" aria-labelledby="settingsWhatsappTitle">
+    ${title('settingsWhatsappTitle', 'whatsapp', 'Número do WhatsApp')}
+    <div class="flex flex-col gap-1">
+      <p id="settingsWhatsappStatus" class="${status}">Verificando conexão…</p>
+      <p id="settingsWhatsappNotice" class="${pz.hint} empty:hidden" role="status"></p>
     </div>
-    <p id="settingsWhatsappHint" class="pazo-field-hint">Use um número novo ou conecte o número que você já usa no WhatsApp Business.</p>
-    <p id="settingsWhatsappSync" class="pazo-field-hint" role="status" hidden></p>
-    <dialog id="whatsappPinDialog" class="pazo-tracking-dialog pazo-card space-y-3" aria-labelledby="whatsappPinTitle">
-      <h3 id="whatsappPinTitle">PIN de registro do WhatsApp</h3>
-      <form id="whatsappPinForm" class="space-y-3">
-        <p class="pazo-field-hint">Confirme sua senha para ver o PIN deste número.</p>
-        <label class="block" for="whatsappPinPassword">Senha atual</label>
-        <input class="pazo-input w-full" id="whatsappPinPassword" name="currentPassword" type="password" autocomplete="current-password" required maxlength="128">
-        <button id="whatsappPinSubmit" class="pazo-primary" type="submit">Mostrar PIN</button>
-      </form>
-      <p id="whatsappPinResult" role="status"></p>
-      <form method="dialog"><button class="pazo-secondary">Fechar</button></form>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" id="btnLaunchEmbeddedSignup" class="${pz.primary}" disabled>Conectar WhatsApp</button>
+      <button type="button" id="btnWhatsappPin" class="${pz.secondary}" hidden>Ver PIN de registro</button>
+      <button type="button" id="btnDisconnectWhatsapp" class="${pz.secondary}" hidden>Desconectar</button>
+    </div>
+    <p id="settingsWhatsappHint" class="${pz.hint}">Use um número novo ou conecte o número que você já usa no WhatsApp Business.</p>
+    <p id="settingsWhatsappSync" class="${pz.hint}" role="status" hidden></p>
+    <dialog id="whatsappPinDialog" class="pazo-tracking-dialog pz-root font-pz text-pz-ink w-full max-w-sm rounded-xl border border-pz-line bg-pz-panel p-5" aria-labelledby="whatsappPinTitle">
+      <div class="flex flex-col gap-4">
+        <h3 id="whatsappPinTitle" class="m-0 text-base font-semibold text-pz-ink">PIN de registro do WhatsApp</h3>
+        <form id="whatsappPinForm" class="flex flex-col gap-3">
+          <p class="${pz.hint}">Confirme sua senha para ver o PIN deste número.</p>
+          <div class="${pz.field}">
+            <label for="whatsappPinPassword">Senha atual</label>
+            <input class="${pz.control}" id="whatsappPinPassword" name="currentPassword" type="password" autocomplete="current-password" required maxlength="128">
+          </div>
+          <button id="whatsappPinSubmit" class="${pz.primary} self-start" type="submit">Mostrar PIN</button>
+        </form>
+        <p id="whatsappPinResult" class="m-0 text-sm text-pz-ink empty:hidden" role="status"></p>
+        <form method="dialog" class="flex justify-end border-t border-pz-line pt-4"><button class="${pz.secondary}">Fechar</button></form>
+      </div>
     </dialog>
-    <div id="whatsappReviewDemo" class="space-y-2" hidden>
-      <h3>Envio de teste para a Meta</h3>
-      <p id="whatsappReviewDemoHint" class="pazo-field-hint"></p>
-      <button type="button" id="btnWhatsAppReviewDemo" class="pazo-secondary">Enviar mensagem de teste</button>
-      <p id="whatsappReviewDemoResult" class="break-all text-sm" role="status"></p>
+    <div id="whatsappReviewDemo" class="flex flex-col gap-2 border-t border-pz-line pt-4" hidden>
+      <h3 class="m-0 text-sm font-semibold text-pz-ink">Envio de teste para a Meta</h3>
+      <p id="whatsappReviewDemoHint" class="${pz.hint}"></p>
+      <button type="button" id="btnWhatsAppReviewDemo" class="${pz.secondary} self-start">Enviar mensagem de teste</button>
+      <p id="whatsappReviewDemoResult" class="m-0 break-all text-sm text-pz-ink" role="status"></p>
     </div>
   </section>
 </div></main>`;
 
 export const INBOX_INSTAGRAM_SETTINGS_VIEW_HTML = `
 <main id="viewInstagramSettings" class="hidden flex-1 overflow-y-auto relative">
-  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-  <section class="pazo-card space-y-3" id="settingsInstagramCard" aria-labelledby="settingsInstagramTitle">
-    <h2 id="settingsInstagramTitle">Conta profissional do Instagram</h2>
-    <p id="settingsInstagramStatus" class="text-sm font-semibold">Verificando conexão…</p>
-    <p id="settingsInstagramNotice" class="pazo-field-hint" role="status"></p>
-    <p class="pazo-field-hint">Após conectar uma conta, veja os requisitos e ative a IA em Ativação.</p>
-    <div id="settingsInstagramChoice" class="space-y-3" hidden>
-      <p class="text-sm font-semibold">Sua conta do Instagram está vinculada a uma Página do Facebook?</p>
-      <div class="space-y-1" id="settingsInstagramFacebookOption">
-        <button type="button" id="settingsInstagramConnectFacebook" class="pazo-primary" data-instagram-login="facebook" disabled>Sim · Conectar pelo Facebook</button>
-        <p class="pazo-field-hint">Na tela da Meta, selecione a conta do Instagram <strong>e</strong> a Página vinculada. Sem a Página, as mensagens diretas podem não chegar ao Pazo.</p>
+  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+  <section class="${card}" id="settingsInstagramCard" aria-labelledby="settingsInstagramTitle">
+    ${title('settingsInstagramTitle', 'instagram', 'Conta profissional do Instagram')}
+    <div class="flex flex-col gap-1">
+      <p id="settingsInstagramStatus" class="${status}">Verificando conexão…</p>
+      <p id="settingsInstagramNotice" class="${pz.hint} empty:hidden" role="status"></p>
+    </div>
+    <p class="${pz.hint}">Após conectar uma conta, veja os requisitos e ative a IA em Ativação.</p>
+    <div id="settingsInstagramChoice" class="flex flex-col gap-3 border-t border-pz-line pt-4" hidden>
+      <p class="${status}">Sua conta do Instagram está vinculada a uma Página do Facebook?</p>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="flex flex-col gap-2 rounded-lg border border-pz-line p-4" id="settingsInstagramFacebookOption">
+          <button type="button" id="settingsInstagramConnectFacebook" class="${pz.primary}" data-instagram-login="facebook" disabled>Sim · Conectar pelo Facebook</button>
+          <p class="${pz.hint}">Na tela da Meta, selecione a conta do Instagram <strong class="${strong}">e</strong> a Página vinculada. Sem a Página, as mensagens diretas podem não chegar ao Pazo.</p>
+        </div>
+        <div class="flex flex-col gap-2 rounded-lg border border-pz-line p-4" id="settingsInstagramInstagramOption">
+          <button type="button" id="settingsInstagramConnect" class="${pz.secondary}" data-instagram-login="instagram" disabled>Não · Conectar pelo Instagram</button>
+          <p class="${pz.hint}">Entre com o login do próprio Instagram.</p>
+        </div>
       </div>
-      <div class="space-y-1" id="settingsInstagramInstagramOption">
-        <button type="button" id="settingsInstagramConnect" class="pazo-secondary" data-instagram-login="instagram" disabled>Não · Conectar pelo Instagram</button>
-        <p class="pazo-field-hint">Entre com o login do próprio Instagram.</p>
-      </div>
-      <p class="pazo-field-hint">Não sabe? No app do Instagram, abra seu perfil e toque em <strong>Editar perfil</strong>: se houver uma Página, ela aparece no campo <strong>Página</strong>.</p>
+      <p class="${pz.hint}">Não sabe? No app do Instagram, abra seu perfil e toque em <strong class="${strong}">Editar perfil</strong>: se houver uma Página, ela aparece no campo <strong class="${strong}">Página</strong>.</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <button type="button" id="settingsInstagramDisconnect" class="pazo-secondary" hidden>Desconectar</button>
+      <button type="button" id="settingsInstagramDisconnect" class="${pz.secondary}" hidden>Desconectar</button>
     </div>
-    <p class="pazo-field-hint">A Meta solicita acesso ao perfil profissional e às mensagens diretas que serão atendidas no Pazo.</p>
+    <p class="${pz.hint}">A Meta solicita acesso ao perfil profissional e às mensagens diretas que serão atendidas no Pazo.</p>
   </section>
 </div></main>`;

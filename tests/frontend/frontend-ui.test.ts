@@ -5336,7 +5336,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     assert.deepEqual(requests, ['/api/channels/instagram/status', '/api/channels/whatsapp/status']);
 
     const view = doc.getElementById('viewSettings')!;
-    assert.equal(view.querySelectorAll('section.pazo-card').length, 1);
+    assert.equal(view.querySelectorAll('section[aria-labelledby]').length, 1);
     for (const removedId of [
       'manualWaDetails',
       'waNumberScenario',
