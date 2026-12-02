@@ -1,8 +1,8 @@
 export const PAZO_FONT_LINK =
-  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&display=swap">';
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&family=Plus+Jakarta+Sans:wght@400..800&display=swap">';
 
 export const PAZO_STYLE_LINKS = `
-  <link rel="icon" type="image/svg+xml" href="/brand/pazo-mark.svg">
+  <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
   <link rel="stylesheet" href="/css/pazo.css?v=90">
 `;
 
