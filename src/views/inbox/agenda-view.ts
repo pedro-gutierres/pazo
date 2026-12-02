@@ -1,16 +1,11 @@
 import { INBOX_BLOCKS_VIEW_HTML } from './blocks-view';
 import { icon } from '../../shared/icons';
+import { pz } from './pz-classes';
 
-const secondary =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-pz-control bg-pz-panel px-4 text-sm font-medium text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
-const primary =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-pz-primary bg-pz-primary px-4 text-sm font-semibold text-pz-on-primary hover:bg-pz-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
-const iconButton =
-  'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
-const panel = 'rounded-xl border border-pz-line bg-pz-panel';
+const { primary, secondary, iconButton, panel } = pz;
 
 // O calendário, a lista do dia e as linhas da tabela são desenhados pelo Preact
-// (src/client/agenda/agenda-views.tsx). Bloqueios e profissionais ainda usam o visual antigo.
+// (src/client/agenda/agenda-views.tsx), assim como o filtro de profissional do dia.
 export const INBOX_AGENDA_VIEW_HTML = `
 <main id="viewAgenda" class="hidden flex-1 overflow-y-auto relative">
   <div class="pazo-view-content mx-auto flex max-w-7xl flex-col gap-4">
@@ -49,12 +44,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
       <section class="${panel} flex flex-col gap-3 p-4 sm:p-5 lg:col-span-5" aria-labelledby="dailyScheduleTitle">
         <div class="flex items-center justify-between gap-2 border-b border-pz-line pb-3">
           <h3 class="m-0 text-base font-semibold text-pz-ink" id="dailyScheduleTitle">Selecione uma data</h3>
-          <div id="dailyProfessionalFilterWrap" data-team-only class="w-1/2 max-w-xs shrink-0">
-            <select id="dailyProfessionalFilter" aria-label="Filtrar os atendimentos do dia por profissional">
-              <option value="">Todos os atendimentos</option>
-              <option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>
-            </select>
-          </div>
+          <div id="dailyProfessionalFilterWrap" data-team-only class="w-1/2 max-w-xs shrink-0"></div>
         </div>
         <div id="dailyScheduleList" class="custom-scroll flex max-h-[460px] flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
           <p class="m-0 p-8 text-center text-[13px] text-pz-muted">Carregando horários…</p>

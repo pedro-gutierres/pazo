@@ -6,7 +6,10 @@ import {
   AppointmentRows,
   CalendarGrid,
   DailySchedule,
+  ProfessionalFilter,
 } from '../../src/client/agenda/agenda-views';
+import { BlockList, formatBlockPeriod } from '../../src/client/agenda/blocks-list';
+import { ProfessionalCards } from '../../src/client/agenda/professional-cards';
 import { preactDom } from '../helpers/preact-dom';
 
 const item = (patch: Partial<AgendaItem> = {}): AgendaItem => ({
@@ -99,6 +102,118 @@ test('Tabela de agendamentos mostra a situação e o vazio dos filtros', () => {
     assert.match(rows[1].textContent!, /Cancelado/);
     render(h(AppointmentRows, { items: [] }), body);
     assert.equal(body.textContent, 'Nenhum agendamento encontrado para os filtros selecionados.');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Bloqueios mostram o período, escondem o nome no modo solo e pedem a remoção', () => {
+  const dom = preactDom();
+  try {
+    const removed: number[] = [];
+    const blocks = [
+      {
+        id: 3,
+        professional_name: 'Ana',
+        starts_at: '2030-01-02T12:00',
+        ends_at: '2030-01-02T13:00',
+      },
+      {
+        id: 4,
+        professional_name: 'Gil',
+        starts_at: '2030-01-02 22:00',
+        ends_at: '2030-01-03 08:00',
+      },
+    ];
+    const show = (solo: boolean, canRemove = true) =>
+      render(
+        h(BlockList, { blocks, solo, canRemove, onRemove: (block) => removed.push(block.id) }),
+        dom.container,
+      );
+    show(false);
+    assert.match(dom.container.textContent!, /Ana02\/01\/2030 às 12:00–13:00/);
+    assert.match(dom.container.textContent!, /02\/01\/2030 às 22:00 até 03\/01\/2030 às 08:00/);
+    const remove = dom.container.querySelector<HTMLButtonElement>(
+      '[aria-label="Remover bloqueio de Gil"]',
+    )!;
+    remove.click();
+    assert.deepEqual(removed, [4]);
+    show(true, false);
+    assert.doesNotMatch(dom.container.textContent!, /Ana/);
+    assert.equal(
+      dom.container.querySelector<HTMLButtonElement>('[aria-label="Remover bloqueio"]')!.disabled,
+      true,
+    );
+    render(
+      h(BlockList, { blocks: [], solo: false, canRemove: true, onRemove: () => {} }),
+      dom.container,
+    );
+    assert.equal(dom.container.textContent, 'Nenhum horário bloqueado.');
+    assert.equal(
+      formatBlockPeriod('2030-01-02T09:00', '2030-01-02T10:30'),
+      '02/01/2030 às 09:00–10:30',
+    );
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Cartões de profissional mostram a situação e as ações de cada pessoa', () => {
+  const dom = preactDom();
+  try {
+    const card = {
+      id: 5,
+      name: 'Marina',
+      color: '#0ea5e9',
+      credential: 'CRO-SP 1',
+      active: true,
+      days: 'Seg, Ter',
+      hours: '08:00 às 18:00 · Almoço 12:00–13:00',
+      services: '2 serviços',
+    };
+    render(
+      h(ProfessionalCards, {
+        items: [card, { ...card, id: 6, name: 'Gil', active: false, credential: '' }],
+      }),
+      dom.container,
+    );
+    const [first, second] = dom.container.querySelectorAll('article');
+    assert.match(first.textContent!, /MarinaCRO-SP 1Ativo/);
+    assert.match(first.textContent!, /Almoço 12:00–13:00/);
+    assert.ok(dom.container.querySelector('#editProfessional-5[data-prof-action="edit"]'));
+    const toggles = dom.container.querySelectorAll<HTMLButtonElement>(
+      '[data-prof-action="toggle"]',
+    );
+    assert.equal(toggles[0].textContent, 'Pausar');
+    assert.equal(toggles[0].dataset.profNext, 'false');
+    assert.equal(toggles[1].textContent, 'Reativar');
+    assert.match(second.textContent!, /Pausado/);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Filtro do dia separa os profissionais e avisa quando não há nenhum', () => {
+  const dom = preactDom();
+  try {
+    render(h(ProfessionalFilter, { professionals: [] }), dom.container);
+    const select = dom.container.querySelector<HTMLSelectElement>('#dailyProfessionalFilter')!;
+    assert.equal(select.options[1].textContent, 'Sem profissionais cadastrados');
+    assert.equal(select.options[1].disabled, true);
+    render(
+      h(ProfessionalFilter, {
+        professionals: [
+          { id: 1, name: 'Ana' },
+          { id: 2, name: 'Gil' },
+        ],
+      }),
+      dom.container,
+    );
+    assert.deepEqual(
+      [...select.options].map((option) => option.textContent),
+      ['Todos os atendimentos', 'Ana', 'Gil'],
+    );
+    assert.equal(select.options[1].hasAttribute('data-divider-before'), true);
   } finally {
     dom.cleanup();
   }

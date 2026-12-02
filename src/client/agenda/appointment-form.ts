@@ -198,6 +198,12 @@ export function checkLocalConflict(
   return { conflict: false };
 }
 
+// Quadro abaixo do horário: duração prevista e conflito com outros agendamentos.
+const slotFeedback = {
+  neutral: 'rounded-lg border border-pz-line bg-pz-soft p-3 text-[13px] text-pz-muted',
+  conflict: 'rounded-lg border border-pz-danger bg-pz-danger-soft p-3 text-[13px] text-pz-danger',
+};
+
 export function onAppointmentTimeOrProcChange() {
   const dateInput = document.getElementById('appDate');
   const hourSelect = document.getElementById('appHourSelect');
@@ -218,6 +224,7 @@ export function onAppointmentTimeOrProcChange() {
 
   const durStr = getProcedureDuration(procVal);
   if (!durStr || !profId) {
+    feedbackEl.className = slotFeedback.neutral;
     feedbackEl.textContent = !durStr
       ? 'Selecione um serviço.'
       : 'Selecione um profissional habilitado.';
@@ -240,13 +247,12 @@ export function onAppointmentTimeOrProcChange() {
   if (!dateVal) {
     renderHtml(
       feedbackEl,
-      html`<span class="text-neutral-500 dark:text-neutral-400"
-        >Duração prevista: <strong>${timeSlotText}</strong>. Selecione uma data para verificar
-        conflitos.</span
+      html`<span
+        >Duração prevista: <strong class="font-semibold text-pz-ink">${timeSlotText}</strong>.
+        Selecione uma data para verificar conflitos.</span
       >`,
     );
-    feedbackEl.className =
-      'mt-2 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/70 dark:bg-neutral-900/40 text-[11px] transition-all';
+    feedbackEl.className = slotFeedback.neutral;
     if (submitBtn) submitBtn.disabled = false;
     return;
   }
@@ -263,33 +269,31 @@ export function onAppointmentTimeOrProcChange() {
 
     renderHtml(
       feedbackEl,
-      html`<div class="flex items-start gap-2 text-rose-600 dark:text-rose-400 font-medium">
-        <i class="fa-solid fa-triangle-exclamation text-rose-500 mt-0.5"></i>
+      html`<div class="flex items-start gap-2">
+        <span aria-hidden="true" class="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current"></span>
         <div>
-          <span class="font-bold block">Horário indisponível</span>
+          <span class="block font-semibold">Horário indisponível</span>
           ${conflictDetail}
         </div>
       </div>`,
     );
-    feedbackEl.className =
-      'mt-2 p-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 text-[11px] transition-all';
+    feedbackEl.className = slotFeedback.conflict;
     if (submitBtn) submitBtn.disabled = true;
   } else {
     renderHtml(
       feedbackEl,
-      html`<div class="flex items-center justify-between text-neutral-700 dark:text-neutral-300">
-        <div class="flex items-center gap-2">
-          <i class="fa-solid fa-circle-check text-neutral-500"></i>
-          <span>Duração prevista: <strong>${timeSlotText}</strong></span>
-        </div>
+      html`<div class="flex items-center justify-between gap-2">
         <span
-          class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-500/20 text-neutral-800 dark:text-neutral-300"
+          >Duração prevista: <strong class="font-semibold text-pz-ink">${timeSlotText}</strong></span
+        >
+        <span
+          class="inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded bg-pz-success-soft px-2 text-xs font-medium text-pz-success"
+          ><span aria-hidden="true" class="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-current"></span
           >Disponível</span
         >
       </div>`,
     );
-    feedbackEl.className =
-      'mt-2 p-2.5 rounded-xl border border-neutral-300 dark:border-neutral-900/60 bg-neutral-50/80 dark:bg-neutral-950/30 text-[11px] transition-all';
+    feedbackEl.className = slotFeedback.neutral;
     if (submitBtn) submitBtn.disabled = false;
   }
 }

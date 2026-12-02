@@ -1,6 +1,8 @@
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
+import { h, render } from 'preact';
+import { type AgendaBlock, BlockList, formatBlockPeriod } from './agenda/blocks-list';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
@@ -475,58 +477,32 @@ async function loadAgendaBlocks() {
   if (!response.ok) return;
   const data = await response.json();
   if (request !== agendaBlocksRequest) return;
-  const solo = window.isSoloWorkspace?.() === true;
   const list = document.getElementById('agendaBlocksList');
-  list.replaceChildren();
-  for (const block of data.blocks) {
-    const row = document.createElement('div');
-    row.className = 'pazo-block-item';
-    const text = document.createElement('div');
-    const period = document.createElement('p');
-    period.className = 'pazo-block-time';
-    period.textContent = formatBlockPeriod(block.starts_at, block.ends_at);
-    if (!solo) {
-      const name = document.createElement('p');
-      name.className = 'pazo-block-name';
-      name.textContent = block.professional_name;
-      text.append(name, period);
-    } else {
-      text.append(period);
-    }
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'pazo-text-button';
-    button.textContent = 'Remover';
-    button.setAttribute(
-      'aria-label',
-      solo ? 'Remover bloqueio' : 'Remover bloqueio de ' + block.professional_name,
-    );
-    button.disabled = !currentAccess?.can_prepare || !getCurrentUser()?.canManageWorkspace;
-    button.onclick = async () => {
-      try {
-        const res = await fetch('/api/agenda/blocks', {
-          method: 'DELETE',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: block.id }),
-        });
-        const result = await res.json();
-        if (!res.ok) throw new Error(result.error);
-        await loadAgendaBlocks();
-      } catch (error) {
-        showToast(error.message, 'rose');
-      }
-    };
-    row.append(text, button);
-    list.append(row);
-  }
-  if (!data.blocks.length) {
-    const empty = document.createElement('p');
-    empty.className = 'pazo-field-hint';
-    empty.textContent = 'Nenhum horário bloqueado.';
-    list.append(empty);
-  }
+  render(
+    h(BlockList, {
+      blocks: data.blocks,
+      solo: window.isSoloWorkspace?.() === true,
+      canRemove: Boolean(currentAccess?.can_prepare && getCurrentUser()?.canManageWorkspace),
+      onRemove: (block) => void removeAgendaBlock(block),
+    }),
+    list,
+  );
   applyCommercialLocks();
   window.pazoUI?.refresh();
+}
+async function removeAgendaBlock(block: AgendaBlock) {
+  try {
+    const res = await fetch('/api/agenda/blocks', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: block.id }),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error);
+    await loadAgendaBlocks();
+  } catch (error) {
+    showToast(error.message, 'rose');
+  }
 }
 async function saveAgendaBlock(event) {
   event.preventDefault();
@@ -607,17 +583,6 @@ function syncBlockPeriod(
   window.pazoUI?.refresh();
   return valid;
 }
-function formatBlockPeriod(start, end) {
-  const format = (value) => {
-    const [date, time] = value.split(/[ T]/);
-    const [year, month, day] = date.split('-');
-    return day + '/' + month + '/' + year + ' às ' + time;
-  };
-  return start.slice(0, 10) === end.slice(0, 10)
-    ? format(start) + '–' + end.slice(11, 16)
-    : format(start) + ' até ' + format(end);
-}
-
 document.getElementById('btnOpenBlockEditor')?.addEventListener('click', () => {
   openBlockEditor();
 });

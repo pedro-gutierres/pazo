@@ -1,3 +1,7 @@
+import { h } from 'preact';
+import { ProfessionalFilter } from './agenda/agenda-views';
+import { type ProfessionalCard, ProfessionalCards } from './agenda/professional-cards';
+import { mountScreen, syncSelects } from './components';
 import { html, renderHtml, type TrustedHtml } from './html';
 
 const PROF_WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -67,7 +71,10 @@ async function loadProfessionals() {
     await loadOnboarding();
   } catch (err) {
     if (isCurrent() && document.body.dataset.view === professionalsView) {
-      document.getElementById('professionalsList').replaceChildren();
+      mountScreen(
+        document.getElementById('professionalsList'),
+        h(ProfessionalCards, { items: [] }),
+      );
       status.textContent = 'Não foi possível carregar os profissionais.';
       status.hidden = false;
       retry.hidden = false;
@@ -77,25 +84,18 @@ async function loadProfessionals() {
 }
 
 function renderProfessionalsFilter() {
-  const select = document.getElementById('dailyProfessionalFilter');
-  if (!select) return;
-  const selected = window.isSoloWorkspace?.() ? '' : select.value;
-  renderHtml(
-    select,
-    html`<option value="">Todos os atendimentos</option>${
-      professionals.length
-        ? professionals.map((professional, index) =>
-            index === 0
-              ? html`<option value="${Number(professional.id)}" data-divider-before>
-                ${professional.name}
-              </option>`
-              : html`<option value="${Number(professional.id)}">${professional.name}</option>`,
-          )
-        : html`<option value="none" data-divider-before disabled>Sem profissionais cadastrados</option>`
-    }`,
-  );
-  select.value = professionals.some((p) => String(p.id) === selected) ? selected : '';
-  window.pazoUI?.refresh();
+  const wrap = document.getElementById('dailyProfessionalFilterWrap');
+  if (!wrap) return;
+  const previous = document.getElementById('dailyProfessionalFilter') as HTMLSelectElement | null;
+  const selected = window.isSoloWorkspace?.() ? '' : (previous?.value ?? '');
+  const list = professionals.map((professional) => ({
+    id: Number(professional.id),
+    name: String(professional.name),
+  }));
+  mountScreen(wrap, h(ProfessionalFilter, { professionals: list }));
+  const select = document.getElementById('dailyProfessionalFilter') as HTMLSelectElement;
+  select.value = list.some((p) => String(p.id) === selected) ? selected : '';
+  syncSelects(wrap);
 }
 
 function getAgendaServices() {
@@ -172,7 +172,7 @@ function populateProfProceduresCheckboxes(prof?: import('../shared/types').Profe
       ? html`${services.map(({ name, id }) => {
           const selected = professionalOffers(scope, id);
           return html`<label
-            class="flex items-center gap-2 p-1 rounded hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer text-[11px]"
+            class="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] text-pz-ink hover:bg-pz-soft"
           >
             ${
               selected
@@ -182,20 +182,20 @@ function populateProfProceduresCheckboxes(prof?: import('../shared/types').Profe
                   value="${name}"
                   data-service-id="${id}"
                   checked
-                  class="rounded"
+                  class="h-4 w-4 shrink-0 accent-pz-primary"
                 />`
                 : html`<input
                   type="checkbox"
                   name="profProcedureItem"
                   value="${name}"
                   data-service-id="${id}"
-                  class="rounded"
+                  class="h-4 w-4 shrink-0 accent-pz-primary"
                 />`
             }
             <span class="truncate">${name}</span>
           </label>`;
         })}`
-      : html`<p class="pazo-empty-options col-span-full min-h-20 grid place-content-center">
+      : html`<p class="col-span-full m-0 grid min-h-20 place-content-center p-3 text-center text-[13px] text-pz-muted">
           Não há serviços cadastrados. Cadastre um serviço para poder selecioná-lo.
         </p>`,
   );
@@ -296,75 +296,36 @@ function renderProfessionalsList() {
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
   const services = catalogServices(window.pazoState?.currentConfig || { business_name: '' });
-  renderHtml(
-    list,
-    html`${professionals.map((p) => {
-      const isActive = Boolean(p.active);
-      const color = sanitizeHexColor(p.color);
-      const days = parseProfWorkingDays(p.working_days)
-        .map((d) => PROF_WEEKDAY_SHORT[d] || '')
-        .filter(Boolean)
-        .join(', ');
-      const scope = professionalScope(p);
-      const offers = services.filter(
-        (item) => item.checked !== false && professionalOffers(scope, item.id),
-      );
-      const breakText =
-        p.break_start && p.break_end ? ' · Almoço ' + p.break_start + '–' + p.break_end : '';
-      const servicesText =
+  const items: ProfessionalCard[] = professionals.map((p) => {
+    const days = parseProfWorkingDays(p.working_days)
+      .map((d) => PROF_WEEKDAY_SHORT[d] || '')
+      .filter(Boolean)
+      .join(', ');
+    const scope = professionalScope(p);
+    const offers = services.filter(
+      (item) => item.checked !== false && professionalOffers(scope, item.id),
+    );
+    const breakText =
+      p.break_start && p.break_end ? ' · Almoço ' + p.break_start + '–' + p.break_end : '';
+    return {
+      id: Number(p.id),
+      name: p.name,
+      color: sanitizeHexColor(p.color),
+      credential: p.cro_crm || '',
+      active: Boolean(p.active),
+      days: days || 'Dias não definidos',
+      hours: (p.start_hour || '08:00') + ' às ' + (p.end_hour || '18:00') + breakText,
+      services:
         scope.mode === 'all' && !scope.ids.length
           ? 'Todos os serviços'
           : offers.length === 1
             ? '1 serviço'
             : offers.length
               ? offers.length + ' serviços'
-              : 'Nenhum serviço';
-      const id = Number(p.id);
-
-      return html`<article class="pazo-card space-y-3">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <h3 class="font-semibold break-words">
-              <span
-                class="inline-block w-2.5 h-2.5 rounded-full pazo-professional-dot mr-2"
-                style="background-color:${color}"
-              ></span
-              >${p.name}
-            </h3>
-            ${p.cro_crm ? html`<p class="pazo-field-hint">${p.cro_crm}</p>` : ''}
-          </div>
-          <span class="pazo-count shrink-0">${isActive ? 'Ativo' : 'Pausado'}</span>
-        </div>
-        <div class="pazo-description space-y-1">
-          <p>${days || 'Dias não definidos'}</p>
-          <p>${(p.start_hour || '08:00') + ' às ' + (p.end_hour || '18:00') + breakText}</p>
-          <p>${servicesText}</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <button
-            type="button"
-            id="editProfessional-${id}"
-            data-prof-action="edit"
-            data-prof-id="${id}"
-            class="pazo-text-button"
-          >Editar</button>
-          <button
-            type="button"
-            data-prof-action="toggle"
-            data-prof-id="${id}"
-            data-prof-next="${String(!isActive)}"
-            class="pazo-text-button"
-          >${isActive ? 'Pausar' : 'Reativar'}</button>
-          <button
-            type="button"
-            data-prof-action="delete"
-            data-prof-id="${id}"
-            class="pazo-text-button text-rose-500"
-          >Excluir</button>
-        </div>
-      </article>`;
-    })}`,
-  );
+              : 'Nenhum serviço',
+    };
+  });
+  mountScreen(list, h(ProfessionalCards, { items }));
 }
 
 async function toggleProfessionalActive(id, nextActive) {
@@ -564,6 +525,9 @@ Object.assign(window, {
   handleSaveProfessional,
   handleDeleteProfessional,
 });
+
+// O filtro existe desde o início para quem lê o dia antes da primeira carga.
+if (typeof professionals !== 'undefined') renderProfessionalsFilter();
 
 const createProfBtn = document.getElementById('createProfessional') as HTMLButtonElement | null;
 createProfBtn?.addEventListener('click', () => {

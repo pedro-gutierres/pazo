@@ -32,7 +32,7 @@ const controlBase = cx(
   'disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-pz-danger',
 );
 
-type Item = { value: string; label: string; disabled?: boolean };
+type Item = { value: string; label: string; disabled?: boolean; divider?: boolean };
 
 /** Usa o texto atual do `<option>`: o painel reescreve alguns conforme o tipo de equipe. */
 function readItems(options: SelectOption[], select: HTMLSelectElement | null): Item[] {
@@ -41,6 +41,7 @@ function readItems(options: SelectOption[], select: HTMLSelectElement | null): I
     value: option.value,
     label: rendered.get(option.value)?.textContent?.trim() || option.label,
     disabled: option.disabled,
+    divider: 'data-divider-before' in option,
   }));
 }
 
@@ -219,9 +220,9 @@ export function SelectControl({
             above ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
           )}
         >
-          {items.map((item, index) => {
+          {items.flatMap((item, index) => {
             const selected = index === selectedIndex;
-            return (
+            const option = (
               <li
                 key={item.value}
                 id={`${listId}-${index}`}
@@ -252,6 +253,10 @@ export function SelectControl({
                 )}
               </li>
             );
+            // `data-divider-before` separa grupos de opções, como no seletor antigo.
+            return item.divider && index > 0
+              ? [<li key={`divider-${item.value}`} role="presentation" data-divider class="mx-2 my-1 h-px shrink-0 bg-pz-line" />, option]
+              : [option];
           })}
         </ul>
       )}

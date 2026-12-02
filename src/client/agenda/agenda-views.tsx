@@ -1,4 +1,13 @@
-import { Badge, type BadgeTone, controlClass, cx, InstagramIcon, SelectControl, WhatsAppIcon } from '../components';
+import {
+  Badge,
+  type BadgeTone,
+  controlClass,
+  cx,
+  InstagramIcon,
+  SelectControl,
+  type SelectOption,
+  WhatsAppIcon,
+} from '../components';
 
 export type AgendaProfessional = { name: string; color: string } | null;
 
@@ -266,5 +275,26 @@ export function AppointmentFilters({ onChange }: { onChange: () => void }) {
         <SelectControl id="appointmentStatusFilter" aria-label="Situação" defaultValue="todos" options={statusFilters} onChange={onChange} />
       </span>
     </div>
+  );
+}
+
+/** Filtro da lista do dia; o valor fica no `<select>` nativo, lido por quem desenha o dia. */
+export function ProfessionalFilter({ professionals }: { professionals: { id: number; name: string }[] }) {
+  const options: SelectOption[] = [
+    { value: '', label: 'Todos os atendimentos' },
+    ...(professionals.length
+      ? professionals.map((professional, index) => ({
+          value: String(professional.id),
+          label: professional.name,
+          ...(index === 0 ? { 'data-divider-before': '' } : {}),
+        }))
+      : [{ value: 'none', label: 'Sem profissionais cadastrados', disabled: true, 'data-divider-before': '' }]),
+  ];
+  return (
+    <SelectControl
+      id="dailyProfessionalFilter"
+      aria-label="Filtrar os atendimentos do dia por profissional"
+      options={options}
+    />
   );
 }

@@ -132,6 +132,8 @@ import { appendHtml, raw } from './html';
   function mount(trigger: HTMLElement, popup: HTMLDivElement, role: string, label?: string) {
     close();
     popup.id = 'pazo-popup-' + ++serial;
+    // Aberta a partir de uma tela nova, a janela segue a identidade nova (src/styles/tailwind.css).
+    if (trigger.closest('.pz-root')) popup.classList.add('pz-popover');
     popup.setAttribute('role', role);
     if (label) popup.setAttribute('aria-label', label);
     trigger.setAttribute('aria-expanded', 'true');

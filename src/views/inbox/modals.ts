@@ -1,3 +1,6 @@
+import { icon } from '../../shared/icons';
+import { pz } from './pz-classes';
+
 export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
   <!-- MODAL: LIGHTBOX DE VISUALIZAÇÃO & DOWNLOAD DE FOTO                      -->
@@ -19,142 +22,121 @@ export const INBOX_MODALS_HTML = `
     </div>
   </dialog>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL: NOVO AGENDAMENTO DE CONSULTA                                     -->
-  <!-- ======================================================================= -->
+  <!-- Novo agendamento -->
   <dialog id="appointmentModal" aria-labelledby="appointmentModalTitle" class="pazo-native-modal">
-    <div class="pazo-modal-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
-      <div class="pazo-modal-head">
-        <h3 id="appointmentModalTitle" class="text-sm font-semibold flex items-center gap-2">
-          <i class="fa-solid fa-calendar-plus text-pazo-muted" aria-hidden="true"></i>
-          <span>Registrar agendamento</span>
-        </h3>
-        <button type="button" data-close-appointment-modal aria-label="Fechar modal de agendamento" class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    <div class="${pz.dialogCard} max-w-md">
+      <div class="${pz.dialogHead}">
+        <h3 id="appointmentModalTitle" class="${pz.dialogTitle}">Registrar agendamento</h3>
+        <button type="button" data-close-appointment-modal aria-label="Fechar modal de agendamento" class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
       </div>
 
-      <form id="appointmentForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-3.5 text-xs">
-        <div class="pazo-field">
+      <form id="appointmentForm" class="${pz.dialogBody}">
+        <div class="${pz.field}">
           <label for="appPatientName">Nome do contato</label>
-          <input type="text" id="appPatientName" autofocus required placeholder="Ex: Mariana Silveira" class="w-full">
+          <input type="text" id="appPatientName" autofocus required placeholder="Ex: Mariana Silveira" class="${pz.control}">
         </div>
-        <div class="pazo-field">
+        <div class="${pz.field}">
           <label for="appPatientPhone">WhatsApp</label>
-          <input type="text" id="appPatientPhone" required placeholder="Ex: 5511988881234" class="w-full max-w-[16rem]">
+          <input type="text" id="appPatientPhone" required placeholder="Ex: 5511988881234" inputmode="tel" class="${pz.control} max-w-[16rem]">
         </div>
-        <div class="pazo-field">
+        <div class="${pz.field}">
           <label for="appProcedure">Serviço</label>
-          <select id="appProcedure" required class="w-full"></select>
-          <p id="appointmentServicesEmpty" class="pazo-field-hint mt-1" hidden>
-            <span id="appointmentServicesManager">Cadastre um serviço com duração em <a href="#catalogo/servicos" data-close-appointment-modal class="underline">Serviços</a>.</span>
+          <select id="appProcedure" required></select>
+          <p id="appointmentServicesEmpty" class="${pz.hint}" hidden>
+            <span id="appointmentServicesManager">Cadastre um serviço com duração em <a href="#catalogo/servicos" data-close-appointment-modal class="font-medium text-pz-ink underline underline-offset-2">Serviços</a>.</span>
             <span id="appointmentServicesMember" hidden>Peça à administração do negócio para cadastrar um serviço com duração.</span>
           </p>
         </div>
 
-        <div id="appProfessionalField" data-team-only class="pazo-field">
+        <div id="appProfessionalField" data-team-only class="${pz.field}">
           <label for="appProfessional">Profissional</label>
-          <select id="appProfessional" required class="w-full">
+          <select id="appProfessional" required>
             <option value="">Selecione o profissional</option>
           </select>
         </div>
 
-        <div>
+        <div class="flex flex-col gap-2">
           <div class="grid grid-cols-2 gap-3">
-            <label class="pazo-field col-span-2" for="appDate">Dia do atendimento<input type="date" id="appDate" required></label>
-            <label class="pazo-field" for="appHourSelect">Hora<select id="appHourSelect"></select></label>
-            <label class="pazo-field" for="appMinuteSelect">Minutos<select id="appMinuteSelect"><option value="00">00</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="50">50</option></select></label>
+            <label class="${pz.field} col-span-2" for="appDate">Dia do atendimento<input type="date" id="appDate" required></label>
+            <label class="${pz.field}" for="appHourSelect">Hora<select id="appHourSelect"></select></label>
+            <label class="${pz.field}" for="appMinuteSelect">Minutos<select id="appMinuteSelect"><option value="00">00</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="50">50</option></select></label>
           </div>
-          <!-- FEEDBACK DE CONSUMO DE TEMPO & VERIFICAÇÃO DE CONFLITO EM TEMPO REAL -->
-          <div id="appTimeSlotFeedback" class="mt-2 p-2.5 rounded-xl border border-pazo-line bg-pazo-soft text-[11px] transition-all">
-            <!-- Preenchido dinamicamente por onAppointmentTimeOrProcChange() -->
-          </div>
+          <!-- Duração prevista e conflito em tempo real (onAppointmentTimeOrProcChange). -->
+          <div id="appTimeSlotFeedback" class="rounded-lg border border-pz-line bg-pz-soft p-3 text-[13px] text-pz-muted"></div>
         </div>
 
-        <div class="pazo-field">
+        <div class="${pz.field}">
           <label for="appStatus">Situação</label>
-          <select id="appStatus" class="w-full">
+          <select id="appStatus">
             <option value="agendado">Agendado</option>
             <option value="confirmado">Confirmado</option>
             <option value="concluido">Concluído</option>
             <option value="cancelado">Cancelado</option>
           </select>
         </div>
-        <div class="pazo-field">
+        <div class="${pz.field}">
           <label for="appNotes">Observações e preferências</label>
-          <textarea id="appNotes" rows="4" placeholder="Ex: preferência por horário matutino, observações ou regras específicas..." class="w-full leading-relaxed resize-none"></textarea>
+          <textarea id="appNotes" rows="4" placeholder="Ex: preferência por horário matutino, observações ou regras específicas..." class="${pz.textarea} resize-none"></textarea>
         </div>
 
-        <div class="pazo-modal-foot">
-          <button type="button" data-close-appointment-modal class="pazo-secondary">Cancelar</button>
-          <button type="submit" id="btnSaveAppointmentModal" class="pazo-primary">Salvar agendamento</button>
+        <div class="${pz.dialogFoot}">
+          <button type="button" data-close-appointment-modal class="${pz.secondary}">Cancelar</button>
+          <button type="submit" id="btnSaveAppointmentModal" class="${pz.primary}">Salvar agendamento</button>
         </div>
       </form>
     </div>
   </dialog>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL 3: DETALHES COMPLETOS & EDIÇÃO DO AGENDAMENTO (VER MAIS / EDITAR) -->
-  <!-- ======================================================================= -->
+  <!-- Detalhes e edição do agendamento -->
   <dialog id="appointmentDetailsModal" aria-labelledby="appointmentDetailsTitle" class="pazo-native-modal">
-    <div id="appointmentDetailsModalContent" class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
-      <div class="pazo-modal-head">
-        <h3 id="appointmentDetailsTitle" class="text-sm font-semibold flex items-center gap-2">
-          <i class="fa-solid fa-notes-medical text-pazo-muted" aria-hidden="true"></i>
-          <span>Informações do atendimento</span>
-        </h3>
-        <button type="button" data-close-appointment-details autofocus aria-label="Fechar detalhes do atendimento" class="pazo-icon-button">
-          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
+    <div id="appointmentDetailsModalContent" class="${pz.dialogCard} max-w-lg">
+      <div class="${pz.dialogHead}">
+        <h3 id="appointmentDetailsTitle" class="${pz.dialogTitle}">Informações do atendimento</h3>
+        <button type="button" data-close-appointment-details autofocus aria-label="Fechar detalhes do atendimento" class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
       </div>
 
-      <div class="pazo-modal-body overflow-y-auto custom-scroll space-y-4">
+      <div class="${pz.dialogBody}">
         <input type="hidden" id="detAppId">
 
-        <!-- CARDS DE INFORMAÇÕES RESUMIDAS -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div class="p-3 rounded-xl bg-pazo-soft border border-pazo-line space-y-1">
-            <span class="text-[11px] font-medium text-pazo-muted block">Contato</span>
-            <div class="font-semibold text-sm text-pazo-text truncate" id="detPatientName">-</div>
-            <div class="flex items-center justify-between pt-1">
-              <span class="text-[11px] font-mono text-pazo-muted" id="detPatientPhone">-</span>
-              <button id="detBtnOpenChat" type="button" class="pazo-text-button !min-h-0 !py-0 text-[11px] font-semibold flex items-center gap-1">
-                <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Conversar
-              </button>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="flex min-w-0 flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3">
+            <span class="text-[12px] font-medium text-pz-muted">Contato</span>
+            <div class="truncate text-sm font-semibold text-pz-ink" id="detPatientName">-</div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-[12px] tabular-nums text-pz-muted" id="detPatientPhone">-</span>
+              <button id="detBtnOpenChat" type="button" class="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-semibold text-pz-ink hover:bg-pz-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent">${icon('chat', 'h-3.5 w-3.5')}Conversar</button>
             </div>
           </div>
 
-          <div class="p-3 rounded-xl bg-pazo-soft border border-pazo-line space-y-1">
-            <span class="text-[11px] font-medium text-pazo-muted block">Serviço e duração</span>
-            <div class="font-semibold text-sm text-pazo-text truncate" id="detProcedure">-</div>
-            <div class="text-[11px] text-pazo-muted flex items-center gap-1.5 pt-1">
-              <i class="fa-regular fa-clock text-pazo-muted" aria-hidden="true"></i>
-              <span id="detDuration">-</span>
-            </div>
+          <div class="flex min-w-0 flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3">
+            <span class="text-[12px] font-medium text-pz-muted">Serviço e duração</span>
+            <div class="truncate text-sm font-semibold text-pz-ink" id="detProcedure">-</div>
+            <span id="detDuration" class="text-[12px] text-pz-muted">-</span>
           </div>
 
-          <div class="p-3 rounded-xl bg-pazo-soft border border-pazo-line space-y-1 sm:col-span-2">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-medium text-pazo-muted block">Data e horário agendado</span>
-              <span id="detConfirmationBadge" class="text-[11px] font-semibold"></span>
+          <div class="flex flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3 sm:col-span-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[12px] font-medium text-pz-muted">Data e horário agendado</span>
+              <span id="detConfirmationBadge"></span>
             </div>
-            <div class="font-semibold text-sm text-pazo-text flex items-center gap-2">
-              <i class="fa-regular fa-calendar-check text-pazo-accent" aria-hidden="true"></i>
-              <span id="detScheduledAt">-</span>
+            <div class="flex items-center gap-2 text-sm font-semibold text-pz-ink">
+              ${icon('calendar', 'h-4 w-4 text-pz-muted')}
+              <span id="detScheduledAt" class="tabular-nums">-</span>
             </div>
           </div>
         </div>
 
-        <!-- CAMPOS EDITÁVEIS: PROFISSIONAL, STATUS & OBSERVAÇÕES -->
-        <div class="space-y-3 text-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div id="detProfessionalField" data-team-only class="pazo-field">
+        <div class="flex flex-col gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div id="detProfessionalField" data-team-only class="${pz.field}">
               <label for="detProfessional">Profissional responsável</label>
-              <select id="detProfessional" class="w-full">
+              <select id="detProfessional">
                 <option value="">Selecione o profissional</option>
               </select>
             </div>
-            <div class="pazo-field">
+            <div class="${pz.field}">
               <label for="detStatus">Situação do agendamento</label>
-              <select id="detStatus" class="w-full">
+              <select id="detStatus">
                 <option value="agendado">Agendado</option>
                 <option value="confirmado">Confirmado</option>
                 <option value="concluido">Concluído</option>
@@ -163,100 +145,92 @@ export const INBOX_MODALS_HTML = `
             </div>
           </div>
 
-          <div class="pazo-field">
+          <div class="${pz.field}">
             <label for="detNotes">Observações, histórico e anotações</label>
-            <textarea id="detNotes" rows="5" placeholder="Registre aqui observações do atendimento, preferências de horário ou materiais necessários..." class="w-full leading-relaxed resize-y"></textarea>
+            <textarea id="detNotes" rows="5" placeholder="Registre aqui observações do atendimento, preferências de horário ou materiais necessários..." class="${pz.textarea} resize-y"></textarea>
           </div>
         </div>
 
-        <!-- RODAPÉ DE AÇÕES -->
-        <div class="pazo-modal-foot justify-between">
-          <button id="btnDeleteAppointmentDetails" type="button" class="px-3 py-2 text-pazo-danger hover:bg-pazo-soft rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
-            <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
-            <span>Excluir</span>
-          </button>
+        <div class="${pz.dialogFoot} justify-between">
+          <button id="btnDeleteAppointmentDetails" type="button" class="${pz.danger} px-3">${icon('trash', 'h-4 w-4')}<span>Excluir</span></button>
           <div class="flex items-center gap-2">
-            <button type="button" data-close-appointment-details class="pazo-secondary">Fechar</button>
-            <button type="button" id="btnSaveAppointmentDetails" class="pazo-primary">
-              <span>Salvar alterações</span>
-            </button>
+            <button type="button" data-close-appointment-details class="${pz.secondary}">Fechar</button>
+            <button type="button" id="btnSaveAppointmentDetails" class="${pz.primary}"><span>Salvar alterações</span></button>
           </div>
         </div>
       </div>
     </div>
   </dialog>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL 4: CADASTRAR / EDITAR PROFISSIONAL                                -->
-  <!-- ======================================================================= -->
-  <div id="professionalsModal" role="dialog" aria-modal="true" aria-labelledby="professionalsModalHeading" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
-    <div class="pazo-modal-card w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden">
-      <div class="pazo-modal-head">
-        <h3 id="professionalsModalHeading" class="text-sm font-semibold">Cadastrar profissional</h3>
-        <button type="button" aria-label="Fechar cadastro de profissional" data-dismiss-professional class="pazo-icon-button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  <!-- Cadastrar ou editar profissional -->
+  <div id="professionalsModal" role="dialog" aria-modal="true" aria-labelledby="professionalsModalHeading" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
+    <div class="${pz.dialogCard} max-w-2xl">
+      <div class="${pz.dialogHead}">
+        <h3 id="professionalsModalHeading" class="${pz.dialogTitle}">Cadastrar profissional</h3>
+        <button type="button" aria-label="Fechar cadastro de profissional" data-dismiss-professional class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
       </div>
 
-      <form id="professionalForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-sm">
-        <div class="flex items-center justify-between pb-3 border-b border-pazo-line">
-          <span id="profColorLabel" class="text-xs font-semibold text-pazo-text">Cor na agenda</span>
-          <div class="flex items-center gap-1.5" id="profColorSwatches" role="group" aria-labelledby="profColorLabel">
-            <button type="button" data-color="#10b981" aria-label="Verde" title="Verde" aria-pressed="true" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#10b981"></button>
-            <button type="button" data-color="#0ea5e9" aria-label="Azul" title="Azul" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#0ea5e9"></button>
-            <button type="button" data-color="#8b5cf6" aria-label="Roxo" title="Roxo" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#8b5cf6"></button>
-            <button type="button" data-color="#f59e0b" aria-label="Âmbar" title="Âmbar" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#f59e0b"></button>
-            <button type="button" data-color="#ec4899" aria-label="Rosa" title="Rosa" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#ec4899"></button>
-            <button type="button" data-color="#14b8a6" aria-label="Turquesa" title="Turquesa" aria-pressed="false" class="prof-color-btn w-5 h-5 rounded-full border border-neutral-500" style="background-color:#14b8a6"></button>
+      <form id="professionalForm" class="${pz.dialogBody}">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="${pz.field} sm:col-span-2">
+            <label for="profName">Nome *</label>
+            <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana" class="${pz.control} max-w-md">
+          </div>
+          <div data-module="health" class="${pz.field} hidden">
+            <label for="profCro">CRO / CRM</label>
+            <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456" class="${pz.control}">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-y border-pz-line py-3">
+          <span id="profColorLabel" class="text-sm font-medium text-pz-ink">Cor na agenda</span>
+          <div class="flex items-center gap-3 px-1" id="profColorSwatches" role="group" aria-labelledby="profColorLabel">
+            <button type="button" data-color="#10b981" aria-label="Verde" title="Verde" aria-pressed="true" class="prof-color-btn h-6 w-6 rotate-45 rounded-[5px] border-2 border-pz-panel ring-1 ring-pz-control aria-pressed:ring-2 aria-pressed:ring-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" style="background-color:#10b981"></button>
+            <button type="button" data-color="#0ea5e9" aria-label="Azul" title="Azul" aria-pressed="false" class="prof-color-btn h-6 w-6 rotate-45 rounded-[5px] border-2 border-pz-panel ring-1 ring-pz-control aria-pressed:ring-2 aria-pressed:ring-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" style="background-color:#0ea5e9"></button>
+            <button type="button" data-color="#8b5cf6" aria-label="Roxo" title="Roxo" aria-pressed="false" class="prof-color-btn h-6 w-6 rotate-45 rounded-[5px] border-2 border-pz-panel ring-1 ring-pz-control aria-pressed:ring-2 aria-pressed:ring-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" style="background-color:#8b5cf6"></button>
+            <button type="button" data-color="#f59e0b" aria-label="Âmbar" title="Âmbar" aria-pressed="false" class="prof-color-btn h-6 w-6 rotate-45 rounded-[5px] border-2 border-pz-panel ring-1 ring-pz-control aria-pressed:ring-2 aria-pressed:ring-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" style="background-color:#f59e0b"></button>
+            <button type="button" data-color="#ec4899" aria-label="Rosa" title="Rosa" aria-pressed="false" class="prof-color-btn h-6 w-6 rotate-45 rounded-[5px] border-2 border-pz-panel ring-1 ring-pz-control aria-pressed:ring-2 aria-pressed:ring-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" style="background-color:#ec4899"></button>
+            <button type="button" data-color="#14b8a6" aria-label="Turquesa" title="Turquesa" aria-pressed="false" class="prof-color-btn h-6 w-6 rotate-45 rounded-[5px] border-2 border-pz-panel ring-1 ring-pz-control aria-pressed:ring-2 aria-pressed:ring-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" style="background-color:#14b8a6"></button>
           </div>
           <input type="hidden" id="profColor" value="#10b981">
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="pazo-field sm:col-span-2">
-            <label for="profName">Nome *</label>
-            <input type="text" id="profName" required data-required-message="Informe o nome do profissional." placeholder="Ex: Dra. Ana" class="w-full max-w-md">
-          </div>
-          <div data-module="health" class="pazo-field hidden">
-            <label for="profCro">CRO / CRM</label>
-            <input type="text" id="profCro" placeholder="Ex: CRO-SP 123456" class="w-full">
-          </div>
-        </div>
-
-        <div>
-          <label id="profWorkingDaysLabel" class="block text-xs font-semibold mb-1.5 text-pazo-text">Dias de atendimento *</label>
-          <div class="flex flex-wrap gap-1.5 text-xs" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0"><span>Dom</span></label>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="1" checked><span>Seg</span></label>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="2" checked><span>Ter</span></label>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="3" checked><span>Qua</span></label>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="4" checked><span>Qui</span></label>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="5" checked><span>Sex</span></label>
-            <label class="px-2.5 py-1.5 rounded-lg border border-pazo-control-line bg-pazo-panel cursor-pointer flex items-center gap-1.5"><input type="checkbox" name="profWorkDay" value="6"><span>Sáb</span></label>
+        <div class="flex flex-col gap-2">
+          <label id="profWorkingDaysLabel" class="text-sm font-medium text-pz-ink">Dias de atendimento *</label>
+          <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="profWorkingDaysLabel" data-pazo-field-group>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" id="profFirstWorkDay" name="profWorkDay" value="0" class="sr-only"><span>Dom</span></label>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" name="profWorkDay" value="1" checked class="sr-only"><span>Seg</span></label>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" name="profWorkDay" value="2" checked class="sr-only"><span>Ter</span></label>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" name="profWorkDay" value="3" checked class="sr-only"><span>Qua</span></label>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" name="profWorkDay" value="4" checked class="sr-only"><span>Qui</span></label>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" name="profWorkDay" value="5" checked class="sr-only"><span>Sex</span></label>
+            <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-2.5 text-[13px] font-medium text-pz-ink has-[:checked]:border-pz-primary has-[:checked]:bg-pz-primary has-[:checked]:text-pz-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent"><input type="checkbox" name="profWorkDay" value="6" class="sr-only"><span>Sáb</span></label>
           </div>
         </div>
 
-        <fieldset class="space-y-2.5">
-          <legend class="text-xs font-semibold text-pazo-text">Horário de atendimento</legend>
-          <div class="grid grid-cols-2 gap-2.5 max-w-xs">
-            <div class="pazo-field">
+        <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+          <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">Horário de atendimento</legend>
+          <div class="grid max-w-xs grid-cols-2 gap-3">
+            <div class="${pz.field}">
               <label for="profStartHour">Início *</label>
               <input type="time" id="profStartHour" value="08:00" required>
             </div>
-            <div class="pazo-field">
+            <div class="${pz.field}">
               <label for="profEndHour">Fim *</label>
               <input type="time" id="profEndHour" value="18:00" required>
             </div>
           </div>
-          <label class="pazo-checkbox-line">
-            <input type="checkbox" id="profHasBreak" aria-controls="profBreakFields">
+          <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
+            <input type="checkbox" id="profHasBreak" aria-controls="profBreakFields" class="${pz.checkbox}">
             O profissional faz pausa para almoço?
           </label>
-          <fieldset id="profBreakFields" hidden disabled>
-            <div class="grid grid-cols-2 gap-2.5 max-w-xs">
-              <div class="pazo-field">
+          <fieldset id="profBreakFields" class="m-0 border-0 p-0" hidden disabled>
+            <div class="grid max-w-xs grid-cols-2 gap-3">
+              <div class="${pz.field}">
                 <label for="profBreakStart">Início do almoço *</label>
                 <input type="time" id="profBreakStart" required data-required-message="Informe o início do almoço.">
               </div>
-              <div class="pazo-field">
+              <div class="${pz.field}">
                 <label for="profBreakEnd">Fim do almoço *</label>
                 <input type="time" id="profBreakEnd" required data-required-message="Informe o fim do almoço.">
               </div>
@@ -264,17 +238,17 @@ export const INBOX_MODALS_HTML = `
           </fieldset>
         </fieldset>
 
-        <div>
-          <div class="flex items-center mb-1.5">
-            <p id="profServicesLabel" class="text-xs font-semibold text-pazo-text">Serviços</p>
-            <button type="button" class="pazo-inline-help" aria-label="Ajuda sobre serviços do profissional" data-pazo-help="Marque apenas os serviços que este profissional realiza. Deixe todos marcados se ele atende qualquer serviço do catálogo." data-pazo-help-hover>?</button>
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center gap-1.5">
+            <p id="profServicesLabel" class="m-0 text-sm font-medium text-pz-ink">Serviços</p>
+            <button type="button" class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-pz-control text-[11px] font-semibold leading-none text-pz-muted hover:border-pz-accent hover:text-pz-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent" aria-label="Ajuda sobre serviços do profissional" data-pazo-help="Marque apenas os serviços que este profissional realiza. Deixe todos marcados se ele atende qualquer serviço do catálogo." data-pazo-help-hover>?</button>
           </div>
-          <div id="profProceduresCheckboxes" role="group" aria-labelledby="profServicesLabel" class="max-h-32 overflow-y-auto custom-scroll p-2.5 bg-pazo-soft border border-pazo-line rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
+          <div id="profProceduresCheckboxes" role="group" aria-labelledby="profServicesLabel" class="custom-scroll grid max-h-40 grid-cols-1 gap-1 overflow-y-auto rounded-lg border border-pz-line p-2 sm:grid-cols-2"></div>
         </div>
 
-        <div class="pazo-modal-foot">
-          <button type="button" data-dismiss-professional class="pazo-secondary">Cancelar</button>
-          <button type="submit" id="btnSaveProfessional" class="pazo-primary">Salvar profissional</button>
+        <div class="${pz.dialogFoot}">
+          <button type="button" data-dismiss-professional class="${pz.secondary}">Cancelar</button>
+          <button type="submit" id="btnSaveProfessional" class="${pz.primary}">Salvar profissional</button>
         </div>
       </form>
     </div>

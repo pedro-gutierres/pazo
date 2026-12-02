@@ -81,7 +81,8 @@ document.getElementById('viewAgenda')?.addEventListener('click', (event) => {
   else if (nav === 'today') calGoToToday();
   else if (nav === 'next') calNavigateMonth(1);
 });
-document.getElementById('dailyProfessionalFilter')?.addEventListener('change', () => {
+// O seletor é desenhado pelo Preact (professionals-page.ts); a troca chega por propagação.
+document.getElementById('dailyProfessionalFilterWrap')?.addEventListener('change', () => {
   renderDailySchedule();
 });
 const filtersRoot = document.getElementById('appointmentFiltersRoot');

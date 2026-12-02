@@ -28,9 +28,10 @@ export function openAppointmentDetailsModal(id) {
     if (app.status === 'confirmado') {
       renderHtml(
         confirmBadge,
-        html`<span class="text-neutral-600 dark:text-neutral-400 font-bold"
-          ><i class="fa-solid fa-circle-check mr-1"></i>Confirmado
-          ${app.confirmed_by === 'ai' ? 'pela IA' : ''}</span
+        html`<span
+          class="inline-flex h-[22px] items-center gap-1.5 rounded bg-pz-success-soft px-2 text-xs font-medium text-pz-success"
+          ><span aria-hidden="true" class="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-current"></span
+          >Confirmado ${app.confirmed_by === 'ai' ? 'pela IA' : ''}</span
         >`,
       );
     } else {

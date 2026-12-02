@@ -5844,9 +5844,13 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     assert.equal(select.value, '');
     assert.equal(select.options[1].textContent, 'Sem profissionais cadastrados');
     assert.equal(select.options[1].disabled, true);
-    trigger(window, 'dailyProfessionalFilter').click();
-    assert.ok(document.querySelector('.pazo-option-divider'));
-    window.pazoUI.close();
+    const filter = document.querySelector<HTMLButtonElement>(
+      '#dailyProfessionalFilterWrap [role="combobox"]',
+    )!;
+    filter.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(document.querySelector('#dailyProfessionalFilterWrap [data-divider]'));
+    filter.click();
     assert.equal(document.getElementById('agendaRefreshIcon'), null);
 
     team.push({ id: 1, name: 'Ana', active: 1 }, { id: 2, name: 'Gil', active: 1 });
@@ -6656,7 +6660,7 @@ test('Todos os data-pazo-help em INBOX_HTML têm texto completo sem truncamento 
     }
     assert.equal(doc.querySelector('#agendaBlocksSection [data-pazo-help]'), null);
     assert.match(
-      doc.querySelector('#agendaBlocksSection .pazo-field-hint')?.textContent ?? '',
+      doc.getElementById('agendaBlocksHint')?.textContent ?? '',
       /almoço.*Horário de Brasília/,
     );
   } finally {
