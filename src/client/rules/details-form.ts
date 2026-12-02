@@ -18,7 +18,7 @@ import { refreshKnowledgePanel } from './knowledge-panel';
 import { setRepliesAvailable } from './editor-view';
 import { ruleDescriptions } from '../../rules/contract';
 import { renderHtml, html, emptyHtml } from '../html';
-import { loadPlaybook, readPlaybook } from '../studio-fields';
+import { loadPlaybook, readPlaybook } from './playbook';
 import {
   isSoloMeeting,
   refreshMeetingOptions,
@@ -59,7 +59,7 @@ export function renderDetails(saved: Parts) {
   renderHtml(
     replies,
     supportsReplies
-      ? html`${group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp, true)}${group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp, true)}`
+      ? html`${group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', false, faqHelp)}${group('objections', 'Objeções', 'Adicionar objeção', false, objectionsHelp)}`
       : emptyHtml(),
   );
   loadPlaybook(detailsForm, saved);

@@ -4,7 +4,6 @@ import {
   fields,
   objective,
   workspace,
-  detailsForm,
   dirtyRef,
 } from '../rules-page';
 import { catalogApi } from '../catalog-api';
@@ -15,7 +14,7 @@ import { renderHtml, html, type TrustedHtml } from '../html';
 import { ruleTextLimits as limits } from '../../rules/contract';
 import { syncBehaviorVisibility } from './behavior-form';
 import { refreshKnowledgePanel } from './knowledge-panel';
-import { setPlaybookTargets } from '../studio-fields';
+import { setPlaybookTargets } from './playbook';
 import { block } from './objective-fields';
 
 export const catalogFieldsState = {
@@ -172,7 +171,6 @@ ${selected.get(item.id) ?? ''}</textarea
           (checked.length === 0 && catalogFieldsState.serviceCondition === 'free'));
       syncBehaviorVisibility();
       setPlaybookTargets(
-        detailsForm,
         checked.map((el) => ({ id: el.value, name: nameById.get(el.value) ?? el.value })),
       );
       refreshKnowledgePanel();

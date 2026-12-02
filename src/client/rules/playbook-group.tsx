@@ -1,0 +1,133 @@
+import { ruleTextLimits as limits, playbookLimits } from '../../rules/contract';
+import { Button, controlClass, cx, FieldShell, HelpButton } from '../components';
+
+export type PlaybookKey = 'qualification_questions' | 'objections' | 'faq_items';
+export type PlaybookTarget = { id: string; name: string };
+export type PlaybookRow = {
+  uid: number;
+  values: Record<string, string>;
+  targetId: string;
+  /** Algum campo do item já tem texto: todos passam a ser obrigatórios. */
+  filled: boolean;
+};
+export type PlaybookSpec = {
+  key: PlaybookKey;
+  title: string;
+  action: string;
+  required: boolean;
+  help?: string;
+};
+export type PlaybookGroupActions = {
+  onAdd: () => void;
+  onRemove: (uid: number) => void;
+  onRowInput: (uid: number) => void;
+};
+
+export const playbookFields: Record<PlaybookKey, { key: string; title: string; limit: number }[]> = {
+  qualification_questions: [{ key: 'question', title: 'Pergunta de qualificação', limit: limits.short }],
+  objections: [
+    { key: 'trigger', title: 'Objeção do contato', limit: limits.short },
+    { key: 'response', title: 'Resposta sugerida', limit: limits.answer },
+  ],
+  faq_items: [
+    { key: 'question', title: 'Pergunta frequente', limit: limits.short },
+    { key: 'answer', title: 'Resposta', limit: limits.answer },
+  ],
+};
+
+export function targetsApply(key: PlaybookKey, targets: PlaybookTarget[]) {
+  return key !== 'qualification_questions' && targets.length >= 2;
+}
+
+/** Lista editável de perguntas, objeções ou dúvidas de uma regra. */
+export function PlaybookGroup({
+  spec,
+  rows,
+  targets,
+  actions,
+}: {
+  spec: PlaybookSpec;
+  rows: PlaybookRow[];
+  targets: PlaybookTarget[];
+  actions: PlaybookGroupActions;
+}) {
+  const limit = playbookLimits[spec.key];
+  const withTargets = targetsApply(spec.key, targets);
+  return (
+    <section
+      data-playbook-group={spec.key}
+      data-required={String(spec.required)}
+      class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5"
+    >
+      <div class="flex flex-col gap-1">
+        <h3 class="m-0 flex items-center gap-1.5 text-base font-semibold text-pz-ink">
+          <span>{spec.title}</span>
+          {spec.help && <HelpButton title={spec.title} text={spec.help} />}
+        </h3>
+        <p class="m-0 text-[13px] text-pz-muted">{`${spec.required ? 'De 1 a' : 'Até'} ${limit} itens.`}</p>
+      </div>
+      <div data-playbook-list class="flex flex-col gap-3 empty:hidden">
+        {rows.map((row, index) => (
+          <div
+            key={row.uid}
+            data-playbook-row={row.uid}
+            class="pazo-rule-playbook-row flex flex-col gap-3 rounded-lg bg-pz-soft p-4"
+            onInput={() => actions.onRowInput(row.uid)}
+          >
+            {withTargets && (
+              <FieldShell id={`playbook-${row.uid}-target`} label="Sobre qual serviço ou produto?">
+                <select
+                  id={`playbook-${row.uid}-target`}
+                  data-native
+                  data-playbook-field="target_id"
+                  data-optional="true"
+                  class={cx(controlClass, 'h-11')}
+                  value={targets.some((target) => target.id === row.targetId) ? row.targetId : ''}
+                >
+                  <option value="">Geral / Todos</option>
+                  {targets.map((target) => (
+                    <option key={target.id} value={target.id}>
+                      {target.name}
+                    </option>
+                  ))}
+                </select>
+              </FieldShell>
+            )}
+            {playbookFields[spec.key].map((field) => {
+              const id = `playbook-${row.uid}-${field.key}`;
+              return (
+                <FieldShell key={field.key} id={id} label={field.title}>
+                  <textarea
+                    id={id}
+                    data-playbook-field={field.key}
+                    data-optional="false"
+                    rows={field.limit > limits.short ? 2 : 1}
+                    maxLength={field.limit}
+                    required={spec.required || row.filled}
+                    defaultValue={row.values[field.key] ?? ''}
+                    class={cx(controlClass, 'py-2.5 leading-relaxed')}
+                  />
+                </FieldShell>
+              );
+            })}
+            <div>
+              <Button
+                variant="ghost"
+                data-playbook-remove=""
+                aria-label={`Remover item ${index + 1} de ${spec.title.toLocaleLowerCase('pt-BR')}`}
+                onClick={() => actions.onRemove(row.uid)}
+              >
+                Remover item
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div>
+        <Button data-playbook-add="" disabled={rows.length >= limit} onClick={actions.onAdd}>
+          {spec.action}
+        </Button>
+      </div>
+    </section>
+  );
+}

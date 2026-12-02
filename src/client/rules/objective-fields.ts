@@ -1,10 +1,8 @@
 import { type TrustedHtml, html, emptyHtml } from '../html';
-import {
-  playbookLimits,
-  type AttendanceObjective,
-  ruleTextLimits as limits,
-} from '../../rules/contract';
+import { type AttendanceObjective, ruleTextLimits as limits } from '../../rules/contract';
 import { isSoloMeeting } from './meeting-fields';
+import { playbookSlot } from './playbook';
+import type { PlaybookKey } from './playbook-group';
 
 export const cardClasses = 'rounded-xl border border-[var(--pazo-line)] bg-[var(--pazo-panel)] p-4';
 
@@ -30,21 +28,13 @@ export function block(
 }
 
 export function group(
-  key: keyof typeof playbookLimits,
+  key: PlaybookKey,
   title: string,
   action: string,
   required = false,
   help?: string,
-  card = false,
 ): TrustedHtml {
-  const helpBtn = help ? helpButton(title, help) : '';
-  const cls = `pazo-rule-section space-y-3${card ? ' ' + cardClasses : ''}`;
-  return html`<section data-playbook-group="${key}" data-required="${String(required)}" class="${cls}">
-    <h3 class="flex items-center gap-1.5">${title}${helpBtn}</h3>
-    <p class="pazo-field-hint">${required ? 'De 1 a' : 'Até'} ${playbookLimits[key]} itens.</p>
-    <div data-playbook-list class="space-y-2"></div>
-    <button type="button" class="pazo-secondary" data-playbook-add>${action}</button>
-  </section>`;
+  return playbookSlot({ key, title, action, required, help });
 }
 
 function teamCopyMode(): 'solo' | 'team' | 'neutral' {
@@ -73,7 +63,6 @@ export function fieldsFor(key: AttendanceObjective): TrustedHtml {
         'Adicionar pergunta',
         false,
         'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.',
-        true,
       )}${block(
         'Encaminhamento',
         html`<div class="pazo-field">
@@ -194,14 +183,7 @@ export function fieldsFor(key: AttendanceObjective): TrustedHtml {
       </div>`;
     }
     case 'support_triage': {
-      return html`${group(
-        'faq_items',
-        'Perguntas frequentes',
-        'Adicionar pergunta',
-        true,
-        undefined,
-        true,
-      )}${block(
+      return html`${group('faq_items', 'Perguntas frequentes', 'Adicionar pergunta', true)}${block(
         'Encaminhamento',
         html`<div class="pazo-field">
           <textarea

@@ -909,8 +909,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-rule-closers[open]>summary{border-color:var(--pazo-accent)}
 .pazo-rule-closers [data-closer-options]{margin-top:.25rem;max-height:14rem;overflow:auto;border:1px solid var(--pazo-line);border-radius:.625rem;background:var(--pazo-panel);padding:.625rem .75rem}
 #ruleBehavior > .pazo-rule-section{margin-top:1.25rem}
-.pazo-rule-playbook-row{padding-block:.5rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 45%,transparent)}
-#ruleDetailsFields [data-playbook-group="faq_items"] .pazo-rule-playbook-row{padding:.75rem;border:1px solid var(--pazo-line);border-radius:.75rem}
 @media(max-width:640px){
   .pazo-rule-table:where(:not(.pazo-catalog-table)),.pazo-rule-table:where(:not(.pazo-catalog-table)) tbody{display:block}
   .pazo-rule-table:where(:not(.pazo-catalog-table)) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
