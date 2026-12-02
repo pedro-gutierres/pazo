@@ -1,19 +1,27 @@
+import { icon } from '../../shared/icons';
+import { raw, renderHtml } from '../html';
+
+function setThemeIcon(dark: boolean) {
+  const element = document.getElementById('themeIcon');
+  if (element) renderHtml(element, raw(icon(dark ? 'moon' : 'sun')));
+}
+
 // 1. TEMA (DARK / LIGHT)
 export function initTheme() {
   const savedTheme = localStorage.getItem('pazo_theme');
   if (savedTheme === 'light') {
     document.documentElement.classList.remove('dark');
-    document.getElementById('themeIcon').className = 'fa-solid fa-sun';
+    setThemeIcon(false);
   } else {
     document.documentElement.classList.add('dark');
-    document.getElementById('themeIcon').className = 'fa-solid fa-moon';
+    setThemeIcon(true);
   }
 }
 
 export function toggleTheme() {
   const isDark = document.documentElement.classList.toggle('dark');
   localStorage.setItem('pazo_theme', isDark ? 'dark' : 'light');
-  document.getElementById('themeIcon').className = isDark ? 'fa-solid fa-moon' : 'fa-solid fa-sun';
+  setThemeIcon(isDark);
 }
 
 export function updateAccountThemeLabel() {

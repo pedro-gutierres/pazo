@@ -1,3 +1,5 @@
+import { icon } from '../../shared/icons';
+import { raw, renderHtml } from '../html';
 import { closeWorkspaceDropdown, closeCreateWorkspaceModal } from './workspaces';
 import { updateAccountThemeLabel } from './theme';
 import { selectNavigationTab } from './router';
@@ -255,14 +257,14 @@ export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, 
   for (const row of connectionRows) {
     row.disabled = !canManage;
     const connected = status?.[row.dataset.connectionChannel]?.connected;
-    const icon = row.querySelector('.pazo-connection-state');
-    icon.className =
-      'pazo-connection-state fa-solid ' +
-      (connected === true
-        ? 'fa-check is-connected'
-        : connected === false
-          ? 'fa-xmark is-disconnected'
-          : 'fa-minus');
+    const state = row.querySelector<HTMLElement>('.pazo-connection-state');
+    const next =
+      connected === true ? 'connected' : connected === false ? 'disconnected' : 'unknown';
+    if (state && state.dataset.state !== next) {
+      state.dataset.state = next;
+      const name = next === 'connected' ? 'check' : next === 'disconnected' ? 'close' : 'minus';
+      renderHtml(state, raw(icon(name)));
+    }
     row.querySelector('[data-connection-label]').textContent =
       connected === true
         ? 'Conectado'

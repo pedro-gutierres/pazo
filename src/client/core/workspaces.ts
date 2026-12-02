@@ -1,6 +1,7 @@
 import { coreState } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
-import { renderHtml, html } from '../html';
+import { renderHtml, html, raw } from '../html';
+import { icon } from '../../shared/icons';
 import { showToast } from './feedback';
 
 // =========================================================================
@@ -65,10 +66,10 @@ function renderSidebarWorkspaces() {
   if (labelEl) {
     if (currentActiveWorkspace) {
       labelEl.textContent = currentActiveWorkspace.name || 'Meu workspace';
-      renderHtml(iconEl, html`<i class="fa-solid fa-cube text-[var(--pazo-accent)]"></i>`);
+      renderHtml(iconEl, raw(icon('workspace-active', 'pazo-nav-icon')));
     } else {
       labelEl.textContent = 'Selecione um workspace';
-      renderHtml(iconEl, html`<i class="fa-solid fa-layer-group"></i>`);
+      renderHtml(iconEl, raw(icon('workspace', 'pazo-nav-icon')));
     }
   }
 
@@ -85,14 +86,14 @@ function renderSidebarWorkspaces() {
           const isCurrent = currentActiveWorkspace === ws;
           return html`<button
             type="button"
-            class="pazo-workspace-option${isCurrent ? ' is-selected' : ''}"
+            class="pazo-ws-option${isCurrent ? ' is-selected' : ''}"
             data-workspace-slug="${ws.slug || ws.id}"
           >
             <span class="min-w-0 flex-1 truncate">${ws.name}</span>
-            ${isCurrent ? html`<i class="fa-solid fa-check" aria-hidden="true"></i>` : ''}
+            ${isCurrent ? raw(icon('check')) : ''}
           </button>`;
         })}`
-      : html`<p class="pazo-field-hint p-2">Nenhum workspace encontrado.</p>`,
+      : html`<p class="pazo-ws-empty">Nenhum workspace encontrado.</p>`,
   );
 }
 

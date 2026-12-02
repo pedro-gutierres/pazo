@@ -642,7 +642,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   .pazo-sidebar .pazo-brand-name,.pazo-sidebar .pazo-nav-item span{transition:opacity .3s ease,visibility 0s linear;white-space:nowrap}
   #sidebarWorkspaceBtn{justify-content:flex-start;padding-inline:13px;overflow:hidden;transition:width var(--pazo-sidebar-transition),gap var(--pazo-sidebar-transition),background-color .15s}
   #sidebarWsLabel{transition:flex-grow var(--pazo-sidebar-transition),opacity .2s ease,visibility 0s linear}
-  #sidebarWsChevron{width:10px;text-align:center;overflow:hidden;transition:width var(--pazo-sidebar-transition),opacity .2s ease,transform .15s}
+  #sidebarWsChevron{width:12px;text-align:center;overflow:hidden;transition:width var(--pazo-sidebar-transition),opacity .2s ease,transform .15s}
   /* Hover expands the fixed sidebar over the space already allocated to the page. */
   .pazo-dashboard.pazo-sidebar-collapsed{padding-left:var(--pazo-sidebar-collapsed-width)}
   .pazo-sidebar-collapsed .pazo-sidebar:not(.pazo-sidebar-peek,:has(#sidebarWorkspaceBtn[aria-expanded=true])){width:var(--pazo-sidebar-collapsed-width)}
@@ -671,13 +671,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-connection-neutral{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #737373}
 .pazo-connection-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;text-align:left;font-size:13px}
 .pazo-connection-row:enabled:hover,.pazo-connection-row:focus-visible{background:var(--pazo-soft)}
-.pazo-connection-row i{width:18px;text-align:center;color:var(--pazo-muted)}
-.pazo-connection-row[data-channel-theme] > i:first-child{color:var(--pazo-accent)}
-.pazo-connection-row .pazo-connection-state{margin-left:auto}
-.pazo-connection-row .is-connected{color:#15803d}
-.pazo-connection-row .is-disconnected{color:#b91c1c}
-.dark .pazo-connection-row .is-connected{color:#4ade80}
-.dark .pazo-connection-row .is-disconnected{color:#f87171}
 #accountMenuTrigger{display:flex;justify-content:center;gap:8px;width:auto;min-width:36px;max-width:100%;padding:0 8px}
 .pazo-account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}
 .pazo-account-name:empty{display:none}
@@ -759,9 +752,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-dashboard [data-nav-tab][hidden]{display:none}
 .pazo-dashboard-content>main>.pazo-workspace-picker{width:min(100%,32rem);margin-inline:auto;display:grid;gap:1rem}
 .pazo-workspace-picker .pazo-primary{justify-self:start}
-.pazo-workspace-option{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.65rem .75rem;text-align:left;border-radius:8px;color:var(--pazo-text);font-size:.85rem;font-weight:600;overflow-wrap:anywhere}
-.pazo-workspace-option:hover,.pazo-workspace-option:focus-visible{background:var(--pazo-soft)}
-.pazo-workspace-option.is-selected{color:var(--pazo-accent);background:var(--pazo-accent-soft)}
 
 [data-response-delay][aria-pressed="true"]{border-color:var(--pazo-accent);color:var(--pazo-accent);font-weight:700}
 
@@ -912,3 +902,67 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-native-modal[open]{display:flex;align-items:center;justify-content:center}
 .pazo-native-modal::backdrop{background:rgb(0 0 0 / .55);backdrop-filter:blur(2px)}
 #imageLightboxModal::backdrop{background:rgb(0 0 0 / .85)}
+
+/* Moldura do painel na identidade nova: menu lateral, cabeçalho e menu da conta usam só --pz-*. */
+.pazo-sidebar,.pazo-dashboard-page-header,.pazo-account-menu,.pazo-header-popover{font-family:'Onest',ui-sans-serif,system-ui,sans-serif;color:var(--pz-ink)}
+.pazo-sidebar{background:var(--pz-panel);border-right-color:var(--pz-line)}
+.pazo-sidebar .pazo-brand,.pazo-sidebar .pazo-brand-mark,.pazo-sidebar .pazo-brand-name{color:var(--pz-ink)}
+.pazo-sidebar .pazo-brand:focus-visible{outline:2px solid var(--pz-accent);outline-offset:2px}
+.pazo-nav-icon{width:18px;height:18px;flex-shrink:0}
+.pazo-sidebar .pazo-nav-item{color:var(--pz-muted);font-size:13.5px;font-weight:500;letter-spacing:-.005em}
+.pazo-sidebar .pazo-nav-item:hover{color:var(--pz-ink);background:var(--pz-soft)}
+.pazo-sidebar .pazo-nav-item:focus-visible{outline:2px solid var(--pz-accent);outline-offset:-2px}
+.pazo-sidebar .pazo-nav-item[aria-current=page]{color:var(--pz-ink);background:var(--pz-soft);font-weight:600}
+/* O losango da logo marca o item ativo. */
+.pazo-sidebar .pazo-nav-item[aria-current=page]::before{content:"";position:absolute;left:2px;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:1px;background:currentColor;transform:rotate(45deg)}
+.pazo-nav-warning-icon svg{display:block;width:14px;height:14px}
+.pazo-nav-divider,.pazo-nav-group-divider{background:var(--pz-line)}
+.pazo-sidebar .pazo-icon-button{color:var(--pz-muted);border-color:var(--pz-line);background:var(--pz-panel)}
+.pazo-sidebar .pazo-icon-button:hover{color:var(--pz-ink);background:var(--pz-soft)}
+.pazo-sidebar .pazo-icon-button:focus-visible{outline:2px solid var(--pz-accent);outline-offset:2px}
+.pazo-menu-toggle svg{width:18px;height:18px}
+.pazo-sidebar .pazo-topbar-title{background:var(--pz-panel);border-color:var(--pz-line)}
+.pazo-sidebar .pazo-page-title{color:var(--pz-ink)}
+#onboardingRefreshNotice{color:var(--pz-muted)}
+
+.pazo-sidebar-ws-wrapper{position:relative;margin-bottom:12px}
+.pazo-ws-button{width:100%;min-height:40px;display:flex;align-items:center;gap:10px;padding:8px 13px;border:0;border-radius:8px;background:transparent;color:var(--pz-muted);text-align:left;cursor:pointer;transition:background-color .15s}
+.pazo-ws-button:hover,.pazo-ws-button[aria-expanded=true]{background:var(--pz-soft);color:var(--pz-ink)}
+.pazo-ws-button:focus-visible{outline:2px solid var(--pz-accent);outline-offset:-2px}
+.pazo-ws-icon{width:18px;display:flex;justify-content:center;flex-shrink:0}
+.pazo-ws-label{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pz-ink);font-size:13px;font-weight:600}
+.pazo-ws-chevron{display:flex;flex-shrink:0;color:var(--pz-muted);transition:transform .15s}
+.pazo-ws-chevron svg{width:12px;height:12px}
+.pazo-ws-dropdown{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:50;max-height:320px;overflow-y:auto;padding:6px;border:1px solid var(--pz-line);border-radius:12px;background:var(--pz-panel);box-shadow:0 16px 40px -16px rgb(0 0 0 / .28)}
+.pazo-ws-list{display:flex;flex-direction:column;gap:2px}
+.pazo-ws-option{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:var(--pz-ink);font-size:13px;font-weight:500;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.pazo-ws-option:hover,.pazo-ws-option:focus-visible{background:var(--pz-soft);outline:none}
+.pazo-ws-option.is-selected{background:var(--pz-soft);font-weight:600}
+.pazo-ws-option svg{width:16px;height:16px;flex-shrink:0}
+.pazo-ws-create{margin-top:6px;padding-top:6px;border-top:1px solid var(--pz-line)}
+.pazo-ws-create .pazo-ws-option{justify-content:flex-start;font-weight:600}
+.pazo-ws-empty{margin:0;padding:8px 10px;color:var(--pz-muted);font-size:13px}
+
+.pazo-dashboard-page-header{background:var(--pz-panel);border-bottom-color:var(--pz-line);font-weight:600}
+.pazo-header-account .pazo-icon-button{color:var(--pz-muted);border-color:var(--pz-line);background:var(--pz-panel)}
+.pazo-header-account .pazo-icon-button:hover{color:var(--pz-ink);border-color:var(--pz-control);background:var(--pz-soft)}
+.pazo-header-account .pazo-icon-button:focus-visible{outline:2px solid var(--pz-accent);outline-offset:2px}
+.pazo-header-account .pazo-icon-button svg{width:17px;height:17px}
+.pazo-header-popover-trigger[aria-expanded=true]{color:var(--pz-ink);border-color:var(--pz-ink);background:var(--pz-soft);box-shadow:none}
+.pazo-account-icon{display:flex}
+.pazo-account-name{color:var(--pz-ink)}
+.pazo-header-popover,.pazo-account-menu{border-color:var(--pz-line);background:var(--pz-panel);box-shadow:0 16px 40px -16px rgb(0 0 0 / .28)}
+.pazo-header-popover p{color:var(--pz-muted)}
+.pazo-account-menu button{color:var(--pz-ink);font-weight:500}
+.pazo-account-menu button:hover,.pazo-account-menu button:focus-visible{background:var(--pz-soft);outline:none}
+.pazo-account-menu button svg,.pazo-account-menu #themeIcon{width:17px;height:17px;flex-shrink:0;color:var(--pz-muted)}
+.pazo-account-menu #themeIcon{display:flex}
+.pazo-account-menu #themeIcon svg{width:17px;height:17px}
+.pazo-account-menu button:last-child{border-top-color:var(--pz-line)}
+.pazo-connection-row{color:var(--pz-ink)}
+.pazo-connection-row:enabled:hover,.pazo-connection-row:focus-visible{background:var(--pz-soft);outline:none}
+.pazo-connection-brand{width:17px;height:17px;flex-shrink:0;color:var(--pazo-accent)}
+.pazo-connection-state{display:flex;margin-left:auto;color:var(--pz-muted)}
+.pazo-connection-state svg{width:15px;height:15px}
+.pazo-connection-state[data-state=connected]{color:var(--pz-success)}
+.pazo-connection-state[data-state=disconnected]{color:var(--pz-danger)}

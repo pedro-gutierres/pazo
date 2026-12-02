@@ -1448,8 +1448,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.ok(!requests.some((path) => path.endsWith('/status')));
     statusTrigger.click();
     assert.equal(statusTrigger.getAttribute('aria-expanded'), 'true');
-    assert.ok(doc.querySelector('[data-connection-channel="whatsapp"] .fa-xmark.is-disconnected'));
-    assert.ok(doc.querySelector('[data-connection-channel="instagram"] .fa-check.is-connected'));
+    assert.ok(
+      doc.querySelector('[data-connection-channel="whatsapp"] [data-state="disconnected"]'),
+    );
+    assert.ok(doc.querySelector('[data-connection-channel="instagram"] [data-state="connected"]'));
     notificationsTrigger.click();
     assert.equal(doc.getElementById('connectionStatusPopover')!.hidden, true);
     assert.equal(doc.getElementById('notificationsPopover')!.hidden, false);
@@ -2374,10 +2376,10 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
       ],
     );
     assert.equal(entries[0].getAttribute('href'), '/u_test/dashboard');
-    assert.ok(entries[1].querySelector('.fa-table-cells-large'));
-    assert.ok(entries[2].querySelector('.fa-users'));
-    assert.ok(sidebar.querySelector('[data-nav-tab="regras"] .fa-sliders'));
-    assert.ok(sidebar.querySelector('[data-nav-tab="ativacao"] .fa-power-off'));
+    assert.ok(entries[1].querySelector('svg[data-icon="overview"]'));
+    assert.ok(entries[2].querySelector('svg[data-icon="team"]'));
+    assert.ok(sidebar.querySelector('[data-nav-tab="regras"] svg[data-icon="rules"]'));
+    assert.ok(sidebar.querySelector('[data-nav-tab="ativacao"] svg[data-icon="power"]'));
     assert.equal(
       window.document
         .getElementById('sidebarWorkspaceDropdown')!
@@ -2390,7 +2392,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
       settings,
     );
     assert.equal(settings.textContent, 'Configurações');
-    assert.ok(settings.querySelector('.fa-gear'));
+    assert.ok(settings.querySelector('svg[data-icon="settings"]'));
   } finally {
     await window.happyDOM.close();
   }
