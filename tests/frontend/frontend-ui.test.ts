@@ -1850,6 +1850,7 @@ test('Suporte preserva histórico, rascunho e identidade da retentativa', async 
     assert.deepEqual(attempts[2].body, {
       threadId: attempts[1].body.threadId,
       requestId: attempts[1].body.requestId,
+      screen: 'overview',
     });
     assert.match(field('supportMessagesArea').textContent, /<script>exemplo literal<\/script>/);
     assert.equal(field('supportMessagesArea').querySelector('script'), null);

@@ -155,6 +155,7 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
   const existing = await readRequest(db, userId, requestId);
   if (retrySaved && !existing) return unavailableThread();
   const safeMessage = redactAssistantText(message);
+  const screen = typeof body.screen === 'string' ? body.screen : undefined;
   const hash =
     retrySaved && existing
       ? existing.payload_hash
@@ -239,8 +240,8 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
     const firstQuestion = thread?.firstQuestion ?? safeMessage;
     const needsTitle = !thread?.title && !hasAnswer;
     const { reply, title } = needsTitle
-      ? await answerSupportWithTitle(env, history, firstQuestion)
-      : { reply: await askSupportAssistant(env, history), title: null };
+      ? await answerSupportWithTitle(env, history, firstQuestion, screen)
+      : { reply: await askSupportAssistant(env, history, screen), title: null };
     if (!reply) throw new Error('SUPPORT_EMPTY_REPLY');
     const completedAt = Date.now();
     const update = db

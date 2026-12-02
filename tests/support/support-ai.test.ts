@@ -15,6 +15,7 @@ import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import { askPatientSimulation } from '../../src/attendance/simulation-ai';
 import { executeCatalogLookup, executeGetCheckoutLink } from '../../src/attendance/tools';
 import { answerSupportWithTitle, askSupportAssistant } from '../../src/support/ai';
+import { platformGuide, screenForTab } from '../../src/support/platform-map';
 import { redactAssistantText } from '../../src/attendance/text';
 import type { Env, Tenant } from '../../src/shared/types';
 
@@ -669,4 +670,60 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
   assert.match(simulated.staticPrompt, /horários claramente fictícios/);
   assert.doesNotMatch(simulated.staticPrompt, /GRADE DE HORÁRIOS ATUALIZADA/);
   assert.equal(simulated.dynamicContext, '');
+});
+
+test('Mapa do suporte cobre todo item do menu e identifica a tela atual', async () => {
+  const fs = await import('node:fs');
+  const header = fs.readFileSync('src/views/inbox/header.ts', 'utf8');
+  const tabs = [...header.matchAll(/data-nav-tab="([^"$]+)"/g)].map((match) => match[1]);
+  tabs.push('whatsapp-conexao', 'instagram-conexao');
+  assert.ok(tabs.length > 10);
+  for (const tab of tabs) assert.ok(screenForTab(tab), `Tela sem descrição no suporte: ${tab}`);
+  assert.equal(screenForTab('#catalogo/servicos')?.name, 'Catálogo');
+  assert.equal(screenForTab('desconhecida'), undefined);
+  assert.match(platformGuide(), /Simular rascunho/);
+});
+
+test('Suporte recebe a tela atual como contexto e devolve texto sem Markdown', async () => {
+  let body: any;
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body));
+    return Response.json(claudeText('**Passo 1**: abra Regras.'));
+  }) as typeof fetch;
+  try {
+    const reply = await askSupportAssistant(
+      { ANTHROPIC_API_KEY: 'test', CLAUDE_MODEL: 'claude-haiku-5-5' } as Env,
+      [{ role: 'user', content: 'Como testo minha regra?' }],
+      'regras',
+    );
+    assert.equal(reply, 'Passo 1: abra Regras.');
+    const system = body.system.map((block: any) => block.text).join('\n');
+    assert.match(system, /TELAS DO PAINEL/);
+    assert.match(system, /A pessoa está agora na tela Regras/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('Suporte indica o WhatsApp da equipe sem que a IA digite o número', async () => {
+  let body: any;
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body));
+    return Response.json(claudeText('Chame a equipe no WhatsApp {{whatsapp_suporte}}.'));
+  }) as typeof fetch;
+  try {
+    const reply = await askSupportAssistant(
+      { ANTHROPIC_API_KEY: 'test', SUPPORT_WHATSAPP: '+5521900000000' } as Env,
+      [{ role: 'user', content: 'Fui cobrado duas vezes' }],
+    );
+    assert.equal(reply, 'Chame a equipe no WhatsApp +55 (21) 90000-0000.');
+    assert.equal(body.model, 'claude-haiku-5-5');
+    const system = body.system.map((block: any) => block.text).join('\n');
+    assert.match(system, /ATENDIMENTO HUMANO/);
+    assert.doesNotMatch(system, /90000/);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

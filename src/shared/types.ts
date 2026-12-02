@@ -19,6 +19,7 @@ export interface Env {
   ELEVENLABS_API_KEY?: string;
   SUPPORT_CLAUDE_MODEL?: string;
   SUPPORT_SIMULATION_MODEL?: string;
+  SUPPORT_WHATSAPP?: string; // WhatsApp de atendimento humano indicado pelo suporte da plataforma
   WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando o negócio não tem access_token_enc)
   WA_REVIEW_DEMO?: string; // JSON com workspaceId, phoneNumberId, recipient e token da conta de teste
   AUTH_SECRET?: string; // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)

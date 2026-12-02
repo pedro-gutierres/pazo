@@ -353,7 +353,7 @@ export async function askAssistantClaude(
     model:
       channel === 'simulation'
         ? env.SUPPORT_SIMULATION_MODEL?.trim() || env.CLAUDE_MODEL || 'claude-haiku-5-5'
-        : env.SUPPORT_CLAUDE_MODEL?.trim() || 'claude-sonnet-5-5',
+        : env.SUPPORT_CLAUDE_MODEL?.trim() || env.CLAUDE_MODEL || 'claude-haiku-5-5',
     effort: channel === 'simulation' ? env.CLAUDE_EFFORT || 'low' : 'medium',
     apiVersion: SUPPORT_API_VERSION,
     signal: AbortSignal.timeout(25_000),

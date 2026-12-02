@@ -327,7 +327,8 @@ async function fetchSupport<T>(path: string, body?: SendAttempt): Promise<T> {
             method: 'POST',
             keepalive: true,
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(body),
+            // A tela aberta ajuda o suporte a orientar a partir de onde a pessoa está.
+            body: JSON.stringify({ ...body, screen: location.hash.slice(1) || 'overview' }),
           }
         : {}),
     });
