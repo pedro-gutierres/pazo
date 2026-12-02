@@ -727,7 +727,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
 
   // Opção A: Meta OAuth start/embedded-signup blocked on team portal with MAIN_DOMAIN_REQUIRED, while status works
   const waStatus = await worker.fetch(
-    new Request('https://grupo-beta.pazo.dev/api/clinic/whatsapp/status', {
+    new Request('https://grupo-beta.pazo.dev/api/channels/whatsapp/status', {
       headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie, 'X-Workspace-Slug': wsB1.slug },
     }),
     env,
@@ -736,7 +736,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(((await waStatus.json()) as any).canConnectOAuth, false);
 
   const waConnectBlocked = await worker.fetch(
-    new Request('https://grupo-beta.pazo.dev/api/clinic/whatsapp/embedded-signup', {
+    new Request('https://grupo-beta.pazo.dev/api/channels/whatsapp/embedded-signup', {
       method: 'POST',
       headers: {
         'X-Requested-With': 'Pazo',

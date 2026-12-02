@@ -53,7 +53,7 @@ function setup() {
 test('business and channel saves preserve each other and the prompt uses funnel behavior', async () => {
   const db = setup();
   const initial = {
-    clinic_name: 'Uma clínica',
+    business_name: 'Uma clínica',
     hours: 'Segunda 09h',
     initial_consultation: { duration: '30 min' },
     procedure_items: [{ name: 'Consulta', duration: '30 min' }],
@@ -65,17 +65,17 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     .run();
   const ruleId = await seedRule(db as any, 'a', {
     ...handoffRule,
-    behavior: { tone: 'clinico', voice_replies: true },
+    behavior: { tone: 'tecnico', voice_replies: true },
   });
   await patchTenantConfig(db as any, 'a', 'channel', { rule_id: ruleId });
   const afterBusiness = await patchTenantConfig(db as any, 'a', 'business', {
     address: 'Rua Nova',
-    clinic_name: 'Novo nome',
+    business_name: 'Novo nome',
   });
   assert.deepEqual(channelConfig(afterBusiness, 'whatsapp'), { rule_id: ruleId });
   assert.equal(afterBusiness.address, 'Rua Nova');
   assert.deepEqual((afterBusiness as any).future, { keep: true });
-  assert.equal(afterBusiness.clinic_name, 'Novo nome');
+  assert.equal(afterBusiness.business_name, 'Novo nome');
   assert.equal(
     (await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,
     'Uma clínica',
@@ -189,7 +189,7 @@ test('conversation identity isolates businesses, channels and two accounts of on
   ])
     await db
       .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-      .bind(id, id, phone, JSON.stringify({ clinic_name: id }))
+      .bind(id, id, phone, JSON.stringify({ business_name: id }))
       .run();
   const a1 = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a', 'same');
   const a2 = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a2', 'same');
@@ -246,7 +246,7 @@ test('conversation identity isolates businesses, channels and two accounts of on
 test('separate authenticated save routes preserve business and WhatsApp values', async () => {
   const db = setup();
   const initial = {
-    clinic_name: 'Teste',
+    business_name: 'Teste',
     unknown: { value: 7 },
     hours: 'Segunda 09h',
     initial_consultation: { duration: '30 min' },
@@ -288,7 +288,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   assert.equal(channel.status, 200);
   const business = await request('/api/business/config', 'PATCH', {
     address: 'Rua Um',
-    clinic_name: 'Teste Novo',
+    business_name: 'Teste Novo',
   });
   assert.equal(business.status, 200);
   const config = ((await (await request('/api/business/config', 'GET')).json()) as any).config;
@@ -298,7 +298,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   assert.deepEqual(whatsapp, { rule_id: ruleId });
   assert.deepEqual(config.channels.whatsapp, whatsapp);
   assert.deepEqual(config.unknown, { value: 7 });
-  assert.equal(config.clinic_name, 'Teste Novo');
+  assert.equal(config.business_name, 'Teste Novo');
   assert.equal(
     (await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,
     'Teste',
@@ -311,7 +311,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     ).status,
     400,
   );
-  assert.equal((await request('/api/business/config', 'PATCH', { tone: 'clinico' })).status, 400);
+  assert.equal((await request('/api/business/config', 'PATCH', { tone: 'tecnico' })).status, 400);
 });
 
 test('channel conversation API uses IDs and rejects another business or channel', async () => {
@@ -319,7 +319,7 @@ test('channel conversation API uses IDs and rejects another business or channel'
   for (const id of ['a', 'b'])
     await db
       .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?1,?2,?3)')
-      .bind(id, 'phone-' + id, JSON.stringify({ clinic_name: id }))
+      .bind(id, 'phone-' + id, JSON.stringify({ business_name: id }))
       .run();
   const a = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a', 'same');
   const ig = await ensureConversation(db as any, 'a', 'instagram', 'ig-a', 'same');
@@ -402,7 +402,7 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
   const encryptedToken = await encryptTenantTokenForEnv('token-test', env);
   await db
     .prepare(`INSERT INTO tenants(id,name,phone_number_id,bot_config,access_token_enc)
-    VALUES('a','A','phone-current','{"clinic_name":"A"}',?1)`)
+    VALUES('a','A','phone-current','{"business_name":"A"}',?1)`)
     .bind(encryptedToken)
     .run();
   const current = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-current', 'same');
@@ -773,7 +773,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
 test('Instagram webhook feeds the shared queue, agenda, manual media and disconnect without crossing channels', async () => {
   const db = setup();
   const config = {
-    clinic_name: 'Pazo',
+    business_name: 'Pazo',
     hours: 'Todos os dias das 08:00 às 18:00.',
     initial_consultation: { duration: '30 min' },
     procedure_items: [
@@ -1245,7 +1245,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
 test('3-screen independent configuration generates accurate prompt', async () => {
   const db = setup();
   const initialConfig = {
-    clinic_name: 'Negócio 3 Telas',
+    business_name: 'Negócio 3 Telas',
     hours: 'Segunda a Sexta, das 09h às 18h',
     procedure_items: [
       {

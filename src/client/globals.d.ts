@@ -227,9 +227,9 @@ declare global {
     conversations?: import('./types').ClientConversationSummary[];
     appointments?: import('./types').ClientAppointment[];
     professionals?: import('../shared/types').ProfessionalRecord[];
-    loadClinicConfig?: () => Promise<void>;
+    loadBusinessConfig?: () => Promise<void>;
     updateTrainingValidationHighlights?: () => void;
-    loadClinicSettingsView?: () => Promise<void>;
+    loadBusinessSettingsView?: () => Promise<void>;
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
     loadOverviewView?: () => Promise<void>;
@@ -299,10 +299,10 @@ declare global {
   const renderConversationList: () => void;
   const selectChat: (phone: string) => void;
   const loadConversations: (isAutoRefresh?: boolean) => Promise<void>;
-  const loadClinicConfig: () => Promise<void>;
+  const loadBusinessConfig: () => Promise<void>;
   const saveAttendanceBaseConfig: () => Promise<void>;
   const updateTrainingValidationHighlights: () => void;
-  const loadClinicSettingsView: () => Promise<void>;
+  const loadBusinessSettingsView: () => Promise<void>;
   const loadWorkspaceSettingsView: () => Promise<void>;
   const updateCrucialTrainingLockUI: () => void;
   const loadActiveMessages: () => Promise<void>;
@@ -367,7 +367,7 @@ declare global {
   let currentTenant: import('./types').ClientAccountInfo['tenant'] | null;
   let currentWorkspaces: import('../shared/types').WorkspaceSummary[];
   let currentWorkspace: import('../shared/types').WorkspaceSummary | null;
-  let clinicWhatsappState: import('../shared/types').ClinicWhatsAppStatus | null;
+  let whatsappConnectionState: import('../shared/types').WhatsAppConnectionStatus | null;
   let FB: FacebookSdk | undefined;
 }
 

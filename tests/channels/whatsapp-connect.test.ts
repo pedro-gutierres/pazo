@@ -36,7 +36,7 @@ function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   };
 }
 
-async function seedClinicAndUsers(db: MockD1Database) {
+async function seedWorkspacesAndUsers(db: MockD1Database) {
   const adminHash = await hashPassword('secret123');
   const staffHash = await hashPassword('staff123');
   const otherHash = await hashPassword('other123');
@@ -45,9 +45,9 @@ async function seedClinicAndUsers(db: MockD1Database) {
     .prepare(
       `INSERT INTO tenants (id, name, phone_number_id, bot_config, active)
        VALUES
-       ('clinica-a', 'Clínica Alpha', 'unconfigured:clinica-a', '{"clinic_name":"Clínica Alpha"}', 1),
-       ('clinica-b', 'Clínica Beta', '999888777666', '{"clinic_name":"Clínica Beta"}', 1),
-       ('lab', 'Clínica Teste', '1459702903890342', '{"clinic_name":"Clínica Teste"}', 1)`,
+       ('clinica-a', 'Clínica Alpha', 'unconfigured:clinica-a', '{"business_name":"Clínica Alpha"}', 1),
+       ('clinica-b', 'Clínica Beta', '999888777666', '{"business_name":"Clínica Beta"}', 1),
+       ('lab', 'Clínica Teste', '1459702903890342', '{"business_name":"Clínica Teste"}', 1)`,
     )
     .run();
 
@@ -114,7 +114,7 @@ async function loginAndGetCookie(
 test('Envio de análise da Meta exige o workspace e o titular configurados', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db, {
     WA_REVIEW_DEMO: JSON.stringify({
       workspaceId: 'clinica-a',
@@ -137,7 +137,7 @@ test('Envio de análise da Meta exige o workspace e o titular configurados', asy
   try {
     const request = (cookie: string, action: string, method = 'GET') =>
       worker.fetch(
-        new Request('https://pazo.test/api/clinic/whatsapp/' + action, {
+        new Request('https://pazo.test/api/channels/whatsapp/' + action, {
           method,
           headers: { cookie, 'X-Requested-With': 'Pazo' },
           body: method === 'POST' ? JSON.stringify({ to: '15555550199' }) : undefined,
@@ -173,30 +173,30 @@ test('Auth crypto: PBKDF2 password hashing and AES-256-GCM token encryption', as
 test('Clinic profile & own password update (PBKDF2) + bot_config sync', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
 
   const adminCookie = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
   const staffOrigin = 'https://alpha.pazo.dev';
   const staffCookie = await loginAndGetCookie(env, 'recepcao@alpha.com', 'staff123', staffOrigin);
 
-  // GET /api/clinic/profile
+  // GET /api/business/profile
   const getRes = await worker.fetch(
-    new Request('https://pazo.test/api/clinic/profile', {
+    new Request('https://pazo.test/api/business/profile', {
       headers: { 'X-Requested-With': 'Pazo', cookie: adminCookie },
     }),
     env,
   );
   assert.equal(getRes.status, 200);
   const getData = (await getRes.json()) as any;
-  assert.equal(getData.clinic.id, 'clinica-a');
+  assert.equal(getData.business.id, 'clinica-a');
   assert.equal(getData.whatsapp.configured, false);
   assert.equal(getData.whatsapp.raw_phone_number_id, 'unconfigured:clinica-a');
   assert.equal(getData.canManageWorkspace, true);
 
   // Staff cannot mutate clinic profile
   const staffPatchRes = await worker.fetch(
-    new Request(`${staffOrigin}/api/clinic/profile`, {
+    new Request(`${staffOrigin}/api/business/profile`, {
       method: 'PATCH',
       headers: {
         'X-Requested-With': 'Pazo',
@@ -209,9 +209,9 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   );
   assert.equal(staffPatchRes.status, 403);
 
-  // Admin updates clinic profile and syncs bot_config.clinic_name
+  // Admin updates clinic profile and syncs bot_config.business_name
   const patchRes = await worker.fetch(
-    new Request('https://pazo.test/api/clinic/profile', {
+    new Request('https://pazo.test/api/business/profile', {
       method: 'PATCH',
       headers: {
         'X-Requested-With': 'Pazo',
@@ -231,18 +231,18 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   );
   assert.equal(patchRes.status, 200);
   const patchData = (await patchRes.json()) as any;
-  assert.equal(patchData.clinic.name, 'Clínica Alpha Premium');
-  assert.equal(patchData.clinic.cnpj, '12.345.678/0001-99');
+  assert.equal(patchData.business.name, 'Clínica Alpha Premium');
+  assert.equal(patchData.business.cnpj, '12.345.678/0001-99');
 
   const tenantRow = await db
     .prepare("SELECT name, bot_config FROM tenants WHERE id = 'clinica-a'")
     .first<any>();
   assert.equal(tenantRow.name, 'Clínica Alpha Premium');
-  assert.equal(JSON.parse(tenantRow.bot_config).clinic_name, 'Clínica Alpha Premium');
+  assert.equal(JSON.parse(tenantRow.bot_config).business_name, 'Clínica Alpha Premium');
 
   // Staff CAN change their own password on the team portal
   const badPwdRes = await worker.fetch(
-    new Request(`${staffOrigin}/api/clinic/password`, {
+    new Request(`${staffOrigin}/api/account/password`, {
       method: 'POST',
       headers: {
         'X-Requested-With': 'Pazo',
@@ -256,7 +256,7 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   assert.equal(badPwdRes.status, 400);
 
   const okPwdRes = await worker.fetch(
-    new Request(`${staffOrigin}/api/clinic/password`, {
+    new Request(`${staffOrigin}/api/account/password`, {
       method: 'POST',
       headers: {
         'X-Requested-With': 'Pazo',
@@ -280,14 +280,14 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
 test('Account email update validates identity and preserves tenant isolation', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
   const admin = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
   const staffOrigin = 'https://alpha.pazo.dev';
   const staff = await loginAndGetCookie(env, 'recepcao@alpha.com', 'staff123', staffOrigin);
   const update = (cookie: string, email: string, origin = 'https://pazo.test') =>
     worker.fetch(
-      new Request(`${origin}/api/clinic/email`, {
+      new Request(`${origin}/api/account/email`, {
         method: 'PATCH',
         headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -308,15 +308,15 @@ test('Account email update validates identity and preserves tenant isolation', a
 test('Staff access is restricted and appointments retain their creator', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
   const staffOrigin = 'https://alpha.pazo.dev';
   const staff = await loginAndGetCookie(env, 'recepcao@alpha.com', 'staff123', staffOrigin);
   const admin = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
   for (const url of [
     '/api/business/config',
-    '/api/clinic/whatsapp/status',
-    '/api/clinic/profile',
+    '/api/channels/whatsapp/status',
+    '/api/business/profile',
     '/api/billing',
   ]) {
     assert.equal(
@@ -388,13 +388,13 @@ test('Staff access is restricted and appointments retain their creator', async (
 test('WhatsApp v5 registers new numbers, recovers failures, and protects the generated PIN', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
   const cookie = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
   const other = await loginAndGetCookie(env, 'admin@beta.com', 'other123');
   const call = (action: string, body?: unknown, session = cookie) =>
     worker.fetch(
-      new Request('https://pazo.test/api/clinic/whatsapp/' + action, {
+      new Request('https://pazo.test/api/channels/whatsapp/' + action, {
         method: action === 'status' ? 'GET' : 'POST',
         headers: {
           'X-Requested-With': 'Pazo',
@@ -568,7 +568,7 @@ test('WhatsApp v5 registers new numbers, recovers failures, and protects the gen
 test('WhatsApp Coexistence imports contacts and chronological history, and mirrors mobile replies once', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
   const objects = new Map<string, string>();
   const queue: { objectKey: string }[] = [];
   const env = createTestEnv(db, {
@@ -699,7 +699,7 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
   }) as typeof fetch;
 
   try {
-    const path = '/api/clinic/whatsapp/embedded-signup';
+    const path = '/api/channels/whatsapp/embedded-signup';
     const { attempt_id } = (await (await api(path + '/start', {})).json()) as any;
     const response = await api(path, {
       attempt_id,
@@ -801,7 +801,7 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     await drain();
     assert.equal(objects.size, 0);
     await processWhatsAppSyncRequests(env);
-    const status = ((await (await api('/api/clinic/whatsapp/status')).json()) as any).whatsapp;
+    const status = ((await (await api('/api/channels/whatsapp/status')).json()) as any).whatsapp;
     assert.equal(status.sync.find((s: any) => s.kind === 'history').status, 'complete');
     const after = await db
       .prepare('SELECT count(*) AS count FROM messages WHERE wa_origin=?1')
@@ -869,7 +869,7 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     await db.prepare("UPDATE whatsapp_sync SET status='syncing' WHERE kind='history'").run();
     await deliver('history', { metadata, history: [{ errors: [{ code: 2593109 }] }] });
     await drain();
-    const declined = ((await (await api('/api/clinic/whatsapp/status')).json()) as any).whatsapp;
+    const declined = ((await (await api('/api/channels/whatsapp/status')).json()) as any).whatsapp;
     assert.equal(declined.sync.find((s: any) => s.kind === 'history').status, 'declined');
     assert.equal(declined.health_status, 'connected');
     await deliver('history', chunk(110, 5, 100));
@@ -881,7 +881,8 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
       timestamp + 5,
       '999999',
     );
-    const offboarded = ((await (await api('/api/clinic/whatsapp/status')).json()) as any).whatsapp;
+    const offboarded = ((await (await api('/api/channels/whatsapp/status')).json()) as any)
+      .whatsapp;
     assert.equal(offboarded.health_status, 'disconnected');
     assert.equal(offboarded.has_custom_token, false);
   } finally {
@@ -1000,7 +1001,7 @@ test('mobile replies preserve an unreferenced new turn with the same timestamp r
 test('Password reset flow: request code via email and reset password securely', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.join(process.cwd(), 'migrations'));
-  await seedClinicAndUsers(db);
+  await seedWorkspacesAndUsers(db);
 
   let sentEmail: any = null;
   const originalFetch = globalThis.fetch;

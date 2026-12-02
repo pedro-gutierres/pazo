@@ -1,7 +1,7 @@
 import type { BotConfig, ChannelAttendanceConfig } from '../../shared/types';
 
 const BUSINESS_FIELDS = [
-  'clinic_name',
+  'business_name',
   'team_structure',
   'solo_identity_mode',
   'service_mode',

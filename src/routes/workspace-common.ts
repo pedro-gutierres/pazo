@@ -1,4 +1,4 @@
-import type { ClinicWhatsAppStatus, Env, Tenant } from '../shared/types';
+import type { WhatsAppConnectionStatus, Env, Tenant } from '../shared/types';
 import { jsonResponse } from '../shared/http';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
@@ -6,19 +6,19 @@ import { whatsappSignupEnabled } from '../channels';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account/auth';
 import { isConfiguredPhoneNumberId, type UserRecord } from '../db';
 
-export interface ActiveClinicAuth {
+export interface ActiveWorkspaceAuth {
   dbUser: UserRecord;
   canManageWorkspace: boolean;
   portal: RequestPortalContext;
 }
 
-export async function requireActiveClinicUser(
+export async function requireActiveWorkspaceUser(
   request: Request,
   env: Env,
   adminOnly: boolean,
   _isSecure: boolean,
   portal?: RequestPortalContext,
-): Promise<{ auth: ActiveClinicAuth } | { response: Response }> {
+): Promise<{ auth: ActiveWorkspaceAuth } | { response: Response }> {
   const context = await requireSession(request, env, portal);
   if ('response' in context) return { response: context.response };
   if (adminOnly && !context.canManageWorkspace) {
@@ -35,16 +35,16 @@ export async function requireActiveClinicUser(
   };
 }
 
-export function buildClinicWhatsAppStatus(
+export function buildWhatsAppConnectionStatus(
   tenant: Tenant,
   env: Env,
   origin: string,
-): ClinicWhatsAppStatus {
+): WhatsAppConnectionStatus {
   const configured = isConfiguredPhoneNumberId(tenant.phone_number_id);
   const rawToken = tenant.access_token_enc?.trim();
   const hasCustomToken = isEncryptedTenantToken(rawToken);
 
-  let tokenSource: ClinicWhatsAppStatus['token_source'] = 'none';
+  let tokenSource: WhatsAppConnectionStatus['token_source'] = 'none';
   if (hasCustomToken) {
     tokenSource = 'custom_encrypted';
   } else if (!rawToken && env.WA_LAB_TOKEN?.trim()) {
@@ -86,7 +86,7 @@ export function buildClinicWhatsAppStatus(
   };
 }
 
-export function serializeClinicSummary(tenant: Tenant) {
+export function serializeWorkspaceSummary(tenant: Tenant) {
   return {
     id: tenant.id,
     name: tenant.name,

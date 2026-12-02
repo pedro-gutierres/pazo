@@ -133,7 +133,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   );
   db.sqlite.prepare('UPDATE tenants SET bot_config = ? WHERE id = ?').run(
     JSON.stringify({
-      clinic_name: 'Workspace E2E',
+      business_name: 'Workspace E2E',
       hours: 'Das 8h às 18h.',
       channels: { whatsapp: { rule_id: whatsappRule }, instagram: { rule_id: instagramRule } },
     }),

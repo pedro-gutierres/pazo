@@ -86,7 +86,7 @@ async function createWorkspace(
   const { userSlug } = (await register.json()) as { userSlug: string };
 
   const created = await api(env, '/api/workspaces', accountCookie, {
-    name: options.botConfig.clinic_name || 'Negócio Fidelidade',
+    name: options.botConfig.business_name || 'Negócio Fidelidade',
     modules: options.modules ?? { agenda: true, crm: true, tracking: true },
   });
   assert.equal(created.status, 201);
@@ -363,7 +363,7 @@ test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteir
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Atelier Aurora',
+      business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -390,7 +390,7 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Atelier Aurora',
+      business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -440,7 +440,7 @@ test('Resposta vazia pede reformulação e só anuncia transferência quando a f
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Atelier Aurora',
+      business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -489,7 +489,7 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Clínica Mista',
+      business_name: 'Clínica Mista',
       hours: 'Segunda a sexta, 08h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -593,7 +593,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Estúdio Foco',
+      business_name: 'Estúdio Foco',
       hours: 'Segunda a sexta, 08h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -695,7 +695,7 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Clínica Flexível',
+      business_name: 'Clínica Flexível',
       hours: 'Segunda a sexta, 08h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -829,7 +829,7 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
 
 test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consistente no prompt e em consultar_catalogo', () => {
   const cfg: BotConfig = {
-    clinic_name: 'Clínica Preços',
+    business_name: 'Clínica Preços',
     hours: 'Segunda a sexta, 08h às 18h',
     procedure_items: baseCatalog(),
   };
@@ -919,7 +919,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Consultoria Alfa',
+      business_name: 'Consultoria Alfa',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -1133,7 +1133,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Loja Confiança',
+      business_name: 'Loja Confiança',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -1255,7 +1255,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Clínica Paridade',
+      business_name: 'Clínica Paridade',
       hours: 'Segunda a sexta, 08h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -1484,7 +1484,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
 
   // 1. Prontidão: hours_mode = always satisfaz business_hours mesmo sem texto prévio em hours
   const onlineSoloCfg: BotConfig = {
-    clinic_name: 'Mentoria Solo',
+    business_name: 'Mentoria Solo',
     team_structure: 'solo',
     solo_profile_name: 'Ana Mentora',
     service_mode: 'online',
@@ -1511,7 +1511,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   assert.deepEqual(
     businessDataBlockers(
       {
-        clinic_name: 'Clínica Equipe',
+        business_name: 'Clínica Equipe',
         team_structure: 'team',
         service_mode: 'in_person',
         procedure_items: [
@@ -1605,7 +1605,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   const soloBrandPrompt = buildSystemPromptParts(
     {
       ...onlineSoloCfg,
-      clinic_name: 'Estúdio Zen',
+      business_name: 'Estúdio Zen',
       solo_identity_mode: 'brand',
       solo_profile_name: 'Carla Souza',
     },
@@ -1622,7 +1622,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   const ws = await createWorkspace(env, db, {
     professionals: [],
     botConfig: {
-      clinic_name: 'Estúdio Híbrido',
+      business_name: 'Estúdio Híbrido',
       address: 'Av. Paulista, 1000',
       parking: 'Valet',
     },
@@ -1812,7 +1812,7 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Atelier Aurora',
+      business_name: 'Atelier Aurora',
       emergency_contact: '(11) 98765-4321',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
@@ -1860,7 +1860,7 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
 test('Evidência de outro cliente e oferta comercial livre são bloqueadas no mesmo tenant', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
-    botConfig: { clinic_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
+    botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
   const rule = await createRule(env, ws.cookie, 'Qualificação por evidência', {
     objective_type: 'qualify_handoff',
@@ -1900,8 +1900,8 @@ test('Evidência de outro cliente e oferta comercial livre são bloqueadas no me
 
 test('Circuito isola tenants, reserva uma sonda e notifica uma vez por incidente', async (t) => {
   const { db, env } = setup();
-  const one = await createWorkspace(env, db, { botConfig: { clinic_name: 'Um' } });
-  const two = await createWorkspace(env, db, { botConfig: { clinic_name: 'Dois' } });
+  const one = await createWorkspace(env, db, { botConfig: { business_name: 'Um' } });
+  const two = await createWorkspace(env, db, { botConfig: { business_name: 'Dois' } });
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
   for (let index = 0; index < 2; index++) {
@@ -1967,8 +1967,8 @@ test('Debounce limita rajadas e o histórico preserva falantes, orçamento e men
   assert.equal(adaptiveReplyDelay('a'.repeat(80) + '? ? ?', 2, 7), 50);
   assert.equal(adaptiveReplyDelay('a'.repeat(1000), 4, 10), 90);
   const { db, env } = setup();
-  const one = await createWorkspace(env, db, { botConfig: { clinic_name: 'Histórico teste' } });
-  const two = await createWorkspace(env, db, { botConfig: { clinic_name: 'Outro negócio' } });
+  const one = await createWorkspace(env, db, { botConfig: { business_name: 'Histórico teste' } });
+  const two = await createWorkspace(env, db, { botConfig: { business_name: 'Outro negócio' } });
   await runInbound(env, one.id, 'oi');
   const contact = db.sqlite.prepare('SELECT * FROM conversations WHERE tenant_id=?').get(one.id)!;
   db.sqlite
@@ -2013,7 +2013,7 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
   const { db, env } = setup();
   env.CLAUDE_MODEL = 'claude-haiku-5-5';
   const ws = await createWorkspace(env, db, {
-    botConfig: { clinic_name: 'Atelier Aurora', procedure_items: baseCatalog() },
+    botConfig: { business_name: 'Atelier Aurora', procedure_items: baseCatalog() },
   });
   const rule = await createRule(env, ws.cookie, 'Regra salva', {
     objective_type: 'schedule_service',
@@ -2060,7 +2060,7 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
-      clinic_name: 'Atelier Aurora',
+      business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -2148,7 +2148,7 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
 test('Falha no indicador de leitura não interfere no envio e não repete por lote', async (t) => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
-    botConfig: { clinic_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
+    botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
   const rule = await createRule(env, ws.cookie, 'Suporte', {
     objective_type: 'support_triage',
@@ -2192,8 +2192,8 @@ test('Falha no indicador de leitura não interfere no envio e não repete por lo
 
 test('Simulador continua a qualificação somente a partir de sessão da mesma pessoa e negócio', async () => {
   const { db, env } = setup();
-  const one = await createWorkspace(env, db, { botConfig: { clinic_name: 'Negócio Um' } });
-  const two = await createWorkspace(env, db, { botConfig: { clinic_name: 'Negócio Dois' } });
+  const one = await createWorkspace(env, db, { botConfig: { business_name: 'Negócio Um' } });
+  const two = await createWorkspace(env, db, { botConfig: { business_name: 'Negócio Dois' } });
   const draftRule = {
     name: 'Rascunho de qualificação',
     objective_type: 'qualify_handoff',

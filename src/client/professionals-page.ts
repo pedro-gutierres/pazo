@@ -53,7 +53,7 @@ async function loadProfessionals() {
   }
 
   try {
-    if (management) await window.loadClinicConfig?.();
+    if (management) await window.loadBusinessConfig?.();
     if (!isCurrent()) return;
     const res = await fetch('/api/professionals');
     if (!res.ok) throw new Error('Não foi possível carregar os profissionais.');
@@ -180,7 +180,7 @@ function populateProfProceduresCheckboxes(prof?: import('../shared/types').Profe
   if (!container) return;
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-  const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: '' });
+  const services = catalogServices(window.pazoState?.currentConfig || { business_name: '' });
   const scope = prof ? professionalScope(prof) : { mode: 'only' as const, ids: [] };
   renderHtml(
     container,
@@ -311,7 +311,7 @@ function renderProfessionalsList() {
   document.getElementById('retryProfessionals').hidden = true;
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-  const services = catalogServices(window.pazoState?.currentConfig || { clinic_name: '' });
+  const services = catalogServices(window.pazoState?.currentConfig || { business_name: '' });
   renderHtml(
     list,
     html`${professionals.map((p) => {

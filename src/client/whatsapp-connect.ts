@@ -1,6 +1,6 @@
-import type { ClinicWhatsAppStatus } from '../shared/types';
+import type { WhatsAppConnectionStatus } from '../shared/types';
 
-let clinicWhatsappState: ClinicWhatsAppStatus | null = null;
+let whatsappConnectionState: WhatsAppConnectionStatus | null = null;
 let canManageWorkspaceState = false;
 let canConnectOAuthState = true;
 
@@ -21,19 +21,19 @@ let esGraceTimer: ReturnType<typeof setTimeout> | null = null;
 let esBusy = false;
 let esNotice = '';
 
-async function loadClinicSettingsView() {
+async function loadBusinessSettingsView() {
   const demo = document.getElementById('whatsappReviewDemo');
   const demoHint = document.getElementById('whatsappReviewDemoHint');
   if (demo) demo.hidden = true;
   try {
-    const res = await fetch('/api/clinic/whatsapp/status');
+    const res = await fetch('/api/channels/whatsapp/status');
     if (res.status === 401) {
       window.location.href = '/login';
       return;
     }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Não foi possível consultar o WhatsApp.');
-    clinicWhatsappState = data.whatsapp;
+    whatsappConnectionState = data.whatsapp;
     canManageWorkspaceState = Boolean(data.canManageWorkspace);
     canConnectOAuthState = data.canConnectOAuth !== false;
     if (demo && demoHint && data.reviewDemo?.recipientEnd) {
@@ -59,7 +59,7 @@ async function loadClinicSettingsView() {
 }
 
 function renderWhatsappSettingsCard() {
-  const wa = clinicWhatsappState;
+  const wa = whatsappConnectionState;
   if (!wa) return;
 
   const statusEl = document.getElementById('settingsWhatsappStatus');
@@ -136,7 +136,7 @@ function renderWhatsappSettingsCard() {
   renderSyncStatus(wa);
 }
 
-function renderSyncStatus(wa: ClinicWhatsAppStatus) {
+function renderSyncStatus(wa: WhatsAppConnectionStatus) {
   const status = document.getElementById('settingsWhatsappSync');
   if (!status) return;
   clearTimeout(syncTimer);
@@ -166,13 +166,13 @@ function renderSyncStatus(wa: ClinicWhatsAppStatus) {
     syncTimer = setTimeout(async () => {
       if (document.getElementById('viewSettings')?.classList.contains('hidden') || esBusy) return;
       try {
-        const response = await fetch('/api/clinic/whatsapp/status');
-        if (response.ok && clinicWhatsappState === wa && !esBusy) {
-          clinicWhatsappState = (await response.json()).whatsapp;
+        const response = await fetch('/api/channels/whatsapp/status');
+        if (response.ok && whatsappConnectionState === wa && !esBusy) {
+          whatsappConnectionState = (await response.json()).whatsapp;
           renderWhatsappSettingsCard();
         }
       } catch {
-        if (clinicWhatsappState === wa) renderSyncStatus(wa);
+        if (whatsappConnectionState === wa) renderSyncStatus(wa);
       }
     }, 8000);
   }
@@ -303,21 +303,21 @@ async function completeEmbeddedSignupExchange(
   esNotice = 'Concluindo conexão com a Meta…';
   renderWhatsappSettingsCard();
   try {
-    const res = await fetch('/api/clinic/whatsapp/embedded-signup', {
+    const res = await fetch('/api/channels/whatsapp/embedded-signup', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ attempt_id: attemptId, code, ...session }),
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      if (clinicWhatsappState)
-        clinicWhatsappState.pending_signup_id = data.pending_signup_id ?? null;
+      if (whatsappConnectionState)
+        whatsappConnectionState.pending_signup_id = data.pending_signup_id ?? null;
       esNotice = data.error || 'Não foi possível concluir a conexão.';
       showToast(esNotice, 'rose');
       return;
     }
     if (data.whatsapp) {
-      clinicWhatsappState = data.whatsapp;
+      whatsappConnectionState = data.whatsapp;
       applyCommercialLocks();
     }
     esNotice = 'WhatsApp conectado.';
@@ -325,8 +325,8 @@ async function completeEmbeddedSignupExchange(
     await window.loadOnboarding?.();
   } catch {
     try {
-      const status = await fetch('/api/clinic/whatsapp/status');
-      if (status.ok) clinicWhatsappState = (await status.json()).whatsapp;
+      const status = await fetch('/api/channels/whatsapp/status');
+      if (status.ok) whatsappConnectionState = (await status.json()).whatsapp;
     } catch {}
     esNotice = 'A conexão foi interrompida. Confira o status e tente novamente.';
     showToast(esNotice, 'rose');
@@ -342,13 +342,13 @@ async function completeEmbeddedSignupExchange(
 
 async function launchMetaEmbeddedSignup() {
   if (!canManageWorkspaceState || !canConnectOAuthState || esBusy) return;
-  const es = clinicWhatsappState?.embedded_signup;
+  const es = whatsappConnectionState?.embedded_signup;
   if (!es?.enabled || !es.app_id || !es.config_id) {
     showToast('A conexão com o WhatsApp está indisponível neste ambiente.', 'amber');
     return;
   }
-  if (clinicWhatsappState?.pending_signup_id) {
-    await completeEmbeddedSignupExchange(clinicWhatsappState.pending_signup_id);
+  if (whatsappConnectionState?.pending_signup_id) {
+    await completeEmbeddedSignupExchange(whatsappConnectionState.pending_signup_id);
     return;
   }
   if (!esListenerAttached) {
@@ -360,7 +360,7 @@ async function launchMetaEmbeddedSignup() {
   renderWhatsappSettingsCard();
   try {
     const [response] = await Promise.all([
-      fetch('/api/clinic/whatsapp/embedded-signup/start', { method: 'POST' }),
+      fetch('/api/channels/whatsapp/embedded-signup/start', { method: 'POST' }),
       ensureMetaSdkLoaded(es.app_id, es.graph_version).catch((error) => {
         esMetaSdkPromise = null;
         esInitializedAppId = null;
@@ -410,7 +410,8 @@ const pinResult = document.getElementById('whatsappPinResult');
 let pinView = 0;
 
 function openWhatsAppPin() {
-  if (clinicWhatsappState?.can_reveal_pin && pinDialog && !pinDialog.open) pinDialog.showModal();
+  if (whatsappConnectionState?.can_reveal_pin && pinDialog && !pinDialog.open)
+    pinDialog.showModal();
 }
 
 pinDialog?.addEventListener('close', () => {
@@ -429,7 +430,7 @@ pinForm?.addEventListener('submit', async (event) => {
   const currentPassword = pinPassword.value;
   pinPassword.value = '';
   try {
-    const response = await fetch('/api/clinic/whatsapp/registration-pin', {
+    const response = await fetch('/api/channels/whatsapp/registration-pin', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ currentPassword }),
@@ -451,7 +452,7 @@ async function handleDisconnectWhatsApp() {
   await window.pazoUI.runConfirmedAction(
     {
       title: 'Desconectar o WhatsApp?',
-      message: clinicWhatsappState?.has_registration_pin
+      message: whatsappConnectionState?.has_registration_pin
         ? 'Guarde o PIN de registro antes de desconectar. O atendimento automático será interrompido.'
         : 'O atendimento automático será interrompido até reconectar.',
       action: 'Desconectar WhatsApp',
@@ -462,14 +463,14 @@ async function handleDisconnectWhatsApp() {
       esBusy = true;
       renderWhatsappSettingsCard();
       try {
-        const res = await fetch('/api/clinic/whatsapp/disconnect', { method: 'POST' });
+        const res = await fetch('/api/channels/whatsapp/disconnect', { method: 'POST' });
         const data = await res.json();
         if (!res.ok || !data.success) {
           showToast(data.error || 'Erro ao desconectar WhatsApp.', 'rose');
           return;
         }
         if (data.whatsapp) {
-          clinicWhatsappState = data.whatsapp;
+          whatsappConnectionState = data.whatsapp;
           applyCommercialLocks();
         }
         esNotice = 'WhatsApp desconectado.';
@@ -501,7 +502,7 @@ document.getElementById('btnWhatsAppReviewDemo')?.addEventListener('click', asyn
   button.disabled = true;
   result.textContent = 'Enviando mensagem de teste…';
   try {
-    const response = await fetch('/api/clinic/whatsapp/review-demo', { method: 'POST' });
+    const response = await fetch('/api/channels/whatsapp/review-demo', { method: 'POST' });
     const data = await response.json();
     if (response.ok && data.messageId) {
       result.textContent =
@@ -521,7 +522,7 @@ document.getElementById('btnWhatsAppReviewDemo')?.addEventListener('click', asyn
 });
 
 export {
-  loadClinicSettingsView,
+  loadBusinessSettingsView,
   renderWhatsappSettingsCard,
   ensureMetaSdkLoaded,
   handleMetaEmbeddedMessage,

@@ -26,7 +26,7 @@ function simulationConfig(config: BotConfig): BotConfig {
     ? config.procedure_items.slice(0, 100)
     : [];
   return {
-    clinic_name: shorten(config.clinic_name, 160) || 'nosso negócio',
+    business_name: shorten(config.business_name, 160) || 'nosso negócio',
     team_structure:
       config.team_structure === 'solo' || config.team_structure === 'team'
         ? config.team_structure

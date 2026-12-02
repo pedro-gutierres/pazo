@@ -76,7 +76,7 @@ export async function patchTenantConfig(
     try {
       old = JSON.parse(row.bot_config) as BotConfig;
     } catch {
-      old = { clinic_name: row.name };
+      old = { business_name: row.name };
     }
     const next = { ...old };
     if (area === 'business') {
@@ -106,19 +106,19 @@ export async function patchTenantConfig(
       };
     }
     if (
-      patch.clinic_name !== undefined &&
-      patch.clinic_name !== null &&
-      (typeof patch.clinic_name !== 'string' ||
-        patch.clinic_name.trim().length < 2 ||
-        patch.clinic_name.trim().length > 120)
+      patch.business_name !== undefined &&
+      patch.business_name !== null &&
+      (typeof patch.business_name !== 'string' ||
+        patch.business_name.trim().length < 2 ||
+        patch.business_name.trim().length > 120)
     ) {
       throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
     }
-    const clinicName =
-      typeof next.clinic_name === 'string' && next.clinic_name.trim()
-        ? next.clinic_name.trim()
+    const businessName =
+      typeof next.business_name === 'string' && next.business_name.trim()
+        ? next.business_name.trim()
         : row.name;
-    next.clinic_name = clinicName;
+    next.business_name = businessName;
     if (guard) {
       const pause = guard.pauseWhatsApp
         ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1'
@@ -161,7 +161,7 @@ export async function patchTenantConfig(
 }
 
 // -----------------------------------------------------------------------------
-// SUPER ADMIN (VISÃO GLOBAL DO SAAS E GESTÃO DE CLÍNICAS/USUÁRIOS)
+// SUPER ADMIN (VISÃO GLOBAL DO SAAS E GESTÃO DE NEGÓCIOS/USUÁRIOS)
 // -----------------------------------------------------------------------------
 interface AdminOverviewRow {
   id: string;
@@ -221,7 +221,7 @@ export async function listAdminOverview(db: D1Database) {
   };
 }
 
-export async function updateClinicProfile(
+export async function updateBusinessProfile(
   db: D1Database,
   tenantId: string,
   updates: {
@@ -250,7 +250,7 @@ export async function updateClinicProfile(
 
     // Atualiza somente a chave do nome no JSON, preservando edições de canal concorrentes.
     sets.push(
-      `bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.clinic_name',?${idx++})`,
+      `bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.business_name',?${idx++})`,
     );
     bindings.push(cleanName);
   }

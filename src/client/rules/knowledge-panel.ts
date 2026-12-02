@@ -9,7 +9,7 @@ import { html, renderHtml, type TrustedHtml } from '../html';
 const toneLabels: Record<string, string> = {
   acolhedor: 'Acolhedor e gentil',
   sofisticado: 'Sofisticado e caloroso',
-  clinico: 'Técnico e objetivo',
+  tecnico: 'Técnico e objetivo',
 };
 
 const priceStrategyLabels: Record<string, string> = {

@@ -65,7 +65,7 @@ function catalogPrice(id: string) {
 }
 
 const config = {
-  clinic_name: 'Negócio real',
+  business_name: 'Negócio real',
   hours: 'Segunda a sexta, 08h às 18h',
   procedure_items: [
     {
@@ -157,7 +157,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   const email = String(overrides.email || crypto.randomUUID() + '@test.com').toLowerCase();
   const { cookie: accountCookie, userId, userSlug } = await registerAccount(env, email);
   const create = await api(env, '/api/workspaces', accountCookie, {
-    name: String(overrides.clinicName || 'Negócio real'),
+    name: String(overrides.businessName || 'Negócio real'),
     modules: overrides.modules ?? { agenda: true },
   });
   assert.equal(create.status, 201);
@@ -699,7 +699,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   const workspace = await account(env, { modules: {} });
   const instagramFunnel = await seedRule(env.DB, workspace.id, handoffRule);
   const configWithChannelFunnels = {
-    clinic_name: 'Negócio real',
+    business_name: 'Negócio real',
     address: 'Rua do cliente, 100',
     procedure_items: [
       {
@@ -955,8 +955,8 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
     'Novo nome',
   );
   assert.equal(
-    JSON.parse((await getTenantById(env.DB, workspace.id))!.bot_config).clinic_name,
-    config.clinic_name,
+    JSON.parse((await getTenantById(env.DB, workspace.id))!.bot_config).business_name,
+    config.business_name,
   );
 });
 
@@ -5096,7 +5096,7 @@ test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async 
   await db.prepare('UPDATE rules SET active=0 WHERE id=?1').bind(id).run();
   await db
     .prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=NULL WHERE id=?1')
-    .bind(user.id, JSON.stringify({ clinic_name: 'Teste' }))
+    .bind(user.id, JSON.stringify({ business_name: 'Teste' }))
     .run();
   const network = mockNetwork();
   try {

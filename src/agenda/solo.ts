@@ -109,7 +109,7 @@ export async function syncSoloProfessional(
   const name = (
     config.solo_profile_name ||
     (isHealth ? config.doctor_name : '') ||
-    config.clinic_name ||
+    config.business_name ||
     'Responsável'
   ).trim();
   const croCrm = isHealth ? config.doctor_cro?.trim() || null : null;

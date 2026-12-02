@@ -19,10 +19,10 @@ export interface Env {
   ELEVENLABS_API_KEY?: string;
   SUPPORT_CLAUDE_MODEL?: string;
   SUPPORT_SIMULATION_MODEL?: string;
-  WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando a clínica não tem access_token_enc)
+  WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando o negócio não tem access_token_enc)
   WA_REVIEW_DEMO?: string; // JSON com workspaceId, phoneNumberId, recipient e token da conta de teste
   AUTH_SECRET?: string; // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)
-  TOKEN_ENCRYPTION_KEY?: string; // chave dedicada obrigatória para criptografia AES-GCM de tokens por clínica (separada de AUTH_SECRET)
+  TOKEN_ENCRYPTION_KEY?: string; // chave dedicada obrigatória para criptografia AES-GCM de tokens por negócio (separada de AUTH_SECRET)
 
   // Variáveis comuns (wrangler.jsonc ou dashboard)
   GRAPH_VERSION: string;
@@ -59,7 +59,7 @@ export interface Env {
 export interface InboundJob {
   channel?: 'whatsapp';
   wabaId?: string;
-  phoneNumberId: string; // número da clínica que recebeu (chave de roteamento)
+  phoneNumberId: string; // número do negócio que recebeu (chave de roteamento)
   from: string; // telefone ou BSUID do contato
   fromUserId?: string;
   contactName?: string;
@@ -246,7 +246,7 @@ export interface PortalContextSummary {
   teamRole?: WorkspaceRole | null;
 }
 
-export interface ClinicWhatsAppStatus {
+export interface WhatsAppConnectionStatus {
   configured: boolean;
   health_status: 'unknown' | 'connected' | 'disconnected' | 'error';
   phone_number_id: string | null;
@@ -319,7 +319,7 @@ export interface BotConfig {
     endHour: string;
     endMinute: string;
   }>;
-  clinic_name: string;
+  business_name: string;
   team_structure?: BusinessTeamStructure;
   solo_identity_mode?: SoloIdentityMode;
   service_mode?: BusinessServiceMode;
@@ -344,7 +344,7 @@ export interface BotConfig {
   delay_tolerance?: string;
   emergency_contact?: string;
   clinical_rules?: string;
-  extra?: string; // qualquer regra específica da clínica
+  extra?: string; // qualquer regra específica do negócio
   channels?: Record<string, ChannelAttendanceConfig | undefined>;
 }
 

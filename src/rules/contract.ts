@@ -101,7 +101,7 @@ export type MeetingSteps = Qualifying & {
   outside_hours_instruction?: string;
 };
 
-export const ruleTones = ['acolhedor', 'sofisticado', 'clinico'] as const;
+export const ruleTones = ['acolhedor', 'sofisticado', 'tecnico'] as const;
 export const rulePriceStrategies = [
   'nunca',
   'direto',

@@ -40,7 +40,7 @@ export function buildBusinessSection(
   const rule = context?.rule;
   const scheduling = rule?.objective_type === 'schedule_service';
   const meeting = ruleMeeting(rule);
-  const businessName = cfg.clinic_name || 'nosso negócio';
+  const businessName = cfg.business_name || 'nosso negócio';
   const isSolo = cfg.team_structure === 'solo';
   const serviceMode = cfg.service_mode;
   const hoursMode = cfg.hours_mode;

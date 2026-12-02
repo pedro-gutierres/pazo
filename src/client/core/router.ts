@@ -257,7 +257,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       if (emailEdit) emailEdit.hidden = isTeamPortal();
     } else if (tabId === 'agenda' && hasWorkspace) {
       const config = coreState.currentUser?.canManageWorkspace
-        ? window.loadClinicConfig?.()
+        ? window.loadBusinessConfig?.()
         : undefined;
       void Promise.resolve(config).then(() => loadProfessionals());
       loadAppointments();
@@ -276,11 +276,11 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       void window.loadFollowupView?.();
     } else if (tabId === 'settings' && hasWorkspace && route) {
       const loaded =
-        route.channel === 'instagram' ? window.loadInstagramStatus?.() : loadClinicSettingsView();
+        route.channel === 'instagram' ? window.loadInstagramStatus?.() : loadBusinessSettingsView();
       void Promise.resolve(loaded).then(() => focusField());
     } else if (tabId === 'workspace-settings' && hasWorkspace) {
       const settings = loadWorkspaceSettingsView();
-      const config = loadClinicConfig();
+      const config = loadBusinessConfig();
       void Promise.all([settings, config]).then(() => focusField());
     } else if (tabId === 'regras' && hasWorkspace) {
       void Promise.all([

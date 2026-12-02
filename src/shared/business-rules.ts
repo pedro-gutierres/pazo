@@ -34,7 +34,7 @@ export function businessDataBlockers(
   cfg: BotConfig | null | undefined,
   agenda: boolean,
 ): BusinessDataBlocker[] {
-  if (!cfg || !hasText(cfg.clinic_name)) return ['business_data'];
+  if (!cfg || !hasText(cfg.business_name)) return ['business_data'];
 
   if (!agenda) {
     const ready =
@@ -75,7 +75,7 @@ export function workspaceSettingsMissing(
   if (teamStructure === 'solo') {
     if (!hoursMode) missing.push('Como funcionam seus horários');
     const identityMode = cfg?.solo_identity_mode === 'brand' ? 'brand' : 'personal';
-    if (identityMode === 'brand' && !hasText(cfg?.clinic_name)) {
+    if (identityMode === 'brand' && !hasText(cfg?.business_name)) {
       missing.push('Nome do negócio / marca');
     }
     if (!hasText(cfg?.solo_profile_name)) {
@@ -88,7 +88,7 @@ export function workspaceSettingsMissing(
       if (!hasDays) missing.push('Seus horários de atendimento');
     }
   } else if (teamStructure === 'team') {
-    if (!hasText(cfg?.clinic_name)) missing.push('Nome do negócio');
+    if (!hasText(cfg?.business_name)) missing.push('Nome do negócio');
   }
 
   if (hasPhysical === true && !hasText(cfg?.address)) {

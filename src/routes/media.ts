@@ -27,7 +27,7 @@ export async function handleMediaRoutes(
     );
   }
 
-  // Entrega segura e isolada por clínica de fotos/áudios armazenados no R2 (com suporte a Range e download)
+  // Entrega segura e isolada por negócio de fotos/áudios armazenados no R2 (com suporte a Range e download)
   if (url.pathname === '/api/media' && request.method === 'GET') {
     const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;

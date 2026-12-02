@@ -442,7 +442,7 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
         },
       });
     }) as any;
-    await window.loadClinicSettingsView();
+    await window.loadBusinessSettingsView();
     assert.equal(window.document.querySelectorAll('#btnLaunchEmbeddedSignup').length, 1);
     assert.equal(
       window.document.getElementById('btnLaunchEmbeddedSignup')!.textContent,
@@ -561,12 +561,12 @@ test('Business settings reveals questions progressively, toggles health/online/s
   ]);
   window.fetch = (async (url: string, init?: RequestInit) => {
     if (url === '/api/business/config' && (!init?.method || init.method === 'GET')) {
-      return okJson({ config: { clinic_name: 'Consultoria Nova' } });
+      return okJson({ config: { business_name: 'Consultoria Nova' } });
     }
     if (url === '/api/business/config' && init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body || '{}'));
       savedBusinessPayloads.push(body);
-      return okJson({ success: true, config: { clinic_name: 'Consultoria Nova', ...body } });
+      return okJson({ success: true, config: { business_name: 'Consultoria Nova', ...body } });
     }
     if (url === '/api/workspace/settings' && (!init?.method || init.method === 'GET')) {
       return okJson({
@@ -622,7 +622,7 @@ test('Business settings reveals questions progressively, toggles health/online/s
   }) as any;
   try {
     await window.loadWorkspaceSettingsView();
-    await window.loadClinicConfig();
+    await window.loadBusinessConfig();
 
     const doc = window.document;
     const choose = (name: string, value: string) => {
@@ -786,7 +786,7 @@ test('Business settings reveals questions progressively, toggles health/online/s
     await window.saveBusinessConfig();
 
     assert.equal(savedBusinessPayloads.length, 1);
-    assert.equal(savedBusinessPayloads[0].clinic_name, 'Estúdio Clara');
+    assert.equal(savedBusinessPayloads[0].business_name, 'Estúdio Clara');
     assert.equal(savedBusinessPayloads[0].team_structure, 'solo');
     assert.equal(savedBusinessPayloads[0].solo_identity_mode, 'brand');
     assert.equal(savedBusinessPayloads[0].service_mode, 'online');
@@ -1274,18 +1274,23 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/appointments': { appointments: [] },
     '/api/agenda/blocks': { blocks: [] },
     '/api/business/config': {
-      config: { clinic_name: 'Negócio', hours: '', procedure_items: [], initial_consultation: {} },
+      config: {
+        business_name: 'Negócio',
+        hours: '',
+        procedure_items: [],
+        initial_consultation: {},
+      },
     },
     '/api/channels/whatsapp/config': { config: {} },
     '/api/channels/instagram/config': { config: {} },
     '/api/rules': { rules: [] },
-    '/api/clinic/profile': {
-      clinic: { id: 'test', name: 'Negócio' },
+    '/api/business/profile': {
+      business: { id: 'test', name: 'Negócio' },
       whatsapp,
       canManageWorkspace: true,
     },
     '/api/channels/whatsapp/conversations': { conversations: [] },
-    '/api/clinic/whatsapp/status': { whatsapp, canManageWorkspace: true },
+    '/api/channels/whatsapp/status': { whatsapp, canManageWorkspace: true },
     '/api/time': { server_time: Date.now() },
     '/api/workspaces': { workspaces: [], userSlug: 'u_test' },
     '/api/support': {
@@ -3837,7 +3842,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.equal(behavior.hidden, true);
     click('ruleBehaviorTab');
     assert.equal(behavior.hidden, false);
-    (behavior.querySelector('[name="tone"]') as HTMLSelectElement).value = 'clinico';
+    (behavior.querySelector('[name="tone"]') as HTMLSelectElement).value = 'tecnico';
     (behavior.querySelector('[name="response_delay_seconds"]') as HTMLInputElement).value = '0';
     (behavior.querySelector('[name="emoji_style"]') as HTMLTextAreaElement).value =
       'Use poucos emojis.';
@@ -3872,7 +3877,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
         objective_type: 'schedule_service',
         steps: { service_ids: ['avaliacao'], objections: [], faq_items: [] },
         behavior: {
-          tone: 'clinico',
+          tone: 'tecnico',
           response_delay_seconds: 0,
           emoji_style: 'Use poucos emojis.',
           unfilled_fallback: 'aguardar_especialista',
@@ -5117,14 +5122,14 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
         return window.Response.json({ config: patch });
       }
       if (url === '/api/business/config')
-        return window.Response.json({ config: { clinic_name: 'Negócio' } });
+        return window.Response.json({ config: { business_name: 'Negócio' } });
       if (url === '/api/rules')
         return window.Response.json({
           rules: [{ id: 'ig', name: 'Instagram', objective_type: 'sell_link', active: true }],
         });
       return window.Response.json({ config: {} });
     }) as any;
-    await window.loadClinicConfig();
+    await window.loadBusinessConfig();
     const field = (id: string) => window.document.getElementById(id) as any;
     field('wsEditName').value = 'Edição em andamento';
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
@@ -5296,7 +5301,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
             display_name: 'Conta',
           },
         });
-      assert.equal(path, '/api/clinic/whatsapp/status');
+      assert.equal(path, '/api/channels/whatsapp/status');
       return window.Response.json({ whatsapp: { configured: false }, canManageWorkspace: true });
     }) as any;
     clickChannel('instagram');
@@ -5314,7 +5319,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
       window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'),
     );
     assert.ok(!window.document.getElementById('viewSettings')!.classList.contains('hidden'));
-    assert.deepEqual(requests, ['/api/channels/instagram/status', '/api/clinic/whatsapp/status']);
+    assert.deepEqual(requests, ['/api/channels/instagram/status', '/api/channels/whatsapp/status']);
 
     const view = doc.getElementById('viewSettings')!;
     assert.equal(view.querySelectorAll('section.pazo-card').length, 1);
@@ -5357,7 +5362,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     };
     window.fetch = (async () =>
       window.Response.json({ whatsapp: baseWa, canManageWorkspace: true })) as any;
-    await window.loadClinicSettingsView();
+    await window.loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Conectado · +55 11 98765-4321 · Negócio A');
     assert.equal(connectBtn.hidden, true);
     assert.equal(disconnectBtn.hidden, false);
@@ -5367,7 +5372,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
         whatsapp: { ...baseWa, health_status: 'error' },
         canManageWorkspace: true,
       })) as any;
-    await window.loadClinicSettingsView();
+    await window.loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Reconexão necessária');
     assert.equal(connectBtn.hidden, false);
     assert.equal(connectBtn.textContent, 'Reconectar WhatsApp');
@@ -6250,7 +6255,7 @@ test('Adaptação de canal mantém o shell do dashboard neutro e preserva contor
 
 test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, endereço físico e saúde sem travar por campos opcionais', () => {
   // Workspace novo sem respostas no card Dados
-  const emptyMissing = workspaceSettingsMissing({ clinic_name: '' }, { health: false });
+  const emptyMissing = workspaceSettingsMissing({ business_name: '' }, { health: false });
   assert.ok(emptyMissing.includes('Estrutura (trabalho sozinho ou equipe)'));
   assert.ok(emptyMissing.includes('Formato de atendimento'));
   assert.ok(emptyMissing.includes('Endereço físico'));
@@ -6259,7 +6264,7 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
   assert.deepEqual(
     workspaceSettingsMissing(
       {
-        clinic_name: 'Ana Silva',
+        business_name: 'Ana Silva',
         team_structure: 'solo',
         solo_identity_mode: 'personal',
         solo_profile_name: 'Ana Silva',
@@ -6275,7 +6280,7 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
   // Solo marca + agendado + endereço físico + saúde exige marca, horários, endereço e CRO/CRM (sem exigir doctor_name oculto)
   const soloHealthIncomplete = workspaceSettingsMissing(
     {
-      clinic_name: '',
+      business_name: '',
       team_structure: 'solo',
       solo_identity_mode: 'brand',
       solo_profile_name: 'Dra. Ana',
@@ -6294,7 +6299,7 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
   assert.deepEqual(
     workspaceSettingsMissing(
       {
-        clinic_name: 'Estúdio Ana',
+        business_name: 'Estúdio Ana',
         team_structure: 'solo',
         solo_identity_mode: 'brand',
         solo_profile_name: 'Dra. Ana',
@@ -6313,7 +6318,7 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
   // Equipe + saúde exige Responsável técnico e CRO/CRM (sem exigir horários globais nem campos opcionais)
   const teamHealthIncomplete = workspaceSettingsMissing(
     {
-      clinic_name: 'Clínica Vida',
+      business_name: 'Clínica Vida',
       team_structure: 'team',
       service_mode: 'hybrid',
       has_physical_address: true,
@@ -6329,7 +6334,7 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
   assert.deepEqual(
     workspaceSettingsMissing(
       {
-        clinic_name: 'Clínica Vida',
+        business_name: 'Clínica Vida',
         team_structure: 'team',
         service_mode: 'hybrid',
         has_physical_address: true,
@@ -6568,7 +6573,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
   window.fetch = (async (url: string, init?: RequestInit) => {
     if (url === '/api/business/config' && init?.method === 'PATCH') {
       const patch = JSON.parse(String(init.body || '{}'));
-      return okJson({ success: true, config: { clinic_name: 'Ana', ...patch } });
+      return okJson({ success: true, config: { business_name: 'Ana', ...patch } });
     }
     if (url === '/api/workspace' && init?.method === 'PATCH') return okJson({ success: true });
     if (url === '/api/onboarding') return okJson({ access: window.currentAccess });

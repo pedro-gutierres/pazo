@@ -28,7 +28,7 @@ const tenant: Tenant = {
   stripe_customer_id: 'private-stripe-id',
   responsible_name: 'Dado Pessoal',
   bot_config: JSON.stringify({
-    clinic_name: 'Clínica Fictícia',
+    business_name: 'Clínica Fictícia',
     hours: 'Terça a sexta',
     channels: { whatsapp: {}, instagram: {} },
     procedure_items: [
@@ -175,7 +175,7 @@ test('simulation shares unified engine with tools, fictional booking markers, an
 
 test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado e bloqueia link quando allowCatalogActions=false', () => {
   const config = {
-    clinic_name: 'Loja',
+    business_name: 'Loja',
     procedure_items: [
       {
         id: 'revisao',
@@ -363,7 +363,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
   const business = {
     ...tenant,
     bot_config: JSON.stringify({
-      clinic_name: 'Negócio real',
+      business_name: 'Negócio real',
       channels: {
         instagram: { allow_catalog_actions: true },
         whatsapp: { allow_catalog_actions: false },
@@ -524,7 +524,7 @@ test('support preserves a usable answer when the generated title fails validatio
 
 test('Prompt modular aplica as regras da regra, prioridade do catálogo e comportamento configurado', () => {
   const config = {
-    clinic_name: 'Loja {{horarios}}',
+    business_name: 'Loja {{horarios}}',
     address: 'Rua do Comércio',
     hours: 'Dias úteis',
     procedure_items: [

@@ -36,7 +36,7 @@ export function tenantConfig(tenant: Tenant): BotConfig {
     const config: unknown = JSON.parse(tenant.bot_config || '{}');
     if (config && typeof config === 'object' && !Array.isArray(config)) return config as BotConfig;
   } catch {}
-  return { clinic_name: '' };
+  return { business_name: '' };
 }
 
 export function commercialAccess(

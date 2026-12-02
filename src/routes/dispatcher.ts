@@ -12,7 +12,7 @@ import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAccountRoutes } from './account';
 import { handleAgendaRoutes } from './agenda';
 import { handleCatalogRoutes } from './catalog';
-import { handleClinicRoutes } from './clinic';
+import { handleProfileRoutes } from './profile';
 import { handleConfigRoutes } from './config';
 import { handleInstagramConnect } from './instagram-connect';
 import { handleInstagramWebhook } from './instagram-webhook';
@@ -21,7 +21,7 @@ import { handleOverviewRoutes } from './overview';
 import { handlePageRoutes } from './pages';
 import { handleRuleRoutes } from './rules';
 import { handleTeamRoutes } from './team';
-import { handleWhatsAppConnectRoutes } from './whatsapp-connect';
+import { handleWhatsAppConnectRoutes, isWhatsAppConnectPath } from './whatsapp-connect';
 import { handleWhatsAppWebhook } from './whatsapp-webhook';
 
 export type PortalPolicy = 'main' | 'main_and_team';
@@ -109,19 +109,19 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
       handleAccountRoutes(request, env, url, isSecure, portal),
   },
   {
-    name: 'clinic',
+    name: 'profile',
     portals: 'main_and_team',
     matches: (url) =>
-      url.pathname === '/api/clinic/profile' ||
-      url.pathname === '/api/clinic/email' ||
-      url.pathname === '/api/clinic/password',
+      url.pathname === '/api/business/profile' ||
+      url.pathname === '/api/account/email' ||
+      url.pathname === '/api/account/password',
     handle: ({ request, env, url, isSecure, portal }) =>
-      handleClinicRoutes(request, env, url, isSecure, portal),
+      handleProfileRoutes(request, env, url, isSecure, portal),
   },
   {
     name: 'whatsapp_connect',
     portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/clinic/whatsapp'),
+    matches: (url) => isWhatsAppConnectPath(url.pathname),
     handle: ({ request, env, url, isSecure, portal, ctx }) =>
       handleWhatsAppConnectRoutes(request, env, url, isSecure, portal, ctx),
   },

@@ -2,7 +2,7 @@ import type { SupportedChannel } from '../channels/core/channels';
 import type { AttributionSource } from '../crm/tracking-contract';
 import type {
   BotConfig,
-  ClinicWhatsAppStatus,
+  WhatsAppConnectionStatus,
   WorkspaceSummary,
   TeamMemberSummary,
   TeamInviteSummary,
@@ -13,7 +13,7 @@ import type {
 
 export type {
   BotConfig,
-  ClinicWhatsAppStatus,
+  WhatsAppConnectionStatus,
   WorkspaceSummary,
   TeamMemberSummary,
   TeamInviteSummary,
@@ -145,7 +145,7 @@ export interface ClientDashboardState {
   conversations?: ClientConversationSummary[];
   professionals?: ProfessionalRecord[];
   appointments?: ClientAppointment[];
-  whatsappStatus?: ClinicWhatsAppStatus;
+  whatsappStatus?: WhatsAppConnectionStatus;
   highestKnownMsgId?: number;
   highestActiveMsgId?: number;
   [key: string]: unknown;

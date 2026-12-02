@@ -297,9 +297,9 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
   const cookieA = cookieFrom(loginA);
   const cookieB = cookieFrom(loginB);
 
-  // Senha curta (<8 chars) é recusada em /api/clinic/password
+  // Senha curta (<8 chars) é recusada em /api/account/password
   const shortPwd = await worker.fetch(
-    new Request('https://pazo.dev/api/clinic/password', {
+    new Request('https://pazo.dev/api/account/password', {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', Cookie: cookieA },
       body: JSON.stringify({ currentPassword: 'SenhaOriginal123', newPassword: 'curta' }),
@@ -310,7 +310,7 @@ test('session_version revoga sessões antigas após troca de senha, reset e logo
 
   // Dispositivo A troca a senha → recebe cookie atualizado, Dispositivo B é revogado imediatamente
   const changeRes = await worker.fetch(
-    new Request('https://pazo.dev/api/clinic/password', {
+    new Request('https://pazo.dev/api/account/password', {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', Cookie: cookieA },
       body: JSON.stringify({

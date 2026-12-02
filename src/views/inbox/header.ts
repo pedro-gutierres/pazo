@@ -78,7 +78,7 @@ export function inboxHeaderHtml(
     <button id="workspaceSettingsIconBtn" type="button" class="pazo-nav-item" data-nav-tab="workspace-settings"${workspaceHidden} aria-label="Configurações" title="Configurações"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>Configurações</span><i id="workspaceSettingsWarningIcon" class="fa-solid fa-triangle-exclamation pazo-nav-warning-icon" aria-hidden="true" hidden></i></button>
   </nav>
   <p id="onboardingRefreshNotice" class="hidden pazo-field-hint" role="status" aria-live="polite"></p>
-  <div class="hidden"><div id="topClinicNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>
+  <div class="hidden"><div id="topBusinessNameBadge">Meu negócio</div><div id="businessSubtitle">Seu espaço no Pazo</div></div>
   <div class="pazo-sidebar-footer">
     <button id="sidebarCollapseTrigger" type="button" class="pazo-icon-button pazo-sidebar-collapse" aria-label="Recolher menu" aria-expanded="true" aria-controls="verticalMenuDropdown" title="Recolher menu"><span class="pazo-sidebar-mode-icon" aria-hidden="true"></span></button>
   </div>

@@ -25,7 +25,7 @@ export function buildBehaviorSection(
   const selling = rule?.objective_type === 'sell_link';
   const scheduling = rule?.objective_type === 'schedule_service';
   const agenda = attendance.canSchedule;
-  const businessName = cfg.clinic_name || 'nosso negócio';
+  const businessName = cfg.business_name || 'nosso negócio';
 
   const lines: string[] = ['', `DIRETRIZES DE COMUNICAÇÃO NO ${channelLabel.toUpperCase()}`];
 
@@ -34,7 +34,7 @@ export function buildBehaviorSection(
       '- Tom de voz: Sofisticado, exclusivo e caloroso.',
       '- Use uma linguagem refinada mas extremamente acessível e amigável.',
     );
-  } else if (attendance.tone === 'clinico') {
+  } else if (attendance.tone === 'tecnico') {
     lines.push('- Tom de voz: Técnico, seguro e objetivo, com clareza e empatia.');
   } else if (attendance.tone === 'acolhedor') {
     lines.push(

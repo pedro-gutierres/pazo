@@ -277,7 +277,7 @@ export function makeLogoutCookie(isSecure = false): string {
 }
 
 // -----------------------------------------------------------------------------
-// CRIPTOGRAFIA E RESOLUÇÃO DE ACCESS TOKENS POR CLÍNICA (MULTI-TENANT)
+// CRIPTOGRAFIA E RESOLUÇÃO DE ACCESS TOKENS POR NEGÓCIO (MULTI-TENANT)
 // -----------------------------------------------------------------------------
 async function deriveAesKey(masterSecret: string): Promise<CryptoKey> {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(masterSecret));
@@ -319,7 +319,7 @@ export async function decryptTenantToken(
     );
     return new TextDecoder().decode(decrypted).trim() || null;
   } catch (err) {
-    console.error('[AUTH] Falha ao descriptografar access_token_enc da clínica:', String(err));
+    console.error('[AUTH] Falha ao descriptografar access_token_enc do negócio:', String(err));
     return null;
   }
 }

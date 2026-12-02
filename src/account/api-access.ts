@@ -23,7 +23,7 @@ export async function preflightApi(
     path.startsWith('/api/admin/') ||
     path === '/api/team' ||
     path.startsWith('/api/team/') ||
-    ['/api/time', '/api/clinic/email', '/api/clinic/password'].includes(path)
+    ['/api/time', '/api/account/email', '/api/account/password'].includes(path)
   )
     return null;
 

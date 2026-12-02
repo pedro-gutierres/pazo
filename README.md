@@ -51,7 +51,7 @@ npm run check:docs
 npm test
 
 # Filtrar suítes específicas ou rodar em modo watch
-npm test -- clinic-whatsapp
+npm test -- whatsapp-connect
 npm run test:watch -- overview
 ```
 

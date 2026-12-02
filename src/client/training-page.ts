@@ -27,23 +27,23 @@ import {
 } from './training/schedule';
 
 // 6. QUESTIONÁRIO DE CONFIGURAÇÃO & TREINAMENTO DA IA (CATÁLOGO DE SERVIÇOS UNIFICADO)
-async function loadClinicConfig() {
+async function loadBusinessConfig() {
   try {
     const response = await configApi.business();
     if (!response.ok) throw new Error('Não foi possível carregar os dados do negócio.');
     const data = await response.json();
     dashboardState.currentConfig = data.config || {};
     for (const [id, value] of Object.entries({
-      cfgBusinessName: dashboardState.currentConfig.clinic_name || '',
+      cfgBusinessName: dashboardState.currentConfig.business_name || '',
       cfgSoloName:
         dashboardState.currentConfig.solo_profile_name ||
         (dashboardState.currentConfig.solo_identity_mode === 'personal'
-          ? dashboardState.currentConfig.clinic_name
+          ? dashboardState.currentConfig.business_name
           : '') ||
         dashboardState.currentConfig.doctor_name ||
         (hasExistingBusinessProfile(dashboardState.currentConfig)
           ? ''
-          : dashboardState.currentConfig.clinic_name || ''),
+          : dashboardState.currentConfig.business_name || ''),
       cfgSoloBreakStart: dashboardState.currentConfig.solo_break_start || '12:00',
       cfgSoloBreakEnd: dashboardState.currentConfig.solo_break_end || '13:00',
       cfgDoctorName: dashboardState.currentConfig.doctor_name,
@@ -66,9 +66,9 @@ async function loadClinicConfig() {
       soloBreakCheck.checked = dashboardState.currentConfig.solo_break_enabled === true;
 
     // Preenche campos
-    if (dashboardState.currentConfig.clinic_name) {
-      const topBadge = document.getElementById('topClinicNameBadge');
-      if (topBadge) topBadge.innerText = dashboardState.currentConfig.clinic_name;
+    if (dashboardState.currentConfig.business_name) {
+      const topBadge = document.getElementById('topBusinessNameBadge');
+      if (topBadge) topBadge.innerText = dashboardState.currentConfig.business_name;
     }
     const cfgHoursEl = document.getElementById('cfgHours') as HTMLInputElement | null;
     if (cfgHoursEl) cfgHoursEl.value = dashboardState.currentConfig.hours || '';
@@ -83,7 +83,7 @@ async function loadClinicConfig() {
     updateCrucialTrainingLockUI();
     updateTrainingValidationHighlights();
   } catch (err) {
-    console.error('Erro ao carregar configurações da clínica:', err);
+    console.error('Erro ao carregar configurações do negócio:', err);
   }
 }
 
@@ -188,7 +188,7 @@ async function saveBusinessConfig() {
 
   // Envia apenas os campos dos blocos ativos, preservando no banco dados de blocos atualmente ocultos.
   const businessPayload: Record<string, unknown> = {
-    clinic_name: attendanceName,
+    business_name: attendanceName,
     team_structure: teamStructure,
     service_mode: serviceMode,
     has_physical_address: hasPhysicalAddress,
@@ -264,7 +264,7 @@ async function saveBusinessConfig() {
           businessWorkspaceMeta.workspaceLoaded = true;
           if (isSolo) businessWorkspaceMeta.activeProfessionalsCount = 1;
           if (workspaceName) {
-            const topBadge = document.getElementById('topClinicNameBadge');
+            const topBadge = document.getElementById('topBusinessNameBadge');
             if (topBadge) topBadge.innerText = workspaceName;
           }
           if (typeof window.loadSidebarWorkspaces === 'function') {
@@ -281,9 +281,9 @@ async function saveBusinessConfig() {
       if (typeof window.loadProfessionals === 'function') {
         await window.loadProfessionals();
       }
-      if (data.config.clinic_name) {
-        const topBadge = document.getElementById('topClinicNameBadge');
-        if (topBadge) topBadge.innerText = data.config.clinic_name;
+      if (data.config.business_name) {
+        const topBadge = document.getElementById('topBusinessNameBadge');
+        if (topBadge) topBadge.innerText = data.config.business_name;
       }
       syncBusinessSettingsFlow();
       updateCrucialTrainingLockUI();
@@ -324,7 +324,7 @@ Object.assign(window, {
   updateCrucialTrainingLockUI,
   setBusinessWorkspaceMeta,
   syncBusinessSettingsFlow,
-  loadClinicConfig,
+  loadBusinessConfig,
   saveBusinessConfig,
   trainingScheduleDays,
   syncTrainingSchedule,

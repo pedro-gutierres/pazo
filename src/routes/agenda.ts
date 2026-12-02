@@ -102,7 +102,7 @@ export async function handleAgendaRoutes(
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
   // -------------------------------------------------------------------------
-  // APIS DE PROFISSIONAIS (DENTISTAS / ESTETICISTAS DA CLÍNICA LOGADA)
+  // APIS DE PROFISSIONAIS (DO NEGÓCIO LOGADO)
   // -------------------------------------------------------------------------
   if (url.pathname === '/api/professionals') {
     const auth = await requireSession(request, env, portal);
@@ -557,7 +557,7 @@ export async function handleAgendaRoutes(
     return jsonResponse({ error: 'Método não permitido' }, 405);
   }
 
-  // DISPARO MANUAL DAS CONFIRMAÇÕES DE VÉSPERA (RESTRITO À CLÍNICA LOGADA)
+  // DISPARO MANUAL DAS CONFIRMAÇÕES DE VÉSPERA (RESTRITO AO NEGÓCIO LOGADO)
   if (url.pathname === '/api/appointments/run-confirmations' && request.method === 'POST') {
     const auth = await requireSession(request, env, portal);
     if ('response' in auth) return auth.response;

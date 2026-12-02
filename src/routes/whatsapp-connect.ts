@@ -10,10 +10,22 @@ import {
   WhatsAppSignupError,
 } from '../channels';
 import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels';
-import { requireActiveClinicUser, buildClinicWhatsAppStatus } from './clinic-common';
+import { requireActiveWorkspaceUser, buildWhatsAppConnectionStatus } from './workspace-common';
 import type { RequestPortalContext } from '../account/portal-host';
 
-const base = '/api/clinic/whatsapp/';
+const base = '/api/channels/whatsapp/';
+export const whatsappConnectActions = [
+  'status',
+  'embedded-signup/start',
+  'embedded-signup',
+  'registration-pin',
+  'disconnect',
+  'review-demo',
+] as const;
+
+export const isWhatsAppConnectPath = (pathname: string) =>
+  pathname.startsWith(base) &&
+  (whatsappConnectActions as readonly string[]).includes(pathname.slice(base.length));
 const noStore = { 'cache-control': 'no-store' };
 
 export async function handleWhatsAppConnectRoutes(
@@ -24,24 +36,12 @@ export async function handleWhatsAppConnectRoutes(
   portal?: RequestPortalContext,
   ctx?: ExecutionContext,
 ): Promise<Response | null> {
-  if (!url.pathname.startsWith(base)) return null;
+  if (!isWhatsAppConnectPath(url.pathname)) return null;
   const action = url.pathname.slice(base.length);
-  if (
-    action !== 'status' &&
-    ![
-      'embedded-signup/start',
-      'embedded-signup',
-      'registration-pin',
-      'disconnect',
-      'review-demo',
-    ].includes(action)
-  ) {
-    return jsonResponse({ error: 'Rota não encontrada' }, 404);
-  }
   if (request.method !== (action === 'status' ? 'GET' : 'POST')) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
-  const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
+  const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
   if ('response' in check) return check.response;
   const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
   if (activePortal.kind !== 'main' && action !== 'status' && action !== 'disconnect') {
@@ -62,7 +62,7 @@ export async function handleWhatsAppConnectRoutes(
       : null;
 
   async function status(current: Tenant) {
-    const value = buildClinicWhatsAppStatus(current, env, url.origin);
+    const value = buildWhatsAppConnectionStatus(current, env, url.origin);
     return {
       ...value,
       can_reveal_pin: Boolean(
@@ -105,7 +105,7 @@ export async function handleWhatsAppConnectRoutes(
       );
     }
     if (action === 'embedded-signup/start') {
-      if (!buildClinicWhatsAppStatus(tenant, env, url.origin).embedded_signup.enabled) {
+      if (!buildWhatsAppConnectionStatus(tenant, env, url.origin).embedded_signup.enabled) {
         return jsonResponse(
           { error: 'A conexão com a Meta está indisponível neste ambiente.' },
           503,

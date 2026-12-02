@@ -103,7 +103,7 @@ export function buildSystemPromptParts(
   const singleLink = resolveSingleSalesLink(cfg, rule);
   const channelLabel =
     channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
-  const businessName = cfg.clinic_name || 'nosso negócio';
+  const businessName = cfg.business_name || 'nosso negócio';
   const doctorInfo =
     health && cfg.doctor_name
       ? ` sob responsabilidade de ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`

@@ -266,7 +266,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const ws1Id = ws1Data.workspace.id;
   const newWorkspace = (await getTenantById(env.DB, ws1Id))!;
   assert.equal(newWorkspace.agenda_ready_at, null);
-  assert.deepEqual(JSON.parse(newWorkspace.bot_config), { clinic_name: 'Odonto Matriz' });
+  assert.deepEqual(JSON.parse(newWorkspace.bot_config), { business_name: 'Odonto Matriz' });
   assert.equal(
     (
       await db
@@ -337,16 +337,16 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.ok(ws1Html.includes('id="viewChat"'));
   assert.ok(ws1Html.includes('id="workspaceSettingsIconBtn"'));
 
-  // 6. Check /api/clinic/profile for Workspace 1
+  // 6. Check /api/business/profile for Workspace 1
   const profileWs1 = await worker.fetch(
-    new Request('https://pazo.test/api/clinic/profile', {
+    new Request('https://pazo.test/api/business/profile', {
       headers: { 'X-Requested-With': 'Pazo', cookie: ws1Cookie, 'X-Workspace-Slug': ws1Slug },
     }),
     env,
   );
   assert.equal(profileWs1.status, 200);
   const p1Data = (await profileWs1.json()) as any;
-  assert.equal(p1Data.clinic.name, 'Odonto Matriz');
+  assert.equal(p1Data.business.name, 'Odonto Matriz');
   assert.equal(p1Data.isOwner, true);
   assert.equal(p1Data.workspaceSlug, ws1Slug);
 
@@ -523,8 +523,8 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const user2ActiveCookie = user2Access.headers.get('set-cookie')?.split(';')[0] || user2TeamCookie;
 
   for (const route of [
-    '/api/clinic/profile',
-    '/api/clinic/whatsapp/status',
+    '/api/business/profile',
+    '/api/channels/whatsapp/status',
     '/api/business/config',
     '/api/billing',
     '/api/workspace/settings',

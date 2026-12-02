@@ -13,7 +13,7 @@ function requiresSchedulingData(channel?: SupportedChannel) {
 
 export function getMissingListFromConfig(cfg: BotConfig | null, agenda = requiresSchedulingData()) {
   const solo = (cfg?.team_structure ?? currentAccess?.team_structure) === 'solo';
-  if (!cfg?.clinic_name?.trim()) return [solo ? 'Seu nome' : 'Nome do negócio'];
+  if (!cfg?.business_name?.trim()) return [solo ? 'Seu nome' : 'Nome do negócio'];
   const labels = {
     business_data: 'Horário, serviço ou oferta',
     business_hours: solo ? 'Seus dias e horários' : 'Dias e horários da equipe',

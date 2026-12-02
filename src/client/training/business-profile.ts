@@ -86,9 +86,9 @@ export function hydrateBusinessProfileChoices(cfg: BotConfig | null | undefined)
   const hoursVal = cfg?.hours_mode === 'always' ? 'always' : 'scheduled';
   const identityVal =
     cfg?.solo_identity_mode ||
-    (cfg?.clinic_name?.trim() &&
+    (cfg?.business_name?.trim() &&
     cfg?.solo_profile_name?.trim() &&
-    cfg.clinic_name.trim() !== cfg.solo_profile_name.trim()
+    cfg.business_name.trim() !== cfg.solo_profile_name.trim()
       ? 'brand'
       : 'personal');
 

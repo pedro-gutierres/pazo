@@ -37,7 +37,7 @@ export async function handleConfigRoutes(
     const channel = channelConfigMatch?.[1] || 'whatsapp';
     if (!isSupportedChannel(channel)) return jsonResponse({ error: 'Canal indisponível.' }, 404);
     if (request.method === 'GET') {
-      const cfg = (await getTenantConfig(env.DB, tenantId)) || { clinic_name: '' };
+      const cfg = (await getTenantConfig(env.DB, tenantId)) || { business_name: '' };
       return area === 'business'
         ? jsonResponse({ config: cfg })
         : jsonResponse({ config: channelConfig(cfg, channel, auth.tenant.phone_number_id) });

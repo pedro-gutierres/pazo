@@ -15,7 +15,7 @@ export const ruleBehaviorHtml = `
             <option value="">Padrão (adaptativo ao cliente)</option>
             <option value="acolhedor">Acolhedor e gentil</option>
             <option value="sofisticado">Sofisticado e caloroso</option>
-            <option value="clinico">Técnico e objetivo</option>
+            <option value="tecnico">Técnico e objetivo</option>
           </select>
         </label>
         <div class="pazo-field">

@@ -82,11 +82,11 @@ async function handleUpdateWorkspaceName(event) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do workspace.');
     await loadOnboarding();
-    await loadClinicConfig();
+    await loadBusinessConfig();
     await loadWorkspaceSettingsView();
     await loadSidebarWorkspaces();
     showToast('Configurações do negócio salvas.', 'emerald');
-    const topBadge = document.getElementById('topClinicNameBadge');
+    const topBadge = document.getElementById('topBusinessNameBadge');
     if (topBadge) topBadge.innerText = nameInput.value.trim();
   } catch (err) {
     showToast(err.message, 'rose');
@@ -121,7 +121,7 @@ async function editAccountEmail() {
   if (!window.pazoUI.validateField(input)) return;
   button.disabled = true;
   try {
-    const res = await fetch('/api/clinic/email', {
+    const res = await fetch('/api/account/email', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: input.value }),
@@ -180,7 +180,7 @@ async function handleChangeOwnPassword(e) {
   if (btn) btn.disabled = true;
 
   try {
-    const res = await fetch('/api/clinic/password', {
+    const res = await fetch('/api/account/password', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ currentPassword, newPassword }),

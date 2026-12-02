@@ -279,7 +279,7 @@ async function rejectedMessage(response: Response, beforeSend = false) {
   );
 }
 
-// Envia uma mensagem de texto pelo número da clínica.
+// Envia uma mensagem de texto pelo número do negócio.
 export async function sendTypingIndicator(
   env: Env,
   phoneNumberId: string,

@@ -17,37 +17,33 @@ import {
 import type { RequestPortalContext } from '../account/portal-host';
 import {
   getTenantById,
-  updateClinicProfile,
+  updateBusinessProfile,
   resetUserPassword,
   updateUserEmailAndBumpSession,
 } from '../db';
 import {
-  requireActiveClinicUser,
-  serializeClinicSummary,
-  buildClinicWhatsAppStatus,
-} from './clinic-common';
+  requireActiveWorkspaceUser,
+  serializeWorkspaceSummary,
+  buildWhatsAppConnectionStatus,
+} from './workspace-common';
 
-export async function handleClinicRoutes(
+export async function handleProfileRoutes(
   request: Request,
   env: Env,
   url: URL,
   isSecure: boolean,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  if (!url.pathname.startsWith('/api/clinic/')) {
-    return null;
-  }
-
-  // 1) DADOS CADASTRAIS & PERFIL DA CLÍNICA
-  if (url.pathname === '/api/clinic/profile') {
+  // 1) DADOS CADASTRAIS E PERFIL DO NEGÓCIO
+  if (url.pathname === '/api/business/profile') {
     if (request.method === 'GET') {
-      const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
+      const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
       if ('response' in check) return check.response;
       const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
 
       const tenant = await getTenantById(env.DB, dbUser.tenant_id);
       if (!tenant) {
-        return jsonResponse({ error: 'Clínica não encontrada.' }, 404);
+        return jsonResponse({ error: 'Negócio não encontrado.' }, 404);
       }
 
       const { canManageBilling: isOwner } = await workspacePermissions(
@@ -58,8 +54,8 @@ export async function handleClinicRoutes(
       );
 
       return jsonResponse({
-        clinic: serializeClinicSummary(tenant),
-        whatsapp: buildClinicWhatsAppStatus(tenant, env, url.origin),
+        business: serializeWorkspaceSummary(tenant),
+        whatsapp: buildWhatsAppConnectionStatus(tenant, env, url.origin),
         canManageWorkspace,
         isOwner,
         workspaceSlug: tenant.slug || tenant.id,
@@ -68,7 +64,7 @@ export async function handleClinicRoutes(
     }
 
     if (request.method === 'PATCH') {
-      const check = await requireActiveClinicUser(request, env, true, isSecure, portal);
+      const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
       if ('response' in check) return check.response;
       const { dbUser } = check.auth;
 
@@ -85,11 +81,11 @@ export async function handleClinicRoutes(
         if (typeof body.name === 'string') {
           const cleanName = body.name.trim();
           if (!cleanName) {
-            return jsonResponse({ error: 'O nome da clínica não pode ficar vazio.' }, 400);
+            return jsonResponse({ error: 'O nome do negócio não pode ficar vazio.' }, 400);
           }
           if (cleanName.length > 120) {
             return jsonResponse(
-              { error: 'Nome da clínica muito longo (máx. 120 caracteres).' },
+              { error: 'Nome do negócio muito longo (máx. 120 caracteres).' },
               400,
             );
           }
@@ -102,7 +98,7 @@ export async function handleClinicRoutes(
           }
         }
 
-        const updated = await updateClinicProfile(env.DB, dbUser.tenant_id, {
+        const updated = await updateBusinessProfile(env.DB, dbUser.tenant_id, {
           name: body.name,
           legalName: body.legal_name,
           cnpj: body.cnpj,
@@ -112,24 +108,24 @@ export async function handleClinicRoutes(
         });
 
         if (!updated) {
-          return jsonResponse({ error: 'Clínica não encontrada ou sem alterações.' }, 404);
+          return jsonResponse({ error: 'Negócio não encontrado ou sem alterações.' }, 404);
         }
 
         const tenant = await getTenantById(env.DB, dbUser.tenant_id);
         return jsonResponse({
           success: true,
-          clinic: tenant ? serializeClinicSummary(tenant) : null,
+          business: tenant ? serializeWorkspaceSummary(tenant) : null,
         });
       } catch (err) {
-        console.error('Erro em PATCH /api/clinic/profile:', String(err));
-        return jsonResponse({ error: 'Erro ao atualizar dados cadastrais da clínica.' }, 500);
+        console.error('Erro em PATCH /api/business/profile:', String(err));
+        return jsonResponse({ error: 'Erro ao atualizar os dados cadastrais do negócio.' }, 500);
       }
     }
 
     return jsonResponse({ error: 'Método não permitido' }, 405);
   }
 
-  if (url.pathname === '/api/clinic/email' && request.method === 'PATCH') {
+  if (url.pathname === '/api/account/email' && request.method === 'PATCH') {
     const account = await authenticateAccount(request, env, portal);
     if ('response' in account) return account.response;
     if (account.portal.kind === 'team') {
@@ -170,7 +166,7 @@ export async function handleClinicRoutes(
   }
 
   // 2) ALTERAR PRÓPRIA SENHA (PBKDF2)
-  if (url.pathname === '/api/clinic/password' && request.method === 'POST') {
+  if (url.pathname === '/api/account/password' && request.method === 'POST') {
     const account = await authenticateAccount(request, env, portal);
     if ('response' in account) return account.response;
     const dbUser = account.user;
@@ -226,7 +222,7 @@ export async function handleClinicRoutes(
         'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
       });
     } catch (err) {
-      console.error('Erro em POST /api/clinic/password:', String(err));
+      console.error('Erro em POST /api/account/password:', String(err));
       return jsonResponse({ error: 'Erro ao alterar senha.' }, 500);
     }
   }

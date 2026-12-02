@@ -30,7 +30,7 @@ export async function runDayBeforeConfirmations(
     day: '2-digit',
   }).format(tomorrow);
 
-  // Busca agendamentos de amanhã ainda não confirmados de TODAS as clínicas ativas (ou de uma clínica específica)
+  // Busca agendamentos de amanhã ainda não confirmados de TODOS os negócios ativos (ou de um negócio específico)
   const query = targetTenantId
     ? `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id,
         c.external_contact_id AS origin_contact_id, COALESCE(c.wa_contact_bsuid,c.wa_contact_phone) AS origin_recipient
@@ -84,7 +84,7 @@ export async function runDayBeforeConfirmations(
     const token = await resolveTenantAccessToken({ access_token_enc: app.access_token_enc }, env);
     if (!token) {
       console.warn(
-        `[CRON] Clínica ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`,
+        `[CRON] Negócio ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`,
       );
       skipped++;
       continue;

@@ -54,7 +54,7 @@ async function tenant(
   activationColumn = 'whatsapp_ai_enabled',
 ) {
   const config = {
-    clinic_name: 'Estúdio',
+    business_name: 'Estúdio',
     hours: 'Segunda 09h',
     services: [{ name: 'Avaliação' }],
     channels: {

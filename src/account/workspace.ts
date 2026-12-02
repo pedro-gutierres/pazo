@@ -165,7 +165,7 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
   const user = await getUserById(db, userId);
   if (user?.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
-  const config = { clinic_name: name };
+  const config = { business_name: name };
   const workspaceModules = { ...defaultWorkspaceModules, agenda: false, ...modules };
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
