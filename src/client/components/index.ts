@@ -8,5 +8,15 @@ export { cx } from './cx';
 export { Diamond } from './diamond';
 export { EmptyState } from './empty-state';
 export { TextField } from './field';
+export {
+  controlClass,
+  FieldShell,
+  FormSection,
+  HelpButton,
+  InputField,
+  type SelectOption,
+  SelectField,
+  TextAreaField,
+} from './form';
 export { mountScreen } from './mount';
 export { Switch } from './switch';

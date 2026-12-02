@@ -899,8 +899,6 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-rule-table tbody tr:has(.pazo-rule-name:focus-visible){background:var(--pazo-accent-soft)}
 .pazo-rule-name{max-width:100%;color:var(--pazo-text);font-weight:650;text-align:left;text-decoration:underline;text-decoration-color:var(--pazo-control-line);text-underline-offset:.2em;overflow-wrap:anywhere}
 .pazo-rule-name:hover{text-decoration-color:currentColor}
-.pazo-knowledge-list{display:grid;gap:.375rem;margin:0;padding-left:1.1rem;list-style:revert;color:var(--pazo-muted);font-size:.875rem}
-.pazo-knowledge-list strong{color:var(--pazo-text);font-weight:600}
 #deleteRule{color:var(--pazo-danger)}
 .pazo-rule-config-objective{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem}
 .pazo-rule-section{padding-block:.75rem 1rem;border-bottom:1px solid color-mix(in srgb,var(--pazo-line) 60%,transparent)}

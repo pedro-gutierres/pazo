@@ -9,7 +9,7 @@ import {
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace, rulesApi, confirmRuleAction, confirmRuleImpact } from './rules-api';
 import { renderCatalogChoices, catalogFieldsState } from './rules/catalog-fields';
-import { loadBehavior, readBehavior } from './rules/behavior-form';
+import { initBehaviorPanel, loadBehavior, readBehavior } from './rules/behavior-form';
 import { renderDetails, readDetails } from './rules/details-form';
 import { refreshKnowledgePanel } from './rules/knowledge-panel';
 import type { FormField } from './form-ui';
@@ -61,17 +61,11 @@ export const identity = document.getElementById('ruleIdentity');
 export const fields = document.getElementById('ruleDetailsFields');
 export const replies = document.getElementById('ruleReplies');
 export const behaviorFields = document.getElementById('ruleBehavior');
-export const pricingHandoffCard = behaviorFields?.querySelector(
-  '[data-pricing-handoff-card]',
-) as unknown as HTMLElement | null;
 export function digitsOnly(event: Event) {
   const input = event.target as unknown as HTMLInputElement;
   const digits = input.value.replace(/\D+/g, '');
   if (input.value !== digits) input.value = digits;
 }
-behaviorFields
-  ?.querySelector('[name="response_delay_seconds"]')
-  ?.addEventListener('input', digitsOnly);
 const nameInput = detailsForm?.querySelector('[name="name"]') as unknown as HTMLInputElement;
 
 export let workspace = '';
@@ -459,6 +453,7 @@ if (overview) {
       setWriting(false);
     }
   };
+  initBehaviorPanel();
   initEditorShell({
     onSection: (section) => {
       showSection(section);

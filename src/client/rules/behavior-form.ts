@@ -1,6 +1,6 @@
+import { h } from 'preact';
 import {
   behaviorFields,
-  pricingHandoffCard,
   objective,
   digitsOnly,
   editableFields,
@@ -10,57 +10,46 @@ import {
 import { catalogFieldsState } from './catalog-fields';
 import type { RuleBehavior } from '../../rules/contract';
 import { validateRuleBehavior } from '../../rules/validation';
+import { mountScreen } from '../components';
+import { type BehaviorPanelState, RuleBehaviorPanel } from './rule-behavior-panel';
 
+let fallback: BehaviorPanelState['fallback'] = 'aguardar_especialista';
+
+function draw() {
+  if (!behaviorFields) return;
+  mountScreen(
+    behaviorFields,
+    h(RuleBehaviorPanel, {
+      state: { objective, onlyFreeServices: catalogFieldsState.hasOnlyFreeServices, fallback },
+      actions: {
+        onFallback: (next) => {
+          fallback = next;
+          draw();
+        },
+      },
+    }),
+  );
+}
+
+/** Desenha a aba "Como a IA responde" e liga a limpeza dos campos numéricos. */
+export function initBehaviorPanel() {
+  draw();
+  behaviorFields?.addEventListener('input', (event) => {
+    const target = event.target as HTMLInputElement;
+    if (target.name === 'response_delay_seconds' || target.name === 'handoff_phone')
+      digitsOnly(event);
+  });
+}
+
+/** Atualiza o que aparece na aba conforme o objetivo e os serviços escolhidos. */
 export function syncBehaviorVisibility() {
-  if (!pricingHandoffCard) return;
-  const hideCard = objective === 'qualify_handoff';
-  const support = objective === 'support_triage';
-  pricingHandoffCard.hidden = hideCard;
-  pricingHandoffCard.querySelector('legend').textContent = support
-    ? 'Encaminhamento'
-    : 'Preços e encaminhamento';
-  const container = pricingHandoffCard.querySelector(
-    '[data-pricing-behavior-field]',
-  ) as unknown as HTMLElement | null;
-  if (!container) return;
-  const hidePricing =
-    hideCard ||
-    support ||
-    (objective === 'schedule_service' && catalogFieldsState.hasOnlyFreeServices);
-  container.hidden = hidePricing;
-  const options = objective === 'sell_link' ? 'product' : 'general';
-  for (const label of Array.from(
-    container.querySelectorAll('[data-pricing-options]'),
-  ) as unknown as HTMLElement[]) {
-    label.hidden = label.dataset.pricingOptions !== options;
-    label.querySelector('select').disabled = hidePricing || label.hidden;
-  }
-  syncHandoffFields();
+  draw();
 }
-
-function syncHandoffFields() {
-  const fallbackSelect = behaviorFields?.querySelector(
-    '[name="unfilled_fallback"]',
-  ) as unknown as HTMLSelectElement | null;
-  const phoneField = behaviorFields?.querySelector(
-    '[data-handoff-phone-field]',
-  ) as unknown as HTMLElement | null;
-  const phoneInput = phoneField?.querySelector(
-    '[name="handoff_phone"]',
-  ) as unknown as HTMLInputElement | null;
-  if (!fallbackSelect || !phoneField || !phoneInput) return;
-  fallbackSelect.disabled = Boolean(pricingHandoffCard?.hidden);
-  const showPhone = !fallbackSelect.disabled && fallbackSelect.value === 'contato_suporte';
-  phoneField.hidden = !showPhone;
-  phoneInput.disabled = !showPhone;
-}
-
-behaviorFields
-  ?.querySelector('[name="unfilled_fallback"]')
-  ?.addEventListener('change', syncHandoffFields);
-behaviorFields?.querySelector('[name="handoff_phone"]')?.addEventListener('input', digitsOnly);
 
 export function loadBehavior(behavior: RuleBehavior = {}) {
+  fallback =
+    behavior.unfilled_fallback === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista';
+  draw();
   for (const field of editableFields(behaviorFields)) {
     const value = behavior[field.name as keyof RuleBehavior];
     if (field instanceof HTMLInputElement && field.type === 'checkbox')
@@ -71,17 +60,15 @@ export function loadBehavior(behavior: RuleBehavior = {}) {
       field.value = Array.from(field.options).some((option) => option.value === value)
         ? String(value)
         : 'direto';
-    } else if (field.name === 'unfilled_fallback')
-      field.value = value === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista';
+    } else if (field.name === 'unfilled_fallback') field.value = fallback;
     else field.value = value === undefined ? '' : String(value);
   }
-  syncBehaviorVisibility();
 }
 
 export function readBehavior() {
   const saved = existing?.behavior;
   const values: Parts =
-    pricingHandoffCard?.hidden && saved
+    objective === 'qualify_handoff' && saved
       ? {
           price_strategy: saved.price_strategy,
           unfilled_fallback: saved.unfilled_fallback,

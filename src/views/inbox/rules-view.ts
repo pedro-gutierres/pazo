@@ -1,4 +1,3 @@
-import { ruleBehaviorHtml } from './rule-behavior-view';
 import { INBOX_SIMULATION_VIEW_HTML } from './simulation-view';
 import { ruleTextLimits } from '../../rules/contract';
 
@@ -28,7 +27,7 @@ export const INBOX_RULES_VIEW_HTML = `
           <div id="ruleDetailsFields"></div>
         </section>
         <section id="ruleReplies" role="tabpanel" aria-labelledby="ruleRepliesTab" class="space-y-6" tabindex="0" hidden></section>
-        ${ruleBehaviorHtml}
+        <section id="ruleBehavior" role="tabpanel" aria-labelledby="ruleBehaviorTab" tabindex="0" hidden></section>
         <section id="ruleKnowledge" role="tabpanel" aria-labelledby="ruleKnowledgeTab" class="space-y-4" tabindex="0" hidden></section>
         <div id="ruleEditorFooterRoot"></div>
       </form>

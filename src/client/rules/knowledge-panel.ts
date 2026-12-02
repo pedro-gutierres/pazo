@@ -3,8 +3,14 @@ import { channelNames } from '../../shared/dashboard-navigation';
 import { existing, fields, objective } from '../rules-page';
 import { readBehavior } from './behavior-form';
 import { selectedCatalogOrderRef } from './catalog-selection';
-import { block } from './objective-fields';
-import { html, renderHtml, type TrustedHtml } from '../html';
+import { h } from 'preact';
+import { mountScreen } from '../components';
+import {
+  type KnowledgeChannel,
+  type KnowledgeFact,
+  type KnowledgeOffers,
+  RuleKnowledgePanel,
+} from './rule-knowledge-panel';
 
 const toneLabels: Record<string, string> = {
   acolhedor: 'Acolhedor e gentil',
@@ -63,21 +69,13 @@ function catalogNames() {
   return names;
 }
 
-function bullet(label: string, value: string): TrustedHtml {
-  return html`<li><strong>${label}:</strong> ${value}</li>`;
-}
-
-function bullets(items: TrustedHtml[]): TrustedHtml {
-  return html`<ul class="pazo-knowledge-list">${items}</ul>`;
-}
-
-function offerContent(): TrustedHtml {
+function offerContent(): KnowledgeOffers {
   const names = catalogNames();
   if (objective === 'support_triage')
-    return html`<p class="pazo-description"
-      >Sem ofertas fixas: a IA usa o catálogo completo do negócio e as perguntas frequentes desta
-      regra para responder.</p
-    >`;
+    return {
+      kind: 'note',
+      text: 'Sem ofertas fixas: a IA usa o catálogo completo do negócio e as perguntas frequentes desta regra para responder.',
+    };
   if (objective === 'qualify_handoff') {
     const mode = select('attendance_mode')?.value;
     if (mode === 'local_agenda_with_room_link') {
@@ -85,121 +83,116 @@ function offerContent(): TrustedHtml {
       const [name, duration] = (service?.selectedOptions?.[0]?.textContent?.trim() ?? '').split(
         ' · ',
       );
-      return html`<p><strong>Reunião:</strong> ${name || 'Serviço ainda não selecionado'}${
-        duration ? html` (${duration.trim()})` : ''
-      }</p>`;
+      return {
+        kind: 'fact',
+        fact: {
+          label: 'Reunião',
+          value:
+            (name || 'Serviço ainda não selecionado') + (duration ? ` (${duration.trim()})` : ''),
+        },
+      };
     }
     if (mode === 'chat') {
       const phone = input('whatsapp_phone')?.value.trim();
-      return html`<p><strong>Encaminhamento:</strong> ${
-        phone
-          ? html`envia o contato de WhatsApp ${phone} para o lead continuar o atendimento.`
-          : 'continua o atendimento neste mesmo chat com você ou sua equipe.'
-      }</p>`;
+      return {
+        kind: 'fact',
+        fact: {
+          label: 'Encaminhamento',
+          value: phone
+            ? `envia o contato de WhatsApp ${phone} para o lead continuar o atendimento.`
+            : 'continua o atendimento neste mesmo chat com você ou sua equipe.',
+        },
+      };
     }
-    return html`<p class="pazo-description"
-      >Escolha como encaminhar ou agendar para a IA saber qual é o próximo passo.</p
-    >`;
+    return {
+      kind: 'note',
+      text: 'Escolha como encaminhar ou agendar para a IA saber qual é o próximo passo.',
+    };
   }
   const ids = selectedCatalogOrderRef.value;
   if (!ids.length)
-    return html`<p class="pazo-description"
-      >Nenhuma oferta selecionada ainda. Selecione ao menos um item do catálogo na aba
-      Configuração.</p
-    >`;
-  return html`<ol class="pazo-knowledge-list">${ids.map((id, index) => {
-    const name = names.get(id) ?? id;
-    const guidance =
-      objective === 'sell_link'
-        ? ((
-            fields
-              .querySelector(`[data-catalog-choice][value="${id}"]`)
-              ?.closest('li')
-              ?.querySelector('[data-catalog-guidance]') as unknown as HTMLTextAreaElement | null
-          )?.value.trim() ?? '')
-        : '';
-    const pricing =
-      objective === 'schedule_service'
-        ? itemText(id, 'small').includes('Gratuito')
-          ? 'Gratuito'
-          : ''
-        : '';
-    return html`<li>
-      <strong>${index + 1}º ${name}</strong>
-      ${pricing ? html`<span class="pazo-field-hint"> ${pricing}</span>` : ''}
-      ${guidance ? html`<p class="pazo-field-hint">Quando oferecer: ${guidance}</p>` : ''}
-    </li>`;
-  })}</ol>`;
+    return {
+      kind: 'note',
+      text: 'Nenhuma oferta selecionada ainda. Selecione ao menos um item do catálogo na aba Configuração.',
+    };
+  return {
+    kind: 'ranked',
+    items: ids.map((id) => {
+      const guidance =
+        objective === 'sell_link'
+          ? ((
+              fields
+                .querySelector(`[data-catalog-choice][value="${id}"]`)
+                ?.closest('li')
+                ?.querySelector('[data-catalog-guidance]') as unknown as HTMLTextAreaElement | null
+            )?.value.trim() ?? '')
+          : '';
+      const free = objective === 'schedule_service' && itemText(id, 'small').includes('Gratuito');
+      return {
+        name: names.get(id) ?? id,
+        note: free ? 'Gratuito' : undefined,
+        guidance: guidance || undefined,
+      };
+    }),
+  };
 }
 
-function behaviorContent(behavior: RuleBehavior): TrustedHtml {
-  const items: TrustedHtml[] = [
-    bullet('Tom de voz', behavior.tone ? toneLabels[behavior.tone] : 'Adaptativo ao cliente'),
+function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
+  const items: KnowledgeFact[] = [
+    {
+      label: 'Tom de voz',
+      value: behavior.tone ? toneLabels[behavior.tone] : 'Adaptativo ao cliente',
+    },
   ];
   if (behavior.price_strategy)
-    items.push(
-      bullet(
-        'Como fala de preços',
-        priceStrategyLabels[behavior.price_strategy] ?? behavior.price_strategy,
-      ),
-    );
-  items.push(
-    bullet(
-      'Tempo de espera para responder',
+    items.push({
+      label: 'Como fala de preços',
+      value: priceStrategyLabels[behavior.price_strategy] ?? behavior.price_strategy,
+    });
+  items.push({
+    label: 'Tempo de espera para responder',
+    value:
       behavior.response_delay_seconds === undefined || behavior.response_delay_seconds === null
         ? 'Automático, conforme o tamanho da mensagem'
         : behavior.response_delay_seconds + ' segundos',
-    ),
-  );
-  items.push(
-    bullet(
-      'Quando não sabe responder',
-      behavior.unfilled_fallback
-        ? (fallbackLabels[behavior.unfilled_fallback] ?? behavior.unfilled_fallback)
-        : fallbackLabels.aguardar_especialista,
-    ),
-  );
-  if (behavior.voice_replies) items.push(bullet('Respostas em áudio', 'Ativadas'));
+  });
+  items.push({
+    label: 'Quando não sabe responder',
+    value: behavior.unfilled_fallback
+      ? (fallbackLabels[behavior.unfilled_fallback] ?? behavior.unfilled_fallback)
+      : fallbackLabels.aguardar_especialista,
+  });
+  if (behavior.voice_replies) items.push({ label: 'Respostas em áudio', value: 'Ativadas' });
   if (existing?.objective_type === 'schedule_service' && existing.steps.delay_tolerance)
-    items.push(bullet('Tolerância de atraso', existing.steps.delay_tolerance));
-  if (objective === 'qualify_handoff') {
-    const mode = select('attendance_mode')?.value;
-    if (mode === 'local_agenda_with_room_link') {
-      const policy = select('scheduling_policy')?.value;
-      items.push(
-        bullet(
-          'Como marca a reunião',
-          policy && schedulingPolicyLabels[policy]
-            ? schedulingPolicyLabels[policy]
-            : 'Ainda não definido',
-        ),
-      );
-    }
+    items.push({ label: 'Tolerância de atraso', value: existing.steps.delay_tolerance });
+  if (
+    objective === 'qualify_handoff' &&
+    select('attendance_mode')?.value === 'local_agenda_with_room_link'
+  ) {
+    const policy = select('scheduling_policy')?.value;
+    items.push({
+      label: 'Como marca a reunião',
+      value:
+        policy && schedulingPolicyLabels[policy]
+          ? schedulingPolicyLabels[policy]
+          : 'Ainda não definido',
+    });
   }
   if (objective === 'support_triage') {
-    const escalationInput = fields.querySelector(
-      '[name="escalation_rule"]',
-    ) as unknown as HTMLTextAreaElement | null;
-    const rule = escalationInput?.value.trim();
-    if (rule) items.push(bullet('Encaminhar quando', rule));
+    const rule = (
+      fields.querySelector('[name="escalation_rule"]') as unknown as HTMLTextAreaElement | null
+    )?.value.trim();
+    if (rule) items.push({ label: 'Encaminhar quando', value: rule });
   }
-  return bullets(items);
+  return items;
 }
 
-function channelContent(): TrustedHtml {
-  const channels = existing?.channels ?? [];
-  if (!channels.length)
-    return html`<p class="pazo-description">Esta regra ainda não está vinculada a um canal.</p>`;
-  return bullets(
-    channels.map(
-      ({ channel, allow_catalog_actions }) =>
-        html`<li><strong>${channelNames[channel]}:</strong> ${
-          allow_catalog_actions
-            ? 'pode vender e agendar itens do catálogo fora desta regra.'
-            : 'só responde dúvidas — não vende, não envia link e não agenda itens fora desta regra.'
-        }</li>`,
-    ),
-  );
+function channelContent(): KnowledgeChannel[] {
+  return (existing?.channels ?? []).map(({ channel, allow_catalog_actions }) => ({
+    channel,
+    name: channelNames[channel],
+    allowed: allow_catalog_actions,
+  }));
 }
 
 export function refreshKnowledgePanel() {
@@ -211,11 +204,14 @@ export function refreshKnowledgePanel() {
   } catch {
     behavior = existing?.behavior ?? {};
   }
-  renderHtml(
+  mountScreen(
     panel,
-    html`${block('Ofertas prioritárias desta regra', offerContent())}${block(
-      'Como a IA se comporta',
-      behaviorContent(behavior),
-    )}${block('Fora da regra', channelContent())}`,
+    h(RuleKnowledgePanel, {
+      state: {
+        offers: offerContent(),
+        behavior: behaviorContent(behavior),
+        channels: channelContent(),
+      },
+    }),
   );
 }
