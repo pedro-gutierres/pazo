@@ -25,7 +25,7 @@ export async function loadCurrentUser() {
     }
     if (!res.ok) throw new Error('Falha ao consultar a conta (' + res.status + ').');
     const data = await res.json();
-    if (data && data.user) {
+    if (data?.user) {
       coreState.currentUser = data.user;
       if (data.portal && window.__PAZO_CONTEXT__) {
         window.__PAZO_CONTEXT__.portal = data.portal;

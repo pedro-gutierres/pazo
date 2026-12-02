@@ -12,7 +12,7 @@ export function formatScheduleDateTime(dateStr) {
     return dateFormatted;
   }
   const dt = new Date(dateStr);
-  if (!isNaN(dt.getTime())) {
+  if (!Number.isNaN(dt.getTime())) {
     const day = String(dt.getDate()).padStart(2, '0');
     const month = String(dt.getMonth() + 1).padStart(2, '0');
     const year = dt.getFullYear();

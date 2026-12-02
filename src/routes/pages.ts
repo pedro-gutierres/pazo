@@ -242,7 +242,7 @@ export async function handlePageRoutes(
       const context = await authorizeWorkspace(env.DB, targetWsIdentifier, auth.dbUser.id, portal);
       if (!('response' in context)) targetWs = context.tenant;
     }
-    if (!targetWs || targetWs.active !== 1) {
+    if (targetWs?.active !== 1) {
       if (portal.kind === 'team') {
         const firstSlug = await findFirstAccessibleWorkspaceSlugInTeam(
           env.DB,

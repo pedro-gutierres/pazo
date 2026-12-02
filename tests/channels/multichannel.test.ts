@@ -12,7 +12,6 @@ import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
 import {
   patchTenantConfig,
-  getTenantConfig,
   isCrucialConfigComplete,
   createAppointmentFromConversation,
 } from '../../src/db';

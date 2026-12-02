@@ -164,7 +164,7 @@ console.log('\n[Pazo Tests] Modo watch ativo em src/ e tests/ (Ctrl+C para sair)
 
 for (const dir of ['src', 'tests']) {
   fs.watch(dir, { recursive: true }, (_event, filename) => {
-    if (!filename || !filename.endsWith('.ts')) return;
+    if (!filename?.endsWith('.ts')) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       console.log(`\n↻ Alteração detectada em ${dir}/${filename}`);

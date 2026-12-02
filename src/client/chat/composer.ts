@@ -204,7 +204,7 @@ export async function handleToggleAi() {
     renderConversationList();
 
     await loadConversations(true);
-  } catch (err) {
+  } catch {
     showToast('Não foi possível alterar o status da IA.', 'rose');
   }
 }

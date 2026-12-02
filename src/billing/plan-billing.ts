@@ -235,7 +235,7 @@ export async function handleBilling(
       }
       if (path === '/api/billing/undo-change') {
         const change = await openChange(env, tenant.id, userId);
-        if (!change || change.status !== 'applied' || change.plan_tier === 'free')
+        if (change?.status !== 'applied' || change.plan_tier === 'free')
           throw new Error('RENEWAL_LOCKED');
         await env.DB.prepare('UPDATE plan_changes SET undo_requested=1 WHERE id=?1')
           .bind(change.id)

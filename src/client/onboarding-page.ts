@@ -45,7 +45,7 @@ async function loadOnboarding({ background = false } = {}) {
     if (!response.ok) throw new Error(data.error);
     if (!data.access || typeof data.access !== 'object')
       throw new Error('INVALID_ONBOARDING_RESPONSE');
-    const hadHistory = currentAccess && currentAccess.can_read_history;
+    const hadHistory = currentAccess?.can_read_history;
     currentAccess = data.access;
     const renderFn =
       typeof window !== 'undefined' &&

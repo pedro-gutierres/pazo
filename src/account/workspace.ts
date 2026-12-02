@@ -163,7 +163,7 @@ export async function createWorkspace(db: D1Database, userId: number, body: unkn
   const { name, modules } = workspaceInput(body);
   if (!name) throw new Error('Informe o nome do negócio.');
   const user = await getUserById(db, userId);
-  if (!user || user.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
+  if (user?.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
   const config = { clinic_name: name };
   const workspaceModules = { ...defaultWorkspaceModules, agenda: false, ...modules };

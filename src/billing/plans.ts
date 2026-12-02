@@ -342,7 +342,7 @@ export async function reservePlanUsage(
   )
     .bind(tenant.id)
     .first<Tenant>();
-  if (!current || current.active !== 1) return 'limit';
+  if (current?.active !== 1) return 'limit';
   const now = Date.now(),
     context = quotaContext(current, now);
   const limit = context.limits[metric];

@@ -89,7 +89,7 @@ export async function renderCatalogChoices(saved: Parts) {
     for (const id of selected.keys()) {
       if (!choices.some((item) => item.id === id)) {
         const entry = data.items.find((item) => item.id === id);
-        if (!service || !entry || !entry.eligible) {
+        if (!service || !entry?.eligible) {
           choices.push({
             id,
             name: entry?.name ?? 'Item removido',

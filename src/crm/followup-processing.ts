@@ -223,7 +223,7 @@ async function prepare(
 
 async function processOne(env: Env, id: string, limiter: Limiter, clock: () => number) {
   const job = await claim(env.DB, id, clock());
-  if (!job || !job.lease_token) return;
+  if (!job?.lease_token) return;
   let started = false;
   // Preparation failures also consume the retry budget. An abandoned lease before
   // the send marker is safe to reclaim, while an abandoned send is never repeated.

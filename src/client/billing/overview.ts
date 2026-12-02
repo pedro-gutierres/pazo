@@ -78,7 +78,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
     if (typeof location !== 'undefined' && location.search) {
       const search = new URLSearchParams(location.search);
       const returningSessionId = search.get('checkout_session_id');
-      if (returningSessionId && returningSessionId.startsWith('cs_')) {
+      if (returningSessionId?.startsWith('cs_')) {
         search.delete('checkout_session_id');
         const nextUrl =
           location.pathname + (search.toString() ? '?' + search.toString() : '') + location.hash;

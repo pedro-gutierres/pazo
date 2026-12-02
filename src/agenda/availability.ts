@@ -18,7 +18,7 @@ export function parseDurationMinutes(durationStr?: string | null): number {
     return parseInt(mMatch[1], 10);
   }
   const num = parseInt(s, 10);
-  if (!isNaN(num) && num > 0) return num;
+  if (!Number.isNaN(num) && num > 0) return num;
   return 30;
 }
 

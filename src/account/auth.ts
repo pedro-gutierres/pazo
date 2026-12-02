@@ -299,7 +299,7 @@ export async function decryptTenantToken(
   stored: string,
   masterSecret: string,
 ): Promise<string | null> {
-  if (!stored || !stored.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
+  if (!stored?.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
     return null;
   }
   const rest = stored.slice(ENCRYPTED_TOKEN_PREFIX.length);

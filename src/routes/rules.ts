@@ -10,7 +10,7 @@ import {
   ruleConfirmation,
   sameAttendanceSnapshot,
 } from '../rules/changes';
-import { type RuleChannel, type ResolvedRule } from '../rules/contract';
+import type { RuleChannel, ResolvedRule } from '../rules/contract';
 import {
   expectFields,
   RuleInputError,

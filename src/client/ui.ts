@@ -80,7 +80,7 @@ import { appendHtml, raw } from './html';
   function labelFor(input: ManagedControlInput): string {
     if (controls.has(input)) return controls.get(input)!.label;
     if (input.getAttribute('aria-label')) return input.getAttribute('aria-label')!;
-    const label = (input.labels && input.labels[0]) || input.parentElement?.querySelector('label');
+    const label = input.labels?.[0] || input.parentElement?.querySelector('label');
     if (label) {
       const copy = label.cloneNode(true) as HTMLElement;
       copy

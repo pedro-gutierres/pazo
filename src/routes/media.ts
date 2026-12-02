@@ -47,7 +47,7 @@ export async function handleMediaRoutes(
           WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3`)
             .bind(auth.session.tenantId, msgId, Number(attachment))
             .first<{ media_key: string; media_mime: string }>();
-    if (!record || !record.media_key) {
+    if (!record?.media_key) {
       return jsonResponse({ error: 'Mídia não encontrada.' }, 404);
     }
     if (!env.MEDIA_BUCKET) {

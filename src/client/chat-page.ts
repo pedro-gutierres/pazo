@@ -379,7 +379,7 @@ async function handleClearCurrentChat() {
           return;
         await loadActiveMessages();
         await loadConversations(true);
-      } catch (err) {
+      } catch {
         showToast('Não foi possível limpar o histórico.', 'rose');
       }
     },

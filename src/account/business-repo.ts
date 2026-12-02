@@ -34,7 +34,7 @@ export async function getTenantConfig(db: D1Database, tenantId: string): Promise
     .prepare('SELECT bot_config FROM tenants WHERE id = ?1')
     .bind(tenantId)
     .first<{ bot_config: string }>();
-  if (!row || !row.bot_config) return null;
+  if (!row?.bot_config) return null;
   try {
     return JSON.parse(row.bot_config) as BotConfig;
   } catch {

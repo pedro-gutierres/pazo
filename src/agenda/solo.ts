@@ -127,7 +127,7 @@ export async function syncSoloProfessional(
     endHour = '23:59';
   } else {
     const enabledDays = Array.isArray(config.schedule_days)
-      ? config.schedule_days.filter((d) => d && d.enabled)
+      ? config.schedule_days.filter((d) => d?.enabled)
       : [];
     if (enabledDays.length > 0) {
       const dailyMap: Record<string, DailyShift> = {};

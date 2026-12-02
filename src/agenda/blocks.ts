@@ -64,7 +64,7 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
       400,
     );
   const professional = await getProfessionalById(env.DB, tenant.id, professionalId);
-  if (!professional || !professional.active)
+  if (!professional?.active)
     return jsonResponse({ error: 'Profissional não encontrado ou inativo.' }, 400);
   const result = await env.DB.prepare(
     'INSERT INTO appointment_blocks (tenant_id,professional_id,starts_at,ends_at) VALUES (?1,?2,?3,?4)',

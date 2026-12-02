@@ -78,7 +78,7 @@ async function login(
   if (role === 'owner') {
     await db.prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1').bind(tenant, userId).run();
   } else {
-    let ownerRow = await db
+    const ownerRow = await db
       .prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
       .bind(tenant)
       .first<{ owner_user_id: number | null }>();

@@ -12,7 +12,7 @@ import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
 import { getTenantById } from '../../src/db';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
-import { reservePlanUsage, planUsage, PLANS } from '../../src/billing/plans';
+import { reservePlanUsage, planUsage } from '../../src/billing/plans';
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -831,7 +831,6 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
   );
   const wsBData = (await createWsB.json()) as any;
   const wsBId = wsBData.workspace.id;
-  const wsBSlug = wsBData.workspace.slug;
 
   // Invite Member via Team Portal to Workspace A
   assert.equal(

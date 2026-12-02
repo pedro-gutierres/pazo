@@ -122,7 +122,7 @@ export async function authorizeWorkspace(
     .prepare('SELECT id,active FROM tenants WHERE slug=?1 OR id=?2 ORDER BY slug=?1 DESC LIMIT 1')
     .bind(identifier.toLowerCase(), identifier)
     .first<{ id: string; active: number }>();
-  if (!workspace || workspace.active !== 1) {
+  if (workspace?.active !== 1) {
     return {
       response: jsonResponse(
         { error: 'Negócio inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' },
@@ -131,7 +131,7 @@ export async function authorizeWorkspace(
     };
   }
   const tenant = await getTenantById(db, workspace.id);
-  if (!tenant || tenant.active !== 1) {
+  if (tenant?.active !== 1) {
     return {
       response: jsonResponse(
         { error: 'Negócio inativo ou não encontrado.', code: 'WORKSPACE_NOT_FOUND' },

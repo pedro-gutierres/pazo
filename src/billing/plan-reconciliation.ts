@@ -136,8 +136,7 @@ export async function reconcilePlanChanges(env: Env) {
       await withBillingLock(env, tenant.id, async () => {
         const current = await getTenantById(env.DB, tenant.id);
         if (
-          !current ||
-          current.auto_renew !== 0 ||
+          current?.auto_renew !== 0 ||
           current.renewal_canceled_at ||
           (await openChange(env, tenant.id))
         )

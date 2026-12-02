@@ -10,7 +10,7 @@ interface ChatMessageBody {
 }
 
 function formatAudioSeconds(sec: number) {
-  if (!isFinite(sec) || sec < 0) return '0:00';
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const total = Math.floor(sec);
   const mins = Math.floor(total / 60);
   const secs = total % 60;
@@ -81,17 +81,17 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
       const expiredBadge = find('audioExpired_' + msgId);
 
       audio.addEventListener('loadedmetadata', () => {
-        if (timeLbl && isFinite(audio.duration)) {
+        if (timeLbl && Number.isFinite(audio.duration)) {
           timeLbl.innerText = formatAudioSeconds(audio.duration);
         }
       });
 
       audio.addEventListener('timeupdate', () => {
-        if (range && isFinite(audio.duration) && audio.duration > 0) {
+        if (range && Number.isFinite(audio.duration) && audio.duration > 0) {
           range.value = String(Math.round((audio.currentTime / audio.duration) * 100));
         }
         if (timeLbl) {
-          const totalStr = isFinite(audio.duration)
+          const totalStr = Number.isFinite(audio.duration)
             ? ' / ' + formatAudioSeconds(audio.duration)
             : '';
           timeLbl.innerText = formatAudioSeconds(audio.currentTime) + totalStr;
@@ -101,7 +101,7 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
       audio.addEventListener('ended', () => {
         if (icon) icon.className = 'fa-solid fa-play text-[11px] ml-0.5';
         if (range) range.value = '0';
-        if (timeLbl && isFinite(audio.duration)) {
+        if (timeLbl && Number.isFinite(audio.duration)) {
           timeLbl.innerText = formatAudioSeconds(audio.duration);
         }
         if (currentlyPlayingAudioId === msgId) currentlyPlayingAudioId = null;
@@ -117,7 +117,7 @@ export function createChatAudioPlayers(getRoot: () => HTMLElement | null) {
 
       if (range) {
         range.addEventListener('input', () => {
-          if (isFinite(audio.duration) && audio.duration > 0) {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
             audio.currentTime = (Number(range.value) / 100) * audio.duration;
           }
         });

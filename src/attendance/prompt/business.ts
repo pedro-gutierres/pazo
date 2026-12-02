@@ -10,21 +10,6 @@ import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../
 import type { BotConfig, ProfessionalRecord } from '../../shared/types';
 import type { PromptContext } from './types';
 
-const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-
-function formatWorkingDays(raw: string): string {
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed
-        .map((d: number) => DAY_NAMES[Number(d)] ?? '')
-        .filter(Boolean)
-        .join(', ');
-    }
-  } catch {}
-  return 'Seg a Sex';
-}
-
 function formatProfessionalServices(
   professional: ProfessionalRecord,
   cfg: BotConfig,

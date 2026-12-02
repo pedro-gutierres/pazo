@@ -4,15 +4,10 @@ import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
 import { getTenantById, isConfiguredPhoneNumberId } from '../../db';
 import { resolveTenantAccessToken } from '../../account/auth';
-import { jsonResponse } from '../../shared/http';
 
 import {
   conversationForTenant,
-  channelMessages,
-  listChannelConversations,
-  channelSyncState,
   setChannelAiPaused,
-  clearChannelConversation,
   channelAccountExternalId,
   saveHumanChannelOutbound,
 } from './channel-conversations-repo';
@@ -40,7 +35,7 @@ export async function sendChannelText(
   if (!conversation) throw new Error('Conversa não encontrada.');
   if (channel !== 'whatsapp') throw new Error('Transporte deste canal ainda indisponível.');
   const tenant = await getTenantById(env.DB, tenantId);
-  if (!tenant || tenant.active !== 1) throw new Error('Atendimento indisponível.');
+  if (tenant?.active !== 1) throw new Error('Atendimento indisponível.');
   const accountId = await channelAccountExternalId(
     env.DB,
     tenantId,

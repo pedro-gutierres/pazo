@@ -158,7 +158,7 @@ document.addEventListener(
   'click',
   (event: MouseEvent) => {
     const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
-    if (summary && summary.closest('.pazo-dashboard, .pazo-view-content, main')) {
+    if (summary?.closest('.pazo-dashboard, .pazo-view-content, main')) {
       event.preventDefault();
     }
   },
@@ -170,7 +170,7 @@ document.addEventListener(
   (event: KeyboardEvent) => {
     if (event.key === ' ' || event.key === 'Enter') {
       const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
-      if (summary && summary.closest('.pazo-dashboard, .pazo-view-content, main')) {
+      if (summary?.closest('.pazo-dashboard, .pazo-view-content, main')) {
         event.preventDefault();
       }
     }
@@ -183,8 +183,7 @@ document.addEventListener(
   (event: Event) => {
     const details = event.target instanceof HTMLDetailsElement ? event.target : null;
     if (
-      details &&
-      details.matches('details:not([data-collapsible])') &&
+      details?.matches('details:not([data-collapsible])') &&
       details.closest('.pazo-dashboard, .pazo-view-content, main')
     ) {
       if (!details.open) details.open = true;

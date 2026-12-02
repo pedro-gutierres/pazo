@@ -7,18 +7,8 @@ import { MockD1Database } from '../helpers/d1-mock';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { loadCommercialAccess } from '../../src/account/access';
 import { resolveAttendance, type RuleBehavior } from '../../src/rules/contract';
-import {
-  getTenantById,
-  isCrucialConfigComplete,
-  checkAppointmentConflict,
-  createAppointment,
-} from '../../src/db';
-import {
-  createSessionToken,
-  encryptTenantToken,
-  verifyPassword,
-  hashPassword,
-} from '../../src/account/auth';
+import { getTenantById, checkAppointmentConflict, createAppointment } from '../../src/db';
+import { createSessionToken, encryptTenantToken, hashPassword } from '../../src/account/auth';
 import type { Env, QueueJob, WhatsAppReplyJob } from '../../src/shared/types';
 import {
   verifyStripeSignature,
@@ -2429,7 +2419,7 @@ test('Renovação pendente não estende a vigência sem captura, e falha da API 
       end: expiredSec,
     };
     assert.equal((await signedEvent(env, subscriptionEvent(user.id, intent))).status, 200);
-    let tenant = (await getTenantById(env.DB, user.id))!;
+    const tenant = (await getTenantById(env.DB, user.id))!;
     assert.notEqual(tenant.commercial_status, 'active');
     assert.equal(tenant.subscription_ends_at, new Date(expiredSec * 1000).toISOString());
     assert.equal((await loadCommercialAccess(env.DB, tenant)).can_operate, false);
@@ -2846,7 +2836,7 @@ test('O almoço é opcional e mudanças inválidas de expediente preservam a dis
 test('Agenda externa aguarda revisão inicial e edições normais preservam prontidão', async () => {
   const { db, env } = setup();
   const user = await account(env, { usesExternalSchedule: true, existingSystem: 'Agenda externa' });
-  let tenant = (await getTenantById(env.DB, user.id))!;
+  const tenant = (await getTenantById(env.DB, user.id))!;
   assert.equal(tenant.schedule_mode, 'external_manual');
   assert.equal(tenant.agenda_ready_at, null);
   const professional = await db
@@ -3025,7 +3015,7 @@ test('Registration leaves business setup empty', async () => {
 });
 
 test('Training persists canonical hours within the authenticated workspace', async () => {
-  const { db, env } = setup();
+  const { env } = setup();
   const a = await account(env),
     b = await account(env);
   const schedule_days = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
@@ -5776,7 +5766,7 @@ test('Envio sem confirmação pausa por falha técnica sem repetir o envio nem c
   );
   const original = globalThis.fetch;
   let sends = 0;
-  globalThis.fetch = async (input, init) => {
+  globalThis.fetch = async (input) => {
     if (String(input).includes('anthropic')) {
       return Response.json(
         claudeToolUse(

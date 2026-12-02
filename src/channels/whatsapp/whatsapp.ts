@@ -10,7 +10,7 @@ export async function verifySignature(
   header: string | null,
   secrets: string,
 ): Promise<boolean> {
-  if (!header || !header.startsWith('sha256=')) return false;
+  if (!header?.startsWith('sha256=')) return false;
   const hex = header.slice(7);
   if (!/^[0-9a-fA-F]{64}$/.test(hex)) return false;
   const sig = new Uint8Array(hex.match(/.{2}/g)!.map((b) => parseInt(b, 16)));

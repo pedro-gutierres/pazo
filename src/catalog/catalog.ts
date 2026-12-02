@@ -1,7 +1,7 @@
 import { redactSecrets, withoutActionTags } from '../attendance/text';
 import { durationMinutes } from '../shared/dates';
 import { formatCatalogPrice, readCatalogPrice } from './price';
-import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../rules/contract';
+import { ruleMeeting, type RuleDefinition } from '../rules/contract';
 import { ruleWebUrl } from '../rules/validation';
 import type {
   BotConfig,

@@ -168,8 +168,7 @@ export async function ingestInbound(
     ? await getTenantById(env.DB, job.tenantId)
     : await getTenantByPhoneNumberId(env.DB, job.phoneNumberId);
   if (
-    !tenant ||
-    tenant.active !== 1 ||
+    tenant?.active !== 1 ||
     (!instagram &&
       (!isConfiguredPhoneNumberId(tenant.phone_number_id) ||
         tenant.wa_health_status === 'disconnected'))

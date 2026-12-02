@@ -142,7 +142,7 @@ export async function handleDeleteDetailAppointment() {
         await loadAppointments();
         if (activeDetailAppointmentIdRef.value === id) closeAppointmentDetailsModal();
         showToast('Consulta excluída com sucesso!', 'emerald');
-      } catch (err) {
+      } catch {
         window.pazoUI.formError(
           document.getElementById('appointmentDetailsModalContent'),
           'Não foi possível excluir a consulta.',

@@ -7,7 +7,7 @@ let liveClockInterval = null;
 export function syncServerTime(serverIsoString) {
   if (!serverIsoString) return;
   const srv = new Date(serverIsoString).getTime();
-  if (!isNaN(srv)) {
+  if (!Number.isNaN(srv)) {
     serverClockDelta = srv - Date.now();
     updateLiveBrasiliaClock();
   }
@@ -24,7 +24,7 @@ export function parseIsoDate(isoString) {
   if (s.includes(' ') && !s.includes('T')) s = s.replace(' ', 'T');
   if (!s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) s += 'Z';
   const d = new Date(s);
-  return isNaN(d.getTime()) ? null : d;
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export function getBrasiliaDateParts(d) {
@@ -94,7 +94,7 @@ export function formatConversationItemTime(isoString) {
 }
 
 export function getWhatsAppDateDividerLabel(d) {
-  if (!d || isNaN(d.getTime())) return '';
+  if (!d || Number.isNaN(d.getTime())) return '';
   const now = getNowBrasilia();
   const bMsgDate = getBrasiliaDateParts(d);
   const bNowDate = getBrasiliaDateParts(now);
@@ -129,13 +129,6 @@ export function updateLiveBrasiliaClock() {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: false,
-  });
-
-  const shortTimeStr = now.toLocaleTimeString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    hour: '2-digit',
-    minute: '2-digit',
     hour12: false,
   });
 
@@ -174,9 +167,7 @@ export async function fetchServerTime() {
     if (data.server_time) {
       syncServerTime(data.server_time);
     }
-  } catch (e) {
+  } catch {
     // Fallback para relógio local com timezone America/Sao_Paulo
   }
 }
-
-const formatTime = formatMessageTime;

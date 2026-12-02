@@ -19,7 +19,6 @@ import {
 import { html as safeHtml, raw as rawHtml, renderHtml } from '../../src/client/html';
 import { workspaceSettingsMissing } from '../../src/shared/business-rules';
 import { ruleObjectiveSummary } from '../../src/rules/contract';
-import type { Env } from '../../src/shared/types';
 import { PLANS } from '../../src/billing/plans';
 import { handoffRule, serviceRule, salesRule, triageRule } from '../helpers/rule-fixtures';
 

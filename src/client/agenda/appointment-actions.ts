@@ -15,7 +15,7 @@ export async function handleUpdateAppointmentStatus(id, newStatus) {
     if (!response.ok) throw new Error();
     await loadAppointments();
     showToast('Status da consulta atualizado!', 'emerald');
-  } catch (err) {
+  } catch {
     showToast('Não foi possível alterar o status da consulta.', 'rose');
   }
 }
@@ -33,7 +33,7 @@ export async function handleDeleteAppointment(id) {
         if (!response.ok) throw new Error();
         await loadAppointments();
         showToast('Agendamento excluído!', 'emerald');
-      } catch (err) {
+      } catch {
         showToast('Não foi possível excluir o agendamento.', 'rose');
       }
     },

@@ -35,7 +35,7 @@ export function parseDurationMinutes(durationStr) {
   if (mMatch) total += parseInt(mMatch[1], 10);
   if (total === 0) {
     const num = parseInt(s, 10);
-    if (!isNaN(num) && num > 0) return num;
+    if (!Number.isNaN(num) && num > 0) return num;
   }
   return total > 0 ? total : 30;
 }
@@ -57,9 +57,9 @@ export function populateHourSelect(selectedHour = '09') {
 }
 
 export function parseLocalHmMinutes(hm) {
-  if (!hm || !hm.includes(':')) return null;
+  if (!hm?.includes(':')) return null;
   const [h, m] = hm.split(':').map(Number);
-  if (isNaN(h) || isNaN(m)) return null;
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
   return h * 60 + m;
 }
 
@@ -108,7 +108,7 @@ export function checkLocalConflict(
       if (prof.daily_hours_json) {
         try {
           const daily = JSON.parse(prof.daily_hours_json);
-          if (daily && daily[dayOfWeek]?.start && daily[dayOfWeek]?.end) {
+          if (daily?.[dayOfWeek]?.start && daily[dayOfWeek]?.end) {
             dayStartStr = daily[dayOfWeek].start;
             dayEndStr = daily[dayOfWeek].end;
           }
@@ -326,7 +326,7 @@ export function openAppointmentModal(
 
   let defaultHour = '09';
   let defaultMinute = '00';
-  if (defaultTime && defaultTime.includes(':')) {
+  if (defaultTime?.includes(':')) {
     const parts = defaultTime.split(':');
     defaultHour = (parts[0] || '09').padStart(2, '0');
     const m = parseInt(parts[1] || '0', 10);
@@ -438,7 +438,7 @@ export async function handleSaveAppointment(e) {
     closeAppointmentModal();
     await loadAppointments();
     showToast('Agendamento salvo com sucesso!', 'emerald');
-  } catch (err) {
+  } catch {
     window.pazoUI.formError(form, 'Erro de comunicação ao salvar agendamento.');
   } finally {
     if (saveBtn) {

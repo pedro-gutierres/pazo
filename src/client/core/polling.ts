@@ -99,7 +99,7 @@ export async function checkSync() {
       await loadActiveMessages();
     }
     polledMedia = { conversationId, ready };
-  } catch (err) {
+  } catch {
     // Silêncio em polling
   } finally {
     pollingState.isPollingBusy = false;

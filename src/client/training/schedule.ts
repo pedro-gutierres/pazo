@@ -2,22 +2,6 @@ import { type TrustedHtml, html, renderHtml } from '../html';
 import { queryAll } from '../dom';
 import { updateTrainingValidationHighlights } from './readiness';
 
-// Structured training controls keep the textual BotConfig contract used by prompt.ts.
-const TRAINING_DURATIONS = [
-  '15 min',
-  '20 min',
-  '30 min',
-  '40 min',
-  '45 min',
-  '50 min',
-  '1h',
-  '1h 15min',
-  '1h 30min',
-  '2h',
-  '2h 30min',
-  '3h',
-  '4h',
-];
 const TRAINING_DAYS = [
   [1, 'Segunda-feira'],
   [2, 'Terça-feira'],
