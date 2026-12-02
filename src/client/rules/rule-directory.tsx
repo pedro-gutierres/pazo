@@ -43,7 +43,7 @@ function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActio
         <button
           type="button"
           data-rule-id={rule.id}
-          class="text-left text-lg font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-brand"
+          class="text-left text-lg font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
         >
           {rule.name}
         </button>

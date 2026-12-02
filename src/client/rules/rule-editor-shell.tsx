@@ -77,7 +77,7 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
           return (
             <div
               key={key}
-              class="pazo-rule-objective relative flex items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-brand has-[:checked]:bg-pz-brand-soft"
+              class="pazo-rule-objective relative flex items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-primary has-[:checked]:bg-pz-soft"
             >
               <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
                 <input
@@ -86,7 +86,7 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
                   value={key}
                   required
                   defaultChecked={state.objective === key}
-                  class="mt-0.5 h-4 w-4 accent-[var(--pz-brand)]"
+                  class="mt-0.5 h-4 w-4 accent-[var(--pz-primary)]"
                 />
                 <strong class="block text-base font-semibold text-pz-ink">{title}</strong>
               </label>
@@ -152,8 +152,8 @@ export function RuleTabs({ state, actions }: { state: EditorShellState; actions:
             onKeyDown={(event) => onKeyDown(event, index)}
             class={cx(
               '-mb-px min-h-11 border-b-2 px-3 text-sm font-medium transition-colors',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-brand',
-              selected ? 'border-pz-brand text-pz-ink' : 'border-transparent text-pz-muted hover:text-pz-ink',
+              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
+              selected ? 'border-pz-accent text-pz-ink' : 'border-transparent text-pz-muted hover:text-pz-ink',
             )}
           >
             {item.label}

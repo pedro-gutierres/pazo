@@ -134,7 +134,7 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                     key={item.id}
                     class={cx(
                       'flex flex-col gap-3 rounded-lg border px-3.5 py-3',
-                      checked ? 'border-pz-brand bg-pz-brand-soft' : 'border-pz-line',
+                      checked ? 'border-pz-primary bg-pz-soft' : 'border-pz-line',
                     )}
                   >
                     <label class="flex cursor-pointer items-start gap-3">
@@ -144,7 +144,7 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                         value={item.id}
                         defaultChecked={checked}
                         onChange={(event) => actions.onChoice(item.id, event.currentTarget.checked)}
-                        class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--pz-brand)]"
+                        class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--pz-primary)]"
                       />
                       <span class="flex min-w-0 flex-col gap-0.5">
                         <strong class="text-[15px] font-semibold text-pz-ink">{item.name}</strong>
@@ -184,7 +184,7 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                         class="flex items-center justify-between gap-2 rounded-lg border border-pz-line px-3 py-1.5 text-sm"
                       >
                         <span>
-                          <strong class="font-semibold text-pz-brand">{`${index + 1}º`}</strong> {label}
+                          <strong class="font-semibold text-pz-accent">{`${index + 1}º`}</strong> {label}
                         </span>
                         <span class="flex items-center gap-1">
                           <Button
@@ -343,7 +343,7 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
                       value={String(pro.id)}
                       defaultChecked={meeting.closers.includes(pro.id)}
                       disabled={closersHidden}
-                      class="h-4 w-4 accent-[var(--pz-brand)]"
+                      class="h-4 w-4 accent-[var(--pz-primary)]"
                     />
                     <span>{pro.name}</span>
                   </label>

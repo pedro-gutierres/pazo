@@ -13,17 +13,19 @@
 /* Identidade B do painel: tokens usados pelos componentes de src/client/components. */
 @layer base {
   :root {
-    --pz-bg: #f3f4fa;
+    --pz-bg: #f4f4f5;
     --pz-panel: #ffffff;
-    --pz-soft: #eef0f7;
-    --pz-line: #e1e3ef;
-    --pz-control: #c9ccdd;
-    --pz-ink: #0b0d1f;
-    --pz-muted: #535874;
-    --pz-brand: #2433ff;
-    --pz-brand-hover: #1a26c2;
-    --pz-brand-soft: #e8eaff;
-    --pz-on-brand: #ffffff;
+    --pz-soft: #efeff1;
+    --pz-line: #e4e4e7;
+    --pz-control: #cfcfd4;
+    --pz-ink: #0b0b0f;
+    --pz-muted: #5b5b63;
+    /* Ações e seleções ficam em preto e branco; o azul é só detalhe (IA, foco, aba ativa). */
+    --pz-primary: #0b0b0f;
+    --pz-primary-hover: #2b2b31;
+    --pz-on-primary: #ffffff;
+    --pz-accent: #2433ff;
+    --pz-accent-soft: #e8eaff;
     --pz-whatsapp: #1f6b4b;
     --pz-whatsapp-soft: #e6f2eb;
     --pz-instagram: #a6245b;
@@ -37,17 +39,18 @@
     --pz-danger-soft: #fbe4e7;
   }
   :root.dark {
-    --pz-bg: #090b18;
-    --pz-panel: #11142a;
-    --pz-soft: #181c36;
-    --pz-line: #252a48;
-    --pz-control: #343a60;
-    --pz-ink: #f1f2fa;
-    --pz-muted: #a3a8c6;
-    --pz-brand: #7c86ff;
-    --pz-brand-hover: #a9b0ff;
-    --pz-brand-soft: #1c2150;
-    --pz-on-brand: #0b0d1f;
+    --pz-bg: #0a0a0b;
+    --pz-panel: #141416;
+    --pz-soft: #1c1c1f;
+    --pz-line: #2a2a2e;
+    --pz-control: #3a3a3f;
+    --pz-ink: #f4f4f5;
+    --pz-muted: #a1a1aa;
+    --pz-primary: #f4f4f5;
+    --pz-primary-hover: #d4d4d8;
+    --pz-on-primary: #0b0b0f;
+    --pz-accent: #7c86ff;
+    --pz-accent-soft: #1c2150;
     --pz-whatsapp: #78cfa6;
     --pz-whatsapp-soft: #1b3328;
     --pz-instagram: #ef87b4;

@@ -12,7 +12,7 @@ export type BadgeTone =
   | 'instagram';
 
 const tones: Record<BadgeTone, string> = {
-  ai: 'bg-pz-brand-soft text-pz-brand',
+  ai: 'bg-pz-accent-soft text-pz-accent',
   attention: 'bg-pz-attention-soft text-pz-attention',
   success: 'bg-pz-success-soft text-pz-success',
   danger: 'bg-pz-danger-soft text-pz-danger',

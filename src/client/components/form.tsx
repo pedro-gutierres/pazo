@@ -9,7 +9,7 @@ import { cx } from './cx';
 /** Aparência comum de campos de texto, seletores e áreas de texto. */
 export const controlClass = cx(
   'w-full rounded-lg border border-pz-control bg-pz-panel px-3 text-[15px] text-pz-ink placeholder:text-pz-muted',
-  'focus:border-pz-brand focus:outline-none focus:ring-[3px] focus:ring-pz-brand-soft',
+  'focus:border-pz-accent focus:outline-none focus:ring-[3px] focus:ring-pz-accent-soft',
   'disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-pz-danger',
 );
 
@@ -23,8 +23,8 @@ export function HelpButton({ title, text, ...rest }: { title: string; text: stri
       data-pazo-help-hover
       class={cx(
         'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-pz-control',
-        'text-[11px] font-semibold leading-none text-pz-muted hover:border-pz-brand hover:text-pz-brand',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-brand',
+        'text-[11px] font-semibold leading-none text-pz-muted hover:border-pz-accent hover:text-pz-accent',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
       )}
       {...rest}
     >

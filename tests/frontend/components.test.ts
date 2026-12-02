@@ -28,7 +28,7 @@ test('Botão é do tipo button por padrão e a variante principal usa o ultramar
     const button = dom.container.querySelector('button')!;
     assert.equal(button.getAttribute('type'), 'button');
     assert.equal(button.textContent, 'Salvar regra');
-    assert.match(button.className, /bg-pz-brand/);
+    assert.match(button.className, /bg-pz-primary/);
   } finally {
     dom.cleanup();
   }

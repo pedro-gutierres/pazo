@@ -1,10 +1,10 @@
 import { cx } from './cx';
 
-export type AvatarTone = 'neutral' | 'brand' | 'whatsapp' | 'instagram';
+export type AvatarTone = 'neutral' | 'ai' | 'whatsapp' | 'instagram';
 
 const tones: Record<AvatarTone, string> = {
   neutral: 'bg-pz-soft text-pz-ink',
-  brand: 'bg-pz-brand-soft text-pz-brand',
+  ai: 'bg-pz-accent-soft text-pz-accent',
   whatsapp: 'bg-pz-whatsapp-soft text-pz-whatsapp',
   instagram: 'bg-pz-instagram-soft text-pz-instagram',
 };

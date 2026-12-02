@@ -22,9 +22,9 @@ export function Switch({
       onClick={() => onChange(!checked)}
       class={cx(
         'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-brand',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-pz-brand' : 'bg-pz-control',
+        checked ? 'bg-pz-primary' : 'bg-pz-control',
       )}
     >
       <span
