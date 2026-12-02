@@ -7,19 +7,15 @@ export const INBOX_MODALS_HTML = `
   <!-- MODAL: LIGHTBOX DE VISUALIZAÇÃO & DOWNLOAD DE FOTO                      -->
   <!-- ======================================================================= -->
   <dialog id="imageLightboxModal" aria-label="Imagem da conversa" class="pazo-native-modal">
-    <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
-      <div class="w-full flex items-center justify-between text-white text-xs px-1">
-        <span class="font-semibold flex items-center gap-2"><i class="fa-regular fa-image text-pazo-accent" aria-hidden="true"></i> Imagem da conversa</span>
+    <div class="pz-root font-pz relative flex w-full max-w-4xl flex-col items-center gap-3">
+      <div class="flex w-full items-center justify-between gap-3 px-1 text-[13px] text-white">
+        <span class="font-semibold">Imagem da conversa</span>
         <div class="flex items-center gap-2">
-          <a id="lightboxDownloadBtn" href="#" download class="px-3 py-1.5 rounded-lg pazo-filled font-semibold flex items-center gap-1.5 transition">
-            <i class="fa-solid fa-download text-[11px]" aria-hidden="true"></i> Baixar foto
-          </a>
-          <button type="button" data-close-image-lightbox autofocus aria-label="Fechar imagem" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
-            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-          </button>
+          <a id="lightboxDownloadBtn" href="#" download class="inline-flex min-h-9 items-center rounded-lg bg-white px-3 text-sm font-semibold text-[#0b0b0f] no-underline hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent">Baixar foto</a>
+          <button type="button" data-close-image-lightbox autofocus aria-label="Fechar imagem" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent">${icon('close', 'h-4 w-4')}</button>
         </div>
       </div>
-      <img id="lightboxImg" src="" alt="Foto ampliada" class="max-h-[80vh] max-w-full rounded-xl shadow-2xl object-contain bg-neutral-950">
+      <img id="lightboxImg" src="" alt="Foto ampliada" class="max-h-[80vh] max-w-full rounded-xl bg-neutral-950 object-contain">
     </div>
   </dialog>
 
@@ -259,36 +255,26 @@ export const INBOX_MODALS_HTML = `
   <!-- MODAL 5: CRIAR NOVO WORKSPACE                                           -->
   <!-- ======================================================================= -->
   <dialog id="modalCreateWorkspace" aria-labelledby="createWorkspaceTitle" class="pazo-native-modal">
-    <div class="pazo-modal-card w-full max-w-md overflow-hidden">
-      <div class="pazo-modal-head">
-        <h3 id="createWorkspaceTitle" class="text-sm font-semibold flex items-center gap-2">
-          <i class="fa-solid fa-cube text-pazo-accent" aria-hidden="true"></i>
-          <span>Criar novo workspace</span>
-        </h3>
-        <button type="button" data-close-create-workspace class="pazo-icon-button" aria-label="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    <div class="${pz.dialogCard} max-w-md">
+      <div class="${pz.dialogHead}">
+        <h3 id="createWorkspaceTitle" class="${pz.dialogTitle}">Criar novo workspace</h3>
+        <button type="button" data-close-create-workspace class="${pz.iconButton}" aria-label="Fechar">${icon('close', 'h-4 w-4')}</button>
       </div>
-
-      <div class="pazo-modal-body space-y-4">
-        <p class="text-xs text-pazo-muted leading-relaxed">
-          Cada workspace possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.
-        </p>
-
-        <div id="createWsErrorMessage" class="hidden pazo-note pazo-error flex items-center gap-2 text-xs">
-          <i class="fa-solid fa-circle-exclamation shrink-0" aria-hidden="true"></i>
+      <div class="${pz.dialogBody}">
+        <p class="${pz.hint}">Cada workspace possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.</p>
+        <div id="createWsErrorMessage" class="hidden flex flex-wrap items-center gap-2 rounded-lg bg-pz-danger-soft p-3 text-[13px] text-pz-danger">
           <span id="createWsErrorText" role="alert"></span>
-          <a id="createWsPlanLink" class="hidden font-semibold underline" href="#plan">Ver meu plano</a>
+          <a id="createWsPlanLink" class="hidden font-semibold text-pz-danger underline" href="#plan">Ver meu plano</a>
         </div>
-
-        <form id="formCreateWorkspace" class="space-y-4 text-xs">
-          <div class="pazo-field">
+        <form id="formCreateWorkspace" class="flex flex-col gap-4">
+          <div class="${pz.field}">
             <label for="newWorkspaceName">Nome do workspace *</label>
-            <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="w-full">
-            <p class="pazo-field-hint mt-1">Esse nome serve apenas para identificar este espaço de trabalho no menu. Você definirá seu nome ou o nome do negócio em Configurações.</p>
+            <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="${pz.control}">
+            <p class="${pz.hint}">Esse nome serve apenas para identificar este espaço de trabalho no menu. Você definirá seu nome ou o nome do negócio em Configurações.</p>
           </div>
-
-          <div class="pazo-modal-foot">
-            <button type="button" data-close-create-workspace class="pazo-secondary">Cancelar</button>
-            <button type="submit" id="btnSubmitCreateWorkspace" class="pazo-primary">Criar workspace</button>
+          <div class="${pz.dialogFoot}">
+            <button type="button" data-close-create-workspace class="${pz.secondary}">Cancelar</button>
+            <button type="submit" id="btnSubmitCreateWorkspace" class="${pz.primary}">Criar workspace</button>
           </div>
         </form>
       </div>
@@ -382,7 +368,7 @@ export const INBOX_MODALS_HTML = `
   </div>
 
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
-  <div id="toastNotification" class="pazo-toast fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-200 px-4 py-3 flex items-center gap-3 text-xs font-semibold">
+  <div id="toastNotification" class="pazo-toast font-pz fixed bottom-6 right-6 z-50 flex translate-y-20 transform items-center gap-3 px-4 py-3 text-[13px] font-medium opacity-0 transition-all duration-200">
     <i id="toastIcon" class="fa-solid fa-circle-check" aria-hidden="true"></i>
     <span id="toastMsg" role="status"></span>
   </div>

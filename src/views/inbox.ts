@@ -55,7 +55,7 @@ export function inboxHtml(
   <title>${initialTitle} | Pazo</title>
   <script id="pazo-context" type="application/json">${contextPayload}</script>
   <script src="/js/theme-init.js?v=${ASSET_VERSION}"></script>
-  <link rel="stylesheet" href="/css/tailwind.css?v=14">
+  <link rel="stylesheet" href="/css/tailwind.css?v=15">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

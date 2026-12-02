@@ -155,8 +155,8 @@ body[data-channel] .pazo-support-chat { border-top-color:var(--pazo-channel-line
 }
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 ::selection{background:var(--pazo-accent);color:var(--pazo-on-accent)}
-.pazo-filled{background:var(--pazo-accent);color:var(--pazo-on-accent)}
-.pazo-filled:hover:not(:disabled){filter:brightness(.92)}
+
+
 .custom-scroll{scrollbar-width:thin;scrollbar-color:var(--pazo-muted) transparent}
 *{box-sizing:border-box}body.pazo-dashboard,body.pazo-public{font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;color:var(--pazo-text);background:var(--pazo-bg)}
 .pazo-sidebar,.pazo-dashboard-page-header,.pazo-dashboard-content>main,.pazo-card{transition:background-color .2s ease,border-color .2s ease,color .18s ease}
@@ -221,6 +221,11 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   transition: visibility 0s var(--pazo-sidebar-transition-duration);
 }
 .pazo-support-open .pazo-support-panel { visibility: visible; transition-delay: 0s; }
+/* Suporte na identidade nova: as variáveis antigas apontam para os tokens --pz-*. */
+.pazo-support-panel,.pazo-support-launcher{--pazo-bg:var(--pz-bg);--pazo-panel:var(--pz-panel);--pazo-soft:var(--pz-soft);--pazo-text:var(--pz-ink);--pazo-muted:var(--pz-muted);--pazo-line:var(--pz-line);--pazo-control-line:var(--pz-control);--pazo-accent:var(--pz-primary);--pazo-accent-soft:var(--pz-soft);--pazo-accent-line:var(--pz-control);--pazo-on-accent:var(--pz-on-primary);font-family:'Onest',ui-sans-serif,system-ui,sans-serif;color:var(--pz-ink)}
+.pazo-support-panel :focus-visible,.pazo-support-launcher:focus-visible{outline-color:var(--pz-accent)}
+.pazo-support-panel #supportMessageInput:focus{border-color:var(--pz-accent)!important;box-shadow:0 0 0 3px var(--pz-accent-soft)}
+.pazo-support-panel .pazo-primary{font-weight:600}
 .pazo-support-chat {
   box-sizing: border-box;
   display: flex;
@@ -303,7 +308,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   transition: transform .3s cubic-bezier(.22,1,.36,1);
 }
 .pazo-support-chat[data-view="history"] .pazo-support-history { transform: translateX(0); }
-.pazo-support-history h3 { font-size: .9rem; font-weight: 700; margin: 0 0 .65rem; }
+.pazo-support-history h3 { font-size: .9rem; font-weight: 600; margin: 0 0 .65rem; }
 .pazo-support-history h4 { font-size: .75rem; font-weight: 650; color: var(--pazo-muted); margin: .75rem .45rem .25rem; }
 .pazo-support-history li button {
   width: 100%;
@@ -314,7 +319,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   overflow-wrap: anywhere;
 }
 .pazo-support-history li button:hover { background: var(--pazo-soft); }
-.pazo-support-history li button[aria-current] { background: var(--pazo-accent-soft); color: var(--pazo-accent); }
+.pazo-support-history li button[aria-current] { background: var(--pazo-soft); color: var(--pazo-text); font-weight: 600; }
 
 .pazo-support-conversation[data-empty="true"] {
   justify-content: safe center;
@@ -322,7 +327,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   padding-block: .5rem;
 }
 .pazo-support-welcome { display: none; flex: none; text-align: center; padding: .25rem .85rem .65rem; }
-.pazo-support-welcome h3 { margin: .4rem 0 .1rem; font-weight: 700; font-size: .95rem; }
+.pazo-support-welcome h3 { margin: .4rem 0 .1rem; font-weight: 600; font-size: .95rem; }
 .pazo-support-conversation[data-empty="true"] .pazo-support-welcome { display: block; }
 .pazo-support-conversation[data-empty="true"] .pazo-support-transcript { display: none; }
 .pazo-support-transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .75rem .85rem; }
@@ -345,7 +350,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
   background: var(--pazo-panel);
 }
 .pazo-support-conversation[data-empty="true"] .pazo-support-form { border-top-color: transparent; }
-.pazo-support-form input { padding: 9px 12px; }
+.pazo-support-form input { padding: 9px 12px; border-radius: 8px; font-size: 14px; }
 .pazo-support-form .pazo-primary { flex: none; width: 40px; min-height: 40px; padding: 0; font-size: .875rem; }
 
 @media (max-width: 860px), (hover: none) and (pointer: coarse) {
@@ -589,12 +594,12 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 @media(prefers-reduced-motion:reduce){.pazo-account-menu{animation:none}}
 /* Unified dashboard modals, floating panels, and toast */
 .pazo-floating-panel{box-shadow:var(--pazo-shadow)}
-.pazo-modal-card{background:var(--pazo-panel);color:var(--pazo-text);border:1px solid var(--pazo-line);border-radius:14px;box-shadow:var(--pazo-shadow)}
-.pazo-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--pazo-line);flex-shrink:0}
-.pazo-modal-head .pazo-icon-button{width:32px;height:32px;border-color:var(--pazo-line)}
-.pazo-modal-body{padding:20px}
-.pazo-modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:14px;border-top:1px solid var(--pazo-line)}
-.pazo-toast{background:var(--pazo-text);color:var(--pazo-panel);border:1px solid var(--pazo-line);border-radius:12px;box-shadow:var(--pazo-shadow)}
+
+
+
+
+
+.pazo-toast{background:var(--pz-ink);color:var(--pz-panel);border:1px solid var(--pz-ink);border-radius:10px;box-shadow:0 16px 40px -16px rgb(0 0 0 / .35)}
 .pazo-toast-icon.is-success{color:#34d399}
 .pazo-toast-icon.is-warning{color:#fbbf24}
 .pazo-toast-icon.is-error{color:#f87171}

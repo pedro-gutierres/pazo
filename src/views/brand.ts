@@ -3,7 +3,7 @@ export const PAZO_FONT_LINK =
 
 export const PAZO_STYLE_LINKS = `
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
-  <link rel="stylesheet" href="/css/pazo.css?v=94">
+  <link rel="stylesheet" href="/css/pazo.css?v=95">
 `;
 
 export const PAZO_PUBLIC_THEME_INIT = '<script src="/js/theme-init.js?v=1"></script>';
