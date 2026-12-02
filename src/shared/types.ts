@@ -32,7 +32,8 @@ export interface Env {
   ELEVENLABS_MODEL_ID?: string;
   SUPERADMIN_EMAILS?: string; // lista separada por vírgula de e-mails autorizados no /admin
   META_APP_ID?: string; // App ID público da Meta para inicializar o SDK JS (Embedded Signup)
-  META_IG_CONFIG_ID?: string;
+  META_IG_CONFIG_ID?: string; // configuração do Login Unificado compatível com o Login do Instagram (contas sem Página)
+  META_IG_PAGE_CONFIG_ID?: string; // configuração com Página vinculada e pages_show_list (login pelo Facebook)
   META_IG_REDIRECT_URI?: string;
   IG_VERIFY_TOKEN?: string;
   WA_SIGNUP_WORKSPACES?: string;

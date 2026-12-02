@@ -102,8 +102,11 @@ WhatsApp Business após a Meta liberar o fluxo, antes de oferecê-lo a clientes.
   última com Advanced Access, exigida pela CAPI de mensagens). Cadastrar os
   endpoints HTTPS `/api/channels/instagram/callback` e `/webhook/instagram`, com o
   campo `messages`.
-- Definir `META_APP_ID`, `META_IG_CONFIG_ID` e `META_IG_REDIRECT_URI`, com a URL
-  completa cadastrada para o callback. Usar os secrets `META_APP_SECRET` ou
+- Definir `META_APP_ID`, `META_IG_REDIRECT_URI` (com a URL completa cadastrada
+  para o callback) e as duas configurações de login: `META_IG_CONFIG_ID`
+  (compatível com o Login do Instagram, para contas sem Página) e
+  `META_IG_PAGE_CONFIG_ID` (pede a Página vinculada e `pages_show_list`, login pelo
+  Facebook). O Pazo mostra só os botões das configurações definidas. Usar os secrets `META_APP_SECRET` ou
   `META_APP_SECRETS`, `IG_VERIFY_TOKEN` e a chave de criptografia já configurada
   para o Worker. O valor de `IG_VERIFY_TOKEN` deve corresponder ao usado pela Meta.
 - Conectar um perfil profissional de teste e enviar DMs reais de texto, foto e
@@ -147,14 +150,21 @@ nem a amostra do painel confirmam a entrega. A configuração **Pazo Instagram**
   @palice.z chegou e entrou na fila (`[INSTAGRAM_WEBHOOK_RECEIVED]` com `parsed: 1`
   e `queued: 1`).
 
+**Como o Pazo escolhe o login:** o cliente responde na tela de conexão se a conta
+do Instagram tem Página do Facebook vinculada. **Sim** usa `META_IG_PAGE_CONFIG_ID`
+(login pelo Facebook, selecionando a conta e a Página); **Não** usa
+`META_IG_CONFIG_ID` (login do Instagram). No callback, o Pazo consulta
+`/debug_token` e grava em `metadata_json.linked_page` se a Página foi compartilhada
+(`shared`), se o login foi pelo Facebook sem Página (`not_shared`, com aviso na
+tela para reconectar), se a configuração não pede Página (`not_requested`) ou se a
+Meta não confirmou (`unknown`).
+
 **Pendências antes do lançamento:**
 
-- **Contas sem Página.** A configuração atual exige Página. A Meta recomenda
-  manter também uma configuração compatível com Instagram para clientes sem
-  Página vinculada (esses não precisam criar uma). Para isso, o Pazo precisa
-  escolher a configuração conforme o caso, o que é mudança de código, e a
-  interface precisa explicar ao cliente quando selecionar a Página. Definir o
-  fluxo antes do lançamento.
+- **Configuração compatível com o Instagram.** Criar no caso de uso de Login
+  Unificado uma configuração nova compatível com o Login do Instagram e gravar o ID
+  em `META_IG_CONFIG_ID`. O ID `4819205925068128` (com Página) vai para
+  `META_IG_PAGE_CONFIG_ID`.
 - **App Review.** Para clientes sem papel no app, incluir acesso avançado a
   `public_profile` e `pages_show_list` no envio do Instagram, junto com
   `instagram_basic`, `instagram_manage_messages` e `instagram_manage_events`.
@@ -175,7 +185,7 @@ nem a amostra do painel confirmam a entrega. A configuração **Pazo Instagram**
 
 1. Iniciar com a sessão do Pazo encerrada (tela de login visível)
 2. Entrar em `pazo.dev` com a conta do titular do workspace de teste
-3. No menu lateral, abrir **Instagram** → clicar em **Conectar com Instagram ou Facebook**
+3. No menu lateral, abrir **Instagram** → clicar em **Sim · Conectar pelo Facebook** (conta com Página vinculada) ou **Não · Conectar pelo Instagram**
 4. Mostrar o diálogo de autorização da Meta (seleção do perfil @phbgutierres)
 5. Concluir a autorização e mostrar o perfil conectado no Pazo com username e status "Conectado"
 

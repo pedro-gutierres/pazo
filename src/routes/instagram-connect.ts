@@ -13,6 +13,7 @@ import {
   instagramGraphFailure,
   instagramGraphGet,
   instagramId,
+  instagramLinkedPage,
   instagramConversationStatus,
   instagramWebhookStatus,
 } from '../channels';
@@ -22,6 +23,7 @@ import {
   saveInstagramConnection,
   disconnectWorkspaceInstagram,
   type InstagramAccount,
+  type InstagramLinkedPage,
 } from '../channels';
 import type { Env } from '../shared/types';
 
@@ -29,11 +31,25 @@ const base = '/api/channels/instagram';
 const callbackPath = base + '/callback';
 const denied = () => jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 
+/**
+ * Dois logins da Meta para a mesma conexão:
+ * - `instagram`: configuração compatível com o Login do Instagram, para contas sem Página.
+ * - `facebook`: configuração que pede a Página vinculada e `pages_show_list`. Sem a Página,
+ *   a Meta pode não entregar as DMs de contas que têm Página (ver docs/meta-app-review.md).
+ */
+const instagramLogins = ['instagram', 'facebook'] as const;
+type InstagramLogin = (typeof instagramLogins)[number];
+
 function instagramSettings(env: Env) {
-  const appId = env.META_APP_ID?.trim(),
-    configId = env.META_IG_CONFIG_ID?.trim();
+  const appId = env.META_APP_ID?.trim();
+  const configs: Partial<Record<InstagramLogin, string>> = {};
+  const instagramConfig = env.META_IG_CONFIG_ID?.trim(),
+    facebookConfig = env.META_IG_PAGE_CONFIG_ID?.trim();
+  if (instagramConfig) configs.instagram = instagramConfig;
+  if (facebookConfig) configs.facebook = facebookConfig;
   const secret = getPrimaryMetaAppSecret(env);
-  if (!appId || !configId || !secret || !env.IG_VERIFY_TOKEN?.trim()) return null;
+  if (!appId || !Object.keys(configs).length || !secret || !env.IG_VERIFY_TOKEN?.trim())
+    return null;
   try {
     const redirect = new URL(env.META_IG_REDIRECT_URI || '');
     if (
@@ -45,7 +61,7 @@ function instagramSettings(env: Env) {
       redirect.password
     )
       return null;
-    return { appId, configId, secret, redirect: redirect.toString() };
+    return { appId, configs, secret, redirect: redirect.toString() };
   } catch {
     return null;
   }
@@ -61,9 +77,27 @@ async function stateHash(state: string) {
   return hexBytes(digest);
 }
 
-function status(account: InstagramAccount | null, configured: boolean) {
+function linkedPage(account: InstagramAccount | null): InstagramLinkedPage | null {
+  if (account?.status !== 'connected') return null;
+  try {
+    const value = (JSON.parse(account.metadata_json || '{}') as { linked_page?: unknown })
+      .linked_page;
+    return value === 'shared' ||
+      value === 'not_shared' ||
+      value === 'not_requested' ||
+      value === 'unknown'
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function status(account: InstagramAccount | null, settings: ReturnType<typeof instagramSettings>) {
   return {
-    configured,
+    configured: Boolean(settings),
+    logins: instagramLogins.filter((login) => settings?.configs[login]),
+    linked_page: linkedPage(account),
     status: account?.status ?? 'disconnected',
     username: account?.username ?? null,
     display_name: account?.display_name ?? null,
@@ -212,6 +246,7 @@ async function instagramCallback(
       await instagramGraphFailure(stage);
       return respond('webhook_failed');
     }
+    const page = await instagramLinkedPage(token, settings.appId, settings.secret);
     stage = 'save_instagram_account';
     const save = await saveInstagramConnection(
       env.DB,
@@ -224,12 +259,13 @@ async function instagramCallback(
       },
       await encryptTenantTokenForEnv(token, env),
       JSON.stringify({
-        config_id: settings.configId,
         webhook_subscribed: true,
+        linked_page: page,
         required_scopes: [
           'instagram_basic',
           'instagram_manage_messages',
           'instagram_manage_events',
+          ...(page === 'not_requested' ? [] : ['pages_show_list']),
         ],
       }),
       account.user.id,
@@ -281,6 +317,14 @@ export async function handleInstagramConnect(
     if (!settings || new URL(settings.redirect).origin !== url.origin) {
       return jsonResponse({ error: 'Conexão com Instagram indisponível neste ambiente.' }, 503);
     }
+    const chosen = instagramLogins.find((item) => item === url.searchParams.get('login'));
+    const configId = chosen ? settings.configs[chosen] : undefined;
+    if (!configId) {
+      return jsonResponse(
+        { error: 'Escolha como conectar: pelo Instagram ou pelo Facebook.', code: 'INVALID_LOGIN' },
+        400,
+      );
+    }
     const state = crypto.randomUUID();
     const now = Date.now();
     await env.DB.batch([
@@ -296,7 +340,7 @@ export async function handleInstagramConnect(
     const login = new URL('https://www.facebook.com/dialog/oauth');
     login.search = new URLSearchParams({
       client_id: settings.appId,
-      config_id: settings.configId,
+      config_id: configId,
       redirect_uri: settings.redirect,
       response_type: 'code',
       prompt: 'login',
@@ -309,7 +353,7 @@ export async function handleInstagramConnect(
   const verifyContact = instagramUsername(url.searchParams.get('verify_contact'));
   return jsonResponse(
     {
-      instagram: status(account, Boolean(settings)),
+      instagram: status(account, settings),
       ...(action === '/status' && url.searchParams.get('verify_webhook') === '1'
         ? { webhook: await instagramWebhookStatus(env, account) }
         : {}),

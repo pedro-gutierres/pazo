@@ -150,6 +150,7 @@ export {
   instagramGraphGet,
   instagramWindowMs,
   instagramId,
+  instagramLinkedPage,
   instagramMediaType,
   instagramMediaUrl,
   instagramMediaLimit,
@@ -163,6 +164,7 @@ export {
   hexBytes,
   InstagramSendError,
 } from './instagram/instagram';
+export type { InstagramLinkedPage } from './instagram/instagram';
 
 export type { InstagramAccount } from './instagram/instagram-accounts-repo';
 export {

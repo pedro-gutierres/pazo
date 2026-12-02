@@ -40,6 +40,47 @@ export function instagramId(value: unknown): string | null {
   return typeof value === 'string' && /^\d{1,40}$/.test(value) ? value : null;
 }
 
+/**
+ * Se a Página do Facebook vinculada foi compartilhada no login. Sem ela, a Meta pode não
+ * entregar webhooks de `messages` (limitação temporária do Login Unificado).
+ * - `shared`: `pages_show_list` concedida com pelo menos uma Página.
+ * - `not_shared`: login pelo Facebook sem nenhuma Página selecionada.
+ * - `not_requested`: configuração compatível com o Login do Instagram, que não pede Página.
+ * - `unknown`: a Meta não confirmou as permissões concedidas.
+ */
+export type InstagramLinkedPage = 'shared' | 'not_shared' | 'not_requested' | 'unknown';
+
+export async function instagramLinkedPage(
+  token: string,
+  appId: string,
+  appSecret: string,
+): Promise<InstagramLinkedPage> {
+  try {
+    const url = new URL(instagramGraph + '/debug_token');
+    url.searchParams.set('input_token', token);
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${appId}|${appSecret}` },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      await instagramGraphFailure('read_granted_scopes', response);
+      return 'unknown';
+    }
+    const data = object((await response.json<{ data?: unknown }>()).data);
+    const scopes = Array.isArray(data?.granular_scopes) ? data.granular_scopes : null;
+    if (!scopes) return 'unknown';
+    const pages = scopes.map(object).find((scope) => scope?.scope === 'pages_show_list');
+    if (!pages) return 'not_requested';
+    return Array.isArray(pages.target_ids) && pages.target_ids.some((id) => instagramId(id))
+      ? 'shared'
+      : 'not_shared';
+  } catch {
+    await instagramGraphFailure('read_granted_scopes');
+    return 'unknown';
+  }
+}
+
 export function instagramMediaType(mime: string): InstagramAttachment['type'] | null {
   if (['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(mime)) return 'image';
   if (

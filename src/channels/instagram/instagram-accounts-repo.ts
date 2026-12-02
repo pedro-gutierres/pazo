@@ -14,10 +14,11 @@ export interface InstagramAccount {
   connection_version: number;
   ai_enabled: number;
   ai_version: number;
+  metadata_json: string | null;
 }
 
 const accountFields =
-  'id,tenant_id,external_account_id,access_token_enc,username,display_name,status,last_error,connected_at,connection_version,ai_enabled,ai_version';
+  'id,tenant_id,external_account_id,access_token_enc,username,display_name,status,last_error,connected_at,connection_version,ai_enabled,ai_version,metadata_json';
 
 export function instagramAccountForWorkspace(db: D1Database, tenantId: string) {
   return db

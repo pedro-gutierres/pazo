@@ -40,8 +40,19 @@ export const INBOX_INSTAGRAM_SETTINGS_VIEW_HTML = `
     <p id="settingsInstagramStatus" class="text-sm font-semibold">Verificando conexão…</p>
     <p id="settingsInstagramNotice" class="pazo-field-hint" role="status"></p>
     <p class="pazo-field-hint">Após conectar uma conta, veja os requisitos e ative a IA em Ativação.</p>
+    <div id="settingsInstagramChoice" class="space-y-3" hidden>
+      <p class="text-sm font-semibold">Sua conta do Instagram está vinculada a uma Página do Facebook?</p>
+      <div class="space-y-1" id="settingsInstagramFacebookOption">
+        <button type="button" id="settingsInstagramConnectFacebook" class="pazo-primary" data-instagram-login="facebook" disabled>Sim · Conectar pelo Facebook</button>
+        <p class="pazo-field-hint">Na tela da Meta, selecione a conta do Instagram <strong>e</strong> a Página vinculada. Sem a Página, as mensagens diretas podem não chegar ao Pazo.</p>
+      </div>
+      <div class="space-y-1" id="settingsInstagramInstagramOption">
+        <button type="button" id="settingsInstagramConnect" class="pazo-secondary" data-instagram-login="instagram" disabled>Não · Conectar pelo Instagram</button>
+        <p class="pazo-field-hint">Entre com o login do próprio Instagram.</p>
+      </div>
+      <p class="pazo-field-hint">Não sabe? No app do Instagram, abra seu perfil e toque em <strong>Editar perfil</strong>: se houver uma Página, ela aparece no campo <strong>Página</strong>.</p>
+    </div>
     <div class="flex flex-wrap gap-2">
-      <button type="button" id="settingsInstagramConnect" class="pazo-primary" disabled>Conectar com Instagram ou Facebook</button>
       <button type="button" id="settingsInstagramDisconnect" class="pazo-secondary" hidden>Desconectar</button>
     </div>
     <p class="pazo-field-hint">A Meta solicita acesso ao perfil profissional e às mensagens diretas que serão atendidas no Pazo.</p>

@@ -590,6 +590,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     TOKEN_ENCRYPTION_KEY: 'instagram-token-key-test',
     META_APP_ID: '100',
     META_IG_CONFIG_ID: '500',
+    META_IG_PAGE_CONFIG_ID: '600',
     META_APP_SECRETS: 'meta-secret',
     IG_VERIFY_TOKEN: 'verify',
     META_IG_REDIRECT_URI: 'https://pazo.test/api/channels/instagram/callback',
@@ -631,7 +632,19 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     (await call('/disconnect', member, 'POST', 'a', 'https://equipe-a.pazo.dev')).status,
     403,
   );
-  const start = await call('/connect/start');
+  assert.equal((await call('/connect/start')).status, 400);
+  assert.equal((await call('/connect/start?login=whatsapp')).status, 400);
+  const statusBefore = (await (await call('/status')).json()) as {
+    instagram: { logins: string[]; linked_page: string | null };
+  };
+  assert.deepEqual(statusBefore.instagram.logins, ['instagram', 'facebook']);
+  assert.equal(statusBefore.instagram.linked_page, null);
+  const viaFacebook = await call('/connect/start?login=facebook');
+  assert.equal(
+    new URL(((await viaFacebook.json()) as { url: string }).url).searchParams.get('config_id'),
+    '600',
+  );
+  const start = await call('/connect/start?login=instagram');
   const { url } = (await start.json()) as { url: string };
   const loginUrl = new URL(url);
   assert.equal(loginUrl.searchParams.get('config_id'), '500');
@@ -648,6 +661,18 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     if (target.pathname.endsWith('/oauth/access_token')) {
       assert.equal(target.searchParams.get('client_secret'), 'meta-secret');
       return Response.json({ access_token: 'portfolio-secret' });
+    }
+    if (target.pathname.endsWith('/debug_token')) {
+      assert.equal(target.searchParams.get('input_token'), 'portfolio-secret');
+      assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer 100|meta-secret');
+      return Response.json({
+        data: {
+          granular_scopes: [
+            { scope: 'instagram_manage_messages', target_ids: ['1001'] },
+            { scope: 'pages_show_list' },
+          ],
+        },
+      });
     }
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer portfolio-secret');
     if (target.pathname.endsWith('/me')) return Response.json({ client_business_id: '77' });
@@ -675,6 +700,11 @@ test('Unified Login protects state, binds the initiating workspace and stores on
       .get()!;
     assert.equal(account.tenant_id, 'a');
     assert.equal(account.business_portfolio_id, '77');
+    assert.equal(JSON.parse(String(account.metadata_json)).linked_page, 'not_shared');
+    const statusAfter = (await (await call('/status')).json()) as {
+      instagram: { linked_page: string | null };
+    };
+    assert.equal(statusAfter.instagram.linked_page, 'not_shared');
     assert.notEqual(account.access_token_enc, 'portfolio-secret');
     assert.equal(
       await decryptEncryptedTenantTokenForEnv(String(account.access_token_enc), env),
@@ -682,7 +712,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     );
     assert.equal((await call('/callback?state=' + state + '&code=123')).status, 400);
     assert.equal(calls.filter((path) => path.endsWith('/oauth/access_token')).length, 1);
-    const other = await call('/connect/start', owner, 'GET', 'b');
+    const other = await call('/connect/start?login=instagram', owner, 'GET', 'b');
     const otherState = new URL(((await other.json()) as { url: string }).url).searchParams.get(
       'state',
     );
@@ -697,7 +727,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
         ?.access_token_enc,
       null,
     );
-    const reconnect = await call('/connect/start');
+    const reconnect = await call('/connect/start?login=instagram');
     const reconnectState = new URL(
       ((await reconnect.json()) as { url: string }).url,
     ).searchParams.get('state')!;

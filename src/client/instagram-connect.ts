@@ -9,8 +9,12 @@ const connectionMessages: Record<string, string> = {
   failed: 'Não foi possível conectar a conta. Tente novamente.',
 };
 
-const connect = () =>
-  document.getElementById('settingsInstagramConnect') as HTMLButtonElement | null;
+type InstagramLogin = 'instagram' | 'facebook';
+type InstagramLinkedPage = 'shared' | 'not_shared' | 'not_requested' | 'unknown';
+
+const connectButtons = () =>
+  Array.from(document.querySelectorAll<HTMLButtonElement>('[data-instagram-login]'));
+const choice = () => document.getElementById('settingsInstagramChoice');
 const disconnect = () =>
   document.getElementById('settingsInstagramDisconnect') as HTMLButtonElement | null;
 const notice = () => document.getElementById('settingsInstagramNotice');
@@ -20,15 +24,22 @@ interface InstagramStatus {
   status: 'connected' | 'disconnected' | 'error';
   username: string | null;
   display_name: string | null;
+  logins?: InstagramLogin[];
+  linked_page?: InstagramLinkedPage | null;
 }
+
+const linkedPageWarnings: Partial<Record<InstagramLinkedPage, string>> = {
+  not_shared:
+    'Nenhuma Página do Facebook foi compartilhada. Se sua conta do Instagram tiver Página vinculada, desconecte e conecte de novo pelo Facebook selecionando a Página; sem ela, as mensagens diretas podem não chegar.',
+};
 let busy = false;
 let canConnectOAuth = true;
 
 function showStatus(account: InstagramStatus) {
   const label = document.getElementById('settingsInstagramStatus');
-  const start = connect(),
+  const options = choice(),
     stop = disconnect();
-  if (!label || !start || !stop) return;
+  if (!label || !options || !stop) return;
   const profile = account.username
     ? '@' + account.username.replace(/^@/, '')
     : account.display_name;
@@ -40,12 +51,14 @@ function showStatus(account: InstagramStatus) {
       : account.status === 'error'
         ? 'Reconexão necessária'
         : 'Desconectado';
-  start.textContent =
-    account.status === 'error'
-      ? 'Reconectar com Instagram ou Facebook'
-      : 'Conectar com Instagram ou Facebook';
-  start.hidden = account.status === 'connected';
-  start.disabled = busy || !canConnectOAuth || !account.configured;
+  options.hidden = account.status === 'connected';
+  const logins = account.logins ?? [];
+  for (const button of connectButtons()) {
+    const login = button.dataset.instagramLogin as InstagramLogin;
+    const option = button.parentElement;
+    if (option) option.hidden = !logins.includes(login);
+    button.disabled = busy || !canConnectOAuth || !account.configured;
+  }
   stop.hidden = account.status !== 'connected';
   stop.disabled = busy;
 }
@@ -65,6 +78,8 @@ export async function loadInstagramStatus() {
       message.textContent = Object.hasOwn(connectionMessages, result)
         ? connectionMessages[result]
         : connectionMessages.failed;
+      const warning = linkedPageWarnings[data.instagram.linked_page as InstagramLinkedPage];
+      if (result === 'connected' && warning) message.textContent += ' ' + warning;
       url.searchParams.delete('instagram_connection');
       window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     } else if (!canConnectOAuth && data.instagram.status !== 'connected') {
@@ -73,31 +88,38 @@ export async function loadInstagramStatus() {
     } else if (!data.instagram.configured) message.textContent = connectionMessages.unavailable;
     else if (data.instagram.status === 'error')
       message.textContent = 'Reconecte a conta para voltar a receber e enviar mensagens.';
+    else if (data.instagram.status === 'connected')
+      message.textContent =
+        linkedPageWarnings[data.instagram.linked_page as InstagramLinkedPage] ?? '';
   } catch {
     message.textContent = 'Não foi possível consultar o Instagram.';
-    const start = connect();
-    if (start) start.disabled = true;
+    for (const button of connectButtons()) button.disabled = true;
   }
 }
 
-connect()?.addEventListener('click', async () => {
-  const start = connect(),
-    message = notice();
-  if (!start || !message || busy) return;
+async function startConnection(start: HTMLButtonElement) {
+  const message = notice();
+  const login = start.dataset.instagramLogin;
+  if (!message || busy || !login) return;
   busy = true;
-  start.disabled = true;
+  for (const button of connectButtons()) button.disabled = true;
   message.textContent = '';
   try {
-    const response = await fetch(instagramBase + '/connect/start');
+    const response = await fetch(
+      instagramBase + '/connect/start?login=' + encodeURIComponent(login),
+    );
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || connectionMessages.failed);
     window.location.assign(data.url);
   } catch (error) {
     message.textContent = error instanceof Error ? error.message : connectionMessages.failed;
-    start.disabled = false;
+    for (const button of connectButtons()) button.disabled = false;
     busy = false;
   }
-});
+}
+
+for (const button of connectButtons())
+  button.addEventListener('click', () => void startConnection(button));
 
 disconnect()?.addEventListener('click', async () => {
   const stop = disconnect(),

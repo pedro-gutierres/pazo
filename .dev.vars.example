@@ -32,7 +32,10 @@ WA_LAB_TOKEN=
 # Configure como segredo no Worker ao publicar. Deixe vazio fora da demonstração.
 WA_REVIEW_DEMO=
 WA_SIGNUP_WORKSPACES=
+# Login Unificado do Instagram: configuração compatível com o Login do Instagram (contas sem Página)
 META_IG_CONFIG_ID=
+# Configuração com Página vinculada e pages_show_list (login pelo Facebook)
+META_IG_PAGE_CONFIG_ID=
 META_IG_REDIRECT_URI=
 IG_VERIFY_TOKEN=
 
