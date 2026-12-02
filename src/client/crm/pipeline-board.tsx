@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { Badge, Button, cx, InstagramIcon, WhatsAppIcon } from '../components';
-import { type Card, money, type Stage } from '../crm-widgets';
+import { type Card, money, type Stage } from './crm-shared';
 
 export type PipelineTotals = { stage_id: string; count: number; value_cents: number }[];
 

@@ -43,38 +43,6 @@ export const localDate = (epoch: number) =>
     timeStyle: 'short',
   }).format(epoch);
 
-export function el<K extends keyof HTMLElementTagNameMap>(
-  name: K,
-  text?: string,
-  classes?: string,
-) {
-  const element = document.createElement(name);
-  if (text !== undefined) element.textContent = text;
-  if (classes) element.className = classes;
-  return element;
-}
-export function field(label: string, control: Node) {
-  const element = el('label', label, 'pazo-field');
-  element.appendChild(control);
-  return element;
-}
-export function button(text: string, action: () => void, primary = false) {
-  const element = el('button', text, primary ? 'pazo-primary' : 'pazo-secondary');
-  element.type = 'button';
-  element.addEventListener('click', action);
-  return element;
-}
-export function select(options: { value: string; label: string }[], initial = '') {
-  const element = el('select');
-  for (const item of options) element.add(option(item.label, item.value));
-  element.value = initial;
-  return element;
-}
-export function option(label: string, value: string) {
-  const element = el('option', label);
-  element.value = value;
-  return element;
-}
 export async function workspaceApi<T>(
   path: string,
   method = 'GET',

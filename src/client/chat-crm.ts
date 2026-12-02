@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import type { SupportedChannel } from '../channels/core/channels';
 import { mountScreen } from './components';
-import { workspaceApi, type CrmDetail, type FollowupDetail } from './crm-widgets';
+import { workspaceApi, type CrmDetail, type FollowupDetail } from './crm/crm-shared';
 import { ChatFollowup, ChatOpportunity } from './crm/chat-panels';
 
 export function renderChatCrm(

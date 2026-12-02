@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
-import type { Card, Stage } from '../../src/client/crm-widgets';
+import type { Card, Stage } from '../../src/client/crm/crm-shared';
 import { OpportunityForm } from '../../src/client/crm/opportunity-form';
 import { PipelineBoard, type PipelineBoardState } from '../../src/client/crm/pipeline-board';
 import { StageManager } from '../../src/client/crm/pipeline-forms';

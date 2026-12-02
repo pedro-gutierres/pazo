@@ -2,7 +2,7 @@ import type { PartialSelectHTMLAttributes } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cx } from './cx';
 
-export type SelectOption = { value: string; label: string; selected?: boolean } & Record<
+export type SelectOption = { value: string; label: string; selected?: boolean; disabled?: boolean } & Record<
   `data-${string}`,
   string
 >;
@@ -32,7 +32,7 @@ const controlBase = cx(
   'disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-pz-danger',
 );
 
-type Item = { value: string; label: string };
+type Item = { value: string; label: string; disabled?: boolean };
 
 /** Usa o texto atual do `<option>`: o painel reescreve alguns conforme o tipo de equipe. */
 function readItems(options: SelectOption[], select: HTMLSelectElement | null): Item[] {
@@ -40,6 +40,7 @@ function readItems(options: SelectOption[], select: HTMLSelectElement | null): I
   return options.map((option) => ({
     value: option.value,
     label: rendered.get(option.value)?.textContent?.trim() || option.label,
+    disabled: option.disabled,
   }));
 }
 
@@ -116,7 +117,7 @@ export function SelectControl({
     const item = items[index];
     setOpen(false);
     button.current?.focus();
-    if (!element || !item) return;
+    if (!element || !item || item.disabled) return;
     if (element.value !== item.value) {
       element.value = item.value;
       element.dispatchEvent(new Event('input', { bubbles: true }));
@@ -126,8 +127,9 @@ export function SelectControl({
   };
 
   const move = (from: number, step: number) => {
-    const index = from + step;
-    return index >= 0 && index < items.length ? index : from;
+    for (let index = from + step; index >= 0 && index < items.length; index += step)
+      if (!items[index].disabled) return index;
+    return from;
   };
 
   const openList = () => {
@@ -173,8 +175,8 @@ export function SelectControl({
         onFocus={() => button.current?.focus()}
         {...rest}
       >
-        {options.map(({ value, label: text, selected, ...data }) => (
-          <option key={value} value={value} selected={selected} {...data}>
+        {options.map(({ value, label: text, selected, disabled: off, ...data }) => (
+          <option key={value} value={value} selected={selected} disabled={off} {...data}>
             {text}
           </option>
         ))}
@@ -225,10 +227,12 @@ export function SelectControl({
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={selected}
+                aria-disabled={item.disabled || undefined}
                 class={cx(
-                  'flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-[15px] leading-snug text-pz-ink',
+                  'flex min-h-11 items-center justify-between gap-3 rounded-md px-3 py-2 text-[15px] leading-snug text-pz-ink',
                   index === active && 'bg-pz-soft',
                   selected && 'font-semibold',
+                  item.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
                 )}
                 onPointerEnter={() => setActive(index)}
                 onClick={() => choose(index)}

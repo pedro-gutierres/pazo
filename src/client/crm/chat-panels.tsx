@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell } from '../components';
-import { type CrmDetail, type FollowupDetail, localDate, money } from '../crm-widgets';
+import { type CrmDetail, type FollowupDetail, localDate, money } from './crm-shared';
 import { OpportunityForm, type OpportunitySave } from './opportunity-form';
 
 const heading = 'm-0 text-[13px] font-semibold text-pz-ink';

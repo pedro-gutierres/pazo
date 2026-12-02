@@ -99,3 +99,22 @@
     @apply m-0 text-pz-muted;
   }
 }
+
+/* Chave liga/desliga sobre um checkbox nativo, para telas que nascem no servidor. */
+@layer components {
+  .pz-switch {
+    @apply relative inline-flex h-6 w-10 shrink-0 cursor-pointer appearance-none items-center rounded-full bg-pz-control transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .pz-switch::before {
+    @apply absolute left-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-transform content-[''];
+  }
+  .pz-switch:checked {
+    @apply bg-pz-primary;
+  }
+  .pz-switch:checked::before {
+    @apply translate-x-4;
+  }
+  .pz-switch:focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-pz-accent;
+  }
+}

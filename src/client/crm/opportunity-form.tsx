@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell, SelectControl } from '../components';
-import { type Card, money, type Stage } from '../crm-widgets';
+import { type Card, money, type Stage } from './crm-shared';
 
 export type OpportunitySave = (body: object, key?: string) => Promise<void>;
 

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell, SelectControl } from '../components';
-import type { Stage } from '../crm-widgets';
+import type { Stage } from './crm-shared';
 
 const sources = [
   { value: '', label: 'Todas' },

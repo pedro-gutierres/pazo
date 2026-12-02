@@ -1,6 +1,6 @@
 import { h, type VNode } from 'preact';
 import { mountScreen } from './components';
-import { workspaceApi, type Card, type Stage } from './crm-widgets';
+import { workspaceApi, type Card, type Stage } from './crm/crm-shared';
 import { OpportunityForm } from './crm/opportunity-form';
 import { PipelineBoard, type PipelineTotals } from './crm/pipeline-board';
 import { LossReasons, PipelineFilters, StageManager } from './crm/pipeline-forms';
