@@ -5018,17 +5018,20 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
 
     const poll = window.checkSync();
     assert.ok(completeOldPoll);
+    const channelButton = (channel: string) =>
+      doc.querySelector<HTMLButtonElement>(`[data-conversation-channel="${channel}"]`)!;
     const chooseChannel = (label: string) => {
-      trigger(window, 'conversationChannel').click();
-      [...doc.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-        .find((option) => option.firstElementChild?.textContent === label)!
-        .click();
+      const button = channelButton(label === 'Instagram' ? 'instagram' : 'whatsapp');
+      button.focus();
+      button.click();
     };
     chooseChannel('Instagram');
     assert.equal(window.location.hash, '#conversas/instagram');
     assert.equal(doc.querySelector('[aria-current="page"]'), conversations);
     assert.equal(doc.querySelector<HTMLInputElement>('#searchInput')!.value, '');
-    assert.equal(doc.activeElement, trigger(window, 'conversationChannel'));
+    assert.equal(doc.activeElement, channelButton('instagram'));
+    assert.equal(channelButton('instagram').getAttribute('aria-pressed'), 'true');
+    assert.equal(channelButton('whatsapp').getAttribute('aria-pressed'), 'false');
     await window.happyDOM.whenAsyncComplete();
     completeOldPoll(
       window.Response.json({ has_new_global: true, latest_id: 999, active_ai_paused: true }),
@@ -5064,6 +5067,7 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       const instagram = hash.startsWith('#instagram');
       assert.equal(window.location.hash, instagram ? '#conversas/instagram' : '#conversas');
       assert.equal(selector.value, instagram ? 'instagram' : 'whatsapp');
+      assert.equal(channelButton('instagram').getAttribute('aria-pressed'), String(instagram));
       assert.equal(doc.querySelector('[aria-current="page"]'), conversations);
     }
   } finally {

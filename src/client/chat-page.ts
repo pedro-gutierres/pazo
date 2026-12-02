@@ -1,16 +1,20 @@
 import type { SupportedChannel } from '../channels/core/channels';
-import { contactSearchRef, renderConversationList, filterChats } from './chat/conversation-list';
+import {
+  contactSearchRef,
+  renderConversationList,
+  filterChats,
+  setConversationListActions,
+  setConversationListStatus,
+} from './chat/conversation-list';
 import {
   resetMessageHistory,
   closeImageLightbox,
   olderMessages,
   renderMessages,
   combineMessages,
-  loadOlderMessages,
-  toggleAudioPlayback,
-  toggleAudioTranscript,
   openImageLightbox,
   messageHistory,
+  showMessagePlaceholder,
 } from './chat/messages';
 import { dashboardState } from './state';
 import {
@@ -22,13 +26,13 @@ import {
   handleToggleAi,
 } from './chat/composer';
 import { resetChatTracking, renderChatTracking, syncChatTrackingView } from './chat/tracking';
-import { renderHtml, html } from './html';
 import { activeChatChannel } from './chat/context';
 import { chatApi } from './chat-api';
 import { detectProcedureFromChat, openAppointmentModalForCurrentPatient } from './chat/appointment';
 import { renderChatCrm } from './chat-crm';
 import type { ClientConversationSummary } from './types';
 import { conversationTab } from '../shared/dashboard-navigation';
+import { initials } from './components';
 
 let listRequest = 0;
 let selectionRequest = 0;
@@ -86,8 +90,9 @@ function resetChatChannel(channel: SupportedChannel) {
   document.getElementById('messageInput').value = '';
   document.getElementById('activeContactName').textContent = 'Nenhuma conversa selecionada';
   document.getElementById('sideContactName').textContent = 'Nenhuma conversa selecionada';
-  for (const id of ['activeContactPhone', 'sideContactPhone', 'activeAvatar', 'sideAvatar'])
+  for (const id of ['activeContactPhone', 'sideContactPhone'])
     document.getElementById(id).textContent = '—';
+  for (const id of ['activeAvatar', 'sideAvatar']) setAvatar(id, '');
   for (const id of [
     'activeAiBadge',
     'toggleAiBtn',
@@ -101,14 +106,27 @@ function resetChatChannel(channel: SupportedChannel) {
     document.getElementById(id).disabled = true;
   document.getElementById('sideAiStatusText').textContent = 'Aguardando seleção';
   document.getElementById('sideProcedureDetected').replaceChildren();
-  document.getElementById('messagesArea').replaceChildren();
+  showMessagePlaceholder('idle');
   updateChatComposer();
-  renderHtml(
-    document.getElementById('conversationList'),
-    html`<p class="p-8 text-center text-pazo-muted text-xs" role="status">
-      Sincronizando conversas…
-    </p>`,
-  );
+  syncChannelSwitch(channel);
+  setConversationListStatus('loading');
+}
+
+/** Avatar em losango da moldura: as iniciais ficam numa camada reta por dentro. */
+function setAvatar(id: string, name: string) {
+  const avatar = document.getElementById(id);
+  if (!avatar) return;
+  const letters = document.createElement('span');
+  letters.textContent = name ? initials(name) : '—';
+  avatar.replaceChildren(letters);
+}
+
+/** Marca o canal atual nos botões WhatsApp/Instagram acima da lista. */
+function syncChannelSwitch(channel: SupportedChannel) {
+  for (const button of Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-conversation-channel]'),
+  ))
+    button.setAttribute('aria-pressed', String(button.dataset.conversationChannel === channel));
 }
 
 // 4. ATENDIMENTO WHATSAPP MULTI-CHAT
@@ -160,7 +178,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     const countSpan = document.getElementById('chatCount');
     if (countSpan) countSpan.innerText = `${dashboardState.conversations.length} conversas ativas`;
 
-    renderConversationList();
+    setConversationListStatus('ready');
     updateChatComposer();
 
     if (dashboardState.activeConversationId) {
@@ -185,16 +203,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     if (request !== listRequest || revision !== dashboardState.channelRevision) return;
     if (more) showToast('Não foi possível carregar mais conversas.', 'rose');
     console.error('Erro ao carregar conversas:', err);
-    const list = dashboardState.conversations || [];
-    const container = document.getElementById('conversationList');
-    if (container && list.length === 0) {
-      renderHtml(
-        container,
-        html`<div class="p-8 text-center text-pazo-danger text-xs" role="alert">
-          Erro ao sincronizar conversas. Tentando reconectar…
-        </div>`,
-      );
-    }
+    if (!dashboardState.conversations?.length) setConversationListStatus('error');
   }
 }
 
@@ -241,15 +250,14 @@ async function selectChat(conversationId) {
       ? '@' + target.contact_username
       : dashboardState.activePhone;
   const name = target.contact_name || phone;
-  const initial = name[0].toUpperCase();
 
   document.getElementById('activeContactName').innerText = name;
   document.getElementById('activeContactPhone').innerText = phone;
-  document.getElementById('activeAvatar').innerText = initial;
+  setAvatar('activeAvatar', name);
 
   document.getElementById('sideContactName').innerText = name;
   document.getElementById('sideContactPhone').innerText = phone;
-  document.getElementById('sideAvatar').innerText = initial;
+  setAvatar('sideAvatar', name);
 
   // Habilita controles
   applyCommercialLocks();
@@ -264,16 +272,7 @@ async function selectChat(conversationId) {
 
   renderConversationList();
 
-  renderHtml(
-    document.getElementById('messagesArea'),
-    html`<div class="h-full flex items-center justify-center text-pazo-muted text-xs">
-      <i
-        class="fa-solid fa-circle-notch fa-spin text-sm mr-2 text-pazo-accent"
-        aria-hidden="true"
-      ></i>
-      Abrindo conversa…
-    </div>`,
-  );
+  showMessagePlaceholder('opening');
 
   await loadActiveMessages();
 }
@@ -447,37 +446,22 @@ document
   .getElementById('btnScheduleThisPatient')
   ?.addEventListener('click', openAppointmentModalForCurrentPatient);
 document.getElementById('btnClearChat')?.addEventListener('click', handleClearCurrentChat);
-document.getElementById('conversationList')?.addEventListener('click', (event) => {
-  const row = event.target.closest('[data-chat-id]');
-  if (row) selectChat(row.dataset.chatId);
-  else {
-    const contact = event.target.closest('[data-imported-contact]')?.dataset.importedContact;
-    if (contact) void openImportedContact(contact);
-  }
+setConversationListActions({
+  onSelect: (id) => void selectChat(id),
+  onOpenContact: (contact) => void openImportedContact(contact),
 });
-document.getElementById('messagesArea')?.addEventListener('click', (event) => {
-  const control = event.target.closest('[data-chat-action]');
-  if (!control) return;
-  const id = Number(control.dataset.msgId);
-  if (control.dataset.chatAction === 'older') void loadOlderMessages(control as HTMLButtonElement);
-  if (control.dataset.chatAction === 'play') toggleAudioPlayback(id);
-  if (control.dataset.chatAction === 'transcript') toggleAudioTranscript(id);
-  if (control.dataset.chatAction === 'image')
-    openImageLightbox(
-      id,
-      control.dataset.attachment === undefined ? undefined : Number(control.dataset.attachment),
-    );
-});
-document.getElementById('messagesArea')?.addEventListener(
-  'error',
-  (event) => {
-    if (event.target.matches('img[data-chat-action="image"]')) {
-      event.target.classList.add('hidden');
-      event.target.nextElementSibling?.classList.remove('hidden');
-    }
-  },
-  true,
-);
+for (const button of Array.from(
+  document.querySelectorAll<HTMLButtonElement>('[data-conversation-channel]'),
+)) {
+  button.addEventListener('click', () => {
+    const select = document.getElementById('conversationChannel') as HTMLSelectElement | null;
+    const channel = button.dataset.conversationChannel;
+    if (!select || !channel || select.value === channel) return;
+    select.value = channel;
+    syncChannelSwitch(channel === 'instagram' ? 'instagram' : 'whatsapp');
+    select.dispatchEvent(new Event('change'));
+  });
+}
 document.getElementById('viewChat')?.addEventListener('click', (event) => {
   const action = event.target.closest('[data-chat-nav]')?.dataset.chatNav;
   if (action === 'business-config') goToTrainingAndHighlightMissing();
@@ -485,6 +469,7 @@ document.getElementById('viewChat')?.addEventListener('click', (event) => {
 
 async function openChannelChat(channel: SupportedChannel, conversationId?: string) {
   if (activeChatChannel() !== channel) resetChatChannel(channel);
+  syncChannelSwitch(channel);
   if (!currentAccess?.can_read_history) return;
   const revision = dashboardState.channelRevision;
   await loadConversations(Boolean(conversationId));
@@ -510,8 +495,6 @@ Object.assign(window, {
   selectChat,
   loadActiveMessages,
   syncChatTrackingView,
-  toggleAudioPlayback,
-  toggleAudioTranscript,
   openImageLightbox,
   closeImageLightbox,
   updateAiStatusUI,

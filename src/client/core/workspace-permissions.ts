@@ -178,8 +178,4 @@ export function syncWorkspaceGatingUI() {
   }
   syncSettingsWarningBadge();
   syncAdaptiveTeamCopy();
-  const emptyChatIcon = document.getElementById('chatEmptyChannelIcon');
-  if (emptyChatIcon)
-    emptyChatIcon.className =
-      'fa-brands fa-' + (document.body.dataset.channel === 'instagram' ? 'instagram' : 'whatsapp');
 }

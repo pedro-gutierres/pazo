@@ -64,3 +64,38 @@
     --pz-danger-soft: #3a1a20;
   }
 }
+
+/* Peças da moldura de Conversas, que nasce no servidor (src/views/inbox/chat-view.ts). */
+@layer components {
+  .pz-segmented {
+    @apply grid grid-cols-2 gap-1 rounded-lg bg-pz-soft p-1;
+  }
+  .pz-segment {
+    @apply flex min-h-9 items-center justify-center gap-1.5 rounded-md text-[13px] font-medium text-pz-muted transition-colors hover:text-pz-ink;
+  }
+  .pz-segment:focus-visible {
+    @apply outline outline-2 outline-offset-1 outline-pz-accent;
+  }
+  .pz-segment[aria-pressed='true'] {
+    @apply bg-pz-panel text-pz-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)];
+  }
+  /* Avatar em losango, como o componente Avatar. */
+  .pz-chat-avatar {
+    @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[30%] bg-pz-soft text-[13px] font-semibold uppercase text-pz-ink;
+    transform: rotate(45deg);
+  }
+  .pz-chat-avatar > span {
+    transform: rotate(-45deg);
+  }
+  .pz-chat-avatar-lg {
+    @apply h-14 w-14 text-lg;
+  }
+  .pz-chat-facts strong,
+  .pz-chat-facts dt {
+    @apply font-semibold text-pz-ink;
+  }
+  .pz-chat-facts p,
+  .pz-chat-facts dd {
+    @apply m-0 text-pz-muted;
+  }
+}

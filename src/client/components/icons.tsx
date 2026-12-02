@@ -104,3 +104,16 @@ export const TrashIcon = (props: IconProps) => (
     <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.2a1.5 1.5 0 001.5 1.3h6.4a1.5 1.5 0 001.5-1.3L17.5 7M10 11v6M14 11v6" />
   </Icon>
 );
+
+export const CheckDoubleIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M2.5 12.5l4 4 8-8.5M10.5 16.5l1 1 9-9.5" />
+  </Icon>
+);
+
+export const SearchIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M20 20l-4.4-4.4" />
+  </Icon>
+);

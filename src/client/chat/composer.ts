@@ -3,6 +3,8 @@ import { dashboardState } from '../state';
 import { chatApi } from '../chat-api';
 import { renderConversationList } from './conversation-list';
 import { loadActiveMessages, loadConversations } from '../chat-page';
+import { raw, renderHtml } from '../html';
+import { icon } from '../../shared/icons';
 
 let sending = false;
 export const attachmentInput = () =>
@@ -48,13 +50,51 @@ export function resetAttachment() {
   }
 }
 
+const badgeBase =
+  'inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded px-2 text-xs font-medium';
+const badgeTones = {
+  ai: 'bg-pz-accent-soft text-pz-accent',
+  attention: 'bg-pz-attention-soft text-pz-attention',
+  danger: 'bg-pz-danger-soft text-pz-danger',
+  neutral: 'bg-pz-soft text-pz-muted',
+};
+const buttonBase =
+  'inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+const buttonTones = {
+  primary: 'border-pz-primary bg-pz-primary text-pz-on-primary hover:bg-pz-primary-hover',
+  secondary: 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
+  danger: 'border-pz-danger bg-pz-panel text-pz-danger hover:bg-pz-danger-soft',
+};
+const sideTones = {
+  ai: 'font-semibold text-pz-accent',
+  attention: 'font-semibold text-pz-attention',
+  danger: 'font-semibold text-pz-danger',
+};
+
+function setBadge(badge: HTMLElement, tone: keyof typeof badgeTones, text: string) {
+  badge.className = badgeBase + ' ' + badgeTones[tone];
+  badge.textContent = text;
+}
+
+function setToggle(
+  button: HTMLElement,
+  tone: keyof typeof buttonTones,
+  name: 'alert' | 'play' | 'pause',
+  text: string,
+) {
+  button.className = buttonBase + ' ' + buttonTones[tone];
+  const iconBox = document.getElementById('toggleAiIcon');
+  if (iconBox) renderHtml(iconBox, raw(icon(name, 'h-3.5 w-3.5')));
+  const label = document.getElementById('toggleAiText');
+  if (label) label.textContent = text;
+}
+
 export function updateAiStatusUI() {
   const badge = document.getElementById('activeAiBadge');
   const toggleBtn = document.getElementById('toggleAiBtn');
-  const toggleText = document.getElementById('toggleAiText');
-  const toggleIcon = document.getElementById('toggleAiIcon');
   const sideText = document.getElementById('sideAiStatusText');
   const sideBtn = document.getElementById('sideToggleAiBtn');
+  if (!badge || !toggleBtn || !sideText || !sideBtn) return;
 
   const target = dashboardState.conversations.find(
     (item) => item.id === dashboardState.activeConversationId,
@@ -68,63 +108,38 @@ export function updateAiStatusUI() {
       typeof reason === 'string' ? reason : '';
   }
 
-  badge.classList.remove('hidden');
-  toggleBtn.classList.remove('hidden');
-
   if (
     (currentAccess && !chatAiAvailable()) ||
     (activeChatChannel() === 'instagram' && !target?.can_send)
   ) {
-    badge.className = 'text-xs text-pazo-muted';
-    badge.textContent = 'IA indisponível neste canal';
-    toggleBtn.classList.add('hidden');
+    setBadge(badge, 'neutral', 'IA indisponível neste canal');
+    toggleBtn.className = 'hidden';
+    sideText.className = 'font-semibold text-pz-muted';
     sideText.textContent = 'IA indisponível neste canal';
     sideBtn.classList.add('hidden');
     return;
   }
 
   if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
-    badge.className =
-      'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60';
-    badge.innerText = 'Preencha os dados do negócio';
-
-    toggleBtn.className =
-      'text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition shadow-sm';
-    toggleIcon.className = 'fa-solid fa-lock text-[10px]';
-    toggleText.innerText = 'Preencher informações';
-
-    sideText.innerText = 'Aguardando dados do negócio';
-    sideText.className = 'font-bold text-rose-600 dark:text-rose-400';
+    setBadge(badge, 'danger', 'Preencha os dados do negócio');
+    setToggle(toggleBtn, 'danger', 'alert', 'Preencher informações');
+    sideText.className = sideTones.danger;
+    sideText.textContent = 'Aguardando dados do negócio';
     sideBtn.classList.add('hidden');
     return;
   }
 
   sideBtn.classList.remove('hidden');
-
   if (dashboardState.activeAiPaused) {
-    badge.className =
-      'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60';
-    badge.innerText = 'Com a equipe';
-
-    toggleBtn.className =
-      'text-xs font-semibold px-3 py-1.5 rounded-xl pazo-filled flex items-center gap-1.5 transition shadow-sm';
-    toggleIcon.className = 'fa-solid fa-play text-[10px]';
-    toggleText.innerText = 'Reativar IA neste Chat';
-
-    sideText.innerText = 'IA Pausada (Você no controle)';
-    sideText.className = 'font-bold text-amber-600 dark:text-amber-400';
+    setBadge(badge, 'attention', 'Com a equipe');
+    setToggle(toggleBtn, 'primary', 'play', 'Reativar IA neste Chat');
+    sideText.className = sideTones.attention;
+    sideText.textContent = 'IA Pausada (Você no controle)';
   } else {
-    badge.className =
-      'text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] border border-[var(--pazo-accent-line)] ';
-    badge.innerText = 'IA disponível';
-
-    toggleBtn.className =
-      'text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white flex items-center gap-1.5 transition shadow-sm';
-    toggleIcon.className = 'fa-solid fa-pause text-[10px]';
-    toggleText.innerText = 'Pausar IA (Assumir)';
-
-    sideText.innerText = 'IA disponível nesta conversa';
-    sideText.className = 'font-bold text-[var(--pazo-accent)] ';
+    setBadge(badge, 'ai', 'IA disponível');
+    setToggle(toggleBtn, 'secondary', 'pause', 'Pausar IA (Assumir)');
+    sideText.className = sideTones.ai;
+    sideText.textContent = 'IA disponível nesta conversa';
   }
 }
 

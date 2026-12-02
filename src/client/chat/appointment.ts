@@ -31,7 +31,7 @@ export function detectProcedureFromChat(msgs) {
       container,
       html`${found.map(
         (p) => html`<span
-          class="inline-block px-2 py-0.5 rounded-md bg-[var(--pazo-accent-soft)] text-[var(--pazo-accent)] font-bold text-[10px] mr-1 mb-1 capitalize border border-[var(--pazo-accent-line)] "
+          class="mb-1 mr-1 inline-flex h-[22px] items-center rounded bg-pz-soft px-2 text-xs font-medium capitalize text-pz-ink"
           >${p}</span
         >`,
       )}`,

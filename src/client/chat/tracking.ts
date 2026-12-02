@@ -99,7 +99,6 @@ export function renderChatTracking(
   ]) {
     if (!value) continue;
     const term = document.createElement('dt');
-    term.className = 'font-semibold';
     term.textContent = label;
     const description = document.createElement('dd');
     description.textContent = value;
@@ -113,7 +112,7 @@ export function renderChatTracking(
   history.replaceChildren();
   for (const sale of conversions.recent) {
     const row = document.createElement('li');
-    row.className = 'rounded-lg border border-pazo-line bg-pazo-panel p-2 break-words';
+    row.className = 'pz-chat-facts rounded-lg border border-pz-line bg-pz-soft p-2.5 break-words';
     const date = new Date(sale.created_at.replace(' ', 'T') + 'Z');
     const description = document.createElement('strong');
     description.textContent = amountFormat.format(sale.value_cents / 100) + ' · ' + sale.actor_name;

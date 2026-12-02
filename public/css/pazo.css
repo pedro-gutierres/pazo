@@ -785,8 +785,8 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 }
 @container (max-width: 600px) {
   .pazo-chat-contacts { width: 30%; }
-  .pazo-chat-contacts #conversationList > div { padding: .45rem; gap: .25rem; }
-  .pazo-chat-contacts #conversationList [data-chat-id] > :first-child,
+  .pazo-chat-contacts [data-chat-id] { padding: .6rem .55rem; gap: .25rem; }
+  .pazo-chat-contacts [data-chat-id] > [role="img"],
   #chatHeader #brasiliaTimeWidget { display: none; }
   #chatHeader { gap: .35rem; padding-inline: .55rem; flex-wrap: wrap; }
 }
