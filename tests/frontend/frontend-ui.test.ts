@@ -534,7 +534,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
       /Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/,
     );
     assert.equal(business.querySelector('[data-playbook-list]'), null);
-    assert.ok(funnels.querySelector('#ruleDirectory #createRule'));
+    assert.ok(funnels.querySelector('#ruleDirectory[aria-labelledby="ruleDirectoryHeading"]'));
     for (const card of [whatsapp, window.document.getElementById('instagramRuleCard')!]) {
       assert.equal(card.querySelector('[data-studio-funnel="create"]'), null);
       assert.doesNotMatch(card.textContent, /Criar regra|Ajustes do canal/);
@@ -3813,12 +3813,13 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     await window.happyDOM.whenAsyncComplete();
     const directory = field('ruleDirectory');
     assert.equal(directory.getAttribute('aria-labelledby'), 'ruleDirectoryHeading');
-    assert.equal(directory.querySelector('h2')?.textContent, 'Regras cadastradas');
+    assert.equal(directory.querySelector('h2')?.textContent, 'Regras');
     assert.ok(directory.querySelector('header')?.contains(field('createRule')));
     assert.ok(directory.contains(field('ruleStatus')));
-    assert.ok(directory.contains(field('ruleTable')));
+    assert.ok(directory.contains(field('ruleList')));
+    assert.ok(directory.classList.contains('font-pz'));
     assert.equal(directory.nextElementSibling?.id, 'attendanceSimulation');
-    assert.equal(field('ruleTable').hidden, true);
+    assert.equal(field('ruleList').hidden, true);
     assert.equal(field('ruleStatus').textContent, 'Nenhuma regra cadastrada.');
     click('createRule');
     await window.happyDOM.whenAsyncComplete();
@@ -3966,20 +3967,26 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     }) as any;
     window.selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
-    const rows = [...field('ruleList').querySelectorAll('tr')];
+    const cards = [...field('ruleList').querySelectorAll<HTMLElement>('[data-rule-card]')];
     assert.deepEqual(
-      rows.map((row) => row.querySelector('button')!.textContent),
+      cards.map((card) => card.querySelector('[data-rule-id]')!.textContent),
       ['Ágil', 'Implantes', 'Particular'],
     );
-    assert.equal(rows[1].cells[1].textContent, 'Qualificar e encaminhar');
-    assert.match(
-      rows[1].cells[2].textContent!,
-      /WhatsApp · IA desabilitada.*Instagram · IA habilitada.*ações fora da regra/,
+    assert.ok(cards[1].textContent!.startsWith('Qualificar e encaminhar'));
+    const channelLines = [...cards[1].querySelectorAll<HTMLElement>('[data-rule-channel]')];
+    assert.deepEqual(
+      channelLines.map((line) => line.textContent),
+      ['WhatsAppIA desligada', 'InstagramIA ligadaAções fora da regra'],
     );
-    assert.equal(rows[2].cells[2].textContent, 'Sem canal vinculado');
-    assert.match(rows[1].cells[3].textContent!, /\d{2}\/\d{2}\/\d{4}/);
+    assert.equal(cards[1].querySelector('svg')!.getAttribute('aria-hidden'), 'true');
+    assert.equal(cards[2].querySelector('[data-rule-channel]'), null);
+    assert.ok(cards[2].textContent!.includes('Sem canal vinculado'));
+    assert.match(
+      cards[1].querySelector('[data-rule-updated]')!.textContent!,
+      /^Editada em \d{2}\/\d{2}\/\d{4}/,
+    );
     assert.equal(field('ruleList').textContent!.includes('Excluir'), false);
-    rows[1].querySelector('button')!.click();
+    cards[1].querySelector<HTMLButtonElement>('[data-rule-id]')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(field('ruleEditorHeading').textContent, 'Implantes');
     assert.equal(field('ruleObjectiveForm').hidden, true);

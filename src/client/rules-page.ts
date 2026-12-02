@@ -16,7 +16,13 @@ import type { FormField } from './form-ui';
 import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
 import { refreshMeetingOptions } from './rules/meeting-fields';
 import { catalogObjective, readCatalogChoice } from './rules/catalog-selection';
-import { list, renderList, showDirectoryStatus, table } from './rules/directory-view';
+import {
+  clearDirectory,
+  focusDirectory,
+  initRuleDirectory,
+  renderList,
+  showDirectoryStatus,
+} from './rules/directory-view';
 import {
   detailsForm,
   objectiveForm,
@@ -66,7 +72,6 @@ export function digitsOnly(event: Event) {
 behaviorFields
   ?.querySelector('[name="response_delay_seconds"]')
   ?.addEventListener('input', digitsOnly);
-const create = document.getElementById('createRule') as HTMLButtonElement;
 const nameInput = detailsForm?.querySelector('[name="name"]') as unknown as HTMLInputElement;
 
 export let workspace = '';
@@ -92,9 +97,7 @@ async function loadDirectory(focusId?: string) {
   origin = undefined;
   dirtyRef.value = false;
   overview.hidden = false;
-  showDirectoryStatus('Carregando regras…');
-  table.hidden = true;
-  list.replaceChildren();
+  clearDirectory('Carregando regras…');
   const current = () =>
     requestVersion === revision &&
     ruleWorkspace() === activeWorkspace &&
@@ -108,12 +111,7 @@ async function loadDirectory(focusId?: string) {
   } catch (error) {
     if (current()) showDirectoryStatus(error.message);
   }
-  if (focusId !== undefined && current()) {
-    const opener = (
-      Array.from(list.querySelectorAll('[data-rule-id]')) as unknown as HTMLElement[]
-    ).find((button) => button.dataset.ruleId === focusId);
-    (opener || create).focus();
-  }
+  if (focusId !== undefined && current()) focusDirectory(focusId);
 }
 
 function inEditor(revision: number, activeWorkspace: string) {
@@ -242,9 +240,7 @@ window.loadRulesView = (options: Entry = {}) => {
   if (scope !== workspace) {
     workspace = scope;
     editor.hidden = true;
-    table.hidden = true;
-    list.replaceChildren();
-    showDirectoryStatus('');
+    clearDirectory();
   }
   if (
     options.resumeCatalog &&
@@ -272,8 +268,16 @@ window.loadRulesView = (options: Entry = {}) => {
 };
 
 if (overview) {
-  create.addEventListener('click', () => {
-    if (!writing) selectNavigationTab('regras', { createRule: true });
+  initRuleDirectory({
+    onCreate: () => {
+      if (!writing) selectNavigationTab('regras', { createRule: true });
+    },
+    onOpen: (ruleId) => {
+      if (!writing) void openEditor({ ruleId });
+    },
+    onDuplicate: (duplicateRuleId) => {
+      if (!writing) void openEditor({ duplicateRuleId });
+    },
   });
   for (const id of ['ruleBack', 'changeRuleObjective']) {
     document.getElementById(id).addEventListener('click', () => {
@@ -457,16 +461,6 @@ if (overview) {
       save.disabled = false;
       remove.disabled = false;
     }
-  });
-  list.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement;
-    const duplicate = target.closest('[data-duplicate-rule-id]') as HTMLElement | null;
-    if (duplicate) {
-      if (!writing) void openEditor({ duplicateRuleId: duplicate.dataset.duplicateRuleId });
-      return;
-    }
-    const button = target.closest('[data-rule-id]') as unknown as HTMLButtonElement;
-    if (button && !writing) void openEditor({ ruleId: button.dataset.ruleId });
   });
   remove.addEventListener('click', async () => {
     if (writing || !existing) return;
