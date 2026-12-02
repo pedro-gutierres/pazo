@@ -849,14 +849,13 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 
 #blockEndTimeLabel[hidden],#blockEndPeriod[hidden]{display:none}
 
-/* Equipe & Portal em Subdomínio */
-.pazo-subdomain-field{display:flex;align-items:stretch;border:1px solid var(--pazo-line);border-radius:10px;background:var(--pazo-surface);overflow:hidden;transition:border-color .15s ease}
-.pazo-subdomain-field:focus-within{border-color:var(--pazo-accent)}
-.pazo-subdomain-field input{flex:1 1 auto;min-width:0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:.55rem .75rem}
-.pazo-subdomain-suffix{display:inline-flex;align-items:center;padding:0 .75rem;background:var(--pazo-soft);border-left:1px solid var(--pazo-line);color:var(--pazo-muted);font-size:.8125rem;font-weight:600;white-space:nowrap;user-select:none}
-.pazo-team-role-option{display:flex;align-items:flex-start;gap:.65rem;padding:.75rem .875rem;border:1px solid var(--pazo-line);border-radius:12px;background:var(--pazo-soft);transition:border-color .15s ease,background-color .15s ease}
-.pazo-team-role-option:has(input:checked){border-color:var(--pazo-accent);background:var(--pazo-accent-soft)}
-.pazo-team-role-option input{margin-top:.15rem;flex-shrink:0}
+
+
+
+
+
+
+
 .pazo-team-header-sep{color:var(--pazo-muted);margin:0 .2rem;font-weight:400}
 .pazo-team-header-name{font-size:.875rem;font-weight:600;color:var(--pazo-text);max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 

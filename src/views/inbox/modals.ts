@@ -1,5 +1,6 @@
 import { icon } from '../../shared/icons';
 import { pz } from './pz-classes';
+import { roleOption } from './team-view';
 
 export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
@@ -341,58 +342,40 @@ export const INBOX_MODALS_HTML = `
     </div>
   </div>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL 8: EDITAR ACESSO DO MEMBRO DA EQUIPE                              -->
-  <!-- ======================================================================= -->
-  <div id="teamEditMemberModal" role="dialog" aria-modal="true" aria-labelledby="teamEditMemberTitle" class="fixed inset-0 bg-black/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4 hidden">
-    <div class="pazo-modal-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
-      <div class="pazo-modal-head">
+  <!-- Editar acesso de um membro da equipe -->
+  <div id="teamEditMemberModal" role="dialog" aria-modal="true" aria-labelledby="teamEditMemberTitle" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
+    <div class="${pz.dialogCard} max-w-lg">
+      <div class="${pz.dialogHead}">
         <div class="min-w-0">
-          <h3 id="teamEditMemberTitle" class="text-sm font-semibold text-pazo-text m-0">Editar acesso do membro</h3>
-          <p id="teamEditMemberSubtitle" class="text-[11px] text-pazo-muted mt-0.5 mb-0 truncate"></p>
+          <h3 id="teamEditMemberTitle" class="${pz.dialogTitle}">Editar acesso do membro</h3>
+          <p id="teamEditMemberSubtitle" class="m-0 mt-0.5 truncate text-[13px] text-pz-muted"></p>
         </div>
-        <button type="button" class="pazo-icon-button shrink-0" aria-label="Fechar" data-close-team-edit-modal>
-          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
+        <button type="button" class="${pz.iconButton}" aria-label="Fechar" data-close-team-edit-modal>${icon('close', 'h-4 w-4')}</button>
       </div>
 
-      <form id="teamEditMemberForm" class="pazo-modal-body overflow-y-auto custom-scroll space-y-4 text-xs">
+      <form id="teamEditMemberForm" class="${pz.dialogBody}">
         <input type="hidden" id="teamEditMemberId">
 
-        <fieldset class="space-y-2 border-0 p-0 m-0">
-          <legend class="font-semibold text-pazo-text mb-2">Papel</legend>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <label class="pazo-team-role-option cursor-pointer">
-              <input type="radio" name="teamEditRole" value="member">
-              <div>
-                <span class="font-semibold text-pazo-text block">Atendente</span>
-                <span class="text-[11px] text-pazo-muted block mt-0.5">Conversas, Funil e Agenda</span>
-              </div>
-            </label>
-            <label class="pazo-team-role-option cursor-pointer">
-              <input type="radio" name="teamEditRole" value="admin">
-              <div>
-                <span class="font-semibold text-pazo-text block">Gestor</span>
-                <span class="text-[11px] text-pazo-muted block mt-0.5">Gestão + Visão geral filtrada</span>
-              </div>
-            </label>
+        <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Papel</legend>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            ${roleOption('teamEditRole', 'member', 'Atendente', 'Conversas, Funil e Agenda')}
+            ${roleOption('teamEditRole', 'admin', 'Gestor', 'Gestão + Visão geral filtrada')}
           </div>
         </fieldset>
 
-        <div class="pt-3 border-t border-pazo-line/60">
-          <fieldset class="space-y-2 border-0 p-0 m-0">
-            <legend class="font-semibold text-pazo-text mb-1">Workspaces liberados</legend>
-            <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
-              <input type="checkbox" id="teamEditAllWorkspaces">
-              <span>Todos os workspaces (inclui futuros)</span>
-            </label>
-            <div id="teamEditWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 max-h-48 overflow-y-auto custom-scroll"></div>
-          </fieldset>
-        </div>
+        <fieldset class="m-0 flex flex-col gap-3 border-0 border-t border-pz-line p-0 pt-4">
+          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Workspaces liberados</legend>
+          <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
+            <input type="checkbox" id="teamEditAllWorkspaces" class="${pz.checkbox}">
+            <span>Todos os workspaces (inclui futuros)</span>
+          </label>
+          <div id="teamEditWorkspacesList" class="custom-scroll hidden grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"></div>
+        </fieldset>
 
-        <div class="pazo-modal-foot">
-          <button type="button" class="pazo-secondary" data-close-team-edit-modal>Cancelar</button>
-          <button type="submit" id="btnSaveTeamMemberEdit" class="pazo-primary">Salvar alterações</button>
+        <div class="${pz.dialogFoot}">
+          <button type="button" class="${pz.secondary}" data-close-team-edit-modal>Cancelar</button>
+          <button type="submit" id="btnSaveTeamMemberEdit" class="${pz.primary}">Salvar alterações</button>
         </div>
       </form>
     </div>

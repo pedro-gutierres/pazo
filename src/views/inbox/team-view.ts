@@ -1,187 +1,150 @@
+import { icon } from '../../shared/icons';
+import { pz } from './pz-classes';
+
+// As linhas das tabelas e as caixas de workspaces são desenhadas pelo Preact (src/client/team/).
+const heading = (title: string, extra = '') =>
+  `<h3 class="m-0 flex items-center gap-2 text-base font-semibold text-pz-ink"><span>${title}</span>${extra}</h3>`;
+const count = (id: string) =>
+  `<span id="${id}" class="inline-flex h-[22px] items-center rounded bg-pz-soft px-2 text-xs font-medium tabular-nums text-pz-muted">0</span>`;
+
+/** Papel na equipe em forma de opção grande, com título e descrição. */
+export const roleOption = (
+  name: string,
+  value: string,
+  title: string,
+  description: string,
+  checked = false,
+) =>
+  `<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-pz-control bg-pz-panel p-3.5 hover:bg-pz-soft has-[:checked]:border-pz-primary has-[:checked]:ring-1 has-[:checked]:ring-pz-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent">
+              <input type="radio" name="${name}" value="${value}"${checked ? ' checked' : ''} class="${pz.checkbox} mt-0.5">
+              <div>
+                <span class="block text-sm font-semibold text-pz-ink">${title}</span>
+                <span class="mt-0.5 block text-[13px] text-pz-muted">${description}</span>
+              </div>
+            </label>`;
+
+const table = (bodyId: string, first: string, loading = '') => `
+        <div class="custom-scroll overflow-x-auto rounded-lg border border-pz-line">
+          <table class="w-full border-collapse text-left text-[13px]">
+            <thead class="border-b border-pz-line bg-pz-soft text-[12px] text-pz-muted">
+              <tr>
+                <th class="px-4 py-2.5 font-medium">${first}</th>
+                <th class="px-4 py-2.5 font-medium">Papel</th>
+                <th class="px-4 py-2.5 font-medium">Workspaces liberados</th>
+                <th class="px-4 py-2.5 text-right font-medium">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="${bodyId}" class="divide-y divide-pz-line text-pz-ink">${loading}</tbody>
+          </table>
+        </div>`;
+
 export const INBOX_TEAM_VIEW_HTML = `
-<main id="viewTeam" class="hidden flex-1 overflow-y-auto p-4 lg:p-8" aria-labelledby="dashboardPageHeader">
-  <div class="pazo-view-content max-w-5xl mx-auto space-y-6">
-    <!-- Card 1: Portal da equipe (Nome e Subdomínio dinâmico) -->
-    <section id="teamPortalCard" class="pazo-card space-y-5 text-xs">
-      <div class="border-b border-pazo-line pb-3">
-        <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-          <i class="fa-solid fa-globe text-pazo-muted" aria-hidden="true"></i>
-          <span>Portal da equipe</span>
-        </h3>
-        <p class="text-xs text-pazo-muted mt-1 mb-0">
-          Defina o nome da equipe e o endereço exclusivo onde seus atendentes e gestores farão login.
-        </p>
+<main id="viewTeam" class="hidden flex-1 overflow-y-auto" aria-labelledby="dashboardPageHeader">
+  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+    <section id="teamPortalCard" class="${pz.panel} flex flex-col gap-5 p-5">
+      <div class="flex flex-col gap-1 border-b border-pz-line pb-3">
+        ${heading('Portal da equipe')}
+        <p class="${pz.hint}">Defina o nome da equipe e o endereço exclusivo onde seus atendentes e gestores farão login.</p>
       </div>
 
-      <form id="teamPortalForm" class="space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label class="pazo-field" for="teamNameInput">
+      <form id="teamPortalForm" class="flex flex-col gap-4">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label class="${pz.field}" for="teamNameInput">
             <span>Nome da equipe *</span>
-            <input id="teamNameInput" type="text" required minlength="2" maxlength="80" placeholder="Ex: Equipe Viva" class="w-full">
+            <input id="teamNameInput" type="text" required minlength="2" maxlength="80" placeholder="Ex: Equipe Viva" class="${pz.control}">
           </label>
 
-          <div class="pazo-field">
+          <div class="${pz.field}">
             <label for="teamSlugInput">Endereço do portal *</label>
-            <div class="pazo-subdomain-field">
-              <input id="teamSlugInput" type="text" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" placeholder="equipe-viva" autocomplete="off" spellcheck="false">
-              <span id="teamDomainSuffix" class="pazo-subdomain-suffix">.pazo.dev</span>
+            <div class="flex h-11 items-stretch overflow-hidden rounded-lg border border-pz-control bg-pz-panel focus-within:border-pz-accent focus-within:ring-[3px] focus-within:ring-pz-accent-soft">
+              <input id="teamSlugInput" type="text" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" placeholder="equipe-viva" autocomplete="off" spellcheck="false" class="min-w-0 flex-1 border-0 bg-transparent px-3 text-[15px] font-normal text-pz-ink placeholder:text-pz-muted focus:outline-none">
+              <span id="teamDomainSuffix" class="inline-flex items-center border-l border-pz-line bg-pz-soft px-3 text-[13px] font-normal text-pz-muted">.pazo.dev</span>
             </div>
-            <p id="teamSlugStatus" class="pazo-field-hint mt-1" role="status" aria-live="polite"></p>
+            <p id="teamSlugStatus" class="m-0 text-[13px] font-normal text-pz-muted empty:hidden" role="status" aria-live="polite"></p>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-          <button type="submit" id="btnSaveTeamPortal" class="pazo-primary">
+          <button type="submit" id="btnSaveTeamPortal" class="${pz.primary}">
             <span id="btnSaveTeamPortalText">Salvar portal da equipe</span>
           </button>
         </div>
       </form>
 
-      <div id="teamPortalLinkBar" class="hidden p-3.5 rounded-xl bg-pazo-soft border border-pazo-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div id="teamPortalLinkBar" class="hidden flex flex-col justify-between gap-3 rounded-lg border border-pz-line bg-pz-soft p-3.5 sm:flex-row sm:items-center">
         <div class="min-w-0">
-          <p class="text-[11px] font-semibold text-pazo-muted m-0">Endereço de acesso da equipe</p>
-          <p id="teamPortalUrlText" class="text-xs font-semibold text-pazo-text truncate mt-0.5 mb-0"></p>
+          <p class="m-0 text-[12px] font-medium text-pz-muted">Endereço de acesso da equipe</p>
+          <p id="teamPortalUrlText" class="m-0 mt-0.5 truncate text-sm font-semibold text-pz-ink"></p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="btnCopyTeamPortalUrl" class="pazo-secondary">
-            <i class="fa-regular fa-copy text-[11px]" aria-hidden="true"></i>
-            <span>Copiar link</span>
-          </button>
-          <a id="teamPortalOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="pazo-secondary" style="text-decoration:none;">
-            <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
-            <span>Abrir</span>
-          </a>
+        <div class="flex shrink-0 items-center gap-2">
+          <button type="button" id="btnCopyTeamPortalUrl" class="${pz.secondary}">${icon('link', 'h-4 w-4')}<span>Copiar link</span></button>
+          <a id="teamPortalOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="${pz.secondary} no-underline"><span>Abrir</span></a>
         </div>
       </div>
     </section>
 
-    <!-- Card 2: Convidar membro -->
-    <section id="teamInviteCard" class="pazo-card space-y-5 text-xs">
-      <div class="border-b border-pazo-line pb-3">
-        <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-          <i class="fa-solid fa-user-plus text-pazo-muted" aria-hidden="true"></i>
-          <span>Convidar membro</span>
-        </h3>
-        <p class="text-xs text-pazo-muted mt-1 mb-0">
-          Enviaremos um link de convite por e-mail para o convidado criar sua senha e acessar apenas o que você liberar.
-        </p>
+    <section id="teamInviteCard" class="${pz.panel} flex flex-col gap-5 p-5">
+      <div class="flex flex-col gap-1 border-b border-pz-line pb-3">
+        ${heading('Convidar membro')}
+        <p class="${pz.hint}">Enviaremos um link de convite por e-mail para o convidado criar sua senha e acessar apenas o que você liberar.</p>
       </div>
 
-      <div id="teamInviteLockNotice" class="p-3.5 rounded-xl bg-pazo-soft border border-pazo-line text-pazo-muted">
-        Configure e salve o <strong>Portal da equipe</strong> acima para começar a enviar convites.
+      <div id="teamInviteLockNotice" class="rounded-lg border border-pz-line bg-pz-soft p-3.5 text-[13px] text-pz-muted">
+        Configure e salve o <strong class="font-semibold text-pz-ink">Portal da equipe</strong> acima para começar a enviar convites.
       </div>
 
-      <form id="teamInviteForm" class="hidden space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label class="pazo-field" for="teamInviteName">
+      <form id="teamInviteForm" class="hidden flex flex-col gap-5">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label class="${pz.field}" for="teamInviteName">
             <span>Nome *</span>
-            <input id="teamInviteName" type="text" required minlength="2" maxlength="80" placeholder="Ex: Marina Costa" class="w-full">
+            <input id="teamInviteName" type="text" required minlength="2" maxlength="80" placeholder="Ex: Marina Costa" class="${pz.control}">
           </label>
-          <label class="pazo-field" for="teamInviteEmail">
+          <label class="${pz.field}" for="teamInviteEmail">
             <span>E-mail *</span>
-            <input id="teamInviteEmail" type="email" required placeholder="marina@empresa.com" class="w-full">
+            <input id="teamInviteEmail" type="email" required placeholder="marina@empresa.com" class="${pz.control}">
           </label>
         </div>
 
-        <fieldset class="space-y-2 border-0 p-0 m-0">
-          <legend class="font-semibold text-pazo-text mb-2">Papel na equipe *</legend>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label class="pazo-team-role-option cursor-pointer">
-              <input type="radio" name="teamInviteRole" value="member" checked>
-              <div>
-                <span class="font-semibold text-pazo-text block">Atendente</span>
-                <span class="text-[11px] text-pazo-muted block mt-0.5">Acessa apenas Conversas, Funil e Agenda dos workspaces liberados.</span>
-              </div>
-            </label>
-            <label class="pazo-team-role-option cursor-pointer">
-              <input type="radio" name="teamInviteRole" value="admin">
-              <div>
-                <span class="font-semibold text-pazo-text block">Gestor</span>
-                <span class="text-[11px] text-pazo-muted block mt-0.5">Configura e opera os workspaces liberados + Visão geral filtrada. Sem Equipe ou Plano.</span>
-              </div>
-            </label>
+        <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Papel na equipe *</legend>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            ${roleOption('teamInviteRole', 'member', 'Atendente', 'Acessa apenas Conversas, Funil e Agenda dos workspaces liberados.', true)}
+            ${roleOption('teamInviteRole', 'admin', 'Gestor', 'Configura e opera os workspaces liberados + Visão geral filtrada. Sem Equipe ou Plano.')}
           </div>
         </fieldset>
 
-        <div class="pt-3 border-t border-pazo-line/60">
-          <fieldset class="space-y-2.5 border-0 p-0 m-0">
-            <legend class="font-semibold text-pazo-text mb-1">Workspaces liberados *</legend>
-            <label class="pazo-checkbox-line cursor-pointer text-pazo-text">
-              <input type="checkbox" id="teamInviteAllWorkspaces" checked>
-              <span>Todos os workspaces (inclui novos workspaces criados no futuro)</span>
-            </label>
-            <div id="teamInviteWorkspacesList" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
-          </fieldset>
-        </div>
+        <fieldset class="m-0 flex flex-col gap-3 border-0 border-t border-pz-line p-0 pt-4">
+          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Workspaces liberados *</legend>
+          <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
+            <input type="checkbox" id="teamInviteAllWorkspaces" checked class="${pz.checkbox}">
+            <span>Todos os workspaces (inclui novos workspaces criados no futuro)</span>
+          </label>
+          <div id="teamInviteWorkspacesList" class="hidden grid grid-cols-1 gap-2 sm:grid-cols-2"></div>
+        </fieldset>
 
-        <div class="flex flex-wrap items-center gap-3 pt-1">
-          <button type="submit" id="btnSendTeamInvite" class="pazo-primary">
-            <i class="fa-regular fa-paper-plane text-[11px]" aria-hidden="true"></i>
-            <span>Enviar convite</span>
-          </button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" id="btnSendTeamInvite" class="${pz.primary}">${icon('send', 'h-4 w-4')}<span>Enviar convite</span></button>
         </div>
       </form>
 
-      <div id="teamInviteLinkBanner" class="hidden p-3.5 rounded-xl bg-pazo-soft border border-pazo-line space-y-2" role="status" aria-live="polite">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <p id="teamInviteLinkMessage" class="text-xs font-semibold text-pazo-text m-0"></p>
-          <button type="button" id="btnCopyLastInviteLink" class="pazo-secondary shrink-0">
-            <i class="fa-regular fa-copy text-[11px]" aria-hidden="true"></i>
-            <span>Copiar link do convite</span>
-          </button>
+      <div id="teamInviteLinkBanner" class="hidden flex flex-col gap-2 rounded-lg border border-pz-line bg-pz-soft p-3.5" role="status" aria-live="polite">
+        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <p id="teamInviteLinkMessage" class="m-0 text-sm font-semibold text-pz-ink"></p>
+          <button type="button" id="btnCopyLastInviteLink" class="${pz.secondary} shrink-0">${icon('link', 'h-4 w-4')}<span>Copiar link do convite</span></button>
         </div>
-        <p id="teamInviteLinkValue" class="text-[11px] text-pazo-muted break-all m-0"></p>
+        <p id="teamInviteLinkValue" class="m-0 break-all text-[12px] text-pz-muted"></p>
       </div>
     </section>
 
-    <!-- Card 3: Membros ativos & Convites pendentes -->
-    <section id="teamDirectoryCard" class="pazo-card space-y-6 text-xs">
-      <div class="space-y-3">
-        <div class="flex items-center justify-between border-b border-pazo-line pb-3">
-          <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-            <i class="fa-solid fa-users text-pazo-muted" aria-hidden="true"></i>
-            <span>Membros da equipe</span>
-            <span id="teamMembersCount" class="rounded-full bg-pazo-soft border border-pazo-line px-2 py-0.5 text-[10px] font-semibold text-pazo-muted">0</span>
-          </h3>
-        </div>
-        <div class="overflow-x-auto custom-scroll border border-pazo-line rounded-xl">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-pazo-soft text-[11px] text-pazo-muted border-b border-pazo-line">
-                <th class="py-3 px-4 font-semibold">Membro</th>
-                <th class="py-3 px-4 font-semibold">Papel</th>
-                <th class="py-3 px-4 font-semibold">Workspaces liberados</th>
-                <th class="py-3 px-4 font-semibold text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody id="teamMembersTableBody" class="divide-y divide-pazo-line/60">
-              <tr><td colspan="4" class="py-6 text-center text-pazo-muted">Carregando equipe…</td></tr>
-            </tbody>
-          </table>
-        </div>
+    <section id="teamDirectoryCard" class="${pz.panel} flex flex-col gap-6 p-5">
+      <div class="flex flex-col gap-3">
+        <div class="border-b border-pz-line pb-3">${heading('Membros da equipe', count('teamMembersCount'))}</div>
+${table('teamMembersTableBody', 'Membro', '<tr><td colspan="4" class="p-6 text-center text-pz-muted">Carregando equipe…</td></tr>')}
       </div>
 
-      <div id="teamInvitesSection" class="space-y-3 hidden">
-        <div class="flex items-center justify-between border-b border-pazo-line pb-3">
-          <h3 class="text-sm font-semibold text-pazo-text flex items-center gap-2 m-0">
-            <i class="fa-regular fa-envelope text-pazo-muted" aria-hidden="true"></i>
-            <span>Convites pendentes</span>
-            <span id="teamInvitesCount" class="rounded-full bg-pazo-soft border border-pazo-line px-2 py-0.5 text-[10px] font-semibold text-pazo-muted">0</span>
-          </h3>
-        </div>
-        <div class="overflow-x-auto custom-scroll border border-pazo-line rounded-xl">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-pazo-soft text-[11px] text-pazo-muted border-b border-pazo-line">
-                <th class="py-3 px-4 font-semibold">Convidado</th>
-                <th class="py-3 px-4 font-semibold">Papel</th>
-                <th class="py-3 px-4 font-semibold">Workspaces liberados</th>
-                <th class="py-3 px-4 font-semibold text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody id="teamInvitesTableBody" class="divide-y divide-pazo-line/60"></tbody>
-          </table>
-        </div>
+      <div id="teamInvitesSection" class="hidden flex flex-col gap-3">
+        <div class="border-b border-pz-line pb-3">${heading('Convites pendentes', count('teamInvitesCount'))}</div>
+${table('teamInvitesTableBody', 'Convidado')}
       </div>
     </section>
   </div>

@@ -1,11 +1,8 @@
 import { slugifyTeamName } from '../account/team-slug';
-import { html, renderHtml, type TrustedHtml } from './html';
-import type {
-  AccountTeamRecord,
-  TeamInviteSummary,
-  TeamMemberSummary,
-  TeamRole,
-} from '../shared/types';
+import { h, render } from 'preact';
+import { mountScreen } from './components';
+import { type TeamPerson, TeamRows, WorkspaceChecks } from './team/team-directory';
+import type { AccountTeamRecord, TeamInviteSummary, TeamMemberSummary } from '../shared/types';
 
 interface TeamWorkspaceOption {
   id: string;
@@ -40,16 +37,10 @@ function setSlugStatus(message: string, tone: 'neutral' | 'ok' | 'error' = 'neut
   const el = document.getElementById('teamSlugStatus');
   if (!el) return;
   el.textContent = message;
-  el.classList.remove(
-    'text-emerald-600',
-    'dark:text-emerald-400',
-    'text-rose-600',
-    'dark:text-rose-400',
-    'text-pazo-muted',
+  el.classList.remove('text-pz-success', 'text-pz-danger', 'text-pz-muted');
+  el.classList.add(
+    tone === 'ok' ? 'text-pz-success' : tone === 'error' ? 'text-pz-danger' : 'text-pz-muted',
   );
-  if (tone === 'ok') el.classList.add('text-emerald-600', 'dark:text-emerald-400');
-  else if (tone === 'error') el.classList.add('text-rose-600', 'dark:text-rose-400');
-  else el.classList.add('text-pazo-muted');
 }
 
 function workspaceLabels(allWorkspaces: boolean, workspaceIds: string[]): string {
@@ -61,46 +52,18 @@ function workspaceLabels(allWorkspaces: boolean, workspaceIds: string[]): string
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
-function roleBadgeHtml(role: TeamRole): TrustedHtml {
-  if (role === 'admin') {
-    return html`<span
-      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400"
-      >Gestor</span
-    >`;
-  }
-  return html`<span
-    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
-    >Atendente</span
-  >`;
-}
-
 function renderWorkspaceCheckboxes(containerId: string, nameAttr: string, selectedIds: string[]) {
   const container = document.getElementById(containerId);
   if (!container) return;
-  const workspaces = teamState?.workspaces ?? [];
-  if (!workspaces.length) {
-    renderHtml(
-      container,
-      html`<p class="pazo-field-hint col-span-full m-0">Nenhum workspace ativo cadastrado ainda.</p>`,
-    );
-    return;
-  }
-  const selectedSet = new Set(selectedIds);
-  renderHtml(
+  // Remonta para que cada abertura parta das escolhas salvas, não das marcações anteriores.
+  render(null, container);
+  mountScreen(
     container,
-    html`${workspaces.map((ws) => {
-      const checked = selectedSet.has(ws.id);
-      return html`<label
-        class="pazo-checkbox-line cursor-pointer text-pazo-text p-2 rounded-lg border border-pazo-line bg-pazo-soft/50"
-      >
-        ${
-          checked
-            ? html`<input type="checkbox" name="${nameAttr}" value="${ws.id}" checked />`
-            : html`<input type="checkbox" name="${nameAttr}" value="${ws.id}" />`
-        }
-        <span class="truncate">${ws.name}</span>
-      </label>`;
-    })}`,
+    h(WorkspaceChecks, {
+      workspaces: teamState?.workspaces ?? [],
+      name: nameAttr,
+      selected: selectedIds,
+    }),
   );
 }
 
@@ -128,101 +91,24 @@ function renderTeamDirectory() {
   const members = teamState?.members ?? [];
   const invites = teamState?.invites ?? [];
 
+  const person = (
+    entry: (TeamMemberSummary | TeamInviteSummary) & { expired?: boolean },
+  ): TeamPerson => ({
+    id: entry.id,
+    name: entry.name,
+    email: entry.email,
+    role: entry.role,
+    workspaces: workspaceLabels(entry.all_workspaces, entry.workspace_ids),
+    expired: entry.expired,
+  });
   if (membersCount) membersCount.textContent = String(members.length);
-  if (membersBody) {
-    if (!members.length) {
-      renderHtml(
-        membersBody,
-        html`<tr>
-          <td colspan="4" class="py-6 text-center text-pazo-muted">
-            Nenhum membro ativo na equipe ainda.
-          </td>
-        </tr>`,
-      );
-    } else {
-      renderHtml(
-        membersBody,
-        html`${members.map(
-          (m) => html`<tr class="hover:bg-pazo-soft/60 transition">
-            <td class="py-3 px-4">
-              <div class="font-semibold text-pazo-text">${m.name || '—'}</div>
-              <div class="text-[11px] text-pazo-muted">${m.email}</div>
-            </td>
-            <td class="py-3 px-4">${roleBadgeHtml(m.role)}</td>
-            <td class="py-3 px-4 text-pazo-muted">
-              ${workspaceLabels(m.all_workspaces, m.workspace_ids)}
-            </td>
-            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-              <button
-                type="button"
-                class="pazo-secondary py-1 px-2.5 text-[11px]"
-                data-team-action="edit-member"
-                data-member-id="${m.id}"
-              >
-                Editar
-              </button>
-              <button
-                type="button"
-                class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition"
-                data-team-action="revoke-member"
-                data-member-id="${m.id}"
-              >
-                Revogar
-              </button>
-            </td>
-          </tr>`,
-        )}`,
-      );
-    }
-  }
+  if (membersBody)
+    mountScreen(membersBody, h(TeamRows, { people: members.map(person), kind: 'member' }));
 
   if (invitesCount) invitesCount.textContent = String(invites.length);
   if (invitesSection) invitesSection.classList.toggle('hidden', invites.length === 0);
-  if (invitesBody) {
-    renderHtml(
-      invitesBody,
-      html`${invites.map(
-        (inv) => html`<tr class="hover:bg-pazo-soft/60 transition">
-          <td class="py-3 px-4">
-            <div class="font-semibold text-pazo-text flex items-center gap-2">
-              <span>${inv.name || '—'}</span>
-              ${
-                inv.expired
-                  ? html`<span
-                    class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
-                    >Expirado</span
-                  >`
-                  : ''
-              }
-            </div>
-            <div class="text-[11px] text-pazo-muted">${inv.email}</div>
-          </td>
-          <td class="py-3 px-4">${roleBadgeHtml(inv.role)}</td>
-          <td class="py-3 px-4 text-pazo-muted">
-            ${workspaceLabels(inv.all_workspaces, inv.workspace_ids)}
-          </td>
-          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-            <button
-              type="button"
-              class="pazo-secondary py-1 px-2.5 text-[11px]"
-              data-team-action="resend-invite"
-              data-invite-id="${inv.id}"
-            >
-              Reenviar
-            </button>
-            <button
-              type="button"
-              class="px-2.5 py-1 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-semibold text-[11px] transition"
-              data-team-action="cancel-invite"
-              data-invite-id="${inv.id}"
-            >
-              Cancelar
-            </button>
-          </td>
-        </tr>`,
-      )}`,
-    );
-  }
+  if (invitesBody)
+    mountScreen(invitesBody, h(TeamRows, { people: invites.map(person), kind: 'invite' }));
 }
 
 function renderTeamState() {
