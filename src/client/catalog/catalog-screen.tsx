@@ -538,7 +538,7 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
                 </label>
               ))
             ) : (
-              <p class="m-0 text-sm text-pz-muted">Nenhum profissional ativo cadastrado.</p>
+              <p class="m-0 text-sm text-pz-muted">Nenhum profissional cadastrado ainda. Cadastre quem faz este serviço: sem isso, a IA não consegue agendá-lo.</p>
             )}
           </div>
           {editor.agenda ? (

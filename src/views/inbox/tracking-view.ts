@@ -21,7 +21,7 @@ export const INBOX_TRACKING_VIEW_HTML = `
 <main id="viewTracking" class="hidden flex-1 overflow-y-auto">
   <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
     <p id="trackingStatus" role="status" class="${pz.hint} empty:hidden"></p>
-    <p class="${pz.hint}">O Funil conta conversas do WhatsApp e do Instagram. O histórico abaixo mostra os disparos das integrações habilitadas.</p>
+    <p class="${pz.hint}">Esta tela é para quem anuncia no Facebook e no Instagram: ela avisa a Meta quando um anúncio gera contato, agendamento ou venda, para os anúncios melhorarem. Se você não anuncia, pode deixá-la como está.</p>
     <section class="${card}" aria-labelledby="trackingMetaHeading">
       <h2 id="trackingMetaHeading" class="${h2}">Conversões para anúncios da Meta (CAPI)</h2>
       <p class="${pz.hint}">Avise a Meta quando um lead chegar ou comprar para otimizar o resultado dos seus anúncios.</p>

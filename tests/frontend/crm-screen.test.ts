@@ -86,7 +86,7 @@ test('Kanban mostra uma coluna por estágio com o total e o cartão da oportunid
     const columns = dom.container.querySelectorAll('section');
     assert.equal(columns.length, 3);
     assert.match(columns[0].textContent!, /Novo1 · R\$\s150,00/);
-    assert.match(columns[1].textContent!, /Sem oportunidades/);
+    assert.match(columns[1].textContent!, /Nenhum lead nesta etapa/);
     const item = dom.container.querySelector('[data-crm-card="c1"]')!;
     assert.match(item.textContent!, /AnaWhatsApp/);
     assert.match(item.textContent!, /Anúncio Meta/);
