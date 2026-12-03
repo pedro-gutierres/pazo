@@ -164,6 +164,41 @@ test('overview is account-scoped, uses a constant number of queries, and separat
   );
 });
 
+test('overview reports the first steps of each business from its saved setup', async () => {
+  const { db, env } = setup();
+  const owner = { Cookie: await cookie(env, 1) };
+  const steps = async () =>
+    ((await (await api(env, '/api/overview', owner)).json()) as any).workspaces.find(
+      (row: any) => row.slug === 'clienta',
+    ).setup;
+  assert.deepEqual(await steps(), {
+    settings: false,
+    catalog: false,
+    rule: false,
+    channel: false,
+    active: false,
+  });
+  db.sqlite.prepare('UPDATE tenants SET bot_config=?1, whatsapp_ai_enabled=1 WHERE id=?2').run(
+    JSON.stringify({
+      business_name: 'Negócio A',
+      team_structure: 'solo',
+      service_mode: 'online',
+      has_physical_address: false,
+      hours_mode: 'always',
+      procedure_items: [{ id: 'corte', name: 'Corte', kind: 'service' }],
+    }),
+    'clienta',
+  );
+  db.sqlite.exec(
+    `INSERT INTO rules(id,tenant_id,name,objective_type) VALUES('r1','clienta','Agendar','schedule_service')`,
+  );
+  const after = await steps();
+  assert.equal(after.catalog, true);
+  assert.equal(after.rule, true);
+  assert.equal(after.active, true);
+  assert.equal(after.channel, false);
+});
+
 test('overview aggregates leads and sales in the selected São Paulo period', async () => {
   const { db, env } = setup();
   db.sqlite.exec(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES('clienta','whatsapp','account');

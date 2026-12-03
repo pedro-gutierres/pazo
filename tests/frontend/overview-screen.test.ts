@@ -27,6 +27,7 @@ const overview = {
       ai_paused: true,
       metrics,
       quota: { used: 1, limit: null, state: 'ok' },
+      setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
     },
     {
       slug: 'b',
@@ -35,6 +36,7 @@ const overview = {
       whatsapp: 'unconfigured',
       metrics,
       quota: { used: 9, limit: 10, state: 'warning' },
+      setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
     },
   ],
 } as unknown as Overview;
@@ -96,6 +98,51 @@ test('Visão geral sem dados mostra o carregamento e esconde a cota e os alertas
     assert.equal(dom.container.querySelector<HTMLElement>('#overviewPoolPanel')!.hidden, true);
     assert.equal(dom.container.querySelector<HTMLElement>('#overviewAlertPanel')!.hidden, true);
     assert.equal(dom.container.querySelector<HTMLSelectElement>('#overviewPeriod')!.value, '30d');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerados', () => {
+  const dom = preactDom();
+  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
+  const zero = Object.fromEntries(Object.keys(metrics).map((key) => [key, 0]));
+  const starting = {
+    totals: zero,
+    pool: null,
+    alerts: [],
+    workspaces: [
+      {
+        slug: 'lumi',
+        name: 'Studio Lumi',
+        owns: true,
+        whatsapp: 'unconfigured',
+        metrics: zero,
+        quota: { used: 0, limit: null, state: 'ok' },
+        setup: { settings: true, catalog: false, rule: false, channel: false, active: false },
+      },
+    ],
+  } as unknown as Overview;
+  try {
+    render(
+      h(OverviewScreen, {
+        state: { overview: starting, status: '', error: false },
+        actions: { onPeriod: () => {}, onFilter: () => {}, onQuota: () => {} },
+      }),
+      dom.container,
+    );
+    const guide = dom.container.querySelector('[data-first-steps="lumi"]')!;
+    assert.match(guide.textContent!, /Primeiros passos · Studio Lumi2 de 6/);
+    const steps = [...guide.querySelectorAll('[data-step]')];
+    assert.deepEqual(
+      steps.map((step) => step.getAttribute('data-done')),
+      ['true', 'true', 'false', 'false', 'false', 'false'],
+    );
+    const next = guide.querySelector('[data-step="catalog"] a')!;
+    assert.equal(next.textContent, 'Começar');
+    assert.equal(next.getAttribute('href'), '/u/lumi#catalogo/servicos');
+    assert.equal(guide.querySelector('[data-step="settings"] a'), null);
+    assert.equal(dom.container.querySelector<HTMLElement>('#overviewResults')!.hidden, true);
   } finally {
     dom.cleanup();
   }

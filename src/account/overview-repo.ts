@@ -1,4 +1,8 @@
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
+import { catalogItems } from '../catalog/catalog';
+import { isConfiguredPhoneNumberId } from '../db';
+import { workspaceSettingsMissing } from '../shared/business-rules';
+import { tenantConfig } from './access';
 import type { Tenant } from '../shared/types';
 import { parseWorkspaceModules } from './workspace-modules';
 import type { RequestPortalContext } from './portal-host';
@@ -167,7 +171,26 @@ type OverviewTenant = Tenant & {
   instagram_status: InstagramHealth['status'] | null;
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
+  rule_count: number;
 };
+
+/** Progresso dos primeiros passos de um negócio, a partir dos dados que a Ativação já usa. */
+function firstSteps(tenant: OverviewTenant, whatsappHealth?: string | null) {
+  const config = tenantConfig(tenant);
+  const whatsapp =
+    isConfiguredPhoneNumberId(tenant.phone_number_id) &&
+    Boolean(tenant.access_token_enc?.trim()) &&
+    !['disconnected', 'error'].includes(whatsappHealth ?? 'unknown');
+  return {
+    settings: workspaceSettingsMissing(config, parseWorkspaceModules(tenant)).length === 0,
+    catalog: catalogItems(config).some(
+      (item) => item.checked !== false && Boolean(item.name?.trim()),
+    ),
+    rule: Number(tenant.rule_count) > 0,
+    channel: whatsapp || tenant.instagram_status === 'connected',
+    active: tenant.whatsapp_ai_enabled === 1 || tenant.instagram_ai_enabled === 1,
+  };
+}
 
 export async function accountOverview(
   db: D1Database,
@@ -179,7 +202,8 @@ export async function accountOverview(
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled
+      .prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
+      (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
@@ -243,6 +267,7 @@ export async function accountOverview(
       instagram: tenant.instagram_status ?? 'unconfigured',
       instagram_updated_at: tenant.instagram_updated_at,
       ai_paused: tenant.whatsapp_ai_enabled !== 1 && tenant.instagram_ai_enabled !== 1,
+      setup: firstSteps(tenant, health),
       quota: {
         limit,
         used,

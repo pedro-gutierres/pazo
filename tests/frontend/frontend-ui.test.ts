@@ -4896,6 +4896,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
               revenue_cents: 24000,
             },
             quota: { used: 1, limit: 2, state: 'ok' },
+            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
         ],
         alerts: [{ slug: 'ws_client', kind: 'disconnected' }],
@@ -5236,6 +5237,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
             instagram: 'error',
             metrics: totals,
             quota: { limit: null, used: 2, state: 'ok' },
+            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
           {
             slug: 'ws_b',
@@ -5245,6 +5247,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
             instagram: 'unconfigured',
             metrics: totals,
             quota: { limit: 10, used: 0, state: 'ok' },
+            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
         ],
       });

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { accountOverview } from '../../account/overview-repo';
 import type { SupportedChannel } from '../../channels/core/channels';
 import { channelNames, connectionTab } from '../../shared/dashboard-navigation';
-import { Badge, controlClass, cx, FieldShell, InstagramIcon, SelectControl, WhatsAppIcon } from '../components';
+import { Badge, controlClass, cx, Diamond, FieldShell, InstagramIcon, SelectControl, WhatsAppIcon } from '../components';
 
 export type Overview = Awaited<ReturnType<typeof accountOverview>>;
 export type OverviewWorkspace = Overview['workspaces'][number];
@@ -182,6 +182,71 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
+export const firstStepList = [
+  { key: 'created', label: 'Criar seu negócio' },
+  { key: 'settings', label: 'Contar sobre o negócio', where: 'Configurações', tab: 'workspace-settings' },
+  { key: 'catalog', label: 'Cadastrar o que você oferece', where: 'Catálogo', tab: 'catalogo/servicos' },
+  { key: 'rule', label: 'Criar uma regra e testar no simulador', where: 'Regras', tab: 'regras' },
+  { key: 'channel', label: 'Conectar o WhatsApp ou o Instagram', tab: 'whatsapp-conexao' },
+  { key: 'active', label: 'Ligar a IA', where: 'Ativação', tab: 'ativacao' },
+] as const;
+
+/** Guia de primeiros passos de um negócio que ainda não está com a IA ligada. */
+function FirstSteps({ row }: { row: OverviewWorkspace }) {
+  const done = (key: (typeof firstStepList)[number]['key']) => key === 'created' || row.setup[key];
+  const count = firstStepList.filter((step) => done(step.key)).length;
+  const next = firstStepList.find((step) => !done(step.key));
+  const heading = 'overviewFirstSteps-' + row.slug;
+  return (
+    <section
+      aria-labelledby={heading}
+      data-first-steps={row.slug}
+      class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5"
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id={heading} class="m-0 text-base font-semibold text-pz-ink">
+          Primeiros passos · {row.name}
+        </h2>
+        <span class="text-[13px] tabular-nums text-pz-muted">
+          {count} de {firstStepList.length}
+        </span>
+      </div>
+      <p class="m-0 text-[13px] text-pz-muted">
+        Siga esta ordem para a IA começar a atender seus clientes. O guia some quando a IA estiver ligada.
+      </p>
+      <ol class="m-0 flex list-none flex-col divide-y divide-pz-line p-0">
+        {firstStepList.map((step) => {
+          const complete = done(step.key);
+          const current = step === next;
+          return (
+            <li key={step.key} class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm" data-step={step.key} data-done={String(complete)}>
+              <span
+                aria-hidden="true"
+                class={cx(
+                  'grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold',
+                  complete ? 'border-pz-ink bg-pz-ink text-pz-on-primary' : 'border-pz-control text-pz-muted',
+                )}
+              >
+                {complete ? '✓' : current ? <Diamond size={6} class="text-pz-accent" /> : ''}
+              </span>
+              <span class={cx('mr-auto', complete ? 'text-pz-muted line-through decoration-pz-control' : 'text-pz-ink', current && 'font-semibold')}>
+                {step.label}
+                {'where' in step && <span class="text-pz-muted font-normal"> ({step.where})</span>}
+                <span class="sr-only">{complete ? ' — concluído' : ' — pendente'}</span>
+              </span>
+              {!complete && 'tab' in step && (
+                <a class={link} href={workspacePath(row.slug, step.tab)}>
+                  {current ? 'Começar' : 'Abrir'}
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 /** Visão geral da conta: alertas, resultados do período, cota e a lista de workspaces. */
 export function OverviewScreen({ state, actions }: { state: OverviewState; actions: OverviewActions }) {
   const { overview } = state;
@@ -198,6 +263,13 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
   const byslug = new Map(overview?.workspaces.map((row) => [row.slug, row]) ?? []);
   const totals = overview?.totals;
   const pool = overview?.pool;
+  const settingUp = overview?.workspaces.filter((row) => !row.setup.active) ?? [];
+  // Enquanto nenhum negócio atende e não há resultados, os números zerados só fazem ruído.
+  const starting =
+    Boolean(overview?.workspaces.length) &&
+    settingUp.length === overview?.workspaces.length &&
+    !totals?.leads &&
+    !totals?.sales;
 
   return (
     <div class="mx-auto flex w-full max-w-[85rem] flex-col gap-4">
@@ -241,9 +313,14 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
         </ul>
       </section>
 
+      {settingUp.map((row) => (
+        <FirstSteps key={row.slug} row={row} />
+      ))}
+
       <Panel
         title="Resultados"
         id="overviewResults"
+        hidden={starting}
         tools={
           <FieldShell id="overviewPeriod" label="Período" class="w-full sm:w-52">
             <SelectControl

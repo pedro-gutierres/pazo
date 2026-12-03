@@ -16,7 +16,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Visão geral',
     where: 'primeiro item do menu lateral (ou clicando na logo)',
     purpose:
-      'resumo da conta: os negócios da conta, os resultados de cada um e o uso de respostas da IA no mês.',
+      'resumo da conta: os negócios da conta, os resultados de cada um e o uso de respostas da IA no mês. Enquanto um negócio não está com a IA ligada, aparece no topo o guia "Primeiros passos" com a ordem: Configurações, Catálogo, Regras (e simulador), conexão do WhatsApp ou Instagram e Ativação; ele some quando a IA é ligada.',
     tasks:
       'criar um novo negócio, ver quantas respostas da IA já foram usadas e limitar o uso por negócio.',
   },
