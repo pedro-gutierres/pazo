@@ -98,16 +98,6 @@ export function syncAdaptiveTeamCopy() {
   }
   if (fallbackChanged) window.pazoUI?.refresh?.();
 
-  const chatLockTitle = document.getElementById('chatCrucialLockTitle');
-  if (chatLockTitle)
-    chatLockTitle.textContent = solo
-      ? 'A IA precisa conhecer o seu trabalho'
-      : 'A IA precisa conhecer seu negócio';
-  const chatScheduleHint = document.getElementById('chatDirectScheduleHint');
-  if (chatScheduleHint)
-    chatScheduleHint.textContent = solo
-      ? 'Crie um agendamento para este contato diretamente na sua agenda.'
-      : 'Crie um agendamento para este contato diretamente na agenda do negócio.';
   const agendaLockTitle = document.getElementById('agendaCrucialLockTitle');
   if (agendaLockTitle)
     agendaLockTitle.textContent = solo

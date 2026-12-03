@@ -2,14 +2,12 @@
 // 10. SINCRONIZAÇÃO E FORMATAÇÃO DE DATA E HORA (ESTILO WHATSAPP 24H BRASÍLIA)
 // -------------------------------------------------------------------------
 let serverClockDelta = 0;
-let liveClockInterval = null;
 
 export function syncServerTime(serverIsoString) {
   if (!serverIsoString) return;
   const srv = new Date(serverIsoString).getTime();
   if (!Number.isNaN(srv)) {
     serverClockDelta = srv - Date.now();
-    updateLiveBrasiliaClock();
   }
 }
 
@@ -121,42 +119,8 @@ export function getWhatsAppDateDividerLabel(d) {
   }
 }
 
-export function updateLiveBrasiliaClock() {
-  const now = getNowBrasilia();
-
-  const timeStr = now.toLocaleTimeString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-
-  const weekday = now
-    .toLocaleDateString('pt-BR', {
-      timeZone: 'America/Sao_Paulo',
-      weekday: 'short',
-    })
-    .replace('.', '');
-  const dayMonth = now.toLocaleDateString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-  });
-  const fullDateStr = `${capitalizeFirst(weekday)}, ${dayMonth}`;
-
-  const elClock = document.getElementById('liveBrasiliaClock');
-  if (elClock) elClock.innerText = timeStr;
-
-  const elDate = document.getElementById('liveBrasiliaDate');
-  if (elDate) elDate.innerText = fullDateStr;
-}
-
-export function startLiveBrasiliaSync() {
-  updateLiveBrasiliaClock();
-  if (!liveClockInterval) {
-    liveClockInterval = setInterval(updateLiveBrasiliaClock, 1000);
-  }
+/** Sincroniza o relógio do painel com o servidor; as datas das mensagens usam essa diferença. */
+export function startServerClockSync() {
   fetchServerTime();
 }
 

@@ -63,17 +63,6 @@ export function updateCrucialTrainingLockUI() {
     sidebarBadge.className = 'hidden';
   }
 
-  // Banner do Chat
-  const chatBanner = document.getElementById('chatCrucialLockBanner');
-  const chatDetails = document.getElementById('chatCrucialLockDetails');
-  if (chatBanner) {
-    if (complete || !currentUser?.canManageWorkspace) chatBanner.classList.add('hidden');
-    else chatBanner.classList.remove('hidden');
-  }
-  if (chatDetails) {
-    chatDetails.innerText = missingText;
-  }
-
   // Banner da Agenda
   const agendaBanner = document.getElementById('agendaCrucialLockBanner');
   const agendaDetails = document.getElementById('agendaCrucialLockDetails');

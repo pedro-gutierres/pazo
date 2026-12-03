@@ -431,7 +431,7 @@ for (const button of Array.from(
 }
 document.getElementById('viewChat')?.addEventListener('click', (event) => {
   const action = event.target.closest('[data-chat-nav]')?.dataset.chatNav;
-  if (action === 'business-config') goToTrainingAndHighlightMissing();
+  if (action) selectNavigationTab(action);
 });
 
 async function openChannelChat(channel: SupportedChannel, conversationId?: string) {

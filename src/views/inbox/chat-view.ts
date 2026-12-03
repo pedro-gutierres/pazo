@@ -57,13 +57,6 @@ export const INBOX_CHAT_VIEW_HTML = `
           <button id="openChatTracking" type="button" hidden class="${secondary}" aria-label="Detalhes da conversa">
             ${icon('chart', 'h-4 w-4')}<span class="hidden sm:inline">Oportunidade</span>
           </button>
-          <div id="brasiliaTimeWidget" title="Horário de Brasília em tempo real (24h) sincronizado com o servidor"
-            class="flex select-none items-center gap-2 rounded-lg border border-pz-line bg-pz-soft px-2.5 py-1.5 tabular-nums">
-            <span class="h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-pz-accent" aria-hidden="true"></span>
-            <span id="liveBrasiliaDate" class="hidden text-[12px] text-pz-muted sm:inline">--/--</span>
-            <span id="liveBrasiliaClock" class="text-[12px] font-semibold text-pz-ink">--:--:--</span>
-            <span class="text-[11px] font-medium text-pz-muted">Brasília</span>
-          </div>
           <button id="toggleAiBtn" type="button" class="hidden">
             <span id="toggleAiIcon" class="flex" aria-hidden="true"></span>
             <span id="toggleAiText">Carregando…</span>
@@ -71,15 +64,13 @@ export const INBOX_CHAT_VIEW_HTML = `
         </div>
       </div>
 
-      <div id="chatCrucialLockBanner" class="hidden mx-4 mt-3 flex flex-col justify-between gap-3 rounded-xl border border-pz-line bg-pz-panel p-3.5 sm:flex-row sm:items-center">
-        <div class="flex items-start gap-2.5">
-          <span class="mt-0.5 text-pz-attention-mark">${icon('alert', 'h-4 w-4')}</span>
-          <div class="text-[13px]">
-            <span id="chatCrucialLockTitle" class="block font-semibold text-pz-ink">A IA precisa conhecer seu negócio</span>
-            <p class="m-0 text-pz-muted" id="chatCrucialLockDetails">Preencha as informações essenciais antes de ativar o atendimento.</p>
-          </div>
+
+      <div id="chatActivationNotice" hidden class="mx-4 mt-3 flex flex-col justify-between gap-3 rounded-xl border border-pz-line bg-pz-panel p-3.5 sm:flex-row sm:items-center">
+        <div class="text-[13px]">
+          <strong id="chatActivationTitle" class="block font-semibold text-pz-ink">A IA ainda não responde neste canal</strong>
+          <p id="chatActivationText" class="m-0 text-pz-muted">Faltam etapas na Ativação. Enquanto isso, você pode responder por aqui.</p>
         </div>
-        <button type="button" data-chat-nav="business-config" class="${secondary} self-start whitespace-nowrap sm:self-center">Preencher informações</button>
+        <button type="button" id="chatActivationAction" data-chat-nav="ativacao" class="${secondary} self-start whitespace-nowrap sm:self-center">Ir para Ativação</button>
       </div>
 
       <div id="chatHandoffNotice" class="${notice} mx-4 mt-3" role="status">

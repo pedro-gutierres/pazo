@@ -5,7 +5,7 @@ import { isWorkspaceSelected, loadSidebarWorkspaces } from './workspaces';
 import { showToast } from './feedback';
 import { initTheme } from './theme';
 import { normalizeDashboardHash, navigationTabFromHash, selectNavigationTab } from './router';
-import { startLiveBrasiliaSync } from './clock';
+import { startServerClockSync } from './clock';
 import { startPolling } from './polling';
 
 export const onboardingRefreshIntervalRef = { value: null };
@@ -69,7 +69,7 @@ export async function init() {
 
   const ok = await loadCurrentUser();
   if (!ok) return;
-  startLiveBrasiliaSync();
+  startServerClockSync();
   await loadSidebarWorkspaces();
   if (isWorkspaceSelected()) {
     if (window.currentAccess?.can_read_history) startPolling();

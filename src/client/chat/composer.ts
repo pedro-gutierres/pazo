@@ -89,6 +89,34 @@ function setToggle(
   if (label) label.textContent = text;
 }
 
+/** Um só aviso, acima das mensagens, explica por que a IA não responde e onde resolver. */
+function syncActivationNotice(state: 'inactive' | 'disconnected' | null) {
+  const notice = document.getElementById('chatActivationNotice');
+  const title = document.getElementById('chatActivationTitle');
+  const text = document.getElementById('chatActivationText');
+  const action = document.getElementById('chatActivationAction');
+  if (!notice || !title || !text || !action) return;
+  const canManage = currentUser?.canManageWorkspace === true;
+  notice.hidden = !state;
+  if (!state) return;
+  if (state === 'disconnected') {
+    title.textContent = 'A conta do Instagram está desconectada';
+    text.textContent = canManage
+      ? 'Reconecte a conta para a IA e a equipe voltarem a responder por aqui.'
+      : 'Peça a quem administra o negócio para reconectar a conta.';
+    action.dataset.chatNav = 'instagram-conexao';
+    action.textContent = 'Reconectar Instagram';
+  } else {
+    title.textContent = 'A IA ainda não responde neste canal';
+    text.textContent = canManage
+      ? 'Faltam etapas na Ativação. Enquanto isso, você pode responder por aqui.'
+      : 'Faltam etapas na Ativação, feitas por quem administra o negócio. Enquanto isso, você pode responder por aqui.';
+    action.dataset.chatNav = 'ativacao';
+    action.textContent = 'Ir para Ativação';
+  }
+  action.hidden = !canManage;
+}
+
 export function updateAiStatusUI() {
   const badge = document.getElementById('activeAiBadge');
   const toggleBtn = document.getElementById('toggleAiBtn');
@@ -108,14 +136,18 @@ export function updateAiStatusUI() {
       typeof reason === 'string' ? reason : '';
   }
 
-  if (
-    (currentAccess && !chatAiAvailable()) ||
-    (activeChatChannel() === 'instagram' && !target?.can_send)
-  ) {
-    setBadge(badge, 'neutral', 'IA indisponível neste canal');
+  const disconnected = activeChatChannel() === 'instagram' && target && !target.can_send;
+  const inactive = Boolean(currentAccess) && !chatAiAvailable();
+  syncActivationNotice(
+    !target || (!disconnected && !inactive) ? null : disconnected ? 'disconnected' : 'inactive',
+  );
+  if (disconnected || inactive) {
+    badge.className = 'hidden';
     toggleBtn.className = 'hidden';
     sideText.className = 'font-semibold text-pz-muted';
-    sideText.textContent = 'IA indisponível neste canal';
+    sideText.textContent = disconnected
+      ? 'Instagram desconectado'
+      : 'IA ainda não ativada neste canal';
     sideBtn.classList.add('hidden');
     return;
   }

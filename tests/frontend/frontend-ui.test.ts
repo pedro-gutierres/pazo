@@ -4518,6 +4518,39 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
   }
 });
 
+test('IA sem ativação mostra um só aviso com o caminho, e não no topo da conversa', async () => {
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
+  try {
+    window.currentUser = { ...window.currentUser, canManageWorkspace: true };
+    (window as any).isCrucialTrainingComplete = () => true;
+    window.currentAccess = { can_operate: false };
+    window.pazoState.activeConversationId = 'chat';
+    window.pazoState.conversations = [{ id: 'chat', ai_paused: 0, can_send: 1 }];
+    window.updateAiStatusUI();
+    const doc = window.document;
+    const notice = doc.getElementById('chatActivationNotice')!;
+    assert.equal(notice.hidden, false);
+    assert.match(
+      notice.textContent!,
+      /A IA ainda não responde neste canal.*Faltam etapas na Ativação/s,
+    );
+    assert.equal(doc.getElementById('chatActivationAction')!.dataset.chatNav, 'ativacao');
+    assert.equal(doc.getElementById('activeAiBadge')!.className, 'hidden');
+    assert.equal(
+      doc.getElementById('sideAiStatusText')!.textContent,
+      'IA ainda não ativada neste canal',
+    );
+    assert.equal(doc.getElementById('brasiliaTimeWidget'), null);
+    assert.doesNotMatch(doc.body.textContent!, /indisponível neste canal/);
+
+    window.currentAccess = { can_operate: true };
+    window.updateAiStatusUI();
+    assert.equal(notice.hidden, true);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Transferência aparece na conversa e no painel lateral e some ao reativar', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
@@ -6471,10 +6504,6 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.match(
       doc.querySelector('[data-fallback-option="wait"]')!.textContent!,
       /aguardar o seu retorno/,
-    );
-    assert.equal(
-      doc.getElementById('chatCrucialLockTitle')!.textContent,
-      'A IA precisa conhecer o seu trabalho',
     );
 
     // Ajuda de condição de pagamento no Catálogo de Serviços adapta para Solo

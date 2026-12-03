@@ -35,8 +35,7 @@ import {
   formatMessageTime,
   formatConversationItemTime,
   getWhatsAppDateDividerLabel,
-  updateLiveBrasiliaClock,
-  startLiveBrasiliaSync,
+  startServerClockSync,
   fetchServerTime,
 } from './clock';
 import {
@@ -166,8 +165,7 @@ Object.assign(window, {
   formatMessageTime,
   formatConversationItemTime,
   getWhatsAppDateDividerLabel,
-  updateLiveBrasiliaClock,
-  startLiveBrasiliaSync,
+  startServerClockSync,
   fetchServerTime,
   revealAccountEntry,
   closeAccountMenu,
