@@ -33,3 +33,11 @@ export function formatOfferPrice(
   if (item.pricing === 'free') return 'Gratuito';
   return formatCatalogPrice(item);
 }
+
+/** Preço em centavos de real; `null` sem preço ou em outra moeda. */
+export function catalogPriceCents(item: Parameters<typeof readCatalogPrice>[0]): number | null {
+  const price = readCatalogPrice(item);
+  if (price?.currency !== 'BRL') return null;
+  const cents = Math.round(Number.parseFloat(price.amount) * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}

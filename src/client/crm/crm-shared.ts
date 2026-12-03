@@ -25,7 +25,11 @@ export type Card = {
   attribution_source?: string | null;
   attribution_campaign?: string | null;
 };
-export type CrmDetail = Card & { stages: Stage[]; lost_reasons: string[] };
+export type CrmDetail = Card & {
+  stages: Stage[];
+  lost_reasons: string[];
+  payment_claims?: { product_name: string; value_cents: number | null }[];
+};
 export type FollowupDetail = {
   followup_paused: number;
   followup_opt_out: number;

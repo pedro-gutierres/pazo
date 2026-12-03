@@ -1,4 +1,5 @@
 import { h, type VNode } from 'preact';
+import { refreshPaymentClaims } from './crm/payment-claims-panel';
 import { mountScreen } from './components';
 import { workspaceApi, type Card, type Stage } from './crm/crm-shared';
 import { OpportunityForm } from './crm/opportunity-form';
@@ -132,6 +133,7 @@ function query(currentPage: number) {
 
 async function reload() {
   if (!board || !status) return;
+  void refreshPaymentClaims(true);
   const seq = ++requestSeq;
   status.textContent = 'Carregando funil…';
   try {

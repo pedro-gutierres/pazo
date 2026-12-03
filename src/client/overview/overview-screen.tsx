@@ -424,6 +424,16 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
                         Agenda
                       </a>
                     )}
+                    {row.pending_claims > 0 && (
+                      <a
+                        data-pending-claims={row.pending_claims}
+                        class={cx(link, 'mt-1 block text-[12px]')}
+                        href={workspacePath(row.slug, 'crm')}
+                      >
+                        {row.pending_claims === 1 ? '1 pagamento' : `${row.pending_claims} pagamentos`} para conferir no
+                        Funil
+                      </a>
+                    )}
                   </th>
                   <td class="px-3.5 py-3">
                     <div class="flex flex-col gap-2">

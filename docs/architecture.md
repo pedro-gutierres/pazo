@@ -35,6 +35,11 @@ para leitura no histórico.
   leva o lead do estágio inicial ao estágio de qualificação (`is_system_qualifying`),
   um agendamento com conversa de origem leva ao estágio de agendamento
   (`is_system_booking`) e uma venda leva ao primeiro estágio ganho.
+- Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
+  grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
+  grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da
+  conversa; `/api/workspace/crm/payment-claims` confirma (venda com a chave
+  `claim:<id>`) ou descarta.
 
 ## Caminho de uma mensagem
 

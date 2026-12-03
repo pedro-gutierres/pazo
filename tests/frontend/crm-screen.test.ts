@@ -5,6 +5,7 @@ import type { Card, Stage } from '../../src/client/crm/crm-shared';
 import { OpportunityForm } from '../../src/client/crm/opportunity-form';
 import { PipelineBoard, type PipelineBoardState } from '../../src/client/crm/pipeline-board';
 import { StageManager } from '../../src/client/crm/pipeline-forms';
+import { PaymentClaimsPanel } from '../../src/client/crm/payment-claims-panel';
 import { preactDom } from '../helpers/preact-dom';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -214,6 +215,56 @@ test('Gerenciar estágios reordena, remove e pede o destino do estágio removido
       .dispatchEvent(new (globalThis as any).window.Event('submit', { cancelable: true }));
     await tick();
     assert.deepEqual(saved, [['ganho', 'novo'], {}]);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Pagamentos informados pedem a conferência com o preço do catálogo e somem quando não há nenhum', async () => {
+  const dom = preactDom();
+  const calls: unknown[] = [];
+  const claim = {
+    id: 'c1',
+    conversation_id: 'conv',
+    channel: 'whatsapp',
+    contact_name: 'Carlos',
+    external_contact_id: '5511',
+    product_name: 'Guia Digital',
+    value_cents: 2900,
+    created_at: '2026-12-03 10:00:00',
+  };
+  try {
+    render(
+      h(PaymentClaimsPanel, {
+        claims: [claim, { ...claim, id: 'c2', contact_name: null, value_cents: null }],
+        onResolve: (item, confirm, value) => calls.push([item.id, confirm, value]),
+      }),
+      dom.container,
+    );
+    assert.match(dom.container.textContent!, /Pagamentos informados \(2\).*Carlos · Guia Digital/);
+    assert.equal(
+      dom.container.querySelector<HTMLInputElement>('#paymentClaimValuec1')!.value,
+      '29,00',
+    );
+    assert.match(dom.container.textContent!, /5511 · Guia Digital/);
+    const button = (id: string, action: string) =>
+      dom.container.querySelector<HTMLElement>(
+        `[data-payment-claim-id="${id}"] [data-claim-action="${action}"]`,
+      )!;
+    button('c1', 'confirm').click();
+    button('c2', 'confirm').click();
+    button('c2', 'reject').click();
+    assert.deepEqual(calls, [
+      ['c1', true, 29],
+      ['c2', false, undefined],
+    ]);
+    await tick();
+    assert.equal(
+      dom.container.querySelector('#paymentClaimValuec2')!.getAttribute('aria-invalid'),
+      'true',
+    );
+    render(h(PaymentClaimsPanel, { claims: [], onResolve() {} }), dom.container);
+    assert.equal(dom.container.textContent, '');
   } finally {
     dom.cleanup();
   }

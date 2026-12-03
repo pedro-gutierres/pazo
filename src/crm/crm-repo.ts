@@ -327,7 +327,7 @@ export async function conversationCrm(
         .bind(tenantId, conversationId)
         .first()
     : null;
-  const [card, cadence, stages, settings, tags] = await Promise.all([
+  const [card, cadence, stages, settings, tags, claims] = await Promise.all([
     crm,
     followup,
     modules.crm ? crmStages(db, tenantId) : [],
@@ -339,6 +339,13 @@ export async function conversationCrm(
           .bind(tenantId, conversationId)
           .all()
       : null,
+    modules.crm
+      ? db
+          .prepare(`SELECT product_name,value_cents FROM payment_claims
+      WHERE tenant_id=?1 AND conversation_id=?2 AND status='pending' ORDER BY created_at`)
+          .bind(tenantId, conversationId)
+          .all<{ product_name: string; value_cents: number | null }>()
+      : null,
   ]);
   return {
     ...(modules.crm
@@ -349,6 +356,7 @@ export async function conversationCrm(
                 stages,
                 lost_reasons: settings?.lost_reasons ?? [],
                 tags: tags?.results ?? [],
+                payment_claims: claims?.results ?? [],
               }
             : null,
         }

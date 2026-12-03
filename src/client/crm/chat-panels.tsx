@@ -27,6 +27,15 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
         ))}
       </div>
       {crm.stage_kind === 'won' && crm.sale_count > 0 && <p class={hint}>{money(crm.sales_total_cents)}</p>}
+      {crm.payment_claims?.map((claim) => (
+        <p key={claim.product_name} data-payment-claim class="m-0 rounded-lg bg-pz-soft px-3 py-2 text-[13px] text-pz-ink">
+          O contato disse que pagou {claim.product_name}
+          {claim.value_cents ? ` (${money(claim.value_cents)})` : ''}.{' '}
+          <a href="#crm" class="font-medium underline underline-offset-2">
+            Confirmar no Funil
+          </a>
+        </p>
+      ))}
     </>
   );
 }

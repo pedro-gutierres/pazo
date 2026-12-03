@@ -13,3 +13,9 @@ export {
   type Actor,
   type Input,
 } from './crm-repo';
+export {
+  pendingPaymentClaims,
+  recordPaymentClaim,
+  resolvePaymentClaim,
+  type PaymentClaim,
+} from './payment-claims-repo';

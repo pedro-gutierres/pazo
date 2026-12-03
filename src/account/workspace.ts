@@ -279,6 +279,7 @@ export async function handleWorkspaceRoutes(
   env: Env,
   url: URL,
   portal?: RequestPortalContext,
+  ctx?: ExecutionContext,
 ): Promise<Response | null> {
   const path = url.pathname;
   if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
@@ -320,6 +321,8 @@ export async function handleWorkspaceRoutes(
       url,
       context.tenant,
       context.canManageWorkspace,
+      { id: context.user.id, name: context.user.name || 'Equipe' },
+      ctx,
     );
     if (crm) return crm;
     if (!context.canManageWorkspace) {

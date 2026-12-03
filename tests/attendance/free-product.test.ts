@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildCatalogSection } from '../../src/attendance/prompt/catalog';
 import { buildObjectiveSection } from '../../src/attendance/prompt/objectives';
+import { buildAttendanceTools } from '../../src/attendance/tools';
 import { resolveAttendance } from '../../src/rules/contract';
 import type { BotConfig } from '../../src/shared/types';
 
@@ -35,4 +36,23 @@ test('Produto gratuito chega à IA como gratuito, com link de entrega e sem fala
     resolveAttendance(rule, false),
   ).join('\n');
   assert.match(objective, /Produto gratuito: não fale em pagamento/);
+});
+
+test('Aviso de pagamento só existe com Funil ligado e produto pago', () => {
+  const names = (config: BotConfig, crm: boolean) =>
+    buildAttendanceTools({
+      config,
+      rule,
+      modules: { agenda: false, crm, followup: false, tracking: false } as any,
+      allowCatalogActions: false,
+      canBookCatalog: false,
+      simulation: false,
+    }).map((tool) => tool.name);
+  assert.ok(!names(cfg, true).includes('registrar_pagamento_informado'));
+  const paid = {
+    ...cfg,
+    procedure_items: [{ ...cfg.procedure_items![0], pricing: 'paid', price: '19.90' }],
+  } as BotConfig;
+  assert.ok(names(paid, true).includes('registrar_pagamento_informado'));
+  assert.ok(!names(paid, false).includes('registrar_pagamento_informado'));
 });

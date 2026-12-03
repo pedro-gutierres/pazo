@@ -39,7 +39,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Funil',
     where: 'menu lateral > Funil',
     purpose:
-      'quadro com os contatos organizados em estágios (os padrões são Novo, Qualificando, Agendado, Fechado e Perdido, e dá para personalizar). O Pazo move os leads sozinho: para Qualificando quando o cliente responde a primeira pergunta de qualificação, para Agendado quando a IA agenda, para Fechado quando a venda é registrada e para Perdido quando o cliente não comparece. Mostra resultados como leads recebidos, agendamentos e vendas registradas.',
+      'quadro com os contatos organizados em estágios (os padrões são Novo, Qualificando, Agendado, Fechado e Perdido, e dá para personalizar). O Pazo move os leads sozinho: para Qualificando quando o cliente responde a primeira pergunta de qualificação, para Agendado quando a IA agenda, para Fechado quando a venda é registrada e para Perdido quando o cliente não comparece. Quando um cliente diz na conversa que pagou um produto, a IA avisa a equipe sem confirmar o pagamento, e o aviso aparece em "Pagamentos informados", no topo do Funil, para alguém conferir e confirmar. Mostra resultados como leads recebidos, agendamentos e vendas registradas.',
     tasks:
       'mover contatos entre estágios, registrar uma venda, marcar como perdido com motivo e gerenciar os estágios.',
   },

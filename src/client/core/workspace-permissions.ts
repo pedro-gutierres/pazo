@@ -3,6 +3,7 @@ import { coreState } from './state';
 import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
 import { syncConnectionStatus } from './navigation';
 import { refreshAttendance } from '../agenda/attendance-panel';
+import { refreshPaymentClaims } from '../crm/payment-claims-panel';
 
 export function workspaceTeamStructure(): 'solo' | 'team' | null {
   const structure =
@@ -132,6 +133,7 @@ export function syncWorkspaceGatingUI() {
   if (emailEdit) emailEdit.hidden = teamPortal;
   syncConnectionStatus(hasWs, canManage);
   void refreshAttendance();
+  void refreshPaymentClaims();
   for (const item of document.querySelectorAll('[data-nav-channel], [data-channel-admin]'))
     item.hidden = hasWs && !canManage;
   for (const item of document.querySelectorAll('[data-nav-tab]')) {

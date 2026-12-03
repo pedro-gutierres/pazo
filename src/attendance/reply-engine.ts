@@ -1,4 +1,5 @@
 import { commercialAccess, tenantConfig } from '../account/access';
+import { recordPaymentClaim } from '../crm';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing/plans';
 import {
   formatBookingTime,
@@ -470,6 +471,15 @@ export async function generateReplyDelivery(
           await recordReplyOptOut(env.DB, job, run);
         }
       },
+
+      recordPaymentClaim: (claim) =>
+        recordPaymentClaim(env.DB, {
+          tenantId: tenant.id,
+          conversationId: job.conversationId,
+          productId: claim.productId,
+          productName: claim.productName,
+          valueCents: claim.valueCents,
+        }),
     };
 
     try {

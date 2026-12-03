@@ -1,7 +1,7 @@
 // Confirmação de atendimento: depois do horário, o negócio diz se o atendimento aconteceu e se foi
 // pago. O Pazo registra a venda com o preço do catálogo, conclui o agendamento e move o lead.
 import { catalogItems } from '../catalog/catalog';
-import { readCatalogPrice } from '../catalog/price';
+import { catalogPriceCents } from '../catalog/price';
 import { insertSale } from '../crm/tracking-repo';
 import type { BotConfig } from '../shared/types';
 import { agendaLocalMinute } from './availability';
@@ -41,13 +41,7 @@ export type PendingAttendance = {
 export function servicePrice(config: BotConfig, serviceId: string | null) {
   const item = serviceId ? catalogItems(config).find((entry) => entry.id === serviceId) : undefined;
   if (item?.pricing === 'free') return { free: true, cents: null };
-  const price = item ? readCatalogPrice(item) : undefined;
-  const cents =
-    price?.currency === 'BRL' ? Math.round(Number.parseFloat(price.amount) * 100) : Number.NaN;
-  return {
-    free: false,
-    cents: Number.isSafeInteger(cents) && cents > 0 ? cents : null,
-  };
+  return { free: false, cents: item ? catalogPriceCents(item) : null };
 }
 
 function pending(config: BotConfig, row: PendingRow): PendingAttendance {

@@ -6,6 +6,7 @@ const secondary =
 export const CRM_VIEW_HTML = `
 <main id="viewCrm" class="hidden flex-1 overflow-y-auto">
   <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-7xl flex-col gap-4">
+    <div id="paymentClaimsRoot"></div>
     <section class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5" aria-label="Filtros do funil">
       <div id="crmFiltersRoot"></div>
       <div class="flex flex-wrap items-center gap-2 border-t border-pz-line pt-4">

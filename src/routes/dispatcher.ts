@@ -86,7 +86,8 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     matches: (url) =>
       isPathOrPrefix(url.pathname, '/api/workspaces') ||
       isPathOrPrefix(url.pathname, '/api/workspace'),
-    handle: ({ request, env, url, portal }) => handleWorkspaceRoutes(request, env, url, portal),
+    handle: ({ request, env, url, portal, ctx }) =>
+      handleWorkspaceRoutes(request, env, url, portal, ctx),
   },
   {
     name: 'preflight_api',

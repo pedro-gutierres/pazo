@@ -9,7 +9,7 @@ import {
   serviceAdvancePayment,
   type CatalogItem,
 } from '../catalog/catalog';
-import { formatOfferPrice } from '../catalog/price';
+import { catalogPriceCents, formatOfferPrice } from '../catalog/price';
 import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules/contract';
 import { ruleWebUrl } from '../rules/validation';
 import type { WorkspaceModules } from '../account/workspace-modules';
@@ -84,6 +84,34 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           product_name: {
             type: 'string',
             description: 'Nome exato do produto escolhido pelo contato.',
+          },
+        },
+      },
+    });
+  }
+
+  const hasPaidProducts = catalogProducts(config).some(
+    (item) => item.checked !== false && item.pricing !== 'free',
+  );
+  if (
+    modules.crm &&
+    hasPaidProducts &&
+    (rule?.objective_type === 'sell_link' || allowCatalogActions)
+  ) {
+    tools.push({
+      name: 'registrar_pagamento_informado',
+      description:
+        'Avisa a equipe que o contato disse ter pago um produto (ou mandou comprovante). Use só quando ele afirmar que pagou. A equipe confere e confirma; nunca diga ao contato que o pagamento foi confirmado.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          product_id: {
+            type: 'string',
+            description: 'ID do produto no catálogo (quando conhecido).',
+          },
+          product_name: {
+            type: 'string',
+            description: 'Nome do produto que o contato diz ter pago.',
           },
         },
       },
@@ -399,5 +427,29 @@ export function executeGetCheckoutLink(
     price,
     checkout_url: checkoutUrl,
     fulfillment: cleanText(item.fulfillment, 600),
+  };
+}
+
+/** Produto que o contato diz ter pago: precisa ser pago, do catálogo e permitido pela regra. */
+export function executePaymentClaim(
+  config: BotConfig,
+  rule: RuleDefinition | null,
+  allowCatalogActions: boolean,
+  input: Record<string, unknown>,
+) {
+  const result = executeGetCheckoutLink(config, rule, allowCatalogActions, input);
+  if (!result.ok) return result;
+  if (result.free)
+    return {
+      ok: false as const,
+      error: 'free_product',
+      message: 'Este produto é gratuito: não há pagamento a conferir.',
+    };
+  const item = catalogProducts(config).find((entry) => entry.id === result.product_id);
+  return {
+    ok: true as const,
+    product_id: result.product_id,
+    product_name: result.product_name,
+    value_cents: item ? catalogPriceCents(item) : null,
   };
 }

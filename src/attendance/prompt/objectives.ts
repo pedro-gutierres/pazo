@@ -103,6 +103,11 @@ export function buildObjectiveSection(
           ? '- Envie apenas o link de pagamento oficial cadastrado para a oferta escolhida. Se o produto não tiver link, explique como funciona o pagamento com base nas instruções cadastradas e não invente link.'
           : '- Compartilhe somente o link de pagamento oficial cadastrado da oferta escolhida.',
       );
+      if (selected.some((item) => item.pricing !== 'free')) {
+        lines.push(
+          '- Se o contato disser que já pagou ou mandar comprovante, agradeça e diga que a equipe vai conferir e avisar. Nunca afirme que o pagamento foi confirmado.',
+        );
+      }
       if (selected.some((item) => item.pricing === 'free')) {
         lines.push(
           '- Produto gratuito: não fale em pagamento nem em compra. Ofereça como presente ou material de valor e envie o link de entrega (ou explique como solicitar, conforme o cadastro).',

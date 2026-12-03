@@ -17,9 +17,12 @@ import {
   replaceLostReasons,
   replaceStages,
   requiredText,
+  pendingPaymentClaims,
+  resolvePaymentClaim,
   type Actor,
   type Input,
 } from '../crm';
+import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 import { followupAudit, followupRules, replaceFollowupRules } from '../crm/followup-repo';
 import { conversionKey, validReais } from '../crm/tracking-repo';
 import type { Env, Tenant } from '../shared/types';
@@ -229,8 +232,12 @@ export async function workspaceCrmRoutes(
   url: URL,
   tenant: Tenant,
   canManage: boolean,
+  actor: Actor,
+  ctx?: ExecutionContext,
 ) {
   const path = url.pathname;
+  if (path === '/api/workspace/crm/payment-claims')
+    return paymentClaimRoutes(request, env, tenant, actor, ctx);
   const crm = [
     '/api/workspace/crm/pipeline',
     '/api/workspace/crm/stages',
@@ -320,6 +327,39 @@ export async function workspaceCrmRoutes(
     if (path === followup[2] && request.method === 'GET')
       return jsonResponse(await followupAudit(env.DB, tenant.id));
     return jsonResponse({ error: 'Método inválido.' }, 405);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+async function paymentClaimRoutes(
+  request: Request,
+  env: Env,
+  tenant: Tenant,
+  actor: Actor,
+  ctx?: ExecutionContext,
+) {
+  if (!parseWorkspaceModules(tenant).crm) return disabled();
+  try {
+    if (request.method === 'GET')
+      return jsonResponse({ claims: await pendingPaymentClaims(env.DB, tenant.id) });
+    if (request.method !== 'POST') return jsonResponse({ error: 'Método inválido.' }, 405);
+    const body = await readInput(request);
+    const id = requiredText(body.id, 100, 'Pagamento');
+    const confirm = booleanInput(body.confirm, 'Confirmação');
+    const hasValue = body.value !== undefined && body.value !== null;
+    const valueCents = hasValue ? validReais(body.value) : null;
+    if (hasValue && valueCents === null)
+      throw new CrmInputError('Informe um valor positivo em reais.');
+    const result = await resolvePaymentClaim(env.DB, {
+      tenantId: tenant.id,
+      id,
+      confirm,
+      actor,
+      valueCents,
+    });
+    if (result.sale) startIntegrationDeliveries(env, ctx, tenant.id);
+    return jsonResponse({ ok: true, ...result });
   } catch (error) {
     return failure(error);
   }

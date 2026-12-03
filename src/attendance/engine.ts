@@ -39,10 +39,16 @@ import {
   WAIT_FOR_TEAM,
   withoutActionTags,
 } from './text';
-import { buildAttendanceTools, executeCatalogLookup, executeGetCheckoutLink } from './tools';
+import {
+  buildAttendanceTools,
+  executeCatalogLookup,
+  executeGetCheckoutLink,
+  executePaymentClaim,
+} from './tools';
 
 const MAX_TOOL_ROUNDS = 4;
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
+const PAYMENT_CLAIM_REPLY = 'Obrigado! Vou pedir para a equipe conferir o pagamento e já te aviso.';
 
 export interface MeetingProposalOutcome {
   ok: boolean;
@@ -93,6 +99,12 @@ export interface AttendanceRuntime {
     customerName?: string;
   }) => Promise<{ ok: boolean; message: string }>;
   recordCrm?: (input: { tags?: string[]; optOut?: boolean }) => Promise<void>;
+  /** Produção grava o aviso para o Funil; o simulador não grava nada. */
+  recordPaymentClaim?: (input: {
+    productId: string;
+    productName: string;
+    valueCents: number | null;
+  }) => Promise<void>;
 }
 
 export interface AttendanceEngineInput {
@@ -679,6 +691,28 @@ export async function runAttendanceEngine(
           break;
         }
 
+        case 'registrar_pagamento_informado': {
+          const claim = executePaymentClaim(config, rule, allowCatalogActions, args);
+          isError = !claim.ok;
+          if (!claim.ok) {
+            payload = claim;
+            break;
+          }
+          await runtime.recordPaymentClaim?.({
+            productId: claim.product_id,
+            productName: claim.product_name,
+            valueCents: claim.value_cents,
+          });
+          lastToolFallback = PAYMENT_CLAIM_REPLY;
+          payload = {
+            ok: true,
+            product_name: claim.product_name,
+            message:
+              'Aviso registrado para a equipe conferir. Agradeça e diga que a equipe vai conferir o pagamento e avisar. Não diga que o pagamento foi confirmado.',
+          };
+          break;
+        }
+
         case 'registrar_crm': {
           const rawTags = Array.isArray(args.tags)
             ? args.tags
@@ -715,6 +749,7 @@ export async function runAttendanceEngine(
     const onlySilentTools = turn.toolUses.every(
       (t) =>
         t.name === 'registrar_crm' ||
+        t.name === 'registrar_pagamento_informado' ||
         t.name === 'transferir_para_equipe' ||
         t.name === 'registrar_evidencia_qualificacao',
     );

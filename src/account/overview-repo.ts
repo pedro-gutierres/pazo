@@ -175,6 +175,7 @@ type OverviewTenant = Tenant & {
   instagram_ai_enabled: number | null;
   rule_count: number;
   pending_attendance: number;
+  pending_claims: number;
 };
 
 /** Progresso dos primeiros passos de um negócio, a partir dos dados que a Ativação já usa. */
@@ -207,7 +208,8 @@ export async function accountOverview(
     db
       .prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
-      ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance
+      ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
+      (SELECT count(*) FROM payment_claims p WHERE p.tenant_id=tenants.id AND p.status='pending') AS pending_claims
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
@@ -269,6 +271,7 @@ export async function accountOverview(
       pending_attendance: parseWorkspaceModules(tenant).agenda
         ? Number(tenant.pending_attendance)
         : 0,
+      pending_claims: parseWorkspaceModules(tenant).crm ? Number(tenant.pending_claims) : 0,
       whatsapp: health,
       health_updated_at: tenant.wa_health_updated_at,
       instagram: tenant.instagram_status ?? 'unconfigured',
