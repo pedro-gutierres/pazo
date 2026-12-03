@@ -105,7 +105,8 @@ if (root) {
     const state = active();
     const ready = !blocker;
     const editable = canManage && ready && !state.sending;
-    root.hidden = !canManage;
+    // Sem regras salvas, o simulador da lista não tem o que testar; no editor ele testa o rascunho.
+    root.hidden = !canManage || (!draftRule && !rules.length);
     root.dataset.channelTheme = channel;
     const resetDisabled =
       !state.turns.length &&

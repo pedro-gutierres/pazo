@@ -28,7 +28,7 @@ export function renderList(rules: ListedRule[]) {
     rules,
     status: rules.length
       ? ''
-      : 'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte) e teste no simulador abaixo.',
+      : 'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte). Dá para testar no simulador antes de usar com clientes.',
   };
   draw();
 }

@@ -1414,7 +1414,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.ok(
       doc.getElementById('viewActivation')!.contains(doc.getElementById('automaticServiceCard')),
     );
+    // Sem regras salvas, o simulador da lista fica escondido.
+    assert.equal(simulator.hidden, true);
+    window.refreshSimulationRules!([{ id: 'r1', name: 'Agendar' } as any]);
     assert.equal(simulator.hidden, false);
+    window.refreshSimulationRules!([]);
+    assert.equal(simulator.hidden, true);
     assert.equal(form.hidden, false);
     assert.equal(doc.getElementById('simulationMessages')!.hidden, false);
     assert.equal((doc.getElementById('simulationInput') as HTMLInputElement).disabled, true);
@@ -3838,7 +3843,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.equal(field('ruleList').hidden, true);
     assert.equal(
       field('ruleStatus').textContent,
-      'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte) e teste no simulador abaixo.',
+      'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte). Dá para testar no simulador antes de usar com clientes.',
     );
     click('createRule');
     await window.happyDOM.whenAsyncComplete();

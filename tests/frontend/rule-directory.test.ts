@@ -82,7 +82,7 @@ test('Lista de regras vazia esconde os cartões e mostra o aviso', () => {
         state: {
           rules: [],
           status:
-            'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte) e teste no simulador abaixo.',
+            'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte). Dá para testar no simulador antes de usar com clientes.',
         },
         actions: { onCreate() {}, onOpen() {}, onDuplicate() {} },
       }),
@@ -91,7 +91,7 @@ test('Lista de regras vazia esconde os cartões e mostra o aviso', () => {
     assert.equal(dom.container.querySelector<HTMLElement>('#ruleList')!.hidden, true);
     assert.equal(
       dom.container.querySelector('#ruleStatus')!.textContent,
-      'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte) e teste no simulador abaixo.',
+      'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte). Dá para testar no simulador antes de usar com clientes.',
     );
   } finally {
     dom.cleanup();
