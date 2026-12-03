@@ -156,6 +156,23 @@ function instagramAdReferral(value: unknown): InstagramMessage['referral'] {
   };
 }
 
+function instagramAttachments(raw: unknown): InstagramAttachment[] {
+  const attachments: InstagramAttachment[] = [];
+  if (!Array.isArray(raw)) return attachments;
+  for (const rawAttachment of raw.slice(0, 10)) {
+    const attachment = object(rawAttachment);
+    const url = object(attachment?.payload)?.url;
+    if (
+      (attachment?.type === 'image' || attachment?.type === 'audio') &&
+      typeof url === 'string' &&
+      url.length < 8000 &&
+      metaMediaUrl(url)
+    )
+      attachments.push({ type: attachment.type, url });
+  }
+  return attachments;
+}
+
 export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
   const root = object(payload);
   if (root?.object !== 'instagram' || !Array.isArray(root.entry)) return [];
@@ -192,17 +209,21 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
           Number.isSafeInteger(timestampMs) &&
           timestampMs > 0 &&
           (echoText || hasMedia)
-        )
+        ) {
+          const echoAttachments = instagramAttachments(message?.attachments);
           jobs.push({
             channel: 'instagram',
             externalAccountId: account,
             externalContactId: recipient!,
             externalMessageId: mid,
             timestampMs,
-            text: echoText ?? 'Mídia enviada pelo app do Instagram',
-            attachments: [],
+            // Vídeo, post ou figurinha não são copiados: fica só o registro do envio.
+            text:
+              echoText ?? (echoAttachments.length ? null : 'Mídia enviada pelo app do Instagram'),
+            attachments: echoAttachments,
             echo: true,
           });
+        }
         continue;
       }
       if (
@@ -228,22 +249,7 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
         typeof message.text === 'string' && message.text.trim()
           ? message.text.slice(0, 10_000)
           : null;
-      const attachments: InstagramAttachment[] = [];
-      if (Array.isArray(message.attachments)) {
-        for (const rawAttachment of message.attachments.slice(0, 10)) {
-          const attachment = object(rawAttachment);
-          const content = object(attachment?.payload);
-          if (attachment?.type === 'story_mention') continue;
-          const url = content?.url;
-          if (
-            (attachment?.type === 'image' || attachment?.type === 'audio') &&
-            typeof url === 'string' &&
-            url.length < 8000 &&
-            metaMediaUrl(url)
-          )
-            attachments.push({ type: attachment.type, url });
-        }
-      }
+      const attachments = instagramAttachments(message.attachments);
       const referral = instagramAdReferral(message.referral);
       if (text || attachments.length)
         jobs.push({
@@ -358,23 +364,47 @@ export async function getInstagramContact(token: string, id: string) {
   return { username: null, name: null };
 }
 
+/** Reconhece o tipo pelos primeiros bytes quando a Meta não manda um content-type útil. */
+export function sniffInstagramMime(bytes: ArrayBuffer): string | null {
+  const b = new Uint8Array(bytes.slice(0, 12));
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png';
+  if (ascii(0, 4) === 'GIF8') return 'image/gif';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'audio/wav';
+  if (ascii(4, 8) === 'ftyp') return 'audio/mp4';
+  if (ascii(0, 4) === 'OggS') return 'audio/ogg';
+  if (ascii(0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  return null;
+}
+
+/** Baixa o anexo seguindo até 3 redirecionamentos, todos dentro dos domínios de mídia da Meta. */
 export async function downloadInstagramMedia(attachment: InstagramAttachment) {
-  if (!metaMediaUrl(attachment.url)) throw new Error('Origem do anexo inválida.');
   const limit = instagramMediaLimit(attachment.type);
-  const response = await fetch(attachment.url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(9000),
-  });
-  const mimeType = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
-  if (
-    !response.ok ||
-    instagramMediaType(mimeType) !== attachment.type ||
-    Number(response.headers.get('content-length')) > limit
-  ) {
-    await response.body?.cancel();
-    throw new Error('Anexo indisponível.');
+  let url = attachment.url;
+  for (let hop = 0; hop <= 3; hop++) {
+    if (!metaMediaUrl(url)) throw new Error(hop ? 'redirect_origin' : 'origin');
+    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(9000) });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      await response.body?.cancel();
+      if (!location) throw new Error(`redirect_${response.status}`);
+      url = new URL(location, url).toString();
+      continue;
+    }
+    if (!response.ok || Number(response.headers.get('content-length')) > limit) {
+      await response.body?.cancel();
+      throw new Error(response.ok ? 'too_large' : `status_${response.status}`);
+    }
+    const header = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const bytes = await readBounded(response.body, limit);
+    const mimeType = instagramMediaType(header) ? header : sniffInstagramMime(bytes);
+    if (!mimeType || instagramMediaType(mimeType) !== attachment.type)
+      throw new Error(`type_${header || 'none'}`);
+    return { bytes, mimeType };
   }
-  return { bytes: await readBounded(response.body, limit), mimeType };
+  throw new Error('too_many_redirects');
 }
 
 export function hexBytes(buffer: ArrayBuffer) {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { extractInstagramJobs } from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
+import { downloadInstagramMedia } from '../../src/channels/instagram/instagram';
 import { recordInstagramEcho } from '../../src/channels/instagram/instagram-echo';
 import type { Env, InstagramInboundJob } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
@@ -112,4 +113,120 @@ test('Resposta pelo app do Instagram fica na conversa e segura a volta da IA; o 
     db.sqlite.prepare("SELECT ai_paused FROM conversations WHERE id='c'").get()!.ai_paused,
     1,
   );
+});
+
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+
+function mockFetch(routes: Record<string, () => Response>) {
+  const original = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    const route = routes[url];
+    if (!route) throw new Error(`unexpected fetch ${url}`);
+    return route();
+  }) as typeof fetch;
+  return { calls, restore: () => (globalThis.fetch = original) };
+}
+
+test('Mídia do Instagram segue redirecionamento da Meta e reconhece o tipo pelos bytes', async () => {
+  const net = mockFetch({
+    'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1': () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://scontent.cdninstagram.com/p.jpg' },
+      }),
+    'https://scontent.cdninstagram.com/p.jpg': () =>
+      new Response(jpeg, { headers: { 'content-type': 'application/octet-stream' } }),
+    'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=2': () =>
+      new Response(null, { status: 302, headers: { location: 'https://evil.example/p.jpg' } }),
+  });
+  try {
+    const media = await downloadInstagramMedia({
+      type: 'image',
+      url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1',
+    });
+    assert.equal(media.mimeType, 'image/jpeg');
+    assert.equal(media.bytes.byteLength, jpeg.byteLength);
+    await assert.rejects(
+      downloadInstagramMedia({
+        type: 'image',
+        url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=2',
+      }),
+      /redirect_origin/,
+    );
+    await assert.rejects(
+      downloadInstagramMedia({
+        type: 'audio',
+        url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1',
+      }),
+      /type_application\/octet-stream/,
+    );
+    assert.ok(!net.calls.includes('https://evil.example/p.jpg'));
+  } finally {
+    net.restore();
+  }
+});
+
+test('Foto enviada pelo app do Instagram é copiada para a conversa', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id,name,phone_number_id) VALUES('t','Studio','unconfigured:t')`)
+    .run();
+  const accountId = Number(
+    db.sqlite
+      .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at)
+        VALUES('t','instagram',?,'enc','2026-12-01T00:00:00Z')`)
+      .run(account).lastInsertRowid,
+  );
+  const version = Number(
+    db.sqlite.prepare('SELECT connection_version FROM channel_accounts WHERE id=?').get(accountId)!
+      .connection_version,
+  );
+  db.sqlite
+    .prepare(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id)
+      VALUES('c','t','instagram',?,?)`)
+    .run(accountId, contact);
+  const stored = new Map<string, unknown>();
+  const env = {
+    DB: db as unknown as D1Database,
+    MEDIA_BUCKET: { put: async (key: string, bytes: unknown) => void stored.set(key, bytes) },
+  } as unknown as Env;
+  const net = mockFetch({
+    'https://scontent.cdninstagram.com/team.jpg': () =>
+      new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  try {
+    const job: InstagramInboundJob = {
+      channel: 'instagram',
+      externalAccountId: account,
+      externalContactId: contact,
+      externalMessageId: 'team-photo',
+      timestampMs: Date.parse('2026-12-03T10:00:00Z'),
+      text: null,
+      attachments: [{ type: 'image', url: 'https://scontent.cdninstagram.com/team.jpg' }],
+      echo: true,
+      tenantId: 't',
+      channelAccountId: accountId,
+      connectionVersion: version,
+    };
+    assert.deepEqual(await recordInstagramEcho(env, job), { recorded: true });
+    const row = {
+      ...db.sqlite
+        .prepare(
+          "SELECT body,media_type,media_mime,media_key,media_prepared,wa_origin FROM messages WHERE external_message_id='team-photo'",
+        )
+        .get(),
+    } as Record<string, unknown>;
+    assert.equal(row.body, '[Imagem enviada]');
+    assert.equal(row.media_type, 'image');
+    assert.equal(row.media_mime, 'image/jpeg');
+    assert.equal(row.media_prepared, 1);
+    assert.equal(row.wa_origin, 'business_app');
+    assert.ok(stored.has(String(row.media_key)));
+  } finally {
+    net.restore();
+  }
 });

@@ -73,7 +73,7 @@ async function transcribeAudio(
   }
 }
 
-async function prepareInstagramMedia(
+export async function prepareInstagramMedia(
   env: Env,
   tenant: Tenant,
   job: InstagramInboundJob,
@@ -103,8 +103,13 @@ async function prepareInstagramMedia(
         );
         if (transcript) transcripts.push('[Áudio transcrito]: ' + transcript);
       }
-    } catch {
-      console.warn('[INSTAGRAM_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId, position });
+    } catch (error) {
+      console.warn('[INSTAGRAM_MEDIA_UNAVAILABLE]', {
+        tenantId: tenant.id,
+        messageId,
+        position,
+        reason: error instanceof Error ? error.message.slice(0, 80) : 'unknown',
+      });
     }
   }
 

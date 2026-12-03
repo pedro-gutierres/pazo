@@ -52,7 +52,11 @@ para leitura no histórico.
 - O Instagram avisa (echo, campo `messages`) tudo o que a conta envia. O webhook põe o echo na
   fila com 60 s de atraso e `src/channels/instagram/instagram-echo.ts` grava como mensagem
   "Enviada pelo celular" (`wa_origin='business_app'`) só o que não tem o identificador de uma
-  mensagem que o Pazo já gravou, e só em conversa que já existe.
+  mensagem que o Pazo já gravou, e só em conversa que já existe. Foto e áudio desse envio são
+  copiados como os do contato, e o áudio é transcrito (conta na cota de áudio do plano).
+- A mídia do Instagram (do contato ou da equipe) é baixada seguindo até 3 redirecionamentos,
+  todos dentro dos domínios de mídia da Meta. Sem `content-type` útil, o tipo é reconhecido pelos
+  primeiros bytes; uma falha fica no log `[INSTAGRAM_MEDIA_UNAVAILABLE]` com o motivo.
 - Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
   grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da
