@@ -9,6 +9,7 @@ import type {
   ChannelInboundJob,
   ChannelReplyJob,
   Env,
+  InstagramAttachment,
   InstagramInboundJob,
   Tenant,
 } from '../../shared/types';
@@ -20,7 +21,11 @@ import {
   type StoredMedia,
 } from './channel-conversations-repo';
 import { processReply } from './delivery';
-import { getInstagramContact, instagramWindowMs } from '../instagram/instagram';
+import {
+  getInstagramAttachments,
+  getInstagramContact,
+  instagramWindowMs,
+} from '../instagram/instagram';
 import {
   connectedInstagramForConversation,
   instagramConnectionMatches,
@@ -73,19 +78,46 @@ async function transcribeAudio(
   }
 }
 
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : 'unknown');
+
 export async function prepareInstagramMedia(
   env: Env,
   tenant: Tenant,
   job: InstagramInboundJob,
   messageId: number,
   body: string | null,
+  accessToken?: () => Promise<string | null>,
 ) {
+  // Plano B: os links do anexo pela API da Meta, buscados só se o link do webhook falhar.
+  let graphLinks: Promise<InstagramAttachment[]> | undefined;
+  const graphAttachment = async (position: number) => {
+    graphLinks ??= (async () => {
+      const token = accessToken ? await accessToken() : null;
+      return token ? getInstagramAttachments(token, job.externalMessageId) : [];
+    })();
+    const type = job.attachments[position].type;
+    const sameType = job.attachments.slice(0, position).filter((item) => item.type === type).length;
+    return (await graphLinks).filter((item) => item.type === type)[sameType];
+  };
+  const download = async (attachment: InstagramAttachment, position: number) => {
+    try {
+      return await instagramTransport.downloadMedia(attachment);
+    } catch (error) {
+      const fallback = await graphAttachment(position);
+      if (!fallback) throw error;
+      try {
+        return await instagramTransport.downloadMedia(fallback);
+      } catch (second) {
+        throw new Error(`${reasonOf(error)} | api: ${reasonOf(second)}`);
+      }
+    }
+  };
   const files: StoredMedia[] = [];
   const transcripts: string[] = [];
   const month = new Date(Math.min(job.timestampMs, Date.now())).toISOString().slice(0, 7);
   for (const [position, attachment] of job.attachments.entries()) {
     try {
-      const media = await instagramTransport.downloadMedia(attachment);
+      const media = await download(attachment, position);
       if (env.MEDIA_BUCKET) {
         const key = `tenants/${tenant.id}/${month}/ig-in-${messageId}-${position}.${mimeToExtension(media.mimeType)}`;
         await env.MEDIA_BUCKET.put(key, media.bytes, {
@@ -108,7 +140,7 @@ export async function prepareInstagramMedia(
         tenantId: tenant.id,
         messageId,
         position,
-        reason: error instanceof Error ? error.message.slice(0, 80) : 'unknown',
+        reason: reasonOf(error).slice(0, 180),
       });
     }
   }
@@ -129,8 +161,10 @@ async function prepareInboundMedia(
   job: ChannelInboundJob,
   messageId: number,
   body: string | null,
+  instagramToken?: () => Promise<string | null>,
 ) {
-  if (job.channel === 'instagram') return prepareInstagramMedia(env, tenant, job, messageId, body);
+  if (job.channel === 'instagram')
+    return prepareInstagramMedia(env, tenant, job, messageId, body, instagramToken);
   const audio = job.type === 'audio' || job.type === 'voice';
   const image = job.type === 'image';
   const token = await resolveTenantAccessToken(tenant, env);
@@ -287,7 +321,9 @@ export async function ingestInbound(
           env.DB,
           message.id,
           lease,
-          await prepareInboundMedia(env, tenant, job, message.id, body),
+          await prepareInboundMedia(env, tenant, job, message.id, body, async () =>
+            account ? decryptEncryptedTenantTokenForEnv(account.access_token_enc, env) : null,
+          ),
         );
       } catch (error) {
         await releaseMedia(env.DB, message.id, lease);

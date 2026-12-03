@@ -365,6 +365,39 @@ export async function getInstagramContact(token: string, id: string) {
   return { username: null, name: null };
 }
 
+type GraphAttachment = {
+  mime_type?: string;
+  image_data?: { url?: string };
+  audio_data?: { url?: string };
+  file_url?: string;
+};
+
+/**
+ * Links dos anexos de uma mensagem pela API da Meta, com o token da conta. Serve quando o link
+ * do webhook não entrega o arquivo (a Meta devolve uma página no lugar da mídia).
+ */
+export async function getInstagramAttachments(token: string, messageId: string) {
+  try {
+    const response = await fetch(
+      `${instagramGraph}/${encodeURIComponent(messageId)}?fields=attachments`,
+      { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(6000) },
+    );
+    if (!response.ok) return [];
+    const data = await response.json<{ attachments?: { data?: GraphAttachment[] } }>();
+    const result: InstagramAttachment[] = [];
+    for (const item of data.attachments?.data ?? []) {
+      const audio =
+        item.audio_data?.url ?? (item.mime_type?.startsWith('audio/') ? item.file_url : undefined);
+      const url = item.image_data?.url ?? audio;
+      if (typeof url === 'string' && url.length < 8000 && metaMediaUrl(url))
+        result.push({ type: item.image_data?.url ? 'image' : 'audio', url });
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
 /** Reconhece o tipo pelos primeiros bytes quando a Meta não manda um content-type útil. */
 export function sniffInstagramMime(bytes: ArrayBuffer): string | null {
   const b = new Uint8Array(bytes.slice(0, 12));
@@ -409,7 +442,7 @@ export async function downloadInstagramMedia(attachment: InstagramAttachment) {
     const bytes = await readBounded(response.body, limit);
     const mimeType = instagramMediaType(header) ? header : sniffInstagramMime(bytes);
     if (!mimeType || instagramMediaType(mimeType) !== attachment.type)
-      throw new Error(`type_${header || 'none'}`);
+      throw new Error(`type_${header || 'none'}@${new URL(url).hostname}`.slice(0, 80));
     return { bytes, mimeType };
   }
   throw new Error('too_many_redirects');

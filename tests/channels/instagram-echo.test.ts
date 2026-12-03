@@ -230,3 +230,67 @@ test('Foto enviada pelo app do Instagram é copiada para a conversa', async () =
     net.restore();
   }
 });
+
+test('Quando o link do webhook devolve uma página, a foto vem pelo link da API da Meta', async () => {
+  const { prepareInstagramMedia } = await import('../../src/channels/core/inbound');
+  const stored = new Map<string, unknown>();
+  const env = {
+    MEDIA_BUCKET: { put: async (key: string, bytes: unknown) => void stored.set(key, bytes) },
+  } as unknown as Env;
+  const net = mockFetch({
+    'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=9': () =>
+      new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } }),
+    'https://graph.facebook.com/v27.0/mid-9?fields=attachments': () =>
+      Response.json({
+        attachments: {
+          data: [
+            {
+              mime_type: 'image/jpeg',
+              image_data: { url: 'https://scontent.xx.fbcdn.net/v/p.jpg' },
+            },
+          ],
+        },
+      }),
+    'https://scontent.xx.fbcdn.net/v/p.jpg': () =>
+      new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  try {
+    const job = {
+      channel: 'instagram',
+      externalAccountId: account,
+      externalContactId: contact,
+      externalMessageId: 'mid-9',
+      timestampMs: Date.parse('2026-12-03T10:00:00Z'),
+      text: null,
+      attachments: [
+        { type: 'image', url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=9' },
+      ],
+      tenantId: 't',
+      channelAccountId: 1,
+      connectionVersion: 1,
+    } as InstagramInboundJob;
+    const tenant = { id: 't' } as Parameters<typeof prepareInstagramMedia>[1];
+    const media = await prepareInstagramMedia(
+      env,
+      tenant,
+      job,
+      9,
+      '[Imagem recebida]',
+      async () => 'token',
+    );
+    assert.equal(media.type, 'image');
+    assert.equal(media.mime, 'image/jpeg');
+    assert.ok(stored.has(media.key!));
+    const withoutToken = await prepareInstagramMedia(
+      env,
+      tenant,
+      job,
+      10,
+      '[Imagem recebida]',
+      async () => null,
+    );
+    assert.equal(withoutToken.key, undefined);
+  } finally {
+    net.restore();
+  }
+});

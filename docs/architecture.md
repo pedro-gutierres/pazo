@@ -56,7 +56,9 @@ para leitura no histórico.
   copiados como os do contato, e o áudio é transcrito (conta na cota de áudio do plano).
 - A mídia do Instagram (do contato ou da equipe) é baixada seguindo até 3 redirecionamentos,
   todos dentro dos domínios de mídia da Meta. Sem `content-type` útil, o tipo é reconhecido pelos
-  primeiros bytes; uma falha fica no log `[INSTAGRAM_MEDIA_UNAVAILABLE]` com o motivo.
+  primeiros bytes. Se o link do webhook não entregar o arquivo (a Meta pode devolver uma página),
+  o Pazo pede o link do anexo à API (`/<message-id>?fields=attachments`) com o token da conta.
+  Uma falha fica no log `[INSTAGRAM_MEDIA_UNAVAILABLE]` com o motivo e o domínio.
 - Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
   grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da
