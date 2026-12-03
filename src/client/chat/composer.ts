@@ -5,6 +5,7 @@ import { renderConversationList } from './conversation-list';
 import { loadActiveMessages, loadConversations } from '../chat-page';
 import { raw, renderHtml } from '../html';
 import { icon } from '../../shared/icons';
+import { aiResumeWhen } from './ai-resume-when';
 
 let sending = false;
 export const attachmentInput = () =>
@@ -134,6 +135,21 @@ export function updateAiStatusUI() {
     notice.classList.toggle('hidden', !reason);
     notice.querySelector('[data-handoff-reason]').textContent =
       typeof reason === 'string' ? reason : '';
+    const resume = notice.querySelector('[data-handoff-resume]');
+    if (resume)
+      resume.textContent =
+        reason && target?.ai_resume_at
+          ? `Se ninguém da equipe responder, a IA volta a atender ${aiResumeWhen(target.ai_resume_at)}.`
+          : '';
+  }
+  const resumedAt = dashboardState.activeAiPaused ? null : target?.ai_auto_resumed_at;
+  const autoNotice = document.getElementById('chatAutoResumeNotice');
+  const recentResume = Boolean(resumedAt) && Date.now() - Date.parse(resumedAt!) < 86_400_000;
+  if (autoNotice) {
+    autoNotice.classList.toggle('hidden', !recentResume);
+    autoNotice.querySelector('[data-auto-resume-text]').textContent = recentResume
+      ? `Ninguém da equipe respondeu em 12 h depois da transferência, então a IA retomou ${aiResumeWhen(resumedAt!)}. Ela responde à próxima mensagem do contato.`
+      : '';
   }
 
   const disconnected = activeChatChannel() === 'instagram' && target && !target.can_send;
@@ -246,6 +262,9 @@ export async function handleToggleAi() {
       target.ai_paused = dashboardState.activeAiPaused ? 1 : 0;
       target.handoff_reason = data.handoff_reason ?? null;
       target.handoff_at = data.handoff_at ?? null;
+      // Qualquer clique manual desliga a volta automática e o aviso de retomada.
+      target.ai_resume_at = null;
+      target.ai_auto_resumed_at = null;
     }
     updateAiStatusUI();
     renderConversationList();

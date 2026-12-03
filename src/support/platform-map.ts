@@ -32,7 +32,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Conversas',
     where: 'menu lateral > Conversas',
     purpose:
-      'caixa de entrada com as conversas do WhatsApp e do Instagram. Dá para ler o que a IA respondeu, assumir a conversa manualmente, pausar a IA só para aquele contato e ver a origem do contato e a qualificação.',
+      'caixa de entrada com as conversas do WhatsApp e do Instagram. Dá para ler o que a IA respondeu, assumir a conversa manualmente, pausar a IA só para aquele contato (quando a IA transfere para a equipe e ninguém responde em 12 h, ela volta a atender sozinha; a pausa manual só sai quando alguém reativa) e ver a origem do contato e a qualificação.',
   },
   {
     tabs: ['crm'],

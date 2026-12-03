@@ -68,6 +68,8 @@ export async function handleChannelConversationApi(
         : {}),
       active_handoff_reason: active?.handoff_reason ?? null,
       active_handoff_at: active?.handoff_at ?? null,
+      active_ai_resume_at: active?.ai_resume_at ?? null,
+      active_ai_auto_resumed_at: active?.ai_auto_resumed_at ?? null,
       server_time: new Date().toISOString(),
     });
   }
@@ -217,6 +219,8 @@ export async function handleChannelConversationApi(
       returning_customer: conversation.returning_customer,
       handoff_reason: conversation.handoff_reason,
       handoff_at: conversation.handoff_at,
+      ai_resume_at: conversation.ai_resume_at,
+      ai_auto_resumed_at: conversation.ai_auto_resumed_at,
     });
   }
 

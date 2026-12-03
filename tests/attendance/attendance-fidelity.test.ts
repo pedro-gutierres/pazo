@@ -476,12 +476,16 @@ test('Resposta vazia pede reformulação e só anuncia transferência quando a f
       'Vou encaminhar sua mensagem para a equipe, que responde assim que possível.',
     ]);
     const states = db.sqlite
-      .prepare('SELECT ai_paused,handoff_reason FROM conversations ORDER BY external_contact_id')
+      .prepare(
+        `SELECT ai_paused,handoff_reason,
+          round((julianday(ai_resume_at)-julianday(handoff_at))*24,2) AS resume_hours
+        FROM conversations ORDER BY external_contact_id`,
+      )
       .all()
       .map((row) => ({ ...row }));
     assert.deepEqual(states, [
-      { ai_paused: 0, handoff_reason: null },
-      { ai_paused: 1, handoff_reason: 'Precisa de suporte' },
+      { ai_paused: 0, handoff_reason: null, resume_hours: null },
+      { ai_paused: 1, handoff_reason: 'Precisa de suporte', resume_hours: 12 },
     ]);
   } finally {
     network.restore();

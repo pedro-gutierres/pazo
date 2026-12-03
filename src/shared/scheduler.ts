@@ -1,6 +1,7 @@
 import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
 import { concludeForgottenAttendance } from '../agenda/attendance-outcome';
 import { expireStaleLeads } from '../crm/stale-leads';
+import { resumeUnansweredHandoffs } from '../channels/core/ai-auto-resume';
 // Executor nomeado e resiliente das rotinas agendadas (Cloudflare Cron Triggers).
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
 import { purgeExpiredPasswordResets } from '../account/users-repo';
@@ -142,6 +143,10 @@ export async function runMinuteTasks(env: Env, scheduledTime: number): Promise<v
     { name: 'process_followups', critical: true, run: () => processFollowups(env, limiter) },
     { name: 'flush_whatsapp_alerts', run: () => flushWhatsAppAlerts(env) },
     { name: 'process_whatsapp_sync_requests', run: () => processWhatsAppSyncRequests(env) },
+    {
+      name: 'resume_unanswered_handoffs',
+      run: () => resumeUnansweredHandoffs(env.DB, scheduledTime),
+    },
   ];
 
   // Auto-recuperação: se o cron horário (0 * * * *) atrasou ou falhou, compensa aqui.

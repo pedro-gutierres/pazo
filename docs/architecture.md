@@ -43,6 +43,11 @@ para leitura no histórico.
   "Sem resposta", o lead aberto fora do estágio de agendamento sem mensagem do contato há 15
   dias, sem agendamento aberto e sem pagamento informado (`src/crm/stale-leads.ts`), e conclui
   sem venda o atendimento não confirmado 14 dias depois do término, com uma nota.
+- Quando a IA transfere a conversa para a equipe, grava `conversations.ai_resume_at` (12 h
+  depois). A rotina de minuto (`src/channels/core/ai-auto-resume.ts`) reativa a IA se ninguém
+  da equipe respondeu desde a transferência (mensagem do painel ou do app WhatsApp Business) e
+  marca `ai_auto_resumed_at`, que a conversa mostra como aviso. Pausa manual e pausa técnica
+  (falha de envio) não voltam sozinhas.
 - Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
   grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da

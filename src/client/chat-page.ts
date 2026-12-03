@@ -323,6 +323,8 @@ export async function loadActiveMessages() {
       target.ai_paused = data.conversation.ai_paused;
       target.handoff_reason = data.conversation.handoff_reason ?? null;
       target.handoff_at = data.conversation.handoff_at ?? null;
+      target.ai_resume_at = data.conversation.ai_resume_at ?? null;
+      target.ai_auto_resumed_at = data.conversation.ai_auto_resumed_at ?? null;
     }
     updateAiStatusUI();
 

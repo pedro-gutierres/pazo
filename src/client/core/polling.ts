@@ -81,13 +81,17 @@ export async function checkSync() {
     const pauseChanged =
       typeof data.active_ai_paused === 'boolean' &&
       (coreState.activeAiPaused !== data.active_ai_paused ||
-        (target?.handoff_reason ?? null) !== reason);
+        (target?.handoff_reason ?? null) !== reason ||
+        (target?.ai_resume_at ?? null) !== (data.active_ai_resume_at ?? null) ||
+        (target?.ai_auto_resumed_at ?? null) !== (data.active_ai_auto_resumed_at ?? null));
     if (pauseChanged) {
       coreState.activeAiPaused = data.active_ai_paused;
       if (target) {
         target.ai_paused = coreState.activeAiPaused ? 1 : 0;
         target.handoff_reason = reason;
         target.handoff_at = data.active_handoff_at ?? null;
+        target.ai_resume_at = data.active_ai_resume_at ?? null;
+        target.ai_auto_resumed_at = data.active_ai_auto_resumed_at ?? null;
       }
       updateAiStatusUI();
       renderConversationList();

@@ -76,6 +76,12 @@ export const INBOX_CHAT_VIEW_HTML = `
       <div id="chatHandoffNotice" class="${notice} mx-4 mt-3" role="status">
         <strong class="mb-0.5 block">Transferido para atendimento humano</strong>
         <span data-handoff-reason></span>
+        <span data-handoff-resume class="mt-1 block"></span>
+      </div>
+
+      <div id="chatAutoResumeNotice" class="hidden mx-4 mt-3 rounded-xl bg-pz-accent-soft px-3.5 py-3 text-[13px] text-pz-ink break-words" role="status">
+        <strong class="mb-0.5 block">A IA voltou a atender</strong>
+        <span data-auto-resume-text></span>
       </div>
 
       <div id="messagesArea" class="custom-scroll flex flex-1 flex-col gap-3 overflow-y-auto bg-pz-bg p-4 md:p-6"></div>
@@ -117,6 +123,7 @@ export const INBOX_CHAT_VIEW_HTML = `
         <div id="sideHandoffNotice" class="${notice}">
           <strong class="mb-0.5 block">Transferido para atendimento humano</strong>
           <span data-handoff-reason></span>
+          <span data-handoff-resume class="mt-1 block"></span>
         </div>
 
         <div id="chatTrackingHome" class="flex flex-col gap-3">

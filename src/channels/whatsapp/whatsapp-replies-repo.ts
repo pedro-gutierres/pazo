@@ -3,6 +3,7 @@ import type { ChannelConversation, StoredMedia } from '../core/channel-conversat
 import type { TextTrackingRule } from '../../crm/tracking-contract';
 import { explicitFollowupOptOut, normalizedTag } from '../../crm/followup-contract';
 import { enqueueFollowup, planFollowup } from '../../crm/followup-repo';
+import { aiResumeAt } from '../core/ai-auto-resume';
 
 const LEASE_MS = 120_000;
 
@@ -576,9 +577,11 @@ export async function finishReply(
     }
     statements.push(
       db
-        .prepare(`UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL
+        .prepare(`UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL,
+          ai_resume_at=?8,ai_auto_resumed_at=NULL
         WHERE ${pauseGuard}`)
-        .bind(...pauseBindings, pauseReason),
+        // Pausa técnica (falha de envio) exige revisão; só a transferência volta sozinha.
+        .bind(...pauseBindings, pauseReason, options.technicalPause ? null : aiResumeAt(now)),
     );
   }
   if (options.throughTrigger) {

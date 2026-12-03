@@ -56,6 +56,8 @@ export interface ClientConversationSummary {
   reply_scheduled_for?: number | null;
   handoff_reason?: string | null;
   handoff_at?: string | null;
+  ai_resume_at?: string | null;
+  ai_auto_resumed_at?: string | null;
   channel?: string;
   attribution_source?: AttributionSource | null;
   attribution_campaign?: string | null;

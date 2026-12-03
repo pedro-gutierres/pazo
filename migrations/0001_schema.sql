@@ -356,7 +356,7 @@ CREATE TABLE conversations (
   ai_paused INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')), last_inbound_msg_id INTEGER, reply_scheduled_for INTEGER, handoff_reason TEXT, handoff_at TEXT, reply_epoch INTEGER NOT NULL DEFAULT 0, attribution_source TEXT, ad_source_id TEXT, ad_headline TEXT, ad_body TEXT, ad_source_url TEXT, ctwa_clid TEXT, attribution_campaign TEXT, attributed_at TEXT, tracking_inbound_seen INTEGER NOT NULL DEFAULT 1, tracking_text_seen INTEGER NOT NULL DEFAULT 1, crm_stage_id TEXT REFERENCES crm_stages(id), deal_value_cents INTEGER CHECK(deal_value_cents>=0), lost_reason TEXT, lost_notes TEXT, stage_updated_at TEXT, crm_entered_at TEXT, crm_ai_replied INTEGER NOT NULL DEFAULT 0, last_inbound_at TEXT, last_outbound_at TEXT, followup_anchor_msg_id INTEGER, followup_paused INTEGER NOT NULL DEFAULT 0 CHECK(followup_paused IN (0,1)), followup_opt_out INTEGER NOT NULL DEFAULT 0 CHECK(followup_opt_out IN (0,1)), followup_consent_at TEXT, followup_consent_source TEXT, followup_consent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, followup_consent_waba_id TEXT, contact_username TEXT, returning_customer INTEGER NOT NULL DEFAULT 0
   CHECK (returning_customer IN (0, 1)), wa_contact_phone TEXT, wa_contact_bsuid TEXT,
-  attendance_voice TEXT, crm_cycle_started_at TEXT,
+  attendance_voice TEXT, crm_cycle_started_at TEXT, ai_resume_at TEXT, ai_auto_resumed_at TEXT,
   UNIQUE(tenant_id, channel, channel_account_id, external_contact_id)
 );
 -- [3. Channels & Conversations]
@@ -789,6 +789,7 @@ CREATE UNIQUE INDEX idx_connected_instagram_workspace
 CREATE INDEX idx_conversations_tenant_channel ON conversations(tenant_id, channel, updated_at);
 CREATE INDEX idx_instagram_recent_inbound ON messages(tenant_id, conversation_id, provider_received_at DESC)
   WHERE channel='instagram' AND direction='in' AND provider_received_at IS NOT NULL;
+CREATE INDEX conversations_ai_resume ON conversations(ai_resume_at) WHERE ai_resume_at IS NOT NULL;
 CREATE INDEX idx_messages_channel_conversation ON messages(tenant_id,channel,conversation_id,id);
 CREATE INDEX idx_messages_conversa ON messages(tenant_id,contact_wa_id,id);
 CREATE UNIQUE INDEX idx_messages_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;

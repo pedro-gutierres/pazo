@@ -6776,3 +6776,11 @@ test('CSP estrita remove unsafe-inline de script-src e public/_headers protege a
   }
   assert.ok(headersFile.includes('X-Content-Type-Options: nosniff'));
 });
+
+test('Horário da volta da IA aparece como hoje, amanhã ou data, no horário de Brasília', async () => {
+  const { aiResumeWhen } = await import('../../src/client/chat/ai-resume-when');
+  const now = Date.parse('2026-12-03T15:00:00Z');
+  assert.equal(aiResumeWhen('2026-12-03T20:30:00.000Z', now), 'hoje às 17:30');
+  assert.equal(aiResumeWhen('2026-12-04T12:05:00.000Z', now), 'amanhã às 9:05');
+  assert.equal(aiResumeWhen('2026-12-10T12:00:00.000Z', now), '10/12 às 9:00');
+});

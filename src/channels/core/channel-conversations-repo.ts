@@ -24,6 +24,8 @@ export interface ChannelConversation {
   reply_scheduled_for: number | null;
   handoff_reason: string | null;
   handoff_at: string | null;
+  ai_resume_at: string | null;
+  ai_auto_resumed_at: string | null;
   reply_epoch: number;
   tracking_text_seen: number;
   attribution_source: string | null;
@@ -31,7 +33,7 @@ export interface ChannelConversation {
 
 const conversationFields = `id,tenant_id,channel,channel_account_id,external_contact_id,wa_contact_phone,wa_contact_bsuid,
   contact_name,contact_username,ai_paused,returning_customer,last_inbound_msg_id,reply_scheduled_for,handoff_reason,
-  handoff_at,reply_epoch,tracking_text_seen,attribution_source`;
+  handoff_at,ai_resume_at,ai_auto_resumed_at,reply_epoch,tracking_text_seen,attribution_source`;
 
 export async function ensureChannelAccount(
   db: D1Database,
@@ -330,7 +332,7 @@ export async function listChannelConversations(
     ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid'
     : '';
   const { results } = await db
-    .prepare(`WITH inbox AS (SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,
+    .prepare(`WITH inbox AS (SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,c.ai_resume_at,c.ai_auto_resumed_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
       ELSE t.phone_number_id=a.external_account_id AND t.wa_health_status<>'disconnected'
         AND (t.wa_connection_mode IS NULL OR c.wa_contact_phone IS NOT NULL OR c.wa_contact_bsuid IS NOT NULL
@@ -402,7 +404,8 @@ export async function setChannelAiPaused(
       reply_scheduled_for=CASE WHEN ?1=1 OR ai_paused=1 THEN NULL ELSE reply_scheduled_for END,
       reply_epoch=reply_epoch+CASE WHEN ?1=1 OR ai_paused=1 THEN 1 ELSE 0 END,
       handoff_reason=CASE WHEN ?1=0 THEN NULL ELSE handoff_reason END,
-      handoff_at=CASE WHEN ?1=0 THEN NULL ELSE handoff_at END,updated_at=datetime('now')
+      handoff_at=CASE WHEN ?1=0 THEN NULL ELSE handoff_at END,ai_resume_at=NULL,ai_auto_resumed_at=NULL,
+      updated_at=datetime('now')
       WHERE id=?2 AND tenant_id=?3 AND channel=?4`)
       .bind(paused ? 1 : 0, conversationId, tenantId, channel),
   ];
