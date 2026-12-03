@@ -1,3 +1,4 @@
+import { metaMediaUserAgent } from '../../shared/media';
 // Tudo que fala com o WhatsApp (Meta): validar quem mandou, ler o que chegou, baixar mídias e enviar resposta.
 import type { Env, InboundJob, WhatsAppReferral } from '../../shared/types';
 import { readBounded } from '../../shared/http';
@@ -204,7 +205,7 @@ export async function fetchWhatsAppMedia(
   const binRes = await fetch(downloadUrl, {
     signal: AbortSignal.timeout(15_000),
     redirect: 'error',
-    headers: { authorization: `Bearer ${token}` },
+    headers: { authorization: `Bearer ${token}`, 'user-agent': metaMediaUserAgent },
   });
   if (!binRes.ok) {
     throw new Error(`Meta media download ${binRes.status}`);

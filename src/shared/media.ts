@@ -26,3 +26,6 @@ export function mimeToExtension(mimeType: string): string {
   };
   return map[base] || 'bin';
 }
+
+/** Sem User-Agent (o fetch do Worker não manda um), a mídia da Meta redireciona para uma página. */
+export const metaMediaUserAgent = 'Mozilla/5.0 (compatible; Pazo/1.0; +https://pazo.dev)';

@@ -295,12 +295,14 @@ test('Quando o link do webhook devolve uma página, a foto vem pelo link da API 
   }
 });
 
-test('O token da conta vai para o servidor de mídia da Meta e não segue para a CDN', async () => {
+test('Download do Instagram se identifica e manda o token só ao servidor de mídia da Meta', async () => {
   const original = globalThis.fetch;
   const seen: [string, string | null][] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    seen.push([url, new Headers(init?.headers).get('authorization')]);
+    const headers = new Headers(init?.headers);
+    assert.match(headers.get('user-agent') ?? '', /Pazo/);
+    seen.push([url, headers.get('authorization')]);
     if (url.startsWith('https://lookaside.fbsbx.com/'))
       return new Response(null, {
         status: 302,

@@ -55,7 +55,8 @@ para leitura no histórico.
   mensagem que o Pazo já gravou, e só em conversa que já existe. Foto e áudio desse envio são
   copiados como os do contato, e o áudio é transcrito (conta na cota de áudio do plano).
 - A mídia do Instagram (do contato ou da equipe) é baixada com o token da conta enviado só ao
-  servidor de mídia da Meta (`lookaside`), como no WhatsApp, seguindo até 3 redirecionamentos,
+  servidor de mídia da Meta (`lookaside`), como no WhatsApp, e com `User-Agent` (sem ele a Meta
+  redireciona para `www.facebook.com/unsupportedbrowser`), seguindo até 3 redirecionamentos,
   todos dentro dos domínios de mídia da Meta. Sem `content-type` útil, o tipo é reconhecido pelos
   primeiros bytes. Se o link do webhook não entregar o arquivo (a Meta pode devolver uma página),
   o Pazo pede o link do anexo à API (`/<message-id>?fields=attachments`) com o token da conta.

@@ -1,3 +1,4 @@
+import { metaMediaUserAgent } from '../../shared/media';
 import type { Env, InstagramAttachment, InstagramMessage } from '../../shared/types';
 import { readBounded, SECURITY_HEADERS } from '../../shared/http';
 
@@ -433,10 +434,15 @@ export async function downloadInstagramMedia(
     // redireciona para a página de login. O token vai só para esses hosts, nunca para a CDN.
     const host = new URL(url).hostname;
     const lookaside = host === 'lookaside.fbsbx.com' || host === 'lookaside.facebook.com';
+    // Sem User-Agent (o fetch do Worker não manda um), a Meta redireciona para
+    // www.facebook.com/unsupportedbrowser em vez de entregar o arquivo.
     const response = await fetch(url, {
       redirect: 'manual',
       signal: AbortSignal.timeout(9000),
-      ...(lookaside && token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+      headers: {
+        'user-agent': metaMediaUserAgent,
+        ...(lookaside && token ? { authorization: `Bearer ${token}` } : {}),
+      },
     });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
