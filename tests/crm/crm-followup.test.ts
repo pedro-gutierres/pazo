@@ -286,6 +286,7 @@ test('members can move cards and register sales with tracking disabled, while st
       ...stage,
       is_default_initial: stage.id === qualifying.id,
       is_system_booking: Boolean(stage.is_system_booking),
+      is_system_qualifying: Boolean(stage.is_system_qualifying),
     }));
   const remove = { revision: state.revision, stages };
   assert.equal((await owner(crm + '/stages', 'PUT', remove)).status, 409);

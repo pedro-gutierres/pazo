@@ -340,6 +340,8 @@ CREATE TABLE crm_stages (
   is_default_initial INTEGER NOT NULL DEFAULT 0 CHECK(is_default_initial IN (0,1)),
   is_system_booking INTEGER NOT NULL DEFAULT 0 CHECK(is_system_booking IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  is_system_qualifying INTEGER NOT NULL DEFAULT 0
+    CHECK(is_system_qualifying IN (0,1) AND (is_system_qualifying=0 OR kind='open')),
   CHECK(kind='open' OR (is_default_initial=0 AND is_system_booking=0)),
   UNIQUE(tenant_id,slug)
 );
@@ -803,6 +805,7 @@ CREATE INDEX idx_professionals_tenant ON professionals (tenant_id, active);
 CREATE INDEX overview_conversions_created ON conversation_conversions(tenant_id,created_at);
 CREATE INDEX conversation_conversions_recent ON conversation_conversions(tenant_id,conversation_id,created_at DESC,id DESC);
 CREATE UNIQUE INDEX crm_stages_booking ON crm_stages(tenant_id) WHERE is_system_booking=1;
+CREATE UNIQUE INDEX crm_stages_qualifying ON crm_stages(tenant_id) WHERE is_system_qualifying=1;
 CREATE UNIQUE INDEX crm_stages_initial ON crm_stages(tenant_id) WHERE is_default_initial=1;
 CREATE INDEX crm_stages_order ON crm_stages(tenant_id,position,id);
 CREATE INDEX crm_tag_cards ON conversation_tags(tenant_id,tag_id,conversation_id);
@@ -860,8 +863,8 @@ WHERE active=1 AND coalesce(json_extract(CASE WHEN json_valid(modules_json) THEN
 -- --- 1. Account & Workspaces ---
 CREATE TRIGGER crm_seed_workspace AFTER INSERT ON tenants
 BEGIN
-  INSERT INTO crm_stages(id,tenant_id,name,slug,position,kind,color,is_default_initial,is_system_booking)
-  SELECT lower(hex(randomblob(16))),NEW.id,name,slug,position,kind,color,position=0,position=2 FROM crm_seed_stages;
+  INSERT INTO crm_stages(id,tenant_id,name,slug,position,kind,color,is_default_initial,is_system_qualifying,is_system_booking)
+  SELECT lower(hex(randomblob(16))),NEW.id,name,slug,position,kind,color,position=0,position=1,position=2 FROM crm_seed_stages;
   INSERT INTO crm_settings(tenant_id) VALUES(NEW.id);
 END;
 CREATE TRIGGER followup_workspace_guard AFTER UPDATE OF whatsapp_ai_enabled,active,modules_json,phone_number_id,waba_id ON tenants
@@ -1391,6 +1394,15 @@ CREATE TABLE attendance_qualification_evidence (
   excerpt TEXT NOT NULL,
   PRIMARY KEY (tenant_id, conversation_id, rule_id, rule_version, question_id)
 );
+CREATE TRIGGER crm_qualifying_stage AFTER INSERT ON attendance_qualification_evidence
+BEGIN
+  UPDATE conversations SET crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_qualifying=1),
+    stage_updated_at=datetime('now')
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
+    AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id AND is_default_initial=1)
+    AND EXISTS (SELECT 1 FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_qualifying=1);
+END;
 
 CREATE TABLE attendance_claude_circuits (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),

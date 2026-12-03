@@ -34,6 +34,7 @@ const stages = [
     color: '#000',
     is_default_initial: 1,
     is_system_booking: 0,
+    is_system_qualifying: 0,
   },
 ];
 

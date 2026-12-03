@@ -5,6 +5,7 @@ export type Stage = {
   color: string;
   is_default_initial: number;
   is_system_booking: number;
+  is_system_qualifying: number;
 };
 type Tag = { name: string; applied_by?: 'ai' | 'user' };
 export type Card = {

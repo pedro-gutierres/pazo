@@ -90,7 +90,7 @@ export function StageManager({
   const [error, setError] = useState('');
   const change = (index: number, patch: Partial<Stage>) =>
     setDraft((list) => list.map((stage, at) => (at === index ? { ...stage, ...patch } : stage)));
-  const exclusive = (index: number, prop: 'is_default_initial' | 'is_system_booking', on: boolean) =>
+  const exclusive = (index: number, prop: 'is_default_initial' | 'is_system_qualifying' | 'is_system_booking', on: boolean) =>
     setDraft((list) => list.map((stage, at) => ({ ...stage, [prop]: at === index && on ? 1 : 0 })));
   const move = (index: number, offset: number) =>
     setDraft((list) => {
@@ -139,7 +139,7 @@ export function StageManager({
                     value={stage.kind}
                     onChange={(event) => {
                       const kind = event.currentTarget.value as Stage['kind'];
-                      change(index, kind === 'open' ? { kind } : { kind, is_default_initial: 0, is_system_booking: 0 });
+                      change(index, kind === 'open' ? { kind } : { kind, is_default_initial: 0, is_system_qualifying: 0, is_system_booking: 0 });
                     }}
                     options={kinds}
                   />
@@ -159,6 +159,7 @@ export function StageManager({
                   {(
                     [
                       ['Estágio inicial', 'is_default_initial'],
+                      ['Estágio de qualificação', 'is_system_qualifying'],
                       ['Estágio de agendamento', 'is_system_booking'],
                     ] as const
                   ).map(([label, prop]) => (
@@ -219,7 +220,7 @@ export function StageManager({
           onClick={() =>
             setDraft((list) => [
               ...list,
-              { id: '', name: '', kind: 'open', color: '#64748b', is_default_initial: 0, is_system_booking: 0 },
+              { id: '', name: '', kind: 'open', color: '#64748b', is_default_initial: 0, is_system_qualifying: 0, is_system_booking: 0 },
             ])
           }
         >

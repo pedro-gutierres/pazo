@@ -31,6 +31,10 @@ para leitura no histórico.
   do catálogo, o que leva o lead a Fechado e dispara as integrações; "Ainda não pagou"
   guarda `payment_status='pending'`; "Não compareceu" grava `nao_compareceu` e move o
   lead aberto para Perdido com esse motivo.
+- O Funil move o lead sozinho por gatilhos do D1: a primeira evidência de qualificação
+  leva o lead do estágio inicial ao estágio de qualificação (`is_system_qualifying`),
+  um agendamento com conversa de origem leva ao estágio de agendamento
+  (`is_system_booking`) e uma venda leva ao primeiro estágio ganho.
 
 ## Caminho de uma mensagem
 

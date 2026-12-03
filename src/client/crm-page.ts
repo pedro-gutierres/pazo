@@ -168,6 +168,7 @@ function manageStages() {
             id: stage.id || undefined,
             is_default_initial: Boolean(stage.is_default_initial),
             is_system_booking: Boolean(stage.is_system_booking),
+            is_system_qualifying: Boolean(stage.is_system_qualifying),
           })),
           target_stage_ids: Object.fromEntries(
             Object.entries(targets).filter(([, value]) => value),

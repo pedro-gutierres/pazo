@@ -12,6 +12,7 @@ export interface CrmStage {
   color: string;
   is_default_initial: number;
   is_system_booking: number;
+  is_system_qualifying: number;
 }
 export class CrmInputError extends Error {
   constructor(
@@ -49,7 +50,7 @@ export function booleanInput(value: unknown, label: string) {
 export async function crmStages(db: D1Database, tenantId: string) {
   return (
     await db
-      .prepare(`SELECT id,name,position,kind,color,is_default_initial,is_system_booking
+      .prepare(`SELECT id,name,position,kind,color,is_default_initial,is_system_booking,is_system_qualifying
     FROM crm_stages WHERE tenant_id=?1 ORDER BY position,id`)
       .bind(tenantId)
       .all<CrmStage>()
@@ -92,8 +93,11 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
     if (!/^#[0-9a-f]{6}$/i.test(color)) throw new CrmInputError('Cor inválida.');
     const initial = booleanInput(row.is_default_initial ?? false, 'Estágio inicial');
     const booking = booleanInput(row.is_system_booking ?? false, 'Estágio de agendamento');
-    if ((initial || booking) && row.kind !== 'open')
-      throw new CrmInputError('Os estágios inicial e de agendamento precisam estar abertos.');
+    const qualifying = booleanInput(row.is_system_qualifying ?? false, 'Estágio de qualificação');
+    if ((initial || booking || qualifying) && row.kind !== 'open')
+      throw new CrmInputError(
+        'Os estágios inicial, de qualificação e de agendamento precisam estar abertos.',
+      );
     return {
       id,
       position,
@@ -102,6 +106,7 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
       name: requiredText(row.name, 70, 'Nome'),
       is_default_initial: +initial,
       is_system_booking: +booking,
+      is_system_qualifying: +qualifying,
     };
   });
   if (
@@ -109,10 +114,11 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
     new Set(stages.map((stage) => stage.name.toLocaleLowerCase('pt-BR'))).size !== stages.length ||
     new Set(stages.map((stage) => stage.kind)).size !== 3 ||
     stages.filter((stage) => stage.is_default_initial).length !== 1 ||
-    stages.filter((stage) => stage.is_system_booking).length > 1
+    stages.filter((stage) => stage.is_system_booking).length > 1 ||
+    stages.filter((stage) => stage.is_system_qualifying).length > 1
   ) {
     throw new CrmInputError(
-      'Use nomes únicos, um estágio inicial, até um estágio de agendamento e ao menos um estágio de cada tipo.',
+      'Use nomes únicos, um estágio inicial, até um estágio de qualificação, até um de agendamento e ao menos um estágio de cada tipo.',
     );
   }
   const desired = new Map(stages.map((stage) => [stage.id, stage]));
@@ -126,15 +132,18 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
       )
       .bind(tenantId, input.revision),
     db
-      .prepare('UPDATE crm_stages SET is_default_initial=0,is_system_booking=0 WHERE tenant_id=?1')
+      .prepare(
+        'UPDATE crm_stages SET is_default_initial=0,is_system_booking=0,is_system_qualifying=0 WHERE tenant_id=?1',
+      )
       .bind(tenantId),
   ];
   for (const stage of stages)
     statements.push(
       db
-        .prepare(`INSERT INTO crm_stages(id,tenant_id,name,slug,position,kind,color,is_default_initial,is_system_booking)
-      VALUES(?1,?2,?3,?1,?4,?5,?6,?7,?8) ON CONFLICT(id) DO UPDATE SET name=excluded.name,position=excluded.position,
-      color=excluded.color,is_default_initial=excluded.is_default_initial,is_system_booking=excluded.is_system_booking`)
+        .prepare(`INSERT INTO crm_stages(id,tenant_id,name,slug,position,kind,color,is_default_initial,is_system_booking,is_system_qualifying)
+      VALUES(?1,?2,?3,?1,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO UPDATE SET name=excluded.name,position=excluded.position,
+      color=excluded.color,is_default_initial=excluded.is_default_initial,is_system_booking=excluded.is_system_booking,
+      is_system_qualifying=excluded.is_system_qualifying`)
         .bind(
           stage.id,
           tenantId,
@@ -144,6 +153,7 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
           stage.color,
           stage.is_default_initial,
           stage.is_system_booking,
+          stage.is_system_qualifying,
         ),
     );
   for (const stage of removed) {

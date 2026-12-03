@@ -17,6 +17,7 @@ const stages: Stage[] = [
     color: '#64748b',
     is_default_initial: 1,
     is_system_booking: 0,
+    is_system_qualifying: 0,
   },
   {
     id: 'ganho',
@@ -25,6 +26,7 @@ const stages: Stage[] = [
     color: '#22c55e',
     is_default_initial: 0,
     is_system_booking: 0,
+    is_system_qualifying: 0,
   },
   {
     id: 'perdido',
@@ -33,6 +35,7 @@ const stages: Stage[] = [
     color: '#ef4444',
     is_default_initial: 0,
     is_system_booking: 0,
+    is_system_qualifying: 0,
   },
 ];
 
