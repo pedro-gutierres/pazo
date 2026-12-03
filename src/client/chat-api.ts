@@ -41,19 +41,6 @@ export const chatApi = {
       body: JSON.stringify({ phone }),
     }),
   conversation: (id: string, channel: SupportedChannel) => fetch(conversationPath(channel, id)),
-  conversion: (
-    id: string,
-    value: number,
-    notes: string,
-    key: string,
-    expectedCount?: number,
-    channel: SupportedChannel = 'whatsapp',
-  ): Promise<Response> =>
-    fetch(`${conversationPath(channel, id)}/conversion`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'Idempotency-Key': key },
-      body: JSON.stringify({ value, notes, expected_count: expectedCount }),
-    }),
   sync: (
     { conversationId, lastId = 0, activeMessageId = 0 }: ChatSyncParams,
     channel: SupportedChannel = 'whatsapp',
@@ -86,11 +73,5 @@ export const chatApi = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ paused }),
-    }),
-  clear: (id: string, channel: SupportedChannel = 'whatsapp'): Promise<Response> =>
-    fetch(`${conversationPath(channel, id)}/clear`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({}),
     }),
 };

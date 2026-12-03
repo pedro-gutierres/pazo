@@ -7,8 +7,6 @@ const card = 'rounded-xl border border-pz-line bg-pz-panel p-3.5';
 const label = 'mb-1 block text-[12px] font-medium text-pz-muted';
 const secondary =
   'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-3 text-[13px] font-medium text-pz-ink hover:bg-pz-soft disabled:cursor-not-allowed disabled:opacity-50';
-const primary =
-  'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-pz-primary bg-pz-primary px-3 text-[13px] font-semibold text-pz-on-primary hover:bg-pz-primary-hover disabled:cursor-not-allowed disabled:opacity-50';
 const notice =
   'hidden rounded-xl bg-pz-attention-soft px-3.5 py-3 text-[13px] text-pz-attention break-words';
 const field =
@@ -140,40 +138,11 @@ export const INBOX_CHAT_VIEW_HTML = `
             <dl id="chatAttributionDetails" class="pz-chat-facts m-0 flex flex-col gap-1 break-words"></dl>
             <div id="chatCrmDetail" hidden class="flex flex-col gap-2 border-t border-pz-line pt-3"></div>
             <div id="chatFollowupDetail" hidden class="flex flex-col gap-2 border-t border-pz-line pt-3"></div>
-            <div id="chatSales" class="flex flex-col gap-2 border-t border-pz-line pt-3">
-              <h4 class="m-0 text-[13px] font-semibold text-pz-ink">Vendas registradas</h4>
-              <p id="chatConversionTotal" class="m-0 text-pz-muted"></p>
-              <ul id="chatConversionList" class="m-0 flex list-none flex-col gap-2 p-0"></ul>
-              <button id="toggleChatConversion" type="button" class="${secondary} self-start" aria-expanded="false" aria-controls="chatConversionForm">Registrar venda (R$)</button>
-              <form id="chatConversionForm" hidden class="flex flex-col gap-2.5">
-                <label class="flex flex-col gap-1.5 text-[13px] font-medium text-pz-ink">Valor em reais<input name="value" type="number" inputmode="decimal" min="0.01" step="0.01" required class="${field} max-w-[12rem]"></label>
-                <label class="flex flex-col gap-1.5 text-[13px] font-medium text-pz-ink">Observação (opcional)<textarea name="notes" maxlength="1000" rows="2" class="${field}"></textarea></label>
-                <button type="submit" class="${primary} self-start">Salvar venda</button>
-              </form>
-              <p id="chatConversionStatus" class="m-0 text-pz-muted" role="status"></p>
-            </div>
           </section>
         </div>
 
-        <div class="${card}">
-          <span class="${label}">Interesse identificado</span>
-          <div id="sideProcedureDetected" class="font-semibold text-pz-ink">Nenhum detectado ainda</div>
-        </div>
-
-        <div class="${card}">
-          <span class="mb-1 block text-[13px] font-semibold text-pz-ink">Agendamento direto</span>
-          <p id="chatDirectScheduleHint" class="m-0 mb-2.5 text-[12px] leading-relaxed text-pz-muted">Crie um agendamento para este contato diretamente na agenda do negócio.</p>
-          <button id="btnScheduleThisPatient" type="button" data-agenda-only disabled class="${primary} w-full">
-            ${icon('calendar', 'h-4 w-4')}<span>Agendar horário</span>
-          </button>
-        </div>
       </div>
 
-      <div id="chatSideFooter" hidden class="border-t border-pz-line pt-3 text-center">
-        <button id="btnClearChat" type="button" disabled class="inline-flex items-center gap-1.5 text-[13px] font-medium text-pz-danger hover:underline disabled:opacity-30">
-          ${icon('trash', 'h-4 w-4')}Excluir histórico desta conversa
-        </button>
-      </div>
     </aside>
     <dialog id="chatTrackingDialog" class="pazo-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-4" aria-label="Detalhes da conversa">
       <div id="chatTrackingMobile" class="flex flex-col gap-3"></div>

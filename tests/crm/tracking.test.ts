@@ -12,7 +12,6 @@ import {
 } from '../../src/crm/integration-deliveries';
 import { updateAppointmentDetails, updateAppointmentStatus } from '../../src/agenda';
 import {
-  clearChannelConversation,
   ensureConversation,
   ensureInstagramConversation,
   instagramTransport,
@@ -444,7 +443,6 @@ test('captures only the first text, suppresses leads from existing and cleared c
     )
     .get(id);
   assert.deepEqual({ ...rule }, { source_label: 'Pesquisa', campaign_label: 'Busca de maio' });
-  await clearChannelConversation(env.DB, 'a', 'whatsapp', id);
   await inbound(env, 'next-text', { ...other, text: 'Código 42 novamente' });
   assert.equal(
     db.sqlite

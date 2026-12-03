@@ -70,7 +70,7 @@ Os limites de autenticação são armazenados no D1.
 - `tenants.bot_config` guarda informações e políticas compartilhadas do negócio. As preferências por canal ficam em `bot_config.channels.<canal>` (incluindo `rule_id` e `allow_catalog_actions`).
 - `GET`/`PATCH /api/business/config` gerenciam os dados compartilhados; `GET`/`PATCH /api/channels/<canal>/config` gerenciam WhatsApp e Instagram.
 - `/api/rules` gerencia as regras de atendimento nos **4 objetivos oficiais** (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), sempre integradas ao catálogo (`/api/catalog`).
-- Conversas são isoladas por negócio, canal, conta conectada e contato: `GET /api/channels/<canal>/conversations`, `GET .../<id>/messages`, `.../sync`, `.../<id>/pause`, `.../<id>/send` e `.../<id>/clear` (com envio externo implementado para **WhatsApp** e **Instagram Direct**).
+- Conversas são isoladas por negócio, canal, conta conectada e contato: `GET /api/channels/<canal>/conversations`, `GET .../<id>/messages`, `.../sync`, `.../<id>/pause`, `.../<id>/send` e `.../<id>/conversion` (com envio externo implementado para **WhatsApp** e **Instagram Direct**).
 
 ## Filas e Monitoramento
 

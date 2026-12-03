@@ -441,10 +441,8 @@ function applyCommercialLocks() {
   if (!currentAccess) return;
   const agenda = currentAccess.modules?.agenda === true;
   const canManage = getCurrentUser()?.canManageWorkspace === true;
-  for (const id of ['btnNewAppointmentAgenda', 'btnScheduleThisPatient']) {
-    const button = document.getElementById(id);
-    if (button) button.disabled = !agenda;
-  }
+  const newAppointment = document.getElementById('btnNewAppointmentAgenda');
+  if (newAppointment) newAppointment.disabled = !agenda;
   window.updateChatComposer?.();
   const aiToggle = document.getElementById('toggleAiBtn');
   if (aiToggle) aiToggle.disabled = !window.pazoState?.activePhone;

@@ -464,11 +464,6 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
       (await channelMessages(db as any, 'a', 'whatsapp', previous.id))?.messages.length,
       2,
     );
-    assert.equal((await call(current.id, 'clear', {})).status, 200);
-    assert.equal(
-      (await channelMessages(db as any, 'a', 'whatsapp', current.id))?.messages.length,
-      0,
-    );
     assert.equal(
       (await channelMessages(db as any, 'a', 'whatsapp', previous.id))?.messages.length,
       2,

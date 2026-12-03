@@ -20,7 +20,6 @@ export {
   channelReplyStates,
   setChannelAiPaused,
   setReturningCustomer,
-  clearChannelConversation,
   channelAccountExternalId,
   saveHumanChannelOutbound,
   lastInstagramInboundMs,

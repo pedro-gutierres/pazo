@@ -28,7 +28,6 @@ import {
 import { resetChatTracking, renderChatTracking, syncChatTrackingView } from './chat/tracking';
 import { activeChatChannel } from './chat/context';
 import { chatApi } from './chat-api';
-import { detectProcedureFromChat, openAppointmentModalForCurrentPatient } from './chat/appointment';
 import { renderChatCrm } from './chat-crm';
 import type { ClientConversationSummary } from './types';
 import { conversationTab } from '../shared/dashboard-navigation';
@@ -45,8 +44,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Sem conversa escolhida, o painel lateral mostra só uma orientação. */
 function showSideDetails(visible: boolean) {
   document.getElementById('chatSideEmpty')!.hidden = visible;
-  for (const id of ['chatSideDetails', 'chatSideFooter'])
-    document.getElementById(id)!.hidden = !visible;
+  for (const id of ['chatSideDetails']) document.getElementById(id)!.hidden = !visible;
 }
 
 function normalizeConversation(row: ClientConversationSummary) {
@@ -109,11 +107,8 @@ function resetChatChannel(channel: SupportedChannel) {
   ]) {
     document.getElementById(id)?.classList.add('hidden');
   }
-  for (const id of ['btnClearChat', 'btnScheduleThisPatient'])
-    document.getElementById(id).disabled = true;
   showSideDetails(false);
   document.getElementById('sideAiStatusText').textContent = 'Aguardando seleção';
-  document.getElementById('sideProcedureDetected').replaceChildren();
   showMessagePlaceholder('idle');
   updateChatComposer();
   syncChannelSwitch(channel);
@@ -270,9 +265,6 @@ async function selectChat(conversationId) {
   // Habilita controles
   applyCommercialLocks();
   updateChatComposer();
-  document.getElementById('btnScheduleThisPatient').disabled =
-    currentAccess?.modules?.agenda !== true;
-  document.getElementById('btnClearChat').disabled = false;
   showSideDetails(true);
 
   // Atualiza imediatamente o status da IA para o contato selecionado
@@ -344,7 +336,6 @@ export async function loadActiveMessages() {
       if (!olderMessages.length) messageHistory.olderCursor = data.before ?? null;
       renderMessages(combineMessages(olderMessages, messageHistory.currentMessages));
     } else renderMessages(msgs);
-    detectProcedureFromChat(msgs);
     renderQualification(data.qualification ?? []);
     renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
     renderChatCrm(
@@ -363,35 +354,6 @@ export async function loadActiveMessages() {
   } catch (err) {
     console.error('Erro ao carregar mensagens:', err);
   }
-}
-
-async function handleClearCurrentChat() {
-  const conversationId = dashboardState.activeConversationId;
-  const revision = dashboardState.channelRevision;
-  if (!conversationId) return;
-  const channel = activeChatChannel();
-  await window.pazoUI.runConfirmedAction(
-    {
-      title: 'Apagar histórico de mensagens?',
-      action: 'Apagar histórico',
-      danger: true,
-    },
-    async () => {
-      try {
-        const res = await chatApi.clear(conversationId, channel);
-        if (!res.ok) throw new Error('Não foi possível limpar o histórico.');
-        if (
-          revision !== dashboardState.channelRevision ||
-          conversationId !== dashboardState.activeConversationId
-        )
-          return;
-        await loadActiveMessages();
-        await loadConversations(true);
-      } catch {
-        showToast('Não foi possível limpar o histórico.', 'rose');
-      }
-    },
-  );
 }
 
 async function openImportedContact(contact: string) {
@@ -451,10 +413,6 @@ document.getElementById('loadMoreConversations')?.addEventListener('click', () =
 document.getElementById('chatSendForm')?.addEventListener('submit', handleSendMessage);
 for (const id of ['toggleAiBtn', 'sideToggleAiBtn'])
   document.getElementById(id)?.addEventListener('click', handleToggleAi);
-document
-  .getElementById('btnScheduleThisPatient')
-  ?.addEventListener('click', openAppointmentModalForCurrentPatient);
-document.getElementById('btnClearChat')?.addEventListener('click', handleClearCurrentChat);
 setConversationListActions({
   onSelect: (id) => void selectChat(id),
   onOpenContact: (contact) => void openImportedContact(contact),
@@ -509,7 +467,5 @@ Object.assign(window, {
   updateAiStatusUI,
   handleSendMessage,
   handleToggleAi,
-  openAppointmentModalForCurrentPatient,
-  handleClearCurrentChat,
   filterChats,
 });

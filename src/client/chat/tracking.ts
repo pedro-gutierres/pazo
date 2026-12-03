@@ -2,19 +2,10 @@ import { dashboardState } from '../state';
 import { renderChatCrm } from '../chat-crm';
 import { loadActiveMessages } from '../chat-page';
 import type { ConversationAttribution, ConversationConversions } from '../../crm/tracking-contract';
-import { chatApi } from '../chat-api';
 import { activeChatChannel } from './context';
 
-const conversionForm = document.getElementById('chatConversionForm') as HTMLFormElement | null;
-const conversionToggle = document.getElementById('toggleChatConversion');
 const trackingDialog = document.getElementById('chatTrackingDialog') as HTMLDialogElement | null;
-const amountFormat = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const saleDateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-let conversionDraft:
-  | { conversationId: string; value: number; notes: string; key: string; expectedCount: number }
-  | undefined;
 let trackingConversation: string | null = null;
-let currentSaleCount = 0;
 
 export function syncChatTrackingView() {
   const modules = currentAccess?.modules;
@@ -40,16 +31,7 @@ export function syncChatTrackingView() {
 
 export function resetChatTracking() {
   trackingConversation = null;
-  conversionDraft = undefined;
-  currentSaleCount = 0;
   renderChatCrm(null, null, null, loadActiveMessages);
-  if (conversionForm) {
-    conversionForm.reset();
-    conversionForm.hidden = true;
-  }
-  conversionToggle?.setAttribute('aria-expanded', 'false');
-  const status = document.getElementById('chatConversionStatus');
-  if (status) status.textContent = '';
   syncChatTrackingView();
 }
 
@@ -59,16 +41,12 @@ export function renderChatTracking(
   hasCrmDetails = false,
 ) {
   const details = document.getElementById('chatAttributionDetails');
-  const total = document.getElementById('chatConversionTotal');
-  const history = document.getElementById('chatConversionList');
-  if (!details || !total || !history) return;
+  if (!details) return;
   trackingConversation = conversions || hasCrmDetails ? dashboardState.activeConversationId : null;
-  currentSaleCount = conversions?.count ?? 0;
   details.hidden = currentAccess?.modules?.tracking !== true;
   document.getElementById('chatTrackingHeading')!.textContent = details.hidden
-    ? 'Oportunidade e follow-up'
+    ? 'Funil e follow-up'
     : 'Origem do contato';
-  document.getElementById('chatSales')!.hidden = !conversions;
   syncChatTrackingView();
   if (!conversions) return;
   details.replaceChildren();
@@ -104,103 +82,7 @@ export function renderChatTracking(
     description.textContent = value;
     details.append(term, description);
   }
-  total.textContent = conversions.count
-    ? conversions.count +
-      (conversions.count === 1 ? ' venda · ' : ' vendas · ') +
-      amountFormat.format(conversions.total_cents / 100)
-    : 'Nenhuma venda registrada.';
-  history.replaceChildren();
-  for (const sale of conversions.recent) {
-    const row = document.createElement('li');
-    row.className = 'pz-chat-facts rounded-lg border border-pz-line bg-pz-soft p-2.5 break-words';
-    const date = new Date(sale.created_at.replace(' ', 'T') + 'Z');
-    const description = document.createElement('strong');
-    description.textContent = amountFormat.format(sale.value_cents / 100) + ' · ' + sale.actor_name;
-    const meta = document.createElement('p');
-    meta.textContent = Number.isNaN(date.valueOf()) ? '' : saleDateFormat.format(date);
-    row.append(description, meta);
-    if (sale.notes) {
-      const note = document.createElement('p');
-      note.textContent = sale.notes;
-      row.append(note);
-    }
-    history.append(row);
-  }
 }
-
-conversionToggle?.addEventListener('click', async () => {
-  if (!conversionForm) return;
-  const id = dashboardState.activeConversationId;
-  const opening = conversionForm.hidden;
-  if (opening) await loadActiveMessages();
-  if (id !== dashboardState.activeConversationId) return;
-  conversionForm.hidden = !opening;
-  conversionToggle.setAttribute('aria-expanded', String(opening));
-  if (opening) conversionForm.querySelector('input')?.focus();
-});
-
-conversionForm?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const conversationId = dashboardState.activeConversationId;
-  const status = document.getElementById('chatConversionStatus');
-  const submit = (event as SubmitEvent).submitter as HTMLButtonElement | null;
-  if (
-    !conversationId ||
-    !status ||
-    submit?.disabled ||
-    (!currentAccess?.modules?.tracking && !currentAccess?.modules?.crm)
-  )
-    return;
-  const fields = new FormData(conversionForm);
-  const value = Number(fields.get('value'));
-  const notes = String(fields.get('notes') || '').trim();
-  if (
-    conversionDraft?.conversationId !== conversationId ||
-    conversionDraft.value !== value ||
-    conversionDraft.notes !== notes
-  ) {
-    conversionDraft = {
-      conversationId,
-      value,
-      notes,
-      key: crypto.randomUUID(),
-      expectedCount: currentSaleCount,
-    };
-  }
-  if (submit) submit.disabled = true;
-  status.textContent = 'Salvando venda…';
-  try {
-    const response = await chatApi.conversion(
-      conversationId,
-      value,
-      notes,
-      conversionDraft.key,
-      conversionDraft.expectedCount,
-      activeChatChannel(),
-    );
-    const data = await response.json();
-    if (conversationId !== dashboardState.activeConversationId) return;
-    if (!response.ok) {
-      if (response.status === 409) {
-        conversionDraft = undefined;
-        await loadActiveMessages();
-      }
-      throw new Error(data.error || 'Não foi possível salvar a venda.');
-    }
-    conversionDraft = undefined;
-    conversionForm.reset();
-    conversionForm.hidden = true;
-    conversionToggle?.setAttribute('aria-expanded', 'false');
-    status.textContent = 'Venda registrada.';
-    await loadActiveMessages();
-  } catch (error) {
-    if (conversationId === dashboardState.activeConversationId)
-      status.textContent =
-        error instanceof Error ? error.message : 'Não foi possível salvar a venda.';
-  } finally {
-    if (submit) submit.disabled = false;
-  }
-});
 
 document.getElementById('openChatTracking')?.addEventListener('click', () => {
   const card = document.getElementById('chatTrackingCard');

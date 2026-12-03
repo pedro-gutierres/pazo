@@ -26,10 +26,7 @@ export function renderChatCrm(
     await refresh();
   };
   // A chave por conversa recomeça os blocos ao trocar de contato.
-  mountScreen(
-    panel,
-    crm && !panel.hidden ? h(ChatOpportunity, { key: id, crm, onSave: save }) : h('span', null),
-  );
+  mountScreen(panel, crm && !panel.hidden ? h(ChatOpportunity, { key: id, crm }) : h('span', null));
   mountScreen(
     cadence,
     followup && !cadence.hidden

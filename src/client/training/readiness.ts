@@ -93,15 +93,6 @@ export function updateCrucialTrainingLockUI() {
       : 'Preencha as informações essenciais para agendar';
   }
 
-  // Botão no card do paciente ativo
-  const schedPatientBtn = document.getElementById('btnScheduleThisPatient');
-  if (schedPatientBtn && dashboardState.activePhone) {
-    schedPatientBtn.disabled = !complete;
-    schedPatientBtn.title = complete
-      ? 'Agendar consulta deste paciente'
-      : 'Complete os dados do negócio para agendar';
-  }
-
   if (dashboardState.activePhone) {
     updateAiStatusUI();
   }

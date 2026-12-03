@@ -4650,7 +4650,7 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
   }
 });
 
-test('Chat mostra o histórico da venda, reutiliza a chave em retry e passa o ID no agendamento', async () => {
+test('Conversa mostra a origem do contato só para leitura, sem venda, agendamento nem apagar histórico', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
     window.currentAccess = { modules: { agenda: true, tracking: true } };
@@ -4659,25 +4659,8 @@ test('Chat mostra o histórico da venda, reutiliza a chave em retry e passa o ID
     window.pazoState.conversations = [
       { id: 'conversation-id', contact_name: 'Contato', contact_wa_id: '5511999990000' },
     ];
-    let appointmentArgs: unknown[] = [];
-    window.openAppointmentModal = (...args: unknown[]) => {
-      appointmentArgs = args;
-    };
-    window.openAppointmentModalForCurrentPatient();
-    assert.equal(appointmentArgs[3], 'conversation-id');
-
-    const sent: { body: object; key: string | null }[] = [];
-    window.fetch = (async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/conversion')) {
-        sent.push({
-          body: JSON.parse(String(init?.body)),
-          key: new Headers(init?.headers).get('idempotency-key'),
-        });
-        if (sent.length === 1) throw new Error('Rede indisponível');
-        return window.Response.json({ conversion: { id: 'sale-id' } }, { status: 201 });
-      }
-      const sold = sent.length > 1;
-      return window.Response.json({
+    window.fetch = (async () =>
+      window.Response.json({
         messages: [],
         conversation: { ai_paused: 1 },
         attribution: {
@@ -4685,53 +4668,24 @@ test('Chat mostra o histórico da venda, reutiliza a chave em retry e passa o ID
           ad_headline: '<script>Anúncio</script>',
           has_ctwa_clid: true,
         },
-        conversions: {
-          count: sold ? 1 : 0,
-          total_cents: sold ? 12500 : 0,
-          recent: sold
-            ? [
-                {
-                  value_cents: 12500,
-                  created_at: '2026-11-19 15:00:00',
-                  actor_name: 'Equipe',
-                  notes: 'Venda pelo chat',
-                },
-              ]
-            : [],
-        },
-      });
-    }) as any;
+        conversions: { count: 0, total_cents: 0, recent: [] },
+      })) as any;
     await window.loadActiveMessages();
-    assert.equal(window.document.getElementById('chatTrackingCard')!.hidden, false);
+    const doc = window.document;
+    assert.equal(doc.getElementById('chatTrackingCard')!.hidden, false);
     assert.match(
-      window.document.getElementById('chatAttributionDetails')!.textContent,
+      doc.getElementById('chatAttributionDetails')!.textContent!,
       /<script>Anúncio<\/script>/,
     );
-    assert.equal(window.document.querySelector('#chatAttributionDetails script'), null);
-    window.document.getElementById('toggleChatConversion')!.click();
-    await window.happyDOM.whenAsyncComplete();
-    const form = window.document.getElementById('chatConversionForm') as any;
-    form.querySelector('[name="value"]').value = '125.00';
-    form.querySelector('[name="notes"]').value = 'Venda pelo chat';
-    const submit = () =>
-      form.dispatchEvent(
-        new window.SubmitEvent('submit', {
-          cancelable: true,
-          submitter: form.querySelector('button'),
-        }),
-      );
-    submit();
-    await window.happyDOM.whenAsyncComplete();
-    submit();
-    await window.happyDOM.whenAsyncComplete();
-    assert.equal(sent.length, 2);
-    assert.ok(sent[0].key);
-    assert.deepEqual(sent[0], sent[1]);
-    assert.match(window.document.getElementById('chatConversionTotal')!.textContent, /125,00/);
-    assert.match(
-      window.document.getElementById('chatConversionList')!.textContent,
-      /Venda pelo chat/,
-    );
+    assert.equal(doc.querySelector('#chatAttributionDetails script'), null);
+    for (const id of [
+      'toggleChatConversion',
+      'chatConversionForm',
+      'btnScheduleThisPatient',
+      'btnClearChat',
+      'sideProcedureDetected',
+    ])
+      assert.equal(doc.getElementById(id), null, id);
   } finally {
     await window.happyDOM.close();
   }

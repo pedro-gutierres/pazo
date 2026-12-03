@@ -15,7 +15,6 @@ import {
   channelReplyStates,
   setChannelAiPaused,
   setReturningCustomer,
-  clearChannelConversation,
 } from '../channels';
 import { connectedInstagramForConversation } from '../channels';
 import { conversationTracking, recordConversion } from '../crm/tracking-repo';
@@ -248,14 +247,6 @@ export async function handleChannelConversationApi(
       handoff_reason: body.paused ? conversation.handoff_reason : null,
       handoff_at: body.paused ? conversation.handoff_at : null,
     });
-  }
-
-  if (method === 'POST' && path[1] === 'clear') {
-    const mediaKeys = await clearChannelConversation(env.DB, tenantId, channel, id);
-    if (env.MEDIA_BUCKET && mediaKeys?.length) {
-      await Promise.allSettled(mediaKeys.map((k) => env.MEDIA_BUCKET!.delete(k)));
-    }
-    return jsonResponse({ success: true });
   }
 
   if (method === 'POST' && path[1] === 'send') {

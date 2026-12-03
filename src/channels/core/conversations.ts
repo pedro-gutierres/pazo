@@ -20,7 +20,6 @@ export {
   listChannelConversations,
   channelSyncState,
   setChannelAiPaused,
-  clearChannelConversation,
 } from './channel-conversations-repo';
 export type { ChannelConversation } from './channel-conversations-repo';
 

@@ -433,35 +433,6 @@ export async function setReturningCustomer(
   return result.meta.changes === 1;
 }
 
-export async function clearChannelConversation(
-  db: D1Database,
-  tenantId: string,
-  channel: string,
-  conversationId: string,
-): Promise<string[] | null> {
-  if (!(await conversationForTenant(db, tenantId, channel, conversationId))) return null;
-  const [media] = await db.batch<{ media_key: string }>([
-    db
-      .prepare(`SELECT media_key FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 AND media_key IS NOT NULL
-      UNION SELECT a.media_key FROM message_attachments a JOIN messages m ON m.id=a.message_id
-        WHERE m.tenant_id=?1 AND m.channel=?2 AND m.conversation_id=?3`)
-      .bind(tenantId, channel, conversationId),
-    db
-      .prepare(
-        'UPDATE conversations SET reply_scheduled_for=NULL,last_inbound_msg_id=NULL,followup_anchor_msg_id=NULL,reply_epoch=reply_epoch+1 WHERE id=?1 AND tenant_id=?2 AND channel=?3',
-      )
-      .bind(conversationId, tenantId, channel),
-    db
-      .prepare(`UPDATE followup_jobs SET status='canceled',cancel_reason='history_cleared',updated_at=?3,lease_token=NULL,lease_until=0
-      WHERE tenant_id=?1 AND conversation_id=?2 AND status IN ('pending','processing') AND sending_at IS NULL`)
-      .bind(tenantId, conversationId, Date.now()),
-    db
-      .prepare('DELETE FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3')
-      .bind(tenantId, channel, conversationId),
-  ]);
-  return media.results.map((x) => x.media_key);
-}
-
 export async function channelAccountExternalId(
   db: D1Database,
   tenantId: string,

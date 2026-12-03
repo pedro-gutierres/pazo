@@ -7,15 +7,12 @@ const heading = 'm-0 text-[13px] font-semibold text-pz-ink';
 const hint = 'm-0 text-[13px] text-pz-muted';
 const chip = 'inline-flex h-[22px] max-w-full items-center truncate rounded bg-pz-soft px-2 text-xs font-medium text-pz-ink';
 
-/** Oportunidade da conversa aberta, com a edição de estágio e tags. */
-export function ChatOpportunity({ crm, onSave }: { crm: CrmDetail; onSave: OpportunitySave }) {
-  const [open, setOpen] = useState(false);
+/** Etapa do funil da conversa aberta, só para leitura: a IA e a agenda a atualizam e as exceções se editam no Funil. */
+export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
   const stage = crm.stages.find((item) => item.id === crm.stage_id);
-  // Ao mudar a oportunidade (depois de salvar ou sincronizar), o formulário recomeça.
-  const revision = JSON.stringify([crm.id, crm.stage_id, crm.deal_value_cents, crm.lost_reason, crm.tags, crm.sale_count]);
   return (
     <>
-      <h4 class={heading}>Oportunidade</h4>
+      <h4 class={heading}>Etapa no funil</h4>
       <div class="flex flex-wrap gap-1">
         <span class={chip}>
           {stage && (
@@ -29,24 +26,7 @@ export function ChatOpportunity({ crm, onSave }: { crm: CrmDetail; onSave: Oppor
           </span>
         ))}
       </div>
-      {crm.stage_kind === 'won' && (
-        <p class={hint}>{crm.sale_count ? money(crm.sales_total_cents) : 'Sem venda registrada'}</p>
-      )}
-      <Button class="min-h-9 self-start px-3 text-[13px]" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Editar estágio e tags
-      </Button>
-      {open && (
-        <OpportunityForm
-          key={revision}
-          card={crm}
-          stages={crm.stages}
-          reasons={crm.lost_reasons}
-          onSave={async (body, key) => {
-            await onSave(body, key);
-            setOpen(false);
-          }}
-        />
-      )}
+      {crm.stage_kind === 'won' && crm.sale_count > 0 && <p class={hint}>{money(crm.sales_total_cents)}</p>}
     </>
   );
 }
