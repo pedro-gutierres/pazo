@@ -414,7 +414,10 @@ export function sniffInstagramMime(bytes: ArrayBuffer): string | null {
 }
 
 /** Baixa o anexo seguindo até 3 redirecionamentos, todos dentro dos domínios de mídia da Meta. */
-export async function downloadInstagramMedia(attachment: InstagramAttachment) {
+export async function downloadInstagramMedia(
+  attachment: InstagramAttachment,
+  token?: string | null,
+) {
   const limit = instagramMediaLimit(attachment.type);
   let url = attachment.url;
   for (let hop = 0; hop <= 3; hop++) {
@@ -426,7 +429,15 @@ export async function downloadInstagramMedia(attachment: InstagramAttachment) {
       } catch {}
       throw new Error(`${hop ? 'redirect_origin' : 'origin'}:${host}`.slice(0, 80));
     }
-    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(9000) });
+    // O servidor de mídia (lookaside) exige o token da conta, como no WhatsApp; sem ele a Meta
+    // redireciona para a página de login. O token vai só para esses hosts, nunca para a CDN.
+    const host = new URL(url).hostname;
+    const lookaside = host === 'lookaside.fbsbx.com' || host === 'lookaside.facebook.com';
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(9000),
+      ...(lookaside && token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       await response.body?.cancel();

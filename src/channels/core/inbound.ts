@@ -88,25 +88,27 @@ export async function prepareInstagramMedia(
   body: string | null,
   accessToken?: () => Promise<string | null>,
 ) {
-  // Plano B: os links do anexo pela API da Meta, buscados só se o link do webhook falhar.
+  // O token da conta abre o servidor de mídia da Meta e, se o link do webhook falhar, busca
+  // o link do anexo pela API (plano B).
+  let token: Promise<string | null> | undefined;
+  const accountToken = () => (token ??= accessToken ? accessToken() : Promise.resolve(null));
   let graphLinks: Promise<InstagramAttachment[]> | undefined;
   const graphAttachment = async (position: number) => {
-    graphLinks ??= (async () => {
-      const token = accessToken ? await accessToken() : null;
-      return token ? getInstagramAttachments(token, job.externalMessageId) : [];
-    })();
+    graphLinks ??= accountToken().then((value) =>
+      value ? getInstagramAttachments(value, job.externalMessageId) : [],
+    );
     const type = job.attachments[position].type;
     const sameType = job.attachments.slice(0, position).filter((item) => item.type === type).length;
     return (await graphLinks).filter((item) => item.type === type)[sameType];
   };
   const download = async (attachment: InstagramAttachment, position: number) => {
     try {
-      return await instagramTransport.downloadMedia(attachment);
+      return await instagramTransport.downloadMedia(attachment, await accountToken());
     } catch (error) {
       const fallback = await graphAttachment(position);
       if (!fallback) throw error;
       try {
-        return await instagramTransport.downloadMedia(fallback);
+        return await instagramTransport.downloadMedia(fallback, await accountToken());
       } catch (second) {
         throw new Error(`${reasonOf(error)} | api: ${reasonOf(second)}`);
       }

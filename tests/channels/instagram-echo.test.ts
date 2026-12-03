@@ -294,3 +294,31 @@ test('Quando o link do webhook devolve uma página, a foto vem pelo link da API 
     net.restore();
   }
 });
+
+test('O token da conta vai para o servidor de mídia da Meta e não segue para a CDN', async () => {
+  const original = globalThis.fetch;
+  const seen: [string, string | null][] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    seen.push([url, new Headers(init?.headers).get('authorization')]);
+    if (url.startsWith('https://lookaside.fbsbx.com/'))
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://scontent.xx.fbcdn.net/v/p.jpg' },
+      });
+    return new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } });
+  }) as typeof fetch;
+  try {
+    const media = await downloadInstagramMedia(
+      { type: 'image', url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=7' },
+      'token-123',
+    );
+    assert.equal(media.mimeType, 'image/jpeg');
+    assert.deepEqual(seen, [
+      ['https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=7', 'Bearer token-123'],
+      ['https://scontent.xx.fbcdn.net/v/p.jpg', null],
+    ]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
