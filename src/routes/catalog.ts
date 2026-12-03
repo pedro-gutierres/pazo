@@ -54,6 +54,7 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
           'payment_instructions',
         ]
       : [
+          'pricing',
           'checkout_url',
           'no_checkout_url',
           'payment_instructions',
@@ -124,15 +125,19 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
         : validatedPrice(item.price, body.currency, before, pricing === 'paid')),
     };
   }
+  if (pricing && pricing !== 'paid' && pricing !== 'free')
+    throw new RuleInputError('Escolha uma condição de pagamento válida.');
+  const free = pricing === 'free';
   if (body.no_checkout_url !== undefined && typeof body.no_checkout_url !== 'boolean')
-    throw new RuleInputError('Opção de link de pagamento inválida.');
+    throw new RuleInputError('Opção de link inválida.');
   const noCheckoutUrl = body.no_checkout_url === true;
   const url = noCheckoutUrl ? undefined : text(body.checkout_url, 2048, 'o link', true);
   const checkout_url = ruleWebUrl(url);
   if (url && !checkout_url) throw new RuleInputError('Informe um link HTTP ou HTTPS válido.');
   return {
     ...item,
-    ...validatedPrice(item.price, body.currency, before),
+    pricing: pricing === 'paid' || free ? pricing : undefined,
+    ...(free ? { price: undefined } : validatedPrice(item.price, body.currency, before)),
     checkout_url,
     ...(noCheckoutUrl
       ? {
@@ -140,7 +145,7 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
           payment_instructions: text(
             body.payment_instructions,
             productPaymentInstructionsLimit,
-            'as instruções de pagamento',
+            free ? 'como o cliente solicita o produto' : 'as instruções de pagamento',
             true,
           ),
         }

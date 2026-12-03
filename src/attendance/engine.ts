@@ -396,7 +396,7 @@ export async function runAttendanceEngine(
             if (result.mode === 'checkout_link' && result.checkout_url) {
               extraAllowedUrls.add(result.checkout_url);
               checkoutLink = result.checkout_url;
-              lastToolFallback = `Aqui está o link para adquirir ${result.product_name}: ${result.checkout_url}`;
+              lastToolFallback = `Aqui está o link para ${result.free ? 'receber' : 'adquirir'} ${result.product_name}: ${result.checkout_url}`;
             } else if (result.mode === 'manual_instructions' && result.payment_instructions) {
               lastToolFallback = result.payment_instructions;
             }

@@ -4,7 +4,7 @@ import {
   selectedCatalogItems,
   serviceAdvancePayment,
 } from '../../catalog/catalog';
-import { formatCatalogPrice, formatServicePrice } from '../../catalog/price';
+import { formatOfferPrice } from '../../catalog/price';
 import type { RuleDefinition } from '../../rules/contract';
 import type { BotConfig, ProcedureItem } from '../../shared/types';
 import type { PromptContext } from './types';
@@ -24,10 +24,7 @@ function formatCatalogLine(
   else if (item.kind === 'digital') line += ' (Produto digital)';
   else if (bookable.has(item)) line += ` (Agendável, duração: ${item.duration})`;
 
-  const price =
-    item.kind === 'physical' || item.kind === 'digital'
-      ? formatCatalogPrice(item)
-      : formatServicePrice(item);
+  const price = formatOfferPrice(item);
   if (price && !options.hidePrice) line += ` [Preço: ${price}]`;
 
   const payment = serviceAdvancePayment(item);
@@ -51,10 +48,13 @@ function formatCatalogLine(
   }
 
   if (options.includeCheckout && (item.kind === 'physical' || item.kind === 'digital')) {
+    const free = item.pricing === 'free';
     if (item.no_checkout_url === true && item.payment_instructions) {
-      line += ` | Sem link de pagamento | Como pagar: ${item.payment_instructions}`;
+      line += free
+        ? ` | Sem link | Como solicitar: ${item.payment_instructions}`
+        : ` | Sem link de pagamento | Como pagar: ${item.payment_instructions}`;
     } else if (item.checkout_url) {
-      line += ` | Link: ${item.checkout_url}`;
+      line += free ? ` | Link de entrega: ${item.checkout_url}` : ` | Link: ${item.checkout_url}`;
     }
   }
 

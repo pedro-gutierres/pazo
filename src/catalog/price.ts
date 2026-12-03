@@ -26,7 +26,8 @@ export function formatCatalogPrice(
   return `${price.currency} ${BigInt(whole).toLocaleString('pt-BR')},${decimals.padEnd(2, '0')}`;
 }
 
-export function formatServicePrice(
+/** Preço de um item do catálogo para exibir; serviço ou produto gratuito aparece como "Gratuito". */
+export function formatOfferPrice(
   item: Parameters<typeof readCatalogPrice>[0] & { pricing?: 'paid' | 'free' },
 ) {
   if (item.pricing === 'free') return 'Gratuito';

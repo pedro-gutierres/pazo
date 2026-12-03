@@ -121,6 +121,16 @@ export function productFulfillmentLabel(kind: ProcedureItem['kind']) {
 }
 
 export const productPaymentInstructionsLabel = 'Como funciona o pagamento desse produto';
+export const productFreeInstructionsLabel = 'Como o cliente solicita esse produto';
+
+/** Nome do link do produto: de pagamento, ou de entrega quando o produto é gratuito. */
+export function productLinkLabel(pricing?: ProcedureItem['pricing']) {
+  return pricing === 'free' ? 'Link de entrega' : 'Link de pagamento';
+}
+
+export function productInstructionsLabel(pricing?: ProcedureItem['pricing']) {
+  return pricing === 'free' ? productFreeInstructionsLabel : productPaymentInstructionsLabel;
+}
 export const productPaymentInstructionsLimit = 1000;
 export const servicePaymentMethods = [
   'Pix',
@@ -160,10 +170,11 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   if (!hasText(item.name)) missing.push('Nome');
   if (item.kind !== 'physical' && item.kind !== 'digital') missing.push('Tipo');
   if (!hasText(item.note)) missing.push('Descrição');
-  if (!readCatalogPrice(item)) missing.push('Preço');
+  if (item.pricing !== 'paid' && item.pricing !== 'free') missing.push('Condição de pagamento');
+  if (item.pricing !== 'free' && !readCatalogPrice(item)) missing.push('Preço');
   if (item.no_checkout_url === true) {
-    if (!hasText(item.payment_instructions)) missing.push(productPaymentInstructionsLabel);
-  } else if (!ruleWebUrl(item.checkout_url)) missing.push('Link de pagamento');
+    if (!hasText(item.payment_instructions)) missing.push(productInstructionsLabel(item.pricing));
+  } else if (!ruleWebUrl(item.checkout_url)) missing.push(productLinkLabel(item.pricing));
   if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
   return missing;
 }

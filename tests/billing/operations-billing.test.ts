@@ -473,6 +473,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
           {
             id: 'kit',
             kind: 'physical',
+            pricing: 'paid',
             name: 'Kit de cuidados',
             checked: true,
             price: '50',
@@ -706,6 +707,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
         id: 'kit',
         name: 'Kit',
         kind: 'physical',
+        pricing: 'paid',
         checked: true,
         price: '50',
         currency: 'BRL',
@@ -819,6 +821,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
       id: 'kit',
       name: 'Kit',
       kind: 'physical',
+      pricing: 'paid',
       checked: true,
       price: '50',
       currency: 'BRL',
@@ -6142,6 +6145,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     .item;
   const physical = {
     kind: 'physical',
+    pricing: 'paid',
     name: 'Kit',
     note: 'Kit de cuidados',
     fulfillment: 'Retirada na loja',
@@ -6153,6 +6157,33 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.equal(product.price, '20.50');
   assert.equal(product.currency, 'USD');
   assert.equal(product.payment_instructions, undefined);
+  const gift = (
+    await write({
+      kind: 'digital',
+      pricing: 'free',
+      name: 'E-book de brinde',
+      note: 'Guia rápido de cuidados',
+      price: '99',
+      no_checkout_url: true,
+      payment_instructions: 'Enviamos o PDF por e-mail',
+      fulfillment: 'Na hora, por e-mail',
+    })
+  ).item;
+  assert.equal(gift.pricing, 'free');
+  assert.equal(gift.price, undefined);
+  assert.equal(gift.eligible, true);
+  assert.deepEqual(gift.pending, []);
+  const giftLink = (
+    await write({
+      kind: 'digital',
+      pricing: 'free',
+      name: 'Checklist grátis',
+      note: 'Checklist',
+      fulfillment: 'Download',
+      confirm_incomplete: true,
+    })
+  ).item;
+  assert.deepEqual(giftLink.pending, ['Link de entrega']);
   await write({ ...physical, name: 'Preço com letras', price: '20USD' }, undefined, 400);
   await write({ ...physical, name: 'Moeda inválida', currency: 'CAD' }, undefined, 400);
   const draft = { kind: 'digital', name: 'Guia', checkout_url: 'https://example.test/guia' };
@@ -6160,7 +6191,12 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.ok(!(await read()).items.some((row: any) => row.name === draft.name));
   const incomplete = (await write({ ...draft, confirm_incomplete: true })).item;
   assert.equal(incomplete.eligible, false);
-  assert.deepEqual(incomplete.pending, ['Descrição', 'Preço', 'Como o cliente recebe o acesso']);
+  assert.deepEqual(incomplete.pending, [
+    'Descrição',
+    'Condição de pagamento',
+    'Preço',
+    'Como o cliente recebe o acesso',
+  ]);
   await write(
     { kind: 'digital', name: 'Guia', checkout_url: 'javascript:void(0)' },
     incomplete.id,
@@ -6177,7 +6213,13 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.equal((await create('sell_link', { products: [{ id: incomplete.id }] })).status, 400);
   const digital = (
     await write(
-      { ...draft, note: 'Guia em PDF', price: '15', fulfillment: 'Link enviado por e-mail' },
+      {
+        ...draft,
+        pricing: 'paid',
+        note: 'Guia em PDF',
+        price: '15',
+        fulfillment: 'Link enviado por e-mail',
+      },
       incomplete.id,
     )
   ).item;
@@ -6231,6 +6273,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.equal(sale.steps.conversion_offers, undefined);
   const guidePayment = {
     ...draft,
+    pricing: 'paid',
     note: 'Guia em PDF',
     price: '15',
     fulfillment: 'Enviado por e-mail',

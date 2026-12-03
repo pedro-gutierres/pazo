@@ -2863,7 +2863,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(window.location.hash, '#catalogo/produtos');
     assert.equal(
       field('catalogStatus').textContent,
-      'Nenhum produto cadastrado ainda. Cadastre o que você vende por link ou com instruções de pagamento.',
+      'Nenhum produto cadastrado ainda. Cadastre o que você vende ou entrega de graça, por link ou com instruções.',
     );
     click('createProduct');
     const form = field('catalogForm');
@@ -2937,6 +2937,10 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     price.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.equal(price.value, '129,90');
     currency.value = 'EUR';
+    const pricing = window.document.querySelector<HTMLSelectElement>('select[name="pricing"]')!;
+    pricing.value = 'paid';
+    pricing.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await window.happyDOM.whenAsyncComplete();
     input('name').value = 'Álbum impresso';
     input('note').value = 'Álbum de fotos';
     input('fulfillment').value = 'Retirada na loja';
@@ -2945,6 +2949,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     await window.happyDOM.whenAsyncComplete();
     assert.equal(writes, 1);
     assert.equal(submitted.kind, 'physical');
+    assert.equal(submitted.pricing, 'paid');
     assert.equal(submitted.price, '129,90');
     assert.equal(submitted.currency, 'EUR');
     assert.equal(submitted.checkout_url, 'https://example.test/album');
@@ -2986,7 +2991,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     await window.happyDOM.whenAsyncComplete();
     assert.equal(
       field('catalogStatus').textContent,
-      'Nenhum produto cadastrado ainda. Cadastre o que você vende por link ou com instruções de pagamento.',
+      'Nenhum produto cadastrado ainda. Cadastre o que você vende ou entrega de graça, por link ou com instruções.',
     );
     assert.deepEqual(notifications.pop(), ['Produto excluído.', undefined]);
 

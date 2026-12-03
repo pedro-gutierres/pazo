@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import type { AttendanceObjective } from '../../rules/contract';
-import { formatCatalogPrice, formatServicePrice } from '../../catalog/price';
+import { formatOfferPrice } from '../../catalog/price';
 import { catalogApi } from '../catalog-api';
 import { ruleWorkspace } from '../rules-api';
 import { mountScreen, syncSelects } from '../components';
@@ -357,7 +357,7 @@ export async function renderCatalogChoices(saved: Parts) {
       details: [
         service ? item.duration : item.kind === 'physical' ? 'Físico' : 'Digital',
         both ? (item.pricing === 'free' ? 'Gratuito' : 'Pago') : '',
-        service ? formatServicePrice(item) : formatCatalogPrice(item),
+        formatOfferPrice(item),
       ]
         .filter(Boolean)
         .join(' · '),

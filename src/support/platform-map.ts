@@ -85,7 +85,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Catálogo',
     where: 'menu lateral > Catálogo (abas Serviços e Produtos)',
     purpose:
-      'cadastro do que o negócio oferece. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende por link de pagamento ou com instruções. As regras só usam itens do catálogo.',
+      'cadastro do que o negócio oferece. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento. As regras só usam itens do catálogo.',
   },
   {
     tabs: ['whatsapp-conexao', 'settings'],

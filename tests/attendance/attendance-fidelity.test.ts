@@ -303,6 +303,7 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
     {
       id: 'kit',
       kind: 'physical',
+      pricing: 'paid',
       name: 'Kit Cuidados',
       price: '50',
       currency: 'BRL',
@@ -314,6 +315,7 @@ function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
     {
       id: 'guia',
       kind: 'digital',
+      pricing: 'paid',
       name: 'Guia Digital',
       price: '29',
       currency: 'BRL',

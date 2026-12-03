@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
 import { catalogProductPending, type CatalogEntry } from '../catalog/catalog';
-import { formatCatalogPrice, formatServicePrice, readCatalogPrice } from '../catalog/price';
+import { formatOfferPrice, readCatalogPrice } from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
 import { confirmRuleAction, ruleWorkspace } from './rules-api';
 import type { ProcedureItem } from '../shared/types';
@@ -63,7 +63,7 @@ function rows(): CatalogRow[] {
     .filter((item) => isService(item) === service)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     .map((item) => {
-      const price = (service ? formatServicePrice(item) : formatCatalogPrice(item)) ?? '—';
+      const price = formatOfferPrice(item) ?? '—';
       const type = item.kind === 'digital' ? 'Digital' : 'Físico';
       return {
         id: item.id,
@@ -80,7 +80,7 @@ function renderDirectory() {
     ? ''
     : kind === 'service'
       ? 'Nenhum serviço cadastrado ainda. Cadastre o que você atende: a IA só agenda e informa preços do que estiver aqui.'
-      : 'Nenhum produto cadastrado ainda. Cadastre o que você vende por link ou com instruções de pagamento.';
+      : 'Nenhum produto cadastrado ainda. Cadastre o que você vende ou entrega de graça, por link ou com instruções.';
   draw();
 }
 
@@ -162,6 +162,8 @@ function editorValues(item: CatalogEntry | undefined, servicePricing?: 'paid' | 
   const savedPrice = item && readCatalogPrice(item);
   values.price = savedPrice?.amount.replace('.', ',') ?? '';
   values.currency = savedPrice?.currency ?? item?.currency ?? 'BRL';
+  // Produto cadastrado antes da condição de pagamento: quem tem preço é pago.
+  if (kind === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
   if (kind === 'service' && !item) {
     if (servicePricing) values.pricing = servicePricing;
     if (data?.service_mode === 'in_person') values.modality = 'presencial';

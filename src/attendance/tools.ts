@@ -9,7 +9,7 @@ import {
   serviceAdvancePayment,
   type CatalogItem,
 } from '../catalog/catalog';
-import { formatCatalogPrice, formatServicePrice } from '../catalog/price';
+import { formatOfferPrice } from '../catalog/price';
 import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules/contract';
 import { ruleWebUrl } from '../rules/validation';
 import type { WorkspaceModules } from '../account/workspace-modules';
@@ -285,13 +285,9 @@ export function executeCatalogLookup(
     items: matched.slice(0, 12).map((item) => {
       const inRule = itemBelongsToRule(rule, item.id);
       const isService = !item.kind || item.kind === 'service';
-      const isFree = isService && item.pricing === 'free';
+      const isFree = item.pricing === 'free';
       const hidePrice = !isFree && (priceNever || (allFree && inRule));
-      const price = hidePrice
-        ? undefined
-        : isService
-          ? formatServicePrice(item)
-          : formatCatalogPrice(item);
+      const price = hidePrice ? undefined : formatOfferPrice(item);
       return {
         id: item.id,
         name: cleanText(item.name, 160),
@@ -364,7 +360,12 @@ export function executeGetCheckoutLink(
     };
   }
 
-  const price = rule?.behavior?.price_strategy === 'nunca' ? undefined : formatCatalogPrice(item);
+  const free = item.pricing === 'free';
+  const price = free
+    ? 'Gratuito'
+    : rule?.behavior?.price_strategy === 'nunca'
+      ? undefined
+      : formatOfferPrice(item);
   if (item.no_checkout_url === true) {
     return {
       ok: true as const,
@@ -372,6 +373,7 @@ export function executeGetCheckoutLink(
       product_id: item.id,
       product_name: cleanText(item.name, 160),
       mode: 'manual_instructions' as const,
+      free,
       price,
       payment_instructions: cleanText(item.payment_instructions, 1000),
       fulfillment: cleanText(item.fulfillment, 600),
@@ -383,7 +385,7 @@ export function executeGetCheckoutLink(
     return {
       ok: false as const,
       error: 'missing_checkout_url',
-      message: 'Este produto não tem link de pagamento válido. Encaminhe para a equipe.',
+      message: 'Este produto não tem link válido. Encaminhe para a equipe.',
     };
   }
 
@@ -393,6 +395,7 @@ export function executeGetCheckoutLink(
     product_id: item.id,
     product_name: cleanText(item.name, 160),
     mode: 'checkout_link' as const,
+    free,
     price,
     checkout_url: checkoutUrl,
     fulfillment: cleanText(item.fulfillment, 600),

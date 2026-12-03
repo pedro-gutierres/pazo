@@ -2,7 +2,8 @@ import type { PartialInputHTMLAttributes } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import {
   productFulfillmentLabel,
-  productPaymentInstructionsLabel,
+  productInstructionsLabel,
+  productLinkLabel,
   productPaymentInstructionsLimit,
   servicePaymentInstructionsLimit,
   servicePaymentMethods,
@@ -87,7 +88,7 @@ export const serviceHelp = {
 const sectionCopy = {
   product: {
     heading: 'Produtos cadastrados',
-    description: 'O que o negócio vende por link ou com instruções de pagamento.',
+    description: 'O que o negócio vende ou entrega de graça, por link ou com instruções.',
     columns: ['Preço', 'Tipo'],
     create: 'Cadastrar produto',
   },
@@ -316,10 +317,42 @@ function PriceFields({
   );
 }
 
+function PricingField({
+  kind,
+  editor,
+  actions,
+  help,
+}: {
+  kind: CatalogSection;
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+  help?: string;
+}) {
+  const id = `catalog-${kind}-pricing`;
+  return (
+    <FieldShell id={id} label="Condição de pagamento" help={help} helpSymbol={help ? 'i' : undefined}>
+      <SelectControl
+        id={id}
+        name="pricing"
+        labelledBy={`${id}-label`}
+        defaultValue={editor.values.pricing}
+        onChange={(event) => actions.onPricing(event.currentTarget.value)}
+        options={[
+          { value: '', label: 'Selecione' },
+          { value: 'paid', label: 'Pago' },
+          { value: 'free', label: 'Gratuito' },
+        ]}
+      />
+    </FieldShell>
+  );
+}
+
 function ProductFields({ editor, actions }: { editor: CatalogEditorState; actions: CatalogScreenActions }) {
   const fulfillment = productFulfillmentLabel(editor.productType);
+  const free = editor.pricing === 'free';
+  const linkLabel = productLinkLabel(free ? 'free' : 'paid');
   return (
-    <PanelSection title="Venda">
+    <PanelSection title={free ? 'Entrega' : 'Venda'}>
       <FieldShell id="catalog-product-kind" label="Tipo" class="sm:max-w-xs">
         <SelectControl
           id="catalog-product-kind"
@@ -333,11 +366,14 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
           ]}
         />
       </FieldShell>
-      <PriceFields kind="product" values={editor.values} />
+      <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
+        <PricingField kind="product" editor={editor} actions={actions} />
+        <PriceFields kind="product" values={editor.values} hidden={free} />
+      </div>
       <div class="flex flex-col gap-1.5">
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <label for="catalog-product-checkout" class="text-sm font-medium text-pz-ink">
-            Link de pagamento
+            {linkLabel}
           </label>
           <label class="flex cursor-pointer items-center gap-2 text-[13px] text-pz-muted">
             <input
@@ -347,7 +383,7 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
               onChange={(event) => actions.onNoCheckout(event.currentTarget.checked)}
               class="h-4 w-4 accent-[var(--pz-primary)]"
             />
-            O produto não possui link de pagamento
+            {`O produto não possui ${linkLabel.toLocaleLowerCase('pt-BR')}`}
           </label>
         </div>
         <input
@@ -362,7 +398,7 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
         />
       </div>
       <label class="flex flex-col gap-1.5" hidden={!editor.noCheckout}>
-        <span class="text-sm font-medium text-pz-ink">{productPaymentInstructionsLabel}</span>
+        <span class="text-sm font-medium text-pz-ink">{productInstructionsLabel(free ? 'free' : 'paid')}</span>
         <textarea
           name="payment_instructions"
           maxLength={productPaymentInstructionsLimit}
@@ -428,20 +464,7 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
       </PanelSection>
       <PanelSection title="Pagamento">
         <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
-          <FieldShell id="catalog-service-pricing" label="Condição de pagamento" help={editor.pricingHelp} helpSymbol="i">
-            <SelectControl
-              id="catalog-service-pricing"
-              name="pricing"
-              labelledBy="catalog-service-pricing-label"
-              defaultValue={editor.values.pricing}
-              onChange={(event) => actions.onPricing(event.currentTarget.value)}
-              options={[
-                { value: '', label: 'Selecione' },
-                { value: 'paid', label: 'Pago' },
-                { value: 'free', label: 'Gratuito' },
-              ]}
-            />
-          </FieldShell>
+          <PricingField kind="service" editor={editor} actions={actions} help={editor.pricingHelp} />
           <PriceFields kind="service" values={editor.values} hidden={free} required={paid} />
         </div>
         <div class="flex flex-col gap-4 border-t border-pz-line pt-4" data-service-payment hidden={!paid}>
