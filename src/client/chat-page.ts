@@ -98,13 +98,7 @@ function resetChatChannel(channel: SupportedChannel) {
   for (const id of ['activeContactPhone', 'sideContactPhone'])
     document.getElementById(id).textContent = '—';
   for (const id of ['activeAvatar', 'sideAvatar']) setAvatar(id, '');
-  for (const id of [
-    'activeAiBadge',
-    'toggleAiBtn',
-    'sideToggleAiBtn',
-    'chatHandoffNotice',
-    'sideHandoffNotice',
-  ]) {
+  for (const id of ['activeAiBadge', 'toggleAiBtn', 'sideToggleAiBtn', 'chatHandoffNotice']) {
     document.getElementById(id)?.classList.add('hidden');
   }
   showSideDetails(false);

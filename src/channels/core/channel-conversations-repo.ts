@@ -384,10 +384,15 @@ export async function channelSyncState(
 
 export async function channelReplyStates(db: D1Database, tenantId: string, channel: string) {
   const { results } = await db
-    .prepare(`SELECT id,ai_paused,reply_scheduled_for FROM conversations
+    .prepare(`SELECT id,ai_paused,reply_scheduled_for,handoff_reason FROM conversations
       WHERE tenant_id=?1 AND channel=?2 AND (ai_paused=1 OR reply_scheduled_for IS NOT NULL)`)
     .bind(tenantId, channel)
-    .all<{ id: string; ai_paused: number; reply_scheduled_for: number | null }>();
+    .all<{
+      id: string;
+      ai_paused: number;
+      reply_scheduled_for: number | null;
+      handoff_reason: string | null;
+    }>();
   return results;
 }
 

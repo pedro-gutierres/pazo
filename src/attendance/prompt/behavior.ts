@@ -67,7 +67,8 @@ export function buildBehaviorSection(
   lines.push(
     '',
     'QUANDO VOCÊ NÃO SOUBER A RESPOSTA (INFORMAÇÃO NÃO CADASTRADA)',
-    '- Não invente nem chute. Diga com naturalidade que vai confirmar ou quem pode responder, e siga a orientação abaixo.',
+    '- Não invente nem chute. Antes de encaminhar, ajude com o que está cadastrado (base de conhecimento, catálogo e dados do negócio) e, se a pergunta for vaga, faça uma pergunta para entender o que a pessoa procura.',
+    '- Uma informação que falta não é motivo para encaminhar na primeira mensagem. Encaminhe por falta de informação só quando a pessoa aceitar a oferta de falar com alguém, pedir para falar com uma pessoa ou insistir na mesma dúvida depois dessa oferta.',
   );
   if (attendance.unfilled_fallback === 'aguardar_especialista') {
     const hoursRef =
@@ -75,7 +76,7 @@ export function buildBehaviorSection(
         ? 'horários de atendimento cadastrados na agenda da equipe'
         : cfg.hours || 'horário de atendimento cadastrado';
     lines.push(
-      `- Caso não possa, não deva ou não consiga responder uma pergunta, verifique o horário de atendimento ${humanOwner} (${hoursRef}):`,
+      `- Se mesmo assim não tiver a resposta, diga com naturalidade que não tem essa informação aqui e ofereça chamar ${isSolo ? 'o responsável' : 'alguém da equipe'}. Ao encaminhar, verifique o horário de atendimento ${humanOwner} (${hoursRef}):`,
       isSolo
         ? '- Se estiver dentro do horário de atendimento, peça para o cliente aguardar no mesmo chat porque o responsável vai esclarecer a dúvida e chame transferir_para_equipe.'
         : '- Se estiver dentro do horário comercial, peça para o cliente aguardar no mesmo chat porque um especialista vai esclarecer a dúvida e chame transferir_para_equipe.',
@@ -85,7 +86,7 @@ export function buildBehaviorSection(
     );
   } else if (attendance.unfilled_fallback === 'contato_suporte') {
     lines.push(
-      '- Caso não possa responder uma pergunta, chame transferir_para_equipe com support=true e um resumo curto da dúvida em reason. O servidor monta a orientação de suporte.',
+      '- Se mesmo assim não tiver a resposta, ofereça o contato do suporte. Quando a pessoa aceitar, pedir uma pessoa ou insistir, chame transferir_para_equipe com support=true e um resumo curto da dúvida em reason. O servidor monta a orientação de suporte.',
     );
   } else if (attendance.unfilled_fallback === 'contato_secundario') {
     lines.push(

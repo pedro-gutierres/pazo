@@ -30,7 +30,11 @@ const searchQuery = () =>
 function statusOf(c: (typeof dashboardState.conversations)[number], available: boolean) {
   const ready = available && (activeChatChannel() !== 'instagram' || Boolean(c.can_send));
   if (!ready) return { label: 'IA Desligada', tone: 'danger' } as const;
-  if (c.ai_paused !== 0) return { label: 'IA Pausada', tone: 'attention' } as const;
+  if (c.ai_paused !== 0)
+    return {
+      label: c.handoff_reason ? 'Atendimento humano' : 'IA pausada',
+      tone: 'attention',
+    } as const;
   return c.reply_scheduled_for != null
     ? ({ label: 'IA respondendo…', tone: 'ai' } as const)
     : ({ label: 'IA ativa', tone: 'ai' } as const);

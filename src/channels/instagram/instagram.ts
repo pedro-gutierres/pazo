@@ -128,7 +128,8 @@ function metaMediaUrl(url: string) {
   if (!/^[\x21-\x7e]+$/.test(url)) return false;
   try {
     const parsed = new URL(url);
-    const domains = ['fbcdn.net', 'cdninstagram.com', 'fbsbx.com'];
+    // Domínios de mídia da Meta: o link do anexo pode redirecionar entre eles.
+    const domains = ['fbcdn.net', 'cdninstagram.com', 'fbsbx.com', 'instagram.com', 'facebook.com'];
     return (
       parsed.protocol === 'https:' &&
       !parsed.port &&
@@ -384,7 +385,14 @@ export async function downloadInstagramMedia(attachment: InstagramAttachment) {
   const limit = instagramMediaLimit(attachment.type);
   let url = attachment.url;
   for (let hop = 0; hop <= 3; hop++) {
-    if (!metaMediaUrl(url)) throw new Error(hop ? 'redirect_origin' : 'origin');
+    if (!metaMediaUrl(url)) {
+      // Só o domínio vai para o log; o resto do link traz assinatura temporária.
+      let host = 'invalid';
+      try {
+        host = new URL(url).hostname;
+      } catch {}
+      throw new Error(`${hop ? 'redirect_origin' : 'origin'}:${host}`.slice(0, 80));
+    }
     const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(9000) });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');

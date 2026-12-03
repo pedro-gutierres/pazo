@@ -129,7 +129,7 @@ export function updateAiStatusUI() {
     (item) => item.id === dashboardState.activeConversationId,
   );
   const reason = dashboardState.activeAiPaused ? target?.handoff_reason : null;
-  for (const id of ['chatHandoffNotice', 'sideHandoffNotice']) {
+  for (const id of ['chatHandoffNotice']) {
     const notice = document.getElementById(id);
     if (!notice) continue;
     notice.classList.toggle('hidden', !reason);
@@ -179,13 +179,15 @@ export function updateAiStatusUI() {
 
   sideBtn.classList.remove('hidden');
   if (dashboardState.activeAiPaused) {
-    setBadge(badge, 'attention', 'Com a equipe');
-    setToggle(toggleBtn, 'primary', 'play', 'Reativar IA neste Chat');
+    // Transferência da IA: o contato precisa de alguém. Pausa pelo botão: só a IA parada.
+    const status = reason ? 'Precisa de atendimento humano' : 'IA pausada';
+    setBadge(badge, 'attention', status);
+    setToggle(toggleBtn, 'primary', 'play', 'Reativar IA');
     sideText.className = sideTones.attention;
-    sideText.textContent = 'IA Pausada (Você no controle)';
+    sideText.textContent = status;
   } else {
     setBadge(badge, 'ai', 'IA disponível');
-    setToggle(toggleBtn, 'secondary', 'pause', 'Pausar IA (Assumir)');
+    setToggle(toggleBtn, 'secondary', 'pause', 'Pausar IA');
     sideText.className = sideTones.ai;
     sideText.textContent = 'IA disponível nesta conversa';
   }

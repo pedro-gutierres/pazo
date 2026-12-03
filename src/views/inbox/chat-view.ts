@@ -74,7 +74,7 @@ export const INBOX_CHAT_VIEW_HTML = `
       </div>
 
       <div id="chatHandoffNotice" class="${notice} mx-4 mt-3" role="status">
-        <strong class="mb-0.5 block">Transferido para atendimento humano</strong>
+        <strong class="mb-0.5 block">Precisa de atendimento humano</strong>
         <span data-handoff-reason></span>
         <span data-handoff-resume class="mt-1 block"></span>
       </div>
@@ -118,12 +118,6 @@ export const INBOX_CHAT_VIEW_HTML = `
             <span id="sideAiStatusText" class="font-semibold text-pz-ink">Aguardando seleção</span>
             <button id="sideToggleAiBtn" type="button" class="hidden text-[12px] font-semibold text-pz-ink underline decoration-pz-control underline-offset-4 hover:decoration-current">Alterar</button>
           </div>
-        </div>
-
-        <div id="sideHandoffNotice" class="${notice}">
-          <strong class="mb-0.5 block">Transferido para atendimento humano</strong>
-          <span data-handoff-reason></span>
-          <span data-handoff-resume class="mt-1 block"></span>
         </div>
 
         <div id="chatTrackingHome" class="flex flex-col gap-3">

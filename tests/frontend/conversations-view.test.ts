@@ -41,7 +41,7 @@ test('Lista de conversas mostra o estado da IA e marca a conversa aberta', () =>
               time: 'Ontem',
               preview: 'Obrigado',
               outgoing: false,
-              status: { label: 'IA Pausada', tone: 'attention' },
+              status: { label: 'IA pausada', tone: 'attention' },
               selected: false,
             },
           ],

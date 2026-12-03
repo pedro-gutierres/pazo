@@ -4551,7 +4551,7 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
   }
 });
 
-test('Transferência aparece na conversa e no painel lateral e some ao reativar', async () => {
+test('Transferência aparece uma vez, na conversa, e some ao reativar', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
     window.currentAccess = { can_operate: true };
@@ -4561,17 +4561,23 @@ test('Transferência aparece na conversa e no painel lateral e some ao reativar'
     ];
     window.pazoState.activeAiPaused = true;
     window.updateAiStatusUI();
-    for (const id of ['chatHandoffNotice', 'sideHandoffNotice']) {
-      const notice = window.document.getElementById(id)!;
-      assert.equal(notice.classList.contains('hidden'), false);
-      const reason = notice.querySelector('[data-handoff-reason]')!;
-      assert.equal(reason.textContent, '<b>Motivo</b>');
-      assert.equal(reason.children.length, 0);
-    }
+    const notice = window.document.getElementById('chatHandoffNotice')!;
+    assert.equal(notice.classList.contains('hidden'), false);
+    assert.match(notice.textContent!, /Precisa de atendimento humano/);
+    const reason = notice.querySelector('[data-handoff-reason]')!;
+    assert.equal(reason.textContent, '<b>Motivo</b>');
+    assert.equal(reason.children.length, 0);
+    assert.equal(window.document.getElementById('sideHandoffNotice'), null);
+    assert.equal(
+      window.document.getElementById('activeAiBadge')!.textContent,
+      'Precisa de atendimento humano',
+    );
+    window.pazoState.conversations[0].handoff_reason = null;
+    window.updateAiStatusUI();
+    assert.equal(window.document.getElementById('activeAiBadge')!.textContent, 'IA pausada');
     window.pazoState.activeAiPaused = false;
     window.updateAiStatusUI();
-    assert.ok(window.document.getElementById('chatHandoffNotice')!.classList.contains('hidden'));
-    assert.ok(window.document.getElementById('sideHandoffNotice')!.classList.contains('hidden'));
+    assert.ok(notice.classList.contains('hidden'));
   } finally {
     await window.happyDOM.close();
   }
@@ -4610,7 +4616,7 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
       })) as any;
     await window.checkSync();
     assert.match(label('pending'), /IA ativa/);
-    assert.match(label('idle'), /IA Pausada/);
+    assert.match(label('idle'), /IA pausada/);
   } finally {
     await window.happyDOM.close();
   }

@@ -27,7 +27,11 @@ export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | nul
 
   const faq = rule.steps.faq_items;
   if (faq && faq.length > 0) {
-    lines.push('', 'BASE DE CONHECIMENTO');
+    lines.push(
+      '',
+      'BASE DE CONHECIMENTO',
+      '- Respostas definidas pelo negócio. Quando o contato perguntar algo que corresponde a uma pergunta abaixo, mesmo com outras palavras, responda com a resposta cadastrada: adapte o tom, não mude o sentido. Ela vale mesmo que o catálogo ou outros dados estejam incompletos, e vem antes de qualquer encaminhamento.',
+    );
     for (const { question, answer, target_id } of faq) {
       lines.push(
         `- ${target_id ? `Sobre: ${targetName(target_id)} | ` : ''}Pergunta: ${question} | Resposta: ${answer}`,

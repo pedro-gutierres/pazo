@@ -39,20 +39,24 @@ export async function checkSync() {
       coreState.highestKnownMsgId = data.latest_id;
       await loadConversations(true);
     } else if (Array.isArray(data.reply_states)) {
-      const states = new Map<string, { ai_paused: number; reply_scheduled_for: number | null }>(
-        data.reply_states.map((state) => [state.id, state]),
-      );
+      const states = new Map<
+        string,
+        { ai_paused: number; reply_scheduled_for: number | null; handoff_reason?: string | null }
+      >(data.reply_states.map((state) => [state.id, state]));
       let changed = false;
       for (const conversation of coreState.conversations) {
         const state = states.get(conversation.id);
         const paused = state?.ai_paused ?? 0;
         const scheduled = state?.reply_scheduled_for ?? null;
+        const handoff = state?.handoff_reason ?? null;
         if (
           conversation.ai_paused !== paused ||
-          (conversation.reply_scheduled_for ?? null) !== scheduled
+          (conversation.reply_scheduled_for ?? null) !== scheduled ||
+          (conversation.handoff_reason ?? null) !== handoff
         ) {
           conversation.ai_paused = paused;
           conversation.reply_scheduled_for = scheduled;
+          conversation.handoff_reason = handoff;
           changed = true;
         }
       }
