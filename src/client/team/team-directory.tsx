@@ -80,7 +80,7 @@ export function WorkspaceChecks({
   selected: string[];
 }) {
   if (!workspaces.length)
-    return <p class="col-span-full m-0 text-[13px] text-pz-muted">Nenhum workspace ativo cadastrado ainda.</p>;
+    return <p class="col-span-full m-0 text-[13px] text-pz-muted">Nenhum negócio ativo cadastrado ainda.</p>;
   return (
     <>
       {workspaces.map((workspace) => (

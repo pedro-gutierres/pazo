@@ -151,7 +151,7 @@ function meetingHint(serviceId: string, professionals: unknown[]) {
   if (serviceId && !professionals.length)
     return state.meeting.solo
       ? 'Configure seus horários em Configurações para agendar reuniões.'
-      : 'Vincule pelo menos um closer ao serviço no catálogo.';
+      : 'Vincule ao serviço, no catálogo, pelo menos um profissional que faça a reunião.';
   return '';
 }
 
@@ -406,7 +406,7 @@ export async function refreshMeetingOptions(
     hint:
       state.meeting.solo || window.isSoloWorkspace?.() === true
         ? 'Carregando serviços…'
-        : 'Carregando serviços e closers…',
+        : 'Carregando serviços e profissionais…',
   });
   try {
     const data = await catalogApi.list(activeWorkspace);

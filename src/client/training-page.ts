@@ -93,7 +93,7 @@ async function saveBusinessConfig() {
   const wsNameEl = document.getElementById('wsEditName') as HTMLInputElement | null;
   const workspaceName = wsNameEl?.value.trim() || '';
   if (wsNameEl && (workspaceName.length < 2 || workspaceName.length > 120)) {
-    window.pazoUI.formError(form, 'O nome do workspace deve ter entre 2 e 120 caracteres.');
+    window.pazoUI.formError(form, 'O nome do negócio deve ter entre 2 e 120 caracteres.');
     return;
   }
 

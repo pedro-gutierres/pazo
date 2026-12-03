@@ -35,10 +35,10 @@ export function isWorkspaceSelected() {
 export async function loadSidebarWorkspaces() {
   try {
     const res = await fetch('/api/workspaces');
-    if (!res.ok) throw new Error('Falha ao consultar os workspaces (' + res.status + ').');
+    if (!res.ok) throw new Error('Falha ao consultar os negócios (' + res.status + ').');
     const data = await res.json();
     if (!Array.isArray(data.workspaces))
-      throw new Error('Resposta inválida ao consultar os workspaces.');
+      throw new Error('Resposta inválida ao consultar os negócios.');
     availableWorkspaces = data.workspaces;
     hasTeamDirectory = data.hasTeamDirectory === true;
     if (data.userSlug && window.__PAZO_CONTEXT__) {
@@ -50,7 +50,7 @@ export async function loadSidebarWorkspaces() {
     document.getElementById('overviewEmptyState').hidden = !empty;
     document.getElementById('overviewContent').hidden = empty;
   } catch (err) {
-    console.debug('Falha ao carregar workspaces:', err);
+    console.debug('Falha ao carregar negócios:', err);
   }
 }
 
@@ -65,16 +65,16 @@ function renderSidebarWorkspaces() {
 
   if (labelEl) {
     if (currentActiveWorkspace) {
-      labelEl.textContent = currentActiveWorkspace.name || 'Meu workspace';
+      labelEl.textContent = currentActiveWorkspace.name || 'Meu negócio';
       renderHtml(iconEl, raw(icon('workspace-active', 'pazo-nav-icon')));
     } else {
-      labelEl.textContent = 'Selecione um workspace';
+      labelEl.textContent = 'Selecione um negócio';
       renderHtml(iconEl, raw(icon('workspace', 'pazo-nav-icon')));
     }
   }
 
   const workspaceName = document.getElementById('homeWorkspaceName');
-  if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || 'Meu workspace';
+  if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || 'Meu negócio';
 
   const list = document.getElementById('sidebarWorkspacesList');
   if (!list) return;
@@ -93,7 +93,7 @@ function renderSidebarWorkspaces() {
             ${isCurrent ? raw(icon('check')) : ''}
           </button>`;
         })}`
-      : html`<p class="pazo-ws-empty">Nenhum workspace encontrado.</p>`,
+      : html`<p class="pazo-ws-empty">Nenhum negócio encontrado.</p>`,
   );
 }
 
@@ -174,7 +174,7 @@ export async function handleCreateWorkspaceSubmit(event) {
 
   if (name.length < 2 || name.length > 120) {
     if (errorBox && errorText) {
-      errorText.textContent = 'O nome do workspace deve ter entre 2 e 120 caracteres.';
+      errorText.textContent = 'O nome do negócio deve ter entre 2 e 120 caracteres.';
       errorBox.classList.remove('hidden');
     }
     return;
@@ -205,21 +205,21 @@ export async function handleCreateWorkspaceSubmit(event) {
           planLink.classList.remove('hidden');
         }
       }
-      throw new Error(data.error || 'Não foi possível criar o workspace.');
+      throw new Error(data.error || 'Não foi possível criar o negócio.');
     }
     closeCreateWorkspaceModal();
-    showToast('Workspace criado com sucesso!', 'emerald');
+    showToast('Negócio criado com sucesso!', 'emerald');
     await loadSidebarWorkspaces();
     if (data.workspace?.slug) navigateToWorkspace(data.workspace.slug, '#workspace-settings');
   } catch (err) {
     if (errorBox && errorText) {
-      errorText.textContent = err.message || 'Erro ao criar workspace.';
+      errorText.textContent = err.message || 'Erro ao criar negócio.';
       errorBox.classList.remove('hidden');
     }
   } finally {
     if (btn) {
       btn.disabled = false;
-      renderHtml(btn, html`<span>Criar workspace</span>`);
+      renderHtml(btn, html`<span>Criar negócio</span>`);
     }
   }
 }

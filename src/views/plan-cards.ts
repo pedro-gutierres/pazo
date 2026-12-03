@@ -5,7 +5,7 @@ import { escapeHtml } from '../shared/http';
 export function planFeatures(tier: string, plan: PlanOffer | (typeof PLANS)[keyof typeof PLANS]) {
   return [
     plan.workspaces === null
-      ? 'Workspaces ilimitados'
+      ? 'Negócios ilimitados'
       : `Até ${plan.workspaces} ${plan.workspaces === 1 ? 'workspace ativo' : 'workspaces ativos'}`,
     plan.responses === null
       ? 'Respostas automáticas com IA ilimitadas'

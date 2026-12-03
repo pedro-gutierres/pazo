@@ -30,7 +30,7 @@ function ChannelLine({ channel, enabled, allow_catalog_actions }: RuleChannel) {
       <Badge tone={enabled ? 'ai' : 'neutral'} marker>
         {enabled ? 'IA ligada' : 'IA desligada'}
       </Badge>
-      {allow_catalog_actions && <Badge tone="attention">Ações fora da regra</Badge>}
+      {allow_catalog_actions && <Badge tone="attention">Vende fora da regra</Badge>}
     </li>
   );
 }

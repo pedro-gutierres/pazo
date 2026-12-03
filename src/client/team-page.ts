@@ -44,10 +44,10 @@ function setSlugStatus(message: string, tone: 'neutral' | 'ok' | 'error' = 'neut
 }
 
 function workspaceLabels(allWorkspaces: boolean, workspaceIds: string[]): string {
-  if (allWorkspaces) return 'Todos os workspaces';
+  if (allWorkspaces) return 'Todos os negócios';
   const map = new Map((teamState?.workspaces ?? []).map((w) => [w.id, w.name]));
   const names = workspaceIds.map((id) => map.get(id)).filter((n): n is string => Boolean(n));
-  if (!names.length) return 'Nenhum workspace ativo';
+  if (!names.length) return 'Nenhum negócio ativo';
   if (names.length <= 2) return names.join(', ');
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
@@ -347,7 +347,7 @@ async function handleSendTeamInvite(event: Event) {
       );
 
   if (!allWorkspaces && workspaceIds.length === 0) {
-    showToast('Selecione pelo menos um workspace ou marque "Todos os workspaces".', 'amber');
+    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
     return;
   }
 
@@ -464,7 +464,7 @@ async function handleSaveTeamMemberEdit(event: Event) {
       );
 
   if (!allWorkspaces && workspaceIds.length === 0) {
-    showToast('Selecione pelo menos um workspace ou marque "Todos os workspaces".', 'amber');
+    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
     return;
   }
 

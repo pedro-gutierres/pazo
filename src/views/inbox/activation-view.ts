@@ -23,7 +23,7 @@ function activationChannelFormHtml(channel: SupportedChannel) {
           </div>
         </div>
         <div class="flex items-start gap-1.5">
-          <label class="${checkLine}"><input id="allowCatalogActions" type="checkbox" class="${pz.checkbox} mt-0.5"> Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro da regra</label>
+          <label class="${checkLine}"><input id="allowCatalogActions" type="checkbox" class="${pz.checkbox} mt-0.5"> Permitir que a IA também venda ou agende itens do catálogo que não estão nesta regra</label>
           <button type="button" class="${pz.help} mt-0.5" data-allow-catalog-help aria-label="Ajuda sobre vendas e agendamentos fora da regra" data-pazo-help="Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.&#10;&#10;Desmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe." data-pazo-help-hover>?</button>
         </div>
         ${channel === 'whatsapp' ? `<label class="${checkLine}"><input id="whatsAppTypingIndicator" type="checkbox" class="${pz.checkbox} mt-0.5"> Marcar mensagens como lidas e mostrar que a IA está digitando</label>` : ''}

@@ -30,7 +30,7 @@ const table = (bodyId: string, first: string, loading = '') => `
               <tr>
                 <th class="px-4 py-2.5 font-medium">${first}</th>
                 <th class="px-4 py-2.5 font-medium">Papel</th>
-                <th class="px-4 py-2.5 font-medium">Workspaces liberados</th>
+                <th class="px-4 py-2.5 font-medium">Negócios liberados</th>
                 <th class="px-4 py-2.5 text-right font-medium">Ações</th>
               </tr>
             </thead>
@@ -108,16 +108,16 @@ export const INBOX_TEAM_VIEW_HTML = `
         <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
           <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Papel na equipe *</legend>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            ${roleOption('teamInviteRole', 'member', 'Atendente', 'Acessa apenas Conversas, Funil e Agenda dos workspaces liberados.', true)}
-            ${roleOption('teamInviteRole', 'admin', 'Gestor', 'Configura e opera os workspaces liberados + Visão geral filtrada. Sem Equipe ou Plano.')}
+            ${roleOption('teamInviteRole', 'member', 'Atendente', 'Acessa apenas Conversas, Funil e Agenda dos negócios liberados.', true)}
+            ${roleOption('teamInviteRole', 'admin', 'Gestor', 'Configura e opera os negócios liberados + Visão geral filtrada. Sem Equipe ou Plano.')}
           </div>
         </fieldset>
 
         <fieldset class="m-0 flex flex-col gap-3 border-0 border-t border-pz-line p-0 pt-4">
-          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Workspaces liberados *</legend>
+          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Negócios liberados *</legend>
           <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
             <input type="checkbox" id="teamInviteAllWorkspaces" checked class="${pz.checkbox}">
-            <span>Todos os workspaces (inclui novos workspaces criados no futuro)</span>
+            <span>Todos os negócios (inclui novos negócios criados no futuro)</span>
           </label>
           <div id="teamInviteWorkspacesList" class="hidden grid grid-cols-1 gap-2 sm:grid-cols-2"></div>
         </fieldset>

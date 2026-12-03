@@ -22,7 +22,7 @@ import { workspaceCrmRoutes } from '../routes/crm';
 class WorkspaceLimitError extends Error {
   constructor(plan: string, limit: number) {
     super(
-      `O plano ${plan} permite até ${limit} ${limit === 1 ? 'workspace ativo' : 'workspaces ativos'}.`,
+      `O plano ${plan} permite até ${limit} ${limit === 1 ? 'negócio ativo' : 'negócios ativos'}.`,
     );
   }
 }
@@ -254,7 +254,7 @@ async function updateWorkspace(db: D1Database, tenant: Tenant, body: unknown) {
       tenant.id,
     )
     .run();
-  if (!result.meta.changes) throw new Error('Workspace inativo ou não encontrado.');
+  if (!result.meta.changes) throw new Error('Negócio inativo ou não encontrado.');
   if (modules && Object.hasOwn(modules, 'health')) {
     const freshRow = await db
       .prepare('SELECT bot_config, modules_json FROM tenants WHERE id = ?1')
@@ -303,7 +303,7 @@ export async function handleWorkspaceRoutes(
       if (method === 'POST') {
         if (account.portal.kind === 'team') {
           return jsonResponse(
-            { error: 'Novos workspaces só podem ser criados pelo titular no painel principal.' },
+            { error: 'Novos negócios só podem ser criados pelo titular no painel principal.' },
             403,
           );
         }
@@ -323,7 +323,7 @@ export async function handleWorkspaceRoutes(
     );
     if (crm) return crm;
     if (!context.canManageWorkspace) {
-      return jsonResponse({ error: 'Acesso exclusivo à administração do workspace.' }, 403);
+      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     }
     const { tenant, user } = context;
     const tracking = await handleTrackingRoutes(request, env, path, tenant);

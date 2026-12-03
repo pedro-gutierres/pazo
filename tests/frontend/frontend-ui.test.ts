@@ -636,7 +636,7 @@ test('Business settings reveals questions progressively, toggles health/online/s
     // 1ª abertura: apenas a pergunta 1 (solo/equipe) aparece; demais passos e blocos ocultos; nome do workspace no topo com aviso
     assert.match(
       doc.getElementById('wsWorkspaceIdentityCard')!.textContent || '',
-      /apenas para identificar este espaço de trabalho/i,
+      /Como este negócio aparece no seletor/i,
     );
     assert.equal(doc.getElementById('wsStepTeam')!.hidden, false);
     assert.equal(doc.getElementById('wsStepHealth')!.hidden, true);
@@ -1398,7 +1398,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       const catalogLabel = doc.getElementById(`allowCatalogActions${suffix}`)!.closest('label')!;
       assert.equal(
         catalogLabel.textContent?.trim(),
-        'Permitir vendas e agendamentos de serviços e produtos que não estão cadastrados dentro da regra',
+        'Permitir que a IA também venda ou agende itens do catálogo que não estão nesta regra',
       );
       assert.match(
         catalogLabel.nextElementSibling?.getAttribute('data-pazo-help') ?? '',
@@ -2489,7 +2489,7 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
 
     const selector = doc.getElementById('sidebarWorkspaceBtn')!;
     const list = doc.getElementById('sidebarWorkspacesList')!;
-    assert.equal(doc.getElementById('sidebarWsLabel')!.textContent, 'Selecione um workspace');
+    assert.equal(doc.getElementById('sidebarWsLabel')!.textContent, 'Selecione um negócio');
     selector.click();
     assert.deepEqual(
       [...list.querySelectorAll('button')].map((button) => button.dataset.workspaceSlug),
@@ -3533,7 +3533,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
         return new window.Response(
           JSON.stringify({
             code: 'WORKSPACE_LIMIT_REACHED',
-            error: 'O plano Free permite até 1 workspace ativo.',
+            error: 'O plano Free permite até 1 negócio ativo.',
           }),
           { status: 403 },
         );
@@ -3557,7 +3557,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     });
     assert.match(
       window.document.getElementById('createWsErrorText')!.textContent,
-      /Free.*1 workspace ativo/,
+      /Free.*1 negócio ativo/,
     );
     assert.equal(link.getAttribute('href'), '/u_test/ws_own#plan');
     assert.equal(link.classList.contains('hidden'), false);
@@ -3980,7 +3980,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     const channelLines = [...cards[1].querySelectorAll<HTMLElement>('[data-rule-channel]')];
     assert.deepEqual(
       channelLines.map((line) => line.textContent),
-      ['WhatsAppIA desligada', 'InstagramIA ligadaAções fora da regra'],
+      ['WhatsAppIA desligada', 'InstagramIA ligadaVende fora da regra'],
     );
     assert.equal(cards[1].querySelector('svg')!.getAttribute('aria-hidden'), 'true');
     assert.equal(cards[2].querySelector('[data-rule-channel]'), null);
@@ -4895,7 +4895,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
     assert.equal(doc.getElementById('connectionStatusChannels')!.hidden, true);
     assert.match(
       doc.getElementById('connectionStatusMessage')!.textContent,
-      /Selecione um workspace/,
+      /Selecione um negócio/,
     );
     doc.body.click();
     assert.equal(doc.getElementById('connectionStatusPopover')!.hidden, true);
@@ -5280,7 +5280,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     assert.equal(doc.getElementById('overviewEmptyState')!.hidden, true);
     assert.match(
       doc.getElementById('overviewStatus')!.textContent,
-      /Você ainda não gerencia nenhum workspace/,
+      /Você ainda não gerencia nenhum negócio/,
     );
     assert.deepEqual(rowLinks(), []);
     assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent, /Negócio C/);
@@ -5918,7 +5918,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     assert.equal(objectiveRow.querySelector('.pazo-description'), null);
     assert.match(
       objectiveRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!,
-      /Se o lead for qualificado/,
+      /Se o contato tiver o perfil/,
     );
     objective.checked = true;
     click('continueRuleObjective');
@@ -6009,14 +6009,14 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     assert.ok(
       closers
         .closest('[data-meeting-closers-field]')
-        ?.querySelector('[aria-label="Ajuda sobre closer"]'),
+        ?.querySelector('[aria-label="Ajuda sobre quem faz a reunião"]'),
     );
     const choices = [...closers.querySelectorAll<HTMLInputElement>('[name="professional_ids"]')];
     assert.deepEqual(
       choices.map((choice) => choice.value),
       ['1', '2'],
     );
-    assert.match(closers.querySelector('summary')!.textContent!, /Selecione os closers/);
+    assert.match(closers.querySelector('summary')!.textContent!, /Selecione quem faz a reunião/);
     for (const choice of choices) choice.click();
     assert.match(closers.querySelector('summary')!.textContent!, /Ana, Gil/);
     const policy = schedule.querySelector<HTMLSelectElement>('select')!;

@@ -421,7 +421,7 @@ export async function handleTrackingRoutes(
       );
     }
     if (String(error).includes('WORKSPACE_WEBHOOK_LIMIT'))
-      return jsonResponse({ error: 'O workspace já possui cinco webhooks.' }, 409);
+      return jsonResponse({ error: 'O negócio já possui cinco webhooks.' }, 409);
     if (String(error).includes('tracking_capi_credentials'))
       return jsonResponse({ error: 'Informe o Dataset ID e o token para ativar a CAPI.' }, 400);
     console.error('[TRACKING_API] Não foi possível concluir a operação.');

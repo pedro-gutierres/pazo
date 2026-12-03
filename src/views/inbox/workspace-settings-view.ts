@@ -52,11 +52,11 @@ export const INBOX_WORKSPACE_SETTINGS_VIEW_HTML = `
       <form id="businessConfigForm" class="flex flex-col gap-4">
         <section id="wsWorkspaceIdentityCard" class="${pz.panel} flex flex-col gap-3 p-5">
           <div class="flex flex-col gap-1">
-            <h3 class="m-0 text-base font-semibold text-pz-ink">Nome do workspace</h3>
-            <p class="${pz.hint}">Esse nome serve apenas para identificar este espaço de trabalho. Ele não se refere ao seu nome nem ao nome do seu negócio.</p>
+            <h3 class="m-0 text-base font-semibold text-pz-ink">Nome no painel</h3>
+            <p class="${pz.hint}">Como este negócio aparece no seletor e na Visão geral. Só você e sua equipe veem esse nome; para os clientes, a IA usa o nome do negócio informado abaixo.</p>
           </div>
           <label class="${pz.field}">
-            <span class="sr-only">Nome do workspace</span>
+            <span class="sr-only">Nome no painel</span>
             <input id="wsEditName" required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="${pz.control} max-w-md">
           </label>
         </section>

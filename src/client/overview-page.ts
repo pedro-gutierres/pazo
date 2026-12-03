@@ -63,7 +63,7 @@ async function loadOverviewView(background = false) {
   const controller = new AbortController();
   overviewRequest = controller;
   if (!view.overview) {
-    view.status = 'Carregando workspaces…';
+    view.status = 'Carregando negócios…';
     draw();
   }
   try {

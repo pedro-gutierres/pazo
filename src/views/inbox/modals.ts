@@ -257,24 +257,24 @@ export const INBOX_MODALS_HTML = `
   <dialog id="modalCreateWorkspace" aria-labelledby="createWorkspaceTitle" class="pazo-native-modal">
     <div class="${pz.dialogCard} max-w-md">
       <div class="${pz.dialogHead}">
-        <h3 id="createWorkspaceTitle" class="${pz.dialogTitle}">Criar novo workspace</h3>
+        <h3 id="createWorkspaceTitle" class="${pz.dialogTitle}">Criar novo negócio</h3>
         <button type="button" data-close-create-workspace class="${pz.iconButton}" aria-label="Fechar">${icon('close', 'h-4 w-4')}</button>
       </div>
       <div class="${pz.dialogBody}">
-        <p class="${pz.hint}">Cada workspace possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.</p>
+        <p class="${pz.hint}">Cada negócio possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.</p>
         <div id="createWsErrorMessage" class="hidden flex flex-wrap items-center gap-2 rounded-lg bg-pz-danger-soft p-3 text-[13px] text-pz-danger">
           <span id="createWsErrorText" role="alert"></span>
           <a id="createWsPlanLink" class="hidden font-semibold text-pz-danger underline" href="#plan">Ver meu plano</a>
         </div>
         <form id="formCreateWorkspace" class="flex flex-col gap-4">
           <div class="${pz.field}">
-            <label for="newWorkspaceName">Nome do workspace *</label>
+            <label for="newWorkspaceName">Nome do negócio *</label>
             <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="${pz.control}">
             <p class="${pz.hint}">Esse nome serve apenas para identificar este espaço de trabalho no menu. Você definirá seu nome ou o nome do negócio em Configurações.</p>
           </div>
           <div class="${pz.dialogFoot}">
             <button type="button" data-close-create-workspace class="${pz.secondary}">Cancelar</button>
-            <button type="submit" id="btnSubmitCreateWorkspace" class="${pz.primary}">Criar workspace</button>
+            <button type="submit" id="btnSubmitCreateWorkspace" class="${pz.primary}">Criar negócio</button>
           </div>
         </form>
       </div>
@@ -351,10 +351,10 @@ export const INBOX_MODALS_HTML = `
         </fieldset>
 
         <fieldset class="m-0 flex flex-col gap-3 border-0 border-t border-pz-line p-0 pt-4">
-          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Workspaces liberados</legend>
+          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Negócios liberados</legend>
           <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
             <input type="checkbox" id="teamEditAllWorkspaces" class="${pz.checkbox}">
-            <span>Todos os workspaces (inclui futuros)</span>
+            <span>Todos os negócios (inclui futuros)</span>
           </label>
           <div id="teamEditWorkspacesList" class="custom-scroll hidden grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"></div>
         </fieldset>

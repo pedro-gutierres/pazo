@@ -133,7 +133,7 @@ function validateRule(
     stageIds.length > 30 ||
     stageIds.some((id) => typeof id !== 'string' || !open.has(id))
   ) {
-    throw new CrmInputError('Selecione estágios abertos do workspace.');
+    throw new CrmInputError('Selecione estágios abertos do negócio.');
   }
   const template = messageMode === 'meta_template';
   const message = template

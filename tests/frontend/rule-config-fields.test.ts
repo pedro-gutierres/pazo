@@ -184,7 +184,7 @@ test('Encaminhamento mostra telefone no chat e reunião no agendamento', () => {
     assert.ok(online.find('label[for="ruleMeetingService"] + [aria-label="Ajuda sobre serviço"]'));
     assert.equal(
       online.find('[data-refresh-professionals]').textContent,
-      'Atualizar serviços e closers',
+      'Atualizar serviços e profissionais',
     );
   } finally {
     online.cleanup();

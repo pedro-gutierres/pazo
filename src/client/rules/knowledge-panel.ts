@@ -99,7 +99,7 @@ function offerContent(): KnowledgeOffers {
         fact: {
           label: 'Encaminhamento',
           value: phone
-            ? `envia o contato de WhatsApp ${phone} para o lead continuar o atendimento.`
+            ? `envia o contato de WhatsApp ${phone} para o contato continuar o atendimento.`
             : 'continua o atendimento neste mesmo chat com você ou sua equipe.',
         },
       };

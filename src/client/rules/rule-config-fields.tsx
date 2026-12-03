@@ -62,11 +62,11 @@ export type ConfigActions = {
 
 const roomLinkHelp = 'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
 const meetingServiceHelp =
-  'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao lead.';
+  'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao contato.';
 const closerHelp =
-  'Selecione uma ou mais pessoas para realizar as reuniões. Cadastre cada uma como profissional na Agenda Pazo. A IA usa a disponibilidade de cada agenda para marcar a reunião.';
+  'Selecione uma ou mais pessoas para realizar as reuniões. Na área de vendas, essa pessoa costuma ser chamada de closer. Cadastre cada uma como profissional em Agenda > Profissionais. A IA usa a disponibilidade de cada agenda para marcar a reunião.';
 export const qualificationHelp =
-  'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o lead está pronto para seguir com o atendimento.';
+  'Adicione pelo menos uma pergunta. A IA usa as respostas para decidir se o contato está pronto para seguir com o atendimento.';
 
 /** Nome da regra e objetivo atual. */
 export function RuleIdentity({
@@ -311,8 +311,8 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
         </FieldShell>
         <div class="flex flex-col gap-1.5" data-meeting-closers-field hidden={closersHidden}>
           <span class="flex items-center gap-1.5 text-sm font-medium text-pz-ink">
-            Closer
-            <HelpButton title="Closer" text={closerHelp} />
+            Quem faz a reunião (closer)
+            <HelpButton title="Quem faz a reunião" text={closerHelp} />
           </span>
           <details class="group relative" data-meeting-closers>
             <summary
@@ -322,7 +322,7 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
               )}
             >
               <span data-closer-summary class="truncate">
-                {names.join(', ') || 'Selecione os closers'}
+                {names.join(', ') || 'Selecione quem faz a reunião'}
               </span>
               <span aria-hidden="true" class="text-pz-muted">
                 ⌄
@@ -334,7 +334,7 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
               onChange={() => actions.onClosers()}
             >
               {!meeting.loaded ? (
-                <p class="m-0 text-[13px] text-pz-muted">Carregando closers…</p>
+                <p class="m-0 text-[13px] text-pz-muted">Carregando profissionais…</p>
               ) : meeting.professionals.length ? (
                 meeting.professionals.map((pro) => (
                   <label key={pro.id} class="flex cursor-pointer items-center gap-2.5 text-sm text-pz-ink">
@@ -361,7 +361,7 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
       </p>
       <div>
         <Button variant="ghost" data-refresh-professionals="" disabled={meeting.loading} onClick={() => actions.onRefreshMeeting()}>
-          {soloCopy ? 'Atualizar serviços' : 'Atualizar serviços e closers'}
+          {soloCopy ? 'Atualizar serviços' : 'Atualizar serviços e profissionais'}
         </Button>
       </div>
     </div>
@@ -386,7 +386,7 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
             { value: '', label: 'Selecione' },
             {
               value: 'chat',
-              label: 'Transferir atendimento enviando um contato e pedindo para o lead enviar mensagem',
+              label: 'Enviar ao contato o WhatsApp de quem vai continuar o atendimento',
             },
             { value: 'local_agenda_with_room_link', label: 'Agendar reunião no Google Meet ou no Zoom' },
           ]}
@@ -433,11 +433,11 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
               {
                 value: 'customer_preference',
                 label:
-                  'Perguntar o dia e o horário de preferência do lead e sugerir o próximo horário livre se estiver ocupado',
+                  'Perguntar o dia e o horário de preferência do contato e sugerir o próximo horário livre se estiver ocupado',
               },
               {
                 value: 'earliest_available',
-                label: 'Oferecer o horário livre mais próximo, pelo menos 3 horas após o lead concordar em prosseguir',
+                label: 'Oferecer o horário livre mais próximo, pelo menos 3 horas após o contato concordar em prosseguir',
               },
             ]}
           />

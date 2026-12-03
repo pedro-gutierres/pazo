@@ -152,7 +152,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (tabId === 'plan' && (isTeamPortal() || !coreState.currentUser?.canManageBilling))
       fallback();
     if (tabId === 'followup' && !followupAvailable()) {
-      showToast('Você não tem acesso ao Follow-up deste workspace.', 'amber');
+      showToast('Você não tem acesso ao Follow-up deste negócio.', 'amber');
       fallback();
     }
     if (hasWorkspace) {

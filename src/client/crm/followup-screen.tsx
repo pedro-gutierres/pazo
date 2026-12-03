@@ -408,7 +408,7 @@ export const auditReasons: Record<string, string> = {
   history_cleared: 'Histórico limpo',
   template_unavailable: 'Modelo aprovado indisponível',
   response_quota: 'Limite de respostas do plano atingido',
-  workspace_response_quota: 'Limite de respostas deste workspace atingido',
+  workspace_response_quota: 'Limite de respostas deste negócio atingido',
   ai_unavailable: 'IA temporariamente indisponível',
   meta_131047: 'Janela de envio do WhatsApp encerrada',
   preparation_failed: 'Não foi possível preparar a mensagem',

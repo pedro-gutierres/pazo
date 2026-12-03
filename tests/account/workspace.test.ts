@@ -202,7 +202,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   );
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
-  assert.ok(homeHtml.includes('Negócios') || homeHtml.includes('Workspaces'));
+  assert.ok(homeHtml.includes('Negócios') || homeHtml.includes('negócio'));
   assert.ok(!homeHtml.includes('Dona Alpha'));
   assert.equal(
     (
@@ -213,11 +213,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
     )?.name,
     '',
   );
-  assert.ok(
-    homeHtml.includes('Criar novo workspace') ||
-      homeHtml.includes('Criar meu primeiro workspace') ||
-      homeHtml.includes('Novo Workspace'),
-  );
+  assert.ok(homeHtml.includes('Criar novo negócio') || homeHtml.includes('Criar primeiro negócio'));
 
   // Visiting /login while authenticated redirects to /:userSlug/dashboard
   const loginVisit = await worker.fetch(
@@ -1096,7 +1092,7 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
   assert.deepEqual(results.map((result) => result.status).sort(), [201, 403]);
   const blocked = (await results.find((result) => result.status === 403)!.json()) as any;
   assert.equal(blocked.code, 'WORKSPACE_LIMIT_REACHED');
-  assert.match(blocked.error, /Free.*1 workspace ativo/);
+  assert.match(blocked.error, /Free.*1 negócio ativo/);
 
   const id = await db.prepare("SELECT id FROM users WHERE email='limits@pazo.test'").first('id');
   await db.prepare('UPDATE tenants SET active=0 WHERE owner_user_id=?1').bind(id).run();
@@ -1126,7 +1122,7 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
     .run();
   const downgraded = await create(owner, 'Negócio após o vencimento');
   assert.equal(downgraded.status, 403);
-  assert.match(((await downgraded.json()) as any).error, /Free.*1 workspace ativo/);
+  assert.match(((await downgraded.json()) as any).error, /Free.*1 negócio ativo/);
 });
 
 import {

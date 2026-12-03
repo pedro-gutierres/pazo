@@ -109,7 +109,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
         <p>Respeita expedientes individuais, intervalos de almoço, bloqueios de horário e a duração de cada serviço antes de sugerir qualquer vaga disponível.</p>
       </article>
       <article class="pazo-capability-item">
-        <h3>Transbordo humano com espelho ao vivo</h3>
+        <h3>Sua equipe assume quando quiser</h3>
         <p>Acompanhe todas as conversas em tempo real. Quando alguém da equipe assume o atendimento, a IA pausa automaticamente naquele contato.</p>
       </article>
       <article class="pazo-capability-item">

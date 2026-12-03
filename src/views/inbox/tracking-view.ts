@@ -12,7 +12,7 @@ const smallNote = 'text-[12px] font-normal text-pz-muted';
 
 const capiEvents = [
   ['lead_on_ad_message', 'Primeira mensagem de anúncio'],
-  ['qualified_on_handoff', 'Transbordo pela IA'],
+  ['qualified_on_handoff', 'Contato passado para a equipe'],
   ['schedule_on_appointment', 'Agendamento criado'],
   ['purchase_manual', 'Venda registrada no chat'],
 ];

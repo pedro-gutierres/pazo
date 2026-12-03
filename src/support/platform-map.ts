@@ -16,7 +16,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Visão geral',
     where: 'primeiro item do menu lateral (ou clicando na logo)',
     purpose:
-      'resumo da conta: os negócios (workspaces) da conta, os resultados de cada um e o uso de respostas da IA no mês.',
+      'resumo da conta: os negócios da conta, os resultados de cada um e o uso de respostas da IA no mês.',
     tasks:
       'criar um novo negócio, ver quantas respostas da IA já foram usadas e limitar o uso por negócio.',
   },
@@ -133,7 +133,7 @@ export const platformScreens: PlatformScreen[] = [
 
 export const platformGlossary: [term: string, meaning: string][] = [
   [
-    'Workspace ou negócio',
+    'Negócio (às vezes chamado de workspace)',
     'cada empresa atendida na conta, com canais, conversas e configurações próprias.',
   ],
   ['Regra', 'o "roteiro" que diz à IA o que ela deve buscar na conversa e como falar.'],

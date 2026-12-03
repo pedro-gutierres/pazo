@@ -63,7 +63,7 @@ test('Visão geral mostra métricas, cota, alertas e as ações de cada workspac
     );
     assert.match(
       doc.querySelector('#overviewAlerts')!.textContent!,
-      /Estúdio BSub-cota acima de 80%Editar teto/,
+      /Estúdio BMais de 80% do limite usadoEditar limite/,
     );
     const rows = doc.querySelectorAll('#overviewRows tr');
     assert.match(rows[0].textContent!, /Estúdio AIA pausada.*Instagram · Falha na conexão/);
@@ -84,14 +84,14 @@ test('Visão geral sem dados mostra o carregamento e esconde a cota e os alertas
   try {
     render(
       h(OverviewScreen, {
-        state: { overview: null, status: 'Carregando workspaces…', error: false },
+        state: { overview: null, status: 'Carregando negócios…', error: false },
         actions: { onPeriod: () => {}, onFilter: () => {}, onQuota: () => {} },
       }),
       dom.container,
     );
     assert.equal(
       dom.container.querySelector('#overviewStatus')!.textContent,
-      'Carregando workspaces…',
+      'Carregando negócios…',
     );
     assert.equal(dom.container.querySelector<HTMLElement>('#overviewPoolPanel')!.hidden, true);
     assert.equal(dom.container.querySelector<HTMLElement>('#overviewAlertPanel')!.hidden, true);

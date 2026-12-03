@@ -45,7 +45,7 @@ export const FOLLOWUP_VIEW_HTML = `
           <p class="m-0 text-sm text-pz-muted">Envie mensagens automáticas de acompanhamento no WhatsApp após um atendimento da IA. Ao desativar, envios agendados são cancelados.</p>
         </div>
         <label class="flex shrink-0 cursor-pointer items-center gap-2.5 pt-0.5">
-          <span class="sr-only">Ativar Follow-up neste workspace</span>
+          <span class="sr-only">Ativar Follow-up neste negócio</span>
           <input type="checkbox" id="followupModuleToggle" role="switch" class="pz-switch">
         </label>
       </div>

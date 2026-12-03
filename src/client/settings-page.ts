@@ -33,7 +33,7 @@ async function loadWorkspaceSettingsView() {
       element.classList.toggle('hidden', ws.modules?.health !== true);
     }
   } catch (err) {
-    console.error('Erro ao carregar configurações do workspace:', err);
+    console.error('Erro ao carregar configurações do negócio:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
   }
 }
@@ -80,7 +80,7 @@ async function handleUpdateWorkspaceName(event) {
       }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do workspace.');
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do negócio.');
     await loadOnboarding();
     await loadBusinessConfig();
     await loadWorkspaceSettingsView();

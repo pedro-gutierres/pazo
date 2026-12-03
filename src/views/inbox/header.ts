@@ -41,9 +41,9 @@ export function inboxHeaderHtml(
 
   <!-- Seletor interativo de Workspace no Menu Lateral -->
   <div id="sidebarWorkspaceWrapper" class="pazo-sidebar-ws-wrapper">
-    <button id="sidebarWorkspaceBtn" type="button" class="pazo-ws-button" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Seletor de Workspace">
+    <button id="sidebarWorkspaceBtn" type="button" class="pazo-ws-button" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Trocar de negócio">
       <span id="sidebarWsIcon" class="pazo-ws-icon" aria-hidden="true">${icon('workspace', 'pazo-nav-icon')}</span>
-      <span id="sidebarWsLabel" class="pazo-ws-label">Selecione um workspace</span>
+      <span id="sidebarWsLabel" class="pazo-ws-label">Selecione um negócio</span>
       <span id="sidebarWsChevron" class="pazo-ws-chevron" aria-hidden="true">${icon('chevron')}</span>
     </button>
 
@@ -55,7 +55,7 @@ export function inboxHeaderHtml(
       <div id="sidebarCreateWorkspaceWrap" class="pazo-ws-create"${isTeamPortal ? ' hidden' : ''}>
         <button id="sidebarBtnCreateWorkspace" type="button" class="pazo-ws-option">
           ${icon('plus')}
-          <span>Criar novo workspace</span>
+          <span>Criar novo negócio</span>
         </button>
       </div>
     </div>
@@ -107,7 +107,7 @@ export function inboxAccountActionsHtml(
     </button>
     <section id="connectionStatusPopover" class="pazo-header-popover" aria-labelledby="connectionStatusTitle" hidden>
       <h2 id="connectionStatusTitle">Status das conexões</h2>
-      <p id="connectionStatusMessage" role="status">${hasWorkspace ? 'Verificando conexões…' : 'Selecione um workspace para ver as conexões.'}</p>
+      <p id="connectionStatusMessage" role="status">${hasWorkspace ? 'Verificando conexões…' : 'Selecione um negócio para ver as conexões.'}</p>
       <div id="connectionStatusChannels" hidden>
         ${(['whatsapp', 'instagram'] as const)
           .map(

@@ -29,8 +29,8 @@ const states = {
   error: 'Falha na conexão',
   unconfigured: 'Nunca configurado',
   unknown: 'Aguardando verificação',
-  exhausted: 'Sub-cota esgotada',
-  warning: 'Sub-cota acima de 80%',
+  exhausted: 'Limite do negócio esgotado',
+  warning: 'Mais de 80% do limite usado',
 };
 const channels = ['whatsapp', 'instagram'] as const;
 const periods = [
@@ -99,7 +99,7 @@ function Meter({ used, limit, state = 'ok' }: { used: number; limit: number | nu
   return (
     <span class="flex min-w-[6rem] flex-col gap-1.5">
       <span class="tabular-nums text-pz-ink">
-        {number.format(used)} / {limit === null ? 'sem teto' : number.format(limit)}
+        {number.format(used)} / {limit === null ? 'sem limite próprio' : number.format(limit)}
       </span>
       {limit !== null && (
         <span
@@ -153,7 +153,7 @@ function ChannelHealth({ row, channel }: { row: OverviewWorkspace; channel: Supp
 function QuotaButton({ slug, onQuota }: { slug: string; onQuota: (slug: string) => void }) {
   return (
     <button type="button" class={cx(link, 'bg-transparent p-0 text-left')} data-overview-quota={slug} onClick={() => onQuota(slug)}>
-      Editar teto
+      Editar limite
     </button>
   );
 }
@@ -192,8 +192,8 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
       : rows.length
         ? ''
         : overview.workspaces.length
-          ? 'Nenhum workspace corresponde aos filtros.'
-          : 'Você ainda não gerencia nenhum workspace.'
+          ? 'Nenhum negócio corresponde aos filtros.'
+          : 'Você ainda não gerencia nenhum negócio.'
     : state.status;
   const byslug = new Map(overview?.workspaces.map((row) => [row.slug, row]) ?? []);
   const totals = overview?.totals;
@@ -288,14 +288,14 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
 
       <Panel
         id="overviewWorkspacesPanel"
-        title="Workspaces"
+        title="Negócios"
         tools={
           <div class="flex w-full flex-wrap gap-3 sm:w-auto">
             <FieldShell id="overviewSearch" label="Buscar" class="min-w-[12rem] flex-1">
               <input
                 id="overviewSearch"
                 type="search"
-                placeholder="Nome do workspace"
+                placeholder="Nome do negócio"
                 onInput={actions.onFilter}
                 class={cx(controlClass, 'h-11')}
               />
@@ -316,7 +316,7 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
           <table class="w-full border-collapse text-left text-[13px]">
             <thead>
               <tr class="bg-pz-soft text-[12px] font-medium text-pz-muted">
-                {['Negócio', 'Canais', 'Leads', 'Agendamentos', 'Vendas', 'Sub-cota', 'Ações'].map((label) => (
+                {['Negócio', 'Canais', 'Leads', 'Agendamentos', 'Vendas', 'Limite', 'Ações'].map((label) => (
                   <th key={label} scope="col" class="whitespace-nowrap px-3.5 py-2.5 font-medium">
                     {label}
                   </th>

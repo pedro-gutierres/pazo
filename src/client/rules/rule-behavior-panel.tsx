@@ -16,7 +16,7 @@ const delayHelp =
 const voiceHelp =
   'O WhatsApp usa áudio se a primeira mensagem respondida da conversa for um áudio e houver cota disponível.';
 const voiceIdHelp =
-  'Você pode definir uma voz específica que deseje usar — ela precisa estar cadastrada no ElevenLabs para funcionar corretamente.\n\nCaso deseje criar ou escolher uma voz específica, acesse o ElevenLabs e cole o ID da voz neste campo. Se deixar em branco, será usada uma voz feminina padrão.';
+  'Se deixar em branco, a IA usa uma voz feminina padrão.\n\nPara usar outra voz, crie ou escolha uma no ElevenLabs (serviço de vozes por IA) e cole aqui o ID da voz.';
 
 /** Campos da aba "Como a IA responde". Os valores ficam nos próprios campos do formulário. */
 export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelState; actions: BehaviorPanelActions }) {
@@ -77,7 +77,7 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
         <InputField
           id="ruleBehaviorVoiceId"
           name="voice_id"
-          label="ID da voz no ElevenLabs"
+          label="Voz personalizada (opcional)"
           help={voiceIdHelp}
           maxLength={limits.voice_id}
           autoComplete="off"
@@ -120,7 +120,7 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
         <SelectField
           id="ruleBehaviorFallback"
           name="unfilled_fallback"
-          label="Caso a IA não possa, não deva ou não consiga responder uma pergunta, o que ela deve fazer?"
+          label="Quando a IA não souber responder, o que ela deve fazer?"
           disabled={hideCard}
           onChange={(event) =>
             actions.onFallback(
@@ -163,11 +163,12 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
           <SelectField
             id="ruleBehaviorEffort"
             name="effort"
-            label="Esforço do modelo"
+            label="Quanto a IA pensa antes de responder"
+            help="No automático, o Pazo escolhe por você. A opção Pensa mais deixa as respostas mais cuidadosas em conversas complexas, mas um pouco mais lentas."
             options={[
               { value: '', label: 'Automático' },
-              { value: 'low', label: 'Baixo' },
-              { value: 'medium', label: 'Médio' },
+              { value: 'low', label: 'Responde mais rápido' },
+              { value: 'medium', label: 'Pensa mais' },
             ]}
           />
         </div>

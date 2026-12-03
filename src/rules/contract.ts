@@ -14,16 +14,16 @@ export const ruleAdaptiveSummaries: Record<
   { solo: string; team: string; neutral: string }
 > = {
   schedule_service: {
-    solo: 'Conduz o lead até um atendimento agendado com você, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os horários e agenda o serviço diretamente com você.',
-    team: 'Conduz o lead até um atendimento agendado com sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
+    solo: 'Conduz o contato até um atendimento agendado com você, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os horários e agenda o serviço diretamente com você.',
+    team: 'Conduz o contato até um atendimento agendado com sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o contato para um profissional que realiza o serviço.',
     neutral:
-      'Conduz o lead até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o lead para um profissional que realiza o serviço.',
+      'Conduz o contato até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o contato para um profissional que realiza o serviço.',
   },
   qualify_handoff: {
-    solo: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você.',
-    team: 'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com sua equipe.',
+    solo: 'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você.',
+    team: 'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com sua equipe.',
     neutral:
-      'A IA faz as perguntas que você definir. Se o lead for qualificado, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
+      'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
   },
   sell_link: {
     solo: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você confirma o pagamento antes de liberar o produto.',

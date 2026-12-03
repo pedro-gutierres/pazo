@@ -53,7 +53,7 @@ test('Lista de regras ordena pelo nome e mostra objetivo, canais e última ediç
     assert.ok(cards[0].textContent!.startsWith('Agendar serviço'));
     assert.deepEqual(
       [...cards[0].querySelectorAll('[data-rule-channel]')].map((line) => line.textContent),
-      ['WhatsAppIA ligada', 'InstagramIA desligadaAções fora da regra'],
+      ['WhatsAppIA ligada', 'InstagramIA desligadaVende fora da regra'],
     );
     assert.ok(cards[1].textContent!.includes('Sem canal vinculado'));
     assert.equal(container.querySelector<HTMLElement>('#ruleStatus')!.hidden, true);

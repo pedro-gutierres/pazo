@@ -120,7 +120,7 @@ moduleToggle?.addEventListener('change', async () => {
     window.syncWorkspaceGatingUI?.();
     await loadFollowupView();
     showToast(
-      enabled ? 'Follow-up ativado neste workspace.' : 'Follow-up desativado neste workspace.',
+      enabled ? 'Follow-up ativado neste negócio.' : 'Follow-up desativado neste negócio.',
       'emerald',
     );
   } catch (error) {
