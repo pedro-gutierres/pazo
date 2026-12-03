@@ -42,6 +42,13 @@ let listQuery = '';
 let listWorkspace: string | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Sem conversa escolhida, o painel lateral mostra só uma orientação. */
+function showSideDetails(visible: boolean) {
+  document.getElementById('chatSideEmpty')!.hidden = visible;
+  for (const id of ['chatSideDetails', 'chatSideFooter'])
+    document.getElementById(id)!.hidden = !visible;
+}
+
 function normalizeConversation(row: ClientConversationSummary) {
   return {
     ...row,
@@ -104,6 +111,7 @@ function resetChatChannel(channel: SupportedChannel) {
   }
   for (const id of ['btnClearChat', 'btnScheduleThisPatient'])
     document.getElementById(id).disabled = true;
+  showSideDetails(false);
   document.getElementById('sideAiStatusText').textContent = 'Aguardando seleção';
   document.getElementById('sideProcedureDetected').replaceChildren();
   showMessagePlaceholder('idle');
@@ -265,6 +273,7 @@ async function selectChat(conversationId) {
   document.getElementById('btnScheduleThisPatient').disabled =
     currentAccess?.modules?.agenda !== true;
   document.getElementById('btnClearChat').disabled = false;
+  showSideDetails(true);
 
   // Atualiza imediatamente o status da IA para o contato selecionado
   dashboardState.activeAiPaused = target ? target.ai_paused === 1 : false;

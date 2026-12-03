@@ -115,7 +115,8 @@ export const INBOX_CHAT_VIEW_HTML = `
         <p id="sideContactPhone" class="m-0 max-w-full truncate text-[12px] tabular-nums text-pz-muted">-</p>
       </div>
 
-      <div class="custom-scroll flex flex-1 flex-col gap-3 overflow-y-auto py-4 text-[13px]">
+      <p id="chatSideEmpty" class="m-0 py-4 text-center text-[13px] leading-relaxed text-pz-muted">Escolha uma conversa para ver o status da IA, a origem do contato e as vendas registradas.</p>
+      <div id="chatSideDetails" hidden class="custom-scroll flex flex-1 flex-col gap-3 overflow-y-auto py-4 text-[13px]">
         <div class="${card}">
           <span class="${label}">Status do atendimento</span>
           <div class="flex items-center justify-between gap-2">
@@ -168,7 +169,7 @@ export const INBOX_CHAT_VIEW_HTML = `
         </div>
       </div>
 
-      <div class="border-t border-pz-line pt-3 text-center">
+      <div id="chatSideFooter" hidden class="border-t border-pz-line pt-3 text-center">
         <button id="btnClearChat" type="button" disabled class="inline-flex items-center gap-1.5 text-[13px] font-medium text-pz-danger hover:underline disabled:opacity-30">
           ${icon('trash', 'h-4 w-4')}Excluir histórico desta conversa
         </button>

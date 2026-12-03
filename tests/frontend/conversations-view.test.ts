@@ -83,7 +83,17 @@ test('Lista vazia, carregando e com erro mostra a mensagem certa', () => {
       'Erro ao sincronizar conversas. Tentando reconectar…',
     );
     draw('ready');
+    assert.equal(
+      dom.container.textContent,
+      'Nenhuma conversa ainda. Quando um cliente mandar mensagem no canal conectado, ela aparece aqui.',
+    );
+    const search = document.createElement('input');
+    search.id = 'searchInput';
+    search.value = 'Ana';
+    document.body.append(search);
+    draw('ready');
     assert.equal(dom.container.textContent, 'Nenhuma conversa encontrada.');
+    search.remove();
   } finally {
     dom.cleanup();
   }

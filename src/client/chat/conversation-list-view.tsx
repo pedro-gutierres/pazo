@@ -72,7 +72,13 @@ export function ConversationList({ state, actions }: { state: ConversationListSt
       </p>
     );
   if (!state.rows.length && !state.contacts.length)
-    return <p class="m-0 p-8 text-center text-[13px] text-pz-muted">Nenhuma conversa encontrada.</p>;
+    return (
+      <p class="m-0 p-8 text-center text-[13px] leading-relaxed text-pz-muted">
+        {(document.getElementById('searchInput') as HTMLInputElement | null)?.value.trim()
+          ? 'Nenhuma conversa encontrada.'
+          : 'Nenhuma conversa ainda. Quando um cliente mandar mensagem no canal conectado, ela aparece aqui.'}
+      </p>
+    );
   return (
     <>
       <ul class="m-0 flex list-none flex-col divide-y divide-pz-line p-0" aria-label="Conversas">
