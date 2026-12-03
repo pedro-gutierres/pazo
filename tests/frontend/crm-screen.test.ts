@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
-import type { Card, Stage } from '../../src/client/crm/crm-shared';
+import { type Card, purchaseHistory, type Stage } from '../../src/client/crm/crm-shared';
 import { OpportunityForm } from '../../src/client/crm/opportunity-form';
 import { PipelineBoard, type PipelineBoardState } from '../../src/client/crm/pipeline-board';
 import { StageManager } from '../../src/client/crm/pipeline-forms';
@@ -268,4 +268,13 @@ test('Pagamentos informados pedem a conferência com o preço do catálogo e som
   } finally {
     dom.cleanup();
   }
+});
+
+test('Histórico de compras anteriores aparece só para quem já comprou em outro ciclo', () => {
+  assert.equal(purchaseHistory({ previous_sale_count: 0, previous_sales_cents: 0 }), '');
+  assert.equal(purchaseHistory({}), '');
+  assert.match(
+    purchaseHistory({ previous_sale_count: 2, previous_sales_cents: 16000 }),
+    /^Já comprou 2× · R\$\s?160,00$/,
+  );
 });

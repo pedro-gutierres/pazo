@@ -39,7 +39,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Funil',
     where: 'menu lateral > Funil',
     purpose:
-      'quadro com os contatos organizados em estágios (os padrões são Novo, Qualificando, Agendado, Fechado e Perdido, e dá para personalizar). O Pazo move os leads sozinho: para Qualificando quando o cliente responde a primeira pergunta de qualificação, para Agendado quando a IA agenda, para Fechado quando a venda é registrada e para Perdido quando o cliente não comparece. Quando um cliente diz na conversa que pagou um produto, a IA avisa a equipe sem confirmar o pagamento, e o aviso aparece em "Pagamentos informados", no topo do Funil, para alguém conferir e confirmar. Mostra resultados como leads recebidos, agendamentos e vendas registradas.',
+      'quadro com os contatos organizados em estágios (os padrões são Novo, Qualificando, Agendado, Fechado e Perdido, e dá para personalizar). O Pazo move os leads sozinho: para Qualificando quando o cliente responde a primeira pergunta de qualificação, para Agendado quando a IA agenda, para Fechado quando a venda é registrada e para Perdido quando o cliente não comparece ou passa 15 dias sem responder. Cliente perdido que volta a escrever volta para Novo, e cliente que já comprou e demonstra nova compra (agenda, responde a qualificação ou avisa um pagamento) abre um novo ciclo; as compras anteriores aparecem como "Já comprou". Quando um cliente diz na conversa que pagou um produto, a IA avisa a equipe sem confirmar o pagamento, e o aviso aparece em "Pagamentos informados", no topo do Funil, para alguém conferir e confirmar. Mostra resultados como leads recebidos, agendamentos e vendas registradas.',
     tasks:
       'mover contatos entre estágios, registrar uma venda, marcar como perdido com motivo e gerenciar os estágios.',
   },
@@ -48,7 +48,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Agenda',
     where: 'menu lateral > Agenda',
     purpose:
-      'calendário com os agendamentos feitos pela IA ou pela equipe, confirmações e horários bloqueados (folgas, feriados, compromissos). Quando um horário passa, ele aparece em "Para confirmar": o negócio diz se o atendimento aconteceu e foi pago, ainda não pagou (fica em "A receber") ou se o cliente não compareceu, e o Pazo registra a venda com o preço do catálogo e atualiza o funil.',
+      'calendário com os agendamentos feitos pela IA ou pela equipe, confirmações e horários bloqueados (folgas, feriados, compromissos). Quando um horário passa, ele aparece em "Para confirmar": o negócio diz se o atendimento aconteceu e foi pago, ainda não pagou (fica em "A receber") ou se o cliente não compareceu, e o Pazo registra a venda com o preço do catálogo e atualiza o funil. O que ninguém confirmar em 14 dias é concluído sem venda, com uma nota.',
   },
   {
     tabs: ['agenda/profissionais'],

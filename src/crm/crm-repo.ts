@@ -220,10 +220,17 @@ export async function replaceLostReasons(db: D1Database, tenantId: string, value
   return reasons;
 }
 
-const saleFields = `coalesce(sales.count,0) AS sale_count,coalesce(sales.total,0) AS sales_total_cents`;
-const cardsSql = `WITH sales AS (
-  SELECT conversation_id,count(*) AS count,sum(value_cents) AS total FROM conversation_conversions WHERE tenant_id=?1 GROUP BY conversation_id
-), cards AS (
+// Vendas do ciclo atual do lead e, à parte, as de ciclos anteriores (cliente que voltou).
+const saleFields = `coalesce(sales.count,0) AS sale_count,coalesce(sales.total,0) AS sales_total_cents,
+  coalesce(sales.previous_count,0) AS previous_sale_count,coalesce(sales.previous_total,0) AS previous_sales_cents`;
+const currentCycle = `v.created_at>=coalesce(x.crm_cycle_started_at,'')`;
+const salesSql = (filter: string) => `SELECT v.conversation_id,sum(${currentCycle}) AS count,
+    sum(CASE WHEN ${currentCycle} THEN v.value_cents ELSE 0 END) AS total,
+    sum(NOT ${currentCycle}) AS previous_count,
+    sum(CASE WHEN ${currentCycle} THEN 0 ELSE v.value_cents END) AS previous_total
+  FROM conversation_conversions v JOIN conversations x ON x.id=v.conversation_id AND x.tenant_id=v.tenant_id
+  WHERE v.tenant_id=?1${filter} GROUP BY v.conversation_id`;
+const cardsSql = `WITH sales AS (${salesSql('')}), cards AS (
   SELECT c.id,c.channel,c.contact_name,c.external_contact_id,c.crm_stage_id,c.deal_value_cents,c.lost_reason,c.lost_notes,c.stage_updated_at,
     coalesce(c.crm_entered_at,c.updated_at) AS entered_at,s.stage_id,s.kind AS stage_kind,
     CASE WHEN ?7=1 THEN c.attribution_source END AS attribution_source,CASE WHEN ?7=1 THEN c.attribution_campaign END AS attribution_campaign,
@@ -309,9 +316,10 @@ export async function conversationCrm(
   const crm = modules.crm
     ? db
         .prepare(`SELECT s.stage_id,s.kind AS stage_kind,c.deal_value_cents,c.lost_reason,c.lost_notes,c.stage_updated_at,
-      (SELECT count(*) FROM conversation_conversions WHERE tenant_id=?1 AND conversation_id=?2) AS sale_count,
-      coalesce((SELECT sum(value_cents) FROM conversation_conversions WHERE tenant_id=?1 AND conversation_id=?2),0) AS sales_total_cents
-      FROM conversations c JOIN crm_effective_stages s ON s.conversation_id=c.id WHERE c.tenant_id=?1 AND c.id=?2`)
+      ${saleFields}
+      FROM conversations c JOIN crm_effective_stages s ON s.conversation_id=c.id
+      LEFT JOIN (${salesSql(' AND v.conversation_id=?2')}) sales ON sales.conversation_id=c.id
+      WHERE c.tenant_id=?1 AND c.id=?2`)
         .bind(tenantId, conversationId)
         .first()
     : null;

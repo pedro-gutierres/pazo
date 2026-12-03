@@ -1,4 +1,6 @@
 import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
+import { concludeForgottenAttendance } from '../agenda/attendance-outcome';
+import { expireStaleLeads } from '../crm/stale-leads';
 // Executor nomeado e resiliente das rotinas agendadas (Cloudflare Cron Triggers).
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
 import { purgeExpiredPasswordResets } from '../account/users-repo';
@@ -116,6 +118,11 @@ export async function runHourlyMaintenance(
     },
     { name: 'purge_password_resets', run: () => purgeExpiredPasswordResets(env.DB) },
     { name: 'purge_queue_dead_letters', run: () => purgeDeadLetters(env.DB, scheduledTime) },
+    { name: 'expire_stale_leads', run: () => expireStaleLeads(env.DB, scheduledTime) },
+    {
+      name: 'conclude_forgotten_attendance',
+      run: () => concludeForgottenAttendance(env.DB, scheduledTime),
+    },
   ]);
 
   const allOk = summaries.every((item) => item.status === 'fulfilled');

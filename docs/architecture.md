@@ -35,6 +35,14 @@ para leitura no histórico.
   leva o lead do estágio inicial ao estágio de qualificação (`is_system_qualifying`),
   um agendamento com conversa de origem leva ao estágio de agendamento
   (`is_system_booking`) e uma venda leva ao primeiro estágio ganho.
+- O lead tem ciclos (`conversations.crm_cycle_started_at`). Um lead Perdido volta ao estágio
+  inicial quando o contato escreve de novo; um lead Fechado abre novo ciclo com um novo
+  agendamento, uma resposta de qualificação ou um pagamento informado. O valor do lead e as
+  vendas do cartão contam só o ciclo atual; as anteriores aparecem como "Já comprou".
+- A manutenção de hora em hora (`src/shared/scheduler.ts`) move para Perdido, com o motivo
+  "Sem resposta", o lead aberto fora do estágio de agendamento sem mensagem do contato há 15
+  dias, sem agendamento aberto e sem pagamento informado (`src/crm/stale-leads.ts`), e conclui
+  sem venda o atendimento não confirmado 14 dias depois do término, com uma nota.
 - Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
   grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da

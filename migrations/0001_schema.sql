@@ -356,7 +356,7 @@ CREATE TABLE conversations (
   ai_paused INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')), last_inbound_msg_id INTEGER, reply_scheduled_for INTEGER, handoff_reason TEXT, handoff_at TEXT, reply_epoch INTEGER NOT NULL DEFAULT 0, attribution_source TEXT, ad_source_id TEXT, ad_headline TEXT, ad_body TEXT, ad_source_url TEXT, ctwa_clid TEXT, attribution_campaign TEXT, attributed_at TEXT, tracking_inbound_seen INTEGER NOT NULL DEFAULT 1, tracking_text_seen INTEGER NOT NULL DEFAULT 1, crm_stage_id TEXT REFERENCES crm_stages(id), deal_value_cents INTEGER CHECK(deal_value_cents>=0), lost_reason TEXT, lost_notes TEXT, stage_updated_at TEXT, crm_entered_at TEXT, crm_ai_replied INTEGER NOT NULL DEFAULT 0, last_inbound_at TEXT, last_outbound_at TEXT, followup_anchor_msg_id INTEGER, followup_paused INTEGER NOT NULL DEFAULT 0 CHECK(followup_paused IN (0,1)), followup_opt_out INTEGER NOT NULL DEFAULT 0 CHECK(followup_opt_out IN (0,1)), followup_consent_at TEXT, followup_consent_source TEXT, followup_consent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, followup_consent_waba_id TEXT, contact_username TEXT, returning_customer INTEGER NOT NULL DEFAULT 0
   CHECK (returning_customer IN (0, 1)), wa_contact_phone TEXT, wa_contact_bsuid TEXT,
-  attendance_voice TEXT,
+  attendance_voice TEXT, crm_cycle_started_at TEXT,
   UNIQUE(tenant_id, channel, channel_account_id, external_contact_id)
 );
 -- [3. Channels & Conversations]
@@ -554,6 +554,15 @@ CREATE TABLE payment_claims (
   resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE UNIQUE INDEX payment_claims_pending ON payment_claims(tenant_id,conversation_id,product_id) WHERE status='pending';
+CREATE TRIGGER crm_claim_new_cycle AFTER INSERT ON payment_claims
+BEGIN
+  UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL,
+    crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1),
+    stage_updated_at=datetime('now')
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
+    AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id AND kind='won');
+END;
 -- [6. CRM & Follow-up]
 CREATE TABLE followup_rules (
   id TEXT PRIMARY KEY,
@@ -997,6 +1006,17 @@ BEGIN
   WHERE conversation_id=NEW.conversation_id AND tenant_id=NEW.tenant_id
     AND status IN ('pending','processing');
 END;
+CREATE TRIGGER crm_reopen_lost_on_inbound AFTER INSERT ON messages
+WHEN NEW.wa_origin<>'history' AND NEW.direction='in' AND NEW.conversation_id IS NOT NULL
+BEGIN
+  UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL,
+    crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1),
+    stage_updated_at=datetime('now')
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
+    AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id AND kind='lost')
+    AND julianday(coalesce(NEW.provider_received_at,NEW.created_at))>=julianday(coalesce(stage_updated_at,''));
+END;
 CREATE TRIGGER crm_record_outbound AFTER INSERT ON messages
 WHEN NEW.wa_origin<>'history' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL AND NEW.external_message_id IS NOT NULL
   AND NEW.external_message_id NOT GLOB 'human_*'
@@ -1148,11 +1168,13 @@ END;
 CREATE TRIGGER crm_booking_stage AFTER INSERT ON appointments
 WHEN NEW.origin_conversation_id IS NOT NULL AND NEW.status<>'cancelado'
 BEGIN
+  UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL
+  WHERE id=NEW.origin_conversation_id AND tenant_id=NEW.tenant_id AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.origin_conversation_id AND kind IN ('won','lost'));
   UPDATE conversations SET crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1),
     stage_updated_at=datetime('now')
   WHERE id=NEW.origin_conversation_id AND tenant_id=NEW.tenant_id
     AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
-    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.origin_conversation_id AND kind='open')
     AND crm_stage_id IS NOT (SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1)
     AND EXISTS (SELECT 1 FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1);
 END;
@@ -1190,8 +1212,9 @@ END;
 -- --- 6. CRM & Follow-up ---
 CREATE TRIGGER crm_sale_stage AFTER INSERT ON conversation_conversions
 BEGIN
-  UPDATE conversations SET deal_value_cents=(SELECT sum(value_cents) FROM conversation_conversions
-      WHERE tenant_id=NEW.tenant_id AND conversation_id=NEW.conversation_id),
+  UPDATE conversations SET deal_value_cents=(SELECT sum(v.value_cents) FROM conversation_conversions v
+      WHERE v.tenant_id=NEW.tenant_id AND v.conversation_id=NEW.conversation_id
+        AND v.created_at>=coalesce(crm_cycle_started_at,'')),
     crm_stage_id=CASE WHEN (SELECT kind FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id)='open'
       THEN (SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND kind='won' ORDER BY position,id LIMIT 1) ELSE crm_stage_id END,
     stage_updated_at=CASE WHEN (SELECT kind FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id)='open'
@@ -1410,11 +1433,15 @@ CREATE TABLE attendance_qualification_evidence (
 );
 CREATE TRIGGER crm_qualifying_stage AFTER INSERT ON attendance_qualification_evidence
 BEGIN
+  UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id AND kind IN ('won'));
   UPDATE conversations SET crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_qualifying=1),
     stage_updated_at=datetime('now')
   WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
     AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
-    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id AND is_default_initial=1)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id
+      AND (is_default_initial=1 OR kind='won'))
     AND EXISTS (SELECT 1 FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_qualifying=1);
 END;
 

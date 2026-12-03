@@ -615,7 +615,7 @@ test('pausing operational mode cancels the cycle and reactivating does not reins
   assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status, 'canceled');
 });
 
-test('an appointment promotes an open opportunity, and its creation does not override a lost opportunity', async () => {
+test('an appointment promotes an open opportunity and reopens a lost one as a new cycle', async () => {
   const { db, env } = setup();
   await tenant(db, env);
   const owner = await login(db, env, 'owner');
@@ -644,11 +644,15 @@ test('an appointment promotes an open opportunity, and its creation does not ove
   const lost = db.sqlite.prepare("SELECT id FROM crm_stages WHERE kind='lost'").get()?.id;
   assert.equal((await owner(path, 'PATCH', { stage_id: lost, lost_reason: 'Preço' })).status, 200);
   book('2031-01-06 11:00:00');
-  assert.equal(
-    db.sqlite
-      .prepare('SELECT s.kind FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id')
-      .get()?.kind,
-    'lost',
+  assert.deepEqual(
+    {
+      ...db.sqlite
+        .prepare(
+          'SELECT s.name,c.lost_reason FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id',
+        )
+        .get(),
+    },
+    { name: 'Agendado', lost_reason: null },
   );
 });
 

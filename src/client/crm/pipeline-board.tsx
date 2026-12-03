@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { Badge, Button, cx, InstagramIcon, WhatsAppIcon } from '../components';
-import { type Card, money, type Stage } from './crm-shared';
+import { type Card, money, purchaseHistory, type Stage } from './crm-shared';
 
 export type PipelineTotals = { stage_id: string; count: number; value_cents: number }[];
 
@@ -94,6 +94,11 @@ function OpportunityCard({ card, state, actions }: { card: Card; state: Pipeline
         {won && !card.sale_count ? 'Sem venda registrada' : money(card.display_value_cents ?? 0)}
       </p>
       {card.lost_reason && <p class="m-0 text-[13px] text-pz-danger">{card.lost_reason}</p>}
+      {purchaseHistory(card) && (
+        <p data-purchase-history class="m-0 text-[12px] text-pz-muted">
+          {purchaseHistory(card)}
+        </p>
+      )}
       {(source || card.tags.length > 0) && (
         <div class="flex flex-wrap gap-1">
           {source && <Chip>{source}</Chip>}

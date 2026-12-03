@@ -18,6 +18,8 @@ export type Card = {
   deal_value_cents: number | null;
   sale_count: number;
   sales_total_cents: number;
+  previous_sale_count?: number;
+  previous_sales_cents?: number;
   lost_reason: string | null;
   lost_notes: string | null;
   tags: Tag[];
@@ -65,4 +67,13 @@ export async function workspaceApi<T>(
   const value = await result.json();
   if (!result.ok) throw new Error(value.error || 'A operação não foi concluída.');
   return value as T;
+}
+
+/** Histórico de quem já comprou em ciclos anteriores: "Já comprou 2× · R$ 160,00". */
+export function purchaseHistory(card: {
+  previous_sale_count?: number;
+  previous_sales_cents?: number;
+}) {
+  const count = card.previous_sale_count ?? 0;
+  return count > 0 ? `Já comprou ${count}× · ${money(card.previous_sales_cents ?? 0)}` : '';
 }

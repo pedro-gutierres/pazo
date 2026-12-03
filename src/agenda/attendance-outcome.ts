@@ -175,3 +175,19 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
   const results = await db.batch(statements);
   return { sale: Boolean(sale && results[1]?.meta.changes) };
 }
+
+export const forgottenAttendanceDays = 14;
+export const forgottenAttendanceNote = 'Concluído sem confirmação depois de 14 dias.';
+
+/** Atendimento que ninguém confirmou em 14 dias sai de "Para confirmar" sem virar venda nem falta. */
+export async function concludeForgottenAttendance(db: D1Database, now = Date.now()) {
+  const cutoff = agendaLocalMinute(now - forgottenAttendanceDays * 86_400_000);
+  const result = await db
+    .prepare(`UPDATE appointments SET status='concluido',payment_status=NULL,
+      notes=CASE WHEN trim(coalesce(notes,''))='' THEN ?2 ELSE notes||char(10)||?2 END
+    WHERE id IN (SELECT a.id FROM appointments a
+      WHERE a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?1)`)
+    .bind(cutoff, forgottenAttendanceNote)
+    .run();
+  return { concluded: result.meta.changes ?? 0 };
+}

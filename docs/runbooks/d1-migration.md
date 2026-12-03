@@ -59,7 +59,7 @@ O workflow de publicação por tag não aplica migrações por padrão. Na execu
 
 ### Confirmação de atendimento, etapa de qualificação e pagamentos informados
 
-O schema consolidado já inclui a coluna `appointments.payment_status`, o estado `nao_compareceu`, a etapa de qualificação automática (`crm_stages.is_system_qualifying`) e a tabela `payment_claims`. Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez e nesta ordem, antes do deploy, [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) [o ajuste da etapa de qualificação](d1-updates/crm-01-qualifying-stage.sql), que também marca a etapa "Qualificando" já existente, e [o ajuste dos pagamentos informados](d1-updates/crm-02-payment-claims.sql). Depois rode `npm run db:check:remote`.
+O schema consolidado já inclui a coluna `appointments.payment_status`, o estado `nao_compareceu`, a etapa de qualificação automática (`crm_stages.is_system_qualifying`) , a tabela `payment_claims` e o ciclo do lead (`conversations.crm_cycle_started_at`). Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez e nesta ordem, antes do deploy, [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) [o ajuste da etapa de qualificação](d1-updates/crm-01-qualifying-stage.sql), que também marca a etapa "Qualificando" já existente, [o ajuste dos pagamentos informados](d1-updates/crm-02-payment-claims.sql) e [o ajuste do ciclo do lead](d1-updates/crm-03-lead-cycle.sql). Depois rode `npm run db:check:remote`.
 
 ### Atendimento com Claude
 

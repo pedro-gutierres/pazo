@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell } from '../components';
-import { type CrmDetail, type FollowupDetail, localDate, money } from './crm-shared';
+import { type CrmDetail, type FollowupDetail, localDate, money, purchaseHistory } from './crm-shared';
 import { OpportunityForm, type OpportunitySave } from './opportunity-form';
 
 const heading = 'm-0 text-[13px] font-semibold text-pz-ink';
@@ -27,6 +27,11 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
         ))}
       </div>
       {crm.stage_kind === 'won' && crm.sale_count > 0 && <p class={hint}>{money(crm.sales_total_cents)}</p>}
+      {purchaseHistory(crm) && (
+        <p data-purchase-history class={hint}>
+          {purchaseHistory(crm)}
+        </p>
+      )}
       {crm.payment_claims?.map((claim) => (
         <p key={claim.product_name} data-payment-claim class="m-0 rounded-lg bg-pz-soft px-3 py-2 text-[13px] text-pz-ink">
           O contato disse que pagou {claim.product_name}
