@@ -39,11 +39,12 @@ import {
   activeDetailAppointmentIdRef,
 } from './agenda/appointment-details';
 import {
-  handleConcludeAppointment,
   handleDeleteAppointment,
   handleUpdateAppointmentStatus,
   goToChatWithPatient,
 } from './agenda/appointment-actions';
+
+import { refreshAttendance } from './agenda/attendance-panel';
 
 let appointmentRefresh = 0;
 
@@ -58,6 +59,7 @@ export async function loadAppointments() {
     appointments = data.appointments || [];
     renderAppointmentsTable();
     renderCalendar();
+    void refreshAttendance(true);
     if (currentUser?.canManageWorkspace && document.body.dataset.view === 'agenda')
       await loadAgendaBlocks();
     applyCommercialLocks();
@@ -146,7 +148,6 @@ for (const containerId of ['dailyScheduleList', 'appointmentTableBody']) {
     const action = button.dataset.agendaAction;
     if (action === 'details') openAppointmentDetailsModal(id);
     else if (action === 'conversation') openAppointmentConversation(id);
-    else if (action === 'conclude') void handleConcludeAppointment(id);
     else if (action === 'delete') void handleDeleteAppointment(id);
   });
 }
@@ -189,7 +190,6 @@ Object.assign(window, {
   renderDailySchedule,
   renderAppointmentsTable,
   filterAppointments,
-  handleConcludeAppointment,
   handleUpdateAppointmentStatus,
   handleDeleteAppointment,
   goToChatWithPatient,

@@ -137,6 +137,7 @@ export const INBOX_MODALS_HTML = `
                 <option value="agendado">Agendado</option>
                 <option value="confirmado">Confirmado</option>
                 <option value="concluido">Concluído</option>
+                <option value="nao_compareceu">Não compareceu</option>
                 <option value="cancelado">Cancelado</option>
               </select>
             </div>

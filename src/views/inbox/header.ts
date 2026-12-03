@@ -64,7 +64,7 @@ export function inboxHeaderHtml(
   <nav id="verticalMenuDropdown" aria-label="Menu principal"${hasWorkspace ? '' : ' hidden'}>
     <button type="button" class="pazo-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas">${icon('chat', 'pazo-nav-icon')}<span>Conversas</span></button>
     <button class="pazo-nav-item" data-nav-tab="crm"${workspaceHidden} aria-label="Funil" title="Funil">${icon('funnel', 'pazo-nav-icon')}<span>Funil</span></button>
-    <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda">${icon('calendar', 'pazo-nav-icon')}<span>Agenda</span></button>
+    <button class="pazo-nav-item" data-nav-tab="agenda"${workspaceHidden} aria-label="Agenda" title="Agenda">${icon('calendar', 'pazo-nav-icon')}<span>Agenda</span><span id="agendaPendingCount" class="pazo-count" hidden></span></button>
     <button class="pazo-nav-item" data-nav-tab="followup"${workspaceHidden} aria-label="Follow-up" title="Follow-up">${icon('followup', 'pazo-nav-icon')}<span>Follow-up</span></button>
     <div class="pazo-nav-group-divider" role="separator" data-channel-admin${workspaceHidden}></div>
     <button class="pazo-nav-item" data-nav-tab="regras"${workspaceHidden} aria-label="Regras" title="Regras">${icon('rules', 'pazo-nav-icon')}<span>Regras</span></button>

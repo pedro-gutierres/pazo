@@ -57,6 +57,10 @@ npm run db:migrate:local
 
 O workflow de publicação por tag não aplica migrações por padrão. Na execução manual, `apply_migrations` aplica apenas migrações pendentes. Para publicar os consumidores de DLQ, confirme que `queue_dead_letters` existe no D1 alvo antes de publicar, conforme o [runbook de filas](queue-dead-letters.md).
 
+### Confirmação de atendimento
+
+O schema consolidado já inclui a coluna `appointments.payment_status` e o estado `nao_compareceu`. Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) antes do deploy e rode `npm run db:check:remote`.
+
 ### Atendimento com Claude
 
 Para atualizar um D1 de pré-lançamento que já tem o schema imediatamente anterior a esta entrega,

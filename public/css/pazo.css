@@ -935,3 +935,4 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 .pazo-connection-state svg{width:15px;height:15px}
 .pazo-connection-state[data-state=connected]{color:var(--pz-success)}
 .pazo-connection-state[data-state=disconnected]{color:var(--pz-danger)}
+.pazo-nav-item .pazo-count{min-width:18px;padding:1px 6px;border-radius:999px;background:var(--pazo-text);color:var(--pazo-panel);text-align:center;font-weight:650;line-height:16px}

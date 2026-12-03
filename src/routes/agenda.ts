@@ -25,6 +25,13 @@ import {
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
+import {
+  AttendanceOutcomeError,
+  attendanceOutcomes,
+  pendingAttendance,
+  recordAttendanceOutcome,
+} from '../agenda/attendance-outcome';
+import { validReais } from '../crm/tracking-repo';
 import { ensureSoloProfessionalId } from '../agenda/solo';
 import { jsonResponse } from '../shared/http';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';
@@ -555,6 +562,48 @@ export async function handleAgendaRoutes(
     }
 
     return jsonResponse({ error: 'Método não permitido' }, 405);
+  }
+
+  // CONFIRMAÇÃO DE ATENDIMENTO: O QUE JÁ PASSOU ESPERA "ACONTECEU E FOI PAGO?"
+  if (url.pathname === '/api/appointments/attendance') {
+    const auth = await requireSession(request, env, portal);
+    if ('response' in auth) return auth.response;
+    const tenantId = auth.session.tenantId;
+    const config = tenantConfig(auth.tenant);
+    if (request.method === 'GET')
+      return jsonResponse(await pendingAttendance(env.DB, tenantId, config));
+    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido' }, 405);
+    let body: { id?: unknown; outcome?: unknown; value?: unknown } | null = null;
+    try {
+      body = await request.json();
+    } catch {
+      body = null;
+    }
+    const id = Number(body?.id);
+    const outcome = attendanceOutcomes.find((item) => item === body?.outcome);
+    if (!Number.isSafeInteger(id) || id <= 0 || !outcome)
+      return jsonResponse({ error: 'Escolha o que aconteceu com o atendimento.' }, 400);
+    const hasValue = body?.value !== undefined && body.value !== null;
+    const valueCents = hasValue ? validReais(body?.value) : null;
+    if (hasValue && valueCents === null)
+      return jsonResponse({ error: 'Informe um valor positivo em reais.' }, 400);
+    const user = await getUserById(env.DB, auth.session.userId);
+    try {
+      const result = await recordAttendanceOutcome(env.DB, {
+        tenantId,
+        config,
+        actor: { id: auth.session.userId, name: user?.name || 'Equipe' },
+        id,
+        outcome,
+        valueCents,
+      });
+      if (result.sale) startIntegrationDeliveries(env, ctx, tenantId);
+      return jsonResponse({ ok: true, ...result });
+    } catch (error) {
+      if (error instanceof AttendanceOutcomeError)
+        return jsonResponse({ error: error.message }, error.status);
+      throw error;
+    }
   }
 
   // DISPARO MANUAL DAS CONFIRMAÇÕES DE VÉSPERA (RESTRITO AO NEGÓCIO LOGADO)

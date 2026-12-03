@@ -48,7 +48,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Agenda',
     where: 'menu lateral > Agenda',
     purpose:
-      'calendário com os agendamentos feitos pela IA ou pela equipe, confirmações e horários bloqueados (folgas, feriados, compromissos).',
+      'calendário com os agendamentos feitos pela IA ou pela equipe, confirmações e horários bloqueados (folgas, feriados, compromissos). Quando um horário passa, ele aparece em "Para confirmar": o negócio diz se o atendimento aconteceu e foi pago, ainda não pagou (fica em "A receber") ou se o cliente não compareceu, e o Pazo registra a venda com o preço do catálogo e atualiza o funil.',
   },
   {
     tabs: ['agenda/profissionais'],

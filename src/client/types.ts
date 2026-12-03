@@ -96,6 +96,7 @@ export interface ClientAppointment {
     | 'pre_agendado'
     | 'confirmado'
     | 'concluido'
+    | 'nao_compareceu'
     | 'cancelado';
   notes?: string | null;
   created_at?: string;

@@ -10,6 +10,11 @@ import {
 } from '../../src/client/agenda/agenda-views';
 import { BlockList, formatBlockPeriod } from '../../src/client/agenda/blocks-list';
 import { ProfessionalCards } from '../../src/client/agenda/professional-cards';
+import {
+  AttendancePanel,
+  attendanceWhen,
+  type PendingAttendance,
+} from '../../src/client/agenda/attendance-panel';
 import { preactDom } from '../helpers/preact-dom';
 
 const item = (patch: Partial<AgendaItem> = {}): AgendaItem => ({
@@ -51,7 +56,7 @@ test('Calendário marca hoje, o dia escolhido e a quantidade de atendimentos', (
   }
 });
 
-test('Lista do dia mostra o atendimento e só oferece Concluir quando ele está em aberto', () => {
+test('Lista do dia mostra o atendimento com detalhes, conversa e exclusão', () => {
   const dom = preactDom();
   try {
     render(
@@ -69,7 +74,7 @@ test('Lista do dia mostra o atendimento e só oferece Concluir quando ele está 
       [...card.querySelectorAll<HTMLElement>('[data-agenda-action]')].map(
         (button) => button.dataset.agendaAction,
       );
-    assert.deepEqual(actions(cards[0]), ['details', 'conversation', 'conclude', 'delete']);
+    assert.deepEqual(actions(cards[0]), ['details', 'conversation', 'delete']);
     assert.deepEqual(actions(cards[1]), ['details', 'delete']);
     assert.equal(cards[0].querySelector('[data-agenda-action]')!.getAttribute('data-app-id'), '7');
     render(h(DailySchedule, { items: [] }), dom.container);
@@ -217,4 +222,72 @@ test('Filtro do dia separa os profissionais e avisa quando não há nenhum', () 
   } finally {
     dom.cleanup();
   }
+});
+
+const pending = (patch: Partial<PendingAttendance> = {}): PendingAttendance => ({
+  id: 3,
+  name: 'Ana',
+  service: 'Corte',
+  scheduled_at: '2026-12-02 14:00',
+  professional: 'Bia',
+  value_cents: 8000,
+  free: false,
+  has_conversation: true,
+  ...patch,
+});
+
+test('Para confirmar pede o que aconteceu, já com o preço do catálogo, e A receber pede só "Recebi"', () => {
+  const dom = preactDom();
+  const answers: unknown[] = [];
+  try {
+    render(
+      h(AttendancePanel, {
+        data: {
+          to_confirm: [
+            pending(),
+            pending({ id: 4, free: true, service: 'Avaliação', value_cents: null }),
+          ],
+          to_receive: [pending({ id: 5 })],
+        },
+        onAnswer: (item, outcome, value) => answers.push([item.id, outcome, value]),
+      }),
+      dom.container,
+    );
+    const outcomes = (id: number) =>
+      [
+        ...dom.container.querySelectorAll<HTMLElement>(
+          `[data-attendance-id="${id}"] [data-outcome]`,
+        ),
+      ].map((button) => button.dataset.outcome);
+    assert.deepEqual(outcomes(3), ['paid', 'unpaid', 'no_show']);
+    assert.deepEqual(outcomes(4), ['done', 'no_show']);
+    assert.deepEqual(outcomes(5), ['received']);
+    assert.match(dom.container.textContent!, /Para confirmar \(2\).*A receber \(1\)/);
+    const value = dom.container.querySelector<HTMLInputElement>('#attendanceValue3')!;
+    assert.equal(value.value, '80,00');
+    assert.equal(dom.container.querySelector('#attendanceValue4'), null);
+    dom.container
+      .querySelector<HTMLElement>('[data-attendance-id="3"] [data-outcome="paid"]')!
+      .click();
+    dom.container
+      .querySelector<HTMLElement>('[data-attendance-id="4"] [data-outcome="no_show"]')!
+      .click();
+    assert.deepEqual(answers, [
+      [3, 'paid', 80],
+      [4, 'no_show', undefined],
+    ]);
+    render(
+      h(AttendancePanel, { data: { to_confirm: [], to_receive: [] }, onAnswer() {} }),
+      dom.container,
+    );
+    assert.equal(dom.container.textContent, '');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Horário do atendimento aparece como hoje, ontem ou a data', () => {
+  assert.equal(attendanceWhen('2026-12-03 09:30', '2026-12-03', '2026-12-02'), 'hoje às 9:30');
+  assert.equal(attendanceWhen('2026-12-02 14:00', '2026-12-03', '2026-12-02'), 'ontem às 14:00');
+  assert.equal(attendanceWhen('2026-11-28 16:00', '2026-12-03', '2026-12-02'), '28/11 às 16:00');
 });

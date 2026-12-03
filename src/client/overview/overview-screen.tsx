@@ -414,6 +414,16 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
                         </Badge>
                       </span>
                     )}
+                    {row.pending_attendance > 0 && (
+                      <a
+                        data-pending-attendance={row.pending_attendance}
+                        class={cx(link, 'mt-1 block text-[12px]')}
+                        href={workspacePath(row.slug, 'agenda')}
+                      >
+                        {row.pending_attendance === 1 ? '1 pendência' : `${row.pending_attendance} pendências`} na
+                        Agenda
+                      </a>
+                    )}
                   </th>
                   <td class="px-3.5 py-3">
                     <div class="flex flex-col gap-2">

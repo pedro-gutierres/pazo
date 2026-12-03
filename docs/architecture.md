@@ -21,10 +21,16 @@ para leitura no histórico.
   `GET`/`PATCH /api/channels/<canal>/config` lê e grava os parâmetros de WhatsApp ou Instagram.
 - `/api/channels/<canal>/conversations` lista conversas. A identidade persistida
   combina negócio, canal, conta conectada e contato externo. Mensagens, polling,
-  pausa, envio e limpeza usam o ID da conversa, sempre no escopo do negócio e canal.
+  pausa, envio e venda usam o ID da conversa, sempre no escopo do negócio e canal.
 - A agenda pertence ao negócio. Um agendamento criado a partir de conversa guarda
   o canal e o ID da conversa de origem. A confirmação automática só é enviada pelo
   WhatsApp quando a origem e a conta conectada correspondem.
+- Depois do término, um agendamento aberto aparece em `/api/appointments/attendance`
+  para o negócio confirmar o atendimento (`src/agenda/attendance-outcome.ts`). "Pago"
+  e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço
+  do catálogo, o que leva o lead a Fechado e dispara as integrações; "Ainda não pagou"
+  guarda `payment_status='pending'`; "Não compareceu" grava `nao_compareceu` e move o
+  lead aberto para Perdido com esse motivo.
 
 ## Caminho de uma mensagem
 

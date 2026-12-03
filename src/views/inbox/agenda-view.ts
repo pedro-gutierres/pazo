@@ -14,6 +14,7 @@ export const INBOX_AGENDA_VIEW_HTML = `
       <button id="btnNewAppointmentAgenda" type="button" class="${primary}">${icon('plus', 'h-4 w-4')}Novo agendamento</button>
       <a id="agendaProfessionalsLink" data-manage-workspace data-team-only href="#agenda/profissionais" class="${secondary}">Profissionais <span id="profCountBadge" class="rounded bg-pz-soft px-1.5 text-xs font-semibold tabular-nums text-pz-muted">0</span></a>
     </div>
+    <div id="attendancePendingRoot"></div>
     <div id="agendaCrucialLockBanner" class="hidden ${panel} flex flex-wrap items-center justify-between gap-3 p-3.5">
       <div class="flex items-start gap-2.5">
         <span class="mt-0.5 text-pz-attention-mark">${icon('alert', 'h-4 w-4')}</span>

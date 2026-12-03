@@ -1,0 +1,250 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import worker from '../../src/index';
+import { createSessionToken } from '../../src/account/auth';
+import { ensureConversation } from '../../src/channels';
+import { MockD1Database } from '../helpers/d1-mock';
+import type { Env } from '../../src/shared/types';
+
+const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
+const config = {
+  business_name: 'Studio Lumi',
+  procedure_items: [
+    {
+      id: 'corte',
+      kind: 'service',
+      pricing: 'paid',
+      name: 'Corte',
+      price: '80.00',
+      duration: '30 min',
+    },
+    {
+      id: 'avaliacao',
+      kind: 'service',
+      pricing: 'free',
+      name: 'Avaliação',
+      duration: '30 min',
+    },
+  ],
+};
+
+async function setup() {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  const env = {
+    DB: db as unknown as D1Database,
+    AUTH_SECRET: 'auth-for-attendance-tests-32-chars',
+  } as Env;
+  db.sqlite
+    .prepare(
+      `INSERT INTO tenants(id,name,phone_number_id,modules_json,bot_config) VALUES('t','Studio','unconfigured:t',?,?)`,
+    )
+    .run(JSON.stringify({ agenda: true, crm: true }), JSON.stringify(config));
+  const userId = Number(
+    db.sqlite
+      .prepare(
+        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('t','dona@pazo.example','hash','Dona','user')`,
+      )
+      .run().lastInsertRowid,
+  );
+  db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId, 't');
+  const professional = Number(
+    db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,active) VALUES('t','Bia',1)`).run()
+      .lastInsertRowid,
+  );
+  const token = await createSessionToken(
+    {
+      userId,
+      tenantId: 't',
+      email: 'dona@pazo.example',
+      name: 'Dona',
+      role: 'user',
+    },
+    env.AUTH_SECRET,
+  );
+  const call = (method: string, body?: object) =>
+    worker.fetch(
+      new Request('https://pazo.test/api/appointments/attendance', {
+        method,
+        body: body ? JSON.stringify(body) : undefined,
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: 'auth_session=' + token,
+          'Content-Type': 'application/json',
+          'X-Workspace-Id': 't',
+        },
+      }),
+      env,
+    );
+  let contact = 0;
+  const appointment = async (service: string, scheduledAt: string, withConversation = true) => {
+    const conversation = withConversation
+      ? await ensureConversation(
+          env.DB,
+          't',
+          'whatsapp',
+          'unconfigured:t',
+          `55119000000${++contact}`,
+        )
+      : null;
+    const id = Number(
+      db.sqlite
+        .prepare(
+          `INSERT INTO appointments(tenant_id,patient_name,procedure,service_id,scheduled_at,ends_at,status,origin_conversation_id,professional_id,professional_name)
+          VALUES('t','Ana',?,?,?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'agendado',?,?,'Bia')`,
+        )
+        .run(
+          service === 'corte' ? 'Corte' : 'Avaliação',
+          service,
+          scheduledAt,
+          scheduledAt,
+          conversation?.id ?? null,
+          professional,
+        ).lastInsertRowid,
+    );
+    return { id, conversationId: conversation?.id };
+  };
+  const stage = (conversationId?: string) => ({
+    ...(db.sqlite
+      .prepare(
+        `SELECT s.slug,c.lost_reason FROM conversations c JOIN crm_stages s ON s.id=c.crm_stage_id WHERE c.id=?`,
+      )
+      .get(conversationId!) as { slug: string; lost_reason: string | null }),
+  });
+  const sales = (conversationId?: string) =>
+    db.sqlite
+      .prepare('SELECT value_cents,notes FROM conversation_conversions WHERE conversation_id=?')
+      .all(conversationId!)
+      .map((row) => ({ ...row })) as {
+      value_cents: number;
+      notes: string;
+    }[];
+  const status = (id: number) =>
+    ({
+      ...db.sqlite.prepare('SELECT status,payment_status FROM appointments WHERE id=?').get(id),
+    }) as {
+      status: string;
+      payment_status: string | null;
+    };
+  return { db, env, call, appointment, stage, sales, status };
+}
+
+test('Atendimento que já passou pede confirmação; pago registra uma venda só e fecha o lead', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+  const past = await s.appointment('corte', '2026-12-03 10:00');
+  await s.appointment('corte', '2026-12-03 16:00'); // ainda não aconteceu
+  assert.equal(s.stage(past.conversationId).slug, 'agendado');
+
+  const list = await (await s.call('GET')).json();
+  assert.deepEqual(
+    list.to_confirm.map((item: any) => [
+      item.id,
+      item.value_cents,
+      item.free,
+      item.has_conversation,
+    ]),
+    [[past.id, 8000, false, true]],
+  );
+  assert.deepEqual(list.to_receive, []);
+
+  const early = await s.call('POST', { id: past.id + 1, outcome: 'paid' });
+  assert.equal(early.status, 409);
+
+  const paid = await s.call('POST', {
+    id: past.id,
+    outcome: 'paid',
+    value: 95.5,
+  });
+  assert.equal(paid.status, 200);
+  assert.equal((await paid.json()).sale, true);
+  assert.deepEqual(s.status(past.id), {
+    status: 'concluido',
+    payment_status: 'paid',
+  });
+  assert.deepEqual(s.sales(past.conversationId), [{ value_cents: 9550, notes: 'Corte em 03/12' }]);
+  assert.equal(s.stage(past.conversationId).slug, 'fechado');
+
+  const again = await s.call('POST', { id: past.id, outcome: 'paid' });
+  assert.equal(again.status, 409);
+  assert.equal(s.sales(past.conversationId).length, 1);
+  assert.deepEqual((await (await s.call('GET')).json()).to_confirm, []);
+});
+
+test('Ainda não pagou fica a receber até "Recebi", com o preço do catálogo', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+  const item = await s.appointment('corte', '2026-12-02 10:00');
+  assert.equal((await s.call('POST', { id: item.id, outcome: 'unpaid' })).status, 200);
+  assert.deepEqual(s.status(item.id), {
+    status: 'concluido',
+    payment_status: 'pending',
+  });
+  assert.deepEqual(s.sales(item.conversationId), []);
+  const list = await (await s.call('GET')).json();
+  assert.deepEqual(list.to_confirm, []);
+  assert.deepEqual(
+    list.to_receive.map((row: any) => row.id),
+    [item.id],
+  );
+
+  assert.equal((await s.call('POST', { id: item.id, outcome: 'received' })).status, 200);
+  assert.deepEqual(s.status(item.id), {
+    status: 'concluido',
+    payment_status: 'paid',
+  });
+  assert.deepEqual(s.sales(item.conversationId), [{ value_cents: 8000, notes: 'Corte em 02/12' }]);
+  assert.deepEqual((await (await s.call('GET')).json()).to_receive, []);
+});
+
+test('Não compareceu marca a falta e leva o lead para Perdido com o motivo', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+  const item = await s.appointment('corte', '2026-12-03 09:00');
+  assert.equal((await s.call('POST', { id: item.id, outcome: 'no_show' })).status, 200);
+  assert.deepEqual(s.status(item.id), {
+    status: 'nao_compareceu',
+    payment_status: null,
+  });
+  assert.deepEqual(s.stage(item.conversationId), {
+    slug: 'perdido',
+    lost_reason: 'Não compareceu',
+  });
+  assert.deepEqual(s.sales(item.conversationId), []);
+});
+
+test('Serviço gratuito e agendamento manual concluem sem venda', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+  const free = await s.appointment('avaliacao', '2026-12-03 09:00');
+  const manual = await s.appointment('corte', '2026-12-03 09:30', false);
+  const list = await (await s.call('GET')).json();
+  assert.deepEqual(
+    list.to_confirm.map((row: any) => [row.free, row.has_conversation]),
+    [
+      [true, true],
+      [false, false],
+    ],
+  );
+  assert.equal((await s.call('POST', { id: free.id, outcome: 'done' })).status, 200);
+  assert.deepEqual(s.status(free.id), {
+    status: 'concluido',
+    payment_status: null,
+  });
+  assert.deepEqual(s.sales(free.conversationId), []);
+  assert.equal(s.stage(free.conversationId).slug, 'agendado');
+
+  assert.equal((await s.call('POST', { id: manual.id, outcome: 'paid' })).status, 200);
+  assert.deepEqual(s.status(manual.id), {
+    status: 'concluido',
+    payment_status: 'paid',
+  });
+  assert.equal(
+    s.db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()!.n,
+    0,
+  );
+
+  const invalid = await s.call('POST', { id: free.id, outcome: 'maybe' });
+  assert.equal(invalid.status, 400);
+});

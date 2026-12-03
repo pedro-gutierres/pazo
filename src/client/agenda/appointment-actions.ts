@@ -1,10 +1,6 @@
 import { loadAppointments } from '../agenda-page';
 import { chatApi } from '../chat-api';
 
-export function handleConcludeAppointment(id) {
-  handleUpdateAppointmentStatus(id, 'concluido');
-}
-
 export async function handleUpdateAppointmentStatus(id, newStatus) {
   try {
     const response = await fetch('/api/appointments', {

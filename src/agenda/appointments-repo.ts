@@ -12,7 +12,8 @@ export interface AppointmentRecord {
   patient_name: string;
   procedure: string | null;
   scheduled_at: string;
-  status: 'agendado' | 'pre_agendado' | 'confirmado' | 'concluido' | 'cancelado';
+  status: 'agendado' | 'pre_agendado' | 'confirmado' | 'concluido' | 'nao_compareceu' | 'cancelado';
+  payment_status?: 'pending' | 'paid' | null;
   duration?: string;
   notes: string | null;
   professional_id?: number | null;

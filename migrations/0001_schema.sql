@@ -504,7 +504,7 @@ CREATE TABLE appointments (
   created_by_name TEXT,
   origin_conversation_id TEXT REFERENCES conversations(id),
   origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
-, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT);
+, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','paid')));
 -- [6. CRM & Follow-up]
 CREATE TABLE crm_tags (
   id TEXT PRIMARY KEY,

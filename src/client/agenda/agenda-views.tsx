@@ -37,6 +37,7 @@ export type CalendarDay = {
 const statuses: Record<string, { label: string; tone: BadgeTone }> = {
   confirmado: { label: 'Confirmado', tone: 'success' },
   concluido: { label: 'Concluído', tone: 'neutral' },
+  nao_compareceu: { label: 'Não compareceu', tone: 'danger' },
   cancelado: { label: 'Cancelado', tone: 'danger' },
 };
 
@@ -127,7 +128,6 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
   return (
     <>
       {items.map((item) => {
-        const open = item.status !== 'concluido' && item.status !== 'cancelado';
         const Icon = item.channel === 'instagram' ? InstagramIcon : WhatsAppIcon;
         return (
           <article key={item.id} class="flex flex-col gap-2.5 rounded-xl border border-pz-line bg-pz-panel p-3.5 transition-colors hover:border-pz-control">
@@ -166,16 +166,6 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
                 >
                   <Icon size={13} />
                   {item.channel === 'instagram' ? 'Instagram' : 'WhatsApp'}
-                </button>
-              )}
-              {open && (
-                <button
-                  type="button"
-                  data-agenda-action="conclude"
-                  data-app-id={item.id}
-                  class={cx(small, 'border-pz-primary bg-pz-primary text-pz-on-primary hover:bg-pz-primary-hover')}
-                >
-                  Concluir
                 </button>
               )}
               <button
@@ -250,6 +240,7 @@ const statusFilters = [
   { value: 'agendado', label: 'Agendadas' },
   { value: 'confirmado', label: 'Confirmados' },
   { value: 'concluido', label: 'Concluídos' },
+  { value: 'nao_compareceu', label: 'Não compareceram' },
   { value: 'cancelado', label: 'Cancelados' },
 ];
 

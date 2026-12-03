@@ -1,3 +1,5 @@
+import { pendingAttendanceCountSql } from '../agenda/attendance-sql';
+import { agendaLocalMinute } from '../agenda/availability';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import { catalogItems } from '../catalog/catalog';
 import { isConfiguredPhoneNumberId } from '../db';
@@ -172,6 +174,7 @@ type OverviewTenant = Tenant & {
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
   rule_count: number;
+  pending_attendance: number;
 };
 
 /** Progresso dos primeiros passos de um negócio, a partir dos dados que a Ativação já usa. */
@@ -203,14 +206,15 @@ export async function accountOverview(
   const [workspaces, metrics] = await Promise.all([
     db
       .prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
-      (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count
+      (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
+      ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
       WHERE ${scope.sql}
       ORDER BY tenants.name COLLATE NOCASE,tenants.id`)
-      .bind(userId, ...scope.binds)
+      .bind(userId, ...scope.binds, agendaLocalMinute(now))
       .all<OverviewTenant>(),
     aggregateMetrics(db, userId, period, portal),
   ]);
@@ -262,6 +266,9 @@ export async function accountOverview(
       owns,
       metrics: rowMetrics,
       agenda: parseWorkspaceModules(tenant).agenda,
+      pending_attendance: parseWorkspaceModules(tenant).agenda
+        ? Number(tenant.pending_attendance)
+        : 0,
       whatsapp: health,
       health_updated_at: tenant.wa_health_updated_at,
       instagram: tenant.instagram_status ?? 'unconfigured',
