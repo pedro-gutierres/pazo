@@ -24,7 +24,12 @@ export function showDirectoryStatus(status: string) {
 
 /** Mostra as regras; sem regras, avisa que a lista está vazia. */
 export function renderList(rules: ListedRule[]) {
-  state = { rules, status: rules.length ? '' : 'Nenhuma regra cadastrada.' };
+  state = {
+    rules,
+    status: rules.length
+      ? ''
+      : 'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte) e teste no simulador abaixo.',
+  };
   draw();
 }
 

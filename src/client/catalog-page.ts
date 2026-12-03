@@ -79,8 +79,8 @@ function renderDirectory() {
   view.status = view.rows.length
     ? ''
     : kind === 'service'
-      ? 'Nenhum serviço cadastrado.'
-      : 'Nenhum produto cadastrado.';
+      ? 'Nenhum serviço cadastrado ainda. Cadastre o que você atende: a IA só agenda e informa preços do que estiver aqui.'
+      : 'Nenhum produto cadastrado ainda. Cadastre o que você vende por link ou com instruções de pagamento.';
   draw();
 }
 

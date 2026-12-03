@@ -269,8 +269,8 @@ export const INBOX_MODALS_HTML = `
         <form id="formCreateWorkspace" class="flex flex-col gap-4">
           <div class="${pz.field}">
             <label for="newWorkspaceName">Nome do negócio *</label>
-            <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Atendimento Principal" class="${pz.control}">
-            <p class="${pz.hint}">Esse nome serve apenas para identificar este espaço de trabalho no menu. Você definirá seu nome ou o nome do negócio em Configurações.</p>
+            <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Studio Lumi" class="${pz.control}">
+            <p class="${pz.hint}">Use o nome que seus clientes conhecem. Você pode ajustar depois em Configurações.</p>
           </div>
           <div class="${pz.dialogFoot}">
             <button type="button" data-close-create-workspace class="${pz.secondary}">Cancelar</button>

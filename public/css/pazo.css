@@ -214,6 +214,7 @@ button,input,textarea,select{font:inherit}button,a,input,textarea,summary{touch-
 }
 .pazo-dashboard-content > main { min-width: 0; min-height: 0; }
 .pazo-support-panel {
+  position: relative; /* recorta também os filhos absolutos (ex.: .pazo-sr-only) com o painel fechado */
   min-width: 0;
   min-height: 0;
   overflow: hidden;

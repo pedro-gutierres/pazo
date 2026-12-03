@@ -60,7 +60,7 @@ export const ACTIVATION_CHANNELS_HTML = `
         <div id="${channel}RuleCard" class="flex flex-col gap-4" role="tabpanel" aria-labelledby="${channel}AttendanceTab" ${channel === 'whatsapp' ? '' : 'hidden'}>
           <section class="${pz.panel} flex flex-col gap-4 p-5" aria-labelledby="${channel}ChatHeading">
             <div class="flex flex-wrap items-start justify-between gap-3">
-              <h3 id="${channel}ChatHeading" class="m-0 text-base font-semibold text-pz-ink">${channel === 'whatsapp' ? 'Conversas' : 'Direct'}</h3>
+              <h3 id="${channel}ChatHeading" class="m-0 text-base font-semibold text-pz-ink">${channel === 'whatsapp' ? 'Atendimento no WhatsApp' : 'Atendimento no Instagram Direct'}</h3>
               <button id="${channel}OperationalButton" type="button" class="${pz.primary}" disabled>Ativar IA</button>
             </div>
             <p id="${channel}OperationalMessage" class="${pz.hint}" role="status" hidden></p>

@@ -261,7 +261,7 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
             <>
               <Metric label="Leads recebidos" value={number.format(totals.leads)} />
               <Metric label="Leads de anúncios" value={number.format(totals.paid)} />
-              <Metric label="Orgânicos identificados" value={number.format(totals.organic)} />
+              <Metric label="Leads orgânicos (sem anúncio)" value={number.format(totals.organic)} />
               <Metric label="Agendamentos criados" value={number.format(totals.appointments)} />
               <Metric label="Confirmações" value={number.format(totals.confirmed)} />
               <Metric label="Vendas registradas" value={number.format(totals.sales)} />
@@ -271,13 +271,13 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
         </dl>
       </Panel>
 
-      <Panel id="overviewPoolPanel" title="Cota de respostas da conta" hidden={!pool}>
+      <Panel id="overviewPoolPanel" title="Respostas da IA no ciclo do plano" hidden={!pool}>
         <div id="overviewPool" class="flex flex-col gap-2 text-sm">
           {pool && (
             <>
               <Meter used={pool.used} limit={pool.limit} />
               <p class="m-0 text-[13px] text-pz-muted">
-                {number.format(pool.allocated)} respostas em tetos configurados
+                {number.format(pool.allocated)} reservadas por limites de negócio
                 {pool.available !== null ? ' · ' + number.format(pool.available) + ' disponíveis' : ''}
                 {pool.reset_at ? ' · Renova em ' + date.format(new Date(pool.reset_at)) : ''}
               </p>

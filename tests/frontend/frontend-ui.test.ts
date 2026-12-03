@@ -1369,8 +1369,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const form = doc.getElementById('simulationForm')!;
     const notice = doc.getElementById('simulationNotice')!;
     const whatsappCard = doc.getElementById('whatsappRuleCard')!;
-    assert.equal(doc.getElementById('whatsappChatHeading')!.textContent, 'Conversas');
-    assert.equal(doc.getElementById('instagramChatHeading')!.textContent, 'Direct');
+    assert.equal(doc.getElementById('whatsappChatHeading')!.textContent, 'Atendimento no WhatsApp');
+    assert.equal(
+      doc.getElementById('instagramChatHeading')!.textContent,
+      'Atendimento no Instagram Direct',
+    );
     assert.doesNotMatch(
       doc.getElementById('instagramRuleCard')!.textContent!,
       /Atendimento no chat|Mensagens do Instagram Direct/,
@@ -1437,7 +1440,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         (row) => row.querySelector('th')?.textContent === 'Regra do canal',
       )!;
       assert.match(funnelRow.textContent!, /Pendente/);
-      assert.equal(funnelRow.querySelector('button'), null);
+      assert.match(
+        funnelRow.querySelector('button')!.textContent!,
+        /Escolher a regra abaixo|Criar uma regra/,
+      );
     }
     assert.ok(doc.querySelector('#whatsappRuleCard #channelRule'));
     assert.ok(doc.querySelector('#instagramRuleCard #channelRule-instagram'));
@@ -2850,7 +2856,10 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     window.selectNavigationTab('offers');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#catalogo/produtos');
-    assert.equal(field('catalogStatus').textContent, 'Nenhum produto cadastrado.');
+    assert.equal(
+      field('catalogStatus').textContent,
+      'Nenhum produto cadastrado ainda. Cadastre o que você vende por link ou com instruções de pagamento.',
+    );
     click('createProduct');
     const form = field('catalogForm');
     const input = (name: string) => form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
@@ -2970,7 +2979,10 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     deleteButton.click();
     deleteDialog.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(field('catalogStatus').textContent, 'Nenhum produto cadastrado.');
+    assert.equal(
+      field('catalogStatus').textContent,
+      'Nenhum produto cadastrado ainda. Cadastre o que você vende por link ou com instruções de pagamento.',
+    );
     assert.deepEqual(notifications.pop(), ['Produto excluído.', undefined]);
 
     click('createProduct');
@@ -3824,7 +3836,10 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.ok(directory.classList.contains('font-pz'));
     assert.equal(directory.nextElementSibling?.id, 'attendanceSimulation');
     assert.equal(field('ruleList').hidden, true);
-    assert.equal(field('ruleStatus').textContent, 'Nenhuma regra cadastrada.');
+    assert.equal(
+      field('ruleStatus').textContent,
+      'Nenhuma regra ainda. Crie a primeira para dizer à IA o que fazer nas conversas (agendar, vender, qualificar ou dar suporte) e teste no simulador abaixo.',
+    );
     click('createRule');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#regras');

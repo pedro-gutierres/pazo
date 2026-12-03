@@ -247,11 +247,25 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
       },
     };
   };
+  const chooseRule = () => {
+    const id = 'channelRule' + (channel === 'instagram' ? '-instagram' : '');
+    const select = document.getElementById(id) as HTMLSelectElement | null;
+    const hasRules = Boolean(select && [...select.options].some((option) => option.value));
+    return {
+      label: hasRules ? 'Escolher a regra abaixo' : 'Criar uma regra',
+      onClick: () => {
+        if (!hasRules) return selectNavigationTab('regras');
+        const control = document.querySelector(`[data-for="${id}"] button`) || select;
+        control?.scrollIntoView({ block: 'center' });
+        (control as HTMLElement | null)?.focus?.({ preventScroll: true });
+      },
+    };
+  };
   render(
     h(ReadinessRows, {
       rows: rows.map((row) => ({
         ...row,
-        action: row.pending && row.key !== 'rule' ? open(row.key) : undefined,
+        action: !row.pending ? undefined : row.key === 'rule' ? chooseRule() : open(row.key),
       })),
     }),
     table,
