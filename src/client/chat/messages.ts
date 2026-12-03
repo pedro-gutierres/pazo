@@ -140,16 +140,21 @@ const actions = {
     ),
 };
 
+// Textos que o Pazo grava para a IA quando a mídia chega sem legenda; a mídia já fala por si.
+const mediaPlaceholders = new Set([
+  '[Imagem recebida]',
+  '[Imagem enviada]',
+  '[Áudio enviado]',
+  '[Mensagem de áudio recebida]',
+]);
+
 function content(m: ChatMessage): MessageContent {
   const body = String(m.body || '');
   if (m.media_type === 'audio') {
     const transcribed = /^\[Áudio transcrito\]:\s*/i;
     const transcript = transcribed.test(body) ? body.replace(transcribed, '').trim() : '';
     const instagramText =
-      !transcript &&
-      m.channel === 'instagram' &&
-      body &&
-      !body.startsWith('[Mensagem de áudio recebida]')
+      !transcript && m.channel === 'instagram' && body && !mediaPlaceholders.has(body.trim())
         ? body
         : '';
     return {
@@ -167,7 +172,7 @@ function content(m: ChatMessage): MessageContent {
       type: 'image',
       src: m.media_key ? mediaUrl(m.id) : undefined,
       download: m.media_key ? mediaUrl(m.id, undefined, true) : undefined,
-      caption: caption && caption !== '[Imagem enviada pelo paciente]' ? caption : undefined,
+      caption: caption && !mediaPlaceholders.has(caption) ? caption : undefined,
       unavailable: m.media_key ? 'Foto expirada (retenção de 30 dias)' : 'Imagem indisponível',
     };
   }

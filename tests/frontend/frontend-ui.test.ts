@@ -5014,6 +5014,15 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
               media_key: 'private',
               attachments: [{ position: 1, media_type: 'audio' }],
             },
+            {
+              id: 9,
+              channel: 'instagram',
+              direction: 'in',
+              body: '[Imagem recebida]',
+              created_at: '2026-11-19 15:01:00',
+              media_type: 'image',
+              media_key: 'private',
+            },
           ],
         });
       }
@@ -5063,6 +5072,9 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     assert.equal(window.document.getElementById('activeContactPhone')!.innerText, '@pazo.ig');
     assert.equal(window.document.getElementById('chatAttachButton')!.hidden, false);
     assert.ok(window.document.querySelector('#messagesArea audio[src*="attachment=1"]'));
+    const area = window.document.getElementById('messagesArea')!.textContent!;
+    assert.match(area, /Minha foto/);
+    assert.doesNotMatch(area, /\[Imagem recebida\]/);
     assert.equal(doc.getElementById('chatReturningCustomer'), null);
     assert.equal(window.pazoState.activeAiPaused, false);
 
