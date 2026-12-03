@@ -35,7 +35,10 @@ test('Lista obrigatória começa com um item e nunca fica vazia', () => {
     assert.equal(dom.fields('qualification_questions', 'question').length, 1);
     assert.equal(dom.fields('qualification_questions', 'question')[0].required, true);
     assert.equal(dom.fields('faq_items', 'question').length, 0);
-    assert.equal(dom.group('faq_items').querySelector('p')!.textContent, 'Até 30 itens.');
+    assert.equal(
+      dom.group('faq_items').querySelector('p')!.textContent,
+      'Perguntas que seus clientes sempre fazem, com a resposta que você daria. Até 30 itens.',
+    );
     dom
       .group('qualification_questions')
       .querySelector<HTMLButtonElement>('[data-playbook-remove]')!

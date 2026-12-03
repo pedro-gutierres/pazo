@@ -4298,7 +4298,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         );
         assert.equal(field('ruleConfig').querySelector('[name="price"]'), null);
         assert.equal(field('ruleConfig').querySelector('[name="invite_text"]'), null);
-        assert.match(field('ruleConfig').textContent!, /Nenhum serviço disponível/);
+        assert.match(field('ruleConfig').textContent!, /Nenhum serviço desse tipo no catálogo/);
       }
       if (objective === 'support_triage') {
         const optionRow = option.closest('.pazo-rule-objective')!;

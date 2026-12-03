@@ -88,7 +88,10 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
                   defaultChecked={state.objective === key}
                   class="mt-0.5 h-4 w-4 accent-[var(--pz-primary)]"
                 />
-                <strong class="block text-base font-semibold text-pz-ink">{title}</strong>
+                <span class="flex min-w-0 flex-col gap-1">
+                  <strong class="block text-base font-semibold text-pz-ink">{title}</strong>
+                  <span class="block text-[13px] leading-snug text-pz-muted">{ruleDescriptions[key].hint}</span>
+                </span>
               </label>
               <HelpButton
                 title={title}
@@ -134,6 +137,7 @@ export function RuleTabs({ state, actions }: { state: EditorShellState; actions:
     select(available[target].id, true);
   };
   return (
+    <>
     <div role="tablist" aria-label="Seções da regra" class="flex flex-wrap gap-1 border-b border-pz-line">
       {sections.map((item) => {
         const selected = state.section === item.id;
@@ -161,6 +165,10 @@ export function RuleTabs({ state, actions }: { state: EditorShellState; actions:
         );
       })}
     </div>
+    <p id="ruleTabsHint" class="m-0 mt-2 text-[13px] text-pz-muted">
+      Só a Configuração é obrigatória. As outras abas deixam a IA mais afiada e podem ficar para depois.
+    </p>
+    </>
   );
 }
 

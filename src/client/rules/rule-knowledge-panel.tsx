@@ -61,7 +61,7 @@ function Offers({ offers }: { offers: KnowledgeOffers }) {
 export function RuleKnowledgePanel({ state }: { state: KnowledgeState }) {
   return (
     <div class="flex flex-col gap-4">
-      <Section title="Ofertas prioritárias desta regra">
+      <Section title="O que esta regra oferece">
         <Offers offers={state.offers} />
       </Section>
       <Section title="Como a IA se comporta">
@@ -73,7 +73,7 @@ export function RuleKnowledgePanel({ state }: { state: KnowledgeState }) {
           ))}
         </ul>
       </Section>
-      <Section title="Fora da regra">
+      <Section title="Itens do catálogo fora desta regra">
         {state.channels.length ? (
           <ul class="m-0 flex list-none flex-col gap-2 p-0">
             {state.channels.map((item) => (
@@ -93,7 +93,7 @@ export function RuleKnowledgePanel({ state }: { state: KnowledgeState }) {
             ))}
           </ul>
         ) : (
-          <Note>Esta regra ainda não está vinculada a um canal.</Note>
+          <Note>Esta regra ainda não está ligada a nenhum canal. Escolha a regra de cada canal em Ativação.</Note>
         )}
       </Section>
     </div>

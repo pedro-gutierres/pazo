@@ -35,6 +35,13 @@ export const playbookFields: Record<PlaybookKey, { key: string; title: string; l
   ],
 };
 
+const purposes: Record<PlaybookKey, string> = {
+  qualification_questions: 'Perguntas que a IA faz para saber se o contato tem o perfil.',
+  objections:
+    'O que costuma fazer o cliente hesitar (ex.: "tá caro", "vou pensar") e como você responderia.',
+  faq_items: 'Perguntas que seus clientes sempre fazem, com a resposta que você daria.',
+};
+
 export function targetsApply(key: PlaybookKey, targets: PlaybookTarget[]) {
   return key !== 'qualification_questions' && targets.length >= 2;
 }
@@ -64,7 +71,7 @@ export function PlaybookGroup({
           <span>{spec.title}</span>
           {spec.help && <HelpButton title={spec.title} text={spec.help} />}
         </h3>
-        <p class="m-0 text-[13px] text-pz-muted">{`${spec.required ? 'De 1 a' : 'Até'} ${limit} itens.`}</p>
+        <p class="m-0 text-[13px] text-pz-muted">{`${purposes[spec.key]} ${spec.required ? 'De 1 a' : 'Até'} ${limit} itens.`}</p>
       </div>
       <div data-playbook-list class="flex flex-col gap-3 empty:hidden">
         {rows.map((row, index) => (

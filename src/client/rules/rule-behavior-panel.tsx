@@ -44,7 +44,7 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
           <InputField
             id="ruleBehaviorDelay"
             name="response_delay_seconds"
-            label="Tempo de espera em segundos"
+            label="Esperar quantos segundos antes de responder"
             help={delayHelp}
             inputMode="numeric"
             pattern="[0-9]*"

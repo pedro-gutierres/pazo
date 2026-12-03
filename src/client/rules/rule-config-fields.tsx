@@ -219,7 +219,9 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
           </>
         ) : (
           <p class="m-0 text-sm text-pz-muted">
-            {service ? 'Nenhum serviço disponível para esta condição.' : 'Nenhum produto pronto para uso em regras.'}
+            {service
+              ? 'Nenhum serviço desse tipo no catálogo ainda. Cadastre um para ele aparecer aqui.'
+              : 'Nenhum produto pronto no catálogo ainda. Cadastre um para ele aparecer aqui.'}
           </p>
         ))}
       {catalog.status === 'ready' && catalog.canCreate && (
@@ -243,13 +245,13 @@ function CatalogSection({ state, actions }: { state: ConfigState; actions: Confi
         <div class="grid sm:grid-cols-2">
           <SelectField
             id="ruleServicePricing"
-            label="Condição"
+            label="Tipo de serviço"
             value={state.condition}
             onChange={(event) => actions.onCondition(event.currentTarget.value as ServiceCondition)}
             options={[
-              { value: 'paid', label: 'Pago' },
-              { value: 'free', label: 'Gratuito' },
-              { value: 'both', label: 'Os dois' },
+              { value: 'paid', label: 'Pagos' },
+              { value: 'free', label: 'Gratuitos (ex.: avaliação)' },
+              { value: 'both', label: 'Pagos e gratuitos' },
             ]}
           />
         </div>

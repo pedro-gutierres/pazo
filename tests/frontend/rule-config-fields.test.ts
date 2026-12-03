@@ -129,7 +129,7 @@ test('Catálogo lista itens, guarda a ordem e oferece cadastro quando falta item
   });
   try {
     assert.equal(empty.find<HTMLSelectElement>('#ruleServicePricing').value, 'free');
-    assert.match(empty.container.textContent!, /Nenhum serviço disponível para esta condição\./);
+    assert.match(empty.container.textContent!, /Nenhum serviço desse tipo no catálogo ainda\./);
     empty.find<HTMLButtonElement>('[data-catalog-new]').click();
     assert.deepEqual(empty.calls, [['create']]);
   } finally {

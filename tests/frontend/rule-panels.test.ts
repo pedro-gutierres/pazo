@@ -116,7 +116,7 @@ test('Conhecimento lista ofertas em ordem, comportamento e canais', () => {
       dom.container,
     );
     assert.match(dom.container.textContent!, /Sem ofertas fixas\.Como a IA se comporta/);
-    assert.match(dom.container.textContent!, /Esta regra ainda não está vinculada a um canal\./);
+    assert.match(dom.container.textContent!, /Esta regra ainda não está ligada a nenhum canal\./);
   } finally {
     dom.cleanup();
   }
