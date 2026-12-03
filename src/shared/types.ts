@@ -109,6 +109,8 @@ export interface InstagramMessage {
   text: string | null;
   attachments: InstagramAttachment[];
   referral?: { adId: string; title?: string };
+  /** Mensagem enviada pela conta do negócio (app do Instagram ou o próprio Pazo). */
+  echo?: true;
 }
 
 export interface InstagramConnectionRef {

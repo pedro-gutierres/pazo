@@ -171,6 +171,40 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
       const recipient = instagramId(object(event?.recipient)?.id);
       const timestampMs = event?.timestamp;
       const mid = message?.mid;
+      // Echo: a própria conta enviou ao contato (pelo app do Instagram ou pelo Pazo).
+      const echo =
+        message?.is_echo === true &&
+        sender === account &&
+        Boolean(recipient) &&
+        recipient !== account;
+      if (echo) {
+        const echoText =
+          typeof message?.text === 'string' && message.text.trim()
+            ? message.text.slice(0, 10_000)
+            : null;
+        const hasMedia = Array.isArray(message?.attachments) && message.attachments.length > 0;
+        if (
+          !message?.is_deleted &&
+          typeof mid === 'string' &&
+          mid.trim() &&
+          mid.length <= 512 &&
+          typeof timestampMs === 'number' &&
+          Number.isSafeInteger(timestampMs) &&
+          timestampMs > 0 &&
+          (echoText || hasMedia)
+        )
+          jobs.push({
+            channel: 'instagram',
+            externalAccountId: account,
+            externalContactId: recipient!,
+            externalMessageId: mid,
+            timestampMs,
+            text: echoText ?? 'Mídia enviada pelo app do Instagram',
+            attachments: [],
+            echo: true,
+          });
+        continue;
+      }
       if (
         !event ||
         !message ||

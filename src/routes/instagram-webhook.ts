@@ -1,4 +1,5 @@
 import { instagramTransport } from '../channels';
+import { instagramEchoDelaySeconds } from '../channels/instagram/instagram-echo';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
 import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
@@ -53,7 +54,7 @@ export async function handleInstagramWebhook(
     Awaited<ReturnType<typeof connectedInstagramByExternalId>>
   >();
   const encoder = new TextEncoder();
-  let batch: { body: InstagramInboundJob }[] = [];
+  let batch: { body: InstagramInboundJob; delaySeconds?: number }[] = [];
   let bytes = 0;
   let unknownAccount = 0;
   let beforeConnection = 0;
@@ -83,7 +84,8 @@ export async function handleInstagramWebhook(
         batch = [];
         bytes = 0;
       }
-      batch.push({ body });
+      // O echo espera o Pazo gravar o que ele mesmo enviou; assim só sobra o que a equipe mandou pelo app.
+      batch.push(job.echo ? { body, delaySeconds: instagramEchoDelaySeconds } : { body });
       bytes += size;
     }
     if (batch.length) await env.INBOX.sendBatch(batch);

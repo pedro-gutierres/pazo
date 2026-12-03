@@ -45,9 +45,14 @@ para leitura no histórico.
   sem venda o atendimento não confirmado 14 dias depois do término, com uma nota.
 - Quando a IA transfere a conversa para a equipe, grava `conversations.ai_resume_at` (12 h
   depois). A rotina de minuto (`src/channels/core/ai-auto-resume.ts`) reativa a IA se ninguém
-  da equipe respondeu desde a transferência (mensagem do painel ou do app WhatsApp Business) e
+  da equipe respondeu desde a transferência (mensagem do painel, do app WhatsApp Business ou do
+  app do Instagram) e
   marca `ai_auto_resumed_at`, que a conversa mostra como aviso. Pausa manual e pausa técnica
   (falha de envio) não voltam sozinhas.
+- O Instagram avisa (echo, campo `messages`) tudo o que a conta envia. O webhook põe o echo na
+  fila com 60 s de atraso e `src/channels/instagram/instagram-echo.ts` grava como mensagem
+  "Enviada pelo celular" (`wa_origin='business_app'`) só o que não tem o identificador de uma
+  mensagem que o Pazo já gravou, e só em conversa que já existe.
 - Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
   grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da
