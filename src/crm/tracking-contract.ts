@@ -1,3 +1,5 @@
+import * as v from 'valibot';
+
 export const trackingWebhookEvents = [
   'lead.created',
   'ai.handoff',
@@ -12,6 +14,60 @@ export const defaultCapiEvents = {
   schedule_on_appointment: false,
   purchase_manual: true,
 };
+
+const clearableText = v.optional(v.nullable(v.string()));
+
+/** Corpo do PATCH de /api/workspace/tracking. Campos ausentes ficam como estão. */
+export const trackingConfigPatchBody = v.object({
+  meta_capi_enabled: v.optional(v.boolean()),
+  meta_dataset_id: clearableText,
+  meta_page_id: clearableText,
+  meta_test_event_code: clearableText,
+  meta_instagram_capi_enabled: v.optional(v.boolean()),
+  meta_instagram_dataset_id: clearableText,
+  meta_instagram_test_event_code: clearableText,
+  meta_access_token: v.optional(v.string()),
+  capi_events: v.optional(
+    v.strictObject({
+      lead_on_ad_message: v.optional(v.boolean()),
+      qualified_on_handoff: v.optional(v.boolean()),
+      schedule_on_appointment: v.optional(v.boolean()),
+      purchase_manual: v.optional(v.boolean()),
+    } satisfies Record<keyof typeof defaultCapiEvents, v.GenericSchema>),
+  ),
+  text_rules: v.optional(
+    v.array(
+      v.object({
+        id: v.string(),
+        matchText: v.string(),
+        sourceLabel: v.string(),
+        campaignLabel: v.string(),
+      }),
+    ),
+  ),
+});
+
+/** Corpo de criação (POST) e edição (PATCH) de destino de webhook. `secret: null` remove o segredo. */
+export const workspaceWebhookBody = v.object({
+  name: v.optional(v.string()),
+  url: v.optional(v.string()),
+  events: v.optional(v.array(v.string())),
+  active: v.optional(v.boolean()),
+  secret: clearableText,
+});
+
+/** Corpo do teste de evento da CAPI com uma conversa real. */
+export const capiTestBody = v.object({
+  channel: v.optional(v.string()),
+  conversation_id: v.optional(v.string()),
+});
+
+/** Corpo do registro manual de venda numa conversa. `value` é em reais. */
+export const conversionBody = v.object({
+  value: v.optional(v.number()),
+  notes: clearableText,
+  expected_count: v.optional(v.number()),
+});
 
 export type TrackingWebhookEvent = (typeof trackingWebhookEvents)[number];
 export type CapiEvents = typeof defaultCapiEvents;

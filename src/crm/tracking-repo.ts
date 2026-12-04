@@ -1,9 +1,10 @@
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { startIntegrationDeliveries } from './integration-deliveries';
-import type {
-  ConversationAttribution,
-  ConversationConversion,
-  ConversationConversions,
+import {
+  conversionBody,
+  type ConversationAttribution,
+  type ConversationConversion,
+  type ConversationConversions,
 } from './tracking-contract';
 import type { Env } from '../shared/types';
 
@@ -119,30 +120,20 @@ export async function recordConversion(
   actor: { id: number; name: string },
   ctx?: ExecutionContext,
 ) {
-  let body: { value?: unknown; notes?: unknown; expected_count?: unknown } | null;
-  try {
-    body = await request.json();
-  } catch {
-    body = null;
-  }
-  const cents = validReais(body?.value);
+  const body = await readJsonBody(request, conversionBody, 32 * 1024);
+  const cents = validReais(body.value);
   if (cents === null)
     return jsonResponse(
       { error: 'Informe um valor positivo em reais com até duas casas decimais.' },
       400,
     );
-  const rawNotes = body?.notes ?? '';
-  if (typeof rawNotes !== 'string' || rawNotes.trim().length > 1000) {
+  const notes = body.notes?.trim() ?? '';
+  if (notes.length > 1000)
     return jsonResponse({ error: 'A observação deve ter até 1.000 caracteres.' }, 400);
-  }
-  const notes = rawNotes.trim();
   const key = conversionKey(request);
   if (!key) return jsonResponse({ error: 'Envie uma chave de idempotência válida.' }, 400);
-  const expectedCount = body?.expected_count;
-  if (
-    expectedCount !== undefined &&
-    (typeof expectedCount !== 'number' || !Number.isSafeInteger(expectedCount) || expectedCount < 0)
-  ) {
+  const expectedCount = body.expected_count;
+  if (expectedCount !== undefined && (!Number.isSafeInteger(expectedCount) || expectedCount < 0)) {
     return jsonResponse({ error: 'Contagem de vendas inválida.' }, 400);
   }
   const id = crypto.randomUUID();

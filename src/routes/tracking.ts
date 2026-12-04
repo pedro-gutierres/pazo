@@ -1,6 +1,6 @@
 import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account/auth';
 import { AppError } from '../shared/errors';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import {
   buildMetaPayload,
   canSendInstagramCapi,
@@ -8,8 +8,11 @@ import {
 } from '../crm/integration-deliveries';
 import { instagramAccountForWorkspace } from '../channels';
 import {
+  capiTestBody,
   defaultCapiEvents,
+  trackingConfigPatchBody,
   trackingWebhookEvents,
+  workspaceWebhookBody,
   type CapiEvents,
   type TextTrackingRule,
   type WorkspaceTrackingConfig,
@@ -41,50 +44,31 @@ class TrackingInputError extends AppError {
   }
 }
 
-type JsonObject = Record<string, unknown>;
-function object(value: unknown): JsonObject {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new TrackingInputError('JSON inválido.');
-  return value as JsonObject;
+const trackingBodyLimit = 64 * 1024;
+
+function text(value: string | undefined, label: string, max: number) {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed.length > max) throw new TrackingInputError(label + ' inválido.');
+  return trimmed;
 }
 
-async function readBody(request: Request) {
-  try {
-    return object(await request.json());
-  } catch {
-    throw new TrackingInputError('JSON inválido.');
-  }
-}
+const toggle = (value: boolean) => (value ? 1 : 0);
 
-function text(value: unknown, label: string, max: number) {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
-    throw new TrackingInputError(label + ' inválido.');
-  }
-  return value.trim();
-}
-
-function toggle(value: unknown, label: string) {
-  if (typeof value !== 'boolean') throw new TrackingInputError(label + ' inválido.');
-  return value ? 1 : 0;
-}
-
-function nullableText(value: unknown, label: string, max: number) {
+function nullableText(value: string | null | undefined, label: string, max: number) {
   return value === null || value === '' ? null : text(value, label, max);
 }
 
-function idField(value: unknown, label: string) {
+function idField(value: string | null | undefined, label: string) {
   const id = nullableText(value, label, 40);
   if (id && !/^\d+$/.test(id))
     throw new TrackingInputError(label + ' deve conter somente números.');
   return id;
 }
 
-function trackingRules(value: unknown) {
-  if (!Array.isArray(value) || value.length > 30)
-    throw new TrackingInputError('Informe até 30 regras de rastreamento.');
+function trackingRules(value: TextTrackingRule[]) {
+  if (value.length > 30) throw new TrackingInputError('Informe até 30 regras de rastreamento.');
   const ids = new Set<string>();
-  return value.map((item) => {
-    const rule = object(item);
+  return value.map((rule) => {
     const id = text(rule.id, 'ID da regra', 100);
     if (ids.has(id)) throw new TrackingInputError('Cada regra deve ter um ID único.');
     ids.add(id);
@@ -95,16 +79,6 @@ function trackingRules(value: unknown) {
       campaignLabel: text(rule.campaignLabel, 'Campanha', 100),
     } satisfies TextTrackingRule;
   });
-}
-
-function eventFlags(value: unknown) {
-  const input = object(value);
-  for (const [key, enabled] of Object.entries(input)) {
-    if (!Object.hasOwn(defaultCapiEvents, key) || typeof enabled !== 'boolean') {
-      throw new TrackingInputError('Configuração de eventos CAPI inválida.');
-    }
-  }
-  return input as Partial<CapiEvents>;
 }
 
 function publicConfig(config: WorkspaceTrackingConfig | null) {
@@ -151,12 +125,12 @@ async function trackingState(db: D1Database, tenantId: string) {
 }
 
 async function updateTracking(request: Request, env: Env, tenantId: string) {
-  const body = await readBody(request);
+  const body = await readJsonBody(request, trackingConfigPatchBody, trackingBodyLimit);
   const changes: TrackingConfigChange[] = [];
   const set = (column: TrackingConfigColumn, value: string | number | null, mergeJson = false) =>
     changes.push({ column, value, mergeJson });
-  if ('meta_capi_enabled' in body)
-    set('meta_capi_enabled', toggle(body.meta_capi_enabled, 'Estado da CAPI'));
+  if (body.meta_capi_enabled !== undefined)
+    set('meta_capi_enabled', toggle(body.meta_capi_enabled));
   if ('meta_dataset_id' in body)
     set('meta_dataset_id', idField(body.meta_dataset_id, 'Dataset ID'));
   if ('meta_page_id' in body) set('meta_page_id', idField(body.meta_page_id, 'Page ID'));
@@ -176,8 +150,8 @@ async function updateTracking(request: Request, env: Env, tenantId: string) {
         : previousDataset;
     const wasEnabled = config?.meta_instagram_capi_enabled ?? 0;
     const enabled =
-      'meta_instagram_capi_enabled' in body
-        ? toggle(body.meta_instagram_capi_enabled, 'Estado da CAPI do Instagram')
+      body.meta_instagram_capi_enabled !== undefined
+        ? toggle(body.meta_instagram_capi_enabled)
         : wasEnabled;
     let profileId = config?.meta_instagram_account_id ?? null;
     if (enabled && !dataset) throw new TrackingInputError('Informe o Dataset ID do Instagram.');
@@ -203,25 +177,23 @@ async function updateTracking(request: Request, env: Env, tenantId: string) {
     set('meta_instagram_account_id', dataset ? profileId : null);
     set('meta_instagram_capi_enabled', enabled);
   }
-  if ('meta_access_token' in body && body.meta_access_token !== '') {
+  if (body.meta_access_token) {
     set(
       'meta_access_token_enc',
       await encryptTenantTokenForEnv(text(body.meta_access_token, 'Token da Meta', 4096), env),
     );
   }
-  if ('capi_events' in body)
-    set('capi_events_json', JSON.stringify(eventFlags(body.capi_events)), true);
-  if ('text_rules' in body) set('text_rules_json', JSON.stringify(trackingRules(body.text_rules)));
+  if (body.capi_events) set('capi_events_json', JSON.stringify(body.capi_events), true);
+  if (body.text_rules) set('text_rules_json', JSON.stringify(trackingRules(body.text_rules)));
   await updateTrackingConfig(env.DB, tenantId, changes);
   return jsonResponse(await trackingState(env.DB, tenantId));
 }
 
-function webhookEvents(value: unknown) {
+function webhookEvents(value: string[] | undefined) {
   if (
-    !Array.isArray(value) ||
-    !value.length ||
+    !value?.length ||
     value.length > trackingWebhookEvents.length ||
-    value.some((event) => !trackingWebhookEvents.includes(event))
+    value.some((event) => !(trackingWebhookEvents as readonly string[]).includes(event))
   ) {
     throw new TrackingInputError('Selecione pelo menos um evento válido.');
   }
@@ -234,15 +206,14 @@ async function saveWebhook(
   tenantId: string,
   existing?: WorkspaceWebhook,
 ) {
-  const body = await readBody(request);
+  const body = await readJsonBody(request, workspaceWebhookBody, trackingBodyLimit);
   const name =
     'name' in body || !existing ? text(body.name, 'Nome do webhook', 120) : existing.name;
   let url = 'url' in body || !existing ? text(body.url, 'URL do webhook', 2048) : existing.url;
   if (url !== existing?.url)
     url = (await verifyWebhookDestination(url, fetch, undefined, true)).href;
   const events = 'events' in body || !existing ? webhookEvents(body.events) : existing.events_json;
-  const active =
-    'active' in body ? toggle(body.active, 'Estado do webhook') : (existing?.active ?? 1);
+  const active = body.active !== undefined ? toggle(body.active) : (existing?.active ?? 1);
   let secret = existing?.secret_enc ?? null;
   if (body.secret === null) secret = null;
   else if ('secret' in body && body.secret !== '') {
@@ -294,7 +265,7 @@ async function testDelivery(
 }
 
 async function testMeta(request: Request, env: Env, tenant: Tenant) {
-  const body = await readBody(request);
+  const body = await readJsonBody(request, capiTestBody, trackingBodyLimit);
   const channel = body.channel ?? 'whatsapp';
   if (channel !== 'whatsapp' && channel !== 'instagram')
     throw new TrackingInputError('Canal inválido.');

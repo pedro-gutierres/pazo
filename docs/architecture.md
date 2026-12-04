@@ -127,6 +127,10 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
   aceite de convite) e `src/account/overview-contract.ts`, o teto mensal da Visão geral. O
   limite é de 32 KiB; tamanhos de nome, papéis, e-mail e escopo de negócios seguem nos fluxos da
   Equipe.
+- `src/crm/tracking-contract.ts` descreve os corpos do Rastreamento (configuração da CAPI e
+  regras de texto, destinos de webhook e teste da CAPI), com limite de 64 KiB, e o registro de
+  venda numa conversa, com 32 KiB. Formato de IDs, tamanhos, eventos válidos e o limite de 30
+  regras seguem em `src/routes/tracking.ts` e `src/crm/tracking-repo.ts`.
 - `readJsonBody` recusa uma lista no lugar de um objeto, porque os esquemas de objeto do
   Valibot aceitam listas.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
