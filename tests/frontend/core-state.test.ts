@@ -4,9 +4,8 @@ import { effect } from '@preact/signals';
 
 // core/state.ts publica a ponte window.pazoState ao carregar.
 (globalThis as any).window ??= {};
-const { activeChannel, channelRevision, setActiveChannel } = await import(
-  '../../src/client/core/state'
-);
+const state = await import('../../src/client/core/state');
+const { activeChannel, channelRevision, setActiveChannel } = state;
 
 test('Troca de canal avança a revisão uma vez e avisa quem observa uma vez só', () => {
   assert.equal(activeChannel.value, 'whatsapp');
@@ -39,4 +38,23 @@ test('Ponte window.pazoState lê os sinais e troca o canal pela mesma regra', ()
   assert.equal(bridge.channelRevision, before + 1);
   bridge.activeChannel = 'whatsapp';
   assert.equal(channelRevision.value, before + 1);
+});
+
+test('Ponte window.pazoState lê e grava os sinais da conversa aberta', () => {
+  const bridge = (globalThis as any).window.pazoState;
+  const fields = {
+    conversations: [{ id: 'c1' }],
+    activeConversationId: 'c1',
+    activePhone: '5511999990000',
+    activeAiPaused: true,
+    highestKnownMsgId: 42,
+    highestActiveMsgId: 40,
+  } as const;
+  for (const [key, value] of Object.entries(fields)) {
+    const sig = (state as any)[key];
+    bridge[key] = value;
+    assert.equal(sig.value, value, `${key}: ponte -> sinal`);
+    sig.value = key === 'activeAiPaused' ? false : null;
+    assert.equal(bridge[key], sig.value, `${key}: sinal -> ponte`);
+  }
 });

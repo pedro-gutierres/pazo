@@ -140,14 +140,8 @@ export interface ClientDashboardState {
   currentUser?: ClientCurrentUser;
   currentWorkspaces?: WorkspaceSummary[];
   currentWorkspace?: WorkspaceSummary | null;
-  activeConversationId?: string | null;
-  activePhone?: string | null;
-  activeAiPaused?: boolean;
-  conversations?: ClientConversationSummary[];
   professionals?: ProfessionalRecord[];
   appointments?: ClientAppointment[];
   whatsappStatus?: WhatsAppConnectionStatus;
-  highestKnownMsgId?: number;
-  highestActiveMsgId?: number;
   [key: string]: unknown;
 }

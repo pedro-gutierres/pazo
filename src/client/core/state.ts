@@ -1,5 +1,7 @@
 import { batch, type ReadonlySignal, signal } from '@preact/signals';
 
+import type { ClientConversationSummary } from '../types';
+
 export type ChatChannel = import('../../channels/core/channels').SupportedChannel;
 
 /** Canal aberto em Conversas. Troque só por `setActiveChannel`, que avança `channelRevision`. */
@@ -17,39 +19,43 @@ export function setActiveChannel(next: ChatChannel) {
   });
 }
 
+// Conversa aberta em Conversas e marcadores do polling.
+export const conversations = signal<ClientConversationSummary[]>([]);
+export const activeConversationId = signal<string | null>(null);
+export const activePhone = signal<string | null>(null);
+export const activeAiPaused = signal(false);
+/** Maior id de mensagem já visto em qualquer conversa do canal. */
+export const highestKnownMsgId = signal(0);
+/** Maior id de mensagem já exibido na conversa aberta. */
+export const highestActiveMsgId = signal(0);
+
 // ESTADO GLOBAL
 export const coreState = {
-  conversations: [],
-  activePhone: null,
-  activeConversationId: null,
-  activeAiPaused: false,
   appointments: [],
   professionals: [],
   currentConfig: null,
   currentUser: null,
-  highestKnownMsgId: 0,
-  highestActiveMsgId: 0,
 };
 
 // Explicit bridge while the remaining dashboard pages migrate to modules.
 window.pazoState = {
   get conversations() {
-    return coreState.conversations;
+    return conversations.value;
   },
   set conversations(v) {
-    coreState.conversations = v;
+    conversations.value = v;
   },
   get activePhone() {
-    return coreState.activePhone;
+    return activePhone.value;
   },
   set activePhone(v) {
-    coreState.activePhone = v;
+    activePhone.value = v;
   },
   get activeConversationId() {
-    return coreState.activeConversationId;
+    return activeConversationId.value;
   },
   set activeConversationId(v) {
-    coreState.activeConversationId = v;
+    activeConversationId.value = v;
   },
   get activeChannel() {
     return activeChannel.value;
@@ -61,10 +67,10 @@ window.pazoState = {
     return channelRevision.value;
   },
   get activeAiPaused() {
-    return coreState.activeAiPaused;
+    return activeAiPaused.value;
   },
   set activeAiPaused(v) {
-    coreState.activeAiPaused = v;
+    activeAiPaused.value = v;
   },
   get appointments() {
     return coreState.appointments;
@@ -91,16 +97,16 @@ window.pazoState = {
     coreState.currentUser = v;
   },
   get highestKnownMsgId() {
-    return coreState.highestKnownMsgId;
+    return highestKnownMsgId.value;
   },
   set highestKnownMsgId(v) {
-    coreState.highestKnownMsgId = v;
+    highestKnownMsgId.value = v;
   },
   get highestActiveMsgId() {
-    return coreState.highestActiveMsgId;
+    return highestActiveMsgId.value;
   },
   set highestActiveMsgId(v) {
-    coreState.highestActiveMsgId = v;
+    highestActiveMsgId.value = v;
   },
 };
 

@@ -72,30 +72,6 @@ Object.defineProperty(window, 'currentUser', {
 });
 
 Object.assign(window, {
-  get conversations() {
-    return coreState.conversations;
-  },
-  set conversations(v) {
-    coreState.conversations = v;
-  },
-  get activePhone() {
-    return coreState.activePhone;
-  },
-  set activePhone(v) {
-    coreState.activePhone = v;
-  },
-  get activeConversationId() {
-    return coreState.activeConversationId;
-  },
-  set activeConversationId(v) {
-    coreState.activeConversationId = v;
-  },
-  get activeAiPaused() {
-    return coreState.activeAiPaused;
-  },
-  set activeAiPaused(v) {
-    coreState.activeAiPaused = v;
-  },
   get appointments() {
     return coreState.appointments;
   },
@@ -113,18 +89,6 @@ Object.assign(window, {
   },
   set currentConfig(v) {
     coreState.currentConfig = v;
-  },
-  get highestKnownMsgId() {
-    return coreState.highestKnownMsgId;
-  },
-  set highestKnownMsgId(v) {
-    coreState.highestKnownMsgId = v;
-  },
-  get highestActiveMsgId() {
-    return coreState.highestActiveMsgId;
-  },
-  set highestActiveMsgId(v) {
-    coreState.highestActiveMsgId = v;
   },
   get isPollingBusy() {
     return pollingState.isPollingBusy;

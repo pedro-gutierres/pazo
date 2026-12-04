@@ -220,9 +220,6 @@ declare global {
     currentTenant?: import('./types').ClientAccountInfo['tenant'] | null;
     currentWorkspaces?: import('../shared/types').WorkspaceSummary[];
     currentWorkspace?: import('../shared/types').WorkspaceSummary | null;
-    activeConversationId?: string | null;
-    activePhone?: string | null;
-    conversations?: import('./types').ClientConversationSummary[];
     appointments?: import('./types').ClientAppointment[];
     professionals?: import('../shared/types').ProfessionalRecord[];
     loadBusinessConfig?: () => Promise<void>;

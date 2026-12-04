@@ -1,6 +1,10 @@
 import { activeChatChannel } from './context';
-import { dashboardState } from '../state';
-import { channelRevision } from '../core/state';
+import {
+  activeAiPaused,
+  activeConversationId,
+  channelRevision,
+  conversations,
+} from '../core/state';
 import { chatApi } from '../chat-api';
 import { renderConversationList } from './conversation-list';
 import { loadActiveMessages, loadConversations } from '../chat-page';
@@ -20,9 +24,7 @@ export function chatAiAvailable() {
 }
 
 export function updateChatComposer() {
-  const selected = dashboardState.conversations?.find(
-    (c) => c.id === dashboardState.activeConversationId,
-  );
+  const selected = conversations.value?.find((c) => c.id === activeConversationId.value);
   const instagram = activeChatChannel() === 'instagram';
   const available = Boolean(selected && (!instagram || selected.can_send));
   const input = document.getElementById('messageInput');
@@ -126,10 +128,8 @@ export function updateAiStatusUI() {
   const sideBtn = document.getElementById('sideToggleAiBtn');
   if (!badge || !toggleBtn || !sideText || !sideBtn) return;
 
-  const target = dashboardState.conversations.find(
-    (item) => item.id === dashboardState.activeConversationId,
-  );
-  const reason = dashboardState.activeAiPaused ? target?.handoff_reason : null;
+  const target = conversations.value.find((item) => item.id === activeConversationId.value);
+  const reason = activeAiPaused.value ? target?.handoff_reason : null;
   for (const id of ['chatHandoffNotice']) {
     const notice = document.getElementById(id);
     if (!notice) continue;
@@ -143,7 +143,7 @@ export function updateAiStatusUI() {
           ? `Se ninguém da equipe responder, a IA volta a atender ${aiResumeWhen(target.ai_resume_at)}.`
           : '';
   }
-  const resumedAt = dashboardState.activeAiPaused ? null : target?.ai_auto_resumed_at;
+  const resumedAt = activeAiPaused.value ? null : target?.ai_auto_resumed_at;
   const autoNotice = document.getElementById('chatAutoResumeNotice');
   const recentResume = Boolean(resumedAt) && Date.now() - Date.parse(resumedAt!) < 86_400_000;
   if (autoNotice) {
@@ -179,7 +179,7 @@ export function updateAiStatusUI() {
   }
 
   sideBtn.classList.remove('hidden');
-  if (dashboardState.activeAiPaused) {
+  if (activeAiPaused.value) {
     // Transferência da IA: o contato precisa de alguém. Pausa pelo botão: só a IA parada.
     const status = reason ? 'Precisa de atendimento humano' : 'IA pausada';
     setBadge(badge, 'attention', status);
@@ -197,13 +197,13 @@ export function updateAiStatusUI() {
 export async function handleSendMessage(e) {
   e.preventDefault();
   const input = document.getElementById('messageInput');
-  const conversationId = dashboardState.activeConversationId;
+  const conversationId = activeConversationId.value;
   const revision = channelRevision.value;
   const channel = activeChatChannel();
   const message = (channel === 'instagram' && attachmentInput()?.files?.[0]) || input.value.trim();
   if (sending || !message || !conversationId) return;
   const isCurrent = () =>
-    revision === channelRevision.value && conversationId === dashboardState.activeConversationId;
+    revision === channelRevision.value && conversationId === activeConversationId.value;
   sending = true;
   updateChatComposer();
   try {
@@ -219,8 +219,8 @@ export async function handleSendMessage(e) {
       resetAttachment();
     }
     if (data.ai_paused) {
-      dashboardState.activeAiPaused = true;
-      const target = dashboardState.conversations.find((c) => c.id === conversationId);
+      activeAiPaused.value = true;
+      const target = conversations.value.find((c) => c.id === conversationId);
       if (target) target.ai_paused = 1;
       updateAiStatusUI();
       renderConversationList();
@@ -239,29 +239,25 @@ export async function handleSendMessage(e) {
 }
 
 export async function handleToggleAi() {
-  const conversationId = dashboardState.activeConversationId;
+  const conversationId = activeConversationId.value;
   if (!conversationId) return;
   if (currentUser?.canManageWorkspace && !isCrucialTrainingComplete(activeChatChannel())) {
     goToTrainingAndHighlightMissing();
     return;
   }
-  const targetState = !dashboardState.activeAiPaused;
+  const targetState = !activeAiPaused.value;
   const revision = channelRevision.value;
 
   try {
     const res = await chatApi.pause(conversationId, targetState, activeChatChannel());
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    if (
-      revision !== channelRevision.value ||
-      conversationId !== dashboardState.activeConversationId
-    )
-      return;
+    if (revision !== channelRevision.value || conversationId !== activeConversationId.value) return;
 
-    dashboardState.activeAiPaused = data.ai_paused ?? targetState;
-    const target = dashboardState.conversations.find((c) => c.id === conversationId);
+    activeAiPaused.value = data.ai_paused ?? targetState;
+    const target = conversations.value.find((c) => c.id === conversationId);
     if (target) {
-      target.ai_paused = dashboardState.activeAiPaused ? 1 : 0;
+      target.ai_paused = activeAiPaused.value ? 1 : 0;
       target.handoff_reason = data.handoff_reason ?? null;
       target.handoff_at = data.handoff_at ?? null;
       // Qualquer clique manual desliga a volta automática e o aviso de retomada.

@@ -16,8 +16,16 @@ import {
   messageHistory,
   showMessagePlaceholder,
 } from './chat/messages';
-import { dashboardState } from './state';
-import { channelRevision, setActiveChannel } from './core/state';
+import {
+  activeAiPaused,
+  activeConversationId,
+  activePhone,
+  channelRevision,
+  conversations,
+  highestActiveMsgId,
+  highestKnownMsgId,
+  setActiveChannel,
+} from './core/state';
 import {
   resetAttachment,
   updateChatComposer,
@@ -79,12 +87,12 @@ function resetChatChannel(channel: SupportedChannel) {
   clearTimeout(contactSearchTimerRef.value);
   resetMessageHistory();
   setActiveChannel(channel);
-  dashboardState.conversations = [];
-  dashboardState.activeConversationId = null;
-  dashboardState.activePhone = null;
-  dashboardState.activeAiPaused = false;
-  dashboardState.highestKnownMsgId = 0;
-  dashboardState.highestActiveMsgId = 0;
+  conversations.value = [];
+  activeConversationId.value = null;
+  activePhone.value = null;
+  activeAiPaused.value = false;
+  highestKnownMsgId.value = 0;
+  highestActiveMsgId.value = 0;
   resetAttachment();
   closeImageLightbox();
   renderQualification([]);
@@ -151,7 +159,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     const rows = ((data.conversations ?? []) as ClientConversationSummary[]).map(
       normalizeConversation,
     );
-    const existing = dashboardState.conversations;
+    const existing = conversations.value;
     const keep = more || (isAutoRefresh && sameList);
     const merged = new Map<string, ClientConversationSummary>(
       (more ? existing : rows).map((row) => [row.id, row] as const),
@@ -161,58 +169,47 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
         if (!merged.has(row.id)) merged.set(row.id, row);
       }
     }
-    dashboardState.conversations = [...merged.values()];
+    conversations.value = [...merged.values()];
     if (!keep) loadedAdditionalPages = false;
     if (more) loadedAdditionalPages = true;
     if (more || !loadedAdditionalPages) nextCursor = data.next_cursor ?? null;
-    const active = existing.find((row) => row.id === dashboardState.activeConversationId);
+    const active = existing.find((row) => row.id === activeConversationId.value);
     if (active && workspace === listWorkspace && !merged.has(active.id))
-      dashboardState.conversations.push(active);
+      conversations.value.push(active);
     listQuery = query;
     listWorkspace = workspace;
     const moreButton = document.getElementById('loadMoreConversations');
     if (moreButton) moreButton.hidden = !nextCursor;
 
     const countSpan = document.getElementById('chatCount');
-    if (countSpan) countSpan.innerText = `${dashboardState.conversations.length} conversas ativas`;
+    if (countSpan) countSpan.innerText = `${conversations.value.length} conversas ativas`;
 
     setConversationListStatus('ready');
     updateChatComposer();
 
-    if (dashboardState.activeConversationId) {
-      const current = dashboardState.conversations.find(
-        (c) => c.id === dashboardState.activeConversationId,
-      );
+    if (activeConversationId.value) {
+      const current = conversations.value.find((c) => c.id === activeConversationId.value);
       if (current && typeof current.ai_paused !== 'undefined') {
-        dashboardState.activeAiPaused = current.ai_paused === 1;
+        activeAiPaused.value = current.ai_paused === 1;
         updateAiStatusUI();
       }
     }
 
-    if (
-      !dashboardState.activeConversationId &&
-      dashboardState.conversations.length > 0 &&
-      !isAutoRefresh &&
-      !more
-    ) {
-      selectChat(dashboardState.conversations[0].id);
+    if (!activeConversationId.value && conversations.value.length > 0 && !isAutoRefresh && !more) {
+      selectChat(conversations.value[0].id);
     }
   } catch (err) {
     if (request !== listRequest || revision !== channelRevision.value) return;
     if (more) showToast('Não foi possível carregar mais conversas.', 'rose');
     console.error('Erro ao carregar conversas:', err);
-    if (!dashboardState.conversations?.length) setConversationListStatus('error');
+    if (!conversations.value?.length) setConversationListStatus('error');
   }
 }
 
 async function selectChat(conversationId) {
   const selection = ++selectionRequest;
-  if (
-    dashboardState.activeConversationId === conversationId &&
-    dashboardState.highestActiveMsgId > 0
-  )
-    return;
-  let target = dashboardState.conversations.find((c) => c.id === conversationId);
+  if (activeConversationId.value === conversationId && highestActiveMsgId.value > 0) return;
+  let target = conversations.value.find((c) => c.id === conversationId);
   if (!target) {
     const revision = channelRevision.value;
     try {
@@ -226,8 +223,8 @@ async function selectChat(conversationId) {
       )
         return;
       target = normalizeConversation(data.conversation);
-      if (!dashboardState.conversations.some((row) => row.id === conversationId))
-        dashboardState.conversations.push(target);
+      if (!conversations.value.some((row) => row.id === conversationId))
+        conversations.value.push(target);
     } catch {
       if (selection === selectionRequest && revision === channelRevision.value)
         showToast('Não foi possível abrir a conversa.', 'rose');
@@ -235,18 +232,18 @@ async function selectChat(conversationId) {
     }
   }
   resetMessageHistory();
-  dashboardState.activeConversationId = conversationId;
-  dashboardState.activePhone = target.external_contact_id || target.contact_wa_id;
+  activeConversationId.value = conversationId;
+  activePhone.value = target.external_contact_id || target.contact_wa_id;
   resetAttachment();
   document.getElementById('messageInput').value = '';
-  dashboardState.highestActiveMsgId = 0;
+  highestActiveMsgId.value = 0;
   renderQualification([]);
   resetChatTracking();
 
   const phone =
     activeChatChannel() === 'instagram' && target.contact_username
       ? '@' + target.contact_username
-      : dashboardState.activePhone;
+      : activePhone.value;
   const name = target.contact_name || phone;
 
   document.getElementById('activeContactName').innerText = name;
@@ -263,7 +260,7 @@ async function selectChat(conversationId) {
   showSideDetails(true);
 
   // Atualiza imediatamente o status da IA para o contato selecionado
-  dashboardState.activeAiPaused = target ? target.ai_paused === 1 : false;
+  activeAiPaused.value = target ? target.ai_paused === 1 : false;
   updateAiStatusUI();
 
   renderConversationList();
@@ -296,7 +293,7 @@ function renderQualification(
 }
 
 export async function loadActiveMessages() {
-  const conversationId = dashboardState.activeConversationId;
+  const conversationId = activeConversationId.value;
   if (!conversationId) return;
   const channel = activeChatChannel();
   const revision = channelRevision.value;
@@ -306,14 +303,14 @@ export async function loadActiveMessages() {
     if (
       !res.ok ||
       revision !== channelRevision.value ||
-      conversationId !== dashboardState.activeConversationId
+      conversationId !== activeConversationId.value
     )
       return;
     if (data.server_time) syncServerTime(data.server_time);
     const msgs = data.messages || [];
 
-    dashboardState.activeAiPaused = data.conversation?.ai_paused === 1;
-    const target = dashboardState.conversations.find((item) => item.id === conversationId);
+    activeAiPaused.value = data.conversation?.ai_paused === 1;
+    const target = conversations.value.find((item) => item.id === conversationId);
     if (target && data.conversation) {
       target.ai_paused = data.conversation.ai_paused;
       target.handoff_reason = data.conversation.handoff_reason ?? null;
@@ -324,7 +321,7 @@ export async function loadActiveMessages() {
     updateAiStatusUI();
 
     if (msgs.length > 0) {
-      dashboardState.highestActiveMsgId = data.latest_id ?? Math.max(...msgs.map((m) => m.id));
+      highestActiveMsgId.value = data.latest_id ?? Math.max(...msgs.map((m) => m.id));
     }
 
     if (channel === 'whatsapp') {
@@ -340,10 +337,7 @@ export async function loadActiveMessages() {
       data.crm,
       data.followup,
       async () => {
-        if (
-          revision === channelRevision.value &&
-          conversationId === dashboardState.activeConversationId
-        )
+        if (revision === channelRevision.value && conversationId === activeConversationId.value)
           await loadActiveMessages();
       },
       channel,

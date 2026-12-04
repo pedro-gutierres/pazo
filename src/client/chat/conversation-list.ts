@@ -1,7 +1,6 @@
 import { h } from 'preact';
 import { type ImportedContact, contactSearchTimerRef } from '../chat-page';
-import { dashboardState } from '../state';
-import { channelRevision } from '../core/state';
+import { activeConversationId, channelRevision, conversations } from '../core/state';
 import { activeChatChannel } from './context';
 import { chatAiAvailable } from './composer';
 import { chatApi } from '../chat-api';
@@ -28,7 +27,7 @@ const searchQuery = () =>
     .toLowerCase()
     .trim();
 
-function statusOf(c: (typeof dashboardState.conversations)[number], available: boolean) {
+function statusOf(c: (typeof conversations.value)[number], available: boolean) {
   const ready = available && (activeChatChannel() !== 'instagram' || Boolean(c.can_send));
   if (!ready) return { label: 'IA Desligada', tone: 'danger' } as const;
   if (c.ai_paused !== 0)
@@ -41,7 +40,7 @@ function statusOf(c: (typeof dashboardState.conversations)[number], available: b
     : ({ label: 'IA ativa', tone: 'ai' } as const);
 }
 
-function campaignOf(c: (typeof dashboardState.conversations)[number]) {
+function campaignOf(c: (typeof conversations.value)[number]) {
   if (!currentAccess?.modules?.tracking) return undefined;
   return (
     c.attribution_campaign ||
@@ -63,7 +62,7 @@ export function renderConversationList() {
   const container = document.getElementById('conversationList');
   if (!container) return;
   const search = searchQuery();
-  const list = dashboardState.conversations || [];
+  const list = conversations.value || [];
   if (list.length) status = 'ready';
   const filtered = list.filter(
     (c) =>
@@ -87,7 +86,7 @@ export function renderConversationList() {
     outgoing: c.last_direction === 'out',
     status: statusOf(c, available),
     campaign: campaignOf(c),
-    selected: c.id === dashboardState.activeConversationId,
+    selected: c.id === activeConversationId.value,
   }));
   mountScreen(
     container,

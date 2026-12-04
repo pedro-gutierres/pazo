@@ -1,3 +1,4 @@
+import { activePhone } from './core/state';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
@@ -341,7 +342,7 @@ function renderOnboarding() {
   }
   applyCommercialLocks();
   if (typeof window.syncWorkspaceGatingUI === 'function') window.syncWorkspaceGatingUI();
-  if (window.pazoState?.activePhone && typeof updateAiStatusUI === 'function') updateAiStatusUI();
+  if (activePhone.value && typeof updateAiStatusUI === 'function') updateAiStatusUI();
 }
 
 window.leaveAttendancePage = () => {
@@ -444,7 +445,7 @@ function applyCommercialLocks() {
   if (newAppointment) newAppointment.disabled = !agenda;
   window.updateChatComposer?.();
   const aiToggle = document.getElementById('toggleAiBtn');
-  if (aiToggle) aiToggle.disabled = !window.pazoState?.activePhone;
+  if (aiToggle) aiToggle.disabled = !activePhone.value;
   const form = document.getElementById('agendaBlockForm');
   if (form) {
     for (const control of form.elements) control.disabled = !agenda || !canManage;

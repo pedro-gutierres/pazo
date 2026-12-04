@@ -2,7 +2,7 @@ import type { SupportedChannel } from '../../channels/core/channels';
 import type { BotConfig } from '../../shared/types';
 import { businessDataBlockers } from '../../shared/business-rules';
 import { dashboardState } from '../state';
-import { activeChannel } from '../core/state';
+import { activeChannel, activePhone } from '../core/state';
 
 function requiresSchedulingData(channel?: SupportedChannel) {
   const channels = currentAccess?.channels;
@@ -74,7 +74,7 @@ export function updateCrucialTrainingLockUI() {
       : 'Preencha as informações essenciais para agendar';
   }
 
-  if (dashboardState.activePhone) {
+  if (activePhone.value) {
     updateAiStatusUI();
   }
   renderConversationList();

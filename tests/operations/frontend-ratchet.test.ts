@@ -9,7 +9,7 @@ import path from 'node:path';
 // folga não ser reaproveitada depois.
 const MAX = {
   windowAssignments: 40,
-  dashboardState: 84,
+  dashboardState: 17,
   domQueries: 731,
 };
 

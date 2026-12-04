@@ -1,4 +1,12 @@
-import { activeChannel, channelRevision, coreState } from './state';
+import {
+  activeAiPaused,
+  activeChannel,
+  activeConversationId,
+  channelRevision,
+  conversations,
+  highestActiveMsgId,
+  highestKnownMsgId,
+} from './state';
 import { syncServerTime } from './clock';
 
 let polledMedia = { conversationId: null, ready: 0 };
@@ -19,14 +27,14 @@ export async function checkSync() {
   if (!window.currentAccess?.can_read_history) return;
   pollingState.isPollingBusy = true;
   try {
-    const conversationId = coreState.activeConversationId;
+    const conversationId = activeConversationId.value;
     const channel = activeChannel.value;
     const revision = channelRevision.value;
     const res = await window.pazoData.chat.sync(
       {
         conversationId,
-        lastId: coreState.highestKnownMsgId,
-        activeMessageId: coreState.highestActiveMsgId,
+        lastId: highestKnownMsgId.value,
+        activeMessageId: highestActiveMsgId.value,
       },
       channel,
     );
@@ -36,7 +44,7 @@ export async function checkSync() {
     if (data.server_time) syncServerTime(data.server_time);
 
     if (data.has_new_global) {
-      coreState.highestKnownMsgId = data.latest_id;
+      highestKnownMsgId.value = data.latest_id;
       await loadConversations(true);
     } else if (Array.isArray(data.reply_states)) {
       const states = new Map<
@@ -44,7 +52,7 @@ export async function checkSync() {
         { ai_paused: number; reply_scheduled_for: number | null; handoff_reason?: string | null }
       >(data.reply_states.map((state) => [state.id, state]));
       let changed = false;
-      for (const conversation of coreState.conversations) {
+      for (const conversation of conversations.value) {
         const state = states.get(conversation.id);
         const paused = state?.ai_paused ?? 0;
         const scheduled = state?.reply_scheduled_for ?? null;
@@ -65,11 +73,11 @@ export async function checkSync() {
     if (
       revision !== channelRevision.value ||
       !conversationId ||
-      conversationId !== coreState.activeConversationId
+      conversationId !== activeConversationId.value
     )
       return;
 
-    const target = coreState.conversations.find((c) => c.id === conversationId);
+    const target = conversations.value.find((c) => c.id === conversationId);
     if (
       target &&
       channel === 'instagram' &&
@@ -84,14 +92,14 @@ export async function checkSync() {
     const reason = data.active_handoff_reason ?? null;
     const pauseChanged =
       typeof data.active_ai_paused === 'boolean' &&
-      (coreState.activeAiPaused !== data.active_ai_paused ||
+      (activeAiPaused.value !== data.active_ai_paused ||
         (target?.handoff_reason ?? null) !== reason ||
         (target?.ai_resume_at ?? null) !== (data.active_ai_resume_at ?? null) ||
         (target?.ai_auto_resumed_at ?? null) !== (data.active_ai_auto_resumed_at ?? null));
     if (pauseChanged) {
-      coreState.activeAiPaused = data.active_ai_paused;
+      activeAiPaused.value = data.active_ai_paused;
       if (target) {
-        target.ai_paused = coreState.activeAiPaused ? 1 : 0;
+        target.ai_paused = activeAiPaused.value ? 1 : 0;
         target.handoff_reason = reason;
         target.handoff_at = data.active_handoff_at ?? null;
         target.ai_resume_at = data.active_ai_resume_at ?? null;

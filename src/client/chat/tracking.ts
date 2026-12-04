@@ -1,4 +1,4 @@
-import { dashboardState } from '../state';
+import { activeConversationId } from '../core/state';
 import { renderChatCrm } from '../chat-crm';
 import { loadActiveMessages } from '../chat-page';
 import type { ConversationAttribution, ConversationConversions } from '../../crm/tracking-contract';
@@ -10,11 +10,11 @@ let trackingConversation: string | null = null;
 export function syncChatTrackingView() {
   const modules = currentAccess?.modules;
   const enabled = Boolean(
-    dashboardState.activeConversationId && (modules?.tracking || modules?.crm || modules?.followup),
+    activeConversationId.value && (modules?.tracking || modules?.crm || modules?.followup),
   );
   const card = document.getElementById('chatTrackingCard');
   const mobileButton = document.getElementById('openChatTracking');
-  const visible = enabled && trackingConversation === dashboardState.activeConversationId;
+  const visible = enabled && trackingConversation === activeConversationId.value;
   if (card) card.hidden = !visible;
   const qualification = document.getElementById('chatQualification');
   const showDetails = visible || Boolean(qualification && !qualification.hidden);
@@ -42,7 +42,7 @@ export function renderChatTracking(
 ) {
   const details = document.getElementById('chatAttributionDetails');
   if (!details) return;
-  trackingConversation = conversions || hasCrmDetails ? dashboardState.activeConversationId : null;
+  trackingConversation = conversions || hasCrmDetails ? activeConversationId.value : null;
   details.hidden = currentAccess?.modules?.tracking !== true;
   document.getElementById('chatTrackingHeading')!.textContent = details.hidden
     ? 'Funil e follow-up'
