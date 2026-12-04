@@ -10,15 +10,9 @@ import {
   ruleConfirmation,
 } from '../rules/changes';
 import type { RuleChannel, ResolvedRule } from '../rules/contract';
-import {
-  expectFields,
-  RuleInputError,
-  inputObject,
-  validateRuleBehavior,
-  validateRuleDefinition,
-  validRuleName,
-} from '../rules/validation';
-import { jsonResponse, readBounded } from '../shared/http';
+import { validateRuleBehavior, validateRuleDefinition, validRuleName } from '../rules/validation';
+import { ruleDeleteBody, ruleSaveBody } from '../rules/rule-input-contract';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import {
   createRule,
   deleteRuleAndUnlink,
@@ -30,6 +24,9 @@ import {
 } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
 import type { Env } from '../shared/types';
+
+// Regras com muitas perguntas frequentes e objeções passam de 32 KiB.
+const ruleBodyLimit = 600_000;
 
 export async function handleRuleRoutes(
   request: Request,
@@ -84,15 +81,8 @@ export async function handleRuleRoutes(
       409,
     );
 
-  let payload: unknown;
-  try {
-    payload = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 600_000)));
-  } catch {
-    throw new RuleInputError('Configuração inválida ou maior que o limite permitido.');
-  }
-  const input = inputObject(payload, 'Configuração');
   if (method === 'DELETE' && previous) {
-    expectFields(input, ['updated_at', 'confirmation']);
+    const input = await readJsonBody(request, ruleDeleteBody, ruleBodyLimit);
     if (input.updated_at !== previous.updated_at) return conflict();
     const channels = uses(previous.id);
     const snapshot = attendanceSnapshot(tenant, instagram);
@@ -117,14 +107,7 @@ export async function handleRuleRoutes(
     return deleted ? jsonResponse({ success: true }) : conflict();
   }
 
-  expectFields(input, [
-    'name',
-    'objective_type',
-    'steps',
-    'behavior',
-    'updated_at',
-    'confirmation',
-  ]);
+  const input = await readJsonBody(request, ruleSaveBody, ruleBodyLimit);
   if (previous && input.updated_at !== previous.updated_at) return conflict();
   const definition = validateRuleDefinition(
     input.objective_type ?? previous?.objective_type,

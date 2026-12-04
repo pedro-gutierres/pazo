@@ -174,6 +174,7 @@ Contratos existentes:
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos). |
 | `src/attendance/activation-contract.ts` | Ativação da IA por canal. |
 | `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
+| `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/validation.ts`, que o painel também usa. |
 | `src/crm/crm-contract.ts` | Estágios e motivos de perda do Funil, pagamentos informados, edição do cartão de uma conversa e sequência do Follow-up (64 KiB). |
 | `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
 
