@@ -131,8 +131,11 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
   regras de texto, destinos de webhook e teste da CAPI), com limite de 64 KiB, e o registro de
   venda numa conversa, com 32 KiB. Formato de IDs, tamanhos, eventos válidos e o limite de 30
   regras seguem em `src/routes/tracking.ts` e `src/crm/tracking-repo.ts`.
-- `readJsonBody` recusa uma lista no lugar de um objeto, porque os esquemas de objeto do
-  Valibot aceitam listas.
+- `src/account/workspace-contract.ts` descreve a criação e a edição de negócio (nome e
+  módulos) e `src/attendance/activation-contract.ts`, a ativação da IA por canal. O limite é
+  de 32 KiB; o tamanho do nome e os canais válidos seguem nos fluxos do domínio.
+- `readJsonBody` recusa uma lista onde o esquema espera um objeto, em qualquer nível do corpo,
+  porque os esquemas de objeto do Valibot aceitam listas.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
 - O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 

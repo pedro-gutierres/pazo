@@ -5,13 +5,10 @@ import { generateWorkspaceSlug } from '../shared/slug';
 import { getUserById } from '../db';
 import { authenticateAccount, requireSession } from './api-auth';
 import { isSuperAdminAuthorized } from './auth';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { accountOffer, effectiveAccountOfferId } from '../billing/plans';
-import {
-  defaultWorkspaceModules,
-  parseWorkspaceModules,
-  validModulePatch,
-} from './workspace-modules';
+import { defaultWorkspaceModules, parseWorkspaceModules } from './workspace-modules';
+import { workspaceBody, type WorkspaceInput } from './workspace-contract';
 import { tenantConfig } from './access';
 import { syncSoloProfessional } from '../agenda/solo';
 import type { RequestPortalContext } from './portal-host';
@@ -30,18 +27,13 @@ class WorkspaceLimitError extends AppError {
   }
 }
 
-function workspaceInput(body: unknown) {
-  if (!body || typeof body !== 'object' || Array.isArray(body))
-    throw new Error('Dados do negócio inválidos.');
-  const { name, modules } = body as Record<string, unknown>;
-  if (
-    name !== undefined &&
-    (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 120)
-  ) {
+const workspaceBodyLimit = 32 * 1024;
+
+function workspaceInput(body: WorkspaceInput) {
+  const name = body.name?.trim();
+  if (name !== undefined && (name.length < 2 || name.length > 120))
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
-  }
-  if (modules !== undefined && !validModulePatch(modules)) throw new Error('Módulos inválidos.');
-  return { name: name?.trim(), modules };
+  return { name, modules: body.modules };
 }
 
 type WorkspaceRow = {
@@ -162,7 +154,7 @@ export async function listUserWorkspaces(
   return results.map((r) => mapWorkspaceRow(r, userId));
 }
 
-export async function createWorkspace(db: D1Database, userId: number, body: unknown) {
+export async function createWorkspace(db: D1Database, userId: number, body: WorkspaceInput) {
   const { name, modules } = workspaceInput(body);
   if (!name) throw new Error('Informe o nome do negócio.');
   const user = await getUserById(db, userId);
@@ -241,7 +233,7 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
   };
 }
 
-async function updateWorkspace(db: D1Database, tenant: Tenant, body: unknown) {
+async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceInput) {
   const { name, modules } = workspaceInput(body);
   const result = await db
     .prepare(`
@@ -311,7 +303,8 @@ export async function handleWorkspaceRoutes(
             403,
           );
         }
-        return jsonResponse(await createWorkspace(env.DB, user.id, await request.json()), 201);
+        const body = await readJsonBody(request, workspaceBody, workspaceBodyLimit);
+        return jsonResponse(await createWorkspace(env.DB, user.id, body), 201);
       }
       return jsonResponse({ error: 'Método não permitido.' }, 405);
     }
@@ -337,8 +330,10 @@ export async function handleWorkspaceRoutes(
     if (path === '/api/workspace/settings') {
       if (method === 'GET')
         return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
-      if (method === 'PATCH')
-        return jsonResponse(await updateWorkspace(env.DB, tenant, await request.json()));
+      if (method === 'PATCH') {
+        const body = await readJsonBody(request, workspaceBody, workspaceBodyLimit);
+        return jsonResponse(await updateWorkspace(env.DB, tenant, body));
+      }
     }
     if (path === '/api/workspace/operational') {
       return await handleAttendanceActivation(request, env, tenant, user.id);

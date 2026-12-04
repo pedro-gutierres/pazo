@@ -1,6 +1,7 @@
 import type { SupportedChannel } from '../channels';
 import { getTenantById } from '../db';
-import { jsonResponse, readBounded } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { attendanceActivationBody } from './activation-contract';
 import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account/onboarding';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import { tenantConfig } from '../account/access';
@@ -64,18 +65,11 @@ export async function handleAttendanceActivation(
   const reviewing = request.method === 'GET';
   if (!reviewing && request.method !== 'POST')
     return jsonResponse({ error: 'Método não permitido.' }, 405);
-  let body: { channel?: unknown; enabled?: unknown; reviewId?: unknown } | null = null;
-  if (!reviewing) {
-    try {
-      body = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 1024)));
-    } catch {
-      return jsonResponse({ error: 'Solicitação de ativação inválida.' }, 400);
-    }
-  }
+  const body = reviewing ? null : await readJsonBody(request, attendanceActivationBody, 32 * 1024);
   const channel = reviewing ? new URL(request.url).searchParams.get('channel') : body?.channel;
   if (
     (channel !== 'whatsapp' && channel !== 'instagram') ||
-    (!reviewing && typeof body?.enabled !== 'boolean')
+    (!reviewing && body?.enabled === undefined)
   ) {
     return jsonResponse({ error: 'Informe um canal e uma ação válidos.' }, 400);
   }
