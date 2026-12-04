@@ -17,20 +17,20 @@ import {
 import { rulesUsingCatalogItem, writeCatalog } from '../catalog/catalog-repo';
 import { ruleConfirmation } from '../rules/changes';
 import { durationMinutes } from '../shared/dates';
+import { catalogId, expectFields, RuleInputError, ruleWebUrl, text } from '../rules/validation';
 import {
-  catalogId,
-  expectFields,
-  RuleInputError,
-  ruleWebUrl,
-  inputObject,
-  text,
-} from '../rules/validation';
-import { jsonResponse, readBounded } from '../shared/http';
+  catalogDeleteBody,
+  catalogItemBody,
+  type CatalogItemInput,
+} from '../catalog/catalog-contract';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { listProfessionals } from '../agenda';
 import type { BotConfig, Env, ProcedureItem, ProfessionalRecord } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 
-function parseItem(body: Record<string, unknown>, id: string, before?: ProcedureItem): CatalogItem {
+const catalogBodyLimit = 32 * 1024;
+
+function parseItem(body: CatalogItemInput, id: string, before?: ProcedureItem): CatalogItem {
   const { kind, pricing, modality } = body;
   if (kind !== 'service' && kind !== 'physical' && kind !== 'digital')
     throw new RuleInputError('Escolha o tipo do item.');
@@ -62,8 +62,6 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
           'confirm_incomplete',
         ]),
   ]);
-  if (body.checked !== undefined && typeof body.checked !== 'boolean')
-    throw new RuleInputError('Situação inválida.');
   const item: CatalogItem = {
     id,
     kind,
@@ -88,14 +86,11 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
         'Escolha a modalidade do serviço (Presencial, Online ou Presencial e Online).',
       );
     }
-    if (body.advance_payment !== undefined && typeof body.advance_payment !== 'boolean')
-      throw new RuleInputError('Informe se o pagamento é antecipado.');
     const advancePayment =
       pricing === 'paid' && (body.advance_payment ?? before?.advance_payment) === true;
     const methods =
       body.payment_methods ?? (advancePayment ? before?.payment_methods : undefined) ?? [];
     if (
-      !Array.isArray(methods) ||
       methods.length > servicePaymentMethods.length ||
       methods.some((method) => !servicePaymentMethods.some((option) => option === method))
     ) {
@@ -109,7 +104,7 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
       ...(advancePayment
         ? {
             advance_payment: true,
-            payment_methods: [...new Set<string>(methods)],
+            payment_methods: [...new Set(methods)],
             payment_instructions: text(
               body.payment_instructions === undefined
                 ? before?.payment_instructions
@@ -128,8 +123,6 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
   if (pricing && pricing !== 'paid' && pricing !== 'free')
     throw new RuleInputError('Escolha uma condição de pagamento válida.');
   const free = pricing === 'free';
-  if (body.no_checkout_url !== undefined && typeof body.no_checkout_url !== 'boolean')
-    throw new RuleInputError('Opção de link inválida.');
   const noCheckoutUrl = body.no_checkout_url === true;
   const url = noCheckoutUrl ? undefined : text(body.checkout_url, 2048, 'o link', true);
   const checkout_url = ruleWebUrl(url);
@@ -156,7 +149,7 @@ function parseItem(body: Record<string, unknown>, id: string, before?: Procedure
 
 function validatedPrice(
   value: string | undefined,
-  selectedCurrency: unknown,
+  selectedCurrency: string | null | undefined,
   before?: ProcedureItem,
   required = false,
 ) {
@@ -263,142 +256,120 @@ export async function handleCatalogRoutes(
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
 
-  try {
-    const body = inputObject(
-      JSON.parse(new TextDecoder().decode(await readBounded(request.body, 32_000))),
-      'Item do catálogo',
-    );
-    const id = match[1] ? catalogId(match[1]) : crypto.randomUUID();
-    const before = items.find((item) => item.id === id);
-    if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
-    if (body.revision !== (await catalogRevision(items, professionals)))
-      throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
-    if (request.method === 'DELETE' && before) {
-      expectFields(body, ['revision']);
-      const service = !before.kind || before.kind === 'service';
-      const label = service ? 'serviço' : 'produto';
-      const rules = await rulesUsingCatalogItem(db, tenant.id, id);
-      if (rules.length)
-        throw new RuleInputError(
-          `Retire o ${label} destas regras antes de excluir: ` + rules.join(', ') + '.',
-          409,
-        );
-      const remaining = items.filter((item) => item.id !== id);
-      const nextProfessionals = service
-        ? professionals.map((pro) => removeProfessionalService(pro, id))
-        : professionals;
-      if (
-        !(await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true))
-      ) {
-        throw new RuleInputError(
-          'O catálogo, as regras ou a equipe mudaram. Atualize a página antes de excluir.',
-          409,
-        );
-      }
-      return jsonResponse({
-        ...directory(remaining, nextProfessionals, agenda, teamStructure, config.offerings),
-        revision: await catalogRevision(remaining, nextProfessionals),
-      });
-    }
-    const item = parseItem(body, id, before);
-    const service = item.kind === 'service';
-    const wasService = before && (!before.kind || before.kind === 'service');
-    if (before && wasService !== service)
-      throw new RuleInputError('O tipo serviço ou produto é definido no cadastro.');
-    if (
-      items.some(
-        (other) =>
-          other.id !== id &&
-          (!other.kind || other.kind === 'service') === service &&
-          catalogName(other.name) === catalogName(item.name) &&
-          (!before || catalogName(before.name) !== catalogName(item.name)),
-      )
-    ) {
-      throw new RuleInputError('Já existe um item com este nome.');
-    }
-
-    const activeIds = new Set(professionals.filter((pro) => pro.active === 1).map((pro) => pro.id));
-    const professionalIds = body.professional_ids;
-    if (
-      professionalIds !== undefined &&
-      (!Array.isArray(professionalIds) ||
-        professionalIds.some((id) => !Number.isSafeInteger(id) || id <= 0))
-    ) {
-      throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
-    }
-    if (professionalIds?.some((id) => !professionals.some((pro) => pro.id === id)))
-      throw new RuleInputError('Profissional não encontrado.', 404);
-    const selected = teamStructure === 'solo' && service ? [...activeIds] : professionalIds;
-    if (selected?.some((id) => !activeIds.has(id)))
-      throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
-    const scopeUpdates = professionals.flatMap((pro) => {
-      if (!service) return [];
-      const scope = professionalScope(pro);
-      const included = professionalOffers(scope, id);
-      const desired =
-        Array.isArray(selected) && pro.active === 1 ? selected.includes(pro.id) : included;
-      if (desired === included) return [];
-      const ids = scope.ids.filter((value) => value !== id);
-      if (scope.mode === 'all' ? !desired : desired) ids.push(id);
-      return [{ pro, scope: JSON.stringify({ mode: scope.mode, ids }) }];
-    });
-    const nextItems = before
-      ? items.map((other) => (other.id === id ? item : other))
-      : [...items, item];
-    const nextProfessionals = professionals.map((pro) => {
-      const change = scopeUpdates.find((update) => update.pro.id === pro.id);
-      return change ? { ...pro, catalog_scope_json: change.scope } : pro;
-    });
-    const nextDirectory = directory(
-      nextItems,
-      nextProfessionals,
-      agenda,
-      teamStructure,
-      config.offerings,
-    );
-    const currentItem = nextDirectory.items.find((entry) => entry.id === id)!;
-    if (!service && currentItem.pending.length && body.confirm_incomplete !== true) {
+  // A exclusão só aceita a versão do catálogo; o cadastro aceita os campos do item.
+  const body: CatalogItemInput = await readJsonBody(
+    request,
+    request.method === 'DELETE' ? catalogDeleteBody : catalogItemBody,
+    catalogBodyLimit,
+  );
+  const id = match[1] ? catalogId(match[1]) : crypto.randomUUID();
+  const before = items.find((item) => item.id === id);
+  if (match[1] && !before) return jsonResponse({ error: 'Item não encontrado.' }, 404);
+  if (body.revision !== (await catalogRevision(items, professionals)))
+    throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
+  if (request.method === 'DELETE' && before) {
+    const service = !before.kind || before.kind === 'service';
+    const label = service ? 'serviço' : 'produto';
+    const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+    if (rules.length)
       throw new RuleInputError(
-        'Confirme o salvamento do produto com informações incompletas.',
+        `Retire o ${label} destas regras antes de excluir: ` + rules.join(', ') + '.',
+        409,
+      );
+    const remaining = items.filter((item) => item.id !== id);
+    const nextProfessionals = service
+      ? professionals.map((pro) => removeProfessionalService(pro, id))
+      : professionals;
+    if (!(await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true))) {
+      throw new RuleInputError(
+        'O catálogo, as regras ou a equipe mudaram. Atualize a página antes de excluir.',
         409,
       );
     }
-    const invalidates = Boolean(before && !currentItem.eligible);
-    if (invalidates) {
-      const rules = await rulesUsingCatalogItem(db, tenant.id, id);
-      if (rules.length)
-        throw new RuleInputError(
-          'Substitua ou retire o item destas regras antes de salvar: ' + rules.join(', ') + '.',
-          409,
-        );
-    }
-    if (
-      !(await writeCatalog(
-        db,
-        tenant,
-        id,
-        nextItems,
-        professionals,
-        nextProfessionals,
-        invalidates,
-      ))
-    ) {
-      throw new RuleInputError(
-        'O catálogo ou a equipe mudou. Atualize a página antes de salvar.',
-        409,
-      );
-    }
-    return jsonResponse(
-      {
-        ...nextDirectory,
-        item: currentItem,
-        revision: await catalogRevision(nextItems, nextProfessionals),
-      },
-      before ? 200 : 201,
-    );
-  } catch (error) {
-    if (error instanceof SyntaxError)
-      return jsonResponse({ error: 'Item do catálogo inválido.' }, 400);
-    throw error;
+    return jsonResponse({
+      ...directory(remaining, nextProfessionals, agenda, teamStructure, config.offerings),
+      revision: await catalogRevision(remaining, nextProfessionals),
+    });
   }
+  const item = parseItem(body, id, before);
+  const service = item.kind === 'service';
+  const wasService = before && (!before.kind || before.kind === 'service');
+  if (before && wasService !== service)
+    throw new RuleInputError('O tipo serviço ou produto é definido no cadastro.');
+  if (
+    items.some(
+      (other) =>
+        other.id !== id &&
+        (!other.kind || other.kind === 'service') === service &&
+        catalogName(other.name) === catalogName(item.name) &&
+        (!before || catalogName(before.name) !== catalogName(item.name)),
+    )
+  ) {
+    throw new RuleInputError('Já existe um item com este nome.');
+  }
+
+  const activeIds = new Set(professionals.filter((pro) => pro.active === 1).map((pro) => pro.id));
+  const professionalIds = body.professional_ids;
+  if (professionalIds?.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+    throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
+  }
+  if (professionalIds?.some((id) => !professionals.some((pro) => pro.id === id)))
+    throw new RuleInputError('Profissional não encontrado.', 404);
+  const selected = teamStructure === 'solo' && service ? [...activeIds] : professionalIds;
+  if (selected?.some((id) => !activeIds.has(id)))
+    throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
+  const scopeUpdates = professionals.flatMap((pro) => {
+    if (!service) return [];
+    const scope = professionalScope(pro);
+    const included = professionalOffers(scope, id);
+    const desired =
+      Array.isArray(selected) && pro.active === 1 ? selected.includes(pro.id) : included;
+    if (desired === included) return [];
+    const ids = scope.ids.filter((value) => value !== id);
+    if (scope.mode === 'all' ? !desired : desired) ids.push(id);
+    return [{ pro, scope: JSON.stringify({ mode: scope.mode, ids }) }];
+  });
+  const nextItems = before
+    ? items.map((other) => (other.id === id ? item : other))
+    : [...items, item];
+  const nextProfessionals = professionals.map((pro) => {
+    const change = scopeUpdates.find((update) => update.pro.id === pro.id);
+    return change ? { ...pro, catalog_scope_json: change.scope } : pro;
+  });
+  const nextDirectory = directory(
+    nextItems,
+    nextProfessionals,
+    agenda,
+    teamStructure,
+    config.offerings,
+  );
+  const currentItem = nextDirectory.items.find((entry) => entry.id === id)!;
+  if (!service && currentItem.pending.length && body.confirm_incomplete !== true) {
+    throw new RuleInputError('Confirme o salvamento do produto com informações incompletas.', 409);
+  }
+  const invalidates = Boolean(before && !currentItem.eligible);
+  if (invalidates) {
+    const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+    if (rules.length)
+      throw new RuleInputError(
+        'Substitua ou retire o item destas regras antes de salvar: ' + rules.join(', ') + '.',
+        409,
+      );
+  }
+  if (
+    !(await writeCatalog(db, tenant, id, nextItems, professionals, nextProfessionals, invalidates))
+  ) {
+    throw new RuleInputError(
+      'O catálogo ou a equipe mudou. Atualize a página antes de salvar.',
+      409,
+    );
+  }
+  return jsonResponse(
+    {
+      ...nextDirectory,
+      item: currentItem,
+      revision: await catalogRevision(nextItems, nextProfessionals),
+    },
+    before ? 200 : 201,
+  );
 }

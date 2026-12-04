@@ -1,6 +1,11 @@
 import type { Env, Tenant } from '../shared/types';
 import { flushWhatsAppAlerts, sendWhatsAppReviewDemo, whatsAppReviewDemo } from '../channels';
-import { jsonResponse, readBounded } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { AppError } from '../shared/errors';
+import {
+  registrationPinBody,
+  whatsappSignupBody,
+} from '../channels/whatsapp/whatsapp-signup-contract';
 import { disconnectTenantWhatsApp, getTenantById } from '../db';
 import {
   finishWhatsAppSignup,
@@ -27,6 +32,7 @@ export const isWhatsAppConnectPath = (pathname: string) =>
   pathname.startsWith(base) &&
   (whatsappConnectActions as readonly string[]).includes(pathname.slice(base.length));
 const noStore = { 'cache-control': 'no-store' };
+const bodyLimit = 16 * 1024;
 
 export async function handleWhatsAppConnectRoutes(
   request: Request,
@@ -122,19 +128,15 @@ export async function handleWhatsAppConnectRoutes(
       if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) {
         return jsonResponse({ error: 'Envie os dados em JSON.' }, 415, noStore);
       }
-      const body = await readBounded(request.body, 16 * 1024)
-        .then((raw) => JSON.parse(new TextDecoder().decode(raw)) as Record<string, unknown>)
-        .catch(() => null);
-      if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        return jsonResponse({ error: 'Dados inválidos.' }, 400, noStore);
-      }
       if (action === 'registration-pin') {
+        const { currentPassword } = await readJsonBody(request, registrationPinBody, bodyLimit);
         return jsonResponse(
-          { pin: await revealWhatsAppPin(env, tenant, dbUser, body.currentPassword) },
+          { pin: await revealWhatsAppPin(env, tenant, dbUser, currentPassword) },
           200,
           noStore,
         );
       }
+      const body = await readJsonBody(request, whatsappSignupBody, bodyLimit);
       await finishWhatsAppSignup(env, tenant, dbUser.id, body);
       const updated = await getTenantById(env.DB, tenant.id);
       if (updated?.wa_connection_mode === 'coexistence' && ctx) {
@@ -177,6 +179,13 @@ export async function handleWhatsAppConnectRoutes(
         noStore,
       );
     }
+    // Corpo malformado ou fora do formato: responde como as outras falhas, sem cache.
+    if (error instanceof AppError)
+      return jsonResponse(
+        { error: error.message, ...(error.code ? { code: error.code } : {}) },
+        error.status,
+        noStore,
+      );
     console.error('[WHATSAPP_CONNECTION_FAILED]', { action, tenantId: tenant.id });
     return jsonResponse(
       {

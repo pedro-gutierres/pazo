@@ -177,6 +177,13 @@ Contratos existentes:
 | `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/validation.ts`, que o painel também usa. |
 | `src/crm/crm-contract.ts` | Estágios e motivos de perda do Funil, pagamentos informados, edição do cartão de uma conversa e sequência do Follow-up (64 KiB). |
 | `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
+| `src/catalog/catalog-contract.ts` | Cadastro e exclusão de serviços e produtos. Quais campos valem para cada tipo, os limites e as opções ficam em `src/routes/catalog.ts`. |
+| `src/channels/whatsapp/whatsapp-signup-contract.ts` | Conclusão da conexão com a Meta e consulta do PIN (16 KiB). Os identificadores da Meta e a tentativa em andamento mantêm os códigos de erro do fluxo, como `SIGNUP_EXPIRED`. |
+
+Ficam fora desse caminho, de propósito, as leituras que precisam dos bytes originais ou de
+outro formato: os webhooks da Stripe, do WhatsApp e do Instagram, que conferem a assinatura
+sobre o corpo cru, e o simulador de atendimento, que aceita mensagem com anexo em
+`multipart/form-data`.
 
 
 ## Formulários, confirmações e avisos

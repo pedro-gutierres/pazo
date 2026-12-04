@@ -5,6 +5,7 @@ import {
   verifyPassword,
 } from '../../account/auth';
 import { AppError } from '../../shared/errors';
+import type { WhatsAppSignupInput } from './whatsapp-signup-contract';
 import type { Env, Tenant } from '../../shared/types';
 import {
   exchangeMetaOAuthCode,
@@ -94,22 +95,23 @@ export function pendingWhatsAppSignup(env: Env, tenantId: string, userId: number
     .first<string>('id');
 }
 
-function signupPayload(body: Record<string, unknown>) {
-  const code = body.code;
-  const phone = body.phone_number_id;
-  const accounts = body.messaging_account_ids;
-  const coexistence = body.is_on_biz_app;
+function signupPayload(body: WhatsAppSignupInput) {
+  const {
+    code,
+    phone_number_id: phone,
+    messaging_account_ids: accounts,
+    is_on_biz_app: coexistence,
+  } = body;
   if (
-    typeof code !== 'string' ||
-    !code.trim() ||
+    !code?.trim() ||
     code.length > 4096 ||
-    typeof phone !== 'string' ||
+    !phone ||
     !metaId.test(phone) ||
-    typeof coexistence !== 'boolean' ||
-    !Array.isArray(accounts) ||
+    coexistence === undefined ||
+    !accounts ||
     accounts.length < 1 ||
     accounts.length > 10 ||
-    !accounts.every((id) => typeof id === 'string' && metaId.test(id))
+    !accounts.every((id) => metaId.test(id))
   ) {
     throw new WhatsAppSignupError(
       'A Meta não confirmou o número selecionado. Abra a janela e tente novamente.',
@@ -117,7 +119,7 @@ function signupPayload(body: Record<string, unknown>) {
       'INVALID_META_SESSION',
     );
   }
-  return { code: code.trim(), phone, accounts: [...new Set<string>(accounts)], coexistence };
+  return { code: code.trim(), phone, accounts: [...new Set(accounts)], coexistence };
 }
 
 function randomPin() {
@@ -132,9 +134,9 @@ export async function finishWhatsAppSignup(
   env: Env,
   tenant: Tenant,
   userId: number,
-  body: Record<string, unknown>,
+  body: WhatsAppSignupInput,
 ) {
-  if (typeof body.attempt_id !== 'string' || !attemptId.test(body.attempt_id)) throw expired();
+  if (body.attempt_id === undefined || !attemptId.test(body.attempt_id)) throw expired();
   const appId = env.META_APP_ID?.trim();
   const secret = getPrimaryMetaAppSecret(env);
   if (
@@ -408,7 +410,7 @@ export async function revealWhatsAppPin(
   env: Env,
   tenant: Tenant,
   user: { id: number; password_hash: string },
-  password: unknown,
+  password: string | undefined,
 ) {
   if (tenant.owner_user_id !== user.id)
     throw new WhatsAppSignupError(
@@ -422,7 +424,7 @@ export async function revealWhatsAppPin(
       404,
       'PIN_NOT_FOUND',
     );
-  if (typeof password !== 'string' || !password || password.length > 128) {
+  if (!password || password.length > 128) {
     throw new WhatsAppSignupError('Informe a senha atual.', 400, 'PASSWORD_REQUIRED');
   }
   const now = Date.now();
