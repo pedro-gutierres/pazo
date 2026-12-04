@@ -1,6 +1,6 @@
+import { currentConfig } from './core/state';
 import type { SupportedChannel } from '../channels/core/channels';
 import { configApi } from './config-api';
-import { dashboardState } from './state';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { ruleDescriptions, type ListedRule } from '../rules/contract';
 
@@ -96,9 +96,9 @@ function mountChannelForm(channel: SupportedChannel) {
       if (revision !== loadRevision || workspace !== ruleWorkspace()) return;
       if (!response.ok) throw new Error(data.error || 'Não foi possível carregar o canal.');
       loadedWorkspace = workspace;
-      dashboardState.currentConfig = {
-        ...dashboardState.currentConfig,
-        channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config },
+      currentConfig.value = {
+        ...currentConfig.value,
+        channels: { ...currentConfig.value?.channels, [channel]: data.config },
       };
       availableRules = rules;
       savedRule = data.config.rule_id ?? null;
@@ -144,9 +144,9 @@ function mountChannelForm(channel: SupportedChannel) {
       }
       if (!current()) return;
       if (!res.ok) throw new Error(data.error || 'Não foi possível salvar o vínculo.');
-      dashboardState.currentConfig = {
-        ...dashboardState.currentConfig,
-        channels: { ...dashboardState.currentConfig?.channels, [channel]: data.config },
+      currentConfig.value = {
+        ...currentConfig.value,
+        channels: { ...currentConfig.value?.channels, [channel]: data.config },
       };
       savedRule = data.config.rule_id ?? null;
       savedCatalogActions = data.config.allow_catalog_actions === true;

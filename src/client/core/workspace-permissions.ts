@@ -1,13 +1,12 @@
 import { isWorkspaceSelected, followupAvailable } from './workspaces';
-import { coreState } from './state';
+import { coreState, currentConfig } from './state';
 import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
 import { syncConnectionStatus } from './navigation';
 import { refreshAttendance } from '../agenda/attendance-panel';
 import { refreshPaymentClaims } from '../crm/payment-claims-panel';
 
 export function workspaceTeamStructure(): 'solo' | 'team' | null {
-  const structure =
-    window.currentAccess?.team_structure ?? window.pazoState?.currentConfig?.team_structure;
+  const structure = window.currentAccess?.team_structure ?? currentConfig.value?.team_structure;
   return structure === 'solo' || structure === 'team' ? structure : null;
 }
 
@@ -26,11 +25,11 @@ export function syncSettingsWarningBadge() {
     if (Array.isArray(window.currentAccess?.settings_missing)) {
       missing = window.currentAccess.settings_missing;
     } else if (
-      window.pazoState?.currentConfig &&
+      currentConfig.value &&
       typeof window.pazoData?.workspaceSettingsMissing === 'function'
     ) {
       missing = window.pazoData.workspaceSettingsMissing(
-        window.pazoState.currentConfig,
+        currentConfig.value,
         window.currentAccess?.modules,
       );
     }

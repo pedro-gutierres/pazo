@@ -1,8 +1,8 @@
+import { currentConfig } from './core/state';
 import './activation-channel-form';
 import { h } from 'preact';
 import type { BotConfig } from '../shared/types';
 import { configApi } from './config-api';
-import { dashboardState } from './state';
 import { mountScreen } from './components';
 import {
   type BusinessDraft,
@@ -70,7 +70,7 @@ async function loadBusinessConfig() {
     if (!response.ok) throw new Error('Não foi possível carregar os dados do negócio.');
     const data = await response.json();
     config = data.config || { business_name: '' };
-    dashboardState.currentConfig = data.config || { business_name: '' };
+    currentConfig.value = data.config || { business_name: '' };
     dirty = false;
     error = '';
     showBusinessName(config?.business_name);
@@ -124,7 +124,7 @@ async function saveBusinessConfig() {
     if (!response.ok || !data.success)
       throw new Error(data.error || 'Não foi possível salvar as configurações.');
     config = data.config;
-    dashboardState.currentConfig = data.config;
+    currentConfig.value = data.config;
     meta = {
       panelName: sent.panelName.trim() || meta.panelName,
       health: draftIsHealth(sent),

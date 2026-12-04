@@ -135,8 +135,11 @@ export interface ClientAccountInfo {
   workspaces?: WorkspaceSummary[];
 }
 
+/** Configuração do negócio carregada no painel. */
+export type ClientBusinessConfig = BotConfig & { name?: string; [key: string]: unknown };
+
 export interface ClientDashboardState {
-  currentConfig?: BotConfig & { name?: string; [key: string]: unknown };
+  currentConfig?: ClientBusinessConfig;
   currentUser?: ClientCurrentUser;
   currentWorkspaces?: WorkspaceSummary[];
   currentWorkspace?: WorkspaceSummary | null;

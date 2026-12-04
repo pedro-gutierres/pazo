@@ -40,7 +40,7 @@ test('Ponte window.pazoState lê os sinais e troca o canal pela mesma regra', ()
   assert.equal(channelRevision.value, before + 1);
 });
 
-test('Ponte window.pazoState lê e grava os sinais da conversa aberta', () => {
+test('Ponte window.pazoState lê e grava os sinais da conversa aberta e da configuração', () => {
   const bridge = (globalThis as any).window.pazoState;
   const fields = {
     conversations: [{ id: 'c1' }],
@@ -49,6 +49,7 @@ test('Ponte window.pazoState lê e grava os sinais da conversa aberta', () => {
     activeAiPaused: true,
     highestKnownMsgId: 42,
     highestActiveMsgId: 40,
+    currentConfig: { business_name: 'Loja' },
   } as const;
   for (const [key, value] of Object.entries(fields)) {
     const sig = (state as any)[key];

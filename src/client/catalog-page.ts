@@ -1,7 +1,7 @@
+import { currentConfig } from './core/state';
 import { h } from 'preact';
 import { defaultProductKind, defaultServiceModality } from '../account/business-profile-contract';
 import { catalogApi, type CatalogData } from './catalog-api';
-import { dashboardState } from './state';
 import { catalogProductPending, type CatalogEntry } from '../catalog/catalog';
 import { formatOfferPrice, readCatalogPrice } from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
@@ -53,7 +53,7 @@ function showError(message = '') {
 function storeCatalog(result: CatalogData) {
   data = result;
   const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
-  dashboardState.currentConfig = { ...dashboardState.currentConfig, procedure_items: items };
+  currentConfig.value = { ...currentConfig.value, procedure_items: items };
 }
 
 const isService = (item: CatalogEntry) => !item.kind || item.kind === 'service';

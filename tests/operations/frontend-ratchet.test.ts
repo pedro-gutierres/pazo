@@ -8,8 +8,8 @@ import path from 'node:path';
 // máximo no mesmo commit; o teste também falha quando a contagem fica abaixo do máximo, para a
 // folga não ser reaproveitada depois.
 const MAX = {
-  windowAssignments: 40,
-  dashboardState: 17,
+  windowAssignments: 39,
+  dashboardState: 0,
   domQueries: 731,
 };
 

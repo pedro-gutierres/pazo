@@ -84,12 +84,6 @@ Object.assign(window, {
   set professionals(v) {
     coreState.professionals = v;
   },
-  get currentConfig() {
-    return coreState.currentConfig;
-  },
-  set currentConfig(v) {
-    coreState.currentConfig = v;
-  },
   get isPollingBusy() {
     return pollingState.isPollingBusy;
   },

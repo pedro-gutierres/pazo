@@ -1,3 +1,4 @@
+import { currentConfig } from './core/state';
 import { h } from 'preact';
 import { ProfessionalFilter } from './agenda/agenda-views';
 import { type ProfessionalCard, ProfessionalCards } from './agenda/professional-cards';
@@ -164,7 +165,7 @@ function populateProfProceduresCheckboxes(prof?: import('../shared/types').Profe
   if (!container) return;
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-  const services = catalogServices(window.pazoState?.currentConfig || { business_name: '' });
+  const services = catalogServices(currentConfig.value || { business_name: '' });
   const scope = prof ? professionalScope(prof) : { mode: 'only' as const, ids: [] };
   renderHtml(
     container,
@@ -295,7 +296,7 @@ function renderProfessionalsList() {
   document.getElementById('retryProfessionals').hidden = true;
 
   const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
-  const services = catalogServices(window.pazoState?.currentConfig || { business_name: '' });
+  const services = catalogServices(currentConfig.value || { business_name: '' });
   const items: ProfessionalCard[] = professionals.map((p) => {
     const days = parseProfWorkingDays(p.working_days)
       .map((d) => PROF_WEEKDAY_SHORT[d] || '')

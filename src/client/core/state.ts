@@ -1,6 +1,6 @@
 import { batch, type ReadonlySignal, signal } from '@preact/signals';
 
-import type { ClientConversationSummary } from '../types';
+import type { ClientBusinessConfig, ClientConversationSummary } from '../types';
 
 export type ChatChannel = import('../../channels/core/channels').SupportedChannel;
 
@@ -29,11 +29,13 @@ export const highestKnownMsgId = signal(0);
 /** Maior id de mensagem já exibido na conversa aberta. */
 export const highestActiveMsgId = signal(0);
 
+/** Configuração do negócio aberto; `null` até a primeira carga. */
+export const currentConfig = signal<ClientBusinessConfig | null>(null);
+
 // ESTADO GLOBAL
 export const coreState = {
   appointments: [],
   professionals: [],
-  currentConfig: null,
   currentUser: null,
 };
 
@@ -85,10 +87,10 @@ window.pazoState = {
     coreState.professionals = v;
   },
   get currentConfig() {
-    return coreState.currentConfig;
+    return currentConfig.value;
   },
   set currentConfig(v) {
-    coreState.currentConfig = v;
+    currentConfig.value = v;
   },
   get currentUser() {
     return coreState.currentUser;
