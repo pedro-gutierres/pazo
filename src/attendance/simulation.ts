@@ -29,6 +29,7 @@ import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
 import { teamMemberHasWorkspaceSql } from '../account/team-access';
 import type { Env, Tenant } from '../shared/types';
+import { logError, logWarn } from '../shared/log';
 
 type SimulationBusiness = { tenant: Tenant; user: { id: number }; canManageWorkspace: boolean };
 type SimulationRequest = {
@@ -63,7 +64,11 @@ export async function handleAttendanceSimulation(
     return await simulateAttendance(request, env, business);
   } catch (error) {
     if (error instanceof AppError) throw error;
-    console.error('[SIMULATION] request could not be completed');
+    logError('SIMULATION_REQUEST_FAILED', {
+      tenant_id: business.tenant.id,
+      channel: 'simulation',
+      error,
+    });
     return assistantResponse(
       { error: 'Não foi possível acessar o simulador agora. Tente novamente.' },
       503,
@@ -277,7 +282,11 @@ async function simulateAttendance(
           : 'Não foi possível ler a imagem. Envie outro JPEG ou PNG.';
       return assistantResponse({ error: message }, 422);
     }
-    console.warn('[SIMULATION] assistant response unavailable');
+    logWarn('SIMULATION_ASSISTANT_UNAVAILABLE', {
+      tenant_id: tenant.id,
+      channel: 'simulation',
+      error,
+    });
     return assistantUnavailable(false);
   }
   await failRequest(db, key, lease);

@@ -45,6 +45,7 @@ import {
   executeGetCheckoutLink,
   executePaymentClaim,
 } from './tools';
+import { logInfo } from '../shared/log';
 
 const MAX_TOOL_ROUNDS = 4;
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
@@ -389,7 +390,11 @@ export async function runAttendanceEngine(
 
         case 'obter_link_compra': {
           if (missing() >= 0) {
-            console.info('[ATTENDANCE_OFFER_BLOCKED]', { channel, mode, action: tool.name });
+            logInfo('ATTENDANCE_OFFER_BLOCKED', {
+              tenant_id: input.tenantId,
+              channel,
+              details: { mode, action: tool.name },
+            });
             offerBlocked = true;
             isError = true;
             payload = { ok: false, error: 'not_qualified' };
@@ -785,14 +790,18 @@ export async function runAttendanceEngine(
     if (!supportHandoff) followUpLink = undefined;
     const naturalQuestion = !offerBlocked && !supportHandoff && reply.includes('?');
     if (!naturalQuestion) {
-      console.info('[ATTENDANCE_QUALIFICATION_PENDING]', { channel, mode });
+      logInfo('ATTENDANCE_QUALIFICATION_PENDING', {
+        tenant_id: input.tenantId,
+        channel,
+        details: { mode },
+      });
       reply = supportHandoff ? WAIT_FOR_TEAM : questions[missing()];
       if (simulation) reply = redactSecrets(reply);
     }
   }
 
   if (!canonicalReply && attendance.price_strategy === 'nunca' && containsPrice(reply)) {
-    console.info('[ATTENDANCE_PRICE_BLOCKED]', { channel, mode });
+    logInfo('ATTENDANCE_PRICE_BLOCKED', { tenant_id: input.tenantId, channel, details: { mode } });
     const safe = fallback((input.contactMessage ?? history.at(-1)?.content ?? '').slice(0, 240));
     reply = safe.reply;
     if (safe.link) followUpLink ??= safeLink(safe.link);

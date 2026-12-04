@@ -44,6 +44,7 @@ import { hasReplyUrl, splitReplyText, whatsappReplyLimit } from './reply-parts';
 import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { readQualification, saveQualification } from './qualification-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
+import { logInfo, logWarn } from '../shared/log';
 
 const UNSUPPORTED_MESSAGE =
   'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
@@ -164,10 +165,13 @@ async function prepareReplyImages(
       if (!mime) continue;
       mimeType = mime;
       bytes = await stored.arrayBuffer();
-    } catch {
-      console.warn('[REPLY_IMAGE_UNAVAILABLE]', {
-        tenantId: tenant.id,
-        messageId: candidate.message_id,
+    } catch (error) {
+      logWarn('REPLY_IMAGE_UNAVAILABLE', {
+        tenant_id: tenant.id,
+        conversation_id: job.conversationId,
+        channel: job.channel ?? 'whatsapp',
+        error,
+        details: { message_id: candidate.message_id },
       });
       continue;
     }
@@ -224,7 +228,11 @@ export async function generateReplyDelivery(
   const unavailable =
     'O atendimento automático está temporariamente indisponível. Você pode mandar sua mensagem por aqui e tentar novamente mais tarde.';
   if (!execution) {
-    console.info('[ATTENDANCE_CLAUDE_CIRCUIT_FALLBACK]', { tenantId: tenant.id, channel });
+    logInfo('ATTENDANCE_CLAUDE_CIRCUIT_FALLBACK', {
+      tenant_id: tenant.id,
+      conversation_id: job.conversationId,
+      channel,
+    });
     return { signature: expected, text: unavailable, parts: [unavailable], staticFallback: true };
   }
   let outcome: 'success' | 'failure' | 'neutral' = 'neutral';
@@ -532,6 +540,21 @@ export async function generateReplyDelivery(
   return formatDelivery(env, job, run, tenant, rule, rows, expected, engineResult);
 }
 
+function voiceFallbackLog(
+  tenantId: string,
+  job: ChannelReplyJob,
+  reason: 'voice_unavailable' | 'synthesis_error' | 'rule_disabled',
+  error?: unknown,
+) {
+  logInfo('ATTENDANCE_VOICE_TEXT_FALLBACK', {
+    tenant_id: tenantId,
+    conversation_id: job.conversationId,
+    channel: job.channel ?? 'whatsapp',
+    error,
+    details: { reason },
+  });
+}
+
 async function formatDelivery(
   env: Env,
   job: ChannelReplyJob,
@@ -582,18 +605,12 @@ async function formatDelivery(
   ) {
     try {
       voiceKey = (await prepareVoice(env, tenant, replyKey(job), text, preference.slice(6)))?.key;
-      if (!voiceKey) console.info('[ATTENDANCE_VOICE_TEXT_FALLBACK]', { tenantId: tenant.id });
-    } catch {
-      console.info('[ATTENDANCE_VOICE_TEXT_FALLBACK]', {
-        tenantId: tenant.id,
-        reason: 'synthesis_error',
-      });
+      if (!voiceKey) voiceFallbackLog(tenant.id, job, 'voice_unavailable');
+    } catch (error) {
+      voiceFallbackLog(tenant.id, job, 'synthesis_error', error);
     }
   } else if (!format.voice_replies && preference?.startsWith('voice:')) {
-    console.info('[ATTENDANCE_VOICE_TEXT_FALLBACK]', {
-      tenantId: tenant.id,
-      reason: 'rule_disabled',
-    });
+    voiceFallbackLog(tenant.id, job, 'rule_disabled');
   }
 
   const paragraphs =

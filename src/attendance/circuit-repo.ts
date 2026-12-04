@@ -1,3 +1,5 @@
+import { logWarn } from '../shared/log';
+
 const pauseMs = 15 * 60_000;
 const probeLeaseMs = 2 * 60_000;
 
@@ -49,6 +51,6 @@ export async function finishClaudeExecution(
       WHERE incident_id IS NULL RETURNING incident_id`)
       .bind(tenantId, crypto.randomUUID(), openUntil)
       .first<{ incident_id: string | null }>();
-    if (opened?.incident_id) console.warn('[ATTENDANCE_CLAUDE_CIRCUIT_OPEN]', { tenantId });
+    if (opened?.incident_id) logWarn('ATTENDANCE_CLAUDE_CIRCUIT_OPEN', { tenant_id: tenantId });
   }
 }
