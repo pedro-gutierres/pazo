@@ -2,6 +2,8 @@ import { purgeExpiredSupportData } from '../../src/support/store';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { transformSync } from 'esbuild';
+import { PANEL_ENTRIES } from '../../scripts/client-entries.mjs';
 import worker, { runDayBeforeConfirmations } from '../../src/index';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
@@ -2563,7 +2565,21 @@ test('Scripts públicos compilados são JS válido e páginas SSR não têm scri
     });
   const bundles = collectJs('public/js');
   assert.ok(bundles.length >= 20);
-  for (const file of bundles) new vm.Script(fs.readFileSync(file, 'utf8'), { filename: file });
+  const panelModules = new Set(PANEL_ENTRIES.map(([name]) => path.join('public/js', name + '.js')));
+  for (const file of bundles) {
+    const code = fs.readFileSync(file, 'utf8');
+    if (!panelModules.has(file) && !file.startsWith(path.join('public/js/inbox/chunks/'))) {
+      new vm.Script(code, { filename: file });
+      continue;
+    }
+    // Os pacotes do painel são módulos ES: confere a sintaxe como módulo e cada import relativo.
+    assert.doesNotThrow(() => transformSync(code, { format: 'esm', loader: 'js' }), file);
+    for (const [, specifier] of code.matchAll(/(?:\bimport|\bfrom)\s*["'](\.[^"']+)["']/g))
+      assert.ok(
+        fs.existsSync(path.resolve(path.dirname(file), specifier)),
+        `${file} importa ${specifier}, que não existe`,
+      );
+  }
   for (const html of [REGISTER_HTML, LOGIN_HTML, INBOX_HTML]) {
     for (const match of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
       const attrs = match[1] || '';

@@ -24,7 +24,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from './inbox/crm-view';
 
 import { inboxOverviewViewHtml } from './inbox/overview-view';
 
-const ASSET_VERSION = '118';
+const ASSET_VERSION = '119';
 
 export function inboxHtml(
   offers?: Record<string, PlanOffer>,
@@ -97,25 +97,25 @@ ${INBOX_SUPPORT_PANEL_HTML}
 </div>
 ${INBOX_MODALS_HTML}
   ${PAZO_UI_SCRIPT}
-  <!-- SCRIPTS MODULARES DA PLATAFORMA (Cloudflare Static Assets) -->
-  <script src="/js/inbox/data.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/billing.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/onboarding.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/core.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/chat.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/professionals.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/agenda.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/business.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/catalog.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/rules.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/settings.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/simulation.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/tracking.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/crm.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/followup.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/overview.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/team.js?v=${ASSET_VERSION}"></script>
+  <!-- Painel: módulos ES na ordem de execução; os pedaços compartilhados ficam em /js/inbox/chunks/. -->
+  <script type="module" src="/js/inbox/data.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/billing.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/onboarding.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/core.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/chat.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/professionals.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/agenda.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/business.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/catalog.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/rules.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/settings.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/simulation.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/tracking.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/crm.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/followup.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/overview.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="/js/inbox/team.js?v=${ASSET_VERSION}"></script>
 </body>
 </html>
 `;

@@ -101,7 +101,9 @@ async function runAll({ filters, skipBuild }) {
   }
 
   const needsClientBuild = selected.some((file) =>
-    ['frontend-ui.test.ts', 'operations-billing.test.ts'].includes(path.basename(file)),
+    ['frontend-ui.test.ts', 'operations-billing.test.ts', 'panel-bundles.test.ts'].includes(
+      path.basename(file),
+    ),
   );
   if (!skipBuild && needsClientBuild) {
     runClientBuild();
