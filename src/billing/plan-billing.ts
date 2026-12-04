@@ -16,7 +16,8 @@ import {
   withBillingLock,
   StripeApiError,
 } from './stripe-client';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { billingActionBody } from './billing-contract';
 import { openChange, undoChange, changeRenewal } from './plan-changes';
 import { migrationSummary, acceptMigration, previewMigration } from './offer-migrations';
 import {
@@ -131,16 +132,7 @@ export async function handleBilling(
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
     return jsonResponse({ error: 'Envie os dados em JSON.' }, 415);
   }
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return jsonResponse({ error: 'JSON inválido.' }, 400);
-  }
-  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
-    return jsonResponse({ error: 'Dados inválidos.' }, 400);
-  }
-  const body = rawBody as Record<string, unknown>;
+  const body = await readJsonBody(request, billingActionBody, 32 * 1024);
 
   if (path === '/api/billing/portal') return openStripePortal(env, tenant, url);
 
@@ -221,16 +213,16 @@ export async function handleBilling(
       if (path === '/api/billing/accept-offer') {
         if (
           !userId ||
-          typeof body.id !== 'string' ||
-          typeof body.offer_id !== 'string' ||
-          typeof body.fingerprint !== 'string'
+          body.id === undefined ||
+          body.offer_id === undefined ||
+          body.fingerprint === undefined
         ) {
           return jsonResponse({ error: 'Oferta inválida.' }, 400);
         }
         return await acceptMigration(env, tenant, body.id, userId, body.offer_id, body.fingerprint);
       }
       if (path === '/api/billing/preview-offer') {
-        if (typeof body.id !== 'string') return jsonResponse({ error: 'Oferta inválida.' }, 400);
+        if (body.id === undefined) return jsonResponse({ error: 'Oferta inválida.' }, 400);
         return await previewMigration(env, tenant, body.id);
       }
       if (path === '/api/billing/undo-change') {

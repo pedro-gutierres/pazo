@@ -134,6 +134,10 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 - `src/account/workspace-contract.ts` descreve a criação e a edição de negócio (nome e
   módulos) e `src/attendance/activation-contract.ts`, a ativação da IA por canal. O limite é
   de 32 KiB; o tamanho do nome e os canais válidos seguem nos fluxos do domínio.
+- `src/agenda/agenda-contract.ts` também descreve os bloqueios da Agenda e o modo da agenda no
+  cadastro inicial (`/api/onboarding/agenda`). `src/billing/billing-contract.ts` descreve as
+  operações do Plano e a administração de ofertas; as regras de planos, ciclos e IDs da Stripe
+  seguem nos fluxos de `src/billing/`. Todos com limite de 32 KiB.
 - `readJsonBody` recusa uma lista onde o esquema espera um objeto, em qualquer nível do corpo,
   porque os esquemas de objeto do Valibot aceitam listas.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.

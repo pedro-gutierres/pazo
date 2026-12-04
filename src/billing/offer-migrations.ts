@@ -1,6 +1,7 @@
 import type { Env, Tenant } from '../shared/types';
 import { getTenantById } from '../db';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { adminBillingBody } from './billing-contract';
 import {
   StripeApiError,
   ownedSubscription,
@@ -230,7 +231,7 @@ export async function billingAdmin(request: Request, env: Env) {
   ) {
     return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
   }
-  const body: unknown = await request.json().catch(() => null);
+  const body = await readJsonBody(request, adminBillingBody, 32 * 1024);
   try {
     if (path === '/api/admin/billing/offers') {
       if (!validOffer(body))
@@ -327,12 +328,10 @@ export async function billingAdmin(request: Request, env: Env) {
       if (!env.BILLING_EMAIL_API_KEY || !env.BILLING_EMAIL_FROM) {
         return jsonResponse({ error: 'Configure o envio de avisos por e-mail.' }, 503, noStore);
       }
-      const reqBody = isRecord(body) ? body : null;
-      if (typeof reqBody?.tenant_id !== 'string' || typeof reqBody?.target_offer_id !== 'string') {
+      const { tenant_id: tenantId, target_offer_id: targetOfferId } = body;
+      if (tenantId === undefined || targetOfferId === undefined) {
         return jsonResponse({ error: 'Informe o negócio e a nova oferta.' }, 400, noStore);
       }
-      const tenantId = reqBody.tenant_id;
-      const targetOfferId = reqBody.target_offer_id;
       return await withBillingLock(env, tenantId, async () => {
         const tenant = await getTenantById(env.DB, tenantId);
         const target = await getOffer(env.DB, targetOfferId);
@@ -395,8 +394,8 @@ export async function billingAdmin(request: Request, env: Env) {
     }
 
     if (path === '/api/admin/billing/resolve-review') {
-      const reviewId = isRecord(body) ? body.id : undefined;
-      if (typeof reviewId !== 'string')
+      const reviewId = body.id;
+      if (reviewId === undefined)
         return jsonResponse({ error: 'Informe a revisão.' }, 400, noStore);
       const result = await env.DB.batch([
         env.DB.prepare(
