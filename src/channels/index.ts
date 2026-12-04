@@ -49,6 +49,7 @@ export {
   pauseConversationBody,
   sendConversationMessageBody,
 } from './core/conversation-contract';
+export { channelConfigPatchBody } from './core/channel-config-contract';
 
 export { processJob, DeferredWhatsAppReply } from './core/pipeline';
 export { consumeDeadLetters, isDeadLetterQueue, purgeDeadLetters } from './core/dead-letters';

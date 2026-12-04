@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import type { AttendanceObjective } from '../rules/contract';
 import type { BotConfig } from '../shared/types';
 
@@ -70,6 +71,57 @@ export const businessConfigFields = [
   'delay_tolerance',
   'clinical_rules',
 ] as const;
+
+const clearableText = v.nullish(v.string());
+
+/**
+ * Formato de cada campo do PATCH de Configurações; `null` apaga o campo. As regras de negócio
+ * (limites, opções válidas e horários) ficam em `validateBusinessPatch`.
+ */
+const businessConfigFieldSchemas = {
+  business_name: clearableText,
+  business_description: clearableText,
+  team_structure: clearableText,
+  solo_identity_mode: clearableText,
+  offerings: v.nullish(v.array(v.string())),
+  in_person_location: clearableText,
+  product_delivery: v.nullish(v.array(v.string())),
+  delivery_details: clearableText,
+  hours_mode: clearableText,
+  online_service_details: clearableText,
+  solo_profile_name: clearableText,
+  solo_break_enabled: v.nullish(v.boolean()),
+  solo_break_start: clearableText,
+  solo_break_end: clearableText,
+  doctor_name: clearableText,
+  doctor_cro: clearableText,
+  schedule_days: v.nullish(
+    v.array(
+      v.object({
+        day: v.number(),
+        enabled: v.boolean(),
+        startHour: v.string(),
+        startMinute: v.string(),
+        endHour: v.string(),
+        endMinute: v.string(),
+      }),
+    ),
+  ),
+  hours: clearableText,
+  holiday_service: v.nullish(v.boolean()),
+  address: clearableText,
+  parking: clearableText,
+  insurance: clearableText,
+  delay_tolerance: clearableText,
+  clinical_rules: clearableText,
+} satisfies Record<(typeof businessConfigFields)[number], v.GenericSchema>;
+
+/** Corpo do PATCH de /api/business/config: campos do `bot_config`, nome no painel e saúde. */
+export const businessConfigPatchBody = v.strictObject({
+  ...businessConfigFieldSchemas,
+  workspace_name: v.optional(v.string()),
+  health: v.optional(v.boolean()),
+});
 
 type Profile = Pick<BotConfig, 'offerings' | 'in_person_location' | 'product_delivery'> | null;
 

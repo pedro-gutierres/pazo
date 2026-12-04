@@ -118,6 +118,13 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
   abertura de contato, a situação do cliente e a pausa limitam o corpo a 32 KiB; o envio
   de texto limita o JSON a 64 KiB, mantendo o envio `multipart/form-data` de mídia no
   Instagram.
+- `businessConfigPatchBody` (`src/account/business-profile-contract.ts`) e
+  `src/channels/core/channel-config-contract.ts` descrevem os corpos de Configurações e do
+  vínculo de canal em Ativação. Os dois recusam campos desconhecidos e limitam o corpo a 32
+  KiB; limites de texto, opções e horários seguem em `validateBusinessPatch` e
+  `validateConfigPatch`.
+- `readJsonBody` recusa uma lista no lugar de um objeto, porque os esquemas de objeto do
+  Valibot aceitam listas.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
 - O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 

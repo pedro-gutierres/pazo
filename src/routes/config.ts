@@ -8,12 +8,13 @@ import {
   type BusinessWorkspacePatch,
   type ChannelConfigGuard,
 } from '../db';
-import { channelConfig, validateConfigPatch } from '../channels';
+import { channelConfig, channelConfigPatchBody, validateConfigPatch } from '../channels';
 import { AppError } from '../shared/errors';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { tenantConfig } from '../account/access';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import {
+  businessConfigPatchBody,
   healthAfterSave,
   normalizeBusinessSchedule,
   takeWorkspaceFields,
@@ -22,6 +23,8 @@ import { syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
 import { findRule, ruleReference } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
+
+const configBodyLimit = 32 * 1024;
 
 export async function handleConfigRoutes(
   request: Request,
@@ -49,10 +52,11 @@ export async function handleConfigRoutes(
         : jsonResponse({ config: channelConfig(cfg, channel, auth.tenant.phone_number_id) });
     }
     if (request.method !== 'PATCH') return jsonResponse({ error: 'Método não permitido' }, 405);
+    const patch: Record<string, unknown> =
+      area === 'business'
+        ? await readJsonBody(request, businessConfigPatchBody, configBodyLimit)
+        : await readJsonBody(request, channelConfigPatchBody, configBodyLimit);
     try {
-      const patch = (await request.json()) as Record<string, unknown>;
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch))
-        return jsonResponse({ error: 'Configuração inválida.' }, 400);
       let workspace: BusinessWorkspacePatch = {};
       if (area === 'business') {
         workspace = takeWorkspaceFields(patch);
