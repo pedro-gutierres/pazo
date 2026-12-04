@@ -1,14 +1,20 @@
 import { h } from 'preact';
 import type { ListedRule } from '../../rules/contract';
 import { mountScreen } from '../components';
-import { type DirectoryActions, type DirectoryState, RuleDirectory } from './rule-directory';
+import {
+  type DirectoryActions,
+  type DirectoryRefs,
+  type DirectoryState,
+  RuleDirectory,
+} from './rule-directory';
 
 const container = document.getElementById('ruleDirectory');
+const refs: DirectoryRefs = { createButton: null, ruleButtons: new Map() };
 let state: DirectoryState = { rules: [], status: '' };
 let actions: DirectoryActions | undefined;
 
 function draw() {
-  if (container && actions) mountScreen(container, h(RuleDirectory, { state, actions }));
+  if (container && actions) mountScreen(container, h(RuleDirectory, { state, actions, refs }));
 }
 
 /** Liga a lista às ações da tela de regras e desenha o estado atual. */
@@ -40,10 +46,6 @@ export function clearDirectory(status = '') {
 
 /** Devolve o foco ao cartão da regra ou, sem ele, ao botão de criar. */
 export function focusDirectory(ruleId?: string) {
-  const opener = ruleId
-    ? Array.from(container?.querySelectorAll<HTMLElement>('[data-rule-id]') ?? []).find(
-        (button) => button.dataset.ruleId === ruleId,
-      )
-    : undefined;
-  (opener ?? document.getElementById('createRule'))?.focus();
+  const opener = ruleId ? refs.ruleButtons.get(ruleId) : undefined;
+  (opener ?? refs.createButton)?.focus();
 }

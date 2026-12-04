@@ -288,7 +288,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       void Promise.all([settings, config]).then(() => focusField());
     } else if (tabId === 'regras' && hasWorkspace) {
       void Promise.all([
-        window.loadRulesView?.(options),
+        loadScreen('regras', options),
         previousView !== 'regras' ? window.loadRuleChannels?.() : undefined,
       ]).then(() => focusField());
     } else if (tabId === 'ativacao' && hasWorkspace) {

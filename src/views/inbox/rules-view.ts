@@ -8,19 +8,7 @@ export const INBOX_RULES_VIEW_HTML = `
       ${INBOX_SIMULATION_VIEW_HTML}
     </div>
     <section id="ruleEditor" class="max-w-3xl mx-auto space-y-5" aria-labelledby="ruleEditorHeading" hidden>
-      <div id="ruleEditorHeaderRoot"></div>
-      <form id="ruleObjectiveForm"></form>
-      <form id="ruleDetailsForm" class="space-y-4" novalidate hidden>
-        <div id="ruleTabsRoot"></div>
-        <section id="ruleConfig" role="tabpanel" aria-labelledby="ruleConfigTab" class="space-y-4" tabindex="0">
-          <div id="ruleIdentity"></div>
-          <div id="ruleDetailsFields"></div>
-        </section>
-        <section id="ruleReplies" role="tabpanel" aria-labelledby="ruleRepliesTab" class="space-y-6" tabindex="0" hidden></section>
-        <section id="ruleBehavior" role="tabpanel" aria-labelledby="ruleBehaviorTab" tabindex="0" hidden></section>
-        <section id="ruleKnowledge" role="tabpanel" aria-labelledby="ruleKnowledgeTab" class="space-y-4" tabindex="0" hidden></section>
-        <div id="ruleEditorFooterRoot"></div>
-      </form>
+      <div id="ruleEditorRoot" class="space-y-5"></div>
       <div id="draftSimulationSlot"></div>
     </section>
   </div>

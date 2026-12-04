@@ -108,6 +108,7 @@ type SelectProps = Omit<
   hint?: string;
   shell?: Record<`data-${string}`, string | boolean | undefined>;
   hidden?: boolean;
+  selectRef?: (el: HTMLSelectElement | null) => void;
 };
 
 export function SelectField({
@@ -138,12 +139,14 @@ type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'l
   label: string;
   help?: string;
   hint?: string;
+  textAreaRef?: (el: HTMLTextAreaElement | null) => void;
 };
 
-export function TextAreaField({ id, label, help, hint, ...rest }: TextAreaProps) {
+export function TextAreaField({ id, label, help, hint, textAreaRef, ...rest }: TextAreaProps) {
   return (
     <FieldShell id={id} label={label} help={help} hint={hint}>
       <textarea
+        ref={textAreaRef}
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
         class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
@@ -165,6 +168,7 @@ type InputProps = Omit<
   inputClass?: string;
   shell?: Record<`data-${string}`, string | boolean | undefined>;
   hidden?: boolean;
+  inputRef?: (el: HTMLInputElement | null) => void;
 };
 
 /** Campo de texto não controlado: o valor vive no próprio elemento do formulário. */
@@ -177,11 +181,13 @@ export function InputField({
   inputClass,
   shell,
   hidden,
+  inputRef,
   ...rest
 }: InputProps) {
   return (
     <FieldShell id={id} label={label} help={help} hint={hint} hidden={hidden} {...shell}>
       <input
+        ref={inputRef}
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
         // Os tipos do Preact 11 separam cada `type` de input; todos estes aceitam texto livre.

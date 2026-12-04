@@ -16,6 +16,13 @@ export type PlaybookSpec = {
   action: string;
   required: boolean;
 };
+export type PlaybookFieldElement = HTMLTextAreaElement | HTMLSelectElement;
+
+export type PlaybookGroupRefs = {
+  addButton: HTMLButtonElement | null;
+  rowFields: Map<number, Map<string, PlaybookFieldElement>>;
+};
+
 export type PlaybookGroupActions = {
   onAdd: () => void;
   onRemove: (uid: number) => void;
@@ -57,14 +64,30 @@ export function PlaybookGroup({
   rows,
   targets,
   actions,
+  refs,
 }: {
   spec: PlaybookSpec;
   rows: PlaybookRow[];
   targets: PlaybookTarget[];
   actions: PlaybookGroupActions;
+  refs?: PlaybookGroupRefs;
 }) {
   const limit = playbookLimits[spec.key];
   const withTargets = targetsApply(spec.key, targets);
+  const bindField = (uid: number, key: string) => (el: PlaybookFieldElement | null) => {
+    if (!refs) return;
+    let map = refs.rowFields.get(uid);
+    if (el) {
+      if (!map) {
+        map = new Map();
+        refs.rowFields.set(uid, map);
+      }
+      map.set(key, el);
+    } else if (map && map.get(key)?.isConnected === false) {
+      map.delete(key);
+      if (!map.size) refs.rowFields.delete(uid);
+    }
+  };
   return (
     <section
       data-playbook-group={spec.key}
@@ -93,6 +116,7 @@ export function PlaybookGroup({
                   labelledBy={`playbook-${row.uid}-target-label`}
                   data-playbook-field="target_id"
                   data-optional="true"
+                  selectRef={bindField(row.uid, 'target_id')}
                   value={targets.some((target) => target.id === row.targetId) ? row.targetId : ''}
                   options={[
                     { value: '', label: 'Geral / Todos' },
@@ -106,6 +130,7 @@ export function PlaybookGroup({
               return (
                 <FieldShell key={field.key} id={id} label={field.title}>
                   <textarea
+                    ref={bindField(row.uid, field.key)}
                     id={id}
                     data-playbook-field={field.key}
                     data-optional="false"
@@ -132,7 +157,14 @@ export function PlaybookGroup({
         ))}
       </div>
       <div>
-        <Button data-playbook-add="" disabled={rows.length >= limit} onClick={actions.onAdd}>
+        <Button
+          data-playbook-add=""
+          buttonRef={(el) => {
+            if (refs) refs.addButton = el;
+          }}
+          disabled={rows.length >= limit}
+          onClick={actions.onAdd}
+        >
           {spec.action}
         </Button>
       </div>

@@ -1,7 +1,17 @@
+import { useRef } from 'preact/hooks';
 import { type AttendanceObjective, ruleDescriptions, ruleObjectives } from '../../rules/contract';
 import { Button, cx, Diamond, HelpButton } from '../components';
 
 export type EditorSection = 'ruleConfig' | 'ruleReplies' | 'ruleBehavior' | 'ruleKnowledge';
+
+export type EditorHeaderRefs = {
+  heading: HTMLHeadingElement | null;
+  deleteButton: HTMLButtonElement | null;
+};
+
+export type EditorFooterRefs = {
+  error: HTMLParagraphElement | null;
+};
 
 export type EditorShellState = {
   step: 1 | 2;
@@ -38,9 +48,11 @@ const sections: { id: EditorSection; tab: string; label: string }[] = [
 export function EditorHeader({
   state,
   actions,
+  refs,
 }: {
   state: EditorShellState;
   actions: EditorShellActions;
+  refs?: EditorHeaderRefs;
 }) {
   const title =
     state.step === 1
@@ -56,6 +68,9 @@ export function EditorHeader({
         </p>
         <h2
           id="ruleEditorHeading"
+          ref={(el) => {
+            if (refs) refs.heading = el;
+          }}
           tabindex={-1}
           class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink focus:outline-none"
         >
@@ -67,6 +82,9 @@ export function EditorHeader({
         variant="danger"
         hidden={!state.editing || state.step !== 2}
         disabled={state.writing}
+        buttonRef={(el) => {
+          if (refs) refs.deleteButton = el;
+        }}
         onClick={actions.onDelete}
       >
         Excluir regra
@@ -147,10 +165,11 @@ export function RuleTabs({
   state: EditorShellState;
   actions: EditorShellActions;
 }) {
+  const tabRefs = useRef<Partial<Record<EditorSection, HTMLButtonElement | null>>>({});
   const available = sections.filter((item) => item.id !== 'ruleReplies' || state.showReplies);
   const select = (section: EditorSection, focus = false) => {
     actions.onSection(section);
-    if (focus) document.getElementById(sections.find((item) => item.id === section)!.tab)?.focus();
+    if (focus) tabRefs.current[section]?.focus();
   };
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     const last = available.length - 1;
@@ -182,6 +201,9 @@ export function RuleTabs({
             <button
               key={item.id}
               id={item.tab}
+              ref={(el) => {
+                tabRefs.current[item.id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={selected}
@@ -214,14 +236,19 @@ export function RuleTabs({
 export function EditorFooter({
   state,
   actions,
+  refs,
 }: {
   state: EditorShellState;
   actions: EditorShellActions;
+  refs?: EditorFooterRefs;
 }) {
   return (
     <div class="flex flex-col gap-3">
       <p
         id="ruleEditorError"
+        ref={(el) => {
+          if (refs) refs.error = el;
+        }}
         role="alert"
         tabindex={-1}
         hidden={!state.error}

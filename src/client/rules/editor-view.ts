@@ -1,25 +1,45 @@
-import { recommendedObjectives } from '../../account/business-profile-contract';
 import { h } from 'preact';
+import { recommendedObjectives } from '../../account/business-profile-contract';
 import type { AttendanceObjective, RuleDetail } from '../../rules/contract';
 import { mountScreen } from '../components';
+import { renderPlaybookGroup } from './playbook';
+import type { BehaviorPanelState } from './rule-behavior-panel';
+import type { ConfigState } from './rule-config-fields';
 import {
-  EditorFooter,
-  EditorHeader,
-  type EditorSection,
-  type EditorShellActions,
-  type EditorShellState,
-  ObjectivePicker,
-  RuleTabs,
-} from './rule-editor-shell';
+  createRuleEditorRefs,
+  RuleEditorScreen,
+  type RuleEditorScreenActions,
+  type RuleEditorScreenState,
+} from './rule-editor-screen';
+import type { EditorSection, EditorShellState } from './rule-editor-shell';
+import type { KnowledgeState } from './rule-knowledge-panel';
 
-export const objectiveForm = document.getElementById('ruleObjectiveForm') as HTMLFormElement;
-export const detailsForm = document.getElementById('ruleDetailsForm') as HTMLFormElement;
-const headerRoot = document.getElementById('ruleEditorHeaderRoot');
-const tabsRoot = document.getElementById('ruleTabsRoot');
-const footerRoot = document.getElementById('ruleEditorFooterRoot');
-const sections: EditorSection[] = ['ruleConfig', 'ruleReplies', 'ruleBehavior', 'ruleKnowledge'];
+const editorRoot = document.getElementById('ruleEditorRoot');
+export const editorRefs = createRuleEditorRefs();
 
-let state: EditorShellState = {
+const emptyConfig: ConfigState = {
+  teamCopy: 'neutral',
+  condition: 'paid',
+  catalog: { status: 'loading', message: '', choices: [], canCreate: false },
+  guidance: {},
+  checked: [],
+  order: [],
+  mode: '',
+  optionalPhone: false,
+  meeting: {
+    loading: false,
+    loaded: false,
+    hint: '',
+    services: [],
+    serviceId: '',
+    professionals: [],
+    closers: [],
+    solo: false,
+  },
+  soloWorkspace: false,
+};
+
+let shellState: EditorShellState = {
   step: 1,
   editing: false,
   name: '',
@@ -29,54 +49,97 @@ let state: EditorShellState = {
   error: '',
   pickerKey: 0,
 };
-let actions: EditorShellActions | undefined;
+let identityState: RuleEditorScreenState['identity'] = { editing: false };
+let configVisible = false;
+let configVersion = 0;
+let configState: ConfigState = emptyConfig;
+let repliesVisible = false;
+let behaviorState: BehaviorPanelState = {
+  onlyFreeServices: false,
+  fallback: 'aguardar_especialista',
+};
+let knowledgeState: KnowledgeState | null = null;
+let screenActions: RuleEditorScreenActions | undefined;
 
-function draw() {
-  if (!actions) return;
-  const props = {
-    state: { ...state, recommended: recommendedObjectives(window.currentAccess) },
-    actions,
-  };
-  if (headerRoot) mountScreen(headerRoot, h(EditorHeader, props));
-  if (objectiveForm) mountScreen(objectiveForm, h(ObjectivePicker, props));
-  if (tabsRoot) mountScreen(tabsRoot, h(RuleTabs, props));
-  if (footerRoot) mountScreen(footerRoot, h(EditorFooter, props));
+export function drawEditor() {
+  if (!editorRoot || !screenActions) return;
+  mountScreen(
+    editorRoot,
+    h(RuleEditorScreen, {
+      state: {
+        shell: { ...shellState, recommended: recommendedObjectives(window.currentAccess) },
+        identity: identityState,
+        configVisible,
+        configVersion,
+        config: configState,
+        repliesVisible,
+        behavior: behaviorState,
+        knowledge: knowledgeState,
+      },
+      actions: screenActions,
+      refs: editorRefs,
+      renderPlaybook: renderPlaybookGroup,
+    }),
+  );
 }
 
-function update(next: Partial<EditorShellState>) {
-  state = { ...state, ...next };
-  draw();
+function updateShell(next: Partial<EditorShellState>) {
+  shellState = { ...shellState, ...next };
+  drawEditor();
 }
 
-/** Liga a moldura do editor às ações da tela de regras. */
-export function initEditorShell(next: EditorShellActions) {
-  actions = next;
-  draw();
+/** Liga o editor unificado às ações da tela de regras e desenha o estado inicial. */
+export function initEditorScreen(next: RuleEditorScreenActions) {
+  screenActions = next;
+  drawEditor();
+}
+
+export function setIdentityState(objective: AttendanceObjective | undefined, editing: boolean) {
+  identityState = { objective, editing };
+  drawEditor();
+}
+
+export function setConfigState(next: ConfigState, version: number, visible: boolean) {
+  configState = next;
+  configVersion = version;
+  configVisible = visible;
+  drawEditor();
+}
+
+export function setRepliesVisible(visible: boolean) {
+  repliesVisible = visible;
+  drawEditor();
+}
+
+export function setBehaviorState(next: BehaviorPanelState) {
+  behaviorState = next;
+  drawEditor();
+}
+
+export function setKnowledgeState(next: KnowledgeState | null) {
+  knowledgeState = next;
+  drawEditor();
 }
 
 export function showSection(section: EditorSection) {
-  update({ section });
-  for (const id of sections) {
-    const panel = document.getElementById(id);
-    if (panel) panel.hidden = id !== section;
-  }
+  updateShell({ section });
 }
 
 export function showError(error: string) {
-  update({ error });
-  if (error) document.getElementById('ruleEditorError')?.focus();
+  updateShell({ error });
+  if (error) editorRefs.footer.error?.focus();
 }
 
 export function setWriting(writing: boolean) {
-  update({ writing });
+  updateShell({ writing });
 }
 
 export function setRepliesAvailable(showReplies: boolean) {
-  update({ showReplies });
+  updateShell({ showReplies });
 }
 
 export function deleteButton() {
-  return document.getElementById('deleteRule') as HTMLButtonElement;
+  return editorRefs.header.deleteButton as HTMLButtonElement;
 }
 
 export function showStep(
@@ -84,19 +147,17 @@ export function showStep(
   existing: Pick<RuleDetail, 'name'> | undefined,
   objective?: AttendanceObjective,
 ) {
-  objectiveForm.hidden = step !== 1;
-  detailsForm.hidden = step !== 2;
-  update({
+  updateShell({
     step,
     editing: Boolean(existing),
     name: existing?.name ?? '',
     error: '',
     objective,
-    pickerKey: step === 1 ? state.pickerKey + 1 : state.pickerKey,
+    pickerKey: step === 1 ? shellState.pickerKey + 1 : shellState.pickerKey,
   });
   window.syncAdaptiveTeamCopy?.();
   if (step === 2) showSection('ruleConfig');
-  const heading = document.getElementById('ruleEditorHeading');
+  const heading = editorRefs.header.heading;
   heading?.scrollIntoView({ block: 'start' });
   heading?.focus();
 }

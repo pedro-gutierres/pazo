@@ -1,31 +1,21 @@
-import { h } from 'preact';
 import type { AttendanceObjective } from '../../rules/contract';
 import { formatOfferPrice } from '../../catalog/price';
 import { catalogApi } from '../catalog-api';
 import { ruleWorkspace } from '../rules-api';
-import { mountScreen, syncSelects } from '../components';
-import {
-  type Parts,
-  dirtyRef,
-  digitsOnly,
-  existing,
-  fields,
-  identity,
-  objective,
-  workspace,
-} from '../rules-page';
+import { syncSelects } from '../components';
+import { type Parts, dirtyRef, digitsOnly, existing, objective, workspace } from '../rules-page';
 import { syncBehaviorVisibility } from './behavior-form';
 import { readDetails, renderDetails } from './details-form';
+import { editorRefs, setConfigState, setIdentityState } from './editor-view';
 import { refreshKnowledgePanel } from './knowledge-panel';
 import { registerPlaybook, setPlaybookTargets } from './playbook';
-import {
-  type CatalogChoice,
-  type ConfigState,
-  type MeetingView,
-  RuleConfigFields,
-  RuleIdentity,
-  type ServiceCondition,
-  type TeamCopy,
+import type {
+  CatalogChoice,
+  ConfigActions,
+  ConfigState,
+  MeetingView,
+  ServiceCondition,
+  TeamCopy,
 } from './rule-config-fields';
 
 /** Condição dos serviços e se ela deve ser deduzida dos serviços salvos. */
@@ -60,8 +50,8 @@ let state: ConfigState = {
 };
 /** Muda a cada novo desenho completo, para recriar os campos do zero. */
 let version = 0;
+let configVisible = false;
 let editing = false;
-let onChangeObjective = () => {};
 let serviceIds = new Map<string, number[]>();
 let pricingById = new Map<string, string>();
 let allProfessionals: { id: number; name: string }[] = [];
@@ -74,11 +64,48 @@ export function catalogOrder() {
   return state.order;
 }
 
+export function hasMeetingServiceField() {
+  return Boolean(editorRefs.config.serviceSelect?.isConnected);
+}
+
+export function hasCatalogPicker() {
+  return Boolean(editorRefs.config.catalogPicker?.isConnected);
+}
+
+export function hasCheckedCatalogChoice() {
+  for (const input of editorRefs.config.choiceInputs.values()) {
+    if (input.isConnected && input.checked) return true;
+  }
+  return false;
+}
+
+export function focusCatalogPicker() {
+  editorRefs.config.catalogPicker?.focus();
+}
+
+export function getConfigKnowledgeSnapshot() {
+  const choiceById = new Map(state.catalog.choices.map((item) => [item.id, item]));
+  const serviceEl = editorRefs.config.serviceSelect;
+  const selectedServiceText = serviceEl?.selectedOptions?.[0]?.textContent?.trim() ?? '';
+  return {
+    mode: editorRefs.config.attendanceMode?.value ?? state.mode,
+    selectedServiceText,
+    whatsappPhone: editorRefs.config.whatsappPhone?.value.trim() ?? '',
+    schedulingPolicy: editorRefs.config.schedulingPolicy?.value ?? '',
+    escalationRule: editorRefs.config.escalationRule?.value.trim() ?? '',
+    choiceById,
+    guidanceFor: (id: string) =>
+      editorRefs.config.guidanceInputs.get(id)?.value.trim() ?? (state.guidance[id] ?? '').trim(),
+  };
+}
+
 export function selectedMeetingClosers() {
   if (state.meeting.solo) return state.meeting.professionals.map((pro) => pro.id);
-  return Array.from(
-    fields.querySelectorAll<HTMLInputElement>('[name="professional_ids"]:checked'),
-  ).map((input) => Number(input.value));
+  const selected: number[] = [];
+  for (const [id, input] of editorRefs.config.closerInputs) {
+    if (input.isConnected && input.checked) selected.push(id);
+  }
+  return selected;
 }
 
 function teamCopy(): TeamCopy {
@@ -87,13 +114,7 @@ function teamCopy(): TeamCopy {
 }
 
 function drawIdentity() {
-  if (identity) mountScreen(identity, h(RuleIdentity, { objective, editing, onChangeObjective }));
-}
-
-/** Desenha o nome da regra; chamado na carga para o campo existir desde o início. */
-export function initIdentity(onChange: () => void) {
-  onChangeObjective = onChange;
-  drawIdentity();
+  setIdentityState(objective, editing);
 }
 
 export function setIdentity(nextEditing: boolean) {
@@ -102,14 +123,13 @@ export function setIdentity(nextEditing: boolean) {
 }
 
 function draw() {
-  if (!fields) return;
   state = {
     ...state,
     objective,
     teamCopy: teamCopy(),
     soloWorkspace: window.isSoloWorkspace?.() === true,
   };
-  mountScreen(fields, h(RuleConfigFields, { key: version, state, actions }));
+  setConfigState(state, version, configVisible);
 }
 
 function update(next: Partial<ConfigState>) {
@@ -154,13 +174,13 @@ function meetingHint(serviceId: string, professionals: unknown[]) {
   return '';
 }
 
-const actions = {
+export const configActions: ConfigActions = {
   onCondition: (condition: ServiceCondition) => {
     const draft = readDetails();
     catalogFieldsState.serviceCondition = condition;
     catalogFieldsState.inferServiceCondition = false;
     renderDetails(draft);
-    (fields.querySelector('#ruleServicePricing') as HTMLElement | null)?.focus();
+    editorRefs.config.servicePricing?.focus();
   },
   onChoice: (id: string, checked: boolean) => {
     const order = checked
@@ -215,11 +235,8 @@ let pendingClosers: number[] | null = null;
 
 function captureGuidance() {
   const guidance = { ...state.guidance };
-  for (const field of Array.from(
-    fields.querySelectorAll<HTMLTextAreaElement>('[data-catalog-guidance]'),
-  )) {
-    const id = field.closest('li')?.querySelector<HTMLInputElement>('[data-catalog-choice]')?.value;
-    if (id) guidance[id] = field.value;
+  for (const [id, field] of editorRefs.config.guidanceInputs) {
+    if (field.isConnected) guidance[id] = field.value;
   }
   state = { ...state, guidance };
 }
@@ -227,6 +244,10 @@ function captureGuidance() {
 /** Recria os campos da configuração para o objetivo atual, com os valores salvos. */
 export function startConfig(saved: Parts) {
   version += 1;
+  configVisible = true;
+  editorRefs.config.choiceInputs.clear();
+  editorRefs.config.guidanceInputs.clear();
+  editorRefs.config.closerInputs.clear();
   const mode = typeof saved.attendance_mode === 'string' ? saved.attendance_mode : '';
   pendingClosers = Array.isArray(saved.professional_ids)
     ? (saved.professional_ids as number[])
@@ -269,14 +290,14 @@ export function startConfig(saved: Parts) {
 
 /** Depois de preencher os valores salvos, ajusta o que depende deles e busca os dados. */
 export function finishConfig(saved: Parts) {
-  const policy = fields.querySelector<HTMLSelectElement>('[name="scheduling_policy"]');
+  const policy = editorRefs.config.schedulingPolicy;
   if (
     policy &&
     saved.attendance_mode === 'local_agenda_with_room_link' &&
     saved.scheduling_policy === undefined
   )
     policy.value = 'customer_preference';
-  if (policy) syncSelects(fields);
+  if (policy && editorRefs.fieldsContainer) syncSelects(editorRefs.fieldsContainer);
   if (state.mode === 'local_agenda_with_room_link')
     void refreshMeetingOptions(state.meeting.serviceId, pendingClosers);
   if (catalogObjective(objective)) void renderCatalogChoices(saved);
@@ -285,28 +306,26 @@ export function finishConfig(saved: Parts) {
 /** Limpa a configuração enquanto a pessoa ainda escolhe o objetivo. */
 export function clearConfig() {
   version += 1;
-  if (fields) mountScreen(fields, null);
+  configVisible = false;
+  editorRefs.config.choiceInputs.clear();
+  editorRefs.config.guidanceInputs.clear();
+  editorRefs.config.closerInputs.clear();
+  setConfigState(state, version, false);
   drawIdentity();
 }
 
 export function readCatalogChoice(): Parts {
-  const checked = new Map(
-    Array.from(fields.querySelectorAll<HTMLInputElement>('[data-catalog-choice]:checked')).map(
-      (item) => [item.value, item],
-    ),
-  );
+  const checked = new Set<string>();
+  for (const [id, input] of editorRefs.config.choiceInputs) {
+    if (input.isConnected && input.checked) checked.add(id);
+  }
   const ordered = state.order.filter((id) => checked.has(id));
-  for (const id of checked.keys()) if (!ordered.includes(id)) ordered.push(id);
+  for (const id of checked) if (!ordered.includes(id)) ordered.push(id);
   if (objective === 'schedule_service') return { service_ids: ordered };
   return {
     products: ordered.map((id) => ({
       id,
-      guidance:
-        checked
-          .get(id)
-          ?.closest('li')
-          ?.querySelector<HTMLTextAreaElement>('[data-catalog-guidance]')
-          ?.value.trim() || undefined,
+      guidance: editorRefs.config.guidanceInputs.get(id)?.value.trim() || undefined,
     })),
   };
 }
@@ -394,7 +413,7 @@ export async function refreshMeetingOptions(
   initialService?: string,
   initialClosers?: number[] | null,
 ) {
-  if (!fields.querySelector('[name="service_id"]')) return;
+  if (!hasMeetingServiceField()) return;
   const activeWorkspace = workspace;
   const activeVersion = version;
   const selectedService = initialService ?? state.meeting.serviceId;

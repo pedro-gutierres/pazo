@@ -1,16 +1,10 @@
 import type { RuleBehavior } from '../../rules/contract';
 import { channelNames } from '../../shared/dashboard-navigation';
-import { existing, fields, objective } from '../rules-page';
+import { existing, objective } from '../rules-page';
 import { readBehavior } from './behavior-form';
-import { catalogOrder } from './config-fields';
-import { h } from 'preact';
-import { mountScreen } from '../components';
-import {
-  type KnowledgeChannel,
-  type KnowledgeFact,
-  type KnowledgeOffers,
-  RuleKnowledgePanel,
-} from './rule-knowledge-panel';
+import { catalogOrder, getConfigKnowledgeSnapshot } from './config-fields';
+import { setKnowledgeState } from './editor-view';
+import type { KnowledgeChannel, KnowledgeFact, KnowledgeOffers } from './rule-knowledge-panel';
 
 const toneLabels: Record<string, string> = {
   acolhedor: 'Acolhedor e gentil',
@@ -37,49 +31,16 @@ const schedulingPolicyLabels: Record<string, string> = {
   earliest_available: 'Oferece o horário livre mais próximo',
 };
 
-function input(name: string) {
-  return fields.querySelector(`[name="${name}"]`) as unknown as HTMLInputElement | null;
-}
-
-function select(name: string) {
-  return fields.querySelector(`[name="${name}"]`) as unknown as HTMLSelectElement | null;
-}
-
-function itemText(id: string, selector: string) {
-  const li = fields.querySelector(`[data-catalog-choice][value="${id}"]`)?.closest('li');
-  return li?.querySelector(selector)?.textContent?.trim() ?? '';
-}
-
-function catalogNames() {
-  const names = new Map<string, string>();
-  for (const item of Array.from(
-    fields.querySelectorAll('[data-catalog-choice]'),
-  ) as unknown as HTMLInputElement[]) {
-    const label = item.closest('li')?.querySelector('strong')?.textContent?.trim();
-    if (label) names.set(item.value, label);
-  }
-  const service = select('service_id');
-  if (service)
-    for (const option of Array.from(service.options))
-      if (option.value)
-        names.set(option.value, option.textContent?.split(' · ')[0].trim() ?? option.value);
-  return names;
-}
-
 function offerContent(): KnowledgeOffers {
-  const names = catalogNames();
+  const snapshot = getConfigKnowledgeSnapshot();
   if (objective === 'support_triage')
     return {
       kind: 'note',
       text: 'Sem ofertas fixas: a IA usa o catálogo completo do negócio e as perguntas frequentes desta regra para responder.',
     };
   if (objective === 'qualify_handoff') {
-    const mode = select('attendance_mode')?.value;
-    if (mode === 'local_agenda_with_room_link') {
-      const service = select('service_id');
-      const [name, duration] = (service?.selectedOptions?.[0]?.textContent?.trim() ?? '').split(
-        ' · ',
-      );
+    if (snapshot.mode === 'local_agenda_with_room_link') {
+      const [name, duration] = snapshot.selectedServiceText.split(' · ');
       return {
         kind: 'fact',
         fact: {
@@ -89,14 +50,13 @@ function offerContent(): KnowledgeOffers {
         },
       };
     }
-    if (mode === 'chat') {
-      const phone = input('whatsapp_phone')?.value.trim();
+    if (snapshot.mode === 'chat') {
       return {
         kind: 'fact',
         fact: {
           label: 'Encaminhamento',
-          value: phone
-            ? `envia o contato de WhatsApp ${phone} para o contato continuar o atendimento.`
+          value: snapshot.whatsappPhone
+            ? `envia o contato de WhatsApp ${snapshot.whatsappPhone} para o contato continuar o atendimento.`
             : 'continua o atendimento neste mesmo chat com você ou sua equipe.',
         },
       };
@@ -115,18 +75,12 @@ function offerContent(): KnowledgeOffers {
   return {
     kind: 'ranked',
     items: ids.map((id) => {
-      const guidance =
-        objective === 'sell_link'
-          ? ((
-              fields
-                .querySelector(`[data-catalog-choice][value="${id}"]`)
-                ?.closest('li')
-                ?.querySelector('[data-catalog-guidance]') as unknown as HTMLTextAreaElement | null
-            )?.value.trim() ?? '')
-          : '';
-      const free = objective === 'schedule_service' && itemText(id, 'small').includes('Gratuito');
+      const choice = snapshot.choiceById.get(id);
+      const guidance = objective === 'sell_link' ? snapshot.guidanceFor(id) : '';
+      const free =
+        objective === 'schedule_service' && Boolean(choice?.details.includes('Gratuito'));
       return {
-        name: names.get(id) ?? id,
+        name: choice?.name ?? id,
         note: free ? 'Gratuito' : undefined,
         guidance: guidance || undefined,
       };
@@ -135,6 +89,7 @@ function offerContent(): KnowledgeOffers {
 }
 
 function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
+  const snapshot = getConfigKnowledgeSnapshot();
   const items: KnowledgeFact[] = [
     {
       label: 'Tom de voz',
@@ -162,11 +117,8 @@ function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
   if (behavior.voice_replies) items.push({ label: 'Respostas em áudio', value: 'Ativadas' });
   if (existing?.objective_type === 'schedule_service' && existing.steps.delay_tolerance)
     items.push({ label: 'Tolerância de atraso', value: existing.steps.delay_tolerance });
-  if (
-    objective === 'qualify_handoff' &&
-    select('attendance_mode')?.value === 'local_agenda_with_room_link'
-  ) {
-    const policy = select('scheduling_policy')?.value;
+  if (objective === 'qualify_handoff' && snapshot.mode === 'local_agenda_with_room_link') {
+    const policy = snapshot.schedulingPolicy;
     items.push({
       label: 'Como marca a reunião',
       value:
@@ -175,11 +127,8 @@ function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
           : 'Ainda não definido',
     });
   }
-  if (objective === 'support_triage') {
-    const rule = (
-      fields.querySelector('[name="escalation_rule"]') as unknown as HTMLTextAreaElement | null
-    )?.value.trim();
-    if (rule) items.push({ label: 'Encaminhar quando', value: rule });
+  if (objective === 'support_triage' && snapshot.escalationRule) {
+    items.push({ label: 'Encaminhar quando', value: snapshot.escalationRule });
   }
   return items;
 }
@@ -193,22 +142,19 @@ function channelContent(): KnowledgeChannel[] {
 }
 
 export function refreshKnowledgePanel() {
-  const panel = document.getElementById('ruleKnowledge');
-  if (!panel || !objective) return;
+  if (!objective) {
+    setKnowledgeState(null);
+    return;
+  }
   let behavior: RuleBehavior = {};
   try {
     behavior = readBehavior();
   } catch {
     behavior = existing?.behavior ?? {};
   }
-  mountScreen(
-    panel,
-    h(RuleKnowledgePanel, {
-      state: {
-        offers: offerContent(),
-        behavior: behaviorContent(behavior),
-        channels: channelContent(),
-      },
-    }),
-  );
+  setKnowledgeState({
+    offers: offerContent(),
+    behavior: behaviorContent(behavior),
+    channels: channelContent(),
+  });
 }

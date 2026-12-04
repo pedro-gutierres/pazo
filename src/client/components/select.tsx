@@ -16,6 +16,7 @@ export type SelectControlProps = Omit<
   options: SelectOption[];
   /** Id do rótulo visível que nomeia o campo; sem ele, use `aria-label`. */
   labelledBy?: string;
+  selectRef?: (el: HTMLSelectElement | null) => void;
 };
 
 /** Evento que pede aos seletores para reler o valor depois de uma troca feita por código. */
@@ -60,6 +61,7 @@ export function SelectControl({
   disabled,
   'aria-describedby': describedBy,
   defaultValue,
+  selectRef,
   ...rest
 }: SelectControlProps) {
   const select = useRef<HTMLSelectElement>(null);
@@ -195,7 +197,10 @@ export function SelectControl({
   return (
     <span class="relative block" data-pz-select>
       <select
-        ref={select}
+        ref={(el) => {
+          select.current = el;
+          selectRef?.(el);
+        }}
         id={id}
         data-native
         tabIndex={-1}

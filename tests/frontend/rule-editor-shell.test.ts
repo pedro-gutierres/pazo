@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
 import {
+  createRuleEditorRefs,
+  RuleEditorScreen,
+  type RuleEditorScreenActions,
+  type RuleEditorScreenState,
+} from '../../src/client/rules/rule-editor-screen';
+import {
   EditorFooter,
   EditorHeader,
   type EditorSection,
@@ -142,5 +148,115 @@ test('Seletor de objetivo destaca o que combina com o que o negócio oferece', (
     assert.equal(none.container.querySelector('[data-rule-objective-recommended]'), null);
   } finally {
     none.cleanup();
+  }
+});
+
+test('Editor unificado alterna passos, abas e popula referências sem buscas no DOM', () => {
+  const dom = preactDom();
+  const refs = createRuleEditorRefs();
+  const calls: string[] = [];
+  const actions: RuleEditorScreenActions = {
+    shell: {
+      onSection: (section) => calls.push(`section:${section}`),
+      onCancelObjective: () => calls.push('cancel-objective'),
+      onBack: () => calls.push('back'),
+      onCancel: () => calls.push('cancel'),
+      onChangeObjective: () => calls.push('change'),
+      onSimulate: () => calls.push('simulate'),
+      onDelete: () => calls.push('delete'),
+    },
+    config: {
+      onCondition: () => calls.push('condition'),
+      onChoice: () => calls.push('choice'),
+      onMove: () => calls.push('move'),
+      onCreateItem: () => calls.push('create'),
+      onMode: () => calls.push('mode'),
+      onDigits: () => calls.push('digits'),
+      onService: () => calls.push('service'),
+      onClosers: () => calls.push('closers'),
+      onRefreshMeeting: () => calls.push('refresh'),
+    },
+    behavior: {
+      onFallback: () => calls.push('fallback'),
+    },
+    onObjectiveSubmit: () => calls.push('objective-submit'),
+    onDetailsSubmit: () => calls.push('details-submit'),
+    onDetailsDirty: () => calls.push('dirty'),
+    onBehaviorInput: () => calls.push('behavior-input'),
+  };
+  const baseState: RuleEditorScreenState = {
+    shell: { ...base, step: 1 },
+    identity: { editing: false },
+    configVisible: false,
+    configVersion: 1,
+    config: {
+      teamCopy: 'neutral',
+      condition: 'paid',
+      catalog: { status: 'ready', message: '', choices: [], canCreate: false },
+      guidance: {},
+      checked: [],
+      order: [],
+      mode: '',
+      optionalPhone: false,
+      meeting: {
+        loading: false,
+        loaded: false,
+        hint: '',
+        services: [],
+        serviceId: '',
+        professionals: [],
+        closers: [],
+        solo: false,
+      },
+      soloWorkspace: false,
+    },
+    repliesVisible: false,
+    behavior: { onlyFreeServices: false, fallback: 'aguardar_especialista' },
+    knowledge: null,
+  };
+  const draw = (next: Partial<RuleEditorScreenState>) =>
+    render(
+      h(RuleEditorScreen, {
+        state: { ...baseState, ...next },
+        actions,
+        refs,
+      }),
+      dom.container,
+    );
+  try {
+    draw({});
+    assert.equal(refs.objectiveForm?.id, 'ruleObjectiveForm');
+    assert.equal(refs.detailsForm?.id, 'ruleDetailsForm');
+    assert.equal(refs.objectiveForm?.hidden, false);
+    assert.equal(refs.detailsForm?.hidden, true);
+    assert.equal(refs.nameInput?.id, 'ruleName');
+    assert.equal(refs.header.heading?.id, 'ruleEditorHeading');
+    assert.equal(refs.header.deleteButton?.id, 'deleteRule');
+    assert.equal(refs.footer.error?.id, 'ruleEditorError');
+    refs.objectiveForm!.dispatchEvent(
+      new dom.window.Event('submit', { cancelable: true }) as unknown as Event,
+    );
+    draw({
+      shell: { ...base, step: 2, editing: true, name: 'Consulta', section: 'ruleKnowledge' },
+      identity: { objective: 'schedule_service', editing: true },
+      configVisible: true,
+      repliesVisible: true,
+      knowledge: {
+        offers: { kind: 'note', text: 'Resumo de ofertas' },
+        behavior: [{ label: 'Tom de voz', value: 'Adaptativo ao cliente' }],
+        channels: [],
+      },
+    });
+    assert.equal(refs.objectiveForm?.hidden, true);
+    assert.equal(refs.detailsForm?.hidden, false);
+    assert.equal(dom.document.getElementById('ruleConfig')!.hidden, true);
+    assert.equal(dom.document.getElementById('ruleKnowledge')!.hidden, false);
+    assert.match(dom.document.getElementById('ruleKnowledge')!.textContent!, /Resumo de ofertas/);
+    refs.detailsForm!.dispatchEvent(
+      new dom.window.Event('submit', { cancelable: true }) as unknown as Event,
+    );
+    assert.deepEqual(calls, ['objective-submit', 'details-submit']);
+  } finally {
+    dom.cleanup();
   }
 });

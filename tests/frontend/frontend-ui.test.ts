@@ -476,7 +476,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     assert.equal(business.querySelector('#generalServicesList'), null);
     assert.equal(business.querySelector('#addBusinessOffer'), null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'), null);
-    assert.ok(funnels.querySelector('form#ruleObjectiveForm'));
+    assert.ok(funnels.querySelector('#ruleEditorRoot'));
     assert.ok(whatsapp.querySelector('#channelRule'));
     assert.equal(business.querySelector('[data-playbook-list]'), null);
     assert.ok(funnels.querySelector('#ruleDirectory[aria-labelledby="ruleDirectoryHeading"]'));
@@ -5060,7 +5060,10 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
 });
 
 test('Links antigos de Parâmetros exibem erro e preservam o endereço', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['public/js/inbox/core.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    'public/js/inbox/core.js',
+    'public/js/inbox/rules.js',
+  ]);
   try {
     const doc = window.document;
     const tabs = [
@@ -5071,9 +5074,10 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
       'funis/instagram',
     ];
     let loadedFunnels = 0;
-    window.loadRulesView = () => {
-      loadedFunnels++;
-    };
+    window.fetch = (async (url: string) => {
+      if (String(url).startsWith('/api/rules')) loadedFunnels++;
+      return window.Response.json({ rules: [] });
+    }) as any;
     for (const canManageWorkspace of [true, false]) {
       window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace };
       for (const tab of tabs) {
@@ -5095,6 +5099,7 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
     assert.equal(loadedFunnels, 0);
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.selectNavigationTab('regras');
+    await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(
       [...doc.querySelectorAll('main:not(.hidden)')].map((view) => view.id),
       ['viewRules'],
@@ -6131,7 +6136,6 @@ test('paleta adaptável acompanha o canal em Ativação e no Simulador mantendo 
     window.pazoState.currentUser = { tenantId: 'ws_a', canManageWorkspace: true };
     window.loadRuleChannels = async () => {};
     window.loadOnboarding = async () => true;
-    window.loadRulesView = async () => {};
     const doc = window.document;
 
     window.selectNavigationTab('ativacao');

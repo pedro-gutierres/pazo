@@ -6,23 +6,32 @@ import {
   ruleTextLimits,
   type RuleChannel,
 } from '../rules/contract';
+import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
 import { channelNames } from '../shared/dashboard-navigation';
-import { ruleWorkspace, rulesApi, confirmRuleAction, confirmRuleImpact } from './rules-api';
+import { registerScreen } from './core/screens';
+import type { FormField } from './form-ui';
+import { confirmRuleAction, confirmRuleImpact, rulesApi, ruleWorkspace } from './rules-api';
+import {
+  behaviorActions,
+  loadBehavior,
+  onBehaviorInput,
+  readBehavior,
+} from './rules/behavior-form';
 import {
   catalogFieldsState,
   catalogObjective,
   clearConfig,
-  initIdentity,
+  configActions,
+  focusCatalogPicker,
+  hasCatalogPicker,
+  hasCheckedCatalogChoice,
+  hasMeetingServiceField,
   readCatalogChoice,
   refreshMeetingOptions,
   renderCatalogChoices,
   setIdentity,
 } from './rules/config-fields';
-import { initBehaviorPanel, loadBehavior, readBehavior } from './rules/behavior-form';
-import { renderDetails, readDetails } from './rules/details-form';
-import { refreshKnowledgePanel } from './rules/knowledge-panel';
-import type { FormField } from './form-ui';
-import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
+import { readDetails, renderDetails } from './rules/details-form';
 import {
   clearDirectory,
   focusDirectory,
@@ -32,17 +41,18 @@ import {
 } from './rules/directory-view';
 import {
   deleteButton,
-  detailsForm,
-  initEditorShell,
-  objectiveForm,
+  drawEditor,
+  editorRefs,
+  initEditorScreen,
+  setRepliesVisible,
   setWriting,
   showError,
   showSection,
   showStep,
 } from './rules/editor-view';
+import { refreshKnowledgePanel } from './rules/knowledge-panel';
+import { clearPlaybooks, setPlaybookRenderer } from './rules/playbook';
 import type { EditorSection } from './rules/rule-editor-shell';
-
-export { detailsForm } from './rules/editor-view';
 
 type Entry = {
   ruleId?: string;
@@ -54,27 +64,30 @@ type Entry = {
 export type Parts = Record<string, unknown>;
 export type ServiceCondition = 'paid' | 'free' | 'both';
 
-export function editableFields(root: HTMLElement) {
-  return Array.from(root.querySelectorAll('[name]')) as unknown as (
-    | HTMLInputElement
-    | HTMLSelectElement
-    | HTMLTextAreaElement
-  )[];
+export function editableFields(root: HTMLElement | null) {
+  const form = editorRefs.detailsForm;
+  if (!root || !form) return [];
+  return Array.from(form.elements).filter(
+    (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+      (el instanceof HTMLInputElement ||
+        el instanceof HTMLSelectElement ||
+        el instanceof HTMLTextAreaElement) &&
+      Boolean(el.name) &&
+      root.contains(el),
+  );
 }
 
 const overview = document.getElementById('ruleOverview');
 const editor = document.getElementById('ruleEditor');
-export const identity = document.getElementById('ruleIdentity');
-export const fields = document.getElementById('ruleDetailsFields');
-export const replies = document.getElementById('ruleReplies');
-export const behaviorFields = document.getElementById('ruleBehavior');
+
 export function digitsOnly(event: Event) {
   const input = event.target as unknown as HTMLInputElement;
   const digits = input.value.replace(/\D+/g, '');
   if (input.value !== digits) input.value = digits;
 }
+
 function nameInput() {
-  return detailsForm.querySelector('[name="name"]') as unknown as HTMLInputElement;
+  return editorRefs.nameInput as HTMLInputElement;
 }
 
 export let workspace = '';
@@ -96,11 +109,11 @@ async function loadDirectory(focusId?: string) {
   const revision = ++requestVersion;
   const activeWorkspace = workspace;
   ++editorVersion;
-  editor.hidden = true;
+  if (editor) editor.hidden = true;
   existing = undefined;
   origin = undefined;
   dirtyRef.value = false;
-  overview.hidden = false;
+  if (overview) overview.hidden = false;
   clearDirectory('Carregando regras…');
   const current = () =>
     requestVersion === revision &&
@@ -113,7 +126,7 @@ async function loadDirectory(focusId?: string) {
     window.refreshSimulationRules?.(result);
     renderList(result);
   } catch (error) {
-    if (current()) showDirectoryStatus(error.message);
+    if (current()) showDirectoryStatus((error as Error).message);
   }
   if (focusId !== undefined && current()) focusDirectory(focusId);
 }
@@ -132,8 +145,8 @@ async function openEditor(options: Entry = {}) {
   const revision = ++editorVersion;
   ++requestVersion;
   const ruleId = options.ruleId ?? options.duplicateRuleId;
-  overview.hidden = false;
-  editor.hidden = true;
+  if (overview) overview.hidden = false;
+  if (editor) editor.hidden = true;
   if (ruleId) showDirectoryStatus('Carregando regra…');
   try {
     const source = ruleId ? await rulesApi.get(activeWorkspace, ruleId) : undefined;
@@ -145,23 +158,24 @@ async function openEditor(options: Entry = {}) {
     catalogFieldsState.serviceCondition = 'paid';
     catalogFieldsState.inferServiceCondition = source?.objective_type === 'schedule_service';
     nameInput().value = duplicating
-      ? ('Cópia de ' + source.name).slice(0, ruleTextLimits.name)
+      ? ('Cópia de ' + source!.name).slice(0, ruleTextLimits.name)
       : existing?.name || '';
     loadBehavior(source?.behavior);
     if (source) renderDetails(source.steps);
     else {
+      clearPlaybooks();
+      setRepliesVisible(false);
       clearConfig();
-      replies.replaceChildren();
     }
     dirtyRef.value = false;
     showDirectoryStatus('');
     window.pauseAttendanceSimulation?.();
-    overview.hidden = true;
-    editor.hidden = false;
+    if (overview) overview.hidden = true;
+    if (editor) editor.hidden = false;
     if (source) setStep(2);
     else showObjectivePicker();
   } catch (error) {
-    if (inEditor(revision, activeWorkspace)) showDirectoryStatus(error.message);
+    if (inEditor(revision, activeWorkspace)) showDirectoryStatus((error as Error).message);
   }
 }
 
@@ -174,7 +188,7 @@ function leaveEditor() {
   if (origin) {
     const channel = origin;
     ++editorVersion;
-    editor.hidden = true;
+    if (editor) editor.hidden = true;
     origin = undefined;
     selectNavigationTab('ativacao', {
       returnChannel: channel,
@@ -200,14 +214,19 @@ function fieldProblem(field: FormField) {
 }
 
 function validateDetailsForm() {
-  const inputs = Array.from(
-    detailsForm.querySelectorAll('input, select, textarea'),
-  ) as unknown as FormField[];
+  const form = editorRefs.detailsForm;
+  if (!form) return true;
+  const inputs = Array.from(form.elements).filter(
+    (el): el is FormField =>
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLSelectElement ||
+      el instanceof HTMLTextAreaElement,
+  );
   for (const field of inputs) {
     if (!field.willValidate) continue;
     const message = fieldProblem(field);
     if (field.validity.valid && !message) continue;
-    showSection(field.closest('[role="tabpanel"]').id as EditorSection);
+    showSection(field.closest('[role="tabpanel"]')!.id as EditorSection);
     if (!field.validity.valid) return window.pazoUI.validateField(field);
     return window.pazoUI.showFieldErrors([
       { field, message, resolved: () => !fieldProblem(field) },
@@ -236,20 +255,15 @@ async function confirmDeletion(rule: RuleDetail, channels: RuleChannel[]) {
   );
 }
 
-window.loadRulesView = (options: Entry = {}) => {
+function loadRulesView(options: Entry = {}) {
   const scope = ruleWorkspace();
-  if (!overview || !scope) return;
+  if (!overview || !editor || !scope) return;
   if (scope !== workspace) {
     workspace = scope;
     editor.hidden = true;
     clearDirectory();
   }
-  if (
-    options.resumeCatalog &&
-    !editor.hidden &&
-    scope === workspace &&
-    fields.querySelector('[name="service_id"]')
-  ) {
+  if (options.resumeCatalog && !editor.hidden && scope === workspace && hasMeetingServiceField()) {
     return refreshMeetingOptions();
   }
   if (
@@ -259,13 +273,18 @@ window.loadRulesView = (options: Entry = {}) => {
     scope === workspace
   ) {
     const saved = readCatalogChoice();
-    if (fields.querySelector('[data-catalog-picker]')) return renderCatalogChoices(saved);
+    if (hasCatalogPicker()) return renderCatalogChoices(saved);
   }
   if (options.createRule || options.ruleId || options.duplicateRuleId) return openEditor(options);
   return loadDirectory();
-};
+}
+
+registerScreen('regras', (options) => loadRulesView((options as Entry | undefined) ?? {}));
 
 if (overview) {
+  setPlaybookRenderer(drawEditor, () => {
+    dirtyRef.value = true;
+  });
   initRuleDirectory({
     onCreate: () => {
       if (!writing) selectNavigationTab('regras', { createRule: true });
@@ -276,16 +295,6 @@ if (overview) {
     onDuplicate: (duplicateRuleId) => {
       if (!writing) void openEditor({ duplicateRuleId });
     },
-  });
-  detailsForm.addEventListener('input', () => {
-    dirtyRef.value = true;
-  });
-  detailsForm.addEventListener('change', () => {
-    dirtyRef.value = true;
-  });
-  detailsForm.addEventListener('click', (event) => {
-    if ((event.target as HTMLElement).closest('[data-playbook-add], [data-playbook-remove]'))
-      dirtyRef.value = true;
   });
   const cancel = async () => {
     if (writing) return;
@@ -323,13 +332,15 @@ if (overview) {
         },
       );
     } catch (error) {
-      showError(error.message);
+      showError((error as Error).message);
     }
   };
-  objectiveForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const choice = (objectiveForm.querySelector(':checked') as unknown as HTMLInputElement)
-      ?.value as AttendanceObjective;
+  const submitObjective = async () => {
+    const selected = Array.from(editorRefs.objectiveForm?.elements ?? []).find(
+      (el): el is HTMLInputElement =>
+        el instanceof HTMLInputElement && el.type === 'radio' && el.checked,
+    );
+    const choice = selected?.value as AttendanceObjective | undefined;
     if (!choice || writing) return;
     const revision = editorVersion;
     const activeWorkspace = workspace;
@@ -366,16 +377,15 @@ if (overview) {
       dirtyRef.value = true;
     }
     setStep(2);
-  });
-  detailsForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  };
+  const submitDetails = async () => {
     if (writing) return;
     showError('');
     if (!validateDetailsForm()) return;
-    if (catalogObjective(objective) && !fields.querySelector('[data-catalog-choice]:checked')) {
+    if (catalogObjective(objective) && !hasCheckedCatalogChoice()) {
       showSection('ruleConfig');
       showError('Selecione pelo menos um item do catálogo.');
-      fields.querySelector('[data-catalog-picker]')?.focus();
+      focusCatalogPicker();
       return;
     }
     const activeWorkspace = workspace;
@@ -410,12 +420,12 @@ if (overview) {
       showToast(previous ? 'Edição da regra concluída' : 'Criação da regra concluída');
       await leaving;
     } catch (error) {
-      if (current()) showError(error.message);
+      if (current()) showError((error as Error).message);
     } finally {
       writing = false;
       setWriting(false);
     }
-  });
+  };
   const removeRule = async () => {
     if (writing || !existing) return;
     const rule = existing;
@@ -450,33 +460,39 @@ if (overview) {
       void loadOnboarding();
       await leaveEditor();
     } catch (error) {
-      if (current()) showError(error.message);
+      if (current()) showError((error as Error).message);
     } finally {
       writing = false;
       setWriting(false);
     }
   };
-  initBehaviorPanel();
-  initIdentity(() => {
-    if (!writing) showObjectivePicker();
-  });
-  initEditorShell({
-    onSection: (section) => {
-      showSection(section);
-      if (section === 'ruleKnowledge') refreshKnowledgePanel();
+  initEditorScreen({
+    shell: {
+      onSection: (section) => {
+        showSection(section);
+        if (section === 'ruleKnowledge') refreshKnowledgePanel();
+      },
+      onCancelObjective: () => {
+        if (existing) setStep(2);
+        else void cancel();
+      },
+      onBack: () => {
+        if (!writing) showObjectivePicker();
+      },
+      onCancel: () => void cancel(),
+      onChangeObjective: () => {
+        if (!writing) showObjectivePicker();
+      },
+      onSimulate: simulateDraft,
+      onDelete: () => void removeRule(),
     },
-    onCancelObjective: () => {
-      if (existing) setStep(2);
-      else void cancel();
+    config: configActions,
+    behavior: behaviorActions,
+    onObjectiveSubmit: () => void submitObjective(),
+    onDetailsSubmit: () => void submitDetails(),
+    onDetailsDirty: () => {
+      dirtyRef.value = true;
     },
-    onBack: () => {
-      if (!writing) showObjectivePicker();
-    },
-    onCancel: () => void cancel(),
-    onChangeObjective: () => {
-      if (!writing) showObjectivePicker();
-    },
-    onSimulate: simulateDraft,
-    onDelete: () => void removeRule(),
+    onBehaviorInput,
   });
 }

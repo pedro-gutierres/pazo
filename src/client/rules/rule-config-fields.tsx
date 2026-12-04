@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import type { AttendanceObjective } from '../../rules/contract';
 import { ruleDescriptions, ruleTextLimits as limits } from '../../rules/contract';
 import {
@@ -48,6 +49,19 @@ export type ConfigState = {
   meeting: MeetingView;
   soloWorkspace: boolean;
 };
+export type ConfigRefs = {
+  servicePricing: HTMLSelectElement | null;
+  catalogPicker: HTMLFieldSetElement | null;
+  choiceInputs: Map<string, HTMLInputElement>;
+  guidanceInputs: Map<string, HTMLTextAreaElement>;
+  attendanceMode: HTMLSelectElement | null;
+  whatsappPhone: HTMLInputElement | null;
+  serviceSelect: HTMLSelectElement | null;
+  closerInputs: Map<number, HTMLInputElement>;
+  schedulingPolicy: HTMLSelectElement | null;
+  escalationRule: HTMLTextAreaElement | null;
+};
+
 export type ConfigActions = {
   onCondition: (condition: ServiceCondition) => void;
   onChoice: (id: string, checked: boolean) => void;
@@ -71,10 +85,12 @@ export function RuleIdentity({
   objective,
   editing,
   onChangeObjective,
+  nameInputRef,
 }: {
   objective?: AttendanceObjective;
   editing: boolean;
   onChangeObjective: () => void;
+  nameInputRef?: (el: HTMLInputElement | null) => void;
 }) {
   return (
     <Card>
@@ -87,6 +103,7 @@ export function RuleIdentity({
         autoComplete="off"
         placeholder="Ex. Avaliação inicial"
         inputClass="max-w-md"
+        inputRef={nameInputRef}
       />
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-3.5">
         <div class="flex flex-col gap-0.5">
@@ -108,17 +125,34 @@ export function RuleIdentity({
   );
 }
 
-function Slot({ group }: { group: PlaybookKey }) {
-  return <div data-playbook-mount={group} />;
+function Slot({
+  group,
+  renderPlaybook,
+}: {
+  group: PlaybookKey;
+  renderPlaybook?: (key: PlaybookKey) => ComponentChildren;
+}) {
+  return <div data-playbook-mount={group}>{renderPlaybook?.(group)}</div>;
 }
 
-function CatalogPicker({ state, actions }: { state: ConfigState; actions: ConfigActions }) {
+function CatalogPicker({
+  state,
+  actions,
+  refs,
+}: {
+  state: ConfigState;
+  actions: ConfigActions;
+  refs?: ConfigRefs;
+}) {
   const service = state.objective === 'schedule_service';
   const { catalog } = state;
   const names = new Map(catalog.choices.map((item) => [item.id, item.name]));
   return (
     <fieldset
       data-catalog-picker
+      ref={(el) => {
+        if (refs) refs.catalogPicker = el;
+      }}
       class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 focus:outline-none"
       tabIndex={-1}
       aria-label="Itens do catálogo"
@@ -147,6 +181,12 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                         data-catalog-choice
                         value={item.id}
                         defaultChecked={checked}
+                        ref={(el) => {
+                          if (!refs) return;
+                          if (el) refs.choiceInputs.set(item.id, el);
+                          else if (refs.choiceInputs.get(item.id)?.isConnected === false)
+                            refs.choiceInputs.delete(item.id);
+                        }}
                         onChange={(event) => actions.onChoice(item.id, event.currentTarget.checked)}
                         class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--pz-primary)]"
                       />
@@ -170,6 +210,12 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                           maxLength={limits.guidance}
                           rows={2}
                           defaultValue={state.guidance[item.id] ?? ''}
+                          ref={(el) => {
+                            if (!refs) return;
+                            if (el) refs.guidanceInputs.set(item.id, el);
+                            else if (refs.guidanceInputs.get(item.id)?.isConnected === false)
+                              refs.guidanceInputs.delete(item.id);
+                          }}
                           class={cx(controlClass, 'py-2.5 leading-relaxed')}
                         />
                       </FieldShell>
@@ -248,7 +294,15 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
   );
 }
 
-function CatalogSection({ state, actions }: { state: ConfigState; actions: ConfigActions }) {
+function CatalogSection({
+  state,
+  actions,
+  refs,
+}: {
+  state: ConfigState;
+  actions: ConfigActions;
+  refs?: ConfigRefs;
+}) {
   const service = state.objective === 'schedule_service';
   return (
     <PanelSection
@@ -264,6 +318,9 @@ function CatalogSection({ state, actions }: { state: ConfigState; actions: Confi
             id="ruleServicePricing"
             label="Tipo de serviço"
             value={state.condition}
+            selectRef={(el) => {
+              if (refs) refs.servicePricing = el;
+            }}
             onChange={(event) => actions.onCondition(event.currentTarget.value as ServiceCondition)}
             options={[
               { value: 'paid', label: 'Pagos' },
@@ -273,7 +330,7 @@ function CatalogSection({ state, actions }: { state: ConfigState; actions: Confi
           />
         </div>
       )}
-      <CatalogPicker state={state} actions={actions} />
+      <CatalogPicker state={state} actions={actions} refs={refs} />
     </PanelSection>
   );
 }
@@ -286,7 +343,15 @@ function phoneBlankHint(copy: TeamCopy) {
       : 'Com o número em branco, você ou sua equipe assumem neste mesmo chat.';
 }
 
-function MeetingFields({ state, actions }: { state: ConfigState; actions: ConfigActions }) {
+function MeetingFields({
+  state,
+  actions,
+  refs,
+}: {
+  state: ConfigState;
+  actions: ConfigActions;
+  refs?: ConfigRefs;
+}) {
   const { meeting } = state;
   const online = state.mode === 'local_agenda_with_room_link';
   const closersHidden = !online || meeting.solo || state.soloWorkspace;
@@ -318,6 +383,9 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
             name="service_id"
             required
             disabled={!online}
+            selectRef={(el) => {
+              if (refs) refs.serviceSelect = el;
+            }}
             value={meeting.serviceId}
             onChange={(event) => actions.onService(event.currentTarget.value)}
             options={[
@@ -370,6 +438,12 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
                       value={String(pro.id)}
                       defaultChecked={meeting.closers.includes(pro.id)}
                       disabled={closersHidden}
+                      ref={(el) => {
+                        if (!refs) return;
+                        if (el) refs.closerInputs.set(pro.id, el);
+                        else if (refs.closerInputs.get(pro.id)?.isConnected === false)
+                          refs.closerInputs.delete(pro.id);
+                      }}
                       class="h-4 w-4 accent-[var(--pz-primary)]"
                     />
                     <span>{pro.name}</span>
@@ -399,18 +473,31 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
   );
 }
 
-function QualifySections({ state, actions }: { state: ConfigState; actions: ConfigActions }) {
+function QualifySections({
+  state,
+  actions,
+  refs,
+  renderPlaybook,
+}: {
+  state: ConfigState;
+  actions: ConfigActions;
+  refs?: ConfigRefs;
+  renderPlaybook?: (key: PlaybookKey) => ComponentChildren;
+}) {
   const chat = state.mode === 'chat';
   const online = state.mode === 'local_agenda_with_room_link';
   return (
     <>
-      <Slot group="qualification_questions" />
+      <Slot group="qualification_questions" renderPlaybook={renderPlaybook} />
       <PanelSection title="Encaminhamento">
         <SelectControl
           id="ruleAttendanceMode"
           name="attendance_mode"
           aria-label="Tipo de encaminhamento"
           required
+          selectRef={(el) => {
+            if (refs) refs.attendanceMode = el;
+          }}
           value={state.mode}
           onChange={(event) => actions.onMode(event.currentTarget.value)}
           options={[
@@ -431,6 +518,9 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
           </label>
           <input
             id="ruleQualificationPhone"
+            ref={(el) => {
+              if (refs) refs.whatsappPhone = el;
+            }}
             type="tel"
             name="whatsapp_phone"
             inputMode="numeric"
@@ -452,7 +542,7 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
             {phoneBlankHint(state.teamCopy)}
           </p>
         </div>
-        <MeetingFields state={state} actions={actions} />
+        <MeetingFields state={state} actions={actions} refs={refs} />
       </PanelSection>
       <div data-meeting-schedule hidden={!online}>
         <PanelSection title="Como definir o dia e o horário da reunião?">
@@ -462,6 +552,9 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
             aria-label="Como definir o dia e o horário da reunião?"
             required
             disabled={!online}
+            selectRef={(el) => {
+              if (refs) refs.schedulingPolicy = el;
+            }}
             options={[
               { value: '', label: 'Selecione' },
               {
@@ -482,12 +575,21 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
   );
 }
 
-function SupportSections() {
+function SupportSections({
+  refs,
+  renderPlaybook,
+}: {
+  refs?: ConfigRefs;
+  renderPlaybook?: (key: PlaybookKey) => ComponentChildren;
+}) {
   return (
     <>
-      <Slot group="faq_items" />
+      <Slot group="faq_items" renderPlaybook={renderPlaybook} />
       <PanelSection title="Encaminhamento">
         <textarea
+          ref={(el) => {
+            if (refs) refs.escalationRule = el;
+          }}
           name="escalation_rule"
           rows={3}
           maxLength={limits.long}
@@ -504,17 +606,30 @@ function SupportSections() {
 export function RuleConfigFields({
   state,
   actions,
+  refs,
+  renderPlaybook,
 }: {
   state: ConfigState;
   actions: ConfigActions;
+  refs?: ConfigRefs;
+  renderPlaybook?: (key: PlaybookKey) => ComponentChildren;
 }) {
   return (
     <div class="flex flex-col gap-4">
       {(state.objective === 'schedule_service' || state.objective === 'sell_link') && (
-        <CatalogSection state={state} actions={actions} />
+        <CatalogSection state={state} actions={actions} refs={refs} />
       )}
-      {state.objective === 'qualify_handoff' && <QualifySections state={state} actions={actions} />}
-      {state.objective === 'support_triage' && <SupportSections />}
+      {state.objective === 'qualify_handoff' && (
+        <QualifySections
+          state={state}
+          actions={actions}
+          refs={refs}
+          renderPlaybook={renderPlaybook}
+        />
+      )}
+      {state.objective === 'support_triage' && (
+        <SupportSections refs={refs} renderPlaybook={renderPlaybook} />
+      )}
     </div>
   );
 }

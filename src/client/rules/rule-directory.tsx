@@ -4,6 +4,11 @@ import { Badge, Button, InstagramIcon, WhatsAppIcon } from '../components';
 
 export type DirectoryState = { rules: ListedRule[]; status: string };
 
+export type DirectoryRefs = {
+  createButton: HTMLButtonElement | null;
+  ruleButtons: Map<string, HTMLButtonElement>;
+};
+
 export type DirectoryActions = {
   onCreate: () => void;
   onOpen: (ruleId: string) => void;
@@ -35,7 +40,15 @@ function ChannelLine({ channel, enabled, allow_catalog_actions }: RuleChannel) {
   );
 }
 
-function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActions }) {
+function RuleCard({
+  rule,
+  actions,
+  refs,
+}: {
+  rule: ListedRule;
+  actions: DirectoryActions;
+  refs?: DirectoryRefs;
+}) {
   return (
     <li
       class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5"
@@ -46,6 +59,12 @@ function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActio
         <button
           type="button"
           data-rule-id={rule.id}
+          ref={(el) => {
+            if (!refs) return;
+            if (el) refs.ruleButtons.set(rule.id, el);
+            else if (refs.ruleButtons.get(rule.id)?.isConnected === false)
+              refs.ruleButtons.delete(rule.id);
+          }}
           onClick={() => actions.onOpen(rule.id)}
           class="text-left text-lg font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
         >
@@ -81,9 +100,11 @@ function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActio
 export function RuleDirectory({
   state,
   actions,
+  refs,
 }: {
   state: DirectoryState;
   actions: DirectoryActions;
+  refs?: DirectoryRefs;
 }) {
   const rules = [...state.rules].sort((a, b) => collator.compare(a.name, b.name));
   return (
@@ -100,7 +121,14 @@ export function RuleDirectory({
             Cada regra diz o que a IA busca na conversa. O canal usa a regra vinculada a ele.
           </p>
         </div>
-        <Button id="createRule" variant="primary" onClick={actions.onCreate}>
+        <Button
+          id="createRule"
+          variant="primary"
+          buttonRef={(el) => {
+            if (refs) refs.createButton = el;
+          }}
+          onClick={actions.onCreate}
+        >
           Criar regra
         </Button>
       </header>
@@ -114,7 +142,7 @@ export function RuleDirectory({
         hidden={!rules.length}
       >
         {rules.map((rule) => (
-          <RuleCard key={rule.id} rule={rule} actions={actions} />
+          <RuleCard key={rule.id} rule={rule} actions={actions} refs={refs} />
         ))}
       </ul>
     </div>

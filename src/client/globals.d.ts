@@ -188,12 +188,6 @@ declare global {
     hasPendingRule?: (channel: import('../channels/core/channels').SupportedChannel) => boolean;
     refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
     refreshRuleOptions?: (rules: import('../rules/contract').ListedRule[]) => void;
-    loadRulesView?: (options?: {
-      ruleId?: string;
-      createRule?: boolean;
-      resumeCatalog?: boolean;
-      returnChannel?: import('../channels/core/channels').SupportedChannel;
-    }) => void | Promise<void>;
     loadInstagramStatus?: () => Promise<void>;
     selectNavigationTab?: (tab: string, ...rest: unknown[]) => void | Promise<void>;
     currentUser?: import('./types').ClientCurrentUser & {

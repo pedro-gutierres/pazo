@@ -1,12 +1,4 @@
-import {
-  type Parts,
-  objective,
-  fields,
-  replies,
-  detailsForm,
-  editableFields,
-  existing,
-} from '../rules-page';
+import { type Parts, objective, editableFields, existing } from '../rules-page';
 import { syncBehaviorVisibility } from './behavior-form';
 import {
   catalogFieldsState,
@@ -16,11 +8,10 @@ import {
   selectedMeetingClosers,
   startConfig,
 } from './config-fields';
+import { editorRefs, setRepliesAvailable, setRepliesVisible } from './editor-view';
 import { refreshKnowledgePanel } from './knowledge-panel';
 import { syncSelects } from '../components';
-import { setRepliesAvailable } from './editor-view';
-import { renderHtml, html, emptyHtml } from '../html';
-import { loadPlaybook, playbookSlot, readPlaybook } from './playbook';
+import { clearPlaybooks, loadPlaybook, readPlaybook, registerPlaybook } from './playbook';
 
 export function renderDetails(saved: Parts) {
   const supportsReplies = objective !== 'support_triage';
@@ -28,31 +19,42 @@ export function renderDetails(saved: Parts) {
     objective === 'schedule_service' && catalogFieldsState.serviceCondition === 'free';
   syncBehaviorVisibility();
   setRepliesAvailable(supportsReplies);
+  clearPlaybooks();
   startConfig(saved);
-  renderHtml(
-    replies,
-    supportsReplies
-      ? html`${playbookSlot({ key: 'faq_items', title: 'Perguntas frequentes', action: 'Adicionar pergunta', required: false })}${playbookSlot({ key: 'objections', title: 'Objeções', action: 'Adicionar objeção', required: false })}`
-      : emptyHtml(),
-  );
-  loadPlaybook(detailsForm, saved);
-  for (const input of editableFields(fields)) {
+  if (supportsReplies) {
+    registerPlaybook({
+      key: 'faq_items',
+      title: 'Perguntas frequentes',
+      action: 'Adicionar pergunta',
+      required: false,
+    });
+    registerPlaybook({
+      key: 'objections',
+      title: 'Objeções',
+      action: 'Adicionar objeção',
+      required: false,
+    });
+  }
+  setRepliesVisible(supportsReplies);
+  loadPlaybook(editorRefs.detailsForm, saved);
+  const fieldsContainer = editorRefs.fieldsContainer;
+  for (const input of editableFields(fieldsContainer)) {
     const value = saved[input.name];
     if (value === undefined || input.name === 'service_id' || input.name === 'professional_ids')
       continue;
     input.value = String(value);
   }
-  syncSelects(fields);
+  if (fieldsContainer) syncSelects(fieldsContainer);
   finishConfig(saved);
   refreshKnowledgePanel();
 }
 
 export function readDetails() {
   const steps: Parts = {
-    ...readPlaybook(detailsForm),
+    ...(editorRefs.detailsForm ? readPlaybook(editorRefs.detailsForm) : {}),
     ...(catalogObjective(objective) ? readCatalogChoice() : {}),
   };
-  for (const field of editableFields(fields)) {
+  for (const field of editableFields(editorRefs.fieldsContainer)) {
     if (field.disabled || field.name === 'professional_ids') continue;
     steps[field.name] = field.value.trim();
   }
