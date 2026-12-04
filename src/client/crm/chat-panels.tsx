@@ -7,7 +7,6 @@ import {
   money,
   purchaseHistory,
 } from './crm-shared';
-import { OpportunityForm, type OpportunitySave } from './opportunity-form';
 
 const heading = 'm-0 text-[13px] font-semibold text-pz-ink';
 const hint = 'm-0 text-[13px] text-pz-muted';

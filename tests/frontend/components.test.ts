@@ -5,9 +5,11 @@ import {
   Avatar,
   Badge,
   Button,
+  ChatAudio,
   EmptyState,
   InstagramIcon,
   PazoLogo,
+  SelectField,
   Switch,
   TextField,
   WhatsAppIcon,
@@ -165,6 +167,39 @@ test('Tela montada substitui o texto de carregamento que veio do servidor', () =
     assert.equal(dom.container.textContent, 'Nenhum agendamento neste dia.');
     mountScreen(dom.container, h('div', null, 'Dois agendamentos'));
     assert.equal(dom.container.textContent, 'Dois agendamentos');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Rótulo do seletor foca o botão ao clicar ou teclar e áudio traz faixa de legenda', () => {
+  const dom = preactDom();
+  try {
+    render(
+      h(
+        'div',
+        null,
+        h(SelectField, {
+          id: 'toneSelect',
+          label: 'Tom',
+          options: [{ value: 'padrao', label: 'Padrão' }],
+        }),
+        h(ChatAudio, { id: 'a1', src: 'blob:audio', transcript: 'Oi' }),
+      ),
+      dom.container,
+    );
+    const label = dom.document.getElementById('toneSelect-label')!;
+    const combobox = dom.container.querySelector<HTMLElement>('[role="combobox"]')!;
+    label.click();
+    assert.equal(dom.document.activeElement, combobox);
+    combobox.blur();
+    label.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event,
+    );
+    assert.equal(dom.document.activeElement, combobox);
+    const track = dom.container.querySelector<HTMLTrackElement>('audio track[kind="captions"]');
+    assert.ok(track);
+    assert.match(decodeURIComponent(track.src), /WEBVTT[\s\S]*Oi/);
   } finally {
     dom.cleanup();
   }

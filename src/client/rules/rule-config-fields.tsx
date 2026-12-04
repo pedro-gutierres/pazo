@@ -117,11 +117,10 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
   const { catalog } = state;
   const names = new Map(catalog.choices.map((item) => [item.id, item.name]));
   return (
-    <div
+    <fieldset
       data-catalog-picker
-      class="flex flex-col gap-2 focus:outline-none"
-      tabindex={-1}
-      role="group"
+      class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 focus:outline-none"
+      tabIndex={-1}
       aria-label="Itens do catálogo"
     >
       {catalog.status === 'loading' && (
@@ -245,7 +244,7 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
           </Button>
         </div>
       )}
-    </div>
+    </fieldset>
   );
 }
 

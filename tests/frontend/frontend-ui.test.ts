@@ -62,7 +62,7 @@ test('Os fluxos do Pazo não usam pop-ups nativos de confirmação, alerta ou va
   for (const directory of ['src/client', 'src/views', 'src/routes']) {
     for (const file of fs
       .readdirSync(directory, { recursive: true })
-      .filter((name) => name.endsWith('.ts'))) {
+      .filter((name) => name.endsWith('.ts') || name.endsWith('.tsx'))) {
       const path = directory + '/' + file;
       assert.doesNotMatch(fs.readFileSync(path, 'utf8'), forbidden, path);
     }

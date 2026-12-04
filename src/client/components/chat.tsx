@@ -78,6 +78,15 @@ function clock(seconds: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+export const emptyCaptionTrack = 'data:text/vtt;charset=utf-8,WEBVTT';
+
+function captionTrack(transcript?: string) {
+  const text = transcript?.trim();
+  return text
+    ? `data:text/vtt;charset=utf-8,${encodeURIComponent(`WEBVTT\n\n00:00.000 --> 99:59:59.000\n${text}`)}`
+    : emptyCaptionTrack;
+}
+
 /** Áudio com reprodução, progresso, download e transcrição opcional. */
 export function ChatAudio({
   id,
@@ -179,7 +188,14 @@ export function ChatAudio({
               </a>
             </span>
           </div>
-          <audio ref={audio} data-msg-id={id} preload="metadata" src={src} />
+          <audio ref={audio} data-msg-id={id} preload="metadata" src={src}>
+            <track
+              kind="captions"
+              srclang="pt-BR"
+              label="Transcrição"
+              src={captionTrack(transcript)}
+            />
+          </audio>
         </div>
       ) : (
         <span class="flex items-center gap-1.5 text-[13px] italic text-pz-muted">

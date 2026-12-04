@@ -51,6 +51,14 @@ type ShellProps = {
   children: ComponentChildren;
 } & Record<`data-${string}`, string | boolean | undefined>;
 
+function focusCustomSelect(id: string, event: Event) {
+  // No seletor próprio, a ativação do rótulo vai para o botão, não para o nativo escondido.
+  const custom = document.getElementById(id)?.closest('[data-pz-select]');
+  if (!custom) return;
+  event.preventDefault();
+  custom.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+}
+
 /** Rótulo, ajuda opcional, controle e dica de um campo. */
 export function FieldShell({
   id,
@@ -70,12 +78,9 @@ export function FieldShell({
           id={`${id}-label`}
           for={id}
           class="text-sm font-medium text-pz-ink"
-          onClick={(event) => {
-            // No seletor próprio, o toque no rótulo vai para o botão, não para o nativo escondido.
-            const custom = document.getElementById(id)?.closest('[data-pz-select]');
-            if (!custom) return;
-            event.preventDefault();
-            custom.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+          onClick={(event) => focusCustomSelect(id, event)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') focusCustomSelect(id, event);
           }}
         >
           {label}

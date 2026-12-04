@@ -10,7 +10,6 @@ import {
 } from '../../catalog/catalog';
 import { catalogCurrencies } from '../../catalog/price';
 import {
-  Badge,
   Button,
   controlClass,
   cx,

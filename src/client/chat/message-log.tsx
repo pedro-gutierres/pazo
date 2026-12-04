@@ -8,6 +8,7 @@ import {
   ChatFile,
   ChatImage,
   ChatText,
+  emptyCaptionTrack,
   InstagramIcon,
   WhatsAppIcon,
 } from '../components';
@@ -116,7 +117,9 @@ function Message({ message, actions }: { message: LogMessage; actions: MessageLo
             src={extra.src}
             aria-label="Áudio da conversa"
             class="max-w-full"
-          />
+          >
+            <track kind="captions" srclang="pt-BR" src={emptyCaptionTrack} />
+          </audio>
         ),
       )}
     </ChatBubble>

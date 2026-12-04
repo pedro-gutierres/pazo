@@ -8,7 +8,9 @@
   "files": {
     "includes": [
       "src/**/*.ts",
+      "src/**/*.tsx",
       "tests/**/*.ts",
+      "tests/**/*.tsx",
       "scripts/**/*.mjs",
       "package.json",
       "tsconfig.json",
@@ -51,7 +53,14 @@
   },
   "overrides": [
     {
-      "includes": ["src/client/**/*.ts", "src/views/**/*.ts", "src/routes/**/*.ts"],
+      "includes": [
+        "src/client/**/*.ts",
+        "src/client/**/*.tsx",
+        "src/views/**/*.ts",
+        "src/views/**/*.tsx",
+        "src/routes/**/*.ts",
+        "src/routes/**/*.tsx"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -70,7 +79,7 @@
       }
     },
     {
-      "includes": ["tests/**/*.ts"],
+      "includes": ["tests/**/*.ts", "tests/**/*.tsx"],
       "linter": {
         "rules": {
           "suspicious": {

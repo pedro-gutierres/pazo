@@ -11,6 +11,7 @@ import {
   ChatImage,
   ChatText,
   cx,
+  emptyCaptionTrack,
   InstagramIcon,
   SelectControl,
   WhatsAppIcon,
@@ -333,7 +334,9 @@ export function SimulationPanel({
                   src={state.attachment.url}
                   aria-label="Ouvir áudio antes de enviar"
                   class="h-8 max-w-full"
-                />
+                >
+                  <track kind="captions" srclang="pt-BR" src={emptyCaptionTrack} />
+                </audio>
               )}
             </>
           )}

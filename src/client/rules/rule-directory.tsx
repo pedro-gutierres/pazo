@@ -46,6 +46,7 @@ function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActio
         <button
           type="button"
           data-rule-id={rule.id}
+          onClick={() => actions.onOpen(rule.id)}
           class="text-left text-lg font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
         >
           {rule.name}
@@ -111,10 +112,6 @@ export function RuleDirectory({
         class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 p-0"
         aria-labelledby="ruleDirectoryHeading"
         hidden={!rules.length}
-        onClick={(event) => {
-          const opener = (event.target as HTMLElement).closest<HTMLElement>('[data-rule-id]');
-          if (opener?.dataset.ruleId) actions.onOpen(opener.dataset.ruleId);
-        }}
       >
         {rules.map((rule) => (
           <RuleCard key={rule.id} rule={rule} actions={actions} />

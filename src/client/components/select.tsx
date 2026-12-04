@@ -64,7 +64,7 @@ export function SelectControl({
 }: SelectControlProps) {
   const select = useRef<HTMLSelectElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [, setTick] = useState(0);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -243,7 +243,7 @@ export function SelectControl({
         </svg>
       </button>
       {open && (
-        <ul
+        <div
           ref={list}
           id={listId}
           role="listbox"
@@ -251,17 +251,18 @@ export function SelectControl({
           aria-labelledby={labelledBy}
           aria-label={labelledBy ? undefined : ariaLabel}
           class={cx(
-            'fixed z-50 m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-auto rounded-lg',
+            'fixed z-50 m-0 flex max-h-64 flex-col gap-0.5 overflow-auto rounded-lg',
             'border border-pz-line bg-pz-panel p-1 text-pz-ink shadow-[0_8px_24px_rgba(11,11,15,0.12)]',
           )}
         >
           {items.flatMap((item, index) => {
             const selected = index === selectedIndex;
             const option = (
-              <li
+              <div
                 key={item.value}
                 id={`${listId}-${index}`}
                 role="option"
+                tabIndex={-1}
                 aria-selected={selected}
                 aria-disabled={item.disabled || undefined}
                 class={cx(
@@ -272,6 +273,12 @@ export function SelectControl({
                 )}
                 onPointerEnter={() => setActive(index)}
                 onClick={() => choose(index)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    choose(index);
+                  }
+                }}
               >
                 <span>{item.label}</span>
                 {selected && (
@@ -290,12 +297,12 @@ export function SelectControl({
                     />
                   </svg>
                 )}
-              </li>
+              </div>
             );
             // `data-divider-before` separa grupos de opções, como no seletor antigo.
             return item.divider && index > 0
               ? [
-                  <li
+                  <div
                     key={`divider-${item.value}`}
                     role="presentation"
                     data-divider
@@ -305,7 +312,7 @@ export function SelectControl({
                 ]
               : [option];
           })}
-        </ul>
+        </div>
       )}
     </span>
   );
