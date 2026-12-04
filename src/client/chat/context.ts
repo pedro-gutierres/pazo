@@ -1,3 +1,3 @@
-import { dashboardState } from '../state';
+import { activeChannel } from '../core/state';
 
-export const activeChatChannel = () => dashboardState.activeChannel ?? 'whatsapp';
+export const activeChatChannel = () => activeChannel.value;

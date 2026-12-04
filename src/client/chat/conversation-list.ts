@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { type ImportedContact, contactSearchTimerRef } from '../chat-page';
 import { dashboardState } from '../state';
+import { channelRevision } from '../core/state';
 import { activeChatChannel } from './context';
 import { chatAiAvailable } from './composer';
 import { chatApi } from '../chat-api';
@@ -110,13 +111,13 @@ export function filterChats() {
   renderConversationList();
   const query = searchQuery();
   if (activeChatChannel() !== 'whatsapp' || query.length < 2) return;
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   contactSearchTimerRef.value = setTimeout(async () => {
     try {
       const response = await chatApi.contacts(query);
       if (!response.ok) return;
       const data = await response.json();
-      if (revision !== dashboardState.channelRevision || searchQuery() !== query) return;
+      if (revision !== channelRevision.value || searchQuery() !== query) return;
       contactSearchRef.value = { query, results: data.contacts ?? [] };
       renderConversationList();
     } catch {}

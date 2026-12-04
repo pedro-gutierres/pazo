@@ -1,4 +1,21 @@
+import { batch, type ReadonlySignal, signal } from '@preact/signals';
+
 export type ChatChannel = import('../../channels/core/channels').SupportedChannel;
+
+/** Canal aberto em Conversas. Troque só por `setActiveChannel`, que avança `channelRevision`. */
+const channel = signal<ChatChannel>('whatsapp');
+export const activeChannel: ReadonlySignal<ChatChannel> = channel;
+const revision = signal(0);
+/** Muda a cada troca de canal: respostas pedidas antes da troca são descartadas. */
+export const channelRevision: ReadonlySignal<number> = revision;
+
+export function setActiveChannel(next: ChatChannel) {
+  if (next === channel.value) return;
+  batch(() => {
+    revision.value++;
+    channel.value = next;
+  });
+}
 
 // ESTADO GLOBAL
 export const coreState = {
@@ -13,8 +30,6 @@ export const coreState = {
   highestKnownMsgId: 0,
   highestActiveMsgId: 0,
 };
-export let activeChannel: ChatChannel = 'whatsapp';
-export let channelRevision = 0;
 
 // Explicit bridge while the remaining dashboard pages migrate to modules.
 window.pazoState = {
@@ -37,14 +52,13 @@ window.pazoState = {
     coreState.activeConversationId = v;
   },
   get activeChannel() {
-    return activeChannel;
+    return activeChannel.value;
   },
   set activeChannel(v: ChatChannel) {
-    if (v !== activeChannel) channelRevision++;
-    activeChannel = v;
+    setActiveChannel(v);
   },
   get channelRevision() {
-    return channelRevision;
+    return channelRevision.value;
   },
   get activeAiPaused() {
     return coreState.activeAiPaused;

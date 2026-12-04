@@ -2,6 +2,7 @@ import type { SupportedChannel } from '../../channels/core/channels';
 import type { BotConfig } from '../../shared/types';
 import { businessDataBlockers } from '../../shared/business-rules';
 import { dashboardState } from '../state';
+import { activeChannel } from '../core/state';
 
 function requiresSchedulingData(channel?: SupportedChannel) {
   const channels = currentAccess?.channels;
@@ -40,7 +41,7 @@ export function goToTrainingAndHighlightMissing() {
 export function updateCrucialTrainingLockUI() {
   const missingSaved = getMissingListFromConfig(
     dashboardState.currentConfig,
-    requiresSchedulingData(dashboardState.activeChannel),
+    requiresSchedulingData(activeChannel.value),
   );
   const complete = missingSaved.length === 0;
   const missingText =

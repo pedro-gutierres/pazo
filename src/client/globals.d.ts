@@ -221,8 +221,6 @@ declare global {
     currentWorkspaces?: import('../shared/types').WorkspaceSummary[];
     currentWorkspace?: import('../shared/types').WorkspaceSummary | null;
     activeConversationId?: string | null;
-    activeChannel?: import('../channels/core/channels').SupportedChannel;
-    readonly channelRevision?: number;
     activePhone?: string | null;
     conversations?: import('./types').ClientConversationSummary[];
     appointments?: import('./types').ClientAppointment[];

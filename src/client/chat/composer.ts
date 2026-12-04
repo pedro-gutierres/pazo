@@ -1,5 +1,6 @@
 import { activeChatChannel } from './context';
 import { dashboardState } from '../state';
+import { channelRevision } from '../core/state';
 import { chatApi } from '../chat-api';
 import { renderConversationList } from './conversation-list';
 import { loadActiveMessages, loadConversations } from '../chat-page';
@@ -197,13 +198,12 @@ export async function handleSendMessage(e) {
   e.preventDefault();
   const input = document.getElementById('messageInput');
   const conversationId = dashboardState.activeConversationId;
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   const channel = activeChatChannel();
   const message = (channel === 'instagram' && attachmentInput()?.files?.[0]) || input.value.trim();
   if (sending || !message || !conversationId) return;
   const isCurrent = () =>
-    revision === dashboardState.channelRevision &&
-    conversationId === dashboardState.activeConversationId;
+    revision === channelRevision.value && conversationId === dashboardState.activeConversationId;
   sending = true;
   updateChatComposer();
   try {
@@ -246,14 +246,14 @@ export async function handleToggleAi() {
     return;
   }
   const targetState = !dashboardState.activeAiPaused;
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
 
   try {
     const res = await chatApi.pause(conversationId, targetState, activeChatChannel());
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     if (
-      revision !== dashboardState.channelRevision ||
+      revision !== channelRevision.value ||
       conversationId !== dashboardState.activeConversationId
     )
       return;

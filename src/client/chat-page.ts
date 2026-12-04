@@ -17,6 +17,7 @@ import {
   showMessagePlaceholder,
 } from './chat/messages';
 import { dashboardState } from './state';
+import { channelRevision, setActiveChannel } from './core/state';
 import {
   resetAttachment,
   updateChatComposer,
@@ -77,7 +78,7 @@ function resetChatChannel(channel: SupportedChannel) {
   contactSearchRef.value = { query: '', results: [] };
   clearTimeout(contactSearchTimerRef.value);
   resetMessageHistory();
-  dashboardState.activeChannel = channel;
+  setActiveChannel(channel);
   dashboardState.conversations = [];
   dashboardState.activeConversationId = null;
   dashboardState.activePhone = null;
@@ -135,11 +136,11 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
   if (more && !cursor) return;
   const request = ++listRequest;
   const channel = activeChatChannel();
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   try {
     const res = await chatApi.list(channel, query, cursor ?? undefined);
     const data = await res.json();
-    if (request !== listRequest || revision !== dashboardState.channelRevision) return;
+    if (request !== listRequest || revision !== channelRevision.value) return;
     if (
       query !== (document.getElementById('searchInput')?.value || '').trim().toLowerCase() ||
       workspace !== window.__PAZO_CONTEXT__?.workspaceSlug
@@ -197,7 +198,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
       selectChat(dashboardState.conversations[0].id);
     }
   } catch (err) {
-    if (request !== listRequest || revision !== dashboardState.channelRevision) return;
+    if (request !== listRequest || revision !== channelRevision.value) return;
     if (more) showToast('Não foi possível carregar mais conversas.', 'rose');
     console.error('Erro ao carregar conversas:', err);
     if (!dashboardState.conversations?.length) setConversationListStatus('error');
@@ -213,14 +214,14 @@ async function selectChat(conversationId) {
     return;
   let target = dashboardState.conversations.find((c) => c.id === conversationId);
   if (!target) {
-    const revision = dashboardState.channelRevision;
+    const revision = channelRevision.value;
     try {
       const response = await chatApi.conversation(conversationId, activeChatChannel());
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (
         selection !== selectionRequest ||
-        revision !== dashboardState.channelRevision ||
+        revision !== channelRevision.value ||
         document.body.dataset.view !== 'chat'
       )
         return;
@@ -228,7 +229,7 @@ async function selectChat(conversationId) {
       if (!dashboardState.conversations.some((row) => row.id === conversationId))
         dashboardState.conversations.push(target);
     } catch {
-      if (selection === selectionRequest && revision === dashboardState.channelRevision)
+      if (selection === selectionRequest && revision === channelRevision.value)
         showToast('Não foi possível abrir a conversa.', 'rose');
       return;
     }
@@ -298,13 +299,13 @@ export async function loadActiveMessages() {
   const conversationId = dashboardState.activeConversationId;
   if (!conversationId) return;
   const channel = activeChatChannel();
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   try {
     const res = await chatApi.messages(conversationId, channel);
     const data = await res.json();
     if (
       !res.ok ||
-      revision !== dashboardState.channelRevision ||
+      revision !== channelRevision.value ||
       conversationId !== dashboardState.activeConversationId
     )
       return;
@@ -340,7 +341,7 @@ export async function loadActiveMessages() {
       data.followup,
       async () => {
         if (
-          revision === dashboardState.channelRevision &&
+          revision === channelRevision.value &&
           conversationId === dashboardState.activeConversationId
         )
           await loadActiveMessages();
@@ -353,14 +354,14 @@ export async function loadActiveMessages() {
 }
 
 async function openImportedContact(contact: string) {
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   try {
     const response = await chatApi.openContact(contact);
     const data = await response.json();
     if (!response.ok) throw new Error();
-    if (revision !== dashboardState.channelRevision) return;
+    if (revision !== channelRevision.value) return;
     await loadConversations(true);
-    if (revision === dashboardState.channelRevision) await selectChat(data.conversation_id);
+    if (revision === channelRevision.value) await selectChat(data.conversation_id);
   } catch {
     showToast('Não foi possível abrir o contato.', 'rose');
   }
@@ -434,11 +435,11 @@ async function openChannelChat(channel: SupportedChannel, conversationId?: strin
   if (activeChatChannel() !== channel) resetChatChannel(channel);
   syncChannelSwitch(channel);
   if (!currentAccess?.can_read_history) return;
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   await loadConversations(Boolean(conversationId));
   if (
     conversationId &&
-    revision === dashboardState.channelRevision &&
+    revision === channelRevision.value &&
     document.body.dataset.view === 'chat'
   ) {
     await selectChat(conversationId);

@@ -20,8 +20,8 @@ export async function checkSync() {
   pollingState.isPollingBusy = true;
   try {
     const conversationId = coreState.activeConversationId;
-    const channel = activeChannel;
-    const revision = channelRevision;
+    const channel = activeChannel.value;
+    const revision = channelRevision.value;
     const res = await window.pazoData.chat.sync(
       {
         conversationId,
@@ -32,7 +32,7 @@ export async function checkSync() {
     );
     if (!res.ok) return;
     const data = await res.json();
-    if (revision !== channelRevision || document.body.dataset.view !== 'chat') return;
+    if (revision !== channelRevision.value || document.body.dataset.view !== 'chat') return;
     if (data.server_time) syncServerTime(data.server_time);
 
     if (data.has_new_global) {
@@ -63,7 +63,7 @@ export async function checkSync() {
       if (changed) renderConversationList();
     }
     if (
-      revision !== channelRevision ||
+      revision !== channelRevision.value ||
       !conversationId ||
       conversationId !== coreState.activeConversationId
     )

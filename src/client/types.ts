@@ -142,8 +142,6 @@ export interface ClientDashboardState {
   currentWorkspace?: WorkspaceSummary | null;
   activeConversationId?: string | null;
   activePhone?: string | null;
-  activeChannel?: SupportedChannel;
-  channelRevision?: number;
   activeAiPaused?: boolean;
   conversations?: ClientConversationSummary[];
   professionals?: ProfessionalRecord[];

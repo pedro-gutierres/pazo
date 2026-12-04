@@ -146,7 +146,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     function fallback() {
       tabId = 'chat';
       route = channelRoute(
-        window.pazoData.navigation.conversationTab(route?.channel || activeChannel),
+        window.pazoData.navigation.conversationTab(route?.channel || activeChannel.value),
       );
     }
     if (tabId === 'plan' && (isTeamPortal() || !coreState.currentUser?.canManageBilling))

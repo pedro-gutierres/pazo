@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import type { MessagePageItem } from '../chat-page';
 import { dashboardState } from '../state';
+import { channelRevision } from '../core/state';
 import { activeChatChannel } from './context';
 import { chatApi } from '../chat-api';
 import { mountScreen } from '../components';
@@ -108,15 +109,14 @@ async function loadOlderMessages() {
   const id = dashboardState.activeConversationId;
   const before = messageHistory.olderCursor;
   if (!id || !before || activeChatChannel() !== 'whatsapp' || log.loadingOlder) return;
-  const revision = dashboardState.channelRevision;
+  const revision = channelRevision.value;
   log.loadingOlder = true;
   draw();
   try {
     const response = await chatApi.messages(id, 'whatsapp', before);
     const data = await response.json();
     if (!response.ok) throw new Error();
-    if (id !== dashboardState.activeConversationId || revision !== dashboardState.channelRevision)
-      return;
+    if (id !== dashboardState.activeConversationId || revision !== channelRevision.value) return;
     olderMessages = combineMessages(data.messages ?? [], olderMessages);
     messageHistory.olderCursor = data.before ?? null;
     log.loadingOlder = false;
