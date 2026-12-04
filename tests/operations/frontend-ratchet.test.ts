@@ -8,9 +8,9 @@ import path from 'node:path';
 // máximo no mesmo commit; o teste também falha quando a contagem fica abaixo do máximo, para a
 // folga não ser reaproveitada depois.
 const MAX = {
-  windowAssignments: 33,
+  windowAssignments: 32,
   dashboardState: 0,
-  domQueries: 507,
+  domQueries: 506,
 };
 
 const PATTERNS: Record<keyof typeof MAX, RegExp> = {

@@ -297,9 +297,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         focusField(),
       );
     } else if ((tabId === 'catalogo/produtos' || tabId === 'catalogo/servicos') && hasWorkspace) {
-      void Promise.resolve(
-        window.loadCatalogView?.(tabId.endsWith('/servicos') ? 'service' : 'product', options),
-      ).then(() => focusField());
+      void Promise.resolve(loadScreen(tabId, options)).then(() => focusField());
     } else if (tabId === 'chat' && route) {
       if (conversationChannel) conversationChannel.value = route.channel;
       chatLoad = chatHooks.openChannel(route.channel, options?.conversationId);

@@ -5,6 +5,7 @@ import {
   CatalogScreen,
   type CatalogEditorState,
   type CatalogScreenActions,
+  type CatalogScreenRefs,
   type CatalogScreenState,
 } from '../../src/client/catalog/catalog-screen';
 import { preactDom } from '../helpers/preact-dom';
@@ -144,6 +145,76 @@ test('Campos numéricos recusam letras e voltam ao último valor válido', () =>
     duration.value = '45x';
     duration.dispatchEvent(new dom.window.Event('input'));
     assert.equal(duration.value, '45');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Referências do Catálogo expõem formulário, botões, linhas e profissionais sem buscas no DOM', () => {
+  const dom = preactDom();
+  const calls: string[] = [];
+  const actions: CatalogScreenActions = {
+    onCreate: () => calls.push('create'),
+    onOpen: (id) => calls.push(`open:${id}`),
+    onDelete: (id) => calls.push(`delete:${id}`),
+    onReturn: () => calls.push('return'),
+    onCancel: () => calls.push('cancel'),
+    onSubmit: () => calls.push('submit'),
+    onDirty: () => calls.push('dirty'),
+    onProductType: () => calls.push('productType'),
+    onCustomDelivery: () => calls.push('customDelivery'),
+    onNoCheckout: () => calls.push('noCheckout'),
+    onPricing: () => calls.push('pricing'),
+    onAdvance: () => calls.push('advance'),
+    onCreateProfessional: () => calls.push('createProfessional'),
+  };
+  const refs: CatalogScreenRefs = {
+    form: null,
+    editorHeading: null,
+    error: null,
+    saveButton: null,
+    createService: null,
+    createProduct: null,
+    rowButtons: new Map(),
+    professionalInputs: new Map(),
+  };
+  try {
+    render(
+      h(CatalogScreen, {
+        state: {
+          section: 'service',
+          status: '',
+          rows: [{ id: 's1', name: 'Consulta', details: ['30 min', 'BRL 100,00'], usage: 'ready' }],
+          returnVisible: true,
+          editor: editor({
+            professionals: [
+              { id: 1, name: 'Ana', checked: true },
+              { id: 2, name: 'Bruno', checked: false },
+            ],
+            error: 'Informe o nome.',
+          }),
+        },
+        actions,
+        refs,
+      }),
+      dom.container,
+    );
+    assert.equal(refs.form?.id, 'catalogForm');
+    assert.equal(refs.editorHeading?.id, 'catalogEditorHeading');
+    assert.equal(refs.error?.id, 'catalogError');
+    assert.equal(refs.saveButton?.id, 'saveCatalogItem');
+    assert.equal(refs.createService?.id, 'createService');
+    assert.equal(refs.createProduct?.id, 'createProduct');
+    assert.equal(refs.rowButtons.get('s1')?.dataset.catalogId, 's1');
+    assert.equal(refs.professionalInputs.get(1)?.checked, true);
+    assert.equal(refs.professionalInputs.get(2)?.checked, false);
+    dom.document.getElementById('catalogReturn')!.click();
+    dom.document.getElementById('catalogCreateProfessional')!.click();
+    dom.document.getElementById('cancelCatalogEdit')!.click();
+    refs.form!.dispatchEvent(
+      new dom.window.Event('submit', { cancelable: true }) as unknown as Event,
+    );
+    assert.deepEqual(calls, ['return', 'createProfessional', 'cancel', 'submit']);
   } finally {
     dom.cleanup();
   }

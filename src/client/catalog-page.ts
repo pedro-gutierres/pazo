@@ -1,4 +1,5 @@
 import { agendaHooks } from './core/agenda-hooks';
+import { registerScreen } from './core/screens';
 import { currentConfig } from './core/state';
 import { h } from 'preact';
 import { defaultProductKind, defaultServiceModality } from '../account/business-profile-contract';
@@ -14,13 +15,29 @@ import {
   type CatalogEditorState,
   type CatalogRow,
   type CatalogScreenActions,
+  type CatalogScreenRefs,
   type CatalogScreenState,
   type CatalogSection,
   serviceHelp,
 } from './catalog/catalog-screen';
 
+type CatalogLoadOptions = {
+  createCatalogItem?: boolean;
+  returnToRule?: boolean;
+  servicePricing?: 'paid' | 'free';
+};
+
 const root = document.getElementById('catalogRoot');
-const node = (id: string) => document.getElementById(id);
+const refs: CatalogScreenRefs = {
+  form: null,
+  editorHeading: null,
+  error: null,
+  saveButton: null,
+  createService: null,
+  createProduct: null,
+  rowButtons: new Map(),
+  professionalInputs: new Map(),
+};
 
 let kind: CatalogSection = 'product';
 let data: CatalogData | undefined;
@@ -34,10 +51,9 @@ let returnToRule = false;
 const view: CatalogScreenState = { section: 'product', status: '', rows: [], returnVisible: false };
 
 function draw() {
-  if (root) mountScreen(root, h(CatalogScreen, { state: { ...view, section: kind }, actions }));
+  if (root)
+    mountScreen(root, h(CatalogScreen, { state: { ...view, section: kind }, actions, refs }));
 }
-
-const form = () => node('catalogForm') as HTMLFormElement | null;
 
 function setStatus(message = '') {
   view.status = message;
@@ -48,7 +64,7 @@ function showError(message = '') {
   if (!view.editor) return;
   view.editor.error = message;
   draw();
-  if (message) node('catalogError')?.focus();
+  if (message) refs.error?.focus();
 }
 
 function storeCatalog(result: CatalogData) {
@@ -88,12 +104,11 @@ function renderDirectory() {
 
 /** Profissionais marcados agora no formulário, inclusive mudanças ainda não salvas. */
 function checkedProfessionals() {
-  return new Set(
-    Array.from(
-      node('catalogProfessionals')?.querySelectorAll<HTMLInputElement>('input:checked') ?? [],
-      (input) => Number(input.value),
-    ),
-  );
+  const checked = new Set<number>();
+  for (const [id, input] of refs.professionalInputs) {
+    if (input.isConnected && input.checked) checked.add(id);
+  }
+  return checked;
 }
 
 function professionalList(selected?: Set<number>) {
@@ -202,7 +217,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   view.editor = editor;
   dirty = false;
   draw();
-  node('catalogEditorHeading')?.focus();
+  refs.editorHeading?.focus();
 }
 
 function leaveEditor() {
@@ -215,9 +230,8 @@ function leaveEditor() {
   dirty = false;
   renderDirectory();
   (
-    Array.from(node('catalogRows')?.querySelectorAll<HTMLElement>('[data-catalog-id]') ?? []).find(
-      (button) => button.dataset.catalogId === id,
-    ) ?? node(kind === 'service' ? 'createService' : 'createProduct')
+    (id ? refs.rowButtons.get(id) : undefined) ??
+    (kind === 'service' ? refs.createService : refs.createProduct)
   )?.focus();
 }
 
@@ -257,9 +271,10 @@ function remove(id: string, button: HTMLButtonElement) {
       storeCatalog(result);
       renderDirectory();
       if (document.body.dataset.view === route) {
+        const firstId = view.rows[0]?.id;
         (
-          node('catalogRows')?.querySelector<HTMLElement>('[data-catalog-id]') ??
-          node(service ? 'createService' : 'createProduct')
+          (firstId ? refs.rowButtons.get(firstId) : undefined) ??
+          (service ? refs.createService : refs.createProduct)
         )?.focus();
       }
       showToast(service ? 'Serviço excluído.' : 'Produto excluído.');
@@ -275,7 +290,7 @@ function remove(id: string, button: HTMLButtonElement) {
 }
 
 async function submit() {
-  const element = form();
+  const element = refs.form;
   const editor = view.editor;
   if (!element || !editor || !data || writing || scope !== ruleWorkspace()) return;
   const values = new FormData(element);
@@ -306,7 +321,7 @@ async function submit() {
           pending.map((field) => field.toLocaleLowerCase('pt-BR')).join(', ') +
           '.',
         'Salvar mesmo assim',
-        node('saveCatalogItem') ?? undefined,
+        refs.saveButton ?? undefined,
       );
       if (
         !confirmed ||
@@ -384,8 +399,7 @@ const actions: CatalogScreenActions = {
   onProductType: (type) => {
     if (!view.editor) return;
     // A ajuda aberta descreveria o tipo anterior.
-    const help = node('catalog-product-fulfillment-label')?.nextElementSibling;
-    if (help?.getAttribute('aria-expanded') === 'true') window.pazoUI?.close();
+    window.pazoUI?.close();
     view.editor.productType = type;
     draw();
   },
@@ -413,7 +427,7 @@ const actions: CatalogScreenActions = {
   onCreateProfessional: openProfessionalFromService,
 };
 
-window.loadCatalogView = async (section, options = {}) => {
+async function loadCatalogView(section: CatalogSection, options: CatalogLoadOptions = {}) {
   if (!root) return;
   const nextScope = ruleWorkspace();
   const version = ++revision;
@@ -443,6 +457,13 @@ window.loadCatalogView = async (section, options = {}) => {
       setStatus((err as Error).message);
     }
   }
-};
+}
+
+registerScreen('catalogo/produtos', (options) =>
+  loadCatalogView('product', (options as CatalogLoadOptions | undefined) ?? {}),
+);
+registerScreen('catalogo/servicos', (options) =>
+  loadCatalogView('service', (options as CatalogLoadOptions | undefined) ?? {}),
+);
 
 draw();

@@ -60,6 +60,17 @@ export type CatalogScreenState = {
   editor?: CatalogEditorState;
 };
 
+export type CatalogScreenRefs = {
+  form: HTMLFormElement | null;
+  editorHeading: HTMLHeadingElement | null;
+  error: HTMLParagraphElement | null;
+  saveButton: HTMLButtonElement | null;
+  createService: HTMLButtonElement | null;
+  createProduct: HTMLButtonElement | null;
+  rowButtons: Map<string, HTMLButtonElement>;
+  professionalInputs: Map<number, HTMLInputElement>;
+};
+
 export type CatalogScreenActions = {
   onCreate: () => void;
   onOpen: (id: string) => void;
@@ -211,9 +222,11 @@ function CatalogTabs({ section }: { section: CatalogSection }) {
 function Directory({
   state,
   actions,
+  refs,
 }: {
   state: CatalogScreenState;
   actions: CatalogScreenActions;
+  refs?: CatalogScreenRefs;
 }) {
   const copy = sectionCopy[state.section];
   const service = state.section === 'service';
@@ -235,10 +248,26 @@ function Directory({
           </h2>
           <p class="m-0 text-base leading-normal text-pz-muted">{copy.description}</p>
         </div>
-        <Button id="createProduct" variant="primary" hidden={service} onClick={actions.onCreate}>
+        <Button
+          id="createProduct"
+          variant="primary"
+          hidden={service}
+          buttonRef={(el) => {
+            if (refs) refs.createProduct = el;
+          }}
+          onClick={actions.onCreate}
+        >
           {sectionCopy.product.create}
         </Button>
-        <Button id="createService" variant="primary" hidden={!service} onClick={actions.onCreate}>
+        <Button
+          id="createService"
+          variant="primary"
+          hidden={!service}
+          buttonRef={(el) => {
+            if (refs) refs.createService = el;
+          }}
+          onClick={actions.onCreate}
+        >
           {sectionCopy.service.create}
         </Button>
       </header>
@@ -277,6 +306,12 @@ function Directory({
                   <button
                     type="button"
                     data-catalog-id={row.id}
+                    ref={(el) => {
+                      if (!refs) return;
+                      if (el) refs.rowButtons.set(row.id, el);
+                      else if (refs.rowButtons.get(row.id)?.isConnected === false)
+                        refs.rowButtons.delete(row.id);
+                    }}
                     onClick={() => actions.onOpen(row.id)}
                     class="text-left font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
                   >
@@ -507,9 +542,11 @@ function ProductFields({
 function ServiceFields({
   editor,
   actions,
+  refs,
 }: {
   editor: CatalogEditorState;
   actions: CatalogScreenActions;
+  refs?: CatalogScreenRefs;
 }) {
   const paid = editor.pricing === 'paid';
   const free = editor.pricing === 'free';
@@ -641,6 +678,12 @@ function ServiceFields({
                     name="professional"
                     value={String(pro.id)}
                     defaultChecked={pro.checked}
+                    ref={(el) => {
+                      if (!refs) return;
+                      if (el) refs.professionalInputs.set(pro.id, el);
+                      else if (refs.professionalInputs.get(pro.id)?.isConnected === false)
+                        refs.professionalInputs.delete(pro.id);
+                    }}
                     class="h-4 w-4 accent-[var(--pz-primary)]"
                   />
                   {pro.name}
@@ -676,9 +719,11 @@ function ServiceFields({
 function EditorFields({
   editor,
   actions,
+  refs,
 }: {
   editor: CatalogEditorState;
   actions: CatalogScreenActions;
+  refs?: CatalogScreenRefs;
 }) {
   const help = editor.kind === 'service' ? serviceHelp : productHelp;
   const id = (name: string) => `catalog-${editor.kind}-${name}`;
@@ -710,7 +755,7 @@ function EditorFields({
       {editor.kind === 'product' ? (
         <ProductFields editor={editor} actions={actions} />
       ) : (
-        <ServiceFields editor={editor} actions={actions} />
+        <ServiceFields editor={editor} actions={actions} refs={refs} />
       )}
     </div>
   );
@@ -720,9 +765,11 @@ function EditorFields({
 function Editor({
   editor,
   actions,
+  refs,
 }: {
   editor?: CatalogEditorState;
   actions: CatalogScreenActions;
+  refs?: CatalogScreenRefs;
 }) {
   return (
     <section
@@ -733,6 +780,9 @@ function Editor({
     >
       <h2
         id="catalogEditorHeading"
+        ref={(el) => {
+          if (refs) refs.editorHeading = el;
+        }}
         tabindex={-1}
         class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink focus:outline-none"
       >
@@ -740,6 +790,9 @@ function Editor({
       </h2>
       <form
         id="catalogForm"
+        ref={(el) => {
+          if (refs) refs.form = el;
+        }}
         class="flex flex-col gap-5"
         onInput={actions.onDirty}
         onChange={actions.onDirty}
@@ -748,9 +801,14 @@ function Editor({
           actions.onSubmit();
         }}
       >
-        {editor && <EditorFields key={editor.session} editor={editor} actions={actions} />}
+        {editor && (
+          <EditorFields key={editor.session} editor={editor} actions={actions} refs={refs} />
+        )}
         <p
           id="catalogError"
+          ref={(el) => {
+            if (refs) refs.error = el;
+          }}
           role="alert"
           tabindex={-1}
           hidden={!editor?.error}
@@ -762,7 +820,15 @@ function Editor({
           <Button id="cancelCatalogEdit" variant="ghost" onClick={actions.onCancel}>
             Cancelar
           </Button>
-          <Button id="saveCatalogItem" type="submit" variant="primary" disabled={editor?.writing}>
+          <Button
+            id="saveCatalogItem"
+            type="submit"
+            variant="primary"
+            disabled={editor?.writing}
+            buttonRef={(el) => {
+              if (refs) refs.saveButton = el;
+            }}
+          >
             Salvar
           </Button>
         </div>
@@ -775,9 +841,11 @@ function Editor({
 export function CatalogScreen({
   state,
   actions,
+  refs,
 }: {
   state: CatalogScreenState;
   actions: CatalogScreenActions;
+  refs?: CatalogScreenRefs;
 }) {
   return (
     <div class="flex flex-col gap-5">
@@ -798,8 +866,8 @@ export function CatalogScreen({
       >
         Voltar à regra
       </Button>
-      <Directory state={state} actions={actions} />
-      <Editor editor={state.editor} actions={actions} />
+      <Directory state={state} actions={actions} refs={refs} />
+      <Editor editor={state.editor} actions={actions} refs={refs} />
     </div>
   );
 }

@@ -188,14 +188,6 @@ declare global {
     hasPendingRule?: (channel: import('../channels/core/channels').SupportedChannel) => boolean;
     refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
     refreshRuleOptions?: (rules: import('../rules/contract').ListedRule[]) => void;
-    loadCatalogView?: (
-      kind: 'service' | 'product',
-      options?: {
-        createCatalogItem?: boolean;
-        returnToRule?: boolean;
-        servicePricing?: 'paid' | 'free';
-      },
-    ) => Promise<void>;
     loadRulesView?: (options?: {
       ruleId?: string;
       createRule?: boolean;
