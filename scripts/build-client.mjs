@@ -36,6 +36,8 @@ await Promise.all(
       target: 'es2022',
       jsx: 'automatic',
       jsxImportSource: 'preact',
+      minify: true,
+      legalComments: 'none',
       logLevel: 'info',
     }),
   ),
