@@ -113,6 +113,11 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 - `src/account/auth-contract.ts` descreve os corpos de login, cadastro, verificação de
   e-mail, recuperação e redefinição de senha. O limite é de 32 KiB. As rotas de login,
   recuperação e redefinição verificam o limite de tentativas por IP antes da leitura.
+- `src/channels/core/conversation-contract.ts` descreve os corpos JSON de abertura de
+  contato no WhatsApp, situação do cliente, pausa da IA e envio manual de mensagem. A
+  abertura de contato, a situação do cliente e a pausa limitam o corpo a 32 KiB; o envio
+  de texto limita o JSON a 64 KiB, mantendo o envio `multipart/form-data` de mídia no
+  Instagram.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
 - O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 

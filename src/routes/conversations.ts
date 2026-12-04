@@ -5,8 +5,14 @@ import { sendInstagramFromChat } from '../channels';
 import { instagramMediaLimit } from '../channels';
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readBounded } from '../shared/http';
-import { sendChannelText } from '../channels';
+import { jsonResponse, readBounded, readJsonBody } from '../shared/http';
+import {
+  customerStatusBody,
+  openWhatsAppConversationBody,
+  pauseConversationBody,
+  sendChannelText,
+  sendConversationMessageBody,
+} from '../channels';
 import { whatsappBsuid, whatsappContactPhone } from '../channels';
 import {
   conversationForTenant,
@@ -21,6 +27,9 @@ import { connectedInstagramForConversation } from '../channels';
 import { conversationTracking, recordConversion } from '../crm/tracking-repo';
 import { conversationCrm } from '../crm';
 import { patchConversationCrm } from './crm';
+
+const conversationBodyLimit = 32 * 1024;
+const sendMessageBodyLimit = 64 * 1024;
 
 export async function handleChannelConversationApi(
   request: Request,
@@ -81,34 +90,34 @@ export async function handleChannelConversationApi(
       return jsonResponse({ contacts: await searchWhatsAppContacts(env.DB, tenantId, query) });
     }
     if (method === 'POST') {
+      const { contact_id, phone } = await readJsonBody(
+        request,
+        openWhatsAppConversationBody,
+        conversationBodyLimit,
+      );
       try {
-        const { contact_id, phone } = JSON.parse(
-          new TextDecoder().decode(await readBounded(request.body, 1024)),
-        );
         const address = whatsappContactPhone(
-          typeof phone === 'string' && /^[+\d(). -]+$/.test(phone)
-            ? phone.replace(/\D/g, '')
-            : null,
+          phone !== undefined && /^[+\d(). -]+$/.test(phone) ? phone.replace(/\D/g, '') : null,
         );
-        const validId =
-          typeof contact_id === 'string' &&
-          (whatsappBsuid(contact_id) || /^[A-Za-z0-9._:-]{1,128}$/.test(contact_id));
-        if (phone !== undefined ? !address || contact_id !== undefined : !validId)
+        if (phone !== undefined) {
+          if (!address || contact_id !== undefined)
+            return jsonResponse({ error: 'Informe um telefone ou contato válido.' }, 400);
+          const conversation = await openWhatsAppPhone(env.DB, tenantId, address);
+          return conversation
+            ? jsonResponse({ conversation_id: conversation.id })
+            : jsonResponse({ error: 'Conecte o WhatsApp para abrir a conversa.' }, 404);
+        }
+        if (
+          contact_id === undefined ||
+          !(whatsappBsuid(contact_id) || /^[A-Za-z0-9._:-]{1,128}$/.test(contact_id))
+        )
           return jsonResponse({ error: 'Informe um telefone ou contato válido.' }, 400);
-        const conversation = address
-          ? await openWhatsAppPhone(env.DB, tenantId, address)
-          : await openWhatsAppContact(env.DB, tenantId, contact_id);
+        const conversation = await openWhatsAppContact(env.DB, tenantId, contact_id);
         return conversation
           ? jsonResponse({ conversation_id: conversation.id })
-          : jsonResponse(
-              {
-                error: address
-                  ? 'Conecte o WhatsApp para abrir a conversa.'
-                  : 'Contato indisponível.',
-              },
-              404,
-            );
-      } catch {
+          : jsonResponse({ error: 'Contato indisponível.' }, 404);
+      } catch (error) {
+        if (error instanceof AppError) throw error;
         return jsonResponse({ error: 'Não foi possível abrir o contato.' }, 400);
       }
     }
@@ -226,14 +235,9 @@ export async function handleChannelConversationApi(
   }
 
   if (method === 'PATCH' && path[1] === 'customer-status' && path.length === 2) {
-    let body: { returning_customer?: unknown } | null;
-    try {
-      body = JSON.parse(new TextDecoder().decode(await readBounded(request.body, 1024)));
-    } catch {
-      return jsonResponse({ error: 'Marcação de cliente inválida.' }, 400);
-    }
-    const returning = body?.returning_customer;
-    if (typeof returning !== 'boolean')
+    const body = await readJsonBody(request, customerStatusBody, conversationBodyLimit);
+    const returning = body.returning_customer;
+    if (returning === undefined)
       return jsonResponse({ error: 'Informe se o contato é um cliente antigo.' }, 400);
     if (!(await setReturningCustomer(env.DB, tenantId, channel, id, returning))) {
       return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
@@ -242,9 +246,7 @@ export async function handleChannelConversationApi(
   }
 
   if (method === 'POST' && path[1] === 'pause') {
-    const body = (await request.json()) as { paused?: unknown };
-    if (typeof body.paused !== 'boolean')
-      return jsonResponse({ error: 'paused deve ser booleano.' }, 400);
+    const body = await readJsonBody(request, pauseConversationBody, conversationBodyLimit);
     await setChannelAiPaused(env.DB, tenantId, channel, id, body.paused);
     return jsonResponse({
       success: true,
@@ -270,12 +272,12 @@ export async function handleChannelConversationApi(
           }
           input = file;
         } else {
-          const bytes = await readBounded(request.body, 64 * 1024);
-          const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
-          const text =
-            body && typeof body === 'object' && 'text' in body && typeof body.text === 'string'
-              ? body.text.trim()
-              : '';
+          const body = await readJsonBody(
+            request,
+            sendConversationMessageBody,
+            sendMessageBodyLimit,
+          );
+          const text = body.text?.trim() ?? '';
           if (!text || text.length > 10_000)
             return jsonResponse({ error: 'Informe um texto de até 10.000 caracteres.' }, 400);
           input = text;
@@ -298,11 +300,11 @@ export async function handleChannelConversationApi(
         return jsonResponse({ error: 'Envio pelo Instagram indisponível.' }, 503);
       }
     }
-    const body = (await request.json()) as { text?: unknown };
-    if (typeof body.text !== 'string' || !body.text.trim())
-      return jsonResponse({ error: 'Texto obrigatório.' }, 400);
+    const body = await readJsonBody(request, sendConversationMessageBody, sendMessageBodyLimit);
+    const text = body.text?.trim() ?? '';
+    if (!text) return jsonResponse({ error: 'Texto obrigatório.' }, 400);
     try {
-      return jsonResponse(await sendChannelText(env, tenantId, channel, id, body.text.trim()));
+      return jsonResponse(await sendChannelText(env, tenantId, channel, id, text));
     } catch (err) {
       return jsonResponse({ error: String(err) }, 409);
     }

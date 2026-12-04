@@ -43,6 +43,13 @@ export {
   handleChannelConversationApi,
 } from './core/conversations';
 
+export {
+  openWhatsAppConversationBody,
+  customerStatusBody,
+  pauseConversationBody,
+  sendConversationMessageBody,
+} from './core/conversation-contract';
+
 export { processJob, DeferredWhatsAppReply } from './core/pipeline';
 export { consumeDeadLetters, isDeadLetterQueue, purgeDeadLetters } from './core/dead-letters';
 export { processReply } from './core/delivery';
