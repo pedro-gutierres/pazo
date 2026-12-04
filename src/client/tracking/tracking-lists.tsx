@@ -15,7 +15,8 @@ export function TrackingHooks({
   hooks: HookCard[];
   onAction: (kind: HookAction, id: string, button: HTMLButtonElement) => void;
 }) {
-  if (!hooks.length) return <p class="m-0 text-[13px] text-pz-muted">Nenhum webhook configurado.</p>;
+  if (!hooks.length)
+    return <p class="m-0 text-[13px] text-pz-muted">Nenhum webhook configurado.</p>;
   const button = (kind: HookAction, id: string, label: string, tone = 'secondary') => (
     <button
       type="button"

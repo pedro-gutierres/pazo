@@ -2,7 +2,15 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cx } from './cx';
 import { Diamond } from './diamond';
-import { CheckDoubleIcon, DownloadIcon, FileIcon, MicIcon, PauseIcon, PlayIcon, ZoomIcon } from './icons';
+import {
+  CheckDoubleIcon,
+  DownloadIcon,
+  FileIcon,
+  MicIcon,
+  PauseIcon,
+  PlayIcon,
+  ZoomIcon,
+} from './icons';
 
 export type ChatAuthor = 'customer' | 'ai' | 'human';
 
@@ -21,7 +29,12 @@ export function ChatBubble({
 }) {
   const customer = author === 'customer';
   return (
-    <div class={cx('flex max-w-[85%] flex-col md:max-w-[70%]', customer ? 'items-start' : 'ml-auto items-end')}>
+    <div
+      class={cx(
+        'flex max-w-[85%] flex-col md:max-w-[70%]',
+        customer ? 'items-start' : 'ml-auto items-end',
+      )}
+    >
       <div
         class={cx(
           'flex flex-col gap-1 rounded-2xl border px-3.5 py-2.5 text-sm leading-relaxed text-pz-ink',
@@ -101,7 +114,8 @@ export function ChatAudio({
       if (Number.isFinite(element.duration)) setDuration(element.duration);
     };
     const fail = () => setFailed(true);
-    for (const name of ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata']) element.addEventListener(name, sync);
+    for (const name of ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata'])
+      element.addEventListener(name, sync);
     element.addEventListener('error', fail);
     return () => {
       for (const name of ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata'])
@@ -115,7 +129,9 @@ export function ChatAudio({
     if (!element) return;
     if (!element.paused) return element.pause();
     // Um áudio por vez na conversa.
-    for (const other of Array.from(element.closest('[role="log"]')?.querySelectorAll('audio') ?? []))
+    for (const other of Array.from(
+      element.closest('[role="log"]')?.querySelectorAll('audio') ?? [],
+    ))
       if (other !== element) other.pause();
     void element.play()?.catch?.(() => (onPlayError ? onPlayError() : setFailed(true)));
   };
@@ -144,13 +160,21 @@ export function ChatAudio({
               aria-label="Posição do áudio"
               onInput={(event) => {
                 const element = audio.current;
-                if (element && duration > 0) element.currentTime = (Number(event.currentTarget.value) / 100) * duration;
+                if (element && duration > 0)
+                  element.currentTime = (Number(event.currentTarget.value) / 100) * duration;
               }}
               class="h-1.5 w-full cursor-pointer accent-[var(--pz-primary)]"
             />
             <span class="flex items-center justify-between text-[11px] text-pz-muted">
-              <span class="tabular-nums">{playing || position ? `${clock(position)} / ${clock(duration)}` : clock(duration)}</span>
-              <a href={download ?? src} download aria-label="Baixar áudio" class="text-pz-muted hover:text-pz-ink">
+              <span class="tabular-nums">
+                {playing || position ? `${clock(position)} / ${clock(duration)}` : clock(duration)}
+              </span>
+              <a
+                href={download ?? src}
+                download
+                aria-label="Baixar áudio"
+                class="text-pz-muted hover:text-pz-ink"
+              >
                 <DownloadIcon size={14} />
               </a>
             </span>
@@ -212,10 +236,18 @@ export function ChatImage({
   return (
     <div class="flex max-w-[260px] flex-col gap-2 sm:max-w-[300px]">
       {failed ? (
-        <span class="rounded-lg border border-pz-line bg-pz-soft px-3 py-2 text-[13px] italic text-pz-muted">{unavailable}</span>
+        <span class="rounded-lg border border-pz-line bg-pz-soft px-3 py-2 text-[13px] italic text-pz-muted">
+          {unavailable}
+        </span>
       ) : (
         <>
-          <button type="button" data-chat-action="image" data-msg-id={id} onClick={onOpen} class="block cursor-zoom-in">
+          <button
+            type="button"
+            data-chat-action="image"
+            data-msg-id={id}
+            onClick={onOpen}
+            class="block cursor-zoom-in"
+          >
             <img
               src={src}
               alt={alt}
@@ -226,11 +258,19 @@ export function ChatImage({
           </button>
           {!compact && (
             <span class="flex items-center justify-between gap-2 text-[13px]">
-              <button type="button" onClick={onOpen} class="flex items-center gap-1 font-medium text-pz-muted hover:text-pz-ink">
+              <button
+                type="button"
+                onClick={onOpen}
+                class="flex items-center gap-1 font-medium text-pz-muted hover:text-pz-ink"
+              >
                 <ZoomIcon size={14} />
                 Ampliar
               </button>
-              <a href={download ?? src} download class="flex items-center gap-1 font-medium text-pz-muted hover:text-pz-ink">
+              <a
+                href={download ?? src}
+                download
+                class="flex items-center gap-1 font-medium text-pz-muted hover:text-pz-ink"
+              >
                 <DownloadIcon size={14} />
                 Baixar foto
               </a>

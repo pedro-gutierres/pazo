@@ -60,7 +60,8 @@ export type ConfigActions = {
   onRefreshMeeting: () => void;
 };
 
-const roomLinkHelp = 'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
+const roomLinkHelp =
+  'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
 const meetingServiceHelp =
   'Cadastre a reunião como um serviço no Catálogo, com a duração e como ela funciona. A IA usa essas informações para explicar a reunião ao contato.';
 const closerHelp =
@@ -94,7 +95,12 @@ export function RuleIdentity({
             {objective ? ruleDescriptions[objective].label : ''}
           </p>
         </div>
-        <Button id="changeRuleObjective" variant="ghost" hidden={!editing} onClick={onChangeObjective}>
+        <Button
+          id="changeRuleObjective"
+          variant="ghost"
+          hidden={!editing}
+          onClick={onChangeObjective}
+        >
           Alterar objetivo
         </Button>
       </div>
@@ -118,7 +124,9 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
       role="group"
       aria-label="Itens do catálogo"
     >
-      {catalog.status === 'loading' && <p class="m-0 text-sm text-pz-muted">Carregando catálogo…</p>}
+      {catalog.status === 'loading' && (
+        <p class="m-0 text-sm text-pz-muted">Carregando catálogo…</p>
+      )}
       {catalog.status === 'error' && <p class="m-0 text-sm text-pz-danger">{catalog.message}</p>}
       {catalog.status === 'ready' &&
         (catalog.choices.length ? (
@@ -145,7 +153,9 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                       />
                       <span class="flex min-w-0 flex-col gap-0.5">
                         <strong class="text-[15px] font-semibold text-pz-ink">{item.name}</strong>
-                        {item.details && <small class="text-[13px] text-pz-muted">{item.details}</small>}
+                        {item.details && (
+                          <small class="text-[13px] text-pz-muted">{item.details}</small>
+                        )}
                       </span>
                     </label>
                     {!service && (
@@ -169,10 +179,16 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                 );
               })}
             </ul>
-            <div data-catalog-order class="mt-2 flex flex-col gap-1.5" hidden={state.order.length < 2}>
+            <div
+              data-catalog-order
+              class="mt-2 flex flex-col gap-1.5"
+              hidden={state.order.length < 2}
+            >
               {state.order.length >= 2 && (
                 <>
-                  <p class="m-0 text-[13px] font-semibold text-pz-muted">Ordem de preferência para a IA oferecer</p>
+                  <p class="m-0 text-[13px] font-semibold text-pz-muted">
+                    Ordem de preferência para a IA oferecer
+                  </p>
                   {state.order.map((id, index) => {
                     const label = names.get(id) ?? id;
                     return (
@@ -181,7 +197,8 @@ function CatalogPicker({ state, actions }: { state: ConfigState; actions: Config
                         class="flex items-center justify-between gap-2 rounded-lg border border-pz-line px-3 py-1.5 text-sm"
                       >
                         <span>
-                          <strong class="font-semibold text-pz-accent">{`${index + 1}º`}</strong> {label}
+                          <strong class="font-semibold text-pz-accent">{`${index + 1}º`}</strong>{' '}
+                          {label}
                         </span>
                         <span class="flex items-center gap-1">
                           <Button
@@ -236,7 +253,11 @@ function CatalogSection({ state, actions }: { state: ConfigState; actions: Confi
   const service = state.objective === 'schedule_service';
   return (
     <PanelSection
-      title={service ? 'Quais serviços serão oferecidos nesta regra?' : 'Quais produtos serão oferecidos?'}
+      title={
+        service
+          ? 'Quais serviços serão oferecidos nesta regra?'
+          : 'Quais produtos serão oferecidos?'
+      }
     >
       {service && (
         <div class="grid sm:grid-cols-2">
@@ -270,7 +291,9 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
   const { meeting } = state;
   const online = state.mode === 'local_agenda_with_room_link';
   const closersHidden = !online || meeting.solo || state.soloWorkspace;
-  const names = meeting.professionals.filter((pro) => meeting.closers.includes(pro.id)).map((pro) => pro.name);
+  const names = meeting.professionals
+    .filter((pro) => meeting.closers.includes(pro.id))
+    .map((pro) => pro.name);
   const soloCopy = meeting.solo || state.teamCopy === 'solo';
   return (
     <div data-meeting-fields class="flex flex-col gap-4" hidden={!online}>
@@ -302,7 +325,9 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
               {
                 value: '',
                 label:
-                  meeting.loaded && !meeting.services.length ? 'Nenhum serviço disponível' : 'Selecione o serviço',
+                  meeting.loaded && !meeting.services.length
+                    ? 'Nenhum serviço disponível'
+                    : 'Selecione o serviço',
               },
               ...meeting.services.map((item) => ({ value: item.id, label: item.label })),
             ]}
@@ -336,7 +361,10 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
                 <p class="m-0 text-[13px] text-pz-muted">Carregando profissionais…</p>
               ) : meeting.professionals.length ? (
                 meeting.professionals.map((pro) => (
-                  <label key={pro.id} class="flex cursor-pointer items-center gap-2.5 text-sm text-pz-ink">
+                  <label
+                    key={pro.id}
+                    class="flex cursor-pointer items-center gap-2.5 text-sm text-pz-ink"
+                  >
                     <input
                       type="checkbox"
                       name="professional_ids"
@@ -359,7 +387,12 @@ function MeetingFields({ state, actions }: { state: ConfigState; actions: Config
         {meeting.hint}
       </p>
       <div>
-        <Button variant="ghost" data-refresh-professionals="" disabled={meeting.loading} onClick={() => actions.onRefreshMeeting()}>
+        <Button
+          variant="ghost"
+          data-refresh-professionals=""
+          disabled={meeting.loading}
+          onClick={() => actions.onRefreshMeeting()}
+        >
           {soloCopy ? 'Atualizar serviços' : 'Atualizar serviços e profissionais'}
         </Button>
       </div>
@@ -387,7 +420,10 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
               value: 'chat',
               label: 'Enviar ao contato o WhatsApp de quem vai continuar o atendimento',
             },
-            { value: 'local_agenda_with_room_link', label: 'Agendar reunião no Google Meet ou no Zoom' },
+            {
+              value: 'local_agenda_with_room_link',
+              label: 'Agendar reunião no Google Meet ou no Zoom',
+            },
           ]}
         />
         <div data-qualification-phone-field class="flex flex-col gap-1.5" hidden={!chat}>
@@ -436,7 +472,8 @@ function QualifySections({ state, actions }: { state: ConfigState; actions: Conf
               },
               {
                 value: 'earliest_available',
-                label: 'Oferecer o horário livre mais próximo, pelo menos 3 horas após o contato concordar em prosseguir',
+                label:
+                  'Oferecer o horário livre mais próximo, pelo menos 3 horas após o contato concordar em prosseguir',
               },
             ]}
           />
@@ -465,7 +502,13 @@ function SupportSections() {
 }
 
 /** Campos da aba "Configuração" específicos do objetivo da regra. */
-export function RuleConfigFields({ state, actions }: { state: ConfigState; actions: ConfigActions }) {
+export function RuleConfigFields({
+  state,
+  actions,
+}: {
+  state: ConfigState;
+  actions: ConfigActions;
+}) {
   return (
     <div class="flex flex-col gap-4">
       {(state.objective === 'schedule_service' || state.objective === 'sell_link') && (

@@ -2,10 +2,12 @@ import type { PartialSelectHTMLAttributes } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cx } from './cx';
 
-export type SelectOption = { value: string; label: string; selected?: boolean; disabled?: boolean } & Record<
-  `data-${string}`,
-  string
->;
+export type SelectOption = {
+  value: string;
+  label: string;
+  selected?: boolean;
+  disabled?: boolean;
+} & Record<`data-${string}`, string>;
 
 export type SelectControlProps = Omit<
   PartialSelectHTMLAttributes<HTMLSelectElement>,
@@ -36,7 +38,9 @@ type Item = { value: string; label: string; disabled?: boolean; divider?: boolea
 
 /** Usa o texto atual do `<option>`: o painel reescreve alguns conforme o tipo de equipe. */
 function readItems(options: SelectOption[], select: HTMLSelectElement | null): Item[] {
-  const rendered = new Map(Array.from(select?.options ?? []).map((option) => [option.value, option]));
+  const rendered = new Map(
+    Array.from(select?.options ?? []).map((option) => [option.value, option]),
+  );
   return options.map((option) => ({
     value: option.value,
     label: rendered.get(option.value)?.textContent?.trim() || option.label,
@@ -113,8 +117,11 @@ export function SelectControl({
       element.style.maxHeight = `${Math.max(120, Math.min(256, (above ? box.top : room) - 12))}px`;
     };
     place();
-    if (typeof element.showPopover === 'function' && !element.matches(':popover-open')) element.showPopover();
-    element.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    if (typeof element.showPopover === 'function' && !element.matches(':popover-open'))
+      element.showPopover();
+    element
+      .querySelector<HTMLElement>('[aria-selected="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' });
     const onScroll = (event: Event) => {
       if (!element.contains(event.target as Node)) place();
     };
@@ -226,7 +233,13 @@ export function SelectControl({
           viewBox="0 0 16 16"
           class={cx('h-4 w-4 shrink-0 text-pz-muted transition-transform', open && 'rotate-180')}
         >
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          <path
+            d="M4 6l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
         </svg>
       </button>
       {open && (
@@ -262,7 +275,11 @@ export function SelectControl({
               >
                 <span>{item.label}</span>
                 {selected && (
-                  <svg aria-hidden="true" viewBox="0 0 16 16" class="h-4 w-4 shrink-0 text-pz-accent">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    class="h-4 w-4 shrink-0 text-pz-accent"
+                  >
                     <path
                       d="M3.5 8.5l3 3 6-7"
                       fill="none"
@@ -277,7 +294,15 @@ export function SelectControl({
             );
             // `data-divider-before` separa grupos de opções, como no seletor antigo.
             return item.divider && index > 0
-              ? [<li key={`divider-${item.value}`} role="presentation" data-divider class="mx-2 my-1 h-px shrink-0 bg-pz-line" />, option]
+              ? [
+                  <li
+                    key={`divider-${item.value}`}
+                    role="presentation"
+                    data-divider
+                    class="mx-2 my-1 h-px shrink-0 bg-pz-line"
+                  />,
+                  option,
+                ]
               : [option];
           })}
         </ul>

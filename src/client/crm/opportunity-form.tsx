@@ -22,7 +22,9 @@ export function OpportunityForm({
 }) {
   const id = useRef(`opportunity-${++formSeq}`).current;
   const [stage, setStage] = useState(destination);
-  const [estimate, setEstimate] = useState(card.deal_value_cents === null ? '' : String(card.deal_value_cents / 100));
+  const [estimate, setEstimate] = useState(
+    card.deal_value_cents === null ? '' : String(card.deal_value_cents / 100),
+  );
   const [reason, setReason] = useState(card.lost_reason ?? '');
   const [lossNotes, setLossNotes] = useState(card.lost_notes ?? '');
   const [tags, setTags] = useState(card.tags.map((tag) => tag.name).join(', '));
@@ -43,11 +45,18 @@ export function OpportunityForm({
         .split(',')
         .map((name) => name.trim())
         .filter(Boolean),
-      ...(kind === 'open' ? { deal_value_cents: estimate === '' ? null : Math.round(Number(estimate) * 100) } : {}),
+      ...(kind === 'open'
+        ? { deal_value_cents: estimate === '' ? null : Math.round(Number(estimate) * 100) }
+        : {}),
       ...(kind === 'lost' ? { lost_reason: reason, lost_notes: lossNotes } : {}),
-      ...(kind === 'won' && record && !card.sale_count ? { record_sale: true, sale_value: Number(saleValue) } : {}),
+      ...(kind === 'won' && record && !card.sale_count
+        ? { record_sale: true, sale_value: Number(saleValue) }
+        : {}),
     };
-    if ('sale_value' in body && (!saleRequest.current || saleRequest.current.amount !== body.sale_value))
+    if (
+      'sale_value' in body &&
+      (!saleRequest.current || saleRequest.current.amount !== body.sale_value)
+    )
       saleRequest.current = { amount: body.sale_value!, key: crypto.randomUUID() };
     setSaving(true);
     setError('');
@@ -90,7 +99,10 @@ export function OpportunityForm({
             required={kind === 'lost'}
             value={reason}
             onChange={(event) => setReason(event.currentTarget.value)}
-            options={[{ value: '', label: 'Selecione um motivo' }, ...choices.map((item) => ({ value: item, label: item }))]}
+            options={[
+              { value: '', label: 'Selecione um motivo' },
+              ...choices.map((item) => ({ value: item, label: item })),
+            ]}
           />
         </FieldShell>
         <FieldShell id={`${id}-notes`} label="Observação da perda">
@@ -106,7 +118,9 @@ export function OpportunityForm({
       </div>
       <div class="flex flex-col gap-3" hidden={kind !== 'won'}>
         {card.sale_count ? (
-          <p class="m-0 text-[13px] text-pz-muted">Vendas registradas · {money(card.sales_total_cents)}</p>
+          <p class="m-0 text-[13px] text-pz-muted">
+            Vendas registradas · {money(card.sales_total_cents)}
+          </p>
         ) : (
           <>
             <label class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink">

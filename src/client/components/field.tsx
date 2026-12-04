@@ -18,7 +18,15 @@ type TextFieldProps = {
 };
 
 /** Campo de texto com rótulo, dica e erro ligados por `aria-describedby`. */
-export function TextField({ id, label, hint, error, type = 'text', onInput, ...props }: TextFieldProps) {
+export function TextField({
+  id,
+  label,
+  hint,
+  error,
+  type = 'text',
+  onInput,
+  ...props
+}: TextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
@@ -34,7 +42,9 @@ export function TextField({ id, label, hint, error, type = 'text', onInput, ...p
         class={cx(
           'h-11 rounded-lg border bg-pz-panel px-3 text-base text-pz-ink placeholder:text-pz-muted',
           'focus:outline-none focus:ring-[3px]',
-          error ? 'border-pz-danger focus:ring-pz-danger-soft' : 'border-pz-control focus:border-pz-accent focus:ring-pz-accent-soft',
+          error
+            ? 'border-pz-danger focus:ring-pz-danger-soft'
+            : 'border-pz-control focus:border-pz-accent focus:ring-pz-accent-soft',
         )}
         // Os tipos do Preact 11 separam cada `type` de input; todos estes aceitam texto livre.
         type={type as 'text'}

@@ -29,7 +29,10 @@ export function Switch({
     >
       <span
         aria-hidden="true"
-        class={cx('absolute h-[18px] w-[18px] rounded-full bg-white transition-transform', checked ? 'translate-x-[19px]' : 'translate-x-[3px]')}
+        class={cx(
+          'absolute h-[18px] w-[18px] rounded-full bg-white transition-transform',
+          checked ? 'translate-x-[19px]' : 'translate-x-[3px]',
+        )}
       />
     </button>
   );

@@ -2,7 +2,16 @@ import type { ComponentChildren } from 'preact';
 import type { accountOverview } from '../../account/overview-repo';
 import type { SupportedChannel } from '../../channels/core/channels';
 import { channelNames, connectionTab } from '../../shared/dashboard-navigation';
-import { Badge, controlClass, cx, Diamond, FieldShell, InstagramIcon, SelectControl, WhatsAppIcon } from '../components';
+import {
+  Badge,
+  controlClass,
+  cx,
+  Diamond,
+  FieldShell,
+  InstagramIcon,
+  SelectControl,
+  WhatsAppIcon,
+} from '../components';
 
 export type Overview = Awaited<ReturnType<typeof accountOverview>>;
 export type OverviewWorkspace = Overview['workspaces'][number];
@@ -22,7 +31,11 @@ export type OverviewActions = {
 const number = new Intl.NumberFormat('pt-BR');
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
-const dateTime = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+const dateTime = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
 const states = {
   connected: 'Conectado',
   disconnected: 'Desconectado',
@@ -60,7 +73,8 @@ export function workspacePath(slug: string, tab?: string) {
     (tab || 'regras')
   );
 }
-const connectionPath = (slug: string, channel: SupportedChannel) => workspacePath(slug, connectionTab(channel));
+const connectionPath = (slug: string, channel: SupportedChannel) =>
+  workspacePath(slug, connectionTab(channel));
 
 function Panel({
   id,
@@ -94,7 +108,15 @@ function Panel({
   );
 }
 
-function Meter({ used, limit, state = 'ok' }: { used: number; limit: number | null; state?: string }) {
+function Meter({
+  used,
+  limit,
+  state = 'ok',
+}: {
+  used: number;
+  limit: number | null;
+  state?: string;
+}) {
   const ratio = limit === null ? 0 : limit === 0 ? 1 : Math.min(used / limit, 1);
   return (
     <span class="flex min-w-[6rem] flex-col gap-1.5">
@@ -114,7 +136,11 @@ function Meter({ used, limit, state = 'ok' }: { used: number; limit: number | nu
           <span
             class={cx(
               'block h-full rounded-full',
-              state === 'exhausted' ? 'bg-pz-danger' : state === 'warning' ? 'bg-pz-attention-mark' : 'bg-pz-ink',
+              state === 'exhausted'
+                ? 'bg-pz-danger'
+                : state === 'warning'
+                  ? 'bg-pz-attention-mark'
+                  : 'bg-pz-ink',
             )}
             style={{ width: `${Math.round(ratio * 100)}%` }}
           />
@@ -131,7 +157,12 @@ function ChannelHealth({ row, channel }: { row: OverviewWorkspace; channel: Supp
   const Icon = channel === 'instagram' ? InstagramIcon : WhatsAppIcon;
   return (
     <div class="flex flex-col gap-0.5">
-      <span class={cx('flex flex-wrap items-center gap-1.5', failure ? 'text-pz-danger' : 'text-pz-ink')}>
+      <span
+        class={cx(
+          'flex flex-wrap items-center gap-1.5',
+          failure ? 'text-pz-danger' : 'text-pz-ink',
+        )}
+      >
         <Badge tone={channel}>
           <Icon size={12} />
           {channelNames[channel]}
@@ -143,7 +174,9 @@ function ChannelHealth({ row, channel }: { row: OverviewWorkspace; channel: Supp
       </span>
       {updatedAt && (
         <small class={small}>
-          {dateTime.format(new Date(updatedAt.replace(' ', 'T') + (updatedAt.includes('T') ? '' : 'Z')))}
+          {dateTime.format(
+            new Date(updatedAt.replace(' ', 'T') + (updatedAt.includes('T') ? '' : 'Z')),
+          )}
         </small>
       )}
     </div>
@@ -152,17 +185,25 @@ function ChannelHealth({ row, channel }: { row: OverviewWorkspace; channel: Supp
 
 function QuotaButton({ slug, onQuota }: { slug: string; onQuota: (slug: string) => void }) {
   return (
-    <button type="button" class={cx(link, 'bg-transparent p-0 text-left')} data-overview-quota={slug} onClick={() => onQuota(slug)}>
+    <button
+      type="button"
+      class={cx(link, 'bg-transparent p-0 text-left')}
+      data-overview-quota={slug}
+      onClick={() => onQuota(slug)}
+    >
       Editar limite
     </button>
   );
 }
 
 function visibleRows(overview: Overview) {
-  const search = ((document.getElementById('overviewSearch') as HTMLInputElement | null)?.value ?? '')
+  const search = (
+    (document.getElementById('overviewSearch') as HTMLInputElement | null)?.value ?? ''
+  )
     .toLocaleLowerCase('pt-BR')
     .trim();
-  const filter = (document.getElementById('overviewFilter') as HTMLSelectElement | null)?.value ?? '';
+  const filter =
+    (document.getElementById('overviewFilter') as HTMLSelectElement | null)?.value ?? '';
   const alerts = new Set(overview.alerts.map((alert) => alert.slug));
   return overview.workspaces.filter(
     (row) =>
@@ -177,15 +218,27 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div class="flex flex-col gap-1.5 rounded-xl border border-pz-line bg-pz-bg p-3.5">
       <dt class="text-[12px] font-medium text-pz-muted">{label}</dt>
-      <dd class="m-0 text-[22px] font-semibold leading-tight tracking-tight tabular-nums text-pz-ink">{value}</dd>
+      <dd class="m-0 text-[22px] font-semibold leading-tight tracking-tight tabular-nums text-pz-ink">
+        {value}
+      </dd>
     </div>
   );
 }
 
 export const firstStepList = [
   { key: 'created', label: 'Criar seu negócio' },
-  { key: 'settings', label: 'Contar sobre o negócio', where: 'Configurações', tab: 'workspace-settings' },
-  { key: 'catalog', label: 'Cadastrar o que você oferece', where: 'Catálogo', tab: 'catalogo/servicos' },
+  {
+    key: 'settings',
+    label: 'Contar sobre o negócio',
+    where: 'Configurações',
+    tab: 'workspace-settings',
+  },
+  {
+    key: 'catalog',
+    label: 'Cadastrar o que você oferece',
+    where: 'Catálogo',
+    tab: 'catalogo/servicos',
+  },
   { key: 'rule', label: 'Criar uma regra e testar no simulador', where: 'Regras', tab: 'regras' },
   { key: 'channel', label: 'Conectar o WhatsApp ou o Instagram', tab: 'whatsapp-conexao' },
   { key: 'active', label: 'Ligar a IA', where: 'Ativação', tab: 'ativacao' },
@@ -212,24 +265,38 @@ function FirstSteps({ row }: { row: OverviewWorkspace }) {
         </span>
       </div>
       <p class="m-0 text-[13px] text-pz-muted">
-        Siga esta ordem para a IA começar a atender seus clientes. O guia some quando a IA estiver ligada.
+        Siga esta ordem para a IA começar a atender seus clientes. O guia some quando a IA estiver
+        ligada.
       </p>
       <ol class="m-0 flex list-none flex-col divide-y divide-pz-line p-0">
         {firstStepList.map((step) => {
           const complete = done(step.key);
           const current = step === next;
           return (
-            <li key={step.key} class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm" data-step={step.key} data-done={String(complete)}>
+            <li
+              key={step.key}
+              class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm"
+              data-step={step.key}
+              data-done={String(complete)}
+            >
               <span
                 aria-hidden="true"
                 class={cx(
                   'grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold',
-                  complete ? 'border-pz-ink bg-pz-ink text-pz-on-primary' : 'border-pz-control text-pz-muted',
+                  complete
+                    ? 'border-pz-ink bg-pz-ink text-pz-on-primary'
+                    : 'border-pz-control text-pz-muted',
                 )}
               >
                 {complete ? '✓' : current ? <Diamond size={6} class="text-pz-accent" /> : ''}
               </span>
-              <span class={cx('mr-auto', complete ? 'text-pz-muted line-through decoration-pz-control' : 'text-pz-ink', current && 'font-semibold')}>
+              <span
+                class={cx(
+                  'mr-auto',
+                  complete ? 'text-pz-muted line-through decoration-pz-control' : 'text-pz-ink',
+                  current && 'font-semibold',
+                )}
+              >
                 {step.label}
                 {'where' in step && <span class="text-pz-muted font-normal"> ({step.where})</span>}
                 <span class="sr-only">{complete ? ' — concluído' : ' — pendente'}</span>
@@ -248,7 +315,13 @@ function FirstSteps({ row }: { row: OverviewWorkspace }) {
 }
 
 /** Visão geral da conta: alertas, resultados do período, cota e a lista de workspaces. */
-export function OverviewScreen({ state, actions }: { state: OverviewState; actions: OverviewActions }) {
+export function OverviewScreen({
+  state,
+  actions,
+}: {
+  state: OverviewState;
+  actions: OverviewActions;
+}) {
   const { overview } = state;
   const rows = overview ? visibleRows(overview) : [];
   const status = overview
@@ -273,7 +346,12 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
 
   return (
     <div class="mx-auto flex w-full max-w-[85rem] flex-col gap-4">
-      <p id="overviewStatus" role="status" class={cx('m-0 text-[13px]', state.error ? 'text-pz-danger' : 'text-pz-muted')} hidden={!status}>
+      <p
+        id="overviewStatus"
+        role="status"
+        class={cx('m-0 text-[13px]', state.error ? 'text-pz-danger' : 'text-pz-muted')}
+        hidden={!status}
+      >
         {status}
       </p>
 
@@ -283,7 +361,10 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
         aria-labelledby="overviewAlertHeading"
         class="flex flex-col gap-2 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5"
       >
-        <h2 id="overviewAlertHeading" class="m-0 flex items-center gap-2 text-base font-semibold text-pz-ink">
+        <h2
+          id="overviewAlertHeading"
+          class="m-0 flex items-center gap-2 text-base font-semibold text-pz-ink"
+        >
           <span aria-hidden="true" class="h-2 w-2 rotate-45 rounded-[1px] bg-pz-danger" />
           Alertas operacionais
         </h2>
@@ -292,9 +373,13 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
             const row = byslug.get(alert.slug);
             if (!row) return null;
             const connection = alert.kind === 'error' || alert.kind === 'disconnected';
-            const channel = 'channel' in alert && alert.channel === 'instagram' ? 'instagram' : 'whatsapp';
+            const channel =
+              'channel' in alert && alert.channel === 'instagram' ? 'instagram' : 'whatsapp';
             return (
-              <li key={alert.slug + alert.kind + index} class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
+              <li
+                key={alert.slug + alert.kind + index}
+                class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm"
+              >
                 <strong class="mr-auto font-semibold text-pz-ink">{row.name}</strong>
                 <span class={connection ? 'text-pz-danger' : 'text-pz-attention'}>
                   {connection ? channelNames[channel] + ' · ' : ''}
@@ -333,7 +418,10 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
           </FieldShell>
         }
       >
-        <dl id="overviewMetrics" class="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(10.5rem,100%),1fr))] gap-3">
+        <dl
+          id="overviewMetrics"
+          class="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(10.5rem,100%),1fr))] gap-3"
+        >
           {totals && (
             <>
               <Metric label="Leads recebidos" value={number.format(totals.leads)} />
@@ -355,7 +443,9 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
               <Meter used={pool.used} limit={pool.limit} />
               <p class="m-0 text-[13px] text-pz-muted">
                 {number.format(pool.allocated)} reservadas por limites de negócio
-                {pool.available !== null ? ' · ' + number.format(pool.available) + ' disponíveis' : ''}
+                {pool.available !== null
+                  ? ' · ' + number.format(pool.available) + ' disponíveis'
+                  : ''}
                 {pool.reset_at ? ' · Renova em ' + date.format(new Date(pool.reset_at)) : ''}
               </p>
             </>
@@ -393,11 +483,13 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
           <table class="w-full border-collapse text-left text-[13px]">
             <thead>
               <tr class="bg-pz-soft text-[12px] font-medium text-pz-muted">
-                {['Negócio', 'Canais', 'Leads', 'Agendamentos', 'Vendas', 'Limite', 'Ações'].map((label) => (
-                  <th key={label} scope="col" class="whitespace-nowrap px-3.5 py-2.5 font-medium">
-                    {label}
-                  </th>
-                ))}
+                {['Negócio', 'Canais', 'Leads', 'Agendamentos', 'Vendas', 'Limite', 'Ações'].map(
+                  (label) => (
+                    <th key={label} scope="col" class="whitespace-nowrap px-3.5 py-2.5 font-medium">
+                      {label}
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody id="overviewRows" class="divide-y divide-pz-line">
@@ -420,8 +512,10 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
                         class={cx(link, 'mt-1 block text-[12px]')}
                         href={workspacePath(row.slug, 'agenda')}
                       >
-                        {row.pending_attendance === 1 ? '1 pendência' : `${row.pending_attendance} pendências`} na
-                        Agenda
+                        {row.pending_attendance === 1
+                          ? '1 pendência'
+                          : `${row.pending_attendance} pendências`}{' '}
+                        na Agenda
                       </a>
                     )}
                     {row.pending_claims > 0 && (
@@ -430,8 +524,10 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
                         class={cx(link, 'mt-1 block text-[12px]')}
                         href={workspacePath(row.slug, 'crm')}
                       >
-                        {row.pending_claims === 1 ? '1 pagamento' : `${row.pending_claims} pagamentos`} para conferir no
-                        Funil
+                        {row.pending_claims === 1
+                          ? '1 pagamento'
+                          : `${row.pending_claims} pagamentos`}{' '}
+                        para conferir no Funil
                       </a>
                     )}
                   </th>
@@ -457,7 +553,12 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
                   <td class="px-3.5 py-3">
                     <Meter used={row.quota.used} limit={row.quota.limit} state={row.quota.state} />
                     {row.quota.state !== 'ok' && (
-                      <small class={cx(small, row.quota.state === 'exhausted' ? 'text-pz-danger' : 'text-pz-attention')}>
+                      <small
+                        class={cx(
+                          small,
+                          row.quota.state === 'exhausted' ? 'text-pz-danger' : 'text-pz-attention',
+                        )}
+                      >
                         {states[row.quota.state]}
                       </small>
                     )}
@@ -466,7 +567,12 @@ export function OverviewScreen({ state, actions }: { state: OverviewState; actio
                     <div class="flex min-w-[10rem] flex-col items-start gap-1">
                       {channels.map((channel) => {
                         const health = row[channel] ?? 'unconfigured';
-                        const label = health === 'unconfigured' ? 'Conectar' : health === 'connected' ? 'Ver conexão' : 'Reconectar';
+                        const label =
+                          health === 'unconfigured'
+                            ? 'Conectar'
+                            : health === 'connected'
+                              ? 'Ver conexão'
+                              : 'Reconectar';
                         return (
                           <a key={channel} class={link} href={connectionPath(row.slug, channel)}>
                             {label} {channelNames[channel]}

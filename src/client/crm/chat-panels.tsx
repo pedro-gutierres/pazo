@@ -1,11 +1,18 @@
 import { useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell } from '../components';
-import { type CrmDetail, type FollowupDetail, localDate, money, purchaseHistory } from './crm-shared';
+import {
+  type CrmDetail,
+  type FollowupDetail,
+  localDate,
+  money,
+  purchaseHistory,
+} from './crm-shared';
 import { OpportunityForm, type OpportunitySave } from './opportunity-form';
 
 const heading = 'm-0 text-[13px] font-semibold text-pz-ink';
 const hint = 'm-0 text-[13px] text-pz-muted';
-const chip = 'inline-flex h-[22px] max-w-full items-center truncate rounded bg-pz-soft px-2 text-xs font-medium text-pz-ink';
+const chip =
+  'inline-flex h-[22px] max-w-full items-center truncate rounded bg-pz-soft px-2 text-xs font-medium text-pz-ink';
 
 /** Etapa do funil da conversa aberta, só para leitura: a IA e a agenda a atualizam e as exceções se editam no Funil. */
 export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
@@ -16,7 +23,11 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
       <div class="flex flex-wrap gap-1">
         <span class={chip}>
           {stage && (
-            <span aria-hidden="true" class="mr-1.5 h-2 w-2 shrink-0 rotate-45 rounded-[1px]" style={{ background: stage.color }} />
+            <span
+              aria-hidden="true"
+              class="mr-1.5 h-2 w-2 shrink-0 rotate-45 rounded-[1px]"
+              style={{ background: stage.color }}
+            />
           )}
           {stage?.name ?? '—'}
         </span>
@@ -26,14 +37,20 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
           </span>
         ))}
       </div>
-      {crm.stage_kind === 'won' && crm.sale_count > 0 && <p class={hint}>{money(crm.sales_total_cents)}</p>}
+      {crm.stage_kind === 'won' && crm.sale_count > 0 && (
+        <p class={hint}>{money(crm.sales_total_cents)}</p>
+      )}
       {purchaseHistory(crm) && (
         <p data-purchase-history class={hint}>
           {purchaseHistory(crm)}
         </p>
       )}
       {crm.payment_claims?.map((claim) => (
-        <p key={claim.product_name} data-payment-claim class="m-0 rounded-lg bg-pz-soft px-3 py-2 text-[13px] text-pz-ink">
+        <p
+          key={claim.product_name}
+          data-payment-claim
+          class="m-0 rounded-lg bg-pz-soft px-3 py-2 text-[13px] text-pz-ink"
+        >
           O contato disse que pagou {claim.product_name}
           {claim.value_cents ? ` (${money(claim.value_cents)})` : ''}.{' '}
           <a href="#crm" class="font-medium underline underline-offset-2">
@@ -46,7 +63,13 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
 }
 
 /** Situação do follow-up automático da conversa: autorização, pausa e descadastro. */
-export function ChatFollowup({ followup, onSave }: { followup: FollowupDetail; onSave: (body: object) => Promise<void> }) {
+export function ChatFollowup({
+  followup,
+  onSave,
+}: {
+  followup: FollowupDetail;
+  onSave: (body: object) => Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [source, setSource] = useState('');
@@ -70,9 +93,13 @@ export function ChatFollowup({ followup, onSave }: { followup: FollowupDetail; o
   return (
     <>
       <h4 class={heading}>Follow-up</h4>
-      {followup.next_scheduled_at && <p class={hint}>Próximo envio · {localDate(followup.next_scheduled_at)}</p>}
+      {followup.next_scheduled_at && (
+        <p class={hint}>Próximo envio · {localDate(followup.next_scheduled_at)}</p>
+      )}
       <p class={hint}>{consent}</p>
-      {followup.consent_active && followup.followup_consent_source && <p class={hint}>{followup.followup_consent_source}</p>}
+      {followup.consent_active && followup.followup_consent_source && (
+        <p class={hint}>{followup.followup_consent_source}</p>
+      )}
       <Button
         class="min-h-9 self-start px-3 text-[13px]"
         disabled={busy}
@@ -80,7 +107,9 @@ export function ChatFollowup({ followup, onSave }: { followup: FollowupDetail; o
       >
         {followup.followup_paused ? 'Retomar follow-up' : 'Pausar follow-up'}
       </Button>
-      {Boolean(followup.followup_paused) && <p class={hint}>Ao retomar, a cadência aguarda uma nova interação elegível.</p>}
+      {Boolean(followup.followup_paused) && (
+        <p class={hint}>Ao retomar, a cadência aguarda uma nova interação elegível.</p>
+      )}
       {followup.consent_active ? (
         <Button
           variant="danger"
@@ -109,7 +138,12 @@ export function ChatFollowup({ followup, onSave }: { followup: FollowupDetail; o
               class={cx(controlClass, 'h-10 text-sm')}
             />
           </FieldShell>
-          <Button type="submit" variant="primary" class="min-h-9 self-start px-3 text-[13px]" disabled={busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            class="min-h-9 self-start px-3 text-[13px]"
+            disabled={busy}
+          >
             Registrar autorização
           </Button>
         </form>

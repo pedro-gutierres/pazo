@@ -54,7 +54,11 @@ function Professional({ professional }: { professional: AgendaProfessional }) {
   if (!professional) return null;
   return (
     <span class="inline-flex max-w-full items-center gap-1.5 rounded bg-pz-soft px-2 py-0.5 text-xs font-medium text-pz-ink">
-      <span aria-hidden="true" class="h-2 w-2 shrink-0 rotate-45 rounded-[1px]" style={{ background: professional.color }} />
+      <span
+        aria-hidden="true"
+        class="h-2 w-2 shrink-0 rotate-45 rounded-[1px]"
+        style={{ background: professional.color }}
+      />
       <span class="truncate">{professional.name}</span>
     </span>
   );
@@ -76,7 +80,11 @@ export function CalendarGrid({ leading, days }: { leading: number; days: Calenda
           type="button"
           data-cal-date={day.key}
           aria-pressed={day.selected}
-          aria-label={day.count ? `${day.day}, ${day.count} ${day.count === 1 ? 'atendimento' : 'atendimentos'}` : undefined}
+          aria-label={
+            day.count
+              ? `${day.day}, ${day.count} ${day.count === 1 ? 'atendimento' : 'atendimentos'}`
+              : undefined
+          }
           class={cx(
             'flex min-h-[64px] flex-col justify-between gap-1 rounded-lg border p-1.5 text-left transition-colors sm:p-2',
             'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-pz-accent',
@@ -90,7 +98,12 @@ export function CalendarGrid({ leading, days }: { leading: number; days: Calenda
           <span class="flex items-center justify-between gap-1">
             <span class="text-[13px] font-semibold tabular-nums">{day.day}</span>
             {day.today && (
-              <span class={cx('hidden text-[10px] font-semibold sm:inline', day.selected ? 'text-pz-on-primary' : 'text-pz-accent')}>
+              <span
+                class={cx(
+                  'hidden text-[10px] font-semibold sm:inline',
+                  day.selected ? 'text-pz-on-primary' : 'text-pz-accent',
+                )}
+              >
                 Hoje
               </span>
             )}
@@ -100,13 +113,28 @@ export function CalendarGrid({ leading, days }: { leading: number; days: Calenda
               aria-hidden="true"
               class={cx(
                 'flex items-center gap-1 truncate text-[10px] font-medium',
-                day.selected ? 'text-pz-on-primary' : day.pending ? 'text-pz-attention' : 'text-pz-muted',
+                day.selected
+                  ? 'text-pz-on-primary'
+                  : day.pending
+                    ? 'text-pz-attention'
+                    : 'text-pz-muted',
               )}
             >
-              <span class={cx('h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px]', day.selected ? 'bg-current' : day.pending ? 'bg-pz-attention-mark' : 'bg-pz-muted')} />
+              <span
+                class={cx(
+                  'h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px]',
+                  day.selected
+                    ? 'bg-current'
+                    : day.pending
+                      ? 'bg-pz-attention-mark'
+                      : 'bg-pz-muted',
+                )}
+              />
               <span class="truncate">
                 {day.count}
-                <span class="hidden sm:inline">{day.count === 1 ? ' atendimento' : ' atendimentos'}</span>
+                <span class="hidden sm:inline">
+                  {day.count === 1 ? ' atendimento' : ' atendimentos'}
+                </span>
               </span>
             </span>
           )}
@@ -121,7 +149,10 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
   if (!items.length)
     return (
       <div class="flex flex-col items-center gap-2 p-8 text-center">
-        <span aria-hidden="true" class="h-2.5 w-2.5 rotate-45 rounded-[2px] border border-pz-control" />
+        <span
+          aria-hidden="true"
+          class="h-2.5 w-2.5 rotate-45 rounded-[2px] border border-pz-control"
+        />
         <p class="m-0 text-[13px] text-pz-muted">Nenhum agendamento neste dia.</p>
       </div>
     );
@@ -130,13 +161,22 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
       {items.map((item) => {
         const Icon = item.channel === 'instagram' ? InstagramIcon : WhatsAppIcon;
         return (
-          <article key={item.id} class="flex flex-col gap-2.5 rounded-xl border border-pz-line bg-pz-panel p-3.5 transition-colors hover:border-pz-control">
+          <article
+            key={item.id}
+            class="flex flex-col gap-2.5 rounded-xl border border-pz-line bg-pz-panel p-3.5 transition-colors hover:border-pz-control"
+          >
             <div class="flex items-start justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2.5">
-                <span class="shrink-0 rounded-md bg-pz-soft px-2 py-1 text-[13px] font-semibold tabular-nums text-pz-ink">{item.time}</span>
+                <span class="shrink-0 rounded-md bg-pz-soft px-2 py-1 text-[13px] font-semibold tabular-nums text-pz-ink">
+                  {item.time}
+                </span>
                 <div class="min-w-0">
-                  <h4 class="m-0 truncate text-sm font-semibold leading-tight text-pz-ink">{item.patient}</h4>
-                  <span class="block truncate text-[12px] tabular-nums text-pz-muted">{item.contact}</span>
+                  <h4 class="m-0 truncate text-sm font-semibold leading-tight text-pz-ink">
+                    {item.patient}
+                  </h4>
+                  <span class="block truncate text-[12px] tabular-nums text-pz-muted">
+                    {item.contact}
+                  </span>
                 </div>
               </div>
               <StatusBadge status={item.status} />
@@ -174,9 +214,21 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
                 data-app-id={item.id}
                 title="Excluir agendamento"
                 aria-label="Excluir agendamento"
-                class={cx(small, 'border-transparent px-2 text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger')}
+                class={cx(
+                  small,
+                  'border-transparent px-2 text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger',
+                )}
               >
-                <svg aria-hidden="true" viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  class="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.2a1.5 1.5 0 001.5 1.3h6.4a1.5 1.5 0 001.5-1.3L17.5 7M10 11v6M14 11v6" />
                 </svg>
               </button>
@@ -249,7 +301,15 @@ export function AppointmentFilters({ onChange }: { onChange: () => void }) {
   return (
     <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
       <span class="relative block w-full sm:w-64">
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pz-muted" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pz-muted"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        >
           <circle cx="11" cy="11" r="6.5" />
           <path d="M20 20l-4.4-4.4" />
         </svg>
@@ -263,14 +323,24 @@ export function AppointmentFilters({ onChange }: { onChange: () => void }) {
         />
       </span>
       <span class="block w-full sm:w-52">
-        <SelectControl id="appointmentStatusFilter" aria-label="Situação" defaultValue="todos" options={statusFilters} onChange={onChange} />
+        <SelectControl
+          id="appointmentStatusFilter"
+          aria-label="Situação"
+          defaultValue="todos"
+          options={statusFilters}
+          onChange={onChange}
+        />
       </span>
     </div>
   );
 }
 
 /** Filtro da lista do dia; o valor fica no `<select>` nativo, lido por quem desenha o dia. */
-export function ProfessionalFilter({ professionals }: { professionals: { id: number; name: string }[] }) {
+export function ProfessionalFilter({
+  professionals,
+}: {
+  professionals: { id: number; name: string }[];
+}) {
   const options: SelectOption[] = [
     { value: '', label: 'Todos os atendimentos' },
     ...(professionals.length
@@ -279,7 +349,14 @@ export function ProfessionalFilter({ professionals }: { professionals: { id: num
           label: professional.name,
           ...(index === 0 ? { 'data-divider-before': '' } : {}),
         }))
-      : [{ value: 'none', label: 'Sem profissionais cadastrados', disabled: true, 'data-divider-before': '' }]),
+      : [
+          {
+            value: 'none',
+            label: 'Sem profissionais cadastrados',
+            disabled: true,
+            'data-divider-before': '',
+          },
+        ]),
   ];
   return (
     <SelectControl

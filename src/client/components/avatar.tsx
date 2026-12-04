@@ -12,17 +12,29 @@ const tones: Record<AvatarTone, string> = {
 /** Até duas iniciais do nome, em maiúsculas. */
 export function initials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? '').slice(0, 2);
+  const letters =
+    words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? '').slice(0, 2);
   return letters.toLocaleUpperCase('pt-BR') || '?';
 }
 
 /** Avatar em losango, a forma da logo do Pazo. As iniciais ficam retas. */
-export function Avatar({ name, tone = 'neutral', size = 36 }: { name: string; tone?: AvatarTone; size?: number }) {
+export function Avatar({
+  name,
+  tone = 'neutral',
+  size = 36,
+}: {
+  name: string;
+  tone?: AvatarTone;
+  size?: number;
+}) {
   return (
     <span
       role="img"
       aria-label={name}
-      class={cx('inline-flex shrink-0 rotate-45 items-center justify-center rounded-[30%] font-pz font-semibold', tones[tone])}
+      class={cx(
+        'inline-flex shrink-0 rotate-45 items-center justify-center rounded-[30%] font-pz font-semibold',
+        tones[tone],
+      )}
       style={{ width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.36)}px` }}
     >
       <span class="-rotate-45" aria-hidden="true">

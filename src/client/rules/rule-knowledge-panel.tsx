@@ -42,14 +42,19 @@ function Offers({ offers }: { offers: KnowledgeOffers }) {
   return (
     <ol class="m-0 flex list-none flex-col gap-2 p-0">
       {offers.items.map((item, index) => (
-        <li key={item.name + index} class="flex items-start gap-3 rounded-lg bg-pz-soft px-3 py-2.5">
+        <li
+          key={item.name + index}
+          class="flex items-start gap-3 rounded-lg bg-pz-soft px-3 py-2.5"
+        >
           <span class="text-sm font-semibold tabular-nums text-pz-accent">{`${index + 1}º`}</span>
           <span class="flex min-w-0 flex-col gap-0.5">
             <span class="flex flex-wrap items-center gap-2">
               <strong class="text-sm font-semibold text-pz-ink">{item.name}</strong>
               {item.note && <Badge tone="success">{item.note}</Badge>}
             </span>
-            {item.guidance && <span class="text-[13px] text-pz-muted">{`Quando oferecer: ${item.guidance}`}</span>}
+            {item.guidance && (
+              <span class="text-[13px] text-pz-muted">{`Quando oferecer: ${item.guidance}`}</span>
+            )}
           </span>
         </li>
       ))}
@@ -78,8 +83,18 @@ export function RuleKnowledgePanel({ state }: { state: KnowledgeState }) {
           <ul class="m-0 flex list-none flex-col gap-2 p-0">
             {state.channels.map((item) => (
               <li key={item.channel} class="flex items-start gap-2.5">
-                <span class={item.channel === 'whatsapp' ? 'mt-0.5 text-pz-whatsapp' : 'mt-0.5 text-pz-instagram'}>
-                  {item.channel === 'whatsapp' ? <WhatsAppIcon size={16} /> : <InstagramIcon size={16} />}
+                <span
+                  class={
+                    item.channel === 'whatsapp'
+                      ? 'mt-0.5 text-pz-whatsapp'
+                      : 'mt-0.5 text-pz-instagram'
+                  }
+                >
+                  {item.channel === 'whatsapp' ? (
+                    <WhatsAppIcon size={16} />
+                  ) : (
+                    <InstagramIcon size={16} />
+                  )}
                 </span>
                 <Fact
                   fact={{
@@ -93,7 +108,10 @@ export function RuleKnowledgePanel({ state }: { state: KnowledgeState }) {
             ))}
           </ul>
         ) : (
-          <Note>Esta regra ainda não está ligada a nenhum canal. Escolha a regra de cada canal em Ativação.</Note>
+          <Note>
+            Esta regra ainda não está ligada a nenhum canal. Escolha a regra de cada canal em
+            Ativação.
+          </Note>
         )}
       </Section>
     </div>

@@ -35,7 +35,13 @@ const sections: { id: EditorSection; tab: string; label: string }[] = [
   { id: 'ruleKnowledge', tab: 'ruleKnowledgeTab', label: 'O que a IA sabe' },
 ];
 
-export function EditorHeader({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+export function EditorHeader({
+  state,
+  actions,
+}: {
+  state: EditorShellState;
+  actions: EditorShellActions;
+}) {
   const title =
     state.step === 1
       ? state.editing
@@ -69,10 +75,19 @@ export function EditorHeader({ state, actions }: { state: EditorShellState; acti
   );
 }
 
-export function ObjectivePicker({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+export function ObjectivePicker({
+  state,
+  actions,
+}: {
+  state: EditorShellState;
+  actions: EditorShellActions;
+}) {
   return (
     <div class="flex flex-col gap-5" key={state.pickerKey}>
-      <fieldset class="m-0 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2" data-pazo-field-group>
+      <fieldset
+        class="m-0 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2"
+        data-pazo-field-group
+      >
         <legend class="sr-only">Objetivo da regra</legend>
         {ruleObjectives.map((key) => {
           const title = ruleDescriptions[key].label;
@@ -94,7 +109,10 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
                 <span class="flex min-w-0 flex-col gap-0.5">
                   <strong class="block min-w-0 text-base font-semibold text-pz-ink">{title}</strong>
                   {recommended && (
-                    <span data-rule-objective-recommended class="inline-flex items-center gap-1.5 text-[12px] text-pz-accent">
+                    <span
+                      data-rule-objective-recommended
+                      class="inline-flex items-center gap-1.5 text-[12px] text-pz-accent"
+                    >
                       <Diamond size={5} />
                       Combina com o seu negócio
                     </span>
@@ -122,7 +140,13 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
   );
 }
 
-export function RuleTabs({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+export function RuleTabs({
+  state,
+  actions,
+}: {
+  state: EditorShellState;
+  actions: EditorShellActions;
+}) {
   const available = sections.filter((item) => item.id !== 'ruleReplies' || state.showReplies);
   const select = (section: EditorSection, focus = false) => {
     actions.onSection(section);
@@ -146,41 +170,54 @@ export function RuleTabs({ state, actions }: { state: EditorShellState; actions:
   };
   return (
     <>
-    <div role="tablist" aria-label="Seções da regra" class="flex flex-wrap gap-1 border-b border-pz-line">
-      {sections.map((item) => {
-        const selected = state.section === item.id;
-        const index = available.findIndex((entry) => entry.id === item.id);
-        return (
-          <button
-            key={item.id}
-            id={item.tab}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            aria-controls={item.id}
-            tabindex={selected ? 0 : -1}
-            hidden={index < 0}
-            onClick={() => select(item.id)}
-            onKeyDown={(event) => onKeyDown(event, index)}
-            class={cx(
-              '-mb-px min-h-11 border-b-2 px-3 text-sm font-medium transition-colors',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
-              selected ? 'border-pz-accent text-pz-ink' : 'border-transparent text-pz-muted hover:text-pz-ink',
-            )}
-          >
-            {item.label}
-          </button>
-        );
-      })}
-    </div>
-    <p id="ruleTabsHint" class="m-0 mt-2 text-[13px] text-pz-muted">
-      Só a Configuração é obrigatória. As outras abas deixam a IA mais afiada e podem ficar para depois.
-    </p>
+      <div
+        role="tablist"
+        aria-label="Seções da regra"
+        class="flex flex-wrap gap-1 border-b border-pz-line"
+      >
+        {sections.map((item) => {
+          const selected = state.section === item.id;
+          const index = available.findIndex((entry) => entry.id === item.id);
+          return (
+            <button
+              key={item.id}
+              id={item.tab}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={item.id}
+              tabindex={selected ? 0 : -1}
+              hidden={index < 0}
+              onClick={() => select(item.id)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+              class={cx(
+                '-mb-px min-h-11 border-b-2 px-3 text-sm font-medium transition-colors',
+                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
+                selected
+                  ? 'border-pz-accent text-pz-ink'
+                  : 'border-transparent text-pz-muted hover:text-pz-ink',
+              )}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+      <p id="ruleTabsHint" class="m-0 mt-2 text-[13px] text-pz-muted">
+        Só a Configuração é obrigatória. As outras abas deixam a IA mais afiada e podem ficar para
+        depois.
+      </p>
     </>
   );
 }
 
-export function EditorFooter({ state, actions }: { state: EditorShellState; actions: EditorShellActions }) {
+export function EditorFooter({
+  state,
+  actions,
+}: {
+  state: EditorShellState;
+  actions: EditorShellActions;
+}) {
   return (
     <div class="flex flex-col gap-3">
       <p
@@ -205,7 +242,13 @@ export function EditorFooter({ state, actions }: { state: EditorShellState; acti
           <Button id="simulateDraftRule" onClick={actions.onSimulate}>
             Simular rascunho
           </Button>
-          <Button id="saveRule" type="submit" variant="primary" formNoValidate disabled={state.writing}>
+          <Button
+            id="saveRule"
+            type="submit"
+            variant="primary"
+            formNoValidate
+            disabled={state.writing}
+          >
             {state.editing ? 'Salvar alterações' : 'Criar regra'}
           </Button>
         </div>

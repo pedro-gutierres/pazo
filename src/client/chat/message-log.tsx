@@ -14,7 +14,14 @@ import {
 
 export type MessageContent =
   | { type: 'text'; text: string }
-  | { type: 'audio'; src?: string; download?: string; transcript?: string; caption?: string; unavailable: string }
+  | {
+      type: 'audio';
+      src?: string;
+      download?: string;
+      transcript?: string;
+      caption?: string;
+      unavailable: string;
+    }
   | { type: 'image'; src?: string; download?: string; caption?: string; unavailable: string }
   | { type: 'file'; text: string; label: string; href: string };
 
@@ -29,7 +36,9 @@ export type LogMessage = {
   extras: MessageExtra[];
 };
 
-export type LogItem = { kind: 'day'; key: string; label: string } | { kind: 'message'; message: LogMessage };
+export type LogItem =
+  | { kind: 'day'; key: string; label: string }
+  | { kind: 'message'; message: LogMessage };
 
 export type MessageLogState = {
   /** idle: nenhuma conversa aberta; opening: carregando a conversa escolhida. */
@@ -100,7 +109,14 @@ function Message({ message, actions }: { message: LogMessage; actions: MessageLo
             onOpen={() => actions.onImage(message.id, extra.attachment)}
           />
         ) : (
-          <audio key={extra.attachment} controls preload="metadata" src={extra.src} aria-label="Áudio da conversa" class="max-w-full" />
+          <audio
+            key={extra.attachment}
+            controls
+            preload="metadata"
+            src={extra.src}
+            aria-label="Áudio da conversa"
+            class="max-w-full"
+          />
         ),
       )}
     </ChatBubble>
@@ -108,11 +124,21 @@ function Message({ message, actions }: { message: LogMessage; actions: MessageLo
 }
 
 function Placeholder({ children }: { children: ComponentChildren }) {
-  return <div class="m-auto flex flex-col items-center gap-3 p-6 text-center text-[13px] text-pz-muted">{children}</div>;
+  return (
+    <div class="m-auto flex flex-col items-center gap-3 p-6 text-center text-[13px] text-pz-muted">
+      {children}
+    </div>
+  );
 }
 
 /** Histórico da conversa aberta, com divisões por dia e as mídias de cada mensagem. */
-export function MessageLog({ state, actions }: { state: MessageLogState; actions: MessageLogActions }) {
+export function MessageLog({
+  state,
+  actions,
+}: {
+  state: MessageLogState;
+  actions: MessageLogActions;
+}) {
   if (state.status === 'idle') {
     const Icon = state.channel === 'instagram' ? InstagramIcon : WhatsAppIcon;
     return (
@@ -121,21 +147,32 @@ export function MessageLog({ state, actions }: { state: MessageLogState; actions
           id="chatEmptyChannelIcon"
           class={
             'flex h-14 w-14 items-center justify-center rounded-2xl ' +
-            (state.channel === 'instagram' ? 'bg-pz-instagram-soft text-pz-instagram' : 'bg-pz-whatsapp-soft text-pz-whatsapp')
+            (state.channel === 'instagram'
+              ? 'bg-pz-instagram-soft text-pz-instagram'
+              : 'bg-pz-whatsapp-soft text-pz-whatsapp')
           }
         >
           <Icon size={26} />
         </span>
-        <p class="m-0 font-medium text-pz-ink">Selecione um contato na lista ao lado para ver o histórico.</p>
+        <p class="m-0 font-medium text-pz-ink">
+          Selecione um contato na lista ao lado para ver o histórico.
+        </p>
       </Placeholder>
     );
   }
   if (state.status === 'opening') return <Placeholder>Abrindo conversa…</Placeholder>;
-  if (state.status === 'empty') return <Placeholder>Nenhuma mensagem nesta conversa ainda.</Placeholder>;
+  if (state.status === 'empty')
+    return <Placeholder>Nenhuma mensagem nesta conversa ainda.</Placeholder>;
   return (
     <>
       {state.older && (
-        <Button variant="secondary" class="self-center" data-chat-action="older" disabled={state.loadingOlder} onClick={actions.onOlder}>
+        <Button
+          variant="secondary"
+          class="self-center"
+          data-chat-action="older"
+          disabled={state.loadingOlder}
+          onClick={actions.onOlder}
+        >
           Carregar mensagens anteriores
         </Button>
       )}

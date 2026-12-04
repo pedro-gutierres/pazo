@@ -17,7 +17,11 @@ const secondary = cx(action, 'border border-pz-control bg-pz-panel text-pz-ink h
 const danger = cx(action, 'text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger');
 
 function RoleBadge({ role }: { role: TeamRole }) {
-  return <Badge tone={role === 'admin' ? 'ai' : 'neutral'}>{role === 'admin' ? 'Gestor' : 'Atendente'}</Badge>;
+  return (
+    <Badge tone={role === 'admin' ? 'ai' : 'neutral'}>
+      {role === 'admin' ? 'Gestor' : 'Atendente'}
+    </Badge>
+  );
 }
 
 type Rows = { people: TeamPerson[]; kind: 'member' | 'invite' };
@@ -80,7 +84,11 @@ export function WorkspaceChecks({
   selected: string[];
 }) {
   if (!workspaces.length)
-    return <p class="col-span-full m-0 text-[13px] text-pz-muted">Nenhum negócio ativo cadastrado ainda.</p>;
+    return (
+      <p class="col-span-full m-0 text-[13px] text-pz-muted">
+        Nenhum negócio ativo cadastrado ainda.
+      </p>
+    );
   return (
     <>
       {workspaces.map((workspace) => (

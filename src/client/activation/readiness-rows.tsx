@@ -16,7 +16,9 @@ export function ReadinessRows({ rows }: { rows: ReadinessRow[] }) {
         <tr key={row.key} class="align-top">
           <th scope="row" class="px-4 py-3 text-left font-semibold text-pz-ink">
             {row.title}
-            {row.detail && <span class="block text-[12px] font-normal text-pz-muted">{row.detail}</span>}
+            {row.detail && (
+              <span class="block text-[12px] font-normal text-pz-muted">{row.detail}</span>
+            )}
           </th>
           <td class="px-4 py-3">
             <span class="flex flex-wrap items-center gap-x-3 gap-y-1.5">

@@ -17,7 +17,11 @@ import {
 } from '../components';
 import { MicIcon, PaperclipIcon, SendIcon, StopIcon } from '../components/icons';
 
-export type SimulationMedia = { name: string; url: string; kind: 'audio' | 'image' | 'pdf' | 'text' };
+export type SimulationMedia = {
+  name: string;
+  url: string;
+  kind: 'audio' | 'image' | 'pdf' | 'text';
+};
 export type SimulationTurn = {
   id: string;
   role: 'user' | 'assistant';
@@ -83,7 +87,12 @@ function TurnBody({ turn, onImage }: { turn: SimulationTurn; onImage: (url: stri
           unavailable="Áudio indisponível"
         />
       ) : media?.kind === 'image' ? (
-        <ChatImage id={turn.id} src={media.url} caption={turn.content || undefined} onOpen={() => onImage(media.url)} />
+        <ChatImage
+          id={turn.id}
+          src={media.url}
+          caption={turn.content || undefined}
+          onOpen={() => onImage(media.url)}
+        />
       ) : (
         <>
           {media && <ChatFile name={media.name} href={media.url} />}
@@ -102,7 +111,13 @@ function TurnBody({ turn, onImage }: { turn: SimulationTurn; onImage: (url: stri
 }
 
 /** Conversa de teste com a IA, usando a regra escolhida ou o rascunho do editor. */
-export function SimulationPanel({ state, actions }: { state: SimulationPanelState; actions: SimulationPanelActions }) {
+export function SimulationPanel({
+  state,
+  actions,
+}: {
+  state: SimulationPanelState;
+  actions: SimulationPanelActions;
+}) {
   const log = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const count = state.turns.length + (state.pending ? 1 : 0);
@@ -120,7 +135,9 @@ export function SimulationPanel({ state, actions }: { state: SimulationPanelStat
             <span
               class={cx(
                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
-                state.channel === 'instagram' ? 'bg-pz-instagram-soft text-pz-instagram' : 'bg-pz-whatsapp-soft text-pz-whatsapp',
+                state.channel === 'instagram'
+                  ? 'bg-pz-instagram-soft text-pz-instagram'
+                  : 'bg-pz-whatsapp-soft text-pz-whatsapp',
               )}
             >
               <ChannelIcon size={18} />
@@ -159,7 +176,11 @@ export function SimulationPanel({ state, actions }: { state: SimulationPanelStat
             aria-label="Canal da simulação"
             aria-describedby="simulationChannelHint"
             value={state.channel}
-            onChange={(event) => actions.onChannel(event.currentTarget.value === 'instagram' ? 'instagram' : 'whatsapp')}
+            onChange={(event) =>
+              actions.onChannel(
+                event.currentTarget.value === 'instagram' ? 'instagram' : 'whatsapp',
+              )
+            }
             options={Object.entries(channelNames).map(([value, label]) => ({ value, label }))}
           />
         </div>
@@ -174,8 +195,12 @@ export function SimulationPanel({ state, actions }: { state: SimulationPanelStat
             />
             Simular como cliente antigo
           </label>
-          <p id="simulationChannelHint" class="m-0 text-[12px] leading-snug text-pz-muted sm:max-w-sm sm:text-right">
-            O canal escolhido apenas contextualiza a simulação e não indica qual regra está em uso no atendimento real.
+          <p
+            id="simulationChannelHint"
+            class="m-0 text-[12px] leading-snug text-pz-muted sm:max-w-sm sm:text-right"
+          >
+            O canal escolhido apenas contextualiza a simulação e não indica qual regra está em uso
+            no atendimento real.
           </p>
         </div>
       </header>
@@ -188,15 +213,24 @@ export function SimulationPanel({ state, actions }: { state: SimulationPanelStat
       >
         {turns.length ? (
           turns.map((turn) => (
-            <ChatBubble key={turn.id} author={turn.role === 'user' ? 'customer' : 'ai'} time={turn.time}>
+            <ChatBubble
+              key={turn.id}
+              author={turn.role === 'user' ? 'customer' : 'ai'}
+              time={turn.time}
+            >
               <TurnBody turn={turn} onImage={actions.onImage} />
             </ChatBubble>
           ))
         ) : (
-          <p class="m-auto text-center text-sm text-pz-muted">Escreva como se fosse um cliente do negócio.</p>
+          <p class="m-auto text-center text-sm text-pz-muted">
+            Escreva como se fosse um cliente do negócio.
+          </p>
         )}
       </div>
-      <div id="simulationComposer" class="flex flex-col gap-2 border-t border-pz-line px-3 py-3 sm:px-4">
+      <div
+        id="simulationComposer"
+        class="flex flex-col gap-2 border-t border-pz-line px-3 py-3 sm:px-4"
+      >
         <form
           id="simulationForm"
           class="flex items-center gap-2"
@@ -245,11 +279,15 @@ export function SimulationPanel({ state, actions }: { state: SimulationPanelStat
             type="button"
             id="simulationRecord"
             aria-label={recording ? 'Concluir gravação' : 'Gravar áudio'}
-            disabled={!state.editable || state.recording === 'waiting' || state.recording === 'converting'}
+            disabled={
+              !state.editable || state.recording === 'waiting' || state.recording === 'converting'
+            }
             onClick={actions.onRecord}
             class={cx(
               'flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40',
-              recording ? 'bg-pz-danger-soft text-pz-danger' : 'text-pz-muted hover:bg-pz-soft hover:text-pz-ink',
+              recording
+                ? 'bg-pz-danger-soft text-pz-danger'
+                : 'text-pz-muted hover:bg-pz-soft hover:text-pz-ink',
             )}
           >
             {recording ? <StopIcon /> : <MicIcon />}
@@ -265,7 +303,12 @@ export function SimulationPanel({ state, actions }: { state: SimulationPanelStat
             <SendIcon size={16} />
           </button>
         </form>
-        <p id="simulationNotice" role="status" hidden={!state.status} class="m-0 px-1 text-[13px] text-pz-muted">
+        <p
+          id="simulationNotice"
+          role="status"
+          hidden={!state.status}
+          class="m-0 px-1 text-[13px] text-pz-muted"
+        >
           {state.status}
         </p>
         <div

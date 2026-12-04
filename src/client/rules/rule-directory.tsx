@@ -37,7 +37,10 @@ function ChannelLine({ channel, enabled, allow_catalog_actions }: RuleChannel) {
 
 function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActions }) {
   return (
-    <li class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5" data-rule-card={rule.id}>
+    <li
+      class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5"
+      data-rule-card={rule.id}
+    >
       <div class="flex flex-col items-start gap-2">
         <Badge tone="ai">{ruleDescriptions[rule.objective_type].label}</Badge>
         <button
@@ -61,7 +64,11 @@ function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActio
         <span class="text-xs font-medium text-pz-muted" data-rule-updated>
           Editada em {updatedLabel(rule.updated_at)}
         </span>
-        <Button variant="ghost" data-duplicate-rule-id={rule.id} onClick={() => actions.onDuplicate(rule.id)}>
+        <Button
+          variant="ghost"
+          data-duplicate-rule-id={rule.id}
+          onClick={() => actions.onDuplicate(rule.id)}
+        >
           Duplicar
         </Button>
       </div>
@@ -70,13 +77,22 @@ function RuleCard({ rule, actions }: { rule: ListedRule; actions: DirectoryActio
 }
 
 /** Lista de regras do negócio, em cartões, com a ação de criar. */
-export function RuleDirectory({ state, actions }: { state: DirectoryState; actions: DirectoryActions }) {
+export function RuleDirectory({
+  state,
+  actions,
+}: {
+  state: DirectoryState;
+  actions: DirectoryActions;
+}) {
   const rules = [...state.rules].sort((a, b) => collator.compare(a.name, b.name));
   return (
     <div class="flex flex-col gap-5">
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex max-w-2xl flex-col gap-1.5">
-          <h2 id="ruleDirectoryHeading" class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink">
+          <h2
+            id="ruleDirectoryHeading"
+            class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink"
+          >
             Regras
           </h2>
           <p class="m-0 text-base leading-normal text-pz-muted">

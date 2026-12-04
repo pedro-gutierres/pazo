@@ -9,7 +9,9 @@ export type BehaviorPanelState = {
   fallback: 'aguardar_especialista' | 'contato_suporte';
 };
 
-export type BehaviorPanelActions = { onFallback: (fallback: BehaviorPanelState['fallback']) => void };
+export type BehaviorPanelActions = {
+  onFallback: (fallback: BehaviorPanelState['fallback']) => void;
+};
 
 const delayHelp =
   'Quanto tempo a IA espera antes de responder. A contagem recomeça a cada nova mensagem, para juntar o que o cliente manda em sequência.\n\nUse 0 para responder na hora ou deixe em branco para o Pazo ajustar a espera sozinho, até 90 segundos.';
@@ -19,15 +21,24 @@ const voiceIdHelp =
   'Se deixar em branco, a IA usa uma voz feminina padrão.\n\nPara usar outra voz, crie ou escolha uma no ElevenLabs (serviço de vozes por IA) e cole aqui o ID da voz.';
 
 /** Campos da aba "Como a IA responde". Os valores ficam nos próprios campos do formulário. */
-export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelState; actions: BehaviorPanelActions }) {
+export function RuleBehaviorPanel({
+  state,
+  actions,
+}: {
+  state: BehaviorPanelState;
+  actions: BehaviorPanelActions;
+}) {
   const hideCard = state.objective === 'qualify_handoff';
   const support = state.objective === 'support_triage';
-  const hidePricing = hideCard || support || (state.objective === 'schedule_service' && state.onlyFreeServices);
+  const hidePricing =
+    hideCard || support || (state.objective === 'schedule_service' && state.onlyFreeServices);
   const productPricing = state.objective === 'sell_link';
   const showPhone = !hideCard && state.fallback === 'contato_suporte';
   return (
     <div class="flex flex-col gap-4">
-      <p class="m-0 text-sm text-pz-muted">Estes ajustes se aplicam aos canais que usarem esta regra.</p>
+      <p class="m-0 text-sm text-pz-muted">
+        Estes ajustes se aplicam aos canais que usarem esta regra.
+      </p>
       <FormSection title="Tom e mensagens">
         <div class="grid items-start gap-4 sm:grid-cols-2">
           <SelectField
@@ -99,7 +110,11 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
             disabled={hidePricing || productPricing}
             shell={{ 'data-pricing-options': 'general' }}
             options={[
-              { value: 'direto', label: 'Falar abertamente sobre preços de forma direta', selected: true },
+              {
+                value: 'direto',
+                label: 'Falar abertamente sobre preços de forma direta',
+                selected: true,
+              },
               { value: 'nunca', label: 'Nunca falar sobre preços' },
               { value: 'avaliacao', label: 'Falar que o preço depende de avaliação presencial' },
             ]}
@@ -124,7 +139,9 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
           disabled={hideCard}
           onChange={(event) =>
             actions.onFallback(
-              event.currentTarget.value === 'contato_suporte' ? 'contato_suporte' : 'aguardar_especialista',
+              event.currentTarget.value === 'contato_suporte'
+                ? 'contato_suporte'
+                : 'aguardar_especialista',
             )
           }
           options={[
@@ -137,7 +154,8 @@ export function RuleBehaviorPanel({ state, actions }: { state: BehaviorPanelStat
             },
             {
               value: 'contato_suporte',
-              label: 'Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)',
+              label:
+                'Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)',
               'data-fallback-option': 'support',
             },
           ]}

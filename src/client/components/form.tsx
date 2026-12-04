@@ -92,7 +92,10 @@ export function FieldShell({
   );
 }
 
-type SelectProps = Omit<PartialSelectHTMLAttributes<HTMLSelectElement>, 'id' | 'label' | 'class' | 'role' | 'multiple'> & {
+type SelectProps = Omit<
+  PartialSelectHTMLAttributes<HTMLSelectElement>,
+  'id' | 'label' | 'class' | 'role' | 'multiple'
+> & {
   id: string;
   label: string;
   options: SelectOption[];
@@ -102,7 +105,16 @@ type SelectProps = Omit<PartialSelectHTMLAttributes<HTMLSelectElement>, 'id' | '
   hidden?: boolean;
 };
 
-export function SelectField({ id, label, options, help, hint, shell, hidden, ...rest }: SelectProps) {
+export function SelectField({
+  id,
+  label,
+  options,
+  help,
+  hint,
+  shell,
+  hidden,
+  ...rest
+}: SelectProps) {
   return (
     <FieldShell id={id} label={label} help={help} hint={hint} hidden={hidden} {...shell}>
       <SelectControl
@@ -136,7 +148,10 @@ export function TextAreaField({ id, label, help, hint, ...rest }: TextAreaProps)
   );
 }
 
-type InputProps = Omit<PartialInputHTMLAttributes<HTMLInputElement>, 'id' | 'label' | 'class' | 'type' | 'role' | 'list'> & {
+type InputProps = Omit<
+  PartialInputHTMLAttributes<HTMLInputElement>,
+  'id' | 'label' | 'class' | 'type' | 'role' | 'list'
+> & {
   id: string;
   label: string;
   type?: 'text' | 'tel' | 'url' | 'email';
@@ -148,7 +163,17 @@ type InputProps = Omit<PartialInputHTMLAttributes<HTMLInputElement>, 'id' | 'lab
 };
 
 /** Campo de texto não controlado: o valor vive no próprio elemento do formulário. */
-export function InputField({ id, label, help, hint, type = 'text', inputClass, shell, hidden, ...rest }: InputProps) {
+export function InputField({
+  id,
+  label,
+  help,
+  hint,
+  type = 'text',
+  inputClass,
+  shell,
+  hidden,
+  ...rest
+}: InputProps) {
   return (
     <FieldShell id={id} label={label} help={help} hint={hint} hidden={hidden} {...shell}>
       <input

@@ -62,7 +62,10 @@ function Row({
   };
   const fieldId = `attendanceValue${item.id}`;
   return (
-    <li data-attendance-id={item.id} class="flex flex-col gap-3 border-t border-pz-line py-3.5 first:border-t-0 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between">
+    <li
+      data-attendance-id={item.id}
+      class="flex flex-col gap-3 border-t border-pz-line py-3.5 first:border-t-0 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between"
+    >
       <div class="min-w-0">
         <p class="m-0 text-sm font-semibold text-pz-ink">
           {item.name} <span class="font-normal text-pz-muted">· {item.service}</span>
@@ -102,13 +105,23 @@ function Row({
             <Button data-outcome="paid" disabled={busy} onClick={() => paid('paid')}>
               Aconteceu e foi pago
             </Button>
-            <Button data-outcome="unpaid" variant="ghost" disabled={busy} onClick={() => onAnswer(item, 'unpaid')}>
+            <Button
+              data-outcome="unpaid"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => onAnswer(item, 'unpaid')}
+            >
               Ainda não pagou
             </Button>
           </>
         )}
         {!receiving && (
-          <Button data-outcome="no_show" variant="ghost" disabled={busy} onClick={() => onAnswer(item, 'no_show')}>
+          <Button
+            data-outcome="no_show"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => onAnswer(item, 'no_show')}
+          >
             Não compareceu
           </Button>
         )}
@@ -140,7 +153,13 @@ function Section(props: {
       </div>
       <ul class="m-0 flex list-none flex-col p-0">
         {props.items.map((item) => (
-          <Row key={item.id} item={item} receiving={props.receiving} busy={props.busy === item.id} onAnswer={props.onAnswer} />
+          <Row
+            key={item.id}
+            item={item}
+            receiving={props.receiving}
+            busy={props.busy === item.id}
+            onAnswer={props.onAnswer}
+          />
         ))}
       </ul>
     </section>

@@ -2,7 +2,15 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { FollowupMode, TemplateVariable } from '../../crm/followup-contract';
 import type { FollowupTemplate } from '../../crm/followup-whatsapp';
-import { Badge, type BadgeTone, Button, controlClass, cx, FieldShell, SelectControl } from '../components';
+import {
+  Badge,
+  type BadgeTone,
+  Button,
+  controlClass,
+  cx,
+  FieldShell,
+  SelectControl,
+} from '../components';
 import { localDate, type Stage } from './crm-shared';
 
 export type FollowupStep = {
@@ -63,16 +71,31 @@ const sources = [
 const hint = 'm-0 text-[13px] text-pz-muted';
 const grid = 'grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-end gap-3';
 
-function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
+function Toggle({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  children: ComponentChildren;
+}) {
   return (
     <label
       class={cx(
         'inline-flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors',
         'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent',
-        checked ? 'border-pz-primary bg-pz-primary text-pz-on-primary' : 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
+        checked
+          ? 'border-pz-primary bg-pz-primary text-pz-on-primary'
+          : 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
       )}
     >
-      <input type="checkbox" class="sr-only" checked={checked} onChange={(event) => onChange(event.currentTarget.checked)} />
+      <input
+        type="checkbox"
+        class="sr-only"
+        checked={checked}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />
       {children}
     </label>
   );
@@ -93,7 +116,9 @@ function Templates({
   const known = templates?.some((item) => templateKey(item.name, item.language) === key);
   const options = [
     { value: '', label: 'Selecione um modelo aprovado' },
-    ...(key && !known ? [{ value: key, label: (step.template_name || '') + ' · ' + (step.template_language || '') }] : []),
+    ...(key && !known
+      ? [{ value: key, label: (step.template_name || '') + ' · ' + (step.template_language || '') }]
+      : []),
     ...(templates ?? []).map((item) => ({
       value: templateKey(item.name, item.language),
       label: item.name + ' · ' + item.language + (item.compatible ? '' : ' · incompatível'),
@@ -111,10 +136,16 @@ function Templates({
           value={key}
           options={options}
           onChange={(event) => {
-            const template = templates?.find((item) => templateKey(item.name, item.language) === event.currentTarget.value);
+            const template = templates?.find(
+              (item) => templateKey(item.name, item.language) === event.currentTarget.value,
+            );
             step.template_name = template?.name ?? null;
             step.template_language = template?.language ?? null;
-            step.template_params = (template?.slots ?? []).map((slot) => ({ ...slot, source: 'contact_name', fallback: '' }));
+            step.template_params = (template?.slots ?? []).map((slot) => ({
+              ...slot,
+              source: 'contact_name',
+              fallback: '',
+            }));
             onChange();
           }}
         />
@@ -122,13 +153,25 @@ function Templates({
       {current ? (
         <p class={cx(hint, 'whitespace-pre-line rounded-lg bg-pz-soft p-3')}>{current.preview}</p>
       ) : (
-        !templates && <p class={hint}>Clique em "Carregar modelos aprovados pela Meta" para alterar a seleção.</p>
+        !templates && (
+          <p class={hint}>
+            Clique em "Carregar modelos aprovados pela Meta" para alterar a seleção.
+          </p>
+        )
       )}
       {step.template_params.map((param, index) => {
         const field = `${id}-param-${index}`;
         return (
           <div key={field} class={grid}>
-            <FieldShell id={`${field}-source`} label={(param.component === 'header' ? 'Cabeçalho' : 'Corpo') + ' {{' + param.position + '}}'}>
+            <FieldShell
+              id={`${field}-source`}
+              label={
+                (param.component === 'header' ? 'Cabeçalho' : 'Corpo') +
+                ' {{' +
+                param.position +
+                '}}'
+              }
+            >
               <SelectControl
                 id={`${field}-source`}
                 labelledBy={`${field}-source-label`}
@@ -189,13 +232,22 @@ function Step({
   const setDelay = (text: string, next: DelayUnit) => {
     setDelayText(text);
     setUnitName(next);
-    step.delay_minutes = Math.max(1, Math.min(43200, Math.round(Number(text) * delayUnits[next].factor)));
+    step.delay_minutes = Math.max(
+      1,
+      Math.min(43200, Math.round(Number(text) * delayUnits[next].factor)),
+    );
     onChange();
   };
   return (
-    <section class="flex flex-col gap-4 rounded-xl border border-pz-line p-4" aria-labelledby={`${id}-heading`}>
+    <section
+      class="flex flex-col gap-4 rounded-xl border border-pz-line p-4"
+      aria-labelledby={`${id}-heading`}
+    >
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 id={`${id}-heading`} class="m-0 flex items-center gap-2 text-sm font-semibold text-pz-ink">
+        <h3
+          id={`${id}-heading`}
+          class="m-0 flex items-center gap-2 text-sm font-semibold text-pz-ink"
+        >
           Passo {index + 1}
           {!step.enabled && <Badge>Pausado</Badge>}
         </h3>
@@ -231,7 +283,10 @@ function Step({
             id={`${id}-unit`}
             labelledBy={`${id}-unit-label`}
             value={unitName}
-            options={Object.entries(delayUnits).map(([value, item]) => ({ value, label: item.label }))}
+            options={Object.entries(delayUnits).map(([value, item]) => ({
+              value,
+              label: item.label,
+            }))}
             onChange={(event) => setDelay(delayText, event.currentTarget.value as DelayUnit)}
           />
         </FieldShell>
@@ -254,7 +309,11 @@ function Step({
         <FieldShell
           id={`${id}-body`}
           label={step.message_mode === 'fixed' ? 'Mensagem' : 'Instrução breve para a IA'}
-          hint={step.message_mode === 'fixed' ? 'Use {{nome}} para o nome do contato e {{negocio}} para o nome do negócio.' : undefined}
+          hint={
+            step.message_mode === 'fixed'
+              ? 'Use {{nome}} para o nome do contato e {{negocio}} para o nome do negócio.'
+              : undefined
+          }
         >
           <textarea
             id={`${id}-body`}
@@ -300,7 +359,9 @@ function Step({
               key={name}
               checked={step.active_days.includes(day)}
               onChange={(on) => {
-                step.active_days = on ? [...step.active_days, day] : step.active_days.filter((item) => item !== day);
+                step.active_days = on
+                  ? [...step.active_days, day]
+                  : step.active_days.filter((item) => item !== day);
                 onChange();
               }}
             >
@@ -311,7 +372,8 @@ function Step({
       </fieldset>
       <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
         <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">
-          Estágios elegíveis <span class="font-normal text-pz-muted">(sem seleção: todos os abertos)</span>
+          Estágios elegíveis{' '}
+          <span class="font-normal text-pz-muted">(sem seleção: todos os abertos)</span>
         </legend>
         <div class="flex flex-wrap gap-1.5">
           {stages.map((stage) => (
@@ -334,7 +396,11 @@ function Step({
         <Button class="min-h-8 px-3 text-[13px]" disabled={index === 0} onClick={() => onMove(-1)}>
           Subir
         </Button>
-        <Button class="min-h-8 px-3 text-[13px]" disabled={index === count - 1} onClick={() => onMove(1)}>
+        <Button
+          class="min-h-8 px-3 text-[13px]"
+          disabled={index === count - 1}
+          onClick={() => onMove(1)}
+        >
           Descer
         </Button>
         <Button variant="danger" class="min-h-8 px-3 text-[13px]" onClick={onRemove}>
@@ -425,13 +491,18 @@ function AuditList({ title, entries }: { title: string; entries: AuditEntry[] })
       ) : (
         <ul class="m-0 flex list-none flex-col divide-y divide-pz-line rounded-xl border border-pz-line p-0">
           {entries.map((entry, index) => {
-            const due = entry.status === 'pending' || entry.status === 'processing' ? entry.next_attempt_at : entry.updated_at;
+            const due =
+              entry.status === 'pending' || entry.status === 'processing'
+                ? entry.next_attempt_at
+                : entry.updated_at;
             const reason = entry.last_error || entry.cancel_reason;
             const outcome = outcomes[entry.status];
             return (
               <li key={entry.conversation_id + index} class="flex flex-col gap-1 px-3.5 py-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <strong class="text-sm font-semibold text-pz-ink">{entry.contact_name || 'Contato'}</strong>
+                  <strong class="text-sm font-semibold text-pz-ink">
+                    {entry.contact_name || 'Contato'}
+                  </strong>
                   <Badge tone={outcome.tone} marker>
                     {outcome.label}
                   </Badge>
@@ -450,7 +521,15 @@ function AuditList({ title, entries }: { title: string; entries: AuditEntry[] })
 }
 
 /** Próximos disparos e últimas execuções da sequência. */
-export function FollowupAudit({ upcoming, recent, error }: { upcoming: AuditEntry[]; recent: AuditEntry[]; error?: string }) {
+export function FollowupAudit({
+  upcoming,
+  recent,
+  error,
+}: {
+  upcoming: AuditEntry[];
+  recent: AuditEntry[];
+  error?: string;
+}) {
   if (error) return <p class="m-0 text-[13px] text-pz-danger">{error}</p>;
   return (
     <div class="grid gap-5 md:grid-cols-2">

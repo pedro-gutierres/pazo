@@ -13,7 +13,16 @@ import {
   scheduleMinutes,
   weekdayNames,
 } from '../../account/business-profile-contract';
-import { Button, controlClass, cx, FieldShell, HelpButton, PanelSection, SelectControl, type SelectOption } from '../components';
+import {
+  Button,
+  controlClass,
+  cx,
+  FieldShell,
+  HelpButton,
+  PanelSection,
+  SelectControl,
+  type SelectOption,
+} from '../components';
 import { BoxIcon, DownloadIcon, MapPinIcon, VideoIcon } from '../components/icons';
 import {
   type BusinessDraft,
@@ -65,7 +74,8 @@ const offeringIcons: Record<BusinessOffering, typeof MapPinIcon> = {
 const descriptionExamples: Record<BusinessOffering, string> = {
   in_person_services: 'Ex.: Estúdio de pilates em Curitiba focado em reabilitação e pós-parto.',
   online_services: 'Ex.: Psicóloga clínica com atendimento online para adultos com ansiedade.',
-  physical_products: 'Ex.: Loja de cosméticos naturais feitos à mão, com entrega em Belo Horizonte.',
+  physical_products:
+    'Ex.: Loja de cosméticos naturais feitos à mão, com entrega em Belo Horizonte.',
   digital_products: 'Ex.: Cursos online de confeitaria para quem quer vender doces em casa.',
 };
 
@@ -75,7 +85,8 @@ const choiceClass = cx(
   'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pz-accent',
 );
 const markClass = 'h-4 w-4 shrink-0 accent-[var(--pz-primary)]';
-const notice = 'm-0 rounded-lg bg-pz-attention-soft p-3 text-[13px] leading-relaxed text-pz-attention';
+const notice =
+  'm-0 rounded-lg bg-pz-attention-soft p-3 text-[13px] leading-relaxed text-pz-attention';
 
 /** Pergunta com opções: o `fieldset` leva o `id` usado pelos atalhos que levam até ela. */
 function Question({
@@ -96,7 +107,10 @@ function Question({
   return (
     <fieldset
       id={id}
-      class={cx('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', divided && 'border-t border-pz-line pt-5')}
+      class={cx(
+        'm-0 flex min-w-0 flex-col gap-3 border-0 p-0',
+        divided && 'border-t border-pz-line pt-5',
+      )}
       aria-describedby={hint ? `${id}-hint` : undefined}
     >
       <legend class="float-left flex w-full items-center gap-1.5 p-0 text-sm font-semibold text-pz-ink">
@@ -179,7 +193,13 @@ function Checks<T extends string>({
   );
 }
 
-function OfferingCards({ value, onChange }: { value: BusinessOffering[]; onChange: (value: BusinessOffering[]) => void }) {
+function OfferingCards({
+  value,
+  onChange,
+}: {
+  value: BusinessOffering[];
+  onChange: (value: BusinessOffering[]) => void;
+}) {
   return (
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {businessOfferings.map((offering) => {
@@ -231,7 +251,10 @@ function OfferingCards({ value, onChange }: { value: BusinessOffering[]; onChang
 
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'));
 const asOptions = (values: readonly string[], current: string): SelectOption[] =>
-  [...values, ...(current && !values.includes(current) ? [current] : [])].map((value) => ({ value, label: value }));
+  [...values, ...(current && !values.includes(current) ? [current] : [])].map((value) => ({
+    value,
+    label: value,
+  }));
 
 /** Hora e minuto em dois seletores compactos. */
 function TimeSelect({
@@ -271,7 +294,13 @@ function TimeSelect({
   );
 }
 
-function ScheduleEditor({ days, onChange }: { days: ScheduleDay[]; onChange: (days: ScheduleDay[]) => void }) {
+function ScheduleEditor({
+  days,
+  onChange,
+}: {
+  days: ScheduleDay[];
+  onChange: (days: ScheduleDay[]) => void;
+}) {
   const update = (day: number, patch: Partial<ScheduleDay>) =>
     onChange(days.map((item) => (item.day === day ? { ...item, ...patch } : item)));
   return (
@@ -280,7 +309,11 @@ function ScheduleEditor({ days, onChange }: { days: ScheduleDay[]; onChange: (da
         const day = days.find((item) => item.day === dayNumber)!;
         const name = weekdayNames[dayNumber];
         return (
-          <div key={dayNumber} data-training-day={dayNumber} class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+          <div
+            key={dayNumber}
+            data-training-day={dayNumber}
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
+          >
             <label class="flex min-w-[9rem] cursor-pointer items-center gap-2 text-sm font-medium text-pz-ink">
               <input
                 type="checkbox"
@@ -297,14 +330,18 @@ function ScheduleEditor({ days, onChange }: { days: ScheduleDay[]; onChange: (da
                   id={`schedule-${dayNumber}-start`}
                   label={`${name}, início`}
                   value={`${day.startHour}:${day.startMinute}`}
-                  onChange={(value) => update(dayNumber, { startHour: value.slice(0, 2), startMinute: value.slice(3) })}
+                  onChange={(value) =>
+                    update(dayNumber, { startHour: value.slice(0, 2), startMinute: value.slice(3) })
+                  }
                 />
                 <span>às</span>
                 <TimeSelect
                   id={`schedule-${dayNumber}-end`}
                   label={`${name}, término`}
                   value={`${day.endHour}:${day.endMinute}`}
-                  onChange={(value) => update(dayNumber, { endHour: value.slice(0, 2), endMinute: value.slice(3) })}
+                  onChange={(value) =>
+                    update(dayNumber, { endHour: value.slice(0, 2), endMinute: value.slice(3) })
+                  }
                 />
               </div>
             ) : (
@@ -422,7 +459,13 @@ function Select({
   );
 }
 
-function ProfileCard({ state, actions }: { state: BusinessScreenState; actions: BusinessScreenActions }) {
+function ProfileCard({
+  state,
+  actions,
+}: {
+  state: BusinessScreenState;
+  actions: BusinessScreenActions;
+}) {
   const { draft, meta } = state;
   const set = actions.onChange;
   const solo = draft.team === 'solo';
@@ -477,7 +520,11 @@ function ProfileCard({ state, actions }: { state: BusinessScreenState; actions: 
       )}
 
       {ready && solo && (
-        <Question id="soloIdentityModeGroup" title="Como você se apresenta para os clientes?" help={IDENTITY_HELP}>
+        <Question
+          id="soloIdentityModeGroup"
+          title="Como você se apresenta para os clientes?"
+          help={IDENTITY_HELP}
+        >
           <Choices
             name="wsSoloIdentityMode"
             value={draft.identity}
@@ -529,7 +576,11 @@ function ProfileCard({ state, actions }: { state: BusinessScreenState; actions: 
         <div class="border-t border-pz-line pt-5">
           <TextArea
             id="cfgBusinessDescription"
-            label={solo && draft.identity === 'personal' ? 'Conte em uma frase o que você faz' : 'Conte em uma frase o que o negócio faz'}
+            label={
+              solo && draft.identity === 'personal'
+                ? 'Conte em uma frase o que você faz'
+                : 'Conte em uma frase o que o negócio faz'
+            }
             hint="A IA usa essa frase para se apresentar e entender o que faz sentido oferecer."
             value={draft.description}
             placeholder={example}
@@ -543,7 +594,13 @@ function ProfileCard({ state, actions }: { state: BusinessScreenState; actions: 
   );
 }
 
-function OperationCard({ state, actions }: { state: BusinessScreenState; actions: BusinessScreenActions }) {
+function OperationCard({
+  state,
+  actions,
+}: {
+  state: BusinessScreenState;
+  actions: BusinessScreenActions;
+}) {
   const { draft } = state;
   const set = actions.onChange;
   const solo = draft.team === 'solo';
@@ -556,7 +613,12 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
 
   if (inPerson)
     parts.push(
-      <Question key="in-person" id="wsStepInPerson" title="Onde acontece o atendimento presencial?" divided={divided()}>
+      <Question
+        key="in-person"
+        id="wsStepInPerson"
+        title="Onde acontece o atendimento presencial?"
+        divided={divided()}
+      >
         <Choices<InPersonLocation>
           name="wsInPersonLocation"
           value={draft.inPersonLocation}
@@ -571,7 +633,12 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
     );
   if (physical)
     parts.push(
-      <Question key="delivery" id="wsStepDelivery" title="Como o cliente recebe os produtos físicos?" divided={divided()}>
+      <Question
+        key="delivery"
+        id="wsStepDelivery"
+        title="Como o cliente recebe os produtos físicos?"
+        divided={divided()}
+      >
         <Checks<ProductDelivery>
           name="wsProductDelivery"
           values={draft.delivery}
@@ -596,7 +663,13 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
     );
   if (businessHasAddress(profile))
     parts.push(
-      <div key="address" class={cx('grid grid-cols-1 gap-4 md:grid-cols-2', divided() && 'border-t border-pz-line pt-5')}>
+      <div
+        key="address"
+        class={cx(
+          'grid grid-cols-1 gap-4 md:grid-cols-2',
+          divided() && 'border-t border-pz-line pt-5',
+        )}
+      >
         <TextArea
           id="cfgAddress"
           label="Endereço completo"
@@ -609,9 +682,10 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
           <Checks
             name="cfgParking"
             values={draft.parking}
-            options={[...parkingOptions, ...draft.parking.filter((item) => !parkingOptions.includes(item))].map(
-              (value) => ({ value, label: value }),
-            )}
+            options={[
+              ...parkingOptions,
+              ...draft.parking.filter((item) => !parkingOptions.includes(item)),
+            ].map((value) => ({ value, label: value }))}
             onChange={(parking) => set({ parking })}
           />
         </Question>
@@ -645,7 +719,12 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
   );
   if (solo)
     parts.push(
-      <Question key="hours" id="wsStepHours" title="Como funcionam os seus horários?" divided={divided()}>
+      <Question
+        key="hours"
+        id="wsStepHours"
+        title="Como funcionam os seus horários?"
+        divided={divided()}
+      >
         <Choices
           name="wsHoursMode"
           value={draft.hoursMode}
@@ -657,13 +736,15 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
         />
         {draft.hoursMode === 'always' && (
           <p id="wsHoursAlwaysWarning" role="status" class={notice}>
-            <strong>Atenção:</strong> com o atendimento 24 horas, a IA pode marcar atendimentos em qualquer dia e
-            horário, inclusive de madrugada.
+            <strong>Atenção:</strong> com o atendimento 24 horas, a IA pode marcar atendimentos em
+            qualquer dia e horário, inclusive de madrugada.
           </p>
         )}
         {draft.hoursMode === 'scheduled' && (
           <div class="flex flex-col gap-3">
-            <p class="m-0 text-[13px] text-pz-muted">Estes horários valem para a sua Agenda e para a IA marcar ou encaminhar conversas.</p>
+            <p class="m-0 text-[13px] text-pz-muted">
+              Estes horários valem para a sua Agenda e para a IA marcar ou encaminhar conversas.
+            </p>
             <ScheduleEditor days={draft.schedule} onChange={(schedule) => set({ schedule })} />
             <div class="flex flex-col gap-3 border-t border-pz-line pt-4">
               {holiday}
@@ -678,11 +759,24 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
                 <span>Faço pausa para almoço</span>
               </label>
               {draft.breakEnabled && (
-                <div id="soloBreakFields" class="flex flex-wrap items-center gap-1.5 text-[13px] text-pz-muted">
+                <div
+                  id="soloBreakFields"
+                  class="flex flex-wrap items-center gap-1.5 text-[13px] text-pz-muted"
+                >
                   <span>Das</span>
-                  <TimeSelect id="cfgSoloBreakStart" label="Início do almoço" value={draft.breakStart} onChange={(breakStart) => set({ breakStart })} />
+                  <TimeSelect
+                    id="cfgSoloBreakStart"
+                    label="Início do almoço"
+                    value={draft.breakStart}
+                    onChange={(breakStart) => set({ breakStart })}
+                  />
                   <span>às</span>
-                  <TimeSelect id="cfgSoloBreakEnd" label="Fim do almoço" value={draft.breakEnd} onChange={(breakEnd) => set({ breakEnd })} />
+                  <TimeSelect
+                    id="cfgSoloBreakEnd"
+                    label="Fim do almoço"
+                    value={draft.breakEnd}
+                    onChange={(breakEnd) => set({ breakEnd })}
+                  />
                 </div>
               )}
             </div>
@@ -692,9 +786,14 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
     );
   else
     parts.push(
-      <div key="hours" class={cx('flex flex-col gap-2', divided() && 'border-t border-pz-line pt-5')}>
+      <div
+        key="hours"
+        class={cx('flex flex-col gap-2', divided() && 'border-t border-pz-line pt-5')}
+      >
         {holiday}
-        <p class="m-0 text-[13px] text-pz-muted">Os dias e horários de cada pessoa ficam em Agenda → Profissionais.</p>
+        <p class="m-0 text-[13px] text-pz-muted">
+          Os dias e horários de cada pessoa ficam em Agenda → Profissionais.
+        </p>
       </div>,
     );
   if (draftOffersServices(draft))
@@ -717,12 +816,21 @@ function OperationCard({ state, actions }: { state: BusinessScreenState; actions
   );
 }
 
-function HealthCard({ state, actions }: { state: BusinessScreenState; actions: BusinessScreenActions }) {
+function HealthCard({
+  state,
+  actions,
+}: {
+  state: BusinessScreenState;
+  actions: BusinessScreenActions;
+}) {
   const { draft } = state;
   const set = actions.onChange;
   const solo = draft.team === 'solo';
   return (
-    <PanelSection title={solo ? 'Atendimento clínico e convênios' : 'Saúde'} data-business-card="health">
+    <PanelSection
+      title={solo ? 'Atendimento clínico e convênios' : 'Saúde'}
+      data-business-card="health"
+    >
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         {!solo && (
           <TextInput
@@ -742,9 +850,14 @@ function HealthCard({ state, actions }: { state: BusinessScreenState; actions: B
             <SelectControl
               id="trainingCouncilType"
               aria-label="Conselho"
-              options={[{ value: '', label: 'Não informar' }, ...councilTypes.map((value) => ({ value, label: value }))]}
+              options={[
+                { value: '', label: 'Não informar' },
+                ...councilTypes.map((value) => ({ value, label: value })),
+              ]}
               value={draft.councilType}
-              onChange={(event) => set({ councilType: event.currentTarget.value as BusinessDraft['councilType'] })}
+              onChange={(event) =>
+                set({ councilType: event.currentTarget.value as BusinessDraft['councilType'] })
+              }
             />
             {draft.councilType && (
               <SelectControl
@@ -804,7 +917,8 @@ function saveStatus({ draft, meta, dirty, error }: BusinessScreenState) {
   if (error) return error;
   if (soloBlocker(draft, meta)) return 'Resolva o aviso acima para salvar.';
   const missing = draftMissing(draft);
-  if (missing.length) return `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
+  if (missing.length)
+    return `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
   const recommended = draftRecommended(draft);
   if (recommended.length)
     return `Para a IA responder melhor, complete também: ${joinPt(recommended)}.`;
@@ -827,14 +941,25 @@ function SaveBar({ state }: { state: BusinessScreenState }) {
       >
         {status}
       </p>
-      <Button id="btnSaveBusinessConfig" type="submit" variant="primary" disabled={saving || Boolean(blocker)}>
+      <Button
+        id="btnSaveBusinessConfig"
+        type="submit"
+        variant="primary"
+        disabled={saving || Boolean(blocker)}
+      >
         {saving ? 'Salvando…' : 'Salvar configurações'}
       </Button>
     </div>
   );
 }
 
-export function BusinessSettingsScreen({ state, actions }: { state: BusinessScreenState; actions: BusinessScreenActions }) {
+export function BusinessSettingsScreen({
+  state,
+  actions,
+}: {
+  state: BusinessScreenState;
+  actions: BusinessScreenActions;
+}) {
   const { draft } = state;
   const ready = Boolean(draft.team) && draft.offerings.length > 0;
   return (

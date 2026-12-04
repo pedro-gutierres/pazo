@@ -19,7 +19,10 @@ export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
   return (
     <>
       {items.map((item) => (
-        <article key={item.id} class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-5">
+        <article
+          key={item.id}
+          class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-5"
+        >
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 items-start gap-2.5">
               <span
@@ -50,7 +53,10 @@ export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
               id={`editProfessional-${item.id}`}
               data-prof-action="edit"
               data-prof-id={item.id}
-              class={cx(action, 'border border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
+              class={cx(
+                action,
+                'border border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
+              )}
             >
               Editar
             </button>
@@ -67,7 +73,10 @@ export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
               type="button"
               data-prof-action="delete"
               data-prof-id={item.id}
-              class={cx(action, 'ml-auto text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger')}
+              class={cx(
+                action,
+                'ml-auto text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger',
+              )}
             >
               Excluir
             </button>

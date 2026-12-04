@@ -22,7 +22,15 @@ function parseReais(text: string) {
   return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
 }
 
-function Row({ claim, busy, onResolve }: { claim: PaymentClaim; busy: boolean; onResolve: Resolve }) {
+function Row({
+  claim,
+  busy,
+  onResolve,
+}: {
+  claim: PaymentClaim;
+  busy: boolean;
+  onResolve: Resolve;
+}) {
   const [value, setValue] = useState(reais(claim.value_cents));
   const [invalid, setInvalid] = useState(false);
   const fieldId = `paymentClaimValue${claim.id}`;
@@ -33,7 +41,10 @@ function Row({ claim, busy, onResolve }: { claim: PaymentClaim; busy: boolean; o
     if (parsed !== null) onResolve(claim, true, parsed);
   };
   return (
-    <li data-payment-claim-id={claim.id} class="flex flex-col gap-3 border-t border-pz-line py-3.5 first:border-t-0 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between">
+    <li
+      data-payment-claim-id={claim.id}
+      class="flex flex-col gap-3 border-t border-pz-line py-3.5 first:border-t-0 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between"
+    >
       <div class="min-w-0">
         <p class="m-0 text-sm font-semibold text-pz-ink">
           {name} <span class="font-normal text-pz-muted">· {claim.product_name}</span>
@@ -57,7 +68,12 @@ function Row({ claim, busy, onResolve }: { claim: PaymentClaim; busy: boolean; o
         <Button data-claim-action="confirm" disabled={busy} onClick={confirm}>
           Confirmar pagamento
         </Button>
-        <Button data-claim-action="reject" variant="ghost" disabled={busy} onClick={() => onResolve(claim, false)}>
+        <Button
+          data-claim-action="reject"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => onResolve(claim, false)}
+        >
           Não recebi
         </Button>
       </div>
@@ -79,13 +95,17 @@ export function PaymentClaimsPanel({
 }) {
   if (!claims.length) return null;
   return (
-    <section aria-label="Pagamentos informados" class="flex flex-col gap-3.5 rounded-xl border border-pz-line bg-pz-panel p-5">
+    <section
+      aria-label="Pagamentos informados"
+      class="flex flex-col gap-3.5 rounded-xl border border-pz-line bg-pz-panel p-5"
+    >
       <div>
         <h2 class="m-0 text-[15px] font-semibold text-pz-ink">
           Pagamentos informados <span class="tabular-nums text-pz-muted">({claims.length})</span>
         </h2>
         <p class="m-0 text-[13px] text-pz-muted">
-          Confira se o dinheiro entrou. Ao confirmar, o Pazo registra a venda e leva o lead para Fechado.
+          Confira se o dinheiro entrou. Ao confirmar, o Pazo registra a venda e leva o lead para
+          Fechado.
         </p>
       </div>
       {error && (

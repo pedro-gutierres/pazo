@@ -4,7 +4,8 @@ import { cx } from './cx';
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-pz-primary text-pz-on-primary border-pz-primary hover:bg-pz-primary-hover hover:border-pz-primary-hover',
+  primary:
+    'bg-pz-primary text-pz-on-primary border-pz-primary hover:bg-pz-primary-hover hover:border-pz-primary-hover',
   secondary: 'bg-pz-panel text-pz-ink border-pz-control hover:bg-pz-soft',
   ghost: 'bg-transparent text-pz-ink border-transparent hover:bg-pz-soft',
   danger: 'bg-pz-panel text-pz-danger border-pz-control hover:bg-pz-danger-soft',
@@ -17,7 +18,13 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class'> & {
 };
 
 /** Botão do painel. Uma tela tem no máximo uma ação `primary`. */
-export function Button({ variant = 'secondary', type = 'button', class: className, children, ...props }: ButtonProps) {
+export function Button({
+  variant = 'secondary',
+  type = 'button',
+  class: className,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type={type}

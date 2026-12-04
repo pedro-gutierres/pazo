@@ -9,12 +9,26 @@ import {
   servicePaymentMethods,
 } from '../../catalog/catalog';
 import { catalogCurrencies } from '../../catalog/price';
-import { Badge, Button, controlClass, cx, FieldShell, HelpButton, PanelSection, SelectControl } from '../components';
+import {
+  Badge,
+  Button,
+  controlClass,
+  cx,
+  FieldShell,
+  HelpButton,
+  PanelSection,
+  SelectControl,
+} from '../components';
 import { AlertIcon, BanIcon, CheckCircleIcon, TrashIcon } from '../components/icons';
 
 export type CatalogSection = 'product' | 'service';
 export type CatalogUsage = 'ready' | 'pending' | 'out';
-export type CatalogRow = { id: string; name: string; details: [string, string]; usage: CatalogUsage };
+export type CatalogRow = {
+  id: string;
+  name: string;
+  details: [string, string];
+  usage: CatalogUsage;
+};
 
 export type CatalogEditorState = {
   /** Muda a cada abertura: o formulário recomeça com os valores do item. */
@@ -103,7 +117,10 @@ const sectionCopy = {
   },
 };
 
-type FilteredInputProps = Omit<PartialInputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'role' | 'list'> & {
+type FilteredInputProps = Omit<
+  PartialInputHTMLAttributes<HTMLInputElement>,
+  'type' | 'class' | 'role' | 'list'
+> & {
   class?: string;
   /** Caracteres aceitos ao digitar ou colar. */
   chars: RegExp;
@@ -138,7 +155,10 @@ function FilteredInput({ chars, format, class: className, ...rest }: FilteredInp
 function UsageStatus({ usage }: { usage: CatalogUsage }) {
   if (usage === 'pending')
     return (
-      <span data-catalog-usage="pending" class="inline-flex items-center gap-1.5 text-[13px] font-medium text-pz-attention">
+      <span
+        data-catalog-usage="pending"
+        class="inline-flex items-center gap-1.5 text-[13px] font-medium text-pz-attention"
+      >
         <AlertIcon size={16} class="shrink-0 text-pz-attention-mark" />
         <span>Informações incompletas</span>
       </span>
@@ -176,7 +196,9 @@ function CatalogTabs({ section }: { section: CatalogSection }) {
             class={cx(
               '-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium no-underline transition-colors',
               'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
-              current ? 'border-pz-accent text-pz-ink' : 'border-transparent text-pz-muted hover:text-pz-ink',
+              current
+                ? 'border-pz-accent text-pz-ink'
+                : 'border-transparent text-pz-muted hover:text-pz-ink',
             )}
           >
             {tab.label}
@@ -187,7 +209,13 @@ function CatalogTabs({ section }: { section: CatalogSection }) {
   );
 }
 
-function Directory({ state, actions }: { state: CatalogScreenState; actions: CatalogScreenActions }) {
+function Directory({
+  state,
+  actions,
+}: {
+  state: CatalogScreenState;
+  actions: CatalogScreenActions;
+}) {
   const copy = sectionCopy[state.section];
   const service = state.section === 'service';
   const label = service ? 'serviço' : 'produto';
@@ -200,7 +228,10 @@ function Directory({ state, actions }: { state: CatalogScreenState; actions: Cat
     >
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex max-w-2xl flex-col gap-1.5">
-          <h2 id="catalogHeading" class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink">
+          <h2
+            id="catalogHeading"
+            class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink"
+          >
             {copy.heading}
           </h2>
           <p class="m-0 text-base leading-normal text-pz-muted">{copy.description}</p>
@@ -215,8 +246,15 @@ function Directory({ state, actions }: { state: CatalogScreenState; actions: Cat
       <p id="catalogStatus" role="status" hidden={!state.status} class="m-0 text-sm text-pz-muted">
         {state.status}
       </p>
-      <div class="overflow-x-auto rounded-xl border border-pz-line bg-pz-panel" hidden={!state.rows.length}>
-        <table id="catalogTable" aria-labelledby="catalogHeading" class="w-full min-w-[34rem] border-collapse text-left text-sm">
+      <div
+        class="overflow-x-auto rounded-xl border border-pz-line bg-pz-panel"
+        hidden={!state.rows.length}
+      >
+        <table
+          id="catalogTable"
+          aria-labelledby="catalogHeading"
+          class="w-full min-w-[34rem] border-collapse text-left text-sm"
+        >
           <thead>
             <tr class="border-b border-pz-line text-[13px] text-pz-muted">
               <th scope="col" class="w-[36%] px-5 py-3 font-medium">
@@ -333,7 +371,12 @@ function PricingField({
 }) {
   const id = `catalog-${kind}-pricing`;
   return (
-    <FieldShell id={id} label="Condição de pagamento" help={help} helpSymbol={help ? 'i' : undefined}>
+    <FieldShell
+      id={id}
+      label="Condição de pagamento"
+      help={help}
+      helpSymbol={help ? 'i' : undefined}
+    >
       <SelectControl
         id={id}
         name="pricing"
@@ -350,7 +393,13 @@ function PricingField({
   );
 }
 
-function ProductFields({ editor, actions }: { editor: CatalogEditorState; actions: CatalogScreenActions }) {
+function ProductFields({
+  editor,
+  actions,
+}: {
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+}) {
   const fulfillment = productFulfillmentLabel(editor.productType);
   const digital = editor.productType === 'digital';
   const showFulfillment = digital || editor.customDelivery;
@@ -364,7 +413,9 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
           name="kind"
           labelledBy="catalog-product-kind-label"
           defaultValue={editor.productType}
-          onChange={(event) => actions.onProductType(event.currentTarget.value === 'digital' ? 'digital' : 'physical')}
+          onChange={(event) =>
+            actions.onProductType(event.currentTarget.value === 'digital' ? 'digital' : 'physical')
+          }
           options={[
             { value: 'physical', label: 'Produto físico' },
             { value: 'digital', label: 'Produto digital' },
@@ -403,7 +454,9 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
         />
       </div>
       <label class="flex flex-col gap-1.5" hidden={!editor.noCheckout}>
-        <span class="text-sm font-medium text-pz-ink">{productInstructionsLabel(free ? 'free' : 'paid')}</span>
+        <span class="text-sm font-medium text-pz-ink">
+          {productInstructionsLabel(free ? 'free' : 'paid')}
+        </span>
         <textarea
           name="payment_instructions"
           maxLength={productPaymentInstructionsLimit}
@@ -442,7 +495,9 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
           rows={3}
           defaultValue={editor.values.fulfillment}
           disabled={!showFulfillment}
-          placeholder={digital ? undefined : 'Ex.: Só retirada no local; feito sob encomenda em até 10 dias.'}
+          placeholder={
+            digital ? undefined : 'Ex.: Só retirada no local; feito sob encomenda em até 10 dias.'
+          }
           class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
         />
       </FieldShell>
@@ -450,7 +505,13 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
   );
 }
 
-function ServiceFields({ editor, actions }: { editor: CatalogEditorState; actions: CatalogScreenActions }) {
+function ServiceFields({
+  editor,
+  actions,
+}: {
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+}) {
   const paid = editor.pricing === 'paid';
   const free = editor.pricing === 'free';
   const details = paid && editor.advance;
@@ -492,10 +553,19 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
       </PanelSection>
       <PanelSection title="Pagamento">
         <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
-          <PricingField kind="service" editor={editor} actions={actions} help={editor.pricingHelp} />
+          <PricingField
+            kind="service"
+            editor={editor}
+            actions={actions}
+            help={editor.pricingHelp}
+          />
           <PriceFields kind="service" values={editor.values} hidden={free} required={paid} />
         </div>
-        <div class="flex flex-col gap-4 border-t border-pz-line pt-4" data-service-payment hidden={!paid}>
+        <div
+          class="flex flex-col gap-4 border-t border-pz-line pt-4"
+          data-service-payment
+          hidden={!paid}
+        >
           <FieldShell
             id="catalog-service-advance"
             label="O pagamento deste serviço é feito de forma antecipada?"
@@ -516,10 +586,15 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
           </FieldShell>
           <div class="flex flex-col gap-4" data-service-payment-details hidden={!details}>
             <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-              <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">Formas de pagamento antecipado</legend>
+              <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">
+                Formas de pagamento antecipado
+              </legend>
               <div class="flex flex-wrap gap-x-5 gap-y-2">
                 {servicePaymentMethods.map((method) => (
-                  <label key={method} class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink">
+                  <label
+                    key={method}
+                    class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink"
+                  >
                     <input
                       type="checkbox"
                       name="payment_methods"
@@ -534,7 +609,9 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
               </div>
             </fieldset>
             <label class="flex flex-col gap-1.5">
-              <span class="text-sm font-medium text-pz-ink">Detalhe como funciona esse pagamento</span>
+              <span class="text-sm font-medium text-pz-ink">
+                Detalhe como funciona esse pagamento
+              </span>
               <textarea
                 name="payment_instructions"
                 maxLength={servicePaymentInstructionsLimit}
@@ -550,11 +627,16 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
       </PanelSection>
       {editor.professionals && (
         <fieldset class="m-0 flex min-w-0 flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-5">
-          <legend class="float-left mb-1 w-full p-0 text-base font-semibold text-pz-ink">Profissionais que atendem</legend>
+          <legend class="float-left mb-1 w-full p-0 text-base font-semibold text-pz-ink">
+            Profissionais que atendem
+          </legend>
           <div id="catalogProfessionals" class="flex flex-col gap-2.5">
             {editor.professionals.length ? (
               editor.professionals.map((pro) => (
-                <label key={pro.id} class="flex cursor-pointer items-center gap-2.5 text-sm text-pz-ink">
+                <label
+                  key={pro.id}
+                  class="flex cursor-pointer items-center gap-2.5 text-sm text-pz-ink"
+                >
                   <input
                     type="checkbox"
                     name="professional"
@@ -566,7 +648,10 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
                 </label>
               ))
             ) : (
-              <p class="m-0 text-sm text-pz-muted">Nenhum profissional cadastrado ainda. Cadastre quem faz este serviço: sem isso, a IA não consegue agendá-lo.</p>
+              <p class="m-0 text-sm text-pz-muted">
+                Nenhum profissional cadastrado ainda. Cadastre quem faz este serviço: sem isso, a IA
+                não consegue agendá-lo.
+              </p>
             )}
           </div>
           {editor.agenda ? (
@@ -579,7 +664,9 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
               Cadastrar profissional
             </Button>
           ) : (
-            <p class="m-0 text-[13px] text-pz-muted">Habilite a Agenda em Configurações para cadastrar profissionais.</p>
+            <p class="m-0 text-[13px] text-pz-muted">
+              Habilite a Agenda em Configurações para cadastrar profissionais.
+            </p>
           )}
         </fieldset>
       )}
@@ -587,7 +674,13 @@ function ServiceFields({ editor, actions }: { editor: CatalogEditorState; action
   );
 }
 
-function EditorFields({ editor, actions }: { editor: CatalogEditorState; actions: CatalogScreenActions }) {
+function EditorFields({
+  editor,
+  actions,
+}: {
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+}) {
   const help = editor.kind === 'service' ? serviceHelp : productHelp;
   const id = (name: string) => `catalog-${editor.kind}-${name}`;
   return (
@@ -625,7 +718,13 @@ function EditorFields({ editor, actions }: { editor: CatalogEditorState; actions
 }
 
 /** O formulário fica sempre montado; cada abertura recomeça os campos (`session`). */
-function Editor({ editor, actions }: { editor?: CatalogEditorState; actions: CatalogScreenActions }) {
+function Editor({
+  editor,
+  actions,
+}: {
+  editor?: CatalogEditorState;
+  actions: CatalogScreenActions;
+}) {
   return (
     <section
       id="catalogEditor"
@@ -674,7 +773,13 @@ function Editor({ editor, actions }: { editor?: CatalogEditorState; actions: Cat
 }
 
 /** Catálogo do negócio: listas de produtos e serviços e o cadastro de cada item. */
-export function CatalogScreen({ state, actions }: { state: CatalogScreenState; actions: CatalogScreenActions }) {
+export function CatalogScreen({
+  state,
+  actions,
+}: {
+  state: CatalogScreenState;
+  actions: CatalogScreenActions;
+}) {
   return (
     <div class="flex flex-col gap-5">
       <nav
@@ -685,7 +790,13 @@ export function CatalogScreen({ state, actions }: { state: CatalogScreenState; a
       >
         <CatalogTabs section={state.section} />
       </nav>
-      <Button id="catalogReturn" variant="ghost" class="-ml-2 self-start" hidden={!state.returnVisible} onClick={actions.onReturn}>
+      <Button
+        id="catalogReturn"
+        variant="ghost"
+        class="-ml-2 self-start"
+        hidden={!state.returnVisible}
+        onClick={actions.onReturn}
+      >
         Voltar à regra
       </Button>
       <Directory state={state} actions={actions} />

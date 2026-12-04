@@ -2,7 +2,11 @@ import type { ComponentChildren } from 'preact';
 
 type IconProps = { size?: number; class?: string };
 
-function Icon({ size = 18, class: className, children }: IconProps & { children: ComponentChildren }) {
+function Icon({
+  size = 18,
+  class: className,
+  children,
+}: IconProps & { children: ComponentChildren }) {
   return (
     <svg
       width={size}

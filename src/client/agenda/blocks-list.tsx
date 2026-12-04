@@ -33,12 +33,24 @@ export function BlockList({ blocks, solo, canRemove, onRemove }: BlockListProps)
   return (
     <ul class="m-0 flex list-none flex-col divide-y divide-pz-line p-0">
       {blocks.map((block) => (
-        <li key={block.id} class="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+        <li
+          key={block.id}
+          class="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+        >
           <div class="flex min-w-0 items-center gap-2.5">
             <span aria-hidden="true" class="h-2 w-2 shrink-0 rotate-45 rounded-[1px] bg-pz-muted" />
             <div class="min-w-0">
-              {!solo && <p class="m-0 truncate text-sm font-semibold text-pz-ink">{block.professional_name}</p>}
-              <p class={cx('m-0 tabular-nums', solo ? 'text-sm text-pz-ink' : 'text-[13px] text-pz-muted')}>
+              {!solo && (
+                <p class="m-0 truncate text-sm font-semibold text-pz-ink">
+                  {block.professional_name}
+                </p>
+              )}
+              <p
+                class={cx(
+                  'm-0 tabular-nums',
+                  solo ? 'text-sm text-pz-ink' : 'text-[13px] text-pz-muted',
+                )}
+              >
                 {formatBlockPeriod(block.starts_at, block.ends_at)}
               </p>
             </div>
@@ -46,7 +58,9 @@ export function BlockList({ blocks, solo, canRemove, onRemove }: BlockListProps)
           <button
             type="button"
             disabled={!canRemove}
-            aria-label={solo ? 'Remover bloqueio' : 'Remover bloqueio de ' + block.professional_name}
+            aria-label={
+              solo ? 'Remover bloqueio' : 'Remover bloqueio de ' + block.professional_name
+            }
             onClick={() => onRemove(block)}
             class={cx(
               'inline-flex min-h-8 shrink-0 items-center rounded-lg px-2.5 text-[13px] font-medium text-pz-muted transition-colors',

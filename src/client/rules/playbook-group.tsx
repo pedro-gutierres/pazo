@@ -22,17 +22,20 @@ export type PlaybookGroupActions = {
   onRowInput: (uid: number) => void;
 };
 
-export const playbookFields: Record<PlaybookKey, { key: string; title: string; limit: number }[]> = {
-  qualification_questions: [{ key: 'question', title: 'Pergunta de qualificação', limit: limits.short }],
-  objections: [
-    { key: 'trigger', title: 'Objeção do contato', limit: limits.short },
-    { key: 'response', title: 'Resposta sugerida', limit: limits.answer },
-  ],
-  faq_items: [
-    { key: 'question', title: 'Pergunta frequente', limit: limits.short },
-    { key: 'answer', title: 'Resposta', limit: limits.answer },
-  ],
-};
+export const playbookFields: Record<PlaybookKey, { key: string; title: string; limit: number }[]> =
+  {
+    qualification_questions: [
+      { key: 'question', title: 'Pergunta de qualificação', limit: limits.short },
+    ],
+    objections: [
+      { key: 'trigger', title: 'Objeção do contato', limit: limits.short },
+      { key: 'response', title: 'Resposta sugerida', limit: limits.answer },
+    ],
+    faq_items: [
+      { key: 'question', title: 'Pergunta frequente', limit: limits.short },
+      { key: 'answer', title: 'Resposta', limit: limits.answer },
+    ],
+  };
 
 /** Explicação de cada lista: fica só no botão de ajuda, ao lado do título. */
 const playbookHelp: Record<PlaybookKey, string> = {

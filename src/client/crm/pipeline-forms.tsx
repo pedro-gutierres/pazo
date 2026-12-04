@@ -34,7 +34,14 @@ export function PipelineFilters({
       }}
     >
       <FieldShell id="crm-filter-search" label="Buscar">
-        <input id="crm-filter-search" name="search" type="search" maxLength={120} placeholder="Nome ou telefone" class={cx(controlClass, 'h-11')} />
+        <input
+          id="crm-filter-search"
+          name="search"
+          type="search"
+          maxLength={120}
+          placeholder="Nome ou telefone"
+          class={cx(controlClass, 'h-11')}
+        />
       </FieldShell>
       <FieldShell id="crm-filter-tag" label="Tag">
         <SelectControl
@@ -42,11 +49,20 @@ export function PipelineFilters({
           name="tag"
           labelledBy="crm-filter-tag-label"
           value={tags.some((item) => item.id === tag) ? tag : ''}
-          options={[{ value: '', label: 'Todas' }, ...tags.map((item) => ({ value: item.id, label: item.name }))]}
+          options={[
+            { value: '', label: 'Todas' },
+            ...tags.map((item) => ({ value: item.id, label: item.name })),
+          ]}
         />
       </FieldShell>
       <FieldShell id="crm-filter-source" label="Origem" hidden={!tracking} data-crm-source-filter>
-        <SelectControl id="crm-filter-source" name="source" labelledBy="crm-filter-source-label" defaultValue="" options={sources} />
+        <SelectControl
+          id="crm-filter-source"
+          name="source"
+          labelledBy="crm-filter-source-label"
+          defaultValue=""
+          options={sources}
+        />
       </FieldShell>
       <FieldShell id="crm-filter-from" label="Entrada a partir de">
         <input id="crm-filter-from" name="from" type="date" class={cx(controlClass, 'h-11')} />
@@ -90,7 +106,11 @@ export function StageManager({
   const [error, setError] = useState('');
   const change = (index: number, patch: Partial<Stage>) =>
     setDraft((list) => list.map((stage, at) => (at === index ? { ...stage, ...patch } : stage)));
-  const exclusive = (index: number, prop: 'is_default_initial' | 'is_system_qualifying' | 'is_system_booking', on: boolean) =>
+  const exclusive = (
+    index: number,
+    prop: 'is_default_initial' | 'is_system_qualifying' | 'is_system_booking',
+    on: boolean,
+  ) =>
     setDraft((list) => list.map((stage, at) => ({ ...stage, [prop]: at === index && on ? 1 : 0 })));
   const move = (index: number, offset: number) =>
     setDraft((list) => {
@@ -119,7 +139,10 @@ export function StageManager({
         {draft.map((stage, index) => {
           const id = `crm-stage-${index}`;
           return (
-            <li key={stage.id || `new-${index}`} class="flex flex-col gap-3 rounded-xl border border-pz-line p-3.5">
+            <li
+              key={stage.id || `new-${index}`}
+              class="flex flex-col gap-3 rounded-xl border border-pz-line p-3.5"
+            >
               <div class="grid grid-cols-[1fr_auto] gap-3 sm:grid-cols-[1fr_10rem_auto]">
                 <FieldShell id={`${id}-name`} label="Nome">
                   <input
@@ -131,7 +154,11 @@ export function StageManager({
                     class={cx(controlClass, 'h-11')}
                   />
                 </FieldShell>
-                <FieldShell id={`${id}-kind`} label="Tipo" class="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
+                <FieldShell
+                  id={`${id}-kind`}
+                  label="Tipo"
+                  class="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto"
+                >
                   <SelectControl
                     id={`${id}-kind`}
                     labelledBy={`${id}-kind-label`}
@@ -139,7 +166,17 @@ export function StageManager({
                     value={stage.kind}
                     onChange={(event) => {
                       const kind = event.currentTarget.value as Stage['kind'];
-                      change(index, kind === 'open' ? { kind } : { kind, is_default_initial: 0, is_system_qualifying: 0, is_system_booking: 0 });
+                      change(
+                        index,
+                        kind === 'open'
+                          ? { kind }
+                          : {
+                              kind,
+                              is_default_initial: 0,
+                              is_system_qualifying: 0,
+                              is_system_booking: 0,
+                            },
+                      );
                     }}
                     options={kinds}
                   />
@@ -163,7 +200,10 @@ export function StageManager({
                       ['Estágio de agendamento', 'is_system_booking'],
                     ] as const
                   ).map(([label, prop]) => (
-                    <label key={prop} class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink">
+                    <label
+                      key={prop}
+                      class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink"
+                    >
                       <input
                         type="checkbox"
                         checked={Boolean(stage[prop])}
@@ -176,10 +216,18 @@ export function StageManager({
                 </div>
               )}
               <div class="flex flex-wrap gap-2">
-                <Button class="min-h-8 px-3 text-[13px]" disabled={index === 0} onClick={() => move(index, -1)}>
+                <Button
+                  class="min-h-8 px-3 text-[13px]"
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                >
                   Subir
                 </Button>
-                <Button class="min-h-8 px-3 text-[13px]" disabled={index === draft.length - 1} onClick={() => move(index, 1)}>
+                <Button
+                  class="min-h-8 px-3 text-[13px]"
+                  disabled={index === draft.length - 1}
+                  onClick={() => move(index, 1)}
+                >
                   Descer
                 </Button>
                 <Button
@@ -209,7 +257,9 @@ export function StageManager({
             }}
             options={[
               { value: '', label: 'Sem destino, se estiver vazio' },
-              ...draft.filter((item) => item.kind === stage.kind && item.id).map((item) => ({ value: item.id, label: item.name })),
+              ...draft
+                .filter((item) => item.kind === stage.kind && item.id)
+                .map((item) => ({ value: item.id, label: item.name })),
             ]}
           />
         </FieldShell>
@@ -220,7 +270,15 @@ export function StageManager({
           onClick={() =>
             setDraft((list) => [
               ...list,
-              { id: '', name: '', kind: 'open', color: '#64748b', is_default_initial: 0, is_system_qualifying: 0, is_system_booking: 0 },
+              {
+                id: '',
+                name: '',
+                kind: 'open',
+                color: '#64748b',
+                is_default_initial: 0,
+                is_system_qualifying: 0,
+                is_system_booking: 0,
+              },
             ])
           }
         >
@@ -236,7 +294,13 @@ export function StageManager({
 }
 
 /** Lista de motivos de perda, um por linha. */
-export function LossReasons({ reasons, onSave }: { reasons: string[]; onSave: (reasons: string[]) => Promise<void> }) {
+export function LossReasons({
+  reasons,
+  onSave,
+}: {
+  reasons: string[];
+  onSave: (reasons: string[]) => Promise<void>;
+}) {
   const [text, setText] = useState(reasons.join('\n'));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
