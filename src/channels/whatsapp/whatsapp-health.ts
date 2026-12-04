@@ -3,6 +3,7 @@ import type { Env, Tenant } from '../../shared/types';
 import { sendTransactionalEmail } from '../../account/email';
 import { escapeHtml } from '../../shared/http';
 import { isWhatsAppAccountError } from './whatsapp';
+import { logError } from '../../shared/log';
 
 type Connection = Pick<Tenant, 'id' | 'phone_number_id' | 'access_token_enc'>;
 type Signal = 'connected' | 'inbound' | 'disconnected' | 'transient' | 'configuration';
@@ -52,8 +53,13 @@ export async function recordWhatsAppHealth(
     ).run();
     if (signal === 'disconnected' && result.meta.changes)
       await flushWhatsAppAlerts(env, connection.id);
-  } catch {
-    console.error('[WHATSAPP_HEALTH] Falha ao registrar estado.');
+  } catch (error) {
+    logError('WHATSAPP_HEALTH_RECORD_FAILED', {
+      tenant_id: connection.id,
+      channel: 'whatsapp',
+      error,
+      details: { signal },
+    });
   }
 }
 

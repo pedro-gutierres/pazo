@@ -6,6 +6,7 @@ import type { Env, Tenant } from '../../shared/types';
 import { ensureWhatsAppConversation } from '../core/channel-conversations-repo';
 import { whatsappBsuid, whatsappContactPhone } from './whatsapp-address';
 import { fetchWhatsAppMedia, whatsappGraphPost } from './whatsapp';
+import { logWarn } from '../../shared/log';
 
 const hour = 3600_000;
 const idPattern = /^\d{1,32}$/;
@@ -106,9 +107,14 @@ export async function processWhatsAppSyncRequests(env: Env, tenantId?: string) {
             sync_type: job.kind,
           },
         );
-      } catch {
+      } catch (error) {
         // An ambiguous provider response can still produce webhooks. Avoid requesting the one-time import again.
-        console.warn('[WA_SYNC_REQUEST_UNCERTAIN]', { kind: job.kind });
+        logWarn('WA_SYNC_REQUEST_UNCERTAIN', {
+          tenant_id: job.tenant_id,
+          channel: 'whatsapp',
+          error,
+          details: { kind: job.kind },
+        });
         continue;
       }
     }
@@ -593,8 +599,13 @@ export async function processWhatsAppImport(env: Env, objectKey: string) {
       )
         .bind(objectKey, lease)
         .run();
-      await env.MEDIA_BUCKET.delete(objectKey).catch(() =>
-        console.warn('[WA_IMPORT_CLEANUP_PENDING]'),
+      await env.MEDIA_BUCKET.delete(objectKey).catch((error) =>
+        logWarn('WA_IMPORT_CLEANUP_PENDING', {
+          tenant_id: row.tenant_id,
+          channel: 'whatsapp',
+          queue: 'pazo-whatsapp-import',
+          error,
+        }),
       );
     }
   } finally {

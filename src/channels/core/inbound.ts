@@ -42,6 +42,7 @@ import {
   recordWhatsAppInbound,
   releaseMedia,
 } from '../whatsapp/whatsapp-replies-repo';
+import { logInfo, logWarn } from '../../shared/log';
 
 const { downloadMedia } = whatsappTransport;
 
@@ -72,13 +73,21 @@ async function transcribeAudio(
     } finally {
       await finishPlanUsage(env, tenant.id, 'transcription', key, !transcript);
     }
-  } catch {
-    console.warn('[WHISPER_ERR]', { tenantId: tenant.id, messageId });
+  } catch (error) {
+    logWarn('WHISPER_ERR', { tenant_id: tenant.id, error, details: { message_id: messageId } });
     return '';
   }
 }
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : 'unknown');
+
+const typingIndicatorLog = (tenantId: string, conversationId: string, success: boolean) =>
+  logInfo('WHATSAPP_TYPING_INDICATOR', {
+    tenant_id: tenantId,
+    conversation_id: conversationId,
+    channel: 'whatsapp',
+    details: { success },
+  });
 
 export async function prepareInstagramMedia(
   env: Env,
@@ -138,11 +147,11 @@ export async function prepareInstagramMedia(
         if (transcript) transcripts.push('[Áudio transcrito]: ' + transcript);
       }
     } catch (error) {
-      console.warn('[INSTAGRAM_MEDIA_UNAVAILABLE]', {
-        tenantId: tenant.id,
-        messageId,
-        position,
-        reason: reasonOf(error).slice(0, 180),
+      logWarn('INSTAGRAM_MEDIA_UNAVAILABLE', {
+        tenant_id: tenant.id,
+        channel: 'instagram',
+        error,
+        details: { message_id: messageId, position },
       });
     }
   }
@@ -191,8 +200,13 @@ async function prepareInboundMedia(
       type: audio ? 'audio' : 'image',
       audioUnavailable: audio && !transcript,
     };
-  } catch {
-    console.warn('[WHATSAPP_MEDIA_UNAVAILABLE]', { tenantId: tenant.id, messageId });
+  } catch (error) {
+    logWarn('WHATSAPP_MEDIA_UNAVAILABLE', {
+      tenant_id: tenant.id,
+      channel: 'whatsapp',
+      error,
+      details: { message_id: messageId },
+    });
     return { body, audioUnavailable: audio };
   }
 }
@@ -305,10 +319,8 @@ export async function ingestInbound(
               ? sendTypingIndicator(env, job.phoneNumberId, token, job.waMessageId)
               : false;
           })().catch(() => false);
-          console.info('[WHATSAPP_TYPING_INDICATOR]', { tenantId: tenant.id, success });
-        })().catch(() =>
-          console.info('[WHATSAPP_TYPING_INDICATOR]', { tenantId: tenant.id, success: false }),
-        )
+          typingIndicatorLog(tenant.id, conversation.id, success);
+        })().catch(() => typingIndicatorLog(tenant.id, conversation.id, false))
       : undefined;
 
   try {

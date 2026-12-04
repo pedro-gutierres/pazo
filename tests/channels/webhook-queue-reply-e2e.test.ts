@@ -621,7 +621,9 @@ test('DLQ deduplica, retenta gravação por mensagem, omite payload do admin e a
   await deliver(env, inboxDlq, message('expired', { channel: 'instagram', text: secret }));
   now = scheduledTime;
   assert.equal(
-    logs.mock.calls.filter((call) => call.arguments[0] === '[QUEUE_DLQ_CAPTURED]').length,
+    logs.mock.calls.filter(
+      (call) => JSON.parse(String(call.arguments[0])).event === 'QUEUE_DLQ_CAPTURED',
+    ).length,
     5,
   );
   assert.ok(!JSON.stringify(logs.mock.calls.map((call) => call.arguments)).includes(secret));

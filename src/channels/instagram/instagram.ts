@@ -1,6 +1,7 @@
 import { metaMediaUserAgent } from '../../shared/media';
 import type { Env, InstagramAttachment, InstagramMessage } from '../../shared/types';
 import { readBounded, SECURITY_HEADERS } from '../../shared/http';
+import { logInfo, logWarn } from '../../shared/log';
 
 export const instagramGraph = 'https://graph.facebook.com/v27.0';
 export const instagramWindowMs = 24 * 60 * 60 * 1000;
@@ -9,12 +10,15 @@ export async function instagramGraphFailure(stage: string, response?: Response) 
   const payload = await response
     ?.json<{ error?: { code?: number; error_subcode?: number } }>()
     .catch(() => undefined);
-  console.warn('[INSTAGRAM_CONNECT_FAILED]', {
-    stage,
-    httpStatus: response?.status,
-    graphCode: typeof payload?.error?.code === 'number' ? payload.error.code : undefined,
-    graphSubcode:
-      typeof payload?.error?.error_subcode === 'number' ? payload.error.error_subcode : undefined,
+  logWarn('INSTAGRAM_CONNECT_FAILED', {
+    channel: 'instagram',
+    details: {
+      stage,
+      http_status: response?.status,
+      graph_code: typeof payload?.error?.code === 'number' ? payload.error.code : undefined,
+      graph_subcode:
+        typeof payload?.error?.error_subcode === 'number' ? payload.error.error_subcode : undefined,
+    },
   });
 }
 
@@ -95,7 +99,7 @@ export async function instagramLinkedPage(
     );
     const shared =
       Array.isArray(pages.data) && pages.data.some((page) => instagramId(object(page)?.id));
-    console.info('[INSTAGRAM_LINKED_PAGE]', { shared });
+    logInfo('INSTAGRAM_LINKED_PAGE', { channel: 'instagram', details: { shared } });
     return shared ? 'shared' : 'not_shared';
   } catch (error) {
     if (!(error instanceof Error && error.message === 'INSTAGRAM_GRAPH_REJECTED'))

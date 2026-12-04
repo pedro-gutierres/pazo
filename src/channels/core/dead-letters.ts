@@ -1,4 +1,5 @@
 import type { DeadLetterOccurrence, DeadLetterQueue } from './dead-letter-contract';
+import { logError, logWarn } from '../../shared/log';
 
 const DAY_MS = 86_400_000;
 const RETENTION_MS = 30 * DAY_MS;
@@ -55,7 +56,11 @@ export async function recordDeadLetter(
     .run();
   if (!result.success) throw new Error('DLQ_PERSISTENCE_FAILED');
   if (result.meta.changes) {
-    console.warn('[QUEUE_DLQ_CAPTURED]', { queue, messageId: message.id, channel, kind: job_kind });
+    logWarn('QUEUE_DLQ_CAPTURED', {
+      queue,
+      channel,
+      details: { message_id: message.id, kind: job_kind },
+    });
   }
 }
 
@@ -68,8 +73,8 @@ export async function consumeDeadLetters(
     try {
       await recordDeadLetter(db, queue, message);
       message.ack();
-    } catch {
-      console.error('[QUEUE_DLQ_CAPTURE_FAILED]', { queue, messageId: message.id });
+    } catch (error) {
+      logError('QUEUE_DLQ_CAPTURE_FAILED', { queue, error, details: { message_id: message.id } });
       message.retry({ delaySeconds: 300 });
     }
   }

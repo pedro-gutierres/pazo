@@ -29,6 +29,7 @@ import {
   replySignature,
   type Delivery,
 } from './reply-context';
+import { logInfo, logWarn } from '../../shared/log';
 
 const { sendText, sendAudio } = whatsappTransport;
 const MAX_REPLY_ATTEMPTS = 5;
@@ -125,11 +126,12 @@ async function finishFailedReply(
         await finishUncertainReply(env, job, run, 0, delivery);
         return;
       }
-      console.warn('[CHANNEL_FAILURE_NOTICE_FAILED]', {
+      logWarn('CHANNEL_FAILURE_NOTICE_FAILED', {
+        tenant_id: job.tenantId,
+        conversation_id: job.conversationId,
         channel: job.channel ?? 'whatsapp',
-        conversationId: job.conversationId,
-        messageId: job.triggerMessageId,
-        code: error instanceof Error ? error.name : 'UnknownError',
+        error,
+        details: { message_id: job.triggerMessageId },
       });
     }
   }
@@ -153,13 +155,16 @@ async function finishUncertainReply(
   part: number,
   delivery: Delivery | null,
 ) {
-  console.warn('[CHANNEL_SEND_UNCERTAIN]', {
+  logWarn('CHANNEL_SEND_UNCERTAIN', {
+    tenant_id: job.tenantId,
+    conversation_id: job.conversationId,
     channel: job.channel ?? 'whatsapp',
-    conversationId: job.conversationId,
-    messageId: job.triggerMessageId,
-    part,
-    handoffPending: Boolean(delivery?.handoff),
-    linkPending: Boolean(delivery?.parts?.slice(part).some((text) => /https?:\/\//i.test(text))),
+    details: {
+      message_id: job.triggerMessageId,
+      part,
+      handoff_pending: Boolean(delivery?.handoff),
+      link_pending: Boolean(delivery?.parts?.slice(part).some((text) => /https?:\/\//i.test(text))),
+    },
   });
   await finishReply(env.DB, job, run, {
     throughTrigger: true,
@@ -298,11 +303,12 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       )
         return;
       if (index === 0 && rows[0].ingested_at) {
-        console.info('[ATTENDANCE_FIRST_REPLY]', {
-          tenantId: job.tenantId,
+        logInfo('ATTENDANCE_FIRST_REPLY', {
+          tenant_id: job.tenantId,
+          conversation_id: job.conversationId,
           channel: job.channel ?? 'whatsapp',
-          elapsedMs: Date.now() - rows[0].ingested_at,
-          format: voiceBytes ? 'audio' : 'text',
+          duration_ms: Date.now() - rows[0].ingested_at,
+          details: { format: voiceBytes ? 'audio' : 'text' },
         });
       }
       sendingPart = null;
@@ -333,11 +339,16 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
           ? error.accountError
           : error instanceof WhatsAppSendError &&
             isWhatsAppAccountError(error.metaCode, error.metaStatus);
-      console.warn('[CHANNEL_SEND_REJECTED]', {
+      logWarn('CHANNEL_SEND_REJECTED', {
+        tenant_id: job.tenantId,
+        conversation_id: job.conversationId,
         channel: job.channel ?? 'whatsapp',
-        conversationId: job.conversationId,
-        messageId: job.triggerMessageId,
-        part: sendingPart,
+        error,
+        details: {
+          message_id: job.triggerMessageId,
+          part: sendingPart,
+          account_error: accountError,
+        },
       });
       await finishFailedReply(
         env,
