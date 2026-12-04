@@ -57,6 +57,110 @@ sidebar?.addEventListener('pointerleave', (event) => {
   if (isDynamicSidebarEnabled()) closeWorkspaceDropdown();
   sidebar.classList.remove('pazo-sidebar-peek');
 });
+// Um só destaque desliza até o item sob o mouse, movido por uma mola: acelera e freia
+// suavemente e, se o alvo mudar no meio do caminho, segue sem tranco.
+const NAV_HOVER_STIFFNESS = 170;
+const NAV_HOVER_DAMPING = 26;
+const NAV_HOVER_HIDE_DELAY_MS = 180;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function setupNavHoverIndicator(root: HTMLElement) {
+  const indicator = document.createElement('span');
+  indicator.className = 'pazo-nav-hover';
+  indicator.setAttribute('aria-hidden', 'true');
+  root.prepend(indicator);
+
+  // A largura acompanha o menu pelo CSS; a mola move só o eixo vertical, via transform,
+  // para não forçar layout a cada quadro.
+  let y = 0;
+  let velocity = 0;
+  let targetY = 0;
+  let height = 0;
+  let current: HTMLElement | null = null;
+  let frame = 0;
+  let lastTime = 0;
+  let hideTimer = 0;
+
+  const render = () => {
+    indicator.style.transform = `translateY(${y}px)`;
+  };
+  const measure = (item: HTMLElement) => {
+    const box = root.getBoundingClientRect();
+    const rect = item.getBoundingClientRect();
+    targetY = rect.top - box.top + root.scrollTop;
+    if (rect.height !== height) {
+      height = rect.height;
+      indicator.style.height = `${height}px`;
+    }
+  };
+  const snap = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    y = targetY;
+    velocity = 0;
+    render();
+  };
+  const step = (time: number) => {
+    // Passos curtos e limitados mantêm a mola estável mesmo após uma aba em segundo plano.
+    const dt = Math.min((time - lastTime) / 1000, 1 / 30);
+    lastTime = time;
+    velocity += (NAV_HOVER_STIFFNESS * (targetY - y) - NAV_HOVER_DAMPING * velocity) * dt;
+    y += velocity * dt;
+    if (Math.abs(targetY - y) < 0.1 && Math.abs(velocity) < 0.1) {
+      snap();
+      return;
+    }
+    render();
+    frame = requestAnimationFrame(step);
+  };
+  const animate = () => {
+    if (reducedMotion.matches) {
+      snap();
+      return;
+    }
+    if (!frame) {
+      lastTime = performance.now();
+      frame = requestAnimationFrame(step);
+    }
+  };
+
+  const show = (item: HTMLElement) => {
+    clearTimeout(hideTimer);
+    measure(item);
+    if (indicator.hasAttribute('data-visible')) {
+      animate();
+    } else {
+      // Surge no lugar certo, sem deslizar a partir do último item visitado.
+      snap();
+      indicator.setAttribute('data-visible', '');
+    }
+    current = item;
+  };
+  const hide = () => {
+    clearTimeout(hideTimer);
+    indicator.removeAttribute('data-visible');
+    current = null;
+  };
+
+  root.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const item = (event.target as Element).closest<HTMLElement>('.pazo-nav-item');
+    if (item && root.contains(item)) {
+      if (item !== current) show(item);
+      else clearTimeout(hideTimer);
+    } else if (current) {
+      // O vão entre dois itens não apaga o destaque; só some se o mouse ficar fora deles.
+      clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(hide, NAV_HOVER_HIDE_DELAY_MS);
+    }
+  });
+  root.addEventListener('pointerleave', hide);
+  document
+    .getElementById('verticalMenuDropdown')
+    ?.addEventListener('scroll', hide, { passive: true });
+}
+if (sidebar) setupNavHoverIndicator(sidebar);
+
 export function toggleVerticalMenu(event) {
   event.stopPropagation();
   const open = document.body.classList.toggle('pazo-nav-open');
