@@ -22,6 +22,7 @@ import { getTenantById } from '../db';
 import { offerForPrice, storedTier } from './plans';
 import { verifyPaidInvoice } from './stripe-invoice';
 import { notifySubscriptionConfirmation } from './subscription-notifications';
+import { logError } from '../shared/log';
 
 function mapStripeSubscriptionStatus(
   status: unknown,
@@ -444,8 +445,8 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
 
     if (transactionId && paidPlan) {
       notifySubscriptionConfirmation(env, tenant.id, paidPlan.name, paidPlan.cycle, paidEnd).catch(
-        (err) => {
-          console.error('[SUBSCRIPTION_EMAIL_FAILED]', tenant.id, String(err));
+        (error) => {
+          logError('SUBSCRIPTION_EMAIL_FAILED', { tenant_id: tenant.id, error });
         },
       );
     }
@@ -459,7 +460,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     ) {
       return jsonResponse({ received: true });
     }
-    console.error('[STRIPE_WEBHOOK]', String(error));
+    logError('STRIPE_WEBHOOK', { error, details: { event_id: event.id } });
     return jsonResponse({ error: 'Falha ao registrar evento.' }, 500);
   }
 }

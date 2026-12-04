@@ -16,6 +16,7 @@ import {
 } from './plan-changes';
 import { getTenantById } from '../db';
 import { isPaidPlan } from './plans';
+import { logWarn } from '../shared/log';
 
 export async function reconcilePlanChanges(env: Env) {
   if (!stripeCheckoutAvailable(env)) return;
@@ -55,8 +56,12 @@ export async function reconcilePlanChanges(env: Env) {
           )
           .run();
       });
-    } catch {
-      console.warn('[CHECKOUT_INTENT_PENDING]', JSON.stringify({ intentId: intent.id }));
+    } catch (error) {
+      logWarn('CHECKOUT_INTENT_PENDING', {
+        tenant_id: intent.tenant_id,
+        error,
+        details: { intent_id: intent.id },
+      });
     }
   }
 
@@ -83,7 +88,10 @@ export async function reconcilePlanChanges(env: Env) {
           ).bind(change.id, change.tenant_id),
         ]);
       } else {
-        console.warn('[PLAN_CHANGE_PENDING]', JSON.stringify({ changeId: change.id }));
+        logWarn('PLAN_CHANGE_PENDING', {
+          tenant_id: change.tenant_id,
+          details: { change_id: change.id },
+        });
       }
     }
   }
@@ -102,8 +110,8 @@ export async function reconcilePlanChanges(env: Env) {
         if (!tenant?.renewal_canceled_at || !change || !isPaidPlan(change.plan_tier)) return;
         await finishRenewalCancellation(env, tenant, await ownedSubscription(env, tenant));
       });
-    } catch {
-      console.warn('[PLAN_CANCELLATION_PENDING]', JSON.stringify({ tenantId: id }));
+    } catch (error) {
+      logWarn('PLAN_CANCELLATION_PENDING', { tenant_id: id, error });
     }
   }
 
@@ -157,8 +165,8 @@ export async function reconcilePlanChanges(env: Env) {
           .bind(tenant.id, current.subscription_ends_at)
           .run();
       });
-    } catch {
-      console.warn('[PLAN_RENEWAL_PENDING]', JSON.stringify({ tenantId: tenant.id }));
+    } catch (error) {
+      logWarn('PLAN_RENEWAL_PENDING', { tenant_id: tenant.id, error });
     }
   }
 }

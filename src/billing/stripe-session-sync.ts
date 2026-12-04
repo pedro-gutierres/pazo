@@ -8,6 +8,7 @@ import {
   type StripeSubscription,
 } from './stripe-client';
 import { processStripeEvent } from './stripe-subscription-events';
+import { logWarn } from '../shared/log';
 
 export async function syncCheckoutSession(env: Env, tenant: Tenant, sessionId: string) {
   if (!sessionId.startsWith('cs_')) throw new Error('INVALID_SESSION');
@@ -79,8 +80,12 @@ export async function reconcileRenewals(env: Env, now: number) {
           env,
         );
       });
-    } catch {
-      console.warn('[STRIPE_RECONCILIATION]', row.stripe_subscription_id);
+    } catch (error) {
+      logWarn('STRIPE_RECONCILIATION', {
+        tenant_id: row.id,
+        error,
+        details: { subscription_id: row.stripe_subscription_id },
+      });
     }
   }
 }

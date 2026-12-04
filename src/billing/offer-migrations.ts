@@ -20,6 +20,7 @@ import {
 } from './plans';
 import { applyPlanChange, saveChange } from './plan-changes';
 import { checkedPrice, preview } from './plan-preview';
+import { logWarn } from '../shared/log';
 
 const DAY = 86400000;
 const NOTICE = 30 * DAY;
@@ -636,11 +637,14 @@ export async function reconcileOfferMigrations(env: Env) {
         if (current && current.status === row.status) await processMigration(env, current);
       });
     } catch (error) {
-      console.warn(
-        '[PLAN_OFFER_MIGRATION]',
-        row.id,
-        error instanceof StripeApiError ? error.code : 'retry',
-      );
+      logWarn('PLAN_OFFER_MIGRATION', {
+        tenant_id: row.tenant_id,
+        error,
+        details: {
+          migration_id: row.id,
+          outcome: error instanceof StripeApiError ? error.code : 'retry',
+        },
+      });
       if (
         Date.now() >= migrationTime(row.effective_at) - 1800000 &&
         ['offered', 'canceled'].includes(row.status)

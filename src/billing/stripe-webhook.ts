@@ -13,6 +13,7 @@ import { eventMetadata } from './stripe-event-contract';
 import { processStripeEvent } from './stripe-subscription-events';
 import { reconcileRenewals } from './stripe-session-sync';
 import { reconcilePlanChanges } from './plan-reconciliation';
+import { log, logError, logWarn } from '../shared/log';
 
 type StripeSignatureResult =
   | { valid: true }
@@ -92,7 +93,9 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
     env.STRIPE_WEBHOOK_SECRET,
   );
   if (!verification.valid) {
-    console.warn('[STRIPE_SIGNATURE_REJECTED]', JSON.stringify(verification));
+    logWarn('STRIPE_SIGNATURE_REJECTED', {
+      details: { reason: verification.reason, age_seconds: verification.ageSeconds },
+    });
     return jsonResponse({ error: 'Assinatura inválida.' }, 401);
   }
   if (!stripeEntitlementsEnabled(env)) {
@@ -210,16 +213,20 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
       .run();
 
     ctx?.waitUntil(
-      processStripeInbox(env, Date.now(), event.id).catch(() => {
-        console.error('[STRIPE_BACKGROUND_FAILED]', JSON.stringify({ eventId: event.id }));
+      processStripeInbox(env, Date.now(), event.id).catch((error) => {
+        logError('STRIPE_BACKGROUND_FAILED', {
+          tenant_id: resolved.tenant_id,
+          error,
+          details: { event_id: event.id },
+        });
       }),
     );
     return jsonResponse({ received: true, queued: true });
-  } catch {
-    console.error(
-      '[STRIPE_RECEIPT_FAILED]',
-      JSON.stringify({ eventId: event.id, reason: 'storage_unavailable' }),
-    );
+  } catch (error) {
+    logError('STRIPE_RECEIPT_FAILED', {
+      error,
+      details: { event_id: event.id, reason: 'storage_unavailable' },
+    });
     return jsonResponse({ error: 'Não foi possível registrar o evento. Tente novamente.' }, 503);
   }
 }
@@ -282,10 +289,11 @@ export async function processStripeInbox(
       )
       .run();
 
-    console[complete ? 'log' : rejected ? 'error' : 'warn'](
-      '[STRIPE_PROCESSING]',
-      JSON.stringify({ eventId: item.event_id, status: state, attempt: job.attempts, error }),
-    );
+    log(complete ? 'info' : rejected ? 'error' : 'warn', 'STRIPE_PROCESSING', {
+      tenant_id: job.tenant_id,
+      attempt: job.attempts,
+      details: { event_id: item.event_id, status: state, error_code: error },
+    });
     processed++;
   }
   if (!eventId) {
