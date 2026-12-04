@@ -121,3 +121,26 @@ test('Rodapé do editor mostra o erro e trava o salvar durante a gravação', ()
     dom.cleanup();
   }
 });
+
+test('Seletor de objetivo destaca o que combina com o que o negócio oferece', () => {
+  const dom = setup(ObjectivePicker, { recommended: ['schedule_service', 'sell_link'] });
+  try {
+    const marked = Array.from(
+      dom.container.querySelectorAll('[data-rule-objective-recommended]'),
+      (badge) => badge.closest('.pazo-rule-objective')!.querySelector('input')!.value,
+    );
+    assert.deepEqual(marked, ['schedule_service', 'sell_link']);
+    assert.match(
+      dom.container.querySelector('[data-rule-objective-recommended]')!.textContent!,
+      /Combina com o seu negócio/,
+    );
+  } finally {
+    dom.cleanup();
+  }
+  const none = setup(ObjectivePicker);
+  try {
+    assert.equal(none.container.querySelector('[data-rule-objective-recommended]'), null);
+  } finally {
+    none.cleanup();
+  }
+});

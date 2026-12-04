@@ -1,5 +1,5 @@
 import { type AttendanceObjective, ruleDescriptions, ruleObjectives } from '../../rules/contract';
-import { Button, cx, HelpButton } from '../components';
+import { Button, cx, Diamond, HelpButton } from '../components';
 
 export type EditorSection = 'ruleConfig' | 'ruleReplies' | 'ruleBehavior' | 'ruleKnowledge';
 
@@ -14,6 +14,8 @@ export type EditorShellState = {
   objective?: AttendanceObjective;
   /** Muda a cada abertura do seletor, para recomeçar a escolha do objetivo. */
   pickerKey: number;
+  /** Objetivos que combinam com o que o negócio oferece (Configurações). */
+  recommended?: AttendanceObjective[];
 };
 
 export type EditorShellActions = {
@@ -74,6 +76,7 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
         <legend class="sr-only">Objetivo da regra</legend>
         {ruleObjectives.map((key) => {
           const title = ruleDescriptions[key].label;
+          const recommended = state.recommended?.includes(key);
           return (
             <div
               key={key}
@@ -88,7 +91,15 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
                   defaultChecked={state.objective === key}
                   class="h-4 w-4 shrink-0 accent-[var(--pz-primary)]"
                 />
-                <strong class="block min-w-0 text-base font-semibold text-pz-ink">{title}</strong>
+                <span class="flex min-w-0 flex-col gap-0.5">
+                  <strong class="block min-w-0 text-base font-semibold text-pz-ink">{title}</strong>
+                  {recommended && (
+                    <span data-rule-objective-recommended class="inline-flex items-center gap-1.5 text-[12px] text-pz-accent">
+                      <Diamond size={5} />
+                      Combina com o seu negócio
+                    </span>
+                  )}
+                </span>
               </label>
               <HelpButton
                 title={title}

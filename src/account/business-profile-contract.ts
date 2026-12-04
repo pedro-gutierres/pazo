@@ -1,3 +1,4 @@
+import type { AttendanceObjective } from '../rules/contract';
 import type { BotConfig } from '../shared/types';
 
 // Contrato do perfil do negócio (página Configurações). Roda no painel e no Worker:
@@ -78,6 +79,30 @@ export function offers(cfg: Profile | undefined, offering: BusinessOffering) {
 
 export function offersServices(cfg: Profile | undefined) {
   return offers(cfg, 'in_person_services') || offers(cfg, 'online_services');
+}
+
+export function offersProducts(cfg: Profile | undefined) {
+  return offers(cfg, 'physical_products') || offers(cfg, 'digital_products');
+}
+
+/** Objetivos de regra que combinam com o que o negócio oferece (destacados ao criar uma regra). */
+export function recommendedObjectives(cfg: Profile | undefined): AttendanceObjective[] {
+  return [
+    ...(offersServices(cfg) ? (['schedule_service'] as const) : []),
+    ...(offersProducts(cfg) ? (['sell_link'] as const) : []),
+  ];
+}
+
+/** Seção do Catálogo que abre pelo menu: Serviços quando o negócio só oferece serviços. */
+export function defaultCatalogSection(cfg: Profile | undefined): 'product' | 'service' {
+  return offersServices(cfg) && !offersProducts(cfg) ? 'service' : 'product';
+}
+
+/** Tipo sugerido para um produto novo: digital quando o negócio só vende produtos digitais. */
+export function defaultProductKind(cfg: Profile | undefined): 'physical' | 'digital' {
+  return offers(cfg, 'digital_products') && !offers(cfg, 'physical_products')
+    ? 'digital'
+    : 'physical';
 }
 
 /** Presencial no próprio endereço: quando o atendimento é só na casa do cliente, não há endereço. */

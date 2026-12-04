@@ -1,3 +1,4 @@
+import { recommendedObjectives } from '../../account/business-profile-contract';
 import { h } from 'preact';
 import type { AttendanceObjective, RuleDetail } from '../../rules/contract';
 import { mountScreen } from '../components';
@@ -32,7 +33,10 @@ let actions: EditorShellActions | undefined;
 
 function draw() {
   if (!actions) return;
-  const props = { state, actions };
+  const props = {
+    state: { ...state, recommended: recommendedObjectives(window.currentAccess) },
+    actions,
+  };
   if (headerRoot) mountScreen(headerRoot, h(EditorHeader, props));
   if (objectiveForm) mountScreen(objectiveForm, h(ObjectivePicker, props));
   if (tabsRoot) mountScreen(tabsRoot, h(RuleTabs, props));

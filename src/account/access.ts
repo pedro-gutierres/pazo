@@ -108,6 +108,7 @@ export function commercialAccess(
     blockers,
     modules,
     team_structure: config.team_structure ?? null,
+    offerings: config.offerings ?? [],
     settings_missing,
     schedule_mode: tenant.schedule_mode ?? null,
   };

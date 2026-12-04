@@ -172,6 +172,7 @@ export function publicWorkspaceAccess(
     readiness: whatsapp.readiness,
     modules: whatsapp.modules,
     team_structure: whatsapp.team_structure,
+    offerings: whatsapp.offerings,
     settings_missing: whatsapp.settings_missing,
     schedule_mode: whatsapp.schedule_mode,
     setup: whatsapp.setup,

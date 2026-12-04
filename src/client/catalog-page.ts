@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { defaultServiceModality } from '../account/business-profile-contract';
+import { defaultProductKind, defaultServiceModality } from '../account/business-profile-contract';
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
 import { catalogProductPending, type CatalogEntry } from '../catalog/catalog';
@@ -183,7 +183,11 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
     title: item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto'),
     values,
     paymentMethods: item?.payment_methods ?? [],
-    productType: item?.kind === 'digital' ? 'digital' : 'physical',
+    productType: item
+      ? item.kind === 'digital'
+        ? 'digital'
+        : 'physical'
+      : defaultProductKind(data),
     customDelivery: item?.kind !== 'digital' && Boolean(item?.fulfillment?.trim()),
     noCheckout: item?.no_checkout_url === true,
     pricing: values.pricing ?? '',

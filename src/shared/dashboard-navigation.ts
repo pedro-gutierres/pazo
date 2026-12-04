@@ -1,3 +1,5 @@
+import { defaultCatalogSection } from '../account/business-profile-contract';
+import type { BotConfig } from './types';
 import type { SupportedChannel } from '../channels/core/channels';
 
 export const channelNames: Record<SupportedChannel, string> = {
@@ -30,10 +32,12 @@ export function isRetiredParameterTab(tab: string) {
   return retiredParameterTabs.has(tab);
 }
 
-export function canonicalDashboardTab(tab: string) {
+export function canonicalDashboardTab(tab: string, profile?: Pick<BotConfig, 'offerings'> | null) {
   switch (tab) {
     case 'offers':
-      return 'catalogo/produtos';
+      return defaultCatalogSection(profile) === 'service'
+        ? 'catalogo/servicos'
+        : 'catalogo/produtos';
     case 'painel':
     case 'attendance-base':
     case 'funis':

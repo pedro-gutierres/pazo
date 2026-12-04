@@ -112,7 +112,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
   isNavigating = true;
   try {
     const hasWorkspace = isWorkspaceSelected();
-    tabId = window.pazoData.navigation.canonicalDashboardTab(tabId);
+    tabId = window.pazoData.navigation.canonicalDashboardTab(tabId, window.currentAccess);
     if (!hasWorkspace && tabId !== 'account' && (tabId !== 'equipe' || !teamNavAvailable()))
       tabId = 'overview';
     if (tabId === 'equipe' && !teamNavAvailable()) tabId = hasWorkspace ? 'chat' : 'overview';
