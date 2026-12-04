@@ -1,6 +1,8 @@
 import { authenticateAccount, authorizeWorkspace } from '../account/api-auth';
 import { isSuperAdminAuthorized } from '../account/auth';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { AppError } from '../shared/errors';
+import { workspaceQuotaBody } from '../account/overview-contract';
 import { accountOverview, periodRange, setMonthlyResponsesLimit } from '../account/overview-repo';
 import type { RequestPortalContext } from '../account/portal-host';
 import type { Env } from '../shared/types';
@@ -9,13 +11,7 @@ const noStore = { 'Cache-Control': 'private, no-store' };
 const denied = () => jsonResponse({ error: 'Acesso não autorizado.' }, 403);
 const invalid = (error: string, status = 400) => jsonResponse({ error }, status);
 const wrongMethod = () => invalid('Método não permitido.', 405);
-
-async function readObject(request: Request) {
-  const body: unknown = await request.json().catch(() => null);
-  return body && typeof body === 'object' && !Array.isArray(body)
-    ? (body as Record<string, unknown>)
-    : null;
-}
+const quotaBodyLimit = 32 * 1024;
 
 export async function handleOverviewRoutes(
   request: Request,
@@ -48,17 +44,19 @@ export async function handleOverviewRoutes(
       const workspace = await authorizeWorkspace(env.DB, quota[1], user.id, auth.portal);
       if ('response' in workspace) return workspace.response;
       if (workspace.tenant.owner_user_id !== user.id) return denied();
-      const limit = (await readObject(request))?.monthly_responses_limit;
-      if (
-        limit !== null &&
-        (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)
-      )
+      const { monthly_responses_limit: limit } = await readJsonBody(
+        request,
+        workspaceQuotaBody,
+        quotaBodyLimit,
+      );
+      if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0))
         return invalid('Informe um teto inteiro a partir de zero ou remova o teto.');
       const saved = await setMonthlyResponsesLimit(env.DB, workspace.tenant.id, user.id, limit);
       return saved ? jsonResponse({ monthly_responses_limit: limit }) : denied();
     }
     return invalid('Rota não encontrada.', 404);
   } catch (error) {
+    if (error instanceof AppError) throw error;
     console.error(
       '[OVERVIEW] Falha ao processar solicitação.',
       error instanceof Error ? error.name : 'UnknownError',

@@ -364,3 +364,53 @@ test('overview is served at the account home and clears the session workspace', 
   assert.equal((await api(env, '/u_account1/home/torre-de-controle', headers)).status, 404);
   assert.equal((await api(env, path + '/inbox', headers)).status, 404);
 });
+
+test('Teto mensal confere o formato do corpo e mantém a regra de número inteiro', async () => {
+  const { db, env } = setup();
+  const owner = { cookie: await cookie(env, 1), 'Content-Type': 'application/json' };
+  const changes = db.sqlite.prepare('SELECT total_changes() AS total');
+  const before = changes.get()?.total;
+  const patch = (body: string) => api(env, quotaUrl('clienta'), owner, 'PATCH', body);
+
+  for (const [body, status, expected] of [
+    [
+      json({ monthly_responses_limit: '10' }),
+      400,
+      { error: 'Confira o campo “monthly_responses_limit”.', code: 'INVALID_BODY' },
+    ],
+    [json({}), 400, { error: 'Confira o campo “monthly_responses_limit”.', code: 'INVALID_BODY' }],
+    [
+      '{"monthly_responses_limit":',
+      400,
+      { error: 'Envie um corpo com JSON válido.', code: 'INVALID_JSON' },
+    ],
+    ['[]', 400, { error: 'O corpo da requisição tem formato inválido.', code: 'INVALID_BODY' }],
+    [
+      json({ monthly_responses_limit: 1, extra: 'é'.repeat(16_384) }),
+      413,
+      { error: 'Conteúdo maior que o limite permitido.', code: 'BODY_TOO_LARGE' },
+    ],
+    [
+      json({ monthly_responses_limit: 1.5 }),
+      400,
+      { error: 'Informe um teto inteiro a partir de zero ou remova o teto.' },
+    ],
+    [
+      json({ monthly_responses_limit: -1 }),
+      400,
+      { error: 'Informe um teto inteiro a partir de zero ou remova o teto.' },
+    ],
+  ] as const) {
+    const response = await patch(body);
+    assert.equal(response.status, status, body.slice(0, 40));
+    assert.deepEqual(await response.json(), expected);
+    assert.equal(changes.get()?.total, before);
+  }
+
+  const saved = await patch(json({ monthly_responses_limit: 5, extra: true }));
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { monthly_responses_limit: 5 });
+  const removed = await patch(json({ monthly_responses_limit: null }));
+  assert.equal(removed.status, 200);
+  assert.equal((await getTenantById(env.DB, 'clienta'))!.monthly_responses_limit, null);
+});
