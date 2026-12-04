@@ -132,11 +132,7 @@ function uniqueSelection<T>(
 
 export function validateRuleBehavior(value: unknown = {}): RuleBehavior {
   const behavior = inputObject(value, 'Comportamento da regra');
-  const booleanKeys = [
-    'voice_replies',
-    'split_messages',
-    'send_secondary_contact_on_finish',
-  ] as const;
+  const booleanKeys = ['voice_replies', 'split_messages'] as const;
   const textKeys = Object.keys(ruleBehaviorTextLimits) as (keyof typeof ruleBehaviorTextLimits)[];
   expectFields(behavior, [
     'tone',

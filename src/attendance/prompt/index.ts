@@ -122,7 +122,7 @@ export function buildSystemPromptParts(
     context?.support ? 'O QUE FAZER NESTA CONVERSA (SUPORTE)' : 'O QUE FAZER NESTA CONVERSA',
     'Siga o expediente, os preços cadastrados e as políticas do negócio acima.',
     ...buildObjectiveSection(cfg, context, attendance),
-    ...buildBehaviorSection(cfg, context, attendance, channel, channelLabel, allFree, singleLink),
+    ...buildBehaviorSection(cfg, context, attendance, allFree, singleLink),
     '',
     ...buildMediaConductSection(health),
     ...buildSchedulingToolsGuide(context, canBookAny),

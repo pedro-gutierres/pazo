@@ -166,13 +166,7 @@ export const rulePriceStrategies = [
   'tabela_fixa',
   'valor_produto',
 ] as const;
-export const ruleFallbacks = [
-  'aguardar_especialista',
-  'contato_suporte',
-  'avaliacao_presencial',
-  'contato_secundario',
-  'aguardar_humano',
-] as const;
+export const ruleFallbacks = ['aguardar_especialista', 'contato_suporte'] as const;
 export const ruleBehaviorTextLimits = {
   voice_id: 128,
   handoff_phone: 32,
@@ -192,7 +186,6 @@ export type RuleBehavior = Partial<Record<keyof typeof ruleBehaviorTextLimits, s
   split_messages?: boolean;
   price_strategy?: (typeof rulePriceStrategies)[number];
   unfilled_fallback?: (typeof ruleFallbacks)[number];
-  send_secondary_contact_on_finish?: boolean;
 };
 
 export type RuleDefinition = { behavior?: RuleBehavior } & (

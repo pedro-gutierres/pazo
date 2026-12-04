@@ -16,8 +16,6 @@ export function buildBehaviorSection(
   cfg: BotConfig,
   context: PromptContext | undefined,
   attendance: ResolvedAttendance,
-  channel: string,
-  channelLabel: string,
   allFree: boolean,
   singleLink: string,
 ): string[] {
@@ -59,12 +57,6 @@ export function buildBehaviorSection(
   const humanOwner = isSolo ? 'do responsável' : 'da equipe';
   const evaluationLabel = isOnlineOnly ? 'avaliação' : 'avaliação presencial';
 
-  if (agenda && attendance.send_secondary_contact_on_finish) {
-    lines.push(
-      `- Ao concluir o agendamento, compartilhe o contato secundário ${humanOwner}: ${channel === 'whatsapp' ? `WhatsApp ${humanOwner}` : `contato ${humanOwner}`}.`,
-    );
-  }
-
   lines.push(
     '',
     'QUANDO VOCÊ NÃO SOUBER A RESPOSTA (INFORMAÇÃO NÃO CADASTRADA)',
@@ -89,12 +81,6 @@ export function buildBehaviorSection(
     lines.push(
       '- Se mesmo assim não tiver a resposta, ofereça o contato do suporte. Quando a pessoa aceitar, pedir uma pessoa ou insistir, chame transferir_para_equipe com support=true e um resumo curto da dúvida em reason. O servidor monta a orientação de suporte.',
     );
-  } else if (attendance.unfilled_fallback === 'contato_secundario') {
-    lines.push(
-      `- Encaminhe dúvidas sem resposta cadastrada ao contato secundário ${humanOwner} (${isSolo ? 'do responsável' : 'da recepção'}).`,
-    );
-  } else if (agenda && health && attendance.unfilled_fallback === 'avaliacao_presencial') {
-    lines.push(`- Oriente que ${humanTarget} esclareça dúvidas específicas na ${evaluationLabel}.`);
   } else {
     lines.push(
       `- Oriente a pessoa a falar com ${isSolo ? 'o responsável pelo atendimento' : 'a equipe humana'} quando uma informação não estiver cadastrada.`,

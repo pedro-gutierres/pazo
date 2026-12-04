@@ -30,9 +30,6 @@ const priceStrategyLabels: Record<string, string> = {
 const fallbackLabels: Record<string, string> = {
   aguardar_especialista: 'Pede para o cliente aguardar um especialista no mesmo chat',
   contato_suporte: 'Pede para o cliente entrar em contato com o suporte especializado',
-  avaliacao_presencial: 'Orienta o cliente a fazer uma avaliação presencial',
-  contato_secundario: 'Fornece um contato secundário',
-  aguardar_humano: 'Pede para o cliente aguardar um atendimento humano',
 };
 
 const schedulingPolicyLabels: Record<string, string> = {

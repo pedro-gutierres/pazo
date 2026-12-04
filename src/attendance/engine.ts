@@ -797,11 +797,7 @@ export async function runAttendanceEngine(
     reply = safe.reply;
     if (safe.link) followUpLink ??= safeLink(safe.link);
     if (checkoutLink) canonicalLink ??= checkoutLink;
-    if (
-      !attendance.unfilled_fallback ||
-      attendance.unfilled_fallback === 'aguardar_especialista' ||
-      attendance.unfilled_fallback === 'aguardar_humano'
-    ) {
+    if (attendance.unfilled_fallback !== 'contato_suporte') {
       handoff ??= 'Dúvida sobre preço';
       supportHandoff = true;
     }

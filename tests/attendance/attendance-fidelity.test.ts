@@ -2149,7 +2149,7 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
       ...immediate,
       voice_replies: true,
       price_strategy: 'nunca',
-      unfilled_fallback: 'avaliacao_presencial',
+      unfilled_fallback: 'aguardar_especialista',
     },
   });
   await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
@@ -2196,6 +2196,8 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
     env,
   );
   env.ELEVENLABS_VOICE_ID = 'new-default-voice';
+  // A dúvida de preço passou para a equipe; a equipe devolve a conversa à IA.
+  db.sqlite.prepare('UPDATE conversations SET ai_paused=0 WHERE tenant_id=?').run(ws.id);
   await runInbound(env, ws.id, 'E como funciona?', from);
   await runInbound(env, ws.id, 'Primeiro pedido por texto.', '5511999990006');
   assert.equal(tts.length, 2);

@@ -26,10 +26,6 @@ export function approvedFallback(
         reply: 'Entre em contato com o suporte para esclarecer sua dúvida.',
         link: whatsAppContactLink(phone, question),
       };
-    case 'avaliacao_presencial':
-      return { reply: 'A equipe pode esclarecer essa dúvida durante uma avaliação presencial.' };
-    case 'contato_secundario':
-      return { reply: 'Procure o contato secundário da equipe para esclarecer sua dúvida.' };
     default:
       return { reply: WAIT_FOR_TEAM };
   }
