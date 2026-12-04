@@ -139,6 +139,8 @@ export async function readBounded(
   return bytes.buffer;
 }
 
+const objectSchemaTypes = new Set(['object', 'loose_object', 'strict_object', 'object_with_rest']);
+
 export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(
   request: Request,
   schema: Schema,
@@ -160,6 +162,9 @@ export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, B
     throw new AppError(400, 'INVALID_JSON', 'Envie um corpo com JSON válido.');
   }
 
+  // Os esquemas de objeto do Valibot aceitam listas; um corpo `[]` não pode valer como `{}`.
+  if (Array.isArray(input) && objectSchemaTypes.has(schema.type))
+    throw new AppError(400, 'INVALID_BODY', 'O corpo da requisição tem formato inválido.');
   const result = safeParse(schema, input, { abortEarly: true });
   if (result.success) return result.output;
 

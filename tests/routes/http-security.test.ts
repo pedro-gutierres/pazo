@@ -60,6 +60,17 @@ test('Leitura JSON aponta o campo inválido em português sem reproduzir o valor
     code: 'INVALID_BODY',
     message: 'O corpo da requisição tem formato inválido.',
   });
+  for (const list of ['[]', '[{"name":"Lívia"}]'])
+    await assert.rejects(
+      readJsonBody(jsonRequest(list), object({ name: optional(string()) }), 100),
+      {
+        name: 'AppError',
+        status: 400,
+        code: 'INVALID_BODY',
+        message: 'O corpo da requisição tem formato inválido.',
+      },
+    );
+  assert.deepEqual(await readJsonBody(jsonRequest('[1,2]'), array(number()), 100), [1, 2]);
 });
 
 test('Leitura JSON interrompe o fluxo ao exceder o limite de bytes e responde 413', async () => {
