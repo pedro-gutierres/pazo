@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
-import { OverviewScreen, type Overview } from '../../src/client/overview/overview-screen';
+import {
+  initialOverviewState,
+  type OverviewActions,
+  OverviewScreen,
+  type Overview,
+  type OverviewState,
+} from '../../src/client/overview/overview-screen';
 import { preactDom } from '../helpers/preact-dom';
 
 const metrics = {
@@ -41,18 +47,27 @@ const overview = {
   ],
 } as unknown as Overview;
 
+const noop: OverviewActions = {
+  onPeriod: () => {},
+  onSearch: () => {},
+  onFilter: () => {},
+  onQuota: () => {},
+  onQuotaInput: () => {},
+  onQuotaSave: () => {},
+  onQuotaClose: () => {},
+};
+const screen = (state: Partial<OverviewState>, actions: Partial<OverviewActions> = {}) =>
+  h(OverviewScreen, {
+    state: { ...initialOverviewState, ...state },
+    actions: { ...noop, ...actions },
+  });
+
 test('Visão geral mostra métricas, cota, alertas e as ações de cada workspace', () => {
   const dom = preactDom();
   const quotas: string[] = [];
   (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
   try {
-    render(
-      h(OverviewScreen, {
-        state: { overview, status: '', error: false },
-        actions: { onPeriod: () => {}, onFilter: () => {}, onQuota: (slug) => quotas.push(slug) },
-      }),
-      dom.container,
-    );
+    render(screen({ overview }, { onQuota: (slug) => quotas.push(slug) }), dom.container);
     const doc = dom.container;
     assert.match(
       doc.querySelector('#overviewMetrics')!.textContent!,
@@ -84,13 +99,7 @@ test('Visão geral mostra métricas, cota, alertas e as ações de cada workspac
 test('Visão geral sem dados mostra o carregamento e esconde a cota e os alertas', () => {
   const dom = preactDom();
   try {
-    render(
-      h(OverviewScreen, {
-        state: { overview: null, status: 'Carregando negócios…', error: false },
-        actions: { onPeriod: () => {}, onFilter: () => {}, onQuota: () => {} },
-      }),
-      dom.container,
-    );
+    render(screen({ overview: null, status: 'Carregando negócios…' }), dom.container);
     assert.equal(
       dom.container.querySelector('#overviewStatus')!.textContent,
       'Carregando negócios…',
@@ -124,13 +133,7 @@ test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerad
     ],
   } as unknown as Overview;
   try {
-    render(
-      h(OverviewScreen, {
-        state: { overview: starting, status: '', error: false },
-        actions: { onPeriod: () => {}, onFilter: () => {}, onQuota: () => {} },
-      }),
-      dom.container,
-    );
+    render(screen({ overview: starting }), dom.container);
     const guide = dom.container.querySelector('[data-first-steps="lumi"]')!;
     assert.match(guide.textContent!, /Primeiros passos · Studio Lumi2 de 6/);
     const steps = [...guide.querySelectorAll('[data-step]')];
@@ -143,6 +146,99 @@ test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerad
     assert.equal(next.getAttribute('href'), '/u/lumi#catalogo/servicos');
     assert.equal(guide.querySelector('[data-step="settings"] a'), null);
     assert.equal(dom.container.querySelector<HTMLElement>('#overviewResults')!.hidden, true);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Visão geral filtra os negócios pelo estado e avisa cada troca de filtro', () => {
+  const dom = preactDom();
+  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
+  const calls: string[] = [];
+  const actions = {
+    onSearch: (value: string) => calls.push('search:' + value),
+    onFilter: (value: string) => calls.push('filter:' + value),
+    onPeriod: (value: string) => calls.push('period:' + value),
+  };
+  const names = () =>
+    [...dom.container.querySelectorAll('#overviewRows th a')].map((link) => link.textContent);
+  try {
+    render(screen({ overview, search: ' estúdio b ' }, actions), dom.container);
+    assert.deepEqual(names(), ['Estúdio B']);
+    render(screen({ overview, filter: 'paused' }, actions), dom.container);
+    assert.deepEqual(names(), ['Estúdio A']);
+    render(screen({ overview, filter: 'alerts', period: '7d' }, actions), dom.container);
+    assert.deepEqual(names(), ['Estúdio B']);
+    assert.equal(dom.container.querySelector<HTMLSelectElement>('#overviewPeriod')!.value, '7d');
+
+    const search = dom.container.querySelector<HTMLInputElement>('#overviewSearch')!;
+    search.value = 'A';
+    search.dispatchEvent(new dom.window.Event('input') as unknown as Event);
+    for (const [id, value] of [
+      ['overviewFilter', 'connected'],
+      ['overviewPeriod', 'today'],
+    ]) {
+      const select = dom.container.querySelector<HTMLSelectElement>('#' + id)!;
+      select.value = value;
+      select.dispatchEvent(new dom.window.Event('change') as unknown as Event);
+    }
+    assert.deepEqual(calls, ['search:A', 'filter:connected', 'period:today']);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Janela de limite abre com o negócio, salva, mostra o erro e fecha pelo estado', () => {
+  const dom = preactDom();
+  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
+  const calls: string[] = [];
+  const actions = {
+    onQuotaInput: (value: string) => calls.push('input:' + value),
+    onQuotaSave: () => calls.push('save'),
+    onQuotaClose: () => calls.push('close'),
+  };
+  const quota = { slug: 'b', name: 'Estúdio B', limit: '10', saving: false, error: '' };
+  const dialog = () => dom.container.querySelector<HTMLDialogElement>('#overviewQuotaDialog')!;
+  try {
+    render(screen({ overview }, actions), dom.container);
+    assert.equal(dialog().open, false);
+
+    render(screen({ overview, quota }, actions), dom.container);
+    assert.equal(dialog().open, true);
+    assert.equal(dialog().getAttribute('aria-labelledby'), 'overviewQuotaTitle');
+    assert.equal(dom.container.querySelector('#overviewQuotaWorkspace')!.textContent, 'Estúdio B');
+    const input = dom.container.querySelector<HTMLInputElement>(
+      '#overviewQuotaForm [name="limit"]',
+    )!;
+    assert.equal(input.value, '10');
+    input.value = '25';
+    input.dispatchEvent(new dom.window.Event('input') as unknown as Event);
+    dom.container
+      .querySelector('#overviewQuotaForm')!
+      .dispatchEvent(new dom.window.Event('submit', { cancelable: true }) as unknown as Event);
+    dom.container.querySelector<HTMLButtonElement>('#overviewQuotaCancel')!.click();
+    assert.deepEqual(calls, ['input:25', 'save', 'close']);
+
+    render(
+      screen({ overview, quota: { ...quota, saving: true, error: 'Limite inválido.' } }, actions),
+      dom.container,
+    );
+    const submit = dom.container.querySelector<HTMLButtonElement>(
+      '#overviewQuotaForm [type="submit"]',
+    )!;
+    assert.equal(submit.disabled, true);
+    assert.equal(
+      dom.container.querySelector('#overviewQuotaStatus')!.textContent,
+      'Limite inválido.',
+    );
+    dom.container
+      .querySelector('#overviewQuotaForm')!
+      .dispatchEvent(new dom.window.Event('submit', { cancelable: true }) as unknown as Event);
+    assert.deepEqual(calls, ['input:25', 'save', 'close']);
+
+    render(screen({ overview, quota: null }, actions), dom.container);
+    assert.equal(dialog().open, false);
+    assert.deepEqual(calls, ['input:25', 'save', 'close']);
   } finally {
     dom.cleanup();
   }

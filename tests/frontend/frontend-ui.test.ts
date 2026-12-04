@@ -4787,6 +4787,107 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
   }
 });
 
+test('Visão geral edita o teto de um negócio pela janela e recarrega a lista', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
+  try {
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
+    window.history.replaceState(null, '', '/u_test/dashboard');
+    loadScripts(window, ['inbox/overview']);
+    const requests: string[] = [];
+    let limit: number | null = 10;
+    let failSave = false;
+    window.fetch = (async (url: string, options?: RequestInit) => {
+      requests.push(options?.method === 'PATCH' ? `PATCH ${url} ${options.body}` : url);
+      if (url === '/api/auth/me')
+        return window.Response.json({
+          user: { slug: 'u_test', tenantId: '', canManageWorkspace: false },
+          access: null,
+        });
+      if (url === '/api/time') return window.Response.json({});
+      if (url === '/api/workspaces')
+        return window.Response.json({
+          workspaces: [{ slug: 'ws_own', name: 'Meu negócio', role: 'owner' }],
+        });
+      if (url === '/api/overview/workspaces/ws_own/quota') {
+        if (failSave)
+          return window.Response.json({ error: 'Teto acima do plano.' }, { status: 400 });
+        limit = JSON.parse(String(options?.body)).monthly_responses_limit;
+        return window.Response.json({ ok: true });
+      }
+      assert.equal(url, '/api/overview?period=30d');
+      const metrics = {
+        leads: 0,
+        paid: 0,
+        appointments: 0,
+        confirmed: 0,
+        sales: 0,
+        revenue_cents: 0,
+      };
+      return window.Response.json({
+        totals: { ...metrics, organic: 0 },
+        pool: { used: 1, limit: 100, allocated: limit ?? 0, available: 90, reset_at: null },
+        alerts: [],
+        workspaces: [
+          {
+            slug: 'ws_own',
+            name: 'Meu negócio',
+            owns: true,
+            whatsapp: 'connected',
+            ai_paused: false,
+            metrics,
+            quota: { used: 1, limit, state: 'ok' },
+            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
+          },
+        ],
+      });
+    }) as any;
+    await window.init();
+    await window.happyDOM.whenAsyncComplete();
+    const doc = window.document;
+    const dialog = () => doc.getElementById('overviewQuotaDialog') as HTMLDialogElement;
+    const input = () => doc.querySelector('#overviewQuotaForm [name="limit"]') as HTMLInputElement;
+    const submit = () =>
+      doc
+        .getElementById('overviewQuotaForm')!
+        .dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(dialog().open, false);
+
+    doc.querySelector<HTMLButtonElement>('#overviewRows [data-overview-quota="ws_own"]')!.click();
+    assert.equal(dialog().open, true);
+    assert.equal(doc.getElementById('overviewQuotaWorkspace')!.textContent, 'Meu negócio');
+    assert.equal(input().value, '10');
+    input().value = '25';
+    input().dispatchEvent(new window.Event('input'));
+    submit();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(dialog().open, false);
+    assert.deepEqual(requests.filter((url) => url.includes('overview')).slice(-2), [
+      'PATCH /api/overview/workspaces/ws_own/quota {"monthly_responses_limit":25}',
+      '/api/overview?period=30d',
+    ]);
+
+    doc.querySelector<HTMLButtonElement>('#overviewRows [data-overview-quota="ws_own"]')!.click();
+    assert.equal(input().value, '25');
+    input().value = '';
+    input().dispatchEvent(new window.Event('input'));
+    failSave = true;
+    submit();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(dialog().open, true);
+    assert.equal(doc.getElementById('overviewQuotaStatus')!.textContent, 'Teto acima do plano.');
+    assert.equal(
+      requests.at(-1),
+      'PATCH /api/overview/workspaces/ws_own/quota {"monthly_responses_limit":null}',
+    );
+    doc.getElementById('overviewQuotaCancel')!.click();
+    assert.equal(dialog().open, false);
+    assert.equal(limit, 25);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Conversas alterna entre canais pelo seletor e descarta polling do canal anterior', async () => {
   const window = await dom(INBOX_HTML, [
     source,
@@ -5141,6 +5242,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     search.dispatchEvent(new window.Event('input'));
     assert.deepEqual(rowLinks(), ['/u_test/ws_b#regras']);
     search.value = '';
+    search.dispatchEvent(new window.Event('input'));
     const status = doc.getElementById('overviewFilter') as any;
     status.value = 'alerts';
     status.dispatchEvent(new window.Event('change'));
@@ -5157,7 +5259,8 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
 
     onlyMember = true;
     await window.loadSidebarWorkspaces();
-    await window.loadOverviewView();
+    window.selectNavigationTab('overview');
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('overviewEmptyState')!.hidden, true);
     assert.match(
       doc.getElementById('overviewStatus')!.textContent,

@@ -1,4 +1,5 @@
 import { type ChatChannel, activeChannel, coreState } from './state';
+import { loadScreen } from './screens';
 import {
   availableWorkspaces,
   hasTeamDirectory,
@@ -267,7 +268,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     } else if (tabId === 'unavailable') {
       document.getElementById('unavailableMessage')?.focus();
     } else if (tabId === 'overview') {
-      void window.loadOverviewView?.();
+      void loadScreen('overview');
     } else if (tabId === 'tracking') {
       void window.loadTrackingView?.();
     } else if (tabId === 'crm') {

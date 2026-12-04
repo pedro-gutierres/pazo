@@ -226,7 +226,6 @@ declare global {
     loadBusinessSettingsView?: () => Promise<void>;
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
-    loadOverviewView?: () => Promise<void>;
     loadTeamView?: () => Promise<void>;
     closeTeamEditMemberModal?: () => void;
     loadCrmView?: () => Promise<void>;
