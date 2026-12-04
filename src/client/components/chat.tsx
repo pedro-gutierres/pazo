@@ -127,6 +127,7 @@ export function ChatAudio({
       element.addEventListener(name, sync);
     element.addEventListener('error', fail);
     return () => {
+      element.pause?.();
       for (const name of ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata'])
         element.removeEventListener(name, sync);
       element.removeEventListener('error', fail);

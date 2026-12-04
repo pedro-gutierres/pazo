@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
+import {
+  buildAttributionRows,
+  ChatScreen,
+  type ChatScreenActions,
+  type ChatScreenState,
+} from '../../src/client/chat/chat-screen';
 import { ConversationList } from '../../src/client/chat/conversation-list-view';
 import { MessageLog, type MessageLogState } from '../../src/client/chat/message-log';
 import { preactDom } from '../helpers/preact-dom';
@@ -70,9 +76,9 @@ test('Lista vazia, carregando e com erro mostra a mensagem certa', () => {
   const dom = preactDom();
   const { actions } = recorder<any>();
   try {
-    const draw = (status: 'loading' | 'error' | 'ready') =>
+    const draw = (status: 'loading' | 'error' | 'ready', searching = false) =>
       render(
-        h(ConversationList, { state: { status, rows: [], contacts: [] }, actions }),
+        h(ConversationList, { state: { status, rows: [], contacts: [], searching }, actions }),
         dom.container,
       );
     draw('loading');
@@ -87,13 +93,8 @@ test('Lista vazia, carregando e com erro mostra a mensagem certa', () => {
       dom.container.textContent,
       'Nenhuma conversa ainda. Quando um cliente mandar mensagem no canal conectado, ela aparece aqui.',
     );
-    const search = document.createElement('input');
-    search.id = 'searchInput';
-    search.value = 'Ana';
-    document.body.append(search);
-    draw('ready');
+    draw('ready', true);
     assert.equal(dom.container.textContent, 'Nenhuma conversa encontrada.');
-    search.remove();
   } finally {
     dom.cleanup();
   }
@@ -184,6 +185,134 @@ test('Sem conversa aberta, o histórico mostra o ícone do canal', () => {
     assert.equal(dom.container.textContent, 'Abrindo conversa…');
     draw('whatsapp', 'empty');
     assert.equal(dom.container.textContent, 'Nenhuma mensagem nesta conversa ainda.');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+function sampleChatState(overrides: Partial<ChatScreenState> = {}): ChatScreenState {
+  return {
+    channel: 'whatsapp',
+    channelReset: false,
+    search: '',
+    totalCount: 1,
+    hasMore: true,
+    list: {
+      status: 'ready',
+      rows: [
+        {
+          id: 'c1',
+          name: 'Ana Souza',
+          time: '10:00',
+          preview: 'Olá',
+          outgoing: false,
+          status: { label: 'IA ativa', tone: 'ai' },
+          selected: true,
+        },
+      ],
+      contacts: [],
+      searching: false,
+    },
+    active: { id: 'c1', name: 'Ana Souza', phone: '5511999990000' },
+    ai: {
+      badgeClass: 'inline-flex bg-pz-accent-soft text-pz-accent',
+      badgeText: 'IA disponível',
+      toggleClass: 'inline-flex border-pz-control',
+      toggleIcon: 'pause',
+      toggleText: 'Pausar IA',
+      sideTextClass: 'font-semibold text-pz-accent',
+      sideText: 'IA disponível nesta conversa',
+      showSideToggle: true,
+      activationNotice: null,
+      handoffReason: null,
+      handoffResume: '',
+      autoResumeText: '',
+    },
+    messages: {
+      status: 'empty',
+      channel: 'whatsapp',
+      items: [],
+      older: false,
+      loadingOlder: false,
+    },
+    scroll: { token: 0, keepScroll: false },
+    draft: 'Bom dia',
+    sending: false,
+    composerAvailable: true,
+    attachmentName: null,
+    qualification: [
+      { question: 'Qual seu objetivo?', evidence: { message_id: 5, excerpt: 'Quero agendar' } },
+    ],
+    showTrackingCard: true,
+    trackingVisible: true,
+    attributionRows: buildAttributionRows(
+      { source: 'meta_ctwa', campaign_label: 'Campanha X', has_ctwa_clid: true },
+      'whatsapp',
+    ),
+    crmVisible: false,
+    crm: null,
+    followupVisible: false,
+    followup: null,
+    mobileDetailsOpen: false,
+    ...overrides,
+  };
+}
+
+test('ChatScreen renderiza canais, busca, envio, detalhes e janela móvel a partir do estado', () => {
+  const dom = preactDom();
+  const { calls, actions } = recorder<ChatScreenActions>();
+  try {
+    render(h(ChatScreen, { state: sampleChatState(), actions }), dom.container);
+    assert.equal(dom.container.querySelector('#activeContactName')?.textContent, 'Ana Souza');
+    assert.equal(dom.container.querySelector('#activeAiBadge')?.textContent, 'IA disponível');
+    assert.match(
+      dom.container.querySelector('#chatQualificationItems')?.textContent ?? '',
+      /Quero agendar/,
+    );
+    assert.match(
+      dom.container.querySelector('#chatAttributionDetails')?.textContent ?? '',
+      /Campanha X/,
+    );
+
+    dom.container
+      .querySelector<HTMLButtonElement>('[data-conversation-channel="instagram"]')!
+      .click();
+    const search = dom.container.querySelector<HTMLInputElement>('#searchInput')!;
+    search.value = 'Ana';
+    search.dispatchEvent(new Event('input'));
+    dom.container.querySelector<HTMLButtonElement>('#loadMoreConversations')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#toggleAiBtn')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#openChatTracking')!.click();
+    dom.container
+      .querySelector<HTMLFormElement>('#chatSendForm')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+
+    assert.deepEqual(calls, [
+      ['onChannel', 'instagram'],
+      ['onSearch', 'Ana'],
+      ['onLoadMore'],
+      ['onToggleAi'],
+      ['onOpenMobileDetails'],
+      ['onSend'],
+    ]);
+
+    render(
+      h(ChatScreen, {
+        state: sampleChatState({
+          channel: 'instagram',
+          attachmentName: 'foto.jpg',
+          mobileDetailsOpen: true,
+        }),
+        actions,
+      }),
+      dom.container,
+    );
+    const dialog = dom.container.querySelector<HTMLDialogElement>('#chatTrackingDialog')!;
+    assert.equal(dialog.open, true);
+    assert.ok(dialog.querySelector('#chatTrackingCard'));
+    assert.equal(dom.container.querySelector('#chatTrackingHome #chatTrackingCard'), null);
+    assert.equal(dom.container.querySelector<HTMLInputElement>('#messageInput')!.disabled, true);
+    assert.match(dom.container.querySelector('#chatAttachmentStatus')!.textContent!, /foto\.jpg/);
   } finally {
     dom.cleanup();
   }

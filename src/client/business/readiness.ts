@@ -1,7 +1,8 @@
 import type { SupportedChannel } from '../../channels/core/channels';
 import type { BotConfig } from '../../shared/types';
 import { businessDataBlockers } from '../../shared/business-rules';
-import { activeChannel, activePhone, currentConfig } from '../core/state';
+import { chatHooks } from '../core/chat-hooks';
+import { activeChannel, currentConfig } from '../core/state';
 
 function requiresSchedulingData(channel?: SupportedChannel) {
   const channels = currentAccess?.channels;
@@ -73,10 +74,7 @@ export function updateCrucialTrainingLockUI() {
       : 'Preencha as informações essenciais para agendar';
   }
 
-  if (activePhone.value) {
-    updateAiStatusUI();
-  }
-  renderConversationList();
+  chatHooks.refresh();
   if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
   if (typeof window.syncSettingsWarningBadge === 'function') window.syncSettingsWarningBadge();
   if (typeof window.syncAdaptiveTeamCopy === 'function') window.syncAdaptiveTeamCopy();

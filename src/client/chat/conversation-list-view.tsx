@@ -15,6 +15,7 @@ export type ConversationListState = {
   status: 'loading' | 'error' | 'ready';
   rows: ConversationRow[];
   contacts: ImportedContactRow[];
+  searching?: boolean;
 };
 export type ConversationListActions = {
   onSelect: (id: string) => void;
@@ -92,7 +93,7 @@ export function ConversationList({
   if (!state.rows.length && !state.contacts.length)
     return (
       <p class="m-0 p-8 text-center text-[13px] leading-relaxed text-pz-muted">
-        {(document.getElementById('searchInput') as HTMLInputElement | null)?.value.trim()
+        {state.searching
           ? 'Nenhuma conversa encontrada.'
           : 'Nenhuma conversa ainda. Quando um cliente mandar mensagem no canal conectado, ela aparece aqui.'}
       </p>

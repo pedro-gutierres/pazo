@@ -1,3 +1,4 @@
+import { chatHooks } from './core/chat-hooks';
 import { activePhone } from './core/state';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
@@ -62,7 +63,7 @@ async function loadOnboarding({ background = false } = {}) {
     if (!hadHistory && currentAccess.can_read_history && typeof startPolling === 'function') {
       startPolling();
       if (document.body.dataset.view === 'chat') {
-        await loadConversations(false);
+        await chatHooks.loadConversations(false);
       }
     }
     return true;
@@ -342,7 +343,7 @@ function renderOnboarding() {
   }
   applyCommercialLocks();
   if (typeof window.syncWorkspaceGatingUI === 'function') window.syncWorkspaceGatingUI();
-  if (activePhone.value && typeof updateAiStatusUI === 'function') updateAiStatusUI();
+  if (activePhone.value) chatHooks.refresh();
 }
 
 window.leaveAttendancePage = () => {
@@ -443,9 +444,7 @@ function applyCommercialLocks() {
   const canManage = getCurrentUser()?.canManageWorkspace === true;
   const newAppointment = document.getElementById('btnNewAppointmentAgenda');
   if (newAppointment) newAppointment.disabled = !agenda;
-  window.updateChatComposer?.();
-  const aiToggle = document.getElementById('toggleAiBtn');
-  if (aiToggle) aiToggle.disabled = !activePhone.value;
+  chatHooks.refresh();
   const form = document.getElementById('agendaBlockForm');
   if (form) {
     for (const control of form.elements) control.disabled = !agenda || !canManage;

@@ -505,7 +505,6 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
   ]);
   const toasts: string[] = [];
   window.showToast = (message: string) => toasts.push(message);
-  window.renderConversationList = () => {};
   window.fetch = (async (url: string, init?: RequestInit) => {
     if (url === '/api/business/config' && init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body || '{}'));
@@ -4373,7 +4372,6 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
     window.currentAccess = { can_operate: false };
     window.pazoState.activeConversationId = 'chat';
     window.pazoState.conversations = [{ id: 'chat', ai_paused: 0, can_send: 1 }];
-    window.updateAiStatusUI();
     const doc = window.document;
     const notice = doc.getElementById('chatActivationNotice')!;
     assert.equal(notice.hidden, false);
@@ -4391,7 +4389,7 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
     assert.doesNotMatch(doc.body.textContent!, /indisponível neste canal/);
 
     window.currentAccess = { can_operate: true };
-    window.updateAiStatusUI();
+    window.syncWorkspaceGatingUI!();
     assert.equal(notice.hidden, true);
   } finally {
     await window.happyDOM.close();
@@ -4407,7 +4405,6 @@ test('Transferência aparece uma vez, na conversa, e some ao reativar', async ()
       { id: 'chat', ai_paused: 1, handoff_reason: '<b>Motivo</b>' },
     ];
     window.pazoState.activeAiPaused = true;
-    window.updateAiStatusUI();
     const notice = window.document.getElementById('chatHandoffNotice')!;
     assert.equal(notice.classList.contains('hidden'), false);
     assert.match(notice.textContent!, /Precisa de atendimento humano/);
@@ -4419,11 +4416,9 @@ test('Transferência aparece uma vez, na conversa, e some ao reativar', async ()
       window.document.getElementById('activeAiBadge')!.textContent,
       'Precisa de atendimento humano',
     );
-    window.pazoState.conversations[0].handoff_reason = null;
-    window.updateAiStatusUI();
+    window.pazoState.conversations = [{ id: 'chat', ai_paused: 1, handoff_reason: null }];
     assert.equal(window.document.getElementById('activeAiBadge')!.textContent, 'IA pausada');
     window.pazoState.activeAiPaused = false;
-    window.updateAiStatusUI();
     assert.ok(notice.classList.contains('hidden'));
   } finally {
     await window.happyDOM.close();
@@ -4454,7 +4449,6 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
     ];
     const label = (id: string) =>
       window.document.querySelector(`[data-chat-id="${id}"]`)!.textContent;
-    window.renderConversationList();
     assert.match(label('pending'), /IA respondendo…/);
     assert.match(label('idle'), /IA ativa/);
     window.fetch = (async () =>
@@ -4539,14 +4533,20 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
 test('Conversa mostra a origem do contato só para leitura, sem venda, agendamento nem apagar histórico', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
-    window.currentAccess = { modules: { agenda: true, tracking: true } };
-    window.pazoState.activeConversationId = 'conversation-id';
-    window.pazoState.activePhone = '5511999990000';
-    window.pazoState.conversations = [
-      { id: 'conversation-id', contact_name: 'Contato', contact_wa_id: '5511999990000' },
-    ];
-    window.fetch = (async () =>
-      window.Response.json({
+    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    window.currentAccess = { can_read_history: true, modules: { agenda: true, tracking: true } };
+    window.fetch = (async (url: string) => {
+      if (url.endsWith('/conversations'))
+        return window.Response.json({
+          conversations: [
+            {
+              id: 'conversation-id',
+              contact_name: 'Contato',
+              external_contact_id: '5511999990000',
+            },
+          ],
+        });
+      return window.Response.json({
         messages: [],
         conversation: { ai_paused: 1 },
         attribution: {
@@ -4555,8 +4555,10 @@ test('Conversa mostra a origem do contato só para leitura, sem venda, agendamen
           has_ctwa_clid: true,
         },
         conversions: { count: 0, total_cents: 0, recent: [] },
-      })) as any;
-    await window.loadActiveMessages();
+      });
+    }) as any;
+    await window.selectNavigationTab!('conversas', { conversationId: 'conversation-id' });
+    await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     assert.equal(doc.getElementById('chatTrackingCard')!.hidden, false);
     assert.match(
@@ -5028,7 +5030,11 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
 
     const input = window.document.getElementById('messageInput') as any;
     input.value = 'Olá pelo Insta';
-    await window.handleSendMessage(new window.Event('submit', { cancelable: true }));
+    input.dispatchEvent(new window.Event('input'));
+    doc
+      .getElementById('chatSendForm')!
+      .dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.ok(requests.includes('/api/channels/instagram/conversations/ig-convo/send'));
     await window.checkSync();
     assert.equal(input.disabled, true);
@@ -6563,7 +6569,6 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
       },
     },
   };
-  window.renderConversationList = () => {};
   window.fetch = (async (url: string, init?: RequestInit) => {
     if (url === '/api/business/config' && init?.method === 'PATCH') {
       const patch = JSON.parse(String(init.body || '{}'));

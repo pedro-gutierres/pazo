@@ -1,4 +1,6 @@
+import { conversationTab } from '../../shared/dashboard-navigation';
 import { type ChatChannel, activeChannel, coreState } from './state';
+import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
 import {
   availableWorkspaces,
@@ -299,7 +301,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       ).then(() => focusField());
     } else if (tabId === 'chat' && route) {
       if (conversationChannel) conversationChannel.value = route.channel;
-      chatLoad = window.openChannelChat?.(route.channel, options?.conversationId);
+      chatLoad = chatHooks.openChannel(route.channel, options?.conversationId);
     }
     syncWorkspaceGatingUI();
     window.pazoUI?.refresh();
@@ -318,6 +320,10 @@ window.addEventListener('hashchange', () => {
   if (coreState.currentUser) selectNavigationTab(navigationTabFromHash());
   else normalizeDashboardHash();
 });
+
+export function openConversation(id: string, channel: ChatChannel = 'whatsapp') {
+  return selectNavigationTab(conversationTab(channel), { conversationId: id });
+}
 
 export function normalizeDashboardHash() {
   const isAccountOverview =

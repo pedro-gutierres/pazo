@@ -1,3 +1,4 @@
+import { openConversation } from '../core/router';
 import { appointmentLabel, formatScheduleDateTime } from './appointment-display';
 import { getProcedureDuration } from './appointment-form';
 import { renderHtml, html, emptyHtml } from '../html';
@@ -75,7 +76,7 @@ export function openAppointmentConversation(id) {
     app.origin_conversation_id &&
     (app.origin_channel === 'instagram' || app.origin_channel === 'whatsapp')
   ) {
-    void window.openCrmChat?.(app.origin_conversation_id, app.origin_channel);
+    void openConversation(app.origin_conversation_id, app.origin_channel);
   } else if (app.contact_wa_id) goToChatWithPatient(app.contact_wa_id);
 }
 

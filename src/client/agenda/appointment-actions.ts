@@ -1,4 +1,5 @@
 import { loadAppointments } from '../agenda-page';
+import { openConversation } from '../core/router';
 import { chatApi } from '../chat-api';
 
 export async function handleUpdateAppointmentStatus(id, newStatus) {
@@ -44,7 +45,7 @@ export async function goToChatWithPatient(phone) {
       showToast(result.error || 'Não foi possível abrir a conversa.', 'rose');
       return;
     }
-    await window.openCrmChat?.(result.conversation_id, 'whatsapp');
+    await openConversation(result.conversation_id, 'whatsapp');
   } catch {
     showToast('Não foi possível abrir a conversa.', 'rose');
   }

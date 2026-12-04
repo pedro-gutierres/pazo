@@ -1,5 +1,6 @@
 import { h, type VNode } from 'preact';
 import { refreshPaymentClaims } from './crm/payment-claims-panel';
+import { openConversation } from './core/router';
 import { mountScreen } from './components';
 import { workspaceApi, type Card, type Stage } from './crm/crm-shared';
 import { OpportunityForm } from './crm/opportunity-form';
@@ -101,7 +102,7 @@ function drawBoard() {
         onEdit: edit,
         onOpenChat: (card) => {
           if (card.channel === 'whatsapp' || card.channel === 'instagram')
-            void window.openCrmChat?.(card.id!, card.channel);
+            void openConversation(card.id!, card.channel);
         },
         onPage: (next) => {
           page = next;

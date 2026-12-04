@@ -142,3 +142,11 @@ export const BoxIcon = (props: IconProps) => (
     <path d="M3.8 7.6L12 11.7l8.2-4.1M12 11.7v8.8" />
   </Icon>
 );
+
+export const ChartIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M4 19.5h16" />
+    <path d="M5.5 15.5l4.3-4.6 3.5 3 5.2-6.4" />
+    <path d="M15 7.5h3.5V11" />
+  </Icon>
+);

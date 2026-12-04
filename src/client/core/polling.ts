@@ -7,6 +7,7 @@ import {
   highestActiveMsgId,
   highestKnownMsgId,
 } from './state';
+import { chatHooks } from './chat-hooks';
 import { syncServerTime } from './clock';
 
 let polledMedia = { conversationId: null, ready: 0 };
@@ -45,14 +46,14 @@ export async function checkSync() {
 
     if (data.has_new_global) {
       highestKnownMsgId.value = data.latest_id;
-      await loadConversations(true);
+      await chatHooks.loadConversations(true);
     } else if (Array.isArray(data.reply_states)) {
       const states = new Map<
         string,
         { ai_paused: number; reply_scheduled_for: number | null; handoff_reason?: string | null }
       >(data.reply_states.map((state) => [state.id, state]));
       let changed = false;
-      for (const conversation of conversations.value) {
+      const updated = conversations.value.map((conversation) => {
         const state = states.get(conversation.id);
         const paused = state?.ai_paused ?? 0;
         const scheduled = state?.reply_scheduled_for ?? null;
@@ -62,13 +63,20 @@ export async function checkSync() {
           (conversation.reply_scheduled_for ?? null) !== scheduled ||
           (conversation.handoff_reason ?? null) !== handoff
         ) {
-          conversation.ai_paused = paused;
-          conversation.reply_scheduled_for = scheduled;
-          conversation.handoff_reason = handoff;
           changed = true;
+          return {
+            ...conversation,
+            ai_paused: paused,
+            reply_scheduled_for: scheduled,
+            handoff_reason: handoff,
+          };
         }
+        return conversation;
+      });
+      if (changed) {
+        conversations.value = updated;
+        chatHooks.refresh();
       }
-      if (changed) renderConversationList();
     }
     if (
       revision !== channelRevision.value ||
@@ -84,10 +92,10 @@ export async function checkSync() {
       typeof data.active_can_send === 'boolean' &&
       Boolean(target.can_send) !== data.active_can_send
     ) {
-      target.can_send = data.active_can_send;
-      window.updateChatComposer?.();
-      updateAiStatusUI();
-      renderConversationList();
+      conversations.value = conversations.value.map((item) =>
+        item.id === conversationId ? { ...item, can_send: data.active_can_send } : item,
+      );
+      chatHooks.refresh();
     }
     const reason = data.active_handoff_reason ?? null;
     const pauseChanged =
@@ -99,20 +107,26 @@ export async function checkSync() {
     if (pauseChanged) {
       activeAiPaused.value = data.active_ai_paused;
       if (target) {
-        target.ai_paused = activeAiPaused.value ? 1 : 0;
-        target.handoff_reason = reason;
-        target.handoff_at = data.active_handoff_at ?? null;
-        target.ai_resume_at = data.active_ai_resume_at ?? null;
-        target.ai_auto_resumed_at = data.active_ai_auto_resumed_at ?? null;
+        conversations.value = conversations.value.map((item) =>
+          item.id === conversationId
+            ? {
+                ...item,
+                ai_paused: activeAiPaused.value ? 1 : 0,
+                handoff_reason: reason,
+                handoff_at: data.active_handoff_at ?? null,
+                ai_resume_at: data.active_ai_resume_at ?? null,
+                ai_auto_resumed_at: data.active_ai_auto_resumed_at ?? null,
+              }
+            : item,
+        );
       }
-      updateAiStatusUI();
-      renderConversationList();
+      chatHooks.refresh();
     }
 
     const previousMedia = polledMedia.conversationId === conversationId ? polledMedia.ready : 0;
     const ready = data.active_media_ready ?? 0;
     if (data.has_new_active || previousMedia !== ready) {
-      await loadActiveMessages();
+      await chatHooks.loadActiveMessages();
     }
     polledMedia = { conversationId, ready };
   } catch {

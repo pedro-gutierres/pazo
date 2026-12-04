@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { SupportedChannel } from '../../channels/core/channels';
 import {
   Button,
@@ -48,6 +49,7 @@ export type MessageLogState = {
   items: LogItem[];
   older: boolean;
   loadingOlder: boolean;
+  focusOlderToken?: number;
 };
 
 export type MessageLogActions = {
@@ -142,6 +144,16 @@ export function MessageLog({
   state: MessageLogState;
   actions: MessageLogActions;
 }) {
+  const olderButton = useRef<HTMLButtonElement>(null);
+  const lastFocusToken = useRef(state.focusOlderToken ?? 0);
+  useLayoutEffect(() => {
+    const token = state.focusOlderToken ?? 0;
+    if (token !== lastFocusToken.current) {
+      lastFocusToken.current = token;
+      olderButton.current?.focus();
+    }
+  }, [state.focusOlderToken]);
+
   if (state.status === 'idle') {
     const Icon = state.channel === 'instagram' ? InstagramIcon : WhatsAppIcon;
     return (
@@ -170,6 +182,7 @@ export function MessageLog({
     <>
       {state.older && (
         <Button
+          buttonRef={olderButton}
           variant="secondary"
           class="self-center"
           data-chat-action="older"

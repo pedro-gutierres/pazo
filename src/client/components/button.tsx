@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ComponentChildren } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, Ref } from 'preact';
 import { cx } from './cx';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -14,6 +14,7 @@ const variants: Record<ButtonVariant, string> = {
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class'> & {
   variant?: ButtonVariant;
   class?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
   children: ComponentChildren;
 };
 
@@ -22,11 +23,13 @@ export function Button({
   variant = 'secondary',
   type = 'button',
   class: className,
+  buttonRef,
   children,
   ...props
 }: ButtonProps) {
   return (
     <button
+      ref={buttonRef}
       type={type}
       class={cx(
         'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 font-pz text-sm font-medium transition-colors',

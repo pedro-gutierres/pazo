@@ -184,11 +184,6 @@ declare global {
     showToast?: (message: string, type?: string) => void;
     syncWorkspaceGatingUI?: () => void;
     escapeHtml?: (value: unknown) => string;
-    updateChatComposer?: () => void;
-    openChannelChat?: (
-      channel: import('../channels/core/channels').SupportedChannel,
-      conversationId?: string,
-    ) => Promise<void>;
     loadRuleChannels?: () => Promise<void>;
     hasPendingRule?: (channel: import('../channels/core/channels').SupportedChannel) => boolean;
     refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
@@ -230,11 +225,6 @@ declare global {
     closeTeamEditMemberModal?: () => void;
     loadCrmView?: () => Promise<void>;
     loadFollowupView?: () => Promise<void>;
-    openCrmChat?: (
-      id: string,
-      channel?: import('../channels/core/channels').SupportedChannel,
-    ) => Promise<void>;
-    syncChatTrackingView?: () => void;
     leaveAttendancePage?: () => void;
     refreshAttendanceControls?: () => void;
     selectAttendanceChannel?: (
@@ -287,16 +277,11 @@ declare global {
   ) => boolean;
   const goToTrainingAndHighlightMissing: () => void;
   const formatAudioSeconds: (secs: number | string | null | undefined) => string;
-  const updateAiStatusUI: () => void;
-  const renderConversationList: () => void;
-  const selectChat: (phone: string) => void;
-  const loadConversations: (isAutoRefresh?: boolean) => Promise<void>;
   const loadBusinessConfig: () => Promise<void>;
   const saveAttendanceBaseConfig: () => Promise<void>;
   const loadBusinessSettingsView: () => Promise<void>;
   const loadWorkspaceSettingsView: () => Promise<void>;
   const updateCrucialTrainingLockUI: () => void;
-  const loadActiveMessages: () => Promise<void>;
   const showToast: (message: string, type?: string) => void;
   const selectNavigationTab: (tab: string, ...rest: unknown[]) => void | Promise<void>;
   const parseIsoDate: (iso?: string | null) => Date | null;

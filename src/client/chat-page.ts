@@ -1,46 +1,75 @@
+import { effect } from '@preact/signals';
+import { h } from 'preact';
 import type { SupportedChannel } from '../channels/core/channels';
+import type { ConversationAttribution, ConversationConversions } from '../crm/tracking-contract';
+import { chatApi } from './chat-api';
+import { aiResumeWhen } from './chat/ai-resume-when';
 import {
-  contactSearchRef,
-  renderConversationList,
-  filterChats,
-  setConversationListActions,
-  setConversationListStatus,
-} from './chat/conversation-list';
+  buildAttributionRows,
+  type ChatAiUiState,
+  type ChatQualificationItem,
+  ChatScreen,
+  type ChatScreenActions,
+  type ChatScreenState,
+} from './chat/chat-screen';
+import { activeChatChannel } from './chat/context';
+import type { ConversationListState, ConversationRow } from './chat/conversation-list-view';
+import type { MessageLogState } from './chat/message-log';
 import {
-  resetMessageHistory,
+  bindImageLightbox,
+  buildMessageLogItems,
+  type ChatMessage,
   closeImageLightbox,
-  olderMessages,
-  renderMessages,
   combineMessages,
   openImageLightbox,
-  messageHistory,
-  showMessagePlaceholder,
 } from './chat/messages';
+import { mountScreen } from './components';
+import { registerChatHooks } from './core/chat-hooks';
+import { formatConversationItemTime, syncServerTime } from './core/clock';
+import { showToast } from './core/feedback';
+import { selectNavigationTab } from './core/router';
 import {
   activeAiPaused,
+  activeChannel,
   activeConversationId,
   activePhone,
   channelRevision,
   conversations,
+  coreState,
   highestActiveMsgId,
   highestKnownMsgId,
   setActiveChannel,
 } from './core/state';
-import {
-  resetAttachment,
-  updateChatComposer,
-  updateAiStatusUI,
-  attachmentInput,
-  handleSendMessage,
-  handleToggleAi,
-} from './chat/composer';
-import { resetChatTracking, renderChatTracking, syncChatTrackingView } from './chat/tracking';
-import { activeChatChannel } from './chat/context';
-import { chatApi } from './chat-api';
-import { renderChatCrm } from './chat-crm';
+import { type CrmDetail, type FollowupDetail, workspaceApi } from './crm/crm-shared';
 import type { ClientConversationSummary } from './types';
-import { conversationTab } from '../shared/dashboard-navigation';
-import { initials } from './components';
+
+export interface ImportedContact {
+  contact_id: string;
+  name: string | null;
+  phone: string | null;
+  username: string | null;
+}
+
+const badgeBase =
+  'inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded px-2 text-xs font-medium';
+const badgeTones = {
+  ai: 'bg-pz-accent-soft text-pz-accent',
+  attention: 'bg-pz-attention-soft text-pz-attention',
+  danger: 'bg-pz-danger-soft text-pz-danger',
+  neutral: 'bg-pz-soft text-pz-muted',
+};
+const buttonBase =
+  'inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+const buttonTones = {
+  primary: 'border-pz-primary bg-pz-primary text-pz-on-primary hover:bg-pz-primary-hover',
+  secondary: 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
+  danger: 'border-pz-danger bg-pz-panel text-pz-danger hover:bg-pz-danger-soft',
+};
+const sideTones = {
+  ai: 'font-semibold text-pz-accent',
+  attention: 'font-semibold text-pz-attention',
+  danger: 'font-semibold text-pz-danger',
+};
 
 let listRequest = 0;
 let selectionRequest = 0;
@@ -49,12 +78,34 @@ let nextCursor: string | null = null;
 let listQuery = '';
 let listWorkspace: string | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let contactSearchTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Sem conversa escolhida, o painel lateral mostra só uma orientação. */
-function showSideDetails(visible: boolean) {
-  document.getElementById('chatSideEmpty')!.hidden = visible;
-  for (const id of ['chatSideDetails']) document.getElementById(id)!.hidden = !visible;
-}
+let olderMessages: ChatMessage[] = [];
+let currentMessages: ChatMessage[] = [];
+let olderCursor: number | null = null;
+
+const ui = {
+  channelReset: false,
+  search: '',
+  listStatus: 'loading' as ConversationListState['status'],
+  contactSearch: { query: '', results: [] as ImportedContact[] },
+  messagesStatus: 'idle' as MessageLogState['status'],
+  messageItems: [] as MessageLogState['items'],
+  loadingOlder: false,
+  focusOlderToken: 0,
+  scrollToken: 0,
+  keepScroll: false,
+  draft: '',
+  sending: false,
+  attachment: null as File | null,
+  qualification: [] as ChatQualificationItem[],
+  trackingConversation: null as string | null,
+  attribution: null as ConversationAttribution | null,
+  hasConversions: false,
+  crm: null as CrmDetail | null,
+  followup: null as FollowupDetail | null,
+  mobileDetailsOpen: false,
+};
 
 function normalizeConversation(row: ClientConversationSummary) {
   return {
@@ -63,19 +114,289 @@ function normalizeConversation(row: ClientConversationSummary) {
     last_status: row.last_status || 'received',
   };
 }
-export interface ImportedContact {
-  contact_id: string;
-  name: string | null;
-  phone: string | null;
-  username: string | null;
+
+function updateConversation(id: string, changes: Partial<ClientConversationSummary>) {
+  conversations.value = conversations.value.map((item) =>
+    item.id === id ? { ...item, ...changes } : item,
+  );
 }
-export interface MessagePageItem {
-  id: number;
-  created_at: string;
+
+function chatAiAvailable() {
+  const access = window.currentAccess;
+  return access?.channels?.[activeChatChannel()]?.can_operate ?? access?.can_operate === true;
 }
-export const contactSearchTimerRef: { value: ReturnType<typeof setTimeout> | undefined } = {
-  value: undefined,
-};
+
+function isTrainingComplete(channel: SupportedChannel) {
+  return typeof window.isCrucialTrainingComplete === 'function'
+    ? window.isCrucialTrainingComplete(channel)
+    : true;
+}
+
+function statusOf(c: ClientConversationSummary, available: boolean) {
+  const ready = available && (activeChatChannel() !== 'instagram' || Boolean(c.can_send));
+  if (!ready) return { label: 'IA Desligada', tone: 'danger' } as const;
+  if (c.ai_paused !== 0)
+    return {
+      label: c.handoff_reason ? 'Atendimento humano' : 'IA pausada',
+      tone: 'attention',
+    } as const;
+  return c.reply_scheduled_for != null
+    ? ({ label: 'IA respondendo…', tone: 'ai' } as const)
+    : ({ label: 'IA ativa', tone: 'ai' } as const);
+}
+
+function campaignOf(c: ClientConversationSummary) {
+  if (!window.currentAccess?.modules?.tracking) return undefined;
+  return (
+    c.attribution_campaign ||
+    (c.attribution_source === 'meta_instagram'
+      ? 'Anúncio no Instagram'
+      : c.attribution_source === 'meta_ctwa'
+        ? 'Anúncio Meta'
+        : undefined)
+  );
+}
+
+function computeAiUi(
+  target: ClientConversationSummary | undefined,
+  channel: SupportedChannel,
+): ChatAiUiState {
+  const paused = activeAiPaused.value;
+  const reason = paused ? (target?.handoff_reason ?? null) : null;
+  const handoffResume =
+    reason && target?.ai_resume_at
+      ? `Se ninguém da equipe responder, a IA volta a atender ${aiResumeWhen(target.ai_resume_at)}.`
+      : '';
+  const resumedAt = paused ? null : target?.ai_auto_resumed_at;
+  const recentResume = Boolean(resumedAt) && Date.now() - Date.parse(resumedAt!) < 86_400_000;
+  const autoResumeText = recentResume
+    ? `Ninguém da equipe respondeu em 12 h depois da transferência, então a IA retomou ${aiResumeWhen(resumedAt!)}. Ela responde à próxima mensagem do contato.`
+    : '';
+
+  const disconnected = channel === 'instagram' && Boolean(target) && !target?.can_send;
+  const inactive = Boolean(window.currentAccess) && !chatAiAvailable();
+  const canManage = coreState.currentUser?.canManageWorkspace === true;
+
+  let activationNotice: ChatAiUiState['activationNotice'] = null;
+  if (target && (disconnected || inactive)) {
+    activationNotice = disconnected
+      ? {
+          title: 'A conta do Instagram está desconectada',
+          text: canManage
+            ? 'Reconecte a conta para a IA e a equipe voltarem a responder por aqui.'
+            : 'Peça a quem administra o negócio para reconectar a conta.',
+          nav: 'instagram-conexao',
+          actionLabel: 'Reconectar Instagram',
+          canManage,
+        }
+      : {
+          title: 'A IA ainda não responde neste canal',
+          text: canManage
+            ? 'Faltam etapas na Ativação. Enquanto isso, você pode responder por aqui.'
+            : 'Faltam etapas na Ativação, feitas por quem administra o negócio. Enquanto isso, você pode responder por aqui.',
+          nav: 'ativacao',
+          actionLabel: 'Ir para Ativação',
+          canManage,
+        };
+  }
+
+  if (!target) {
+    return {
+      badgeClass: 'hidden',
+      badgeText: '',
+      toggleClass: 'hidden',
+      toggleIcon: null,
+      toggleText: 'Carregando…',
+      sideTextClass: 'font-semibold text-pz-ink',
+      sideText: 'Aguardando seleção',
+      showSideToggle: false,
+      activationNotice: null,
+      handoffReason: null,
+      handoffResume: '',
+      autoResumeText: '',
+    };
+  }
+
+  if (disconnected || inactive) {
+    return {
+      badgeClass: 'hidden',
+      badgeText: '',
+      toggleClass: 'hidden',
+      toggleIcon: null,
+      toggleText: 'Carregando…',
+      sideTextClass: 'font-semibold text-pz-muted',
+      sideText: disconnected ? 'Instagram desconectado' : 'IA ainda não ativada neste canal',
+      showSideToggle: false,
+      activationNotice,
+      handoffReason: reason,
+      handoffResume,
+      autoResumeText,
+    };
+  }
+
+  if (canManage && !isTrainingComplete(channel)) {
+    return {
+      badgeClass: `${badgeBase} ${badgeTones.danger}`,
+      badgeText: 'Preencha os dados do negócio',
+      toggleClass: `${buttonBase} ${buttonTones.danger}`,
+      toggleIcon: 'alert',
+      toggleText: 'Preencher informações',
+      sideTextClass: sideTones.danger,
+      sideText: 'Aguardando dados do negócio',
+      showSideToggle: false,
+      activationNotice: null,
+      handoffReason: reason,
+      handoffResume,
+      autoResumeText,
+    };
+  }
+
+  if (paused) {
+    const status = reason ? 'Precisa de atendimento humano' : 'IA pausada';
+    return {
+      badgeClass: `${badgeBase} ${badgeTones.attention}`,
+      badgeText: status,
+      toggleClass: `${buttonBase} ${buttonTones.primary}`,
+      toggleIcon: 'play',
+      toggleText: 'Reativar IA',
+      sideTextClass: sideTones.attention,
+      sideText: status,
+      showSideToggle: true,
+      activationNotice: null,
+      handoffReason: reason,
+      handoffResume,
+      autoResumeText,
+    };
+  }
+
+  return {
+    badgeClass: `${badgeBase} ${badgeTones.ai}`,
+    badgeText: 'IA disponível',
+    toggleClass: `${buttonBase} ${buttonTones.secondary}`,
+    toggleIcon: 'pause',
+    toggleText: 'Pausar IA',
+    sideTextClass: sideTones.ai,
+    sideText: 'IA disponível nesta conversa',
+    showSideToggle: true,
+    activationNotice: null,
+    handoffReason: reason,
+    handoffResume,
+    autoResumeText,
+  };
+}
+
+function buildState(): ChatScreenState {
+  const channel = activeChannel.value;
+  const list = conversations.value || [];
+  const activeId = activeConversationId.value;
+  const target = activeId ? list.find((item) => item.id === activeId) : undefined;
+  const search = ui.search.toLowerCase().trim();
+  const listStatus = list.length ? 'ready' : ui.listStatus;
+  const filtered = list.filter(
+    (c) =>
+      (c.contact_name || '').toLowerCase().includes(search) ||
+      ('@' + (c.contact_username || '')).toLowerCase().includes(search) ||
+      (c.contact_wa_id || '').includes(search) ||
+      (c.last_body || '').toLowerCase().includes(search),
+  );
+  const contacts =
+    channel === 'whatsapp' && search && search === ui.contactSearch.query
+      ? ui.contactSearch.results.filter(
+          (contact) => !list.some((row) => row.external_contact_id === contact.contact_id),
+        )
+      : [];
+  const available = chatAiAvailable();
+  const rows: ConversationRow[] = filtered.map((c) => ({
+    id: c.id,
+    name: c.contact_name || c.contact_wa_id || c.external_contact_id || '',
+    time: formatConversationItemTime(c.last_created_at),
+    preview: (c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: '),
+    outgoing: c.last_direction === 'out',
+    status: statusOf(c, available),
+    campaign: campaignOf(c),
+    selected: c.id === activeId,
+  }));
+
+  const phone = target
+    ? channel === 'instagram' && target.contact_username
+      ? '@' + target.contact_username
+      : target.external_contact_id || target.contact_wa_id || activePhone.value || ''
+    : '';
+  const active = target ? { id: target.id, name: target.contact_name || phone || '', phone } : null;
+
+  const modules = window.currentAccess?.modules;
+  const trackingEnabled = Boolean(
+    activeId && (modules?.tracking || modules?.crm || modules?.followup),
+  );
+  const showTrackingCard = trackingEnabled && ui.trackingConversation === activeId;
+  const trackingVisible = modules?.tracking === true;
+  const crmVisible = Boolean(activeId && ui.crm && modules?.crm === true);
+  const followupVisible = Boolean(activeId && ui.followup && modules?.followup === true);
+  const composerAvailable = Boolean(target && (channel !== 'instagram' || target.can_send));
+
+  return {
+    channel,
+    channelReset: ui.channelReset,
+    search: ui.search,
+    totalCount: list.length,
+    hasMore: Boolean(nextCursor),
+    list: {
+      status: listStatus,
+      rows,
+      contacts: contacts.map((contact) => ({
+        id: contact.contact_id,
+        name: contact.name || contact.username || contact.phone || 'Contato do WhatsApp',
+        phone: contact.phone ?? undefined,
+      })),
+      searching: Boolean(search),
+    },
+    active,
+    ai: computeAiUi(target, channel),
+    messages: {
+      status: ui.messagesStatus,
+      channel,
+      items: ui.messageItems,
+      older: Boolean(olderCursor && channel === 'whatsapp'),
+      loadingOlder: ui.loadingOlder,
+      focusOlderToken: ui.focusOlderToken,
+    },
+    scroll: { token: ui.scrollToken, keepScroll: ui.keepScroll },
+    draft: ui.draft,
+    sending: ui.sending,
+    composerAvailable,
+    attachmentName: ui.attachment?.name ?? null,
+    qualification: ui.qualification,
+    showTrackingCard,
+    trackingVisible,
+    attributionRows: ui.hasConversions ? buildAttributionRows(ui.attribution, channel) : [],
+    crmVisible,
+    crm: ui.crm,
+    followupVisible,
+    followup: ui.followup,
+    mobileDetailsOpen: ui.mobileDetailsOpen,
+  };
+}
+
+function draw() {
+  const root = document.getElementById('chatRoot');
+  if (!root) return;
+  mountScreen(root, h(ChatScreen, { state: buildState(), actions }));
+}
+
+function resetMessageHistory() {
+  olderMessages = [];
+  currentMessages = [];
+  olderCursor = null;
+}
+
+function resetTracking() {
+  ui.trackingConversation = null;
+  ui.attribution = null;
+  ui.hasConversions = false;
+  ui.crm = null;
+  ui.followup = null;
+  ui.mobileDetailsOpen = false;
+}
 
 function resetChatChannel(channel: SupportedChannel) {
   nextCursor = null;
@@ -83,8 +404,10 @@ function resetChatChannel(channel: SupportedChannel) {
   selectionRequest++;
   clearTimeout(searchTimer);
   listQuery = '';
-  contactSearchRef.value = { query: '', results: [] };
-  clearTimeout(contactSearchTimerRef.value);
+  ui.channelReset = true;
+  ui.search = '';
+  ui.contactSearch = { query: '', results: [] };
+  clearTimeout(contactSearchTimer);
   resetMessageHistory();
   setActiveChannel(channel);
   conversations.value = [];
@@ -93,51 +416,20 @@ function resetChatChannel(channel: SupportedChannel) {
   activeAiPaused.value = false;
   highestKnownMsgId.value = 0;
   highestActiveMsgId.value = 0;
-  resetAttachment();
+  ui.draft = '';
+  ui.attachment = null;
   closeImageLightbox();
-  renderQualification([]);
-  resetChatTracking();
-  const search = document.getElementById('searchInput');
-  search.value = '';
-  search.placeholder =
-    channel === 'instagram' ? 'Pesquisar conversa ou @usuário…' : 'Pesquisar conversa ou telefone…';
-  document.getElementById('messageInput').value = '';
-  document.getElementById('activeContactName').textContent = 'Nenhuma conversa selecionada';
-  document.getElementById('sideContactName').textContent = 'Nenhuma conversa selecionada';
-  for (const id of ['activeContactPhone', 'sideContactPhone'])
-    document.getElementById(id).textContent = '—';
-  for (const id of ['activeAvatar', 'sideAvatar']) setAvatar(id, '');
-  for (const id of ['activeAiBadge', 'toggleAiBtn', 'sideToggleAiBtn', 'chatHandoffNotice']) {
-    document.getElementById(id)?.classList.add('hidden');
-  }
-  showSideDetails(false);
-  document.getElementById('sideAiStatusText').textContent = 'Aguardando seleção';
-  showMessagePlaceholder('idle');
-  updateChatComposer();
-  syncChannelSwitch(channel);
-  setConversationListStatus('loading');
+  ui.qualification = [];
+  resetTracking();
+  ui.messagesStatus = 'idle';
+  ui.messageItems = [];
+  ui.loadingOlder = false;
+  ui.listStatus = 'loading';
+  draw();
 }
 
-/** Avatar em losango da moldura: as iniciais ficam numa camada reta por dentro. */
-function setAvatar(id: string, name: string) {
-  const avatar = document.getElementById(id);
-  if (!avatar) return;
-  const letters = document.createElement('span');
-  letters.textContent = name ? initials(name) : '—';
-  avatar.replaceChildren(letters);
-}
-
-/** Marca o canal atual nos botões WhatsApp/Instagram acima da lista. */
-function syncChannelSwitch(channel: SupportedChannel) {
-  for (const button of Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[data-conversation-channel]'),
-  ))
-    button.setAttribute('aria-pressed', String(button.dataset.conversationChannel === channel));
-}
-
-// 4. ATENDIMENTO WHATSAPP MULTI-CHAT
 export async function loadConversations(isAutoRefresh = false, more = false) {
-  const query = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+  const query = ui.search.trim().toLowerCase();
   const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
   const sameList = query === listQuery && workspace === listWorkspace;
   const cursor = more && sameList ? nextCursor : null;
@@ -150,7 +442,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     const data = await res.json();
     if (request !== listRequest || revision !== channelRevision.value) return;
     if (
-      query !== (document.getElementById('searchInput')?.value || '').trim().toLowerCase() ||
+      query !== ui.search.trim().toLowerCase() ||
       workspace !== window.__PAZO_CONTEXT__?.workspaceSlug
     )
       return;
@@ -169,44 +461,40 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
         if (!merged.has(row.id)) merged.set(row.id, row);
       }
     }
-    conversations.value = [...merged.values()];
+    const nextList = [...merged.values()];
     if (!keep) loadedAdditionalPages = false;
     if (more) loadedAdditionalPages = true;
     if (more || !loadedAdditionalPages) nextCursor = data.next_cursor ?? null;
     const active = existing.find((row) => row.id === activeConversationId.value);
-    if (active && workspace === listWorkspace && !merged.has(active.id))
-      conversations.value.push(active);
+    if (active && workspace === listWorkspace && !merged.has(active.id)) nextList.push(active);
     listQuery = query;
     listWorkspace = workspace;
-    const moreButton = document.getElementById('loadMoreConversations');
-    if (moreButton) moreButton.hidden = !nextCursor;
-
-    const countSpan = document.getElementById('chatCount');
-    if (countSpan) countSpan.innerText = `${conversations.value.length} conversas ativas`;
-
-    setConversationListStatus('ready');
-    updateChatComposer();
+    ui.listStatus = 'ready';
+    conversations.value = nextList;
 
     if (activeConversationId.value) {
-      const current = conversations.value.find((c) => c.id === activeConversationId.value);
+      const current = nextList.find((c) => c.id === activeConversationId.value);
       if (current && typeof current.ai_paused !== 'undefined') {
         activeAiPaused.value = current.ai_paused === 1;
-        updateAiStatusUI();
       }
     }
+    draw();
 
-    if (!activeConversationId.value && conversations.value.length > 0 && !isAutoRefresh && !more) {
-      selectChat(conversations.value[0].id);
+    if (!activeConversationId.value && nextList.length > 0 && !isAutoRefresh && !more) {
+      void selectChat(nextList[0].id);
     }
   } catch (err) {
     if (request !== listRequest || revision !== channelRevision.value) return;
     if (more) showToast('Não foi possível carregar mais conversas.', 'rose');
     console.error('Erro ao carregar conversas:', err);
-    if (!conversations.value?.length) setConversationListStatus('error');
+    if (!conversations.value?.length) {
+      ui.listStatus = 'error';
+      draw();
+    }
   }
 }
 
-async function selectChat(conversationId) {
+async function selectChat(conversationId: string) {
   const selection = ++selectionRequest;
   if (activeConversationId.value === conversationId && highestActiveMsgId.value > 0) return;
   let target = conversations.value.find((c) => c.id === conversationId);
@@ -224,7 +512,7 @@ async function selectChat(conversationId) {
         return;
       target = normalizeConversation(data.conversation);
       if (!conversations.value.some((row) => row.id === conversationId))
-        conversations.value.push(target);
+        conversations.value = [...conversations.value, target];
     } catch {
       if (selection === selectionRequest && revision === channelRevision.value)
         showToast('Não foi possível abrir a conversa.', 'rose');
@@ -233,63 +521,34 @@ async function selectChat(conversationId) {
   }
   resetMessageHistory();
   activeConversationId.value = conversationId;
-  activePhone.value = target.external_contact_id || target.contact_wa_id;
-  resetAttachment();
-  document.getElementById('messageInput').value = '';
+  activePhone.value = target.external_contact_id || target.contact_wa_id || null;
+  ui.attachment = null;
+  ui.draft = '';
   highestActiveMsgId.value = 0;
-  renderQualification([]);
-  resetChatTracking();
-
-  const phone =
-    activeChatChannel() === 'instagram' && target.contact_username
-      ? '@' + target.contact_username
-      : activePhone.value;
-  const name = target.contact_name || phone;
-
-  document.getElementById('activeContactName').innerText = name;
-  document.getElementById('activeContactPhone').innerText = phone;
-  setAvatar('activeAvatar', name);
-
-  document.getElementById('sideContactName').innerText = name;
-  document.getElementById('sideContactPhone').innerText = phone;
-  setAvatar('sideAvatar', name);
-
-  // Habilita controles
-  applyCommercialLocks();
-  updateChatComposer();
-  showSideDetails(true);
-
-  // Atualiza imediatamente o status da IA para o contato selecionado
+  ui.qualification = [];
+  resetTracking();
   activeAiPaused.value = target ? target.ai_paused === 1 : false;
-  updateAiStatusUI();
-
-  renderConversationList();
-
-  showMessagePlaceholder('opening');
+  ui.messagesStatus = 'opening';
+  ui.messageItems = [];
+  ui.loadingOlder = false;
+  if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
+  draw();
 
   await loadActiveMessages();
 }
 
-function renderQualification(
-  items: { question: string; evidence: { message_id: number; excerpt: string } | null }[],
-) {
-  const section = document.getElementById('chatQualification');
-  const list = document.getElementById('chatQualificationItems');
-  if (!section || !list) return;
-  section.hidden = !items.length;
-  list.replaceChildren(
-    ...items.map(({ question, evidence }) => {
-      const row = document.createElement('li');
-      const label = document.createElement('strong');
-      label.textContent = question;
-      const detail = document.createElement('p');
-      detail.textContent = evidence
-        ? `Respondida segundo a IA · Mensagem ${evidence.message_id} · “${evidence.excerpt}”`
-        : 'Pendente';
-      row.append(label, detail);
-      return row;
-    }),
-  );
+function updateMessagesView(msgs: ChatMessage[], keepScroll = false) {
+  if (!msgs.length) {
+    ui.messagesStatus = 'empty';
+    ui.messageItems = [];
+    draw();
+    return;
+  }
+  ui.messagesStatus = 'ready';
+  ui.messageItems = buildMessageLogItems(msgs);
+  ui.scrollToken++;
+  ui.keepScroll = keepScroll;
+  draw();
 }
 
 export async function loadActiveMessages() {
@@ -307,43 +566,67 @@ export async function loadActiveMessages() {
     )
       return;
     if (data.server_time) syncServerTime(data.server_time);
-    const msgs = data.messages || [];
+    const msgs: ChatMessage[] = data.messages || [];
 
     activeAiPaused.value = data.conversation?.ai_paused === 1;
-    const target = conversations.value.find((item) => item.id === conversationId);
-    if (target && data.conversation) {
-      target.ai_paused = data.conversation.ai_paused;
-      target.handoff_reason = data.conversation.handoff_reason ?? null;
-      target.handoff_at = data.conversation.handoff_at ?? null;
-      target.ai_resume_at = data.conversation.ai_resume_at ?? null;
-      target.ai_auto_resumed_at = data.conversation.ai_auto_resumed_at ?? null;
+    if (data.conversation) {
+      updateConversation(conversationId, {
+        ai_paused: data.conversation.ai_paused,
+        handoff_reason: data.conversation.handoff_reason ?? null,
+        handoff_at: data.conversation.handoff_at ?? null,
+        ai_resume_at: data.conversation.ai_resume_at ?? null,
+        ai_auto_resumed_at: data.conversation.ai_auto_resumed_at ?? null,
+      });
     }
-    updateAiStatusUI();
 
     if (msgs.length > 0) {
       highestActiveMsgId.value = data.latest_id ?? Math.max(...msgs.map((m) => m.id));
     }
 
+    ui.qualification = data.qualification ?? [];
+    const hasCrmDetails = Boolean(data.followup || data.crm);
+    const conversions = data.conversions as ConversationConversions | undefined;
+    ui.trackingConversation = conversions || hasCrmDetails ? conversationId : null;
+    ui.attribution = (data.attribution as ConversationAttribution | null | undefined) ?? null;
+    ui.hasConversions = Boolean(conversions);
+    ui.crm = (data.crm as CrmDetail | null | undefined) ?? null;
+    ui.followup = (data.followup as FollowupDetail | null | undefined) ?? null;
+
     if (channel === 'whatsapp') {
       if (!msgs.length) resetMessageHistory();
-      messageHistory.currentMessages = msgs;
-      if (!olderMessages.length) messageHistory.olderCursor = data.before ?? null;
-      renderMessages(combineMessages(olderMessages, messageHistory.currentMessages));
-    } else renderMessages(msgs);
-    renderQualification(data.qualification ?? []);
-    renderChatTracking(data.attribution, data.conversions, Boolean(data.followup || data.crm));
-    renderChatCrm(
-      conversationId,
-      data.crm,
-      data.followup,
-      async () => {
-        if (revision === channelRevision.value && conversationId === activeConversationId.value)
-          await loadActiveMessages();
-      },
-      channel,
-    );
+      currentMessages = msgs;
+      if (!olderMessages.length) olderCursor = data.before ?? null;
+      updateMessagesView(combineMessages(olderMessages, currentMessages));
+    } else {
+      updateMessagesView(msgs);
+    }
   } catch (err) {
     console.error('Erro ao carregar mensagens:', err);
+  }
+}
+
+async function loadOlderMessages() {
+  const id = activeConversationId.value;
+  const before = olderCursor;
+  if (!id || !before || activeChatChannel() !== 'whatsapp' || ui.loadingOlder) return;
+  const revision = channelRevision.value;
+  ui.loadingOlder = true;
+  draw();
+  try {
+    const response = await chatApi.messages(id, 'whatsapp', before);
+    const data = await response.json();
+    if (!response.ok) throw new Error();
+    if (id !== activeConversationId.value || revision !== channelRevision.value) return;
+    olderMessages = combineMessages(data.messages ?? [], olderMessages);
+    olderCursor = data.before ?? null;
+    ui.loadingOlder = false;
+    ui.focusOlderToken++;
+    updateMessagesView(combineMessages(olderMessages, currentMessages), true);
+  } catch {
+    showToast('Não foi possível carregar as mensagens anteriores.', 'rose');
+  } finally {
+    ui.loadingOlder = false;
+    draw();
   }
 }
 
@@ -361,74 +644,105 @@ async function openImportedContact(contact: string) {
   }
 }
 
-document.getElementById('chatAttachButton')?.addEventListener('click', () => {
-  if (attachmentInput()?.files?.length) {
-    resetAttachment();
-    updateChatComposer();
-  } else attachmentInput()?.click();
-});
-attachmentInput()?.addEventListener('change', () => {
-  const file = attachmentInput()?.files?.[0];
-  const status = document.getElementById('chatAttachmentStatus');
-  if (status && file) {
-    status.textContent = file.name + ' · Clique no clipe para remover.';
-    status.hidden = false;
-    document.getElementById('chatAttachButton')?.setAttribute('aria-label', 'Remover anexo');
-  } else resetAttachment();
-  updateChatComposer();
-});
-
-const imageLightboxModalEl = document.getElementById('imageLightboxModal');
-imageLightboxModalEl?.addEventListener('cancel', (event) => {
-  event.preventDefault();
-  closeImageLightbox();
-});
-imageLightboxModalEl?.addEventListener('click', (event) => {
-  if (
-    event.target === imageLightboxModalEl ||
-    (event.target instanceof Element && event.target.closest('[data-close-image-lightbox]'))
-  ) {
-    closeImageLightbox();
+async function handleSendMessage() {
+  const conversationId = activeConversationId.value;
+  const revision = channelRevision.value;
+  const channel = activeChatChannel();
+  const message: File | string = (channel === 'instagram' && ui.attachment) || ui.draft.trim();
+  if (ui.sending || !message || !conversationId) return;
+  const isCurrent = () =>
+    revision === channelRevision.value && conversationId === activeConversationId.value;
+  ui.sending = true;
+  draw();
+  try {
+    const res = await chatApi.send(conversationId, message, channel);
+    if (res.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    const data = await res.json();
+    if (!isCurrent()) return;
+    if (data.success || data.sent_parts || data.uncertain) {
+      if (typeof message === 'string') ui.draft = '';
+      ui.attachment = null;
+    }
+    if (data.ai_paused) {
+      activeAiPaused.value = true;
+      updateConversation(conversationId, { ai_paused: 1 });
+    }
+    if (data.warning) showToast(data.warning, 'amber');
+    else if (!res.ok || !data.success) throw new Error(data.error || 'Erro ao enviar mensagem');
+    if (data.success || data.sent_parts) await loadActiveMessages();
+    if (isCurrent()) await loadConversations(true);
+  } catch (err) {
+    if (isCurrent())
+      showToast(err instanceof Error ? err.message : 'Erro ao enviar mensagem', 'rose');
+  } finally {
+    ui.sending = false;
+    draw();
   }
-});
+}
 
-// Bind page controls once; rendered rows use delegation so refreshes keep working.
-document.getElementById('searchInput')?.addEventListener('input', () => {
-  filterChats();
+async function handleToggleAi() {
+  const conversationId = activeConversationId.value;
+  if (!conversationId) return;
+  if (coreState.currentUser?.canManageWorkspace && !isTrainingComplete(activeChatChannel())) {
+    window.goToTrainingAndHighlightMissing?.();
+    return;
+  }
+  const targetState = !activeAiPaused.value;
+  const revision = channelRevision.value;
+
+  try {
+    const res = await chatApi.pause(conversationId, targetState, activeChatChannel());
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    if (revision !== channelRevision.value || conversationId !== activeConversationId.value) return;
+
+    activeAiPaused.value = data.ai_paused ?? targetState;
+    updateConversation(conversationId, {
+      ai_paused: activeAiPaused.value ? 1 : 0,
+      handoff_reason: data.handoff_reason ?? null,
+      handoff_at: data.handoff_at ?? null,
+      // Qualquer clique manual desliga a volta automática e o aviso de retomada.
+      ai_resume_at: null,
+      ai_auto_resumed_at: null,
+    });
+    draw();
+
+    await loadConversations(true);
+  } catch {
+    showToast('Não foi possível alterar o status da IA.', 'rose');
+  }
+}
+
+function handleSearchInput(query: string) {
+  ui.search = query;
+  clearTimeout(contactSearchTimer);
+  draw();
+  const normalized = query.toLowerCase().trim();
+  if (activeChatChannel() === 'whatsapp' && normalized.length >= 2) {
+    const revision = channelRevision.value;
+    contactSearchTimer = setTimeout(async () => {
+      try {
+        const response = await chatApi.contacts(normalized);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (revision !== channelRevision.value || ui.search.toLowerCase().trim() !== normalized)
+          return;
+        ui.contactSearch = { query: normalized, results: data.contacts ?? [] };
+        draw();
+      } catch {}
+    }, 250);
+  }
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => void loadConversations(true), 250);
-});
-document.getElementById('loadMoreConversations')?.addEventListener('click', () => {
-  void loadConversations(true, true);
-});
-document.getElementById('chatSendForm')?.addEventListener('submit', handleSendMessage);
-for (const id of ['toggleAiBtn', 'sideToggleAiBtn'])
-  document.getElementById(id)?.addEventListener('click', handleToggleAi);
-setConversationListActions({
-  onSelect: (id) => void selectChat(id),
-  onOpenContact: (contact) => void openImportedContact(contact),
-});
-for (const button of Array.from(
-  document.querySelectorAll<HTMLButtonElement>('[data-conversation-channel]'),
-)) {
-  button.addEventListener('click', () => {
-    const select = document.getElementById('conversationChannel') as HTMLSelectElement | null;
-    const channel = button.dataset.conversationChannel;
-    if (!select || !channel || select.value === channel) return;
-    select.value = channel;
-    syncChannelSwitch(channel === 'instagram' ? 'instagram' : 'whatsapp');
-    select.dispatchEvent(new Event('change'));
-  });
 }
-document.getElementById('viewChat')?.addEventListener('click', (event) => {
-  const action = event.target.closest('[data-chat-nav]')?.dataset.chatNav;
-  if (action) selectNavigationTab(action);
-});
 
 async function openChannelChat(channel: SupportedChannel, conversationId?: string) {
   if (activeChatChannel() !== channel) resetChatChannel(channel);
-  syncChannelSwitch(channel);
-  if (!currentAccess?.can_read_history) return;
+  draw();
+  if (!window.currentAccess?.can_read_history) return;
   const revision = channelRevision.value;
   await loadConversations(Boolean(conversationId));
   if (
@@ -440,23 +754,72 @@ async function openChannelChat(channel: SupportedChannel, conversationId?: strin
   }
 }
 
-async function openCrmChat(id: string, channel: SupportedChannel = 'whatsapp') {
-  await window.selectNavigationTab?.(conversationTab(channel), { conversationId: id });
-}
+const actions: ChatScreenActions = {
+  onChannel: (channel) => {
+    const select = document.getElementById('conversationChannel') as HTMLSelectElement | null;
+    if (!select || select.value === channel) return;
+    select.value = channel;
+    select.dispatchEvent(new Event('change'));
+  },
+  onSearch: handleSearchInput,
+  onSelect: (id) => void selectChat(id),
+  onOpenContact: (contact) => void openImportedContact(contact),
+  onLoadMore: () => void loadConversations(true, true),
+  onOlderMessages: () => void loadOlderMessages(),
+  onOpenImage: openImageLightbox,
+  onPlayError: () =>
+    showToast(
+      'Não foi possível reproduzir este formato diretamente; use o ícone de download.',
+      'amber',
+    ),
+  onDraft: (draft) => {
+    ui.draft = draft;
+    draw();
+  },
+  onAttachment: (file) => {
+    ui.attachment = file;
+    draw();
+  },
+  onSend: () => void handleSendMessage(),
+  onToggleAi: () => void handleToggleAi(),
+  onNavigate: (tab) => {
+    selectNavigationTab(tab);
+  },
+  onSaveFollowup: async (data) => {
+    const id = activeConversationId.value;
+    if (!id) return;
+    const channel = activeChatChannel();
+    const revision = channelRevision.value;
+    await workspaceApi(
+      '/api/channels/' + channel + '/conversations/' + encodeURIComponent(id) + '/crm',
+      'PATCH',
+      data,
+    );
+    if (revision === channelRevision.value && id === activeConversationId.value)
+      await loadActiveMessages();
+  },
+  onOpenMobileDetails: () => {
+    ui.mobileDetailsOpen = true;
+    draw();
+  },
+  onCloseMobileDetails: () => {
+    ui.mobileDetailsOpen = false;
+    draw();
+  },
+};
 
-Object.assign(window, {
-  openChannelChat,
-  openCrmChat,
-  updateChatComposer,
+bindImageLightbox();
+registerChatHooks({
+  openChannel: openChannelChat,
   loadConversations,
-  renderConversationList,
-  selectChat,
   loadActiveMessages,
-  syncChatTrackingView,
-  openImageLightbox,
-  closeImageLightbox,
-  updateAiStatusUI,
-  handleSendMessage,
-  handleToggleAi,
-  filterChats,
+  refresh: draw,
+});
+
+effect(() => {
+  void activeChannel.value;
+  void conversations.value;
+  void activeConversationId.value;
+  void activeAiPaused.value;
+  draw();
 });

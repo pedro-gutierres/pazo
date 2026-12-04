@@ -1,3 +1,4 @@
+import { chatHooks } from './chat-hooks';
 import { isWorkspaceSelected, followupAvailable } from './workspaces';
 import { coreState, currentConfig } from './state';
 import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
@@ -154,7 +155,7 @@ export function syncWorkspaceGatingUI() {
   ) {
     selectNavigationTab('agenda');
   }
-  window.syncChatTrackingView?.();
+  chatHooks.refresh();
   for (const item of document.querySelectorAll('[data-manage-workspace],[data-whatsapp-only]')) {
     const hideForSolo = solo && item.hasAttribute('data-team-only');
     item.classList.toggle(
