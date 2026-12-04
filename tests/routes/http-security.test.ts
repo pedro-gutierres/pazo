@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { array, nullish, number, object, optional, pipe, string, trim } from 'valibot';
+import { array, nullish, number, object, optional, pipe, record, string, trim } from 'valibot';
 import { AppError } from '../../src/shared/errors';
 import { readJsonBody, timingSafeEqual, verifyWebhookToken } from '../../src/shared/http';
 
@@ -73,10 +73,12 @@ test('Leitura JSON aponta o campo inválido em português sem reproduzir o valor
   const nested = object({
     profile: nullish(object({ name: optional(string()) })),
     members: optional(array(object({ name: optional(string()) }))),
+    targets: optional(record(string(), string())),
   });
   for (const [body, field] of [
     ['{"profile":[]}', 'profile'],
     ['{"members":[{"name":"Ana"},[]]}', 'members.1'],
+    ['{"targets":[]}', 'targets'],
   ])
     await assert.rejects(readJsonBody(jsonRequest(body), nested, 100), {
       name: 'AppError',

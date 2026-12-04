@@ -139,7 +139,13 @@ export async function readBounded(
   return bytes.buffer;
 }
 
-const objectSchemaTypes = new Set(['object', 'loose_object', 'strict_object', 'object_with_rest']);
+const objectSchemaTypes = new Set([
+  'object',
+  'loose_object',
+  'strict_object',
+  'object_with_rest',
+  'record',
+]);
 
 type SchemaShape = {
   type: string;
