@@ -105,7 +105,7 @@ ${INBOX_MODALS_HTML}
   <script src="/js/inbox/chat.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/professionals.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/agenda.js?v=${ASSET_VERSION}"></script>
-  <script src="/js/inbox/training.js?v=${ASSET_VERSION}"></script>
+  <script src="/js/inbox/business.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/catalog.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/rules.js?v=${ASSET_VERSION}"></script>
   <script src="/js/inbox/settings.js?v=${ASSET_VERSION}"></script>

@@ -33,17 +33,8 @@ export function isCrucialTrainingComplete(channel?: SupportedChannel) {
 export function goToTrainingAndHighlightMissing() {
   selectNavigationTab('workspace-settings');
   setTimeout(() => {
-    updateTrainingValidationHighlights();
-    const mainConfig = document.getElementById('viewWorkspaceSettings');
-    if (mainConfig) mainConfig.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('viewWorkspaceSettings')?.scrollTo({ top: 0, behavior: 'smooth' });
   }, 120);
-}
-
-export function updateTrainingValidationHighlights() {
-  const banner = document.getElementById('configCrucialStatusBanner');
-  if (!banner) return;
-  banner.hidden = true;
-  banner.textContent = '';
 }
 
 export function updateCrucialTrainingLockUI() {
@@ -71,7 +62,7 @@ export function updateCrucialTrainingLockUI() {
     else agendaBanner.classList.remove('hidden');
   }
   if (agendaDetails) {
-    agendaDetails.innerText = missingText;
+    agendaDetails.textContent = missingText;
   }
 
   // Botão da Agenda

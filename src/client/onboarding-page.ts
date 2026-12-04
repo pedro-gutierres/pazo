@@ -328,7 +328,6 @@ function renderOnboarding() {
   if (sub) sub.textContent = profileLabel;
   renderChannelStatus(access, canManage);
   for (const element of document.querySelectorAll('[data-module="health"]')) {
-    if (element.closest?.('#viewWorkspaceSettings')) continue;
     element.classList.toggle('hidden', access.modules?.health !== true);
   }
   for (const element of document.querySelectorAll('[data-agenda-only]')) {

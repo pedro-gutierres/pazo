@@ -18,14 +18,13 @@ export function containsPrice(text: string) {
 export function approvedFallback(
   fallback: RuleBehavior['unfilled_fallback'],
   phone: string | undefined,
-  emergency: string | undefined,
   question: string,
 ) {
   switch (fallback) {
     case 'contato_suporte':
       return {
         reply: 'Entre em contato com o suporte para esclarecer sua dúvida.',
-        link: whatsAppContactLink(phone, question) ?? whatsAppContactLink(emergency, question),
+        link: whatsAppContactLink(phone, question),
       };
     case 'avaliacao_presencial':
       return { reply: 'A equipe pode esclarecer essa dúvida durante uma avaliação presencial.' };

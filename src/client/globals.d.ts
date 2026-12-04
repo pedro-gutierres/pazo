@@ -228,7 +228,6 @@ declare global {
     appointments?: import('./types').ClientAppointment[];
     professionals?: import('../shared/types').ProfessionalRecord[];
     loadBusinessConfig?: () => Promise<void>;
-    updateTrainingValidationHighlights?: () => void;
     loadBusinessSettingsView?: () => Promise<void>;
     loadWorkspaceSettingsView?: () => Promise<void>;
     loadTrackingView?: () => Promise<void>;
@@ -267,9 +266,8 @@ declare global {
     loadBilling?: (opts?: { signal?: AbortSignal }) => Promise<void>;
     refreshAppointmentServiceOptions?: () => void;
     setBusinessWorkspaceMeta?: (meta: {
+      name?: string;
       health?: boolean;
-      modules?: Record<string, boolean>;
-      workspaceLoaded?: boolean;
       activeProfessionalsCount?: number;
     }) => void;
     isSoloWorkspace?: () => boolean;
@@ -301,7 +299,6 @@ declare global {
   const loadConversations: (isAutoRefresh?: boolean) => Promise<void>;
   const loadBusinessConfig: () => Promise<void>;
   const saveAttendanceBaseConfig: () => Promise<void>;
-  const updateTrainingValidationHighlights: () => void;
   const loadBusinessSettingsView: () => Promise<void>;
   const loadWorkspaceSettingsView: () => Promise<void>;
   const updateCrucialTrainingLockUI: () => void;

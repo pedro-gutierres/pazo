@@ -6,7 +6,7 @@ await Promise.all(
     ['chat-page.ts', 'public/js/inbox/chat.js'],
     ['catalog-page.ts', 'public/js/inbox/catalog.js'],
     ['rules-page.ts', 'public/js/inbox/rules.js'],
-    ['training-page.ts', 'public/js/inbox/training.js'],
+    ['business-page.ts', 'public/js/inbox/business.js'],
     ['settings-page.ts', 'public/js/inbox/settings.js'],
     ['agenda-page.ts', 'public/js/inbox/agenda.js'],
     ['professionals-page.ts', 'public/js/inbox/professionals.js'],

@@ -182,8 +182,7 @@ test('overview reports the first steps of each business from its saved setup', a
     JSON.stringify({
       business_name: 'Negócio A',
       team_structure: 'solo',
-      service_mode: 'online',
-      has_physical_address: false,
+      offerings: ['online_services'],
       hours_mode: 'always',
       procedure_items: [{ id: 'corte', name: 'Corte', kind: 'service' }],
     }),

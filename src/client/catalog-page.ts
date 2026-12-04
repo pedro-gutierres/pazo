@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { defaultServiceModality } from '../account/business-profile-contract';
 import { catalogApi, type CatalogData } from './catalog-api';
 import { dashboardState } from './state';
 import { catalogProductPending, type CatalogEntry } from '../catalog/catalog';
@@ -166,8 +167,8 @@ function editorValues(item: CatalogEntry | undefined, servicePricing?: 'paid' | 
   if (kind === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
   if (kind === 'service' && !item) {
     if (servicePricing) values.pricing = servicePricing;
-    if (data?.service_mode === 'in_person') values.modality = 'presencial';
-    else if (data?.service_mode === 'online') values.modality = 'online';
+    const modality = defaultServiceModality(data);
+    if (modality) values.modality = modality;
   }
   return values;
 }
@@ -183,6 +184,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
     values,
     paymentMethods: item?.payment_methods ?? [],
     productType: item?.kind === 'digital' ? 'digital' : 'physical',
+    customDelivery: item?.kind !== 'digital' && Boolean(item?.fulfillment?.trim()),
     noCheckout: item?.no_checkout_url === true,
     pricing: values.pricing ?? '',
     advance: item?.advance_payment === true,
@@ -380,6 +382,12 @@ const actions: CatalogScreenActions = {
     const help = node('catalog-product-fulfillment-label')?.nextElementSibling;
     if (help?.getAttribute('aria-expanded') === 'true') window.pazoUI?.close();
     view.editor.productType = type;
+    draw();
+  },
+  onCustomDelivery: (checked) => {
+    if (!view.editor) return;
+    view.editor.customDelivery = checked;
+    dirty = true;
     draw();
   },
   onNoCheckout: (checked) => {

@@ -1,4 +1,9 @@
 import { tenantConfig } from '../account/access';
+import {
+  businessOfferings,
+  inPersonLocations,
+  productDeliveryModes,
+} from '../account/business-profile-contract';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { listProfessionals } from '../agenda';
 import { formatBookingTime, professionalOffersService } from '../catalog/catalog';
@@ -8,12 +13,7 @@ import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
-import {
-  cleanAssistantHistory,
-  redactAssistantText,
-  redactSecrets,
-  withoutActionTags,
-} from './text';
+import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
 
 function shorten(text: unknown, max = 240): string | undefined {
   return typeof text === 'string'
@@ -35,14 +35,21 @@ function simulationConfig(config: BotConfig): BotConfig {
       config.solo_identity_mode === 'personal' || config.solo_identity_mode === 'brand'
         ? config.solo_identity_mode
         : undefined,
-    service_mode:
-      config.service_mode === 'in_person' ||
-      config.service_mode === 'online' ||
-      config.service_mode === 'hybrid'
-        ? config.service_mode
-        : undefined,
-    has_physical_address:
-      typeof config.has_physical_address === 'boolean' ? config.has_physical_address : undefined,
+    business_description: shorten(config.business_description, 300),
+    offerings: Array.isArray(config.offerings)
+      ? config.offerings.filter((item) => (businessOfferings as readonly string[]).includes(item))
+      : undefined,
+    in_person_location: (inPersonLocations as readonly unknown[]).includes(
+      config.in_person_location,
+    )
+      ? config.in_person_location
+      : undefined,
+    product_delivery: Array.isArray(config.product_delivery)
+      ? config.product_delivery.filter((item) =>
+          (productDeliveryModes as readonly string[]).includes(item),
+        )
+      : undefined,
+    delivery_details: shorten(config.delivery_details, 600),
     hours_mode:
       config.hours_mode === 'scheduled' || config.hours_mode === 'always'
         ? config.hours_mode
@@ -55,9 +62,6 @@ function simulationConfig(config: BotConfig): BotConfig {
     solo_break_end: shorten(config.solo_break_end, 10),
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
-    specialties: Array.isArray(config.specialties)
-      ? config.specialties.slice(0, 30).flatMap((value) => shorten(value, 120) || [])
-      : [],
     procedure_items: procedures.flatMap((item) => {
       const name = shorten(item?.name, 160);
       if (!name) return [];
@@ -87,12 +91,7 @@ function simulationConfig(config: BotConfig): BotConfig {
     holiday_service:
       typeof config.holiday_service === 'boolean' ? config.holiday_service : undefined,
     delay_tolerance: shorten(config.delay_tolerance),
-    emergency_contact:
-      typeof config.emergency_contact === 'string'
-        ? redactSecrets(config.emergency_contact).slice(0, 240)
-        : undefined,
     clinical_rules: shorten(config.clinical_rules, 700),
-    extra: shorten(config.extra, 700),
   };
 }
 

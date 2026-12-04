@@ -16,6 +16,7 @@ const editor = (patch: Partial<CatalogEditorState> = {}): CatalogEditorState => 
   values: { currency: 'BRL', pricing: 'paid' },
   paymentMethods: [],
   productType: 'physical',
+  customDelivery: false,
   noCheckout: false,
   pricing: 'paid',
   advance: false,
@@ -111,11 +112,19 @@ test('Produto sem link pede as instruções de pagamento e troca o texto pelo ti
   const dom = screen({ editor: editor({ kind: 'product', title: 'Guia' }) });
   try {
     const label = dom.container.querySelector('label[for="catalog-product-fulfillment"]')!;
-    assert.equal(label.textContent, 'Entrega ou retirada');
+    const fulfillment = dom.named<HTMLTextAreaElement>('fulfillment');
+    assert.equal(label.textContent, 'Condição de entrega deste produto');
+    assert.equal(fulfillment.disabled, true);
+    dom.byId<HTMLInputElement>('catalog-product-custom-delivery').click();
+    assert.ok(dom.calls.some(([name, checked]) => name === 'onCustomDelivery' && checked === true));
+    dom.draw({ editor: editor({ kind: 'product', title: 'Guia', customDelivery: true }) });
+    assert.equal(fulfillment.disabled, false);
     const instructions = dom.named<HTMLTextAreaElement>('payment_instructions');
     assert.equal((instructions.parentElement as HTMLElement).hidden, true);
     dom.draw({ editor: editor({ kind: 'product', productType: 'digital', noCheckout: true }) });
     assert.equal(label.textContent, 'Como o cliente recebe o acesso');
+    assert.equal(dom.byId('catalog-product-custom-delivery'), null);
+    assert.equal(fulfillment.disabled, false);
     assert.equal(dom.named<HTMLInputElement>('checkout_url').disabled, true);
     assert.equal((instructions.parentElement as HTMLElement).hidden, false);
     assert.equal(dom.container.querySelector('[name="duration"]'), null);

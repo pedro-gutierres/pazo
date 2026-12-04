@@ -21,15 +21,12 @@ async function loadWorkspaceSettingsView() {
     }
 
     const ws = data.workspace;
-    const editName = document.getElementById('wsEditName') as HTMLInputElement | null;
-    if (editName) editName.value = ws.name || '';
     window.setBusinessWorkspaceMeta?.({
+      name: ws.name || '',
       health: ws.modules?.health === true,
       activeProfessionalsCount: Number(ws.active_professionals_count ?? 0),
-      modules: ws.modules,
     });
     for (const element of document.querySelectorAll('[data-module="health"]')) {
-      if (element.closest?.('#viewWorkspaceSettings')) continue;
       element.classList.toggle('hidden', ws.modules?.health !== true);
     }
   } catch (err) {
@@ -51,51 +48,6 @@ function workspaceDisplayName(name) {
 function formatWorkspaceDate(value) {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
-}
-
-async function handleUpdateWorkspaceName(event) {
-  if (event) event.preventDefault();
-  const btn = document.getElementById('btnSaveWsName') as HTMLButtonElement | null;
-  const nameInput = document.getElementById('wsEditName') as HTMLInputElement | null;
-  if (!nameInput) return;
-
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Salvando...';
-  }
-
-  try {
-    const res = await fetch('/api/workspace/settings', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: nameInput.value.trim(),
-        modules: {
-          agenda: true,
-          tracking: true,
-          crm: true,
-          followup: currentAccess?.modules?.followup === true,
-          health: document.querySelector('input[name="wsHealthMode"]:checked')?.value === 'yes',
-        },
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar nome do negócio.');
-    await loadOnboarding();
-    await loadBusinessConfig();
-    await loadWorkspaceSettingsView();
-    await loadSidebarWorkspaces();
-    showToast('Configurações do negócio salvas.', 'emerald');
-    const topBadge = document.getElementById('topBusinessNameBadge');
-    if (topBadge) topBadge.innerText = nameInput.value.trim();
-  } catch (err) {
-    showToast(err.message, 'rose');
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Salvar';
-    }
-  }
 }
 
 function togglePasswordFields() {
@@ -221,7 +173,6 @@ Object.assign(window, waConnect, {
   loadWorkspaceSettingsView,
   workspaceDisplayName,
   formatWorkspaceDate,
-  handleUpdateWorkspaceName,
   togglePasswordFields,
   editAccountEmail,
   handleChangeOwnPassword,

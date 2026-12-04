@@ -1,6 +1,12 @@
 import { durationMinutes } from './dates';
 import type { BotConfig } from './types';
 import { defaultWorkspaceModules, type WorkspaceModules } from '../account/workspace-modules';
+import {
+  businessHasAddress,
+  offers,
+  offersServices,
+  offersShipping,
+} from '../account/business-profile-contract';
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -14,7 +20,7 @@ function hasBusinessHours(cfg: BotConfig | null | undefined): boolean {
 export type BusinessDataBlocker = 'business_data' | 'business_hours' | 'bookable_offer';
 
 export function businessSetup(config: BotConfig) {
-  const hasProfile = Boolean(config.team_structure && config.service_mode);
+  const hasProfile = Boolean(config.team_structure && config.offerings?.length);
   return {
     has_offer:
       Array.isArray(config.procedure_items) &&
@@ -24,9 +30,12 @@ export function businessSetup(config: BotConfig) {
     has_business_info:
       hasProfile ||
       hasBusinessHours(config) ||
-      [config.address, config.online_service_details, config.payment_methods, config.extra].some(
-        hasText,
-      ),
+      [
+        config.business_description,
+        config.address,
+        config.online_service_details,
+        config.delivery_details,
+      ].some(hasText),
   };
 }
 
@@ -40,7 +49,7 @@ export function businessDataBlockers(
     const ready =
       hasBusinessHours(cfg) ||
       hasText(cfg.online_service_details) ||
-      hasText(cfg.extra) ||
+      hasText(cfg.business_description) ||
       (Array.isArray(cfg.procedure_items) &&
         cfg.procedure_items.some((item) => item && item.checked !== false && hasText(item.name)));
     return ready ? [] : ['business_data'];
@@ -58,19 +67,23 @@ export function isCrucialConfigComplete(
   return businessDataBlockers(cfg, modules.agenda).length === 0;
 }
 
+/** O que falta na página Configurações; alimenta o aviso amarelo do menu. */
 export function workspaceSettingsMissing(
   cfg: BotConfig | null | undefined,
   modules: Pick<WorkspaceModules, 'health'> = defaultWorkspaceModules,
 ): string[] {
   const missing: string[] = [];
   const teamStructure = cfg?.team_structure;
-  const serviceMode = cfg?.service_mode;
-  const hasPhysical = cfg?.has_physical_address;
   const hoursMode = cfg?.hours_mode;
 
   if (!teamStructure) missing.push('Estrutura (trabalho sozinho ou equipe)');
-  if (!serviceMode) missing.push('Formato de atendimento');
-  if (typeof hasPhysical !== 'boolean') missing.push('Endereço físico');
+  if (!cfg?.offerings?.length) missing.push('O que o negócio oferece');
+  if (!hasText(cfg?.business_description)) missing.push('O que o negócio faz');
+  if (offers(cfg, 'in_person_services') && !cfg?.in_person_location)
+    missing.push('Onde acontece o atendimento presencial');
+  if (offers(cfg, 'physical_products') && !cfg?.product_delivery?.length)
+    missing.push('Como o cliente recebe os produtos');
+  if (offersShipping(cfg) && !hasText(cfg?.delivery_details)) missing.push('Área de entrega');
 
   if (teamStructure === 'solo') {
     if (!hoursMode) missing.push('Como funcionam seus horários');
@@ -91,11 +104,11 @@ export function workspaceSettingsMissing(
     if (!hasText(cfg?.business_name)) missing.push('Nome do negócio');
   }
 
-  if (hasPhysical === true && !hasText(cfg?.address)) {
+  if (businessHasAddress(cfg) && !hasText(cfg?.address)) {
     missing.push('Endereço completo');
   }
 
-  if (modules.health === true) {
+  if (modules.health === true && offersServices(cfg)) {
     if (teamStructure !== 'solo' && !hasText(cfg?.doctor_name)) {
       missing.push('Responsável técnico');
     }

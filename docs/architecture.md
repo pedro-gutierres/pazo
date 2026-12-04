@@ -17,7 +17,11 @@ para leitura no histórico.
   ficam as preferências de comunicação e o `rule_id` da seleção manual.
 - `/api/rules` gerencia as regras de atendimento por negócio. Cada objetivo guarda suas
   respostas, objeções e FAQ em `rules.steps_json`.
-- `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados.
+- `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
+  aceita `workspace_name` e `health` e grava nome, módulo de saúde e `bot_config` juntos.
+  O perfil (`offerings`, `business_description`, `in_person_location`, `product_delivery`
+  e `delivery_details`) e seus limites ficam em `src/account/business-profile-contract.ts`,
+  que também decide o que cada tipo de oferta exige (endereço, entrega, saúde).
   `GET`/`PATCH /api/channels/<canal>/config` lê e grava os parâmetros de WhatsApp ou Instagram.
 - `/api/channels/<canal>/conversations` lista conversas. A identidade persistida
   combina negócio, canal, conta conectada e contato externo. Mensagens, polling,

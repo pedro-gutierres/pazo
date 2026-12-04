@@ -117,3 +117,24 @@ export const SearchIcon = (props: IconProps) => (
     <path d="M20 20l-4.4-4.4" />
   </Icon>
 );
+
+export const MapPinIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z" />
+    <circle cx="12" cy="10" r="2.3" />
+  </Icon>
+);
+
+export const VideoIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="3.5" y="6.5" width="12" height="11" rx="2" />
+    <path d="M15.5 10.5l5-3v9l-5-3" />
+  </Icon>
+);
+
+export const BoxIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M3.8 7.6L12 3.5l8.2 4.1v8.8L12 20.5l-8.2-4.1z" />
+    <path d="M3.8 7.6L12 11.7l8.2-4.1M12 11.7v8.8" />
+  </Icon>
+);

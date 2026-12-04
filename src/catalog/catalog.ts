@@ -3,9 +3,9 @@ import { durationMinutes } from '../shared/dates';
 import { formatCatalogPrice, readCatalogPrice } from './price';
 import { ruleMeeting, type RuleDefinition } from '../rules/contract';
 import { ruleWebUrl } from '../rules/validation';
+import type { BusinessOffering } from '../account/business-profile-contract';
 import type {
   BotConfig,
-  BusinessServiceMode,
   BusinessTeamStructure,
   ProcedureItem,
   ProfessionalRecord,
@@ -23,7 +23,7 @@ export type CatalogDirectory = {
   professionals: { id: number; name: string; all_services: boolean }[];
   agenda: boolean;
   team_structure?: BusinessTeamStructure;
-  service_mode?: BusinessServiceMode;
+  offerings?: BusinessOffering[];
 };
 
 export const catalogName = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
@@ -117,7 +117,9 @@ export function catalogPending(item: ProcedureItem): string[] {
 }
 
 export function productFulfillmentLabel(kind: ProcedureItem['kind']) {
-  return kind === 'digital' ? 'Como o cliente recebe o acesso' : 'Entrega ou retirada';
+  return kind === 'digital'
+    ? 'Como o cliente recebe o acesso'
+    : 'Condição de entrega deste produto';
 }
 
 export const productPaymentInstructionsLabel = 'Como funciona o pagamento desse produto';
@@ -175,7 +177,9 @@ export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
   if (item.no_checkout_url === true) {
     if (!hasText(item.payment_instructions)) missing.push(productInstructionsLabel(item.pricing));
   } else if (!ruleWebUrl(item.checkout_url)) missing.push(productLinkLabel(item.pricing));
-  if (!hasText(item.fulfillment)) missing.push(productFulfillmentLabel(item.kind));
+  // Produto físico segue a entrega das Configurações; só o digital precisa dizer como chega.
+  if (item.kind === 'digital' && !hasText(item.fulfillment))
+    missing.push(productFulfillmentLabel(item.kind));
   return missing;
 }
 
@@ -289,9 +293,7 @@ export function catalogCheckoutReply(
   }
   const supportPhoneRaw =
     rule?.behavior?.unfilled_fallback === 'contato_suporte'
-      ? rule.behavior.handoff_phone?.replace(/\D+/g, '') ||
-        config.emergency_contact?.replace(/\D+/g, '') ||
-        ''
+      ? rule.behavior.handoff_phone?.replace(/\D+/g, '') || ''
       : '';
   const supportWaPrefix = supportPhoneRaw
     ? `https://wa.me/${supportPhoneRaw.startsWith('55') && supportPhoneRaw.length >= 12 ? supportPhoneRaw : '55' + supportPhoneRaw}`

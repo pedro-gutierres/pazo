@@ -40,7 +40,9 @@ function formatCatalogLine(
           : item.modality === 'ambos'
             ? 'Atendimento presencial ou online (pergunte a preferência do cliente).'
             : undefined,
-      item.fulfillment,
+      item.fulfillment?.trim()
+        ? `${item.kind === 'digital' ? 'Acesso' : 'Entrega deste produto'}: ${item.fulfillment.trim()}`
+        : undefined,
     ]
       .filter(Boolean)
       .join(' ');

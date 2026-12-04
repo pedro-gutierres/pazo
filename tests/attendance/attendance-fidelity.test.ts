@@ -1485,7 +1485,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.equal(countAfterSim, countBeforeSim, 'Simulador nunca grava agendamentos reais no banco');
 });
 
-test('Business profile modes (online, solo, always, per-day schedule, solo guards) shape prompts, agenda and preserve hidden fields', async () => {
+test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) molda o prompt e a agenda e preserva campos escondidos', async () => {
   const { businessDataBlockers } = await import('../../src/shared/business-rules');
   const { checkAppointmentConflict } = await import('../../src/agenda');
 
@@ -1494,7 +1494,8 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     business_name: 'Mentoria Solo',
     team_structure: 'solo',
     solo_profile_name: 'Ana Mentora',
-    service_mode: 'online',
+    offerings: ['online_services'],
+    business_description: 'Mentoria de carreira para quem está mudando de área.',
     hours_mode: 'always',
     online_service_details: 'Atendimento 100% online para todo o Brasil via Google Meet.',
     address: 'Rua Presencial Antiga, 999',
@@ -1520,7 +1521,8 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
       {
         business_name: 'Clínica Equipe',
         team_structure: 'team',
-        service_mode: 'in_person',
+        offerings: ['in_person_services'],
+        in_person_location: 'own_place',
         procedure_items: [
           {
             id: 'srv-1',
@@ -1538,7 +1540,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     [],
   );
 
-  // 2. Prompt da IA: modo online + solo + health=false omite endereço, estacionamento e dados clínicos, e usa bloco de responsável único
+  // 2. Prompt da IA: só serviços online + solo + sem saúde omite endereço, estacionamento e dados clínicos, e usa bloco de responsável único
   const promptParts = buildSystemPromptParts(onlineSoloCfg, {
     channel: 'whatsapp',
     modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
@@ -1571,7 +1573,8 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   assert.match(prompt, /ATENDIMENTO E AGENDA DO RESPONSÁVEL:/);
   assert.match(prompt, /Atendimento presencial ou online/);
   assert.doesNotMatch(prompt, /EQUIPE DE PROFISSIONAIS & AGENDAS INDEPENDENTES:/);
-  assert.match(prompt, /100% online/);
+  assert.match(prompt, /Sobre o negócio: Mentoria de carreira para quem está mudando de área\./);
+  assert.match(prompt, /O que o negócio oferece: serviços online \(não prometa outros formatos\)/);
   assert.match(prompt, /Atendimento 100% online para todo o Brasil via Google Meet/);
   assert.match(prompt, /Todos os dias, 24 horas/);
   assert.doesNotMatch(prompt, /Rua Presencial Antiga/);
@@ -1580,33 +1583,46 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   assert.doesNotMatch(prompt, /Regra clínica antiga/);
   assert.doesNotMatch(prompt, /uma pessoa da equipe entrará em contato/);
 
-  // 2b. Online COM endereço físico: inclui endereço (só se perguntado), mas omite estacionamento
-  const onlineWithAddressPrompt = buildSystemPromptParts(
-    { ...onlineSoloCfg, has_physical_address: true },
-    {
+  const promptFor = (cfg: BotConfig) =>
+    buildSystemPromptParts(cfg, {
       channel: 'whatsapp',
       modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-    },
-  ).staticPrompt;
-  assert.match(onlineWithAddressPrompt, /Rua Presencial Antiga, 999/);
-  assert.match(onlineWithAddressPrompt, /sede/);
-  assert.doesNotMatch(onlineWithAddressPrompt, /Estacionamento próprio gratuito/);
+    }).staticPrompt;
 
-  // 2c. Presencial SEM endereço físico (ex: atendimento a domicílio): omite endereço e estacionamento
-  const inPersonMobilePrompt = buildSystemPromptParts(
-    {
-      ...onlineSoloCfg,
-      service_mode: 'in_person',
-      has_physical_address: false,
-    },
-    {
-      channel: 'whatsapp',
-      modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-    },
-  ).staticPrompt;
-  assert.match(inPersonMobilePrompt, /sem endereço físico fixo/);
-  assert.doesNotMatch(inPersonMobilePrompt, /Rua Presencial Antiga, 999/);
-  assert.doesNotMatch(inPersonMobilePrompt, /Estacionamento próprio gratuito/);
+  // 2b. Produtos físicos com retirada: mostra endereço e como chegar, sem prometer envio
+  const pickupPrompt = promptFor({
+    ...onlineSoloCfg,
+    offerings: ['online_services', 'physical_products'],
+    product_delivery: ['pickup'],
+    delivery_details: 'Entrega oculta',
+  });
+  assert.match(pickupPrompt, /serviços online e produtos físicos/);
+  assert.match(pickupPrompt, /Endereço: Rua Presencial Antiga, 999/);
+  assert.match(pickupPrompt, /Como chegar e estacionar: Estacionamento próprio gratuito/);
+  assert.match(pickupPrompt, /retirada no endereço do negócio \(não há envio\)/);
+  assert.doesNotMatch(pickupPrompt, /Entrega oculta/);
+
+  // 2c. Atendimento presencial no local do cliente: sem endereço nem estacionamento
+  const mobilePrompt = promptFor({
+    ...onlineSoloCfg,
+    offerings: ['in_person_services'],
+    in_person_location: 'client_place',
+  });
+  assert.match(mobilePrompt, /não recebe clientes num endereço fixo/);
+  assert.doesNotMatch(mobilePrompt, /Rua Presencial Antiga, 999/);
+  assert.doesNotMatch(mobilePrompt, /Estacionamento próprio gratuito/);
+
+  // 2c'. Envio: a área de entrega entra no prompt; produto com condição própria prevalece
+  const shippingPrompt = promptFor({
+    ...onlineSoloCfg,
+    offerings: ['physical_products'],
+    product_delivery: ['shipping'],
+    delivery_details: 'Enviamos para todo o Brasil em até 7 dias úteis.',
+  });
+  assert.match(shippingPrompt, /envio \(não há retirada no local\)/);
+  assert.match(shippingPrompt, /Área de entrega, prazo e frete: Enviamos para todo o Brasil/);
+  assert.match(shippingPrompt, /exceto quando o produto tiver uma condição de entrega própria/);
+  assert.doesNotMatch(shippingPrompt, /Rua Presencial Antiga, 999/);
 
   // 2d. Solo com marca comercial (solo_identity_mode = 'brand'): exibe nome da marca e responsável pelo atendimento
   const soloBrandPrompt = buildSystemPromptParts(
@@ -1642,8 +1658,8 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     {
       team_structure: 'solo',
       solo_profile_name: 'Carla Solo',
-      service_mode: 'in_person',
-      has_physical_address: true,
+      offerings: ['in_person_services'],
+      in_person_location: 'own_place',
       hours_mode: 'scheduled',
       solo_break_enabled: true,
       solo_break_start: '12:00',
@@ -1768,8 +1784,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
     {
       team_structure: 'solo',
       solo_profile_name: 'Carla Solo',
-      service_mode: 'online',
-      has_physical_address: false,
+      offerings: ['online_services'],
       hours_mode: 'always',
       online_service_details: 'Via Zoom',
     },
@@ -1778,7 +1793,7 @@ test('Business profile modes (online, solo, always, per-day schedule, solo guard
   assert.equal(patchRes.status, 200);
   const patchData = (await patchRes.json()) as { success: boolean; config: BotConfig };
   assert.equal(patchData.success, true);
-  assert.equal(patchData.config.service_mode, 'online');
+  assert.deepEqual(patchData.config.offerings, ['online_services']);
   assert.equal(patchData.config.hours_mode, 'always');
   assert.equal(patchData.config.hours, 'Todos os dias, 24 horas');
   assert.equal(
@@ -1820,7 +1835,6 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
   const ws = await createWorkspace(env, db, {
     botConfig: {
       business_name: 'Atelier Aurora',
-      emergency_contact: '(11) 98765-4321',
       hours: 'Segunda a sexta, 09h às 18h',
       procedure_items: baseCatalog(),
     },
@@ -1828,7 +1842,12 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
   const rule = await createRule(env, ws.cookie, 'Suporte sem preço', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
-    behavior: { ...immediate, price_strategy: 'nunca', unfilled_fallback: 'contato_suporte' },
+    behavior: {
+      ...immediate,
+      price_strategy: 'nunca',
+      unfilled_fallback: 'contato_suporte',
+      handoff_phone: '(11) 98765-4321',
+    },
   });
   await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
   const question = 'Qual é o preço? Inclui café + avaliação & retorno?';

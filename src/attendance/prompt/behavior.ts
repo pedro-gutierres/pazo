@@ -1,4 +1,5 @@
 import type { resolveAttendance } from '../../rules/contract';
+import { offers } from '../../account/business-profile-contract';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './types';
 
@@ -53,14 +54,14 @@ export function buildBehaviorSection(
   );
 
   const isSolo = cfg.team_structure === 'solo';
-  const isOnlineOnly = cfg.service_mode === 'online';
+  const isOnlineOnly = offers(cfg, 'online_services') && !offers(cfg, 'in_person_services');
   const humanTarget = isSolo ? 'o responsável pelo atendimento' : 'a equipe';
   const humanOwner = isSolo ? 'do responsável' : 'da equipe';
   const evaluationLabel = isOnlineOnly ? 'avaliação' : 'avaliação presencial';
 
   if (agenda && attendance.send_secondary_contact_on_finish) {
     lines.push(
-      `- Ao concluir o agendamento, compartilhe o contato secundário ${humanOwner}: ${cfg.emergency_contact || (channel === 'whatsapp' ? `WhatsApp ${humanOwner}` : `contato ${humanOwner}`)}.`,
+      `- Ao concluir o agendamento, compartilhe o contato secundário ${humanOwner}: ${channel === 'whatsapp' ? `WhatsApp ${humanOwner}` : `contato ${humanOwner}`}.`,
     );
   }
 
@@ -90,7 +91,7 @@ export function buildBehaviorSection(
     );
   } else if (attendance.unfilled_fallback === 'contato_secundario') {
     lines.push(
-      `- Encaminhe dúvidas sem resposta cadastrada ao contato secundário ${humanOwner} (${cfg.emergency_contact || (isSolo ? 'do responsável' : 'da recepção')}).`,
+      `- Encaminhe dúvidas sem resposta cadastrada ao contato secundário ${humanOwner} (${isSolo ? 'do responsável' : 'da recepção'}).`,
     );
   } else if (agenda && health && attendance.unfilled_fallback === 'avaliacao_presencial') {
     lines.push(`- Oriente que ${humanTarget} esclareça dúvidas específicas na ${evaluationLabel}.`);

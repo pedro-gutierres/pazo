@@ -117,7 +117,6 @@ test('simulation shares unified engine with tools, fictional booking markers, an
     ...tenant,
     bot_config: JSON.stringify({
       ...config,
-      payment_methods: 'FORMA GLOBAL LEGADA',
       procedure_items: [
         {
           ...config.procedure_items[0],
@@ -143,7 +142,7 @@ test('simulation shares unified engine with tools, fictional booking markers, an
     assert.match(prompt, /Avaliação.*Pagamento antecipado.*Pix.*Pague metade antes da consulta/);
     assert.match(prompt, /contato fictício/);
     assert.match(prompt, /horários claramente fictícios/);
-    assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope|FORMA GLOBAL LEGADA/);
+    assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope/);
     assert.equal(call, 1);
     return claudeToolUse(
       'agendar_horario',

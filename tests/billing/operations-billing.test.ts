@@ -885,7 +885,7 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
     workspace.cookie,
     {
       hours: null,
-      extra: 'Orçamentos de serviços locais.',
+      business_description: 'Orçamentos de serviços locais.',
     },
     'PATCH',
   );
@@ -6340,8 +6340,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     /Catálogo schedule_service/,
   );
   assert.match(
-    (await write({ ...physical, fulfillment: '', confirm_incomplete: true }, product.id, 409))
-      .error,
+    (await write({ ...physical, note: '', confirm_incomplete: true }, product.id, 409)).error,
     /Catálogo sell_link/,
   );
   await write({ ...physical, checkout_url: 'https://example.test/kit-atual' }, product.id);

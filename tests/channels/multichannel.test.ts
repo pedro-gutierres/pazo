@@ -69,6 +69,8 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   });
   await patchTenantConfig(db as any, 'a', 'channel', { rule_id: ruleId });
   const afterBusiness = await patchTenantConfig(db as any, 'a', 'business', {
+    offerings: ['in_person_services'],
+    in_person_location: 'own_place',
     address: 'Rua Nova',
     business_name: 'Novo nome',
   });
@@ -1260,8 +1262,10 @@ test('3-screen independent configuration generates accurate prompt', async () =>
 
   // 1. Tela 1 (Dados do Negócio): atualiza dados factuais sem alterar catálogo, playbook nem canal
   const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {
+    offerings: ['in_person_services'],
+    in_person_location: 'own_place',
     address: 'Av. Paulista, 1000',
-    extra: 'Estacionamento com manobrista no subsolo.',
+    parking: 'Serviço de Valet / Manobrista',
   });
   assert.equal(afterTela1.address, 'Av. Paulista, 1000');
   assert.equal(afterTela1.procedure_items?.[0].category, 'Estratégia');

@@ -6,6 +6,7 @@ import { channelConfig, validateConfigPatch } from '../channels/core/config';
 import { summarizeDeadLetters } from '../channels/core/dead-letters';
 import { isCrucialConfigComplete } from '../shared/business-rules';
 import { parseWorkspaceModules } from './workspace-modules';
+import { healthAfterSave } from './business-profile-contract';
 
 export async function getTenantByPhoneNumberId(
   db: D1Database,
@@ -57,6 +58,12 @@ export class ConfigChangedError extends Error {
   }
 }
 
+/** Nome no painel e módulo de saúde, salvos junto com a página Configurações. */
+export interface BusinessWorkspacePatch {
+  name?: string;
+  health?: boolean;
+}
+
 export async function patchTenantConfig(
   db: D1Database,
   tenantId: string,
@@ -64,8 +71,14 @@ export async function patchTenantConfig(
   patch: Record<string, unknown>,
   channel = 'whatsapp',
   guard?: ChannelConfigGuard,
+  workspace: BusinessWorkspacePatch = {},
 ): Promise<BotConfig> {
   validateConfigPatch(patch, area);
+  if (
+    workspace.name !== undefined &&
+    (workspace.name.trim().length < 2 || workspace.name.trim().length > 120)
+  )
+    throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
       .prepare('SELECT name, bot_config, modules_json, phone_number_id FROM tenants WHERE id=?1')
@@ -150,10 +163,27 @@ export async function patchTenantConfig(
       if (!result.meta.changes) throw new ConfigChangedError();
       return next;
     }
+    let modulesJson = row.modules_json;
+    if (
+      area === 'business' &&
+      (workspace.health !== undefined || Object.hasOwn(patch, 'offerings'))
+    ) {
+      // Saúde só vale para quem oferece serviços; sem serviços, o módulo desliga.
+      const modules = parseWorkspaceModules({ modules_json: row.modules_json });
+      const health = healthAfterSave(next, workspace.health, modules.health === true);
+      if (health !== modules.health) modulesJson = JSON.stringify({ ...modules, health });
+    }
     const result = await db
-      .prepare(`UPDATE tenants SET bot_config=?1
+      .prepare(`UPDATE tenants SET bot_config=?1,modules_json=?5,name=COALESCE(?6,name)
       WHERE id=?2 AND bot_config=?3 AND modules_json=?4`)
-      .bind(JSON.stringify(next), tenantId, row.bot_config, row.modules_json)
+      .bind(
+        JSON.stringify(next),
+        tenantId,
+        row.bot_config,
+        row.modules_json,
+        modulesJson,
+        workspace.name?.trim() ?? null,
+      )
       .run();
     if ((result.meta?.changes ?? 0) === 1) return next;
   }

@@ -374,12 +374,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'billingUpdatePaymentMethod',
       'billingCheckoutModal',
       'billingPaymentMethodModal',
-      'wsEditName',
-      'wsStepHealth',
-      'wsStepTeam',
-      'wsStepService',
-      'wsStepPhysicalAddress',
-      'wsStepHours',
+      'businessSettingsRoot',
       'blockStart',
       'blockEnd',
       'appDate',
@@ -474,64 +469,15 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     const offers = window.document.getElementById('viewOffers')!;
     const funnels = window.document.getElementById('viewRules')!;
     const whatsapp = window.document.getElementById('whatsappRuleCard')!;
-    for (const id of [
-      'wsEditName',
-      'wsStepHealth',
-      'wsStepTeam',
-      'wsStepService',
-      'wsStepPhysicalAddress',
-      'wsStepHours',
-      'trainingSchedule',
-      'cfgAddress',
-      'cfgOnlineServiceDetails',
-    ])
-      assert.ok(business.querySelector('#' + id), id);
-    for (const id of ['cfgDoctorName', 'cfgDoctorCro', 'cfgInsurance', 'cfgClinicalRules'])
-      assert.ok(business.querySelector('#' + id), id);
-    assert.equal(business.querySelector('button[onclick="loadWorkspaceSettingsView()"]'), null);
-    assert.equal(business.querySelectorAll('#businessConfigForm [data-pazo-help]').length, 3);
-    assert.equal(business.querySelector('#wsStepTeam [data-pazo-help]'), null);
-    assert.equal(business.querySelector('#wsStepService [data-pazo-help]'), null);
-    assert.equal(business.querySelector('#wsStepHours [data-pazo-help]'), null);
-    assert.ok(business.querySelector('#wsHoursAlwaysWarning'));
-    assert.match(
-      business
-        .querySelector('#soloIdentityModeGroup [data-pazo-help]')
-        ?.getAttribute('data-pazo-help') ?? '',
-      /"Dra\. Ana".*"Estúdio Bela Forma"/,
-    );
-    for (const id of [
-      'wsStatOwner',
-      'wsStatCreatedAt',
-      'wsEditAgenda',
-      'spCnpj',
-      'spLegalName',
-      'btnSaveWsName',
-    ])
-      assert.equal(business.querySelector('#' + id), null);
-    assert.equal(business.querySelector('#businessRegistrationDetails'), null);
-    assert.ok(business.querySelector('#btnSaveBusinessConfig'));
+    // A página nasce só com o ponto de montagem; o formulário é desenhado pelo Preact.
+    assert.ok(business.querySelector('#businessSettingsRoot'));
+    assert.equal(business.querySelector('form'), null);
     assert.ok(offers.querySelector('#catalogRoot'));
     assert.equal(business.querySelector('#generalServicesList'), null);
     assert.equal(business.querySelector('#addBusinessOffer'), null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'), null);
     assert.ok(funnels.querySelector('form#ruleObjectiveForm'));
     assert.ok(whatsapp.querySelector('#channelRule'));
-    for (const id of [
-      'odontoList',
-      'esteticaList',
-      'wsSettingsHeading',
-      'cfgClinicName',
-      'cfgSpecialties',
-      'cfgEmergencyContact',
-      'cfgExtra',
-      'businessProfessionalsList',
-    ])
-      assert.equal(business.querySelector('#' + id), null);
-    assert.doesNotMatch(
-      business.textContent,
-      /Dados e políticas compartilhados|Identidade do negócio|Outras informações|Profissionais e agendas/,
-    );
     assert.equal(business.querySelector('[data-playbook-list]'), null);
     assert.ok(funnels.querySelector('#ruleDirectory[aria-labelledby="ruleDirectoryHeading"]'));
     for (const card of [whatsapp, window.document.getElementById('instagramRuleCard')!]) {
@@ -546,52 +492,53 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
   }
 });
 
-test('Business settings reveals questions progressively, toggles health/online/solo live, and preserves hidden fields on save', async () => {
-  const savedBusinessPayloads: any[] = [];
-  const savedWorkspacePayloads: any[] = [];
+test('Configurações revelam as perguntas pela resposta, salvam tudo num só pedido e travam o solo com equipe ativa', async () => {
+  const saved: any[] = [];
   const okJson = (payload: unknown) =>
     ({ ok: true, status: 200, json: async () => payload }) as any;
   const window = await dom(INBOX_HTML, [
     'public/js/ui.js',
     'public/js/inbox/core.js',
     'public/js/inbox/onboarding.js',
-    'public/js/inbox/training.js',
+    'public/js/inbox/business.js',
     'public/js/inbox/settings.js',
   ]);
+  const toasts: string[] = [];
+  window.showToast = (message: string) => toasts.push(message);
+  window.renderConversationList = () => {};
   window.fetch = (async (url: string, init?: RequestInit) => {
-    if (url === '/api/business/config' && (!init?.method || init.method === 'GET')) {
-      return okJson({ config: { business_name: 'Consultoria Nova' } });
-    }
     if (url === '/api/business/config' && init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body || '{}'));
-      savedBusinessPayloads.push(body);
-      return okJson({ success: true, config: { business_name: 'Consultoria Nova', ...body } });
+      saved.push(body);
+      return okJson({
+        success: true,
+        config: {
+          business_name: 'Consultoria Nova',
+          address: 'Rua guardada, 10',
+          ...body,
+        },
+      });
     }
-    if (url === '/api/workspace/settings' && (!init?.method || init.method === 'GET')) {
+    if (url === '/api/business/config')
+      return okJson({ config: { business_name: 'Consultoria Nova', address: 'Rua guardada, 10' } });
+    if (url === '/api/workspace/settings')
       return okJson({
         workspace: {
           id: 'ws-1',
           slug: 'ws-1',
           name: 'Consultoria Nova',
+          active_professionals_count: 1,
           modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
         },
-        members: [
-          {
-            user_id: 1,
-            name: 'Ana',
-            email: 'ana@pazo.test',
-            role: 'owner',
-            created_at: '2026-01-01',
-          },
-        ],
-        invites: [],
       });
-    }
-    if (url === '/api/workspace/settings' && init?.method === 'PATCH') {
-      savedWorkspacePayloads.push(JSON.parse(String(init.body || '{}')));
-      return okJson({ success: true });
-    }
     if (url === '/api/onboarding') {
+      const channel = {
+        ready: false,
+        enabled: false,
+        requires_catalog: false,
+        readiness: { training: true },
+        blockers: [],
+      };
       return okJson({
         access: {
           can_prepare: true,
@@ -599,20 +546,7 @@ test('Business settings reveals questions progressively, toggles health/online/s
           can_operate: false,
           modules: { agenda: true, crm: true, tracking: true, followup: false, health: true },
           readiness: { training: true },
-          channels: {
-            whatsapp: {
-              ready: true,
-              enabled: false,
-              requires_catalog: false,
-              readiness: { training: true },
-            },
-            instagram: {
-              ready: false,
-              enabled: false,
-              requires_catalog: false,
-              readiness: { training: true },
-            },
-          },
+          channels: { whatsapp: channel, instagram: channel },
         },
       });
     }
@@ -620,236 +554,140 @@ test('Business settings reveals questions progressively, toggles health/online/s
     return okJson({});
   }) as any;
   try {
-    await window.loadWorkspaceSettingsView();
     await window.loadBusinessConfig();
-
+    await window.loadWorkspaceSettingsView();
     const doc = window.document;
+    const root = doc.getElementById('businessSettingsRoot')!;
+    const byId = (id: string) => doc.getElementById(id) as any;
     const choose = (name: string, value: string) => {
-      for (const el of doc.querySelectorAll(`input[name="${name}"]`)) {
-        (el as any).checked = (el as any).value === value;
-      }
-      const input = doc.querySelector(`input[name="${name}"][value="${value}"]`) as any;
+      const input = root.querySelector(`input[name="${name}"][value="${value}"]`) as any;
       assert.ok(input, `${name}=${value}`);
-      window.syncBusinessSettingsFlow();
+      input.click();
     };
+    const type = (id: string, value: string) => {
+      byId(id).value = value;
+      byId(id).dispatchEvent(new window.Event('input', { bubbles: true }));
+    };
+    const status = () => byId('businessSaveStatus').textContent;
 
-    // 1ª abertura: apenas a pergunta 1 (solo/equipe) aparece; demais passos e blocos ocultos; nome do workspace no topo com aviso
-    assert.match(
-      doc.getElementById('wsWorkspaceIdentityCard')!.textContent || '',
-      /Como este negócio aparece no seletor/i,
-    );
-    assert.equal(doc.getElementById('wsStepTeam')!.hidden, false);
-    assert.equal(doc.getElementById('wsStepHealth')!.hidden, true);
-    assert.equal(doc.getElementById('wsStepService')!.hidden, true);
-    assert.equal(doc.getElementById('wsStepPhysicalAddress')!.hidden, true);
-    assert.equal(doc.getElementById('wsStepHours')!.hidden, true);
-    assert.equal(doc.getElementById('businessSoloSection')!.hidden, true);
-    assert.equal(doc.getElementById('businessTeamIdentitySection')!.hidden, true);
-    assert.equal(doc.getElementById('businessHealthSection')!.hidden, true);
-    assert.equal(doc.getElementById('businessSaveBar')!.hidden, true);
-    assert.equal(
-      doc.getElementById('wsMembersCard'),
-      null,
-      'Gestão de acessos removida de Configurações e centralizada em Equipe',
-    );
-    assert.equal(
-      doc.getElementById('settingsPanelWorkspaces'),
-      null,
-      'Lista de negócios removida de Conta',
-    );
-    assert.equal(doc.getElementById('settingsPanelInvites'), null, 'Convites removidos de Conta');
-    assert.ok(
-      doc.querySelector('[data-nav-tab="equipe"]'),
-      'Botão Equipe presente no menu lateral principal',
-    );
-    assert.equal(
-      doc.querySelector('input[name="wsHoursMode"][value="on_demand"]'),
-      null,
-      'Opção sob demanda removida',
-    );
+    // 1ª abertura: só o nome no painel e a pergunta sobre equipe.
+    assert.equal(byId('wsEditName').value, 'Consultoria Nova');
+    assert.ok(byId('wsStepTeam'));
+    for (const id of ['wsStepOfferings', 'wsStepHealth', 'cfgBusinessDescription', 'wsStepHours'])
+      assert.equal(byId(id), null, id);
+    assert.match(status(), /falta informar se você trabalha sozinho ou com equipe/);
+    assert.equal(root.querySelector('input[name="wsHoursMode"][value="on_demand"]'), null);
 
-    // Passo 1: Trabalho sozinho revela card "Sobre você", pergunta 2 (saúde) e adapta textos para "você"
+    // Sozinho → aparecem os 4 tipos de oferta.
     choose('wsTeamStructure', 'solo');
-    assert.equal(doc.getElementById('businessSoloSection')!.hidden, false);
-    assert.equal(doc.getElementById('businessTeamIdentitySection')!.hidden, true);
-    assert.equal(doc.getElementById('soloBrandNameSlot')!.hidden, true);
-    assert.equal(doc.getElementById('wsStepHealth')!.hidden, false);
-    assert.equal(
-      doc.getElementById('wsHealthQuestionLabel')!.textContent,
-      'Você faz parte do nicho de saúde?',
+    assert.deepEqual(
+      Array.from(root.querySelectorAll('[data-offering]'), (card: any) => card.dataset.offering),
+      ['in_person_services', 'online_services', 'physical_products', 'digital_products'],
     );
-    assert.equal(
-      doc.getElementById('wsServiceQuestionLabel')!.textContent,
-      'Como você atende seus clientes?',
-    );
-    assert.equal(
-      doc.getElementById('wsPhysicalQuestionLabel')!.textContent,
-      'Você possui endereço físico?',
-    );
-    assert.equal(doc.getElementById('wsStepService')!.hidden, true);
+    assert.equal(byId('wsStepHealth'), null);
 
-    // Passo 2: marcar Saúde = Sim revela imediatamente o bloco de saúde, move registro para "Sobre você" e libera pergunta 3
+    // Só produto digital: sem pergunta de saúde, sem endereço, sem tolerância a atrasos.
+    choose('offerings', 'digital_products');
+    assert.equal(byId('wsStepHealth'), null);
+    assert.equal(byId('cfgAddress'), null);
+    assert.equal(byId('cfgDelayTolerance'), null);
+    assert.ok(byId('cfgSoloName'));
+    assert.match(byId('cfgBusinessDescription').placeholder, /Cursos online/);
+
+    // Serviço online liga a pergunta de saúde e os detalhes do online.
+    choose('offerings', 'online_services');
+    assert.ok(byId('wsStepHealth'));
+    assert.ok(byId('cfgOnlineServiceDetails'));
+    assert.ok(byId('cfgDelayTolerance'));
+    assert.equal(byId('cfgAddress'), null);
+
+    // Presencial pergunta onde; no local do cliente não pede endereço, no próprio endereço pede.
+    choose('offerings', 'in_person_services');
+    assert.ok(byId('wsStepInPerson'));
+    choose('wsInPersonLocation', 'client_place');
+    assert.equal(byId('cfgAddress'), null);
+    choose('wsInPersonLocation', 'own_place');
+    assert.equal(byId('cfgAddress').value, 'Rua guardada, 10');
+
+    // Saúde sim abre o cartão clínico; no solo o nome do responsável é o da própria pessoa.
     choose('wsHealthMode', 'yes');
-    assert.equal(doc.getElementById('businessHealthSection')!.hidden, false);
-    assert.equal(doc.getElementById('soloCouncilSlot')!.hidden, false);
-    assert.equal(doc.getElementById('councilFieldWrap')!.parentElement!.id, 'soloCouncilSlot');
-    assert.equal(doc.getElementById('healthDoctorNameWrap')!.hidden, true);
-    assert.equal(
-      doc.getElementById('businessHealthSummary')!.textContent,
-      'Atendimento clínico e convênios',
-    );
-    assert.equal(doc.getElementById('wsStepService')!.hidden, false);
-    assert.equal(
-      doc.getElementById('wsHoursQuestionLabel')!.textContent,
-      'Como funcionam os seus horários?',
-    );
+    assert.ok(root.querySelector('[data-business-card="health"]'));
+    assert.equal(byId('cfgDoctorName'), null);
+    assert.ok(byId('councilFieldWrap'));
 
-    // Passo 3: Online revela pergunta de endereço físico (ainda não abre endereço/estacionamento)
-    choose('wsServiceMode', 'online');
-    assert.equal(doc.getElementById('wsStepPhysicalAddress')!.hidden, false);
-    assert.equal(doc.getElementById('businessAddressBlock')!.hidden, true);
-    assert.equal(doc.getElementById('businessParkingBlock')!.hidden, true);
-    assert.equal(doc.getElementById('wsStepHours')!.hidden, true);
-
-    // Passo 4: Online + Sim (possui endereço físico) revela Endereço, mas mantém Estacionamento oculto
-    choose('wsHasPhysicalAddress', 'yes');
-    assert.equal(doc.getElementById('businessOperationSection')!.hidden, false);
-    assert.equal(doc.getElementById('businessAddressBlock')!.hidden, false);
-    assert.equal(doc.getElementById('businessParkingBlock')!.hidden, true);
-    assert.equal(doc.getElementById('businessOnlineBlock')!.hidden, false);
-    assert.equal(doc.getElementById('wsStepHours')!.hidden, false);
-
-    // Presencial + Não (ex: atendimento a domicílio) oculta Endereço e Estacionamento
-    choose('wsServiceMode', 'in_person');
-    choose('wsHasPhysicalAddress', 'no');
-    assert.equal(doc.getElementById('businessAddressBlock')!.hidden, true);
-    assert.equal(doc.getElementById('businessParkingBlock')!.hidden, true);
-
-    // Presencial + Sim revela Endereço e Estacionamento
-    choose('wsHasPhysicalAddress', 'yes');
-    assert.equal(doc.getElementById('businessAddressBlock')!.hidden, false);
-    assert.equal(doc.getElementById('businessParkingBlock')!.hidden, false);
-
-    // Volta para Online + Não para testar horários e salvamento
-    choose('wsServiceMode', 'online');
-    choose('wsHasPhysicalAddress', 'no');
-    assert.equal(doc.getElementById('businessAddressBlock')!.hidden, true);
-    assert.equal(doc.getElementById('businessParkingBlock')!.hidden, true);
-
-    // Passo 5a: Horários definidos no solo coloca grade + pausa para almoço dentro do card "Sobre você",
-    // mantendo os seletores de horário do almoço ocultos (.hidden + hidden) e desabilitados até marcar o checkbox
+    // Horários definidos mostram a grade e o almoço só aparece quando marcado.
     choose('wsHoursMode', 'scheduled');
-    assert.equal(
-      doc.getElementById('businessScheduleBlock')!.parentElement!.id,
-      'soloScheduleSlot',
-    );
-    assert.equal(doc.getElementById('soloScheduleSlot')!.hidden, false);
-    assert.equal(doc.getElementById('soloBreakBlock')!.hidden, false);
-    assert.equal(doc.getElementById('soloBreakFields')!.hidden, true);
-    assert.equal(doc.getElementById('soloBreakFields')!.classList.contains('hidden'), true);
-    assert.equal((doc.getElementById('cfgSoloBreakStart') as any).disabled, true);
-    assert.equal((doc.getElementById('cfgSoloBreakEnd') as any).disabled, true);
-    assert.equal(doc.getElementById('wsHoursAlwaysWarning')!.hidden, true);
-
-    // Ao marcar "Você faz pausa para almoço?", os seletores de almoço aparecem e são habilitados
-    (doc.getElementById('cfgSoloBreakEnabled') as any).checked = true;
-    window.syncBusinessSettingsFlow();
-    assert.equal(doc.getElementById('soloBreakFields')!.hidden, false);
-    assert.equal(doc.getElementById('soloBreakFields')!.classList.contains('hidden'), false);
-    assert.equal((doc.getElementById('cfgSoloBreakStart') as any).disabled, false);
-    assert.equal((doc.getElementById('cfgSoloBreakEnd') as any).disabled, false);
-    (doc.getElementById('cfgSoloBreakEnabled') as any).checked = false;
-    window.syncBusinessSettingsFlow();
-    assert.equal(doc.getElementById('soloBreakFields')!.classList.contains('hidden'), true);
-
-    // Passo 5b: 24h oculta grade/almoço, exibe aviso em amarelo e libera botão salvar
+    assert.equal(root.querySelectorAll('[data-training-day]').length, 7);
+    assert.equal(byId('soloBreakFields'), null);
+    byId('cfgSoloBreakEnabled').click();
+    assert.ok(byId('soloBreakFields'));
+    byId('cfgSoloBreakEnabled').click();
     choose('wsHoursMode', 'always');
-    assert.equal(doc.getElementById('businessScheduleBlock')!.hidden, true);
-    assert.equal(doc.getElementById('soloBreakBlock')!.hidden, true);
-    assert.equal(doc.getElementById('wsHoursAlwaysWarning')!.hidden, false);
-    assert.equal(doc.getElementById('businessSaveBar')!.hidden, false);
+    assert.ok(byId('wsHoursAlwaysWarning'));
+    assert.equal(root.querySelectorAll('[data-training-day]').length, 0);
 
-    // Alternar para marca comercial revela campo de nome da marca dentro de "Sobre você"
-    choose('wsSoloIdentityMode', 'brand');
-    assert.equal(doc.getElementById('soloBrandNameSlot')!.hidden, false);
-    assert.equal(
-      doc.getElementById('businessNameFieldWrap')!.parentElement!.id,
-      'soloBrandNameSlot',
-    );
+    // Tirar o presencial e o online volta a esconder o que dependia deles.
+    choose('offerings', 'in_person_services');
+    choose('offerings', 'online_services');
+    assert.equal(byId('wsStepHealth'), null);
+    assert.equal(root.querySelector('[data-business-card="health"]'), null);
+    choose('offerings', 'online_services');
 
-    (doc.getElementById('wsEditName') as any).value = 'Workspace Principal';
-    (doc.getElementById('cfgBusinessName') as any).value = 'Estúdio Clara';
-    (doc.getElementById('cfgSoloName') as any).value = 'Dra. Clara';
-    (doc.getElementById('cfgOnlineServiceDetails') as any).value =
-      'Atendimento para todo o Brasil via Google Meet.';
+    // Salvar sem o essencial aponta o que falta e não envia nada.
     await window.saveBusinessConfig();
+    assert.equal(saved.length, 0);
+    assert.match(status(), /falta informar seu nome e o que o negócio faz/);
 
-    assert.equal(savedBusinessPayloads.length, 1);
-    assert.equal(savedBusinessPayloads[0].business_name, 'Estúdio Clara');
-    assert.equal(savedBusinessPayloads[0].team_structure, 'solo');
-    assert.equal(savedBusinessPayloads[0].solo_identity_mode, 'brand');
-    assert.equal(savedBusinessPayloads[0].service_mode, 'online');
-    assert.equal(savedBusinessPayloads[0].has_physical_address, false);
-    assert.equal(savedBusinessPayloads[0].hours_mode, 'always');
-    assert.equal(savedBusinessPayloads[0].solo_profile_name, 'Dra. Clara');
-    assert.equal(savedBusinessPayloads[0].doctor_name, 'Dra. Clara');
-    assert.equal(
-      savedBusinessPayloads[0].online_service_details,
-      'Atendimento para todo o Brasil via Google Meet.',
-    );
-    assert.equal(
-      Object.hasOwn(savedBusinessPayloads[0], 'address'),
-      false,
-      'Não deve sobrescrever endereço oculto',
-    );
-    assert.equal(
-      Object.hasOwn(savedBusinessPayloads[0], 'parking'),
-      false,
-      'Não deve sobrescrever estacionamento oculto',
-    );
-    assert.equal(
-      Object.hasOwn(savedBusinessPayloads[0], 'schedule_days'),
-      false,
-      'Não deve sobrescrever grade oculta',
-    );
-    assert.equal(savedWorkspacePayloads.at(-1)?.name, 'Workspace Principal');
-    assert.equal(savedWorkspacePayloads.at(-1)?.modules?.health, true);
+    choose('wsSoloIdentityMode', 'brand');
+    type('wsEditName', 'Workspace Principal');
+    type('cfgSoloName', 'Dra. Clara');
+    type('cfgBusinessName', 'Estúdio Clara');
+    type('cfgBusinessDescription', 'Psicoterapia online para adultos.');
+    type('cfgOnlineServiceDetails', 'Atendimento para todo o Brasil via Google Meet.');
+    // Nada mais impede salvar; o registro profissional fica como recomendação para a IA.
+    assert.match(status(), /Para a IA responder melhor, complete também: registro profissional/);
+    root
+      .querySelector('form')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    for (let tick = 0; tick < 50 && !toasts.includes('Configurações salvas.'); tick++)
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
-    // Simular múltiplos profissionais ativos: deve bloquear transição para solo
-    window.setBusinessWorkspaceMeta({ health: true, activeProfessionalsCount: 2 });
-    choose('wsTeamStructure', 'solo');
-    assert.equal(doc.getElementById('wsSoloBlockedNotice')!.hidden, false);
-    assert.equal((doc.getElementById('btnSaveBusinessConfig') as any).disabled, true);
+    assert.equal(saved.length, 1);
+    const payload = saved[0];
+    assert.equal(payload.workspace_name, 'Workspace Principal');
+    assert.equal(payload.health, true);
+    assert.equal(payload.business_name, 'Estúdio Clara');
+    assert.equal(payload.business_description, 'Psicoterapia online para adultos.');
+    assert.equal(payload.team_structure, 'solo');
+    assert.equal(payload.solo_identity_mode, 'brand');
+    assert.deepEqual(payload.offerings, ['online_services', 'digital_products']);
+    assert.equal(payload.hours_mode, 'always');
+    assert.equal(payload.solo_profile_name, 'Dra. Clara');
+    assert.equal(payload.doctor_name, 'Dra. Clara');
+    assert.equal(payload.online_service_details, 'Atendimento para todo o Brasil via Google Meet.');
+    for (const hidden of [
+      'address',
+      'parking',
+      'schedule_days',
+      'in_person_location',
+      'product_delivery',
+    ])
+      assert.equal(Object.hasOwn(payload, hidden), false, `não sobrescreve ${hidden} escondido`);
+    assert.deepEqual(toasts, ['Configurações salvas.']);
+    assert.match(status(), /complete também: registro profissional \(CRO\/CRM\)/);
 
-    // Alternar para Equipe revela card "Sobre o negócio", oculta pergunta/grade de horários e move feriados para #teamHolidaySlot
+    // Com mais de um profissional ativo, "Trabalho sozinho" mostra o aviso e trava o botão.
     choose('wsTeamStructure', 'team');
-    assert.equal(doc.getElementById('wsSoloBlockedNotice')!.hidden, true);
-    assert.equal((doc.getElementById('btnSaveBusinessConfig') as any).disabled, false);
-    assert.equal(doc.getElementById('businessSoloSection')!.hidden, true);
-    assert.equal(doc.getElementById('businessTeamIdentitySection')!.hidden, false);
-    assert.equal(
-      doc.getElementById('businessNameFieldWrap')!.parentElement!.id,
-      'teamBusinessNameSlot',
-    );
-    assert.equal(
-      doc.getElementById('wsHealthQuestionLabel')!.textContent,
-      'O negócio faz parte do nicho de saúde?',
-    );
-    assert.equal(
-      doc.getElementById('wsServiceQuestionLabel')!.textContent,
-      'Como o negócio atende os clientes?',
-    );
-    assert.equal(
-      doc.getElementById('wsPhysicalQuestionLabel')!.textContent,
-      'O negócio possui endereço físico?',
-    );
-    assert.equal(doc.getElementById('wsStepHours')!.hidden, true);
-    assert.equal(doc.getElementById('wsStepHours')!.classList.contains('hidden'), true);
-    assert.equal(doc.getElementById('businessScheduleBlock')!.hidden, true);
-    assert.equal(doc.getElementById('holidayControlWrap')!.parentElement!.id, 'teamHolidaySlot');
-    assert.equal(doc.getElementById('teamHolidaySlot')!.hidden, false);
-    assert.equal(doc.getElementById('businessSaveBar')!.hidden, false);
-    assert.equal(doc.getElementById('councilFieldWrap')!.parentElement!.id, 'teamCouncilSlot');
+    window.setBusinessWorkspaceMeta({ activeProfessionalsCount: 2 });
+    assert.equal(byId('wsSoloBlockedNotice'), null);
+    choose('wsTeamStructure', 'solo');
+    assert.ok(byId('wsSoloBlockedNotice'));
+    assert.equal(byId('btnSaveBusinessConfig').disabled, true);
+    choose('wsTeamStructure', 'team');
+    assert.equal(byId('btnSaveBusinessConfig').disabled, false);
+    assert.equal(byId('cfgSoloName'), null);
+    assert.equal(byId('cfgBusinessName').value, 'Estúdio Clara');
+    assert.ok(byId('cfgDoctorName'));
   } finally {
     await window.happyDOM.close();
   }
@@ -899,7 +737,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
       return okJson({
         agenda: true,
         team_structure: 'solo',
-        service_mode: 'online',
+        offerings: ['online_services'],
         revision: 'rev-1',
         professionals: [{ id: 7, name: 'Ana Solo', all_services: true }],
         items: [
@@ -1347,7 +1185,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'inbox/chat',
       'inbox/professionals',
       'inbox/agenda',
-      'inbox/training',
+      'inbox/business',
       'inbox/settings',
       'inbox/support',
       'inbox/simulation',
@@ -1756,7 +1594,7 @@ test('Falha ao carregar a conta interrompe a inicialização do painel', async (
         'inbox/chat',
         'inbox/professionals',
         'inbox/agenda',
-        'inbox/training',
+        'inbox/business',
         'inbox/settings',
         'inbox/support',
       ]
@@ -2874,20 +2712,23 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     const helps = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-pazo-help-hover]'));
     assert.deepEqual(
       helps.map((help) => help.previousElementSibling?.textContent),
-      ['Nome', 'Descrição', 'Entrega ou retirada'],
+      ['Nome', 'Descrição', 'Este produto tem uma condição de entrega diferente'],
     );
     for (const help of helps) assert.equal(help.type, 'button');
+    // Produto físico segue a entrega das Configurações: o campo próprio fica escondido e fora do envio.
     const fulfillment = input('fulfillment');
+    const customDelivery = field('catalog-product-custom-delivery') as HTMLInputElement;
+    assert.equal(customDelivery.checked, false);
+    assert.equal(fulfillment.disabled, true);
+    assert.ok(fulfillment.closest('[hidden]'));
     const fulfillmentHelp = helps[2];
-    const fulfillmentLabel = fulfillmentHelp.previousElementSibling!;
-    assert.equal(fulfillmentLabel.getAttribute('for'), fulfillment.id);
     const tooltip = () => document.querySelector<HTMLElement>('[role="tooltip"]');
     const pointer = (target: EventTarget, type: string, pointerType = 'mouse') =>
       target.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType }));
 
     window.innerWidth = 288;
     pointer(fulfillmentHelp, 'pointerover');
-    assert.match(tooltip()!.textContent!, /como o frete é calculado/);
+    assert.match(tooltip()!.textContent!, /só retirada, prazo maior ou frete próprio/);
     assert.equal(fulfillmentHelp.getAttribute('aria-describedby'), tooltip()!.id);
     assert.equal(tooltip()!.style.width, '264px');
     assert.equal(tooltip()!.style.left, '12px');
@@ -2903,7 +2744,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(tooltip(), null);
     fulfillmentHelp.click();
     assert.ok(tooltip());
-    pointer(fulfillment, 'pointerdown', 'touch');
+    pointer(input('name'), 'pointerdown', 'touch');
     assert.equal(tooltip(), null);
     helps[0].focus();
     helps[0].click();
@@ -2943,6 +2784,11 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     await window.happyDOM.whenAsyncComplete();
     input('name').value = 'Álbum impresso';
     input('note').value = 'Álbum de fotos';
+    // O formulário é recriado a cada abertura: a caixa é buscada de novo.
+    field('catalog-product-custom-delivery').click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(input('fulfillment').disabled, false);
+    assert.equal(input('fulfillment').closest('[hidden]'), null);
     input('fulfillment').value = 'Retirada na loja';
     input('checkout_url').value = 'https://example.test/album';
     click('saveCatalogItem');
@@ -2953,6 +2799,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(submitted.price, '129,90');
     assert.equal(submitted.currency, 'EUR');
     assert.equal(submitted.checkout_url, 'https://example.test/album');
+    assert.equal(submitted.fulfillment, 'Retirada na loja');
     assert.equal(submitted.revision, 'primeira');
     assert.equal(submitted.checked, undefined);
     assert.equal(submitted.confirm_incomplete, undefined);
@@ -2974,8 +2821,13 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
     const labelSelector = 'label[for="catalog-product-fulfillment"]';
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
-    assert.equal(form.querySelector(labelSelector)!.textContent, 'Entrega ou retirada');
+    assert.equal(
+      form.querySelector(labelSelector)!.textContent,
+      'Condição de entrega deste produto',
+    );
+    assert.equal(field('catalog-product-custom-delivery').checked, true);
     assert.equal(input('fulfillment').value, 'Retirada na loja');
+    assert.equal(input('fulfillment').disabled, false);
     click('cancelCatalogEdit');
     const deleteButton =
       field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-delete]')!;
@@ -3000,23 +2852,26 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     const kind = form.querySelector<HTMLSelectElement>('[name="kind"]')!;
     const access = input('fulfillment');
     const accessLabel = form.querySelector(labelSelector)!;
-    const accessHelp = accessLabel.nextElementSibling as HTMLButtonElement;
-    access.value = 'Por e-mail';
-    accessHelp.click();
     kind.value = 'digital';
     kind.dispatchEvent(new window.Event('change', { bubbles: true }));
-    assert.equal(tooltip(), null);
+    // Digital sempre pede como o acesso chega; a opção de entrega diferente é só do físico.
+    assert.equal(field('catalog-product-custom-delivery'), null);
     assert.equal(accessLabel.textContent, 'Como o cliente recebe o acesso');
+    assert.equal(access.disabled, false);
     assert.equal(form.querySelectorAll('[name="fulfillment"]').length, 1);
-    assert.equal(access.value, 'Por e-mail');
+    access.value = 'Por e-mail';
+    const accessHelp = accessLabel.nextElementSibling as HTMLButtonElement;
     accessHelp.click();
     assert.match(tooltip()!.textContent!, /confirmação do pagamento/);
     kind.value = 'physical';
     kind.dispatchEvent(new window.Event('change', { bubbles: true }));
-    assert.equal(accessLabel.textContent, 'Entrega ou retirada');
+    assert.equal(tooltip(), null);
+    assert.equal(accessLabel.textContent, 'Condição de entrega deste produto');
+    assert.equal(access.disabled, true);
     assert.equal(access.value, 'Por e-mail');
     kind.value = 'digital';
     kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(access.disabled, false);
     const noCheckoutUrl = input('no_checkout_url');
     const checkoutUrl = input('checkout_url');
     const paymentInstructions = form.querySelector<HTMLTextAreaElement>(
@@ -3095,7 +2950,7 @@ test('Automatic status refresh handles transport failures without false save err
       })) as any;
     assert.equal(await window.loadOnboarding(), true);
     billingCalls = 0;
-    const field = window.document.getElementById('wsEditName') as any;
+    const field = window.document.getElementById('spCurrentPassword') as any;
     field.value = 'Alteração ainda não salva';
     window.fetch = (async () => {
       throw new TypeError('Failed to fetch');
@@ -3602,7 +3457,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
 test('Cartão vincula qualquer funil sem alterar seleção da simulação', async () => {
   const window = await dom(INBOX_HTML, [
     'public/js/inbox/core.js',
-    'public/js/inbox/training.js',
+    'public/js/inbox/business.js',
     'public/js/inbox/simulation.js',
   ]);
   try {
@@ -3713,7 +3568,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     'public/js/inbox/core.js',
     'public/js/inbox/onboarding.js',
-    'public/js/inbox/training.js',
+    'public/js/inbox/business.js',
     'public/js/inbox/rules.js',
   ]);
   try {
@@ -3791,7 +3646,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     source,
     'public/js/inbox/core.js',
-    'public/js/inbox/training.js',
+    'public/js/inbox/business.js',
     'public/js/inbox/rules.js',
     'public/js/inbox/simulation.js',
   ]);
@@ -5156,7 +5011,7 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
 });
 
 test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do negócio', async () => {
-  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/training.js']);
+  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/business.js']);
   try {
     window.currentAccess = { modules: { agenda: false } };
     window.loadOnboarding = async () => true;
@@ -5180,6 +5035,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
     await window.loadBusinessConfig();
     const field = (id: string) => window.document.getElementById(id) as any;
     field('wsEditName').value = 'Edição em andamento';
+    field('wsEditName').dispatchEvent(new window.Event('input', { bubbles: true }));
     window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
     window.selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
@@ -6303,98 +6159,88 @@ test('Adaptação de canal mantém o shell do dashboard neutro e preserva contor
   );
 });
 
-test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, endereço físico e saúde sem travar por campos opcionais', () => {
-  // Workspace novo sem respostas no card Dados
-  const emptyMissing = workspaceSettingsMissing({ business_name: '' }, { health: false });
-  assert.ok(emptyMissing.includes('Estrutura (trabalho sozinho ou equipe)'));
-  assert.ok(emptyMissing.includes('Formato de atendimento'));
-  assert.ok(emptyMissing.includes('Endereço físico'));
+test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferece', () => {
+  // Negócio novo: estrutura, ofertas e a frase sobre o negócio.
+  assert.deepEqual(workspaceSettingsMissing({ business_name: '' }, { health: false }), [
+    'Estrutura (trabalho sozinho ou equipe)',
+    'O que o negócio oferece',
+    'O que o negócio faz',
+  ]);
 
-  // Solo pessoal + online sem endereço + 24h completo (mesmo sem campos opcionais)
+  // Solo, só online, 24h: completo sem endereço nem campos opcionais.
+  const onlineSolo = {
+    business_name: 'Ana Silva',
+    business_description: 'Mentoria de carreira.',
+    team_structure: 'solo' as const,
+    solo_identity_mode: 'personal' as const,
+    solo_profile_name: 'Ana Silva',
+    offerings: ['online_services' as const],
+    hours_mode: 'always' as const,
+  };
+  assert.deepEqual(workspaceSettingsMissing(onlineSolo, { health: false }), []);
+
+  // Saúde só vale quando há serviço: com saúde ligada, pede o registro.
+  assert.deepEqual(workspaceSettingsMissing(onlineSolo, { health: true }), [
+    'Registro profissional (CRO/CRM)',
+  ]);
+  assert.deepEqual(
+    workspaceSettingsMissing({ ...onlineSolo, offerings: ['digital_products'] }, { health: true }),
+    [],
+  );
+
+  // Presencial pergunta onde; no endereço próprio exige o endereço, no local do cliente não.
+  const inPerson = { ...onlineSolo, offerings: ['in_person_services' as const] };
+  assert.deepEqual(workspaceSettingsMissing(inPerson, { health: false }), [
+    'Onde acontece o atendimento presencial',
+  ]);
+  assert.deepEqual(
+    workspaceSettingsMissing({ ...inPerson, in_person_location: 'own_place' }, { health: false }),
+    ['Endereço completo'],
+  );
   assert.deepEqual(
     workspaceSettingsMissing(
-      {
-        business_name: 'Ana Silva',
-        team_structure: 'solo',
-        solo_identity_mode: 'personal',
-        solo_profile_name: 'Ana Silva',
-        service_mode: 'online',
-        has_physical_address: false,
-        hours_mode: 'always',
-      },
+      { ...inPerson, in_person_location: 'client_place' },
       { health: false },
     ),
     [],
   );
 
-  // Solo marca + agendado + endereço físico + saúde exige marca, horários, endereço e CRO/CRM (sem exigir doctor_name oculto)
-  const soloHealthIncomplete = workspaceSettingsMissing(
-    {
-      business_name: '',
-      team_structure: 'solo',
-      solo_identity_mode: 'brand',
-      solo_profile_name: 'Dra. Ana',
-      service_mode: 'in_person',
-      has_physical_address: true,
-      hours_mode: 'scheduled',
-    },
-    { health: true },
-  );
-  assert.ok(soloHealthIncomplete.includes('Nome do negócio / marca'));
-  assert.ok(soloHealthIncomplete.includes('Seus horários de atendimento'));
-  assert.ok(soloHealthIncomplete.includes('Endereço completo'));
-  assert.ok(soloHealthIncomplete.includes('Registro profissional (CRO/CRM)'));
-  assert.ok(!soloHealthIncomplete.includes('Responsável técnico'));
-
-  assert.deepEqual(
-    workspaceSettingsMissing(
-      {
-        business_name: 'Estúdio Ana',
-        team_structure: 'solo',
-        solo_identity_mode: 'brand',
-        solo_profile_name: 'Dra. Ana',
-        service_mode: 'in_person',
-        has_physical_address: true,
-        hours_mode: 'scheduled',
-        hours: 'Segunda a Sexta das 09h às 18h',
-        address: 'Rua das Flores, 100',
-        doctor_cro: 'CRO-SP 12345',
-      },
-      { health: true },
-    ),
-    [],
-  );
-
-  // Equipe + saúde exige Responsável técnico e CRO/CRM (sem exigir horários globais nem campos opcionais)
-  const teamHealthIncomplete = workspaceSettingsMissing(
-    {
-      business_name: 'Clínica Vida',
-      team_structure: 'team',
-      service_mode: 'hybrid',
-      has_physical_address: true,
-      address: 'Av. Brasil, 200',
-    },
-    { health: true },
-  );
-  assert.deepEqual(teamHealthIncomplete, [
-    'Responsável técnico',
-    'Registro profissional (CRO/CRM)',
+  // Produto físico: forma de entrega; envio pede a área, retirada pede o endereço.
+  const products = { ...onlineSolo, offerings: ['physical_products' as const] };
+  assert.deepEqual(workspaceSettingsMissing(products, { health: false }), [
+    'Como o cliente recebe os produtos',
   ]);
+  assert.deepEqual(
+    workspaceSettingsMissing(
+      { ...products, product_delivery: ['shipping', 'pickup'] },
+      { health: false },
+    ),
+    ['Área de entrega', 'Endereço completo'],
+  );
 
+  // Solo com marca e horários definidos pede a marca e a grade.
+  assert.deepEqual(
+    workspaceSettingsMissing(
+      { ...onlineSolo, business_name: '', solo_identity_mode: 'brand', hours_mode: 'scheduled' },
+      { health: false },
+    ),
+    ['Nome do negócio / marca', 'Seus horários de atendimento'],
+  );
+
+  // Equipe com saúde: nome do negócio, responsável técnico e registro.
   assert.deepEqual(
     workspaceSettingsMissing(
       {
-        business_name: 'Clínica Vida',
+        business_name: '',
+        business_description: 'Clínica odontológica.',
         team_structure: 'team',
-        service_mode: 'hybrid',
-        has_physical_address: true,
+        offerings: ['in_person_services'],
+        in_person_location: 'own_place',
         address: 'Av. Brasil, 200',
-        doctor_name: 'Dr. Roberto',
-        doctor_cro: 'CRM-SP 98765',
       },
       { health: true },
     ),
-    [],
+    ['Nome do negócio', 'Responsável técnico', 'Registro profissional (CRO/CRM)'],
   );
 });
 
@@ -6475,7 +6321,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
       return okJson({
         agenda: true,
         team_structure: 'solo',
-        service_mode: 'online',
+        offerings: ['online_services'],
         revision: 'r1',
         professionals: [{ id: 1, name: 'Ana', all_services: true }],
         items: [
@@ -6595,7 +6441,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     'public/js/ui.js',
     'public/js/inbox/core.js',
     'public/js/inbox/onboarding.js',
-    'public/js/inbox/training.js',
+    'public/js/inbox/business.js',
   ]);
   window.__PAZO_CONTEXT__ = { workspaceSlug: 'ws-toast', userSlug: 'ana' };
   window.currentUser = { canManageWorkspace: true, canManageBilling: true };
@@ -6659,14 +6505,21 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     assert.match(icon.className, /is-error/);
 
     // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
-    (doc.getElementById('wsEditName') as HTMLInputElement).value = 'Workspace Ana';
-    (doc.querySelector('input[name="wsTeamStructure"][value="solo"]') as any).checked = true;
-    (doc.querySelector('input[name="wsHealthMode"][value="no"]') as any).checked = true;
-    (doc.querySelector('input[name="wsServiceMode"][value="online"]') as any).checked = true;
-    (doc.querySelector('input[name="wsHasPhysicalAddress"][value="no"]') as any).checked = true;
-    (doc.querySelector('input[name="wsHoursMode"][value="always"]') as any).checked = true;
-    (doc.getElementById('cfgSoloName') as HTMLInputElement).value = 'Ana Silva';
-    window.syncBusinessSettingsFlow();
+    await window.loadBusinessConfig();
+    const root = doc.getElementById('businessSettingsRoot')!;
+    const pick = (name: string, value: string) =>
+      (root.querySelector(`input[name="${name}"][value="${value}"]`) as any).click();
+    const type = (id: string, value: string) => {
+      const input = doc.getElementById(id) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    };
+    type('wsEditName', 'Workspace Ana');
+    pick('wsTeamStructure', 'solo');
+    pick('offerings', 'digital_products');
+    pick('wsHoursMode', 'always');
+    type('cfgSoloName', 'Ana Silva');
+    type('cfgBusinessDescription', 'Cursos online de confeitaria.');
     await window.saveBusinessConfig();
     assert.equal(toast.dataset.toastTone, 'success');
     assert.match(icon.className, /fa-circle-check/);

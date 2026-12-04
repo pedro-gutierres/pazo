@@ -9,7 +9,7 @@ import {
   servicePaymentMethods,
 } from '../../catalog/catalog';
 import { catalogCurrencies } from '../../catalog/price';
-import { Badge, Button, controlClass, cx, FieldShell, PanelSection, SelectControl } from '../components';
+import { Badge, Button, controlClass, cx, FieldShell, HelpButton, PanelSection, SelectControl } from '../components';
 import { AlertIcon, BanIcon, CheckCircleIcon, TrashIcon } from '../components/icons';
 
 export type CatalogSection = 'product' | 'service';
@@ -25,6 +25,8 @@ export type CatalogEditorState = {
   values: Record<string, string>;
   paymentMethods: string[];
   productType: 'physical' | 'digital';
+  /** Produto físico com entrega diferente da que está em Configurações. */
+  customDelivery: boolean;
   noCheckout: boolean;
   pricing: string;
   advance: boolean;
@@ -54,6 +56,7 @@ export type CatalogScreenActions = {
   onSubmit: () => void;
   onDirty: () => void;
   onProductType: (type: 'physical' | 'digital') => void;
+  onCustomDelivery: (checked: boolean) => void;
   onNoCheckout: (checked: boolean) => void;
   onPricing: (pricing: string) => void;
   onAdvance: (advance: boolean) => void;
@@ -65,7 +68,7 @@ export const productHelp = {
   description:
     'Descreva o que está incluído e os detalhes que ajudam o cliente a decidir. Prefira frases curtas e diretas.',
   physical:
-    'Informe se o produto está disponível para entrega, retirada ou ambas. Para entrega, indique a região atendida, o prazo e como o frete é calculado. Para retirada, informe o local e os horários disponíveis.',
+    'A forma de entrega, a área, o prazo e o frete definidos em Configurações valem para todos os produtos físicos. Marque esta opção só se este produto for diferente: por exemplo, só retirada, prazo maior ou frete próprio.',
   digital:
     'Informe por onde e em quanto tempo o cliente recebe o acesso após a compra. Por exemplo, por e-mail após a confirmação do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto.',
 };
@@ -349,6 +352,8 @@ function PricingField({
 
 function ProductFields({ editor, actions }: { editor: CatalogEditorState; actions: CatalogScreenActions }) {
   const fulfillment = productFulfillmentLabel(editor.productType);
+  const digital = editor.productType === 'digital';
+  const showFulfillment = digital || editor.customDelivery;
   const free = editor.pricing === 'free';
   const linkLabel = productLinkLabel(free ? 'free' : 'paid');
   return (
@@ -408,13 +413,36 @@ function ProductFields({ editor, actions }: { editor: CatalogEditorState; action
           class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
         />
       </label>
-      <FieldShell id="catalog-product-fulfillment" label={fulfillment} help={productHelp[editor.productType]}>
+      {!digital && (
+        <div class="flex items-center gap-1.5">
+          <label class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink">
+            <input
+              id="catalog-product-custom-delivery"
+              type="checkbox"
+              checked={editor.customDelivery}
+              onChange={(event) => actions.onCustomDelivery(event.currentTarget.checked)}
+              class="h-4 w-4 accent-[var(--pz-primary)]"
+            />
+            Este produto tem uma condição de entrega diferente
+          </label>
+          <HelpButton title="Condição de entrega" text={productHelp.physical} />
+        </div>
+      )}
+      {/* Escondido e desativado (fora do envio) quando o físico segue as Configurações; o texto fica guardado. */}
+      <FieldShell
+        id="catalog-product-fulfillment"
+        label={fulfillment}
+        help={digital ? productHelp.digital : undefined}
+        hidden={!showFulfillment}
+      >
         <textarea
           id="catalog-product-fulfillment"
           name="fulfillment"
           maxLength={1000}
           rows={3}
           defaultValue={editor.values.fulfillment}
+          disabled={!showFulfillment}
+          placeholder={digital ? undefined : 'Ex.: Só retirada no local; feito sob encomenda em até 10 dias.'}
           class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
         />
       </FieldShell>

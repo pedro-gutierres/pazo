@@ -174,7 +174,7 @@ function directory(
   all: ProfessionalRecord[],
   agenda: boolean,
   teamStructure: 'solo' | 'team' = 'team',
-  serviceMode?: BotConfig['service_mode'],
+  offerings?: BotConfig['offerings'],
 ): CatalogDirectory {
   const professionals = all.filter((item) => item.active === 1);
   const scopes = professionals.map((item) => ({
@@ -184,7 +184,7 @@ function directory(
   return {
     agenda,
     team_structure: teamStructure,
-    ...(serviceMode ? { service_mode: serviceMode } : {}),
+    ...(offerings?.length ? { offerings } : {}),
     professionals: professionals.map(({ id, name }, index) => ({
       id,
       name,
@@ -252,7 +252,7 @@ export async function handleCatalogRoutes(
   const professionals = await listProfessionals(db, tenant.id);
   if (!match[1] && request.method === 'GET') {
     return jsonResponse({
-      ...directory(items, professionals, agenda, teamStructure, config.service_mode),
+      ...directory(items, professionals, agenda, teamStructure, config.offerings),
       revision: await catalogRevision(items, professionals),
     });
   }
@@ -296,7 +296,7 @@ export async function handleCatalogRoutes(
         );
       }
       return jsonResponse({
-        ...directory(remaining, nextProfessionals, agenda, teamStructure, config.service_mode),
+        ...directory(remaining, nextProfessionals, agenda, teamStructure, config.offerings),
         revision: await catalogRevision(remaining, nextProfessionals),
       });
     }
@@ -348,7 +348,7 @@ export async function handleCatalogRoutes(
       nextProfessionals,
       agenda,
       teamStructure,
-      config.service_mode,
+      config.offerings,
     );
     const currentItem = nextDirectory.items.find((entry) => entry.id === id)!;
     if (!service && currentItem.pending.length && body.confirm_incomplete !== true) {

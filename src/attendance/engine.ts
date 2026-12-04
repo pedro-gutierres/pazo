@@ -313,12 +313,7 @@ export async function runAttendanceEngine(
   const messages = buildClaudeMessages(history, attachments, simulation);
 
   const fallback = (question: string) =>
-    approvedFallback(
-      attendance.unfilled_fallback,
-      attendance.handoff_phone,
-      config.emergency_contact,
-      question,
-    );
+    approvedFallback(attendance.unfilled_fallback, attendance.handoff_phone, question);
   const safeLink = (link: string) =>
     simulation ? 'Contato de WhatsApp (exemplo): https://example.com/whatsapp' : link;
   let canonicalReply: string | undefined;

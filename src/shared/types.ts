@@ -1,4 +1,9 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
+import type {
+  BusinessOffering,
+  InPersonLocation,
+  ProductDelivery,
+} from '../account/business-profile-contract';
 import type { CatalogCurrency } from '../catalog/price';
 
 export interface Env {
@@ -309,7 +314,6 @@ export interface ChannelAttendanceConfig {
 }
 
 export type BusinessTeamStructure = 'solo' | 'team';
-export type BusinessServiceMode = 'in_person' | 'online' | 'hybrid';
 export type BusinessHoursMode = 'scheduled' | 'always';
 export type SoloIdentityMode = 'personal' | 'brand';
 
@@ -323,10 +327,15 @@ export interface BotConfig {
     endMinute: string;
   }>;
   business_name: string;
+  /** Uma ou duas frases sobre o que o negócio faz; abre o contexto do negócio no prompt. */
+  business_description?: string;
   team_structure?: BusinessTeamStructure;
   solo_identity_mode?: SoloIdentityMode;
-  service_mode?: BusinessServiceMode;
-  has_physical_address?: boolean;
+  offerings?: BusinessOffering[];
+  in_person_location?: InPersonLocation;
+  product_delivery?: ProductDelivery[];
+  /** Área de entrega, prazo e frete dos produtos físicos. */
+  delivery_details?: string;
   hours_mode?: BusinessHoursMode;
   online_service_details?: string;
   solo_profile_name?: string;
@@ -335,19 +344,15 @@ export interface BotConfig {
   solo_break_end?: string;
   doctor_name?: string;
   doctor_cro?: string;
-  specialties?: string[];
   procedure_items?: ProcedureItem[];
   catalog_revision?: string;
-  payment_methods?: string;
   insurance?: string;
   address?: string;
   parking?: string;
   hours?: string;
   holiday_service?: boolean;
   delay_tolerance?: string;
-  emergency_contact?: string;
   clinical_rules?: string;
-  extra?: string; // qualquer regra específica do negócio
   channels?: Record<string, ChannelAttendanceConfig | undefined>;
 }
 
