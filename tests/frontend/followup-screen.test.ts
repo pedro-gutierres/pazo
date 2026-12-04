@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { h, render } from 'preact';
 import {
   FollowupAudit,
+  FollowupScreen,
+  type FollowupScreenActions,
   FollowupSteps,
   type FollowupStep,
 } from '../../src/client/crm/followup-screen';
@@ -194,6 +196,103 @@ test('Histórico do follow-up mostra o resultado e o motivo de cada envio', () =
     assert.match(text, /Últimas execuçõesAnaCancelado.*Contato respondeu/);
     render(h(FollowupAudit, { upcoming: [], recent: [], error: 'Falhou' }), dom.container);
     assert.equal(dom.container.textContent, 'Falhou');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('FollowupScreen controla ativação, adição, modelos, salvamento e histórico', () => {
+  const dom = preactDom();
+  const events: unknown[][] = [];
+  const keys = new WeakMap<FollowupStep, string>();
+  let seq = 0;
+  const actions: FollowupScreenActions = {
+    onToggleModule: (enabled) => events.push(['toggle', enabled]),
+    onAddStep: () => events.push(['add']),
+    onLoadTemplates: () => events.push(['templates']),
+    onSave: () => events.push(['save']),
+    onRefreshAudit: () => events.push(['refresh']),
+    onChange: () => events.push(['change']),
+    keyOf: (item) => {
+      if (!keys.has(item)) keys.set(item, String(++seq));
+      return keys.get(item)!;
+    },
+  };
+  try {
+    render(
+      h(FollowupScreen, {
+        state: {
+          enabled: false,
+          toggling: false,
+          config: null,
+          loadingTemplates: false,
+          saving: false,
+          status: '',
+          audit: null,
+        },
+        actions,
+      }),
+      dom.container,
+    );
+    assert.equal(
+      dom.container.querySelector<HTMLElement>('#followupWorkspaceContent')!.hidden,
+      true,
+    );
+    const toggle = dom.container.querySelector<HTMLInputElement>('#followupModuleToggle')!;
+    toggle.checked = true;
+    toggle.dispatchEvent(new (globalThis as any).window.Event('change'));
+
+    render(
+      h(FollowupScreen, {
+        state: {
+          enabled: true,
+          toggling: false,
+          config: { steps: [step()], stages },
+          loadingTemplates: false,
+          saving: false,
+          status: 'Sequência de follow-up salva.',
+          audit: { upcoming: [], recent: [] },
+        },
+        actions,
+      }),
+      dom.container,
+    );
+    assert.equal(
+      dom.container.querySelector<HTMLElement>('#followupWorkspaceContent')!.hidden,
+      false,
+    );
+    assert.equal(
+      dom.container.querySelector('#followupStatus')!.textContent,
+      'Sequência de follow-up salva.',
+    );
+    dom.container.querySelector<HTMLButtonElement>('#followupAddStep')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#followupLoadTemplates')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#followupRefresh')!.click();
+    dom.container
+      .querySelector<HTMLFormElement>('#followupConfigForm')!
+      .dispatchEvent(new (globalThis as any).window.Event('submit', { cancelable: true }));
+
+    assert.deepEqual(events, [['toggle', true], ['add'], ['templates'], ['refresh'], ['save']]);
+
+    render(
+      h(FollowupScreen, {
+        state: {
+          enabled: true,
+          toggling: false,
+          config: { steps: [step(), step(), step(), step(), step()], stages },
+          loadingTemplates: false,
+          saving: false,
+          status: '',
+          audit: null,
+        },
+        actions,
+      }),
+      dom.container,
+    );
+    assert.equal(
+      dom.container.querySelector<HTMLButtonElement>('#followupAddStep')!.disabled,
+      true,
+    );
   } finally {
     dom.cleanup();
   }

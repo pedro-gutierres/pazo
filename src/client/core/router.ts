@@ -276,7 +276,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     } else if (tabId === 'crm') {
       void window.loadCrmView?.();
     } else if (tabId === 'followup') {
-      void window.loadFollowupView?.();
+      void loadScreen('followup');
     } else if (tabId === 'settings' && hasWorkspace && route) {
       const loaded =
         route.channel === 'instagram' ? window.loadInstagramStatus?.() : loadBusinessSettingsView();

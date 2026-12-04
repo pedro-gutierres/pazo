@@ -1,24 +1,31 @@
 import { h } from 'preact';
-import { workspaceApi, type Stage } from './crm/crm-shared';
-import { showToast } from './core/feedback';
 import type { FollowupTemplate } from '../crm/followup-whatsapp';
 import { mountScreen } from './components';
+import { showToast } from './core/feedback';
+import { registerScreen } from './core/screens';
+import { type Stage, workspaceApi } from './crm/crm-shared';
 import {
   type AuditEntry,
-  FollowupAudit,
-  FollowupSteps,
+  FollowupScreen,
+  type FollowupScreenActions,
+  type FollowupScreenState,
   type FollowupStep as Step,
 } from './crm/followup-screen';
 
 type Config = { steps: Step[]; stages: Stage[] };
-const form = document.getElementById('followupConfigForm') as HTMLFormElement | null;
-const rows = document.getElementById('followupSteps');
-const status = document.getElementById('followupStatus');
-const moduleToggle = document.getElementById('followupModuleToggle') as HTMLInputElement | null;
-const workspaceContent = document.getElementById('followupWorkspaceContent');
 const base = '/api/workspace/followup';
-let templates: FollowupTemplate[] | undefined;
-let config: Config | undefined;
+
+const state: FollowupScreenState = {
+  enabled: false,
+  toggling: false,
+  config: null,
+  templates: undefined,
+  loadingTemplates: false,
+  saving: false,
+  status: '',
+  audit: null,
+};
+
 let generation = 0;
 const emptyStep = (): Step => ({
   enabled: true,
@@ -42,71 +49,53 @@ const keyOf = (step: Step) => {
 };
 
 function draw() {
-  if (!config || !rows) return;
-  (document.getElementById('followupAddStep') as HTMLButtonElement).disabled =
-    config.steps.length >= 5;
-  mountScreen(
-    rows,
-    h(FollowupSteps, {
-      steps: config.steps,
-      stages: config.stages,
-      templates,
-      keyOf,
-      onChange: draw,
-    }),
-  );
+  const root = document.getElementById('followupRoot');
+  if (root) mountScreen(root, h(FollowupScreen, { state: { ...state }, actions }));
+}
+
+function update(changes: Partial<FollowupScreenState>) {
+  Object.assign(state, changes);
+  draw();
 }
 
 async function loadAudit() {
-  const root = document.getElementById('followupAudit');
-  if (!root) return;
   try {
     const data = await workspaceApi<{ upcoming: AuditEntry[]; recent: AuditEntry[] }>(
       base + '/jobs',
     );
-    mountScreen(root, h(FollowupAudit, { upcoming: data.upcoming, recent: data.recent }));
+    update({ audit: { upcoming: data.upcoming, recent: data.recent } });
   } catch (error) {
-    mountScreen(
-      root,
-      h(FollowupAudit, {
+    update({
+      audit: {
         upcoming: [],
         recent: [],
         error: error instanceof Error ? error.message : 'Falha ao carregar o histórico.',
-      }),
-    );
+      },
+    });
   }
 }
 
-function syncFollowupModuleUI() {
-  const enabled = currentAccess?.modules?.followup === true;
-  if (moduleToggle) moduleToggle.checked = enabled;
-  if (workspaceContent) workspaceContent.hidden = !enabled;
-}
-
-async function loadFollowupView() {
-  syncFollowupModuleUI();
-  if (!status) return;
+export async function loadFollowupView() {
+  const enabled = window.currentAccess?.modules?.followup === true;
   const current = ++generation;
-  if (currentAccess?.modules?.followup !== true) {
-    status.textContent = '';
+  if (!enabled) {
+    update({ enabled: false, status: '' });
     return;
   }
-  status.textContent = 'Carregando follow-up…';
+  update({ enabled: true, status: 'Carregando follow-up…' });
   try {
     const value = await workspaceApi<Config>(base + '/config');
     if (current !== generation) return;
-    config = value;
-    draw();
-    status.textContent = '';
+    update({ config: value, status: '' });
   } catch (error) {
     if (current === generation)
-      status.textContent = error instanceof Error ? error.message : 'Falha ao carregar.';
+      update({ status: error instanceof Error ? error.message : 'Falha ao carregar.' });
   }
   await loadAudit();
 }
-moduleToggle?.addEventListener('change', async () => {
-  const enabled = moduleToggle.checked;
-  moduleToggle.disabled = true;
+
+async function toggleModule(enabled: boolean) {
+  update({ enabled, toggling: true });
   try {
     const response = await fetch('/api/workspace/settings', {
       method: 'PATCH',
@@ -115,7 +104,7 @@ moduleToggle?.addEventListener('change', async () => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar o Follow-up.');
-    if (currentAccess?.modules) currentAccess.modules.followup = enabled;
+    if (window.currentAccess?.modules) window.currentAccess.modules.followup = enabled;
     await window.loadOnboarding?.();
     window.syncWorkspaceGatingUI?.();
     await loadFollowupView();
@@ -124,61 +113,70 @@ moduleToggle?.addEventListener('change', async () => {
       'emerald',
     );
   } catch (error) {
-    moduleToggle.checked = !enabled;
+    update({ enabled: !enabled });
     showToast(
       error instanceof Error ? error.message : 'Não foi possível atualizar o Follow-up.',
       'rose',
     );
   } finally {
-    moduleToggle.disabled = false;
+    update({ toggling: false });
   }
-});
-document.getElementById('followupAddStep')?.addEventListener('click', () => {
-  if (config && config.steps.length < 5) {
-    config.steps.push(emptyStep());
-    draw();
-  }
-});
-document.getElementById('followupLoadTemplates')?.addEventListener('click', async (event) => {
-  const control = event.currentTarget as HTMLButtonElement;
-  if (control.disabled || !status) return;
-  control.disabled = true;
-  status.textContent = 'Carregando modelos aprovados…';
+}
+
+async function loadTemplates() {
+  if (state.loadingTemplates) return;
+  update({ loadingTemplates: true, status: 'Carregando modelos aprovados…' });
   try {
     const data = await workspaceApi<{ templates: FollowupTemplate[] }>(base + '/templates');
-    templates = data.templates;
-    draw();
-    status.textContent = templates.length
-      ? 'Modelos aprovados carregados.'
-      : 'Nenhum modelo aprovado encontrado nesta conta do WhatsApp.';
+    update({
+      templates: data.templates,
+      status: data.templates.length
+        ? 'Modelos aprovados carregados.'
+        : 'Nenhum modelo aprovado encontrado nesta conta do WhatsApp.',
+    });
   } catch (error) {
-    status.textContent =
-      error instanceof Error ? error.message : 'Não foi possível consultar os modelos aprovados.';
+    update({
+      status:
+        error instanceof Error ? error.message : 'Não foi possível consultar os modelos aprovados.',
+    });
   } finally {
-    control.disabled = false;
+    update({ loadingTemplates: false });
   }
-});
-document.getElementById('followupRefresh')?.addEventListener('click', () => void loadAudit());
-form?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (!config || !status) return;
-  const submit = (event as SubmitEvent).submitter as HTMLButtonElement | null;
-  if (submit?.disabled) return;
-  if (submit) submit.disabled = true;
+}
+
+async function saveConfig() {
+  if (!state.config || state.saving) return;
+  update({ saving: true });
   try {
-    config = await workspaceApi<Config>(base + '/config', 'PUT', {
-      steps: config.steps.map((step) => ({
+    const saved = await workspaceApi<Config>(base + '/config', 'PUT', {
+      steps: state.config.steps.map((step) => ({
         ...step,
         window_mode: step.message_mode === 'meta_template' ? 'template_after_24h' : 'within_24h',
       })),
     });
-    draw();
-    status.textContent = 'Sequência de follow-up salva.';
+    update({ config: saved, status: 'Sequência de follow-up salva.' });
     await loadAudit();
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'Falha ao salvar.';
+    update({ status: error instanceof Error ? error.message : 'Falha ao salvar.' });
   } finally {
-    if (submit) submit.disabled = false;
+    update({ saving: false });
   }
-});
-Object.assign(window, { loadFollowupView });
+}
+
+const actions: FollowupScreenActions = {
+  onToggleModule: (enabled) => void toggleModule(enabled),
+  onAddStep: () => {
+    if (state.config && state.config.steps.length < 5) {
+      state.config.steps.push(emptyStep());
+      draw();
+    }
+  },
+  onLoadTemplates: () => void loadTemplates(),
+  onSave: () => void saveConfig(),
+  onRefreshAudit: () => void loadAudit(),
+  onChange: draw,
+  keyOf,
+};
+
+registerScreen('followup', loadFollowupView);
+draw();
