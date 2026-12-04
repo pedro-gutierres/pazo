@@ -2,6 +2,7 @@ import { normalizedTag } from './followup-contract';
 import { startIntegrationDeliveries } from './integration-deliveries';
 import { findSale, insertSale } from './tracking-repo';
 import { AppError } from '../shared/errors';
+import type { ConversationCrmInput, CrmStagesInput } from './crm-contract';
 import type { Env } from '../shared/types';
 
 export type StageKind = 'open' | 'won' | 'lost';
@@ -28,21 +29,10 @@ export function object(value: unknown): Input {
     throw new CrmInputError('Dados inválidos.');
   return value as Input;
 }
-export async function readInput(request: Request) {
-  try {
-    return object(await request.json());
-  } catch {
-    throw new CrmInputError('JSON inválido.');
-  }
-}
 export function requiredText(value: unknown, limit: number, label: string) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > limit)
     throw new CrmInputError(label + ' inválido.');
   return value.trim();
-}
-export function booleanInput(value: unknown, label: string) {
-  if (typeof value !== 'boolean') throw new CrmInputError(label + ' inválido.');
-  return value;
 }
 
 export async function crmStages(db: D1Database, tenantId: string) {
@@ -66,19 +56,18 @@ export async function crmSettings(db: D1Database, tenantId: string) {
   };
 }
 
-export async function replaceStages(db: D1Database, tenantId: string, input: Input) {
+export async function replaceStages(db: D1Database, tenantId: string, input: CrmStagesInput) {
   if (
-    !Array.isArray(input.stages) ||
+    !input.stages ||
     input.stages.length < 3 ||
     input.stages.length > 30 ||
-    typeof input.revision !== 'string'
+    input.revision === undefined
   ) {
     throw new CrmInputError('Informe entre 3 e 30 estágios e a revisão do funil.');
   }
   const previous = await crmStages(db, tenantId);
   const byId = new Map(previous.map((stage) => [stage.id, stage]));
-  const stages = input.stages.map((value, position): CrmStage => {
-    const row = object(value);
+  const stages = input.stages.map((row, position): CrmStage => {
     const id =
       row.id === undefined ? crypto.randomUUID() : requiredText(row.id, 100, 'ID do estágio');
     if (row.id !== undefined && !byId.has(id))
@@ -89,9 +78,9 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
       throw new CrmInputError('O tipo de um estágio existente é fixo.');
     const color = requiredText(row.color, 7, 'Cor');
     if (!/^#[0-9a-f]{6}$/i.test(color)) throw new CrmInputError('Cor inválida.');
-    const initial = booleanInput(row.is_default_initial ?? false, 'Estágio inicial');
-    const booking = booleanInput(row.is_system_booking ?? false, 'Estágio de agendamento');
-    const qualifying = booleanInput(row.is_system_qualifying ?? false, 'Estágio de qualificação');
+    const initial = row.is_default_initial ?? false;
+    const booking = row.is_system_booking ?? false;
+    const qualifying = row.is_system_qualifying ?? false;
     if ((initial || booking || qualifying) && row.kind !== 'open')
       throw new CrmInputError(
         'Os estágios inicial, de qualificação e de agendamento precisam estar abertos.',
@@ -121,9 +110,9 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
   }
   const desired = new Map(stages.map((stage) => [stage.id, stage]));
   const removed = previous.filter((stage) => !desired.has(stage.id));
-  const replacements = input.target_stage_ids === undefined ? {} : object(input.target_stage_ids);
+  const replacements = input.target_stage_ids ?? {};
   for (const [source, target] of Object.entries(replacements)) {
-    if (!byId.has(source) || (typeof target === 'string' && target.trim() && !byId.has(target)))
+    if (!byId.has(source) || (target.trim() && !byId.has(target)))
       throw new CrmInputError('Estágio não encontrado.', 404);
   }
   const revision = crypto.randomUUID();
@@ -162,7 +151,7 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
     const replacement = Object.hasOwn(replacements, stage.id) ? replacements[stage.id] : undefined;
     const occupants = 'tenant_id=?1 AND (crm_stage_id=?2 OR (?3=1 AND crm_stage_id IS NULL))';
     if (replacement !== undefined) {
-      const target = typeof replacement === 'string' ? desired.get(replacement) : undefined;
+      const target = desired.get(replacement);
       if (!target || target.kind !== stage.kind)
         throw new CrmInputError('Selecione um destino do mesmo tipo para o estágio removido.');
       statements.push(
@@ -206,8 +195,12 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
   return { stages, revision };
 }
 
-export async function replaceLostReasons(db: D1Database, tenantId: string, value: unknown) {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 30)
+export async function replaceLostReasons(
+  db: D1Database,
+  tenantId: string,
+  value: string[] | undefined,
+) {
+  if (!value || value.length < 1 || value.length > 30)
     throw new CrmInputError('Informe de 1 a 30 motivos de perda.');
   const reasons = value.map((item) => requiredText(item, 80, 'Motivo'));
   if (new Set(reasons.map((item) => item.toLocaleLowerCase('pt-BR'))).size !== reasons.length)
@@ -381,7 +374,7 @@ export async function editCrmConversation(
   conversationId: string,
   channel: string,
   actor: Actor,
-  data: Input,
+  data: ConversationCrmInput,
   modules: { crm: boolean; followup: boolean },
   sale?: { cents: number; notes: string; key: string },
   ctx?: ExecutionContext,
@@ -469,17 +462,14 @@ export async function editCrmConversation(
       set('lost_reason', null);
       set('lost_notes', null);
     }
-    if ('deal_value_cents' in data) {
+    if (data.deal_value_cents !== undefined) {
       const value = data.deal_value_cents;
-      if (
-        kind === 'won' ||
-        (value !== null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0))
-      ) {
+      if (kind === 'won' || (value !== null && (!Number.isSafeInteger(value) || value < 0))) {
         throw new CrmInputError(
           'Informe um valor estimado válido em centavos para o negócio aberto.',
         );
       }
-      set('deal_value_cents', value as number | null);
+      set('deal_value_cents', value);
     }
   }
   if (hasCadence) {
@@ -489,8 +479,7 @@ export async function editCrmConversation(
       AND coalesce(json_extract(modules_json,'$.followup'),0)=1)`)
         .bind(tenantId),
     );
-    if ('followup_paused' in data)
-      set('followup_paused', +booleanInput(data.followup_paused, 'Pausa'));
+    if (data.followup_paused !== undefined) set('followup_paused', +data.followup_paused);
     if ('followup_consent_source' in data) {
       const source = requiredText(data.followup_consent_source, 160, 'Origem da autorização');
       if (data.followup_opt_out === true)
@@ -530,9 +519,8 @@ export async function editCrmConversation(
         .prepare(`UPDATE conversations SET ${sets.join(',')} WHERE ${guard.join(' AND ')}`)
         .bind(...values),
     );
-  if ('tags' in data) {
-    if (!Array.isArray(data.tags) || data.tags.length > 30)
-      throw new CrmInputError('Informe até 30 tags.');
+  if (data.tags !== undefined) {
+    if (data.tags.length > 30) throw new CrmInputError('Informe até 30 tags.');
     const tags = data.tags.map((value) => normalizedTag(value));
     if (tags.some((tag) => tag === null)) throw new CrmInputError('Tag inválida.');
     const json = JSON.stringify([...new Set(tags)]);

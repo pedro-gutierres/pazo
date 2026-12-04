@@ -1,4 +1,12 @@
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import {
+  conversationCrmBody,
+  crmStagesBody,
+  followupConfigBody,
+  lostReasonsBody,
+  paymentClaimBody,
+  type FollowupStepInput,
+} from '../crm/crm-contract';
 import { AppError } from '../shared/errors';
 import {
   connectedFollowupToken,
@@ -12,9 +20,7 @@ import {
   crmStages,
   CrmInputError,
   editCrmConversation,
-  booleanInput,
   object,
-  readInput,
   replaceLostReasons,
   replaceStages,
   requiredText,
@@ -74,14 +80,15 @@ function timeOfDay(value: unknown, label: string) {
   return time;
 }
 
-function mapping(value: unknown) {
-  if (!Array.isArray(value) || value.length > 30)
-    throw new CrmInputError('Mapeamento de variáveis inválido.');
-  return value.map((entry): TemplateVariable => {
-    const item = object(entry);
+const crmBodyLimit = 32 * 1024;
+const followupBodyLimit = 64 * 1024;
+
+function mapping(value: NonNullable<FollowupStepInput['template_params']>) {
+  if (value.length > 30) throw new CrmInputError('Mapeamento de variáveis inválido.');
+  return value.map((item): TemplateVariable => {
     if (
       (item.component !== 'header' && item.component !== 'body') ||
-      typeof item.position !== 'number' ||
+      item.position === undefined ||
       !Number.isInteger(item.position) ||
       item.position < 1 ||
       item.position > 30 ||
@@ -99,14 +106,14 @@ function mapping(value: unknown) {
 }
 
 function validateRule(
-  item: Input,
+  item: FollowupStepInput,
   position: number,
   tenant: Tenant,
   stages: ReadonlyMap<string, StageKind>,
 ): FollowupRule {
-  const enabled = +booleanInput(item.enabled ?? true, 'Estado do passo');
+  const enabled = +(item.enabled ?? true);
   const delay = item.delay_minutes;
-  if (typeof delay !== 'number' || !Number.isInteger(delay) || delay < 1 || delay > 43_200)
+  if (delay === undefined || !Number.isInteger(delay) || delay < 1 || delay > 43_200)
     throw new CrmInputError('Escolha um atraso de 1 a 43.200 minutos.');
   const windowMode = item.window_mode;
   const messageMode = item.message_mode;
@@ -120,11 +127,7 @@ function validateRule(
     throw new CrmInputError('Tipo de envio incompatível com a janela.');
   }
   const weekdays = item.active_days ?? [1, 2, 3, 4, 5];
-  if (
-    !Array.isArray(weekdays) ||
-    !weekdays.length ||
-    weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
-  ) {
+  if (!weekdays.length || weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
     throw new CrmInputError('Escolha os dias de envio.');
   }
   const start = timeOfDay(item.active_hours_start ?? '09:00', 'Horário inicial');
@@ -132,11 +135,7 @@ function validateRule(
   if (start >= end)
     throw new CrmInputError('O horário final precisa ser posterior ao inicial, no mesmo dia.');
   const stageIds = item.allowed_stage_ids ?? [];
-  if (
-    !Array.isArray(stageIds) ||
-    stageIds.length > 30 ||
-    stageIds.some((id) => typeof id !== 'string' || !id.trim())
-  ) {
+  if (stageIds.length > 30 || stageIds.some((id) => !id.trim())) {
     throw new CrmInputError('Selecione estágios abertos do negócio.');
   }
   if (stageIds.some((id) => !stages.has(id)))
@@ -198,8 +197,8 @@ async function followupConfig(env: Env, tenant: Tenant) {
 }
 
 async function putFollowupConfig(request: Request, env: Env, tenant: Tenant) {
-  const input = await readInput(request);
-  if (!Array.isArray(input.steps) || input.steps.length > 5)
+  const input = await readJsonBody(request, followupConfigBody, followupBodyLimit);
+  if (!input.steps || input.steps.length > 5)
     throw new CrmInputError('Informe até cinco passos de follow-up.');
   const [stages, previous] = await Promise.all([
     crmStages(env.DB, tenant.id),
@@ -207,8 +206,7 @@ async function putFollowupConfig(request: Request, env: Env, tenant: Tenant) {
   ]);
   const stageKinds = new Map(stages.map(({ id, kind }) => [id, kind]));
   const savedIds = new Set(previous.map(({ id }) => id));
-  const rules = input.steps.map((value, position) => {
-    const item = object(value);
+  const rules = input.steps.map((item, position) => {
     if (item.id !== undefined && !savedIds.has(requiredText(item.id, 100, 'ID do passo')))
       throw new CrmInputError('Passo de follow-up não encontrado.', 404);
     return validateRule(item, position, tenant, stageKinds);
@@ -317,13 +315,19 @@ export async function workspaceCrmRoutes(
       );
     }
     if (path === crm[1] && request.method === 'PUT')
-      return jsonResponse(await replaceStages(env.DB, tenant.id, await readInput(request)));
+      return jsonResponse(
+        await replaceStages(
+          env.DB,
+          tenant.id,
+          await readJsonBody(request, crmStagesBody, crmBodyLimit),
+        ),
+      );
     if (path === crm[2] && request.method === 'PUT')
       return jsonResponse({
         lost_reasons: await replaceLostReasons(
           env.DB,
           tenant.id,
-          (await readInput(request)).lost_reasons,
+          (await readJsonBody(request, lostReasonsBody, crmBodyLimit)).lost_reasons,
         ),
       });
     if (path === followup[0] && request.method === 'GET')
@@ -354,10 +358,11 @@ async function paymentClaimRoutes(
     if (request.method === 'GET')
       return jsonResponse({ claims: await pendingPaymentClaims(env.DB, tenant.id) });
     if (request.method !== 'POST') return jsonResponse({ error: 'Método inválido.' }, 405);
-    const body = await readInput(request);
+    const body = await readJsonBody(request, paymentClaimBody, crmBodyLimit);
     const id = requiredText(body.id, 100, 'Pagamento');
-    const confirm = booleanInput(body.confirm, 'Confirmação');
-    const hasValue = body.value !== undefined && body.value !== null;
+    const confirm = body.confirm;
+    if (confirm === undefined) throw new CrmInputError('Confirmação inválido.');
+    const hasValue = body.value != null;
     const valueCents = hasValue ? validReais(body.value) : null;
     if (hasValue && valueCents === null)
       throw new CrmInputError('Informe um valor positivo em reais.');
@@ -387,8 +392,8 @@ export async function patchConversationCrm(
 ) {
   if (!modules.crm && !modules.followup) return disabled();
   try {
-    const body: Input = await readInput(request);
-    const recordSale = 'record_sale' in body && booleanInput(body.record_sale, 'Registro de venda');
+    const body = await readJsonBody(request, conversationCrmBody, crmBodyLimit);
+    const recordSale = body.record_sale === true;
     const sale = recordSale
       ? {
           cents: validReais(body.sale_value),

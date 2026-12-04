@@ -140,14 +140,14 @@ erro padronizado. O molde é a Equipe: [`src/routes/team.ts`](../src/routes/team
    Exporte o tipo com `v.InferOutput` para o domínio receber a entrada já tipada.
 2. **Leitura única.** Leia o corpo com `readJsonBody(request, esquema, limite)`, de
    `src/shared/http.ts`. Use 32 KiB, salvo quando a rota precisar de mais, como no envio de
-   texto em Conversas e no Rastreamento, que aceitam 64 KiB. A função responde:
+   texto em Conversas, no Rastreamento e no Follow-up, que aceitam 64 KiB. A função responde:
    - 413 `BODY_TOO_LARGE` acima do limite, contado em bytes;
    - 400 `INVALID_JSON` para JSON malformado ou UTF-8 inválido;
    - 400 `INVALID_BODY` para formato errado, com o nome do campo na mensagem ("Confira o
      campo “workspace_ids.0”."), sem repetir o valor enviado.
 
-   `readJsonBody` também recusa uma lista onde o esquema espera um objeto, em qualquer nível
-   do corpo, porque os esquemas de objeto do Valibot aceitam listas.
+   `readJsonBody` também recusa uma lista onde o esquema espera um objeto ou um dicionário
+   (`v.record`), em qualquer nível do corpo, porque esses esquemas do Valibot aceitam listas.
 3. **Regras no domínio.** Regras de negócio, como tamanhos, opções válidas, horários e
    permissões, ficam no domínio, com mensagens em português. Os erros voltados ao usuário
    herdam de `AppError` (`src/shared/errors.ts`). O dispatcher converte esses erros em
@@ -174,9 +174,9 @@ Contratos existentes:
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos). |
 | `src/attendance/activation-contract.ts` | Ativação da IA por canal. |
 | `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
+| `src/crm/crm-contract.ts` | Estágios e motivos de perda do Funil, pagamentos informados, edição do cartão de uma conversa e sequência do Follow-up (64 KiB). |
 | `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
 
-O Funil e o Follow-up (`src/crm/crm-repo.ts`) ainda usam o validador manual `object()`.
 
 ## Formulários, confirmações e avisos
 
