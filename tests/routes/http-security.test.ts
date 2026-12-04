@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { array, number, object, optional, pipe, string, trim } from 'valibot';
+import { array, nullish, number, object, optional, pipe, string, trim } from 'valibot';
 import { AppError } from '../../src/shared/errors';
 import { readJsonBody, timingSafeEqual, verifyWebhookToken } from '../../src/shared/http';
 
@@ -70,6 +70,24 @@ test('Leitura JSON aponta o campo inválido em português sem reproduzir o valor
         message: 'O corpo da requisição tem formato inválido.',
       },
     );
+  const nested = object({
+    profile: nullish(object({ name: optional(string()) })),
+    members: optional(array(object({ name: optional(string()) }))),
+  });
+  for (const [body, field] of [
+    ['{"profile":[]}', 'profile'],
+    ['{"members":[{"name":"Ana"},[]]}', 'members.1'],
+  ])
+    await assert.rejects(readJsonBody(jsonRequest(body), nested, 100), {
+      name: 'AppError',
+      status: 400,
+      code: 'INVALID_BODY',
+      message: `Confira o campo “${field}”.`,
+    });
+  assert.deepEqual(
+    await readJsonBody(jsonRequest('{"profile":null,"members":[{"name":"Ana"}]}'), nested, 100),
+    { profile: null, members: [{ name: 'Ana' }] },
+  );
   assert.deepEqual(await readJsonBody(jsonRequest('[1,2]'), array(number()), 100), [1, 2]);
 });
 

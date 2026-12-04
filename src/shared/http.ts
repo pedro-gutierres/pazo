@@ -141,6 +141,48 @@ export async function readBounded(
 
 const objectSchemaTypes = new Set(['object', 'loose_object', 'strict_object', 'object_with_rest']);
 
+type SchemaShape = {
+  type: string;
+  wrapped?: SchemaShape;
+  entries?: Record<string, SchemaShape>;
+  item?: SchemaShape;
+};
+
+/**
+ * Os esquemas de objeto do Valibot aceitam listas (`[]` vale como `{}`), em qualquer nível.
+ * Devolve o caminho do primeiro campo que deveria ser objeto e veio como lista.
+ */
+function listInPlaceOfObject(schema: SchemaShape, input: unknown, path: string[]): string[] | null {
+  if (schema.wrapped)
+    return input == null ? null : listInPlaceOfObject(schema.wrapped, input, path);
+  if (objectSchemaTypes.has(schema.type)) {
+    if (Array.isArray(input)) return path;
+    if (!input || typeof input !== 'object') return null;
+    for (const [key, entry] of Object.entries(schema.entries ?? {})) {
+      if (!Object.hasOwn(input, key)) continue;
+      const found = listInPlaceOfObject(entry, (input as Record<string, unknown>)[key], [
+        ...path,
+        key,
+      ]);
+      if (found) return found;
+    }
+  } else if (schema.type === 'array' && schema.item && Array.isArray(input)) {
+    for (const [index, value] of input.entries()) {
+      const found = listInPlaceOfObject(schema.item, value, [...path, String(index)]);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function invalidBody(field: string | null | undefined) {
+  const message =
+    field && /^[\p{L}\p{N}_.-]{1,120}$/u.test(field)
+      ? `Confira o campo “${field}”.`
+      : 'O corpo da requisição tem formato inválido.';
+  return new AppError(400, 'INVALID_BODY', message);
+}
+
 export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(
   request: Request,
   schema: Schema,
@@ -162,16 +204,9 @@ export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, B
     throw new AppError(400, 'INVALID_JSON', 'Envie um corpo com JSON válido.');
   }
 
-  // Os esquemas de objeto do Valibot aceitam listas; um corpo `[]` não pode valer como `{}`.
-  if (Array.isArray(input) && objectSchemaTypes.has(schema.type))
-    throw new AppError(400, 'INVALID_BODY', 'O corpo da requisição tem formato inválido.');
+  const list = listInPlaceOfObject(schema as unknown as SchemaShape, input, []);
+  if (list) throw invalidBody(list.join('.'));
   const result = safeParse(schema, input, { abortEarly: true });
   if (result.success) return result.output;
-
-  const field = getDotPath(result.issues[0]);
-  const message =
-    field && /^[\p{L}\p{N}_.-]{1,120}$/u.test(field)
-      ? `Confira o campo “${field}”.`
-      : 'O corpo da requisição tem formato inválido.';
-  throw new AppError(400, 'INVALID_BODY', message);
+  throw invalidBody(getDotPath(result.issues[0]));
 }
