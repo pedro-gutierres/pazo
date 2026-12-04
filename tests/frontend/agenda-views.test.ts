@@ -11,6 +11,11 @@ import {
 import { BlockList, formatBlockPeriod } from '../../src/client/agenda/blocks-list';
 import { ProfessionalCards } from '../../src/client/agenda/professional-cards';
 import {
+  defaultProfessionalInitial,
+  ProfessionalModal,
+  ProfessionalsScreen,
+} from '../../src/client/agenda/professionals-screen';
+import {
   AttendancePanel,
   attendanceWhen,
   type PendingAttendance,
@@ -290,4 +295,121 @@ test('Horário do atendimento aparece como hoje, ontem ou a data', () => {
   assert.equal(attendanceWhen('2026-12-03 09:30', '2026-12-03', '2026-12-02'), 'hoje às 9:30');
   assert.equal(attendanceWhen('2026-12-02 14:00', '2026-12-03', '2026-12-02'), 'ontem às 14:00');
   assert.equal(attendanceWhen('2026-11-28 16:00', '2026-12-03', '2026-12-02'), '28/11 às 16:00');
+});
+
+test('ProfessionalsScreen e ProfessionalModal desenham lista, erros e envio do cadastro', () => {
+  const dom = preactDom();
+  const events: unknown[][] = [];
+  try {
+    render(
+      h(ProfessionalsScreen, {
+        state: {
+          loading: false,
+          failed: true,
+          status: 'Não foi possível carregar os profissionais.',
+          items: [
+            {
+              id: 5,
+              name: 'Marina',
+              color: '#0ea5e9',
+              credential: 'CRO-SP 1',
+              active: true,
+              days: 'Seg, Ter',
+              hours: '08:00 às 18:00',
+              services: 'Todos os serviços',
+            },
+          ],
+        },
+        actions: {
+          onCreate: () => events.push(['create']),
+          onRetry: () => events.push(['retry']),
+          onEdit: (id) => events.push(['edit', id]),
+          onToggle: (id, next) => events.push(['toggle', id, next]),
+          onDelete: (id) => events.push(['delete', id]),
+        },
+      }),
+      dom.container,
+    );
+    dom.container.querySelector<HTMLButtonElement>('#createProfessional')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#btnRetryProfessionals')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#editProfessional-5')!.click();
+    dom.container.querySelector<HTMLButtonElement>('[data-prof-action="toggle"]')!.click();
+    dom.container.querySelector<HTMLButtonElement>('[data-prof-action="delete"]')!.click();
+    assert.deepEqual(events, [
+      ['create'],
+      ['retry'],
+      ['edit', 5],
+      ['toggle', 5, false],
+      ['delete', 5],
+    ]);
+
+    const submitted: unknown[] = [];
+    let closed = 0;
+    const modalState = {
+      open: true,
+      seq: 1,
+      saving: false,
+      disabled: false,
+      healthModule: true,
+      color: '#10b981',
+      hasBreak: false,
+      initial: {
+        ...defaultProfessionalInitial,
+        services: [{ id: 's1', name: 'Consulta', selected: true }],
+      },
+    };
+    const drawModal = () =>
+      render(
+        h(ProfessionalModal, {
+          state: { ...modalState },
+          actions: {
+            onClose: () => {
+              closed++;
+            },
+            onColor: (color) => {
+              modalState.color = color;
+              drawModal();
+            },
+            onHasBreak: (hasBreak) => {
+              modalState.hasBreak = hasBreak;
+              drawModal();
+            },
+            onSubmit: (values) => {
+              submitted.push({
+                name: values.name,
+                color: values.color,
+                workingDays: values.workingDays,
+                hasBreak: values.hasBreak,
+                serviceIds: values.serviceIds,
+              });
+            },
+          },
+        }),
+        dom.container,
+      );
+    drawModal();
+    const nameInput = dom.container.querySelector<HTMLInputElement>('#profName')!;
+    nameInput.value = 'Dra. Ana';
+    dom.container.querySelector<HTMLButtonElement>('[data-color="#0ea5e9"]')!.click();
+    dom.container
+      .querySelector<HTMLFormElement>('#professionalForm')!
+      .dispatchEvent(new (globalThis as any).window.Event('submit', { cancelable: true }));
+    assert.deepEqual(submitted, [
+      {
+        name: 'Dra. Ana',
+        color: '#0ea5e9',
+        workingDays: [1, 2, 3, 4, 5],
+        hasBreak: false,
+        serviceIds: ['s1'],
+      },
+    ]);
+    dom.container
+      .querySelector<HTMLElement>('#professionalsModal')!
+      .dispatchEvent(
+        new (globalThis as any).window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    assert.equal(closed, 1);
+  } finally {
+    dom.cleanup();
+  }
 });

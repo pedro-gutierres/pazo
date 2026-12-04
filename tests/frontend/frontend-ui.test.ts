@@ -2354,8 +2354,6 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
     window.history.replaceState(null, '', '/u_test/consultorio?origem=atalho');
     window.pazoState.currentUser = { canManageWorkspace: true };
     window.currentAccess = { modules: { agenda: true, followup: true } };
-    window.loadProfessionals = () => {};
-    window.loadAppointments = () => {};
     const destinations: string[] = [];
     window.location.assign = (url: string) => {
       destinations.push(url);
@@ -5547,7 +5545,8 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     assert.equal(field('professionalsModal').classList.contains('hidden'), false);
     assert.equal(document.activeElement?.id, 'profName');
     (field('profName') as HTMLInputElement).value = 'Marina';
-    await window.handleSaveProfessional(new window.Event('submit', { cancelable: true }));
+    field('professionalForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(newProfessional.name, 'Marina');
     assert.deepEqual(newProfessional.catalogScope, { mode: 'only', ids: [] });
     assert.equal(newProfessional.breakStart, null);
@@ -5845,7 +5844,8 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     assert.equal(document.getElementById('agendaRefreshIcon'), null);
 
     team.push({ id: 1, name: 'Ana', active: 1 }, { id: 2, name: 'Gil', active: 1 });
-    await window.loadProfessionals();
+    window.selectNavigationTab('agenda');
+    await window.happyDOM.whenAsyncComplete();
     window.calSelectDay('2030-01-02');
     assert.match(day.textContent!, /Joana/);
     assert.match(day.textContent!, /José/);

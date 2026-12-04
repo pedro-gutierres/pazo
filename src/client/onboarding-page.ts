@@ -1,5 +1,5 @@
 import { chatHooks } from './core/chat-hooks';
-import { activePhone } from './core/state';
+import { activePhone, professionals } from './core/state';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
@@ -450,11 +450,6 @@ function applyCommercialLocks() {
     for (const control of form.elements) control.disabled = !agenda || !canManage;
     syncBlockPeriod(!agenda || !canManage);
   }
-  for (const element of document.querySelectorAll(
-    '#professionalsModal input,#professionalsModal select,#btnSaveProfessional',
-  )) {
-    element.disabled = !agenda || !canManage;
-  }
 }
 let agendaBlocksRequest = 0;
 async function loadAgendaBlocks() {
@@ -463,7 +458,7 @@ async function loadAgendaBlocks() {
   const request = ++agendaBlocksRequest;
   const selected = select.value;
   select.replaceChildren();
-  for (const professional of professionals.filter((p) => p.active)) {
+  for (const professional of professionals.value.filter((p) => p.active)) {
     const option = document.createElement('option');
     option.value = String(professional.id);
     option.textContent = professional.name;

@@ -1,3 +1,4 @@
+import { agendaHooks } from './core/agenda-hooks';
 import { currentConfig } from './core/state';
 import { h } from 'preact';
 import { defaultProductKind, defaultServiceModality } from '../account/business-profile-contract';
@@ -114,7 +115,7 @@ function openProfessionalFromService(opener: HTMLElement) {
     activeScope === ruleWorkspace() &&
     document.body.dataset.view === 'catalogo/servicos' &&
     view.editor?.session === editing;
-  window.openProfessionalsModal?.({
+  agendaHooks.openProfessionalsModal({
     opener,
     onCreated: async (professionalId) => {
       try {

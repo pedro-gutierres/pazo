@@ -235,15 +235,9 @@ declare global {
     refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;
     loadAppointments?: () => Promise<void>;
-    loadProfessionals?: () => Promise<void>;
     loadSidebarWorkspaces?: () => Promise<void>;
-    openProfessionalsModal?: (options: {
-      opener: HTMLElement;
-      onCreated?: (professionalId: number) => Promise<void>;
-      professionalId?: number;
-    }) => void;
-    closeProfessionalsModal?: (restoreFocus?: boolean) => void;
     loadOnboarding?: (opts?: { background?: boolean }) => Promise<boolean>;
+    loadAgendaBlocks?: () => Promise<void>;
     renderOnboarding?: () => void;
     loadBilling?: (opts?: { signal?: AbortSignal }) => Promise<void>;
     refreshAppointmentServiceOptions?: () => void;
@@ -291,12 +285,9 @@ declare global {
   const formatMessageTime: (iso?: string | null) => string;
   const formatConversationItemTime: (iso?: string | null) => string;
   const loadSidebarWorkspaces: () => Promise<void>;
-  const loadProfessionals: () => Promise<void>;
   const loadAppointments: () => Promise<void>;
   const renderCalendar: () => void;
   const renderAppointmentsTable: () => void;
-  const populateAppointmentProfessionalSelects: (preferredId?: string) => void;
-  const populateDetailProfessionalSelect: (serviceId: string, selectedId: number | null) => void;
   const openAppointmentModal: (
     defaultProc?: string,
     defaultDate?: string,
@@ -304,14 +295,6 @@ declare global {
     conversationId?: string,
     channel?: 'instagram',
   ) => void;
-  const getAgendaServices: () => Array<{
-    id: string;
-    name: string;
-    duration: string;
-    professionalIds: number[];
-  }>;
-  const parseProfWorkingDays: (raw: unknown) => number[];
-  const PROF_WEEKDAY_SHORT: string[];
 
   let currentUser:
     | (import('./types').ClientCurrentUser & {
@@ -319,21 +302,6 @@ declare global {
         [key: string]: unknown;
       })
     | null;
-  let professionals: import('../shared/types').ProfessionalRecord[];
-  let appointments: Array<
-    import('./types').ClientAppointment & {
-      scheduled_at?: string;
-      procedure?: string;
-      service_id?: string;
-      duration?: string;
-      contact_wa_id?: string;
-      confirmed_by?: string;
-      created_by_name?: string;
-      origin_conversation_id?: string;
-      origin_channel?: string;
-      [key: string]: unknown;
-    }
-  >;
   let currentTenant: import('./types').ClientAccountInfo['tenant'] | null;
   let currentWorkspaces: import('../shared/types').WorkspaceSummary[];
   let currentWorkspace: import('../shared/types').WorkspaceSummary | null;

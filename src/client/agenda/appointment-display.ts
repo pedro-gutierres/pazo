@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { mountScreen } from '../components';
+import { appointments, professionals } from '../core/state';
 import { type AgendaItem, type AgendaProfessional, AppointmentRows } from './agenda-views';
 
 export function formatScheduleDateTime(dateStr) {
@@ -29,12 +30,12 @@ export function appointmentLabel(appointment, fallback = 'Atendimento') {
   return appointment.procedure || fallback;
 }
 
-type Appointment = (typeof appointments)[number];
+type Appointment = (typeof appointments.value)[number];
 
 function professionalOf(a: Appointment): AgendaProfessional {
   if (window.isSoloWorkspace?.()) return null;
   const prof = a.professional_id
-    ? professionals.find((p) => Number(p.id) === Number(a.professional_id))
+    ? professionals.value.find((p) => Number(p.id) === Number(a.professional_id))
     : null;
   const name = prof ? prof.name : a.professional_name || '';
   if (!name) return null;
@@ -77,7 +78,7 @@ export function renderAppointmentsTable() {
     (document.getElementById('appointmentStatusFilter') as HTMLSelectElement | null)?.value ||
     'todos';
 
-  const filtered = appointments.filter((a) => {
+  const filtered = appointments.value.filter((a) => {
     const matchSearch =
       (a.patient_name || '').toLowerCase().includes(search) ||
       (a.procedure || '').toLowerCase().includes(search) ||

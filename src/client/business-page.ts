@@ -1,3 +1,4 @@
+import { agendaHooks } from './core/agenda-hooks';
 import { currentConfig } from './core/state';
 import './activation-channel-form';
 import { h } from 'preact';
@@ -148,7 +149,7 @@ async function saveBusinessConfig() {
   try {
     await window.loadOnboarding?.();
     await window.loadSidebarWorkspaces?.();
-    await window.loadProfessionals?.();
+    await agendaHooks.loadProfessionals();
     updateCrucialTrainingLockUI();
   } catch (err) {
     console.error('Erro ao atualizar o painel depois de salvar as configurações:', err);

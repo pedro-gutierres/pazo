@@ -1,6 +1,7 @@
-import { openAppointmentModal } from './appointment-form';
 import { h } from 'preact';
 import { mountScreen } from '../components';
+import { appointments } from '../core/state';
+import { openAppointmentModal } from './appointment-form';
 import { agendaItem } from './appointment-display';
 import { type CalendarDay, CalendarGrid, DailySchedule } from './agenda-views';
 
@@ -81,7 +82,7 @@ export function renderCalendar() {
   const days: CalendarDay[] = [];
   for (let day = 1; day <= totalDays; day++) {
     const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const dayAppointments = appointments.filter((a) => a.scheduled_at?.includes(key));
+    const dayAppointments = appointments.value.filter((a) => a.scheduled_at?.includes(key));
     days.push({
       key,
       day,
@@ -109,7 +110,7 @@ export function renderDailySchedule() {
   const professionalId = (
     document.getElementById('dailyProfessionalFilter') as HTMLSelectElement | null
   )?.value;
-  const dayAppointments = appointments.filter(
+  const dayAppointments = appointments.value.filter(
     (a) =>
       a.scheduled_at?.includes(calendarState.calSelectedDate) &&
       (!professionalId || String(a.professional_id) === professionalId),

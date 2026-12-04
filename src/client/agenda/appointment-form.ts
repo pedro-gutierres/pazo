@@ -1,10 +1,14 @@
+import { agendaHooks } from '../core/agenda-hooks';
+import { appointments, professionals } from '../core/state';
 import { renderHtml, html } from '../html';
+import { populateAppointmentProfessionalSelects } from '../professionals-page';
+import { agendaServices, PROF_WEEKDAY_SHORT, parseProfWorkingDays } from './agenda-state';
 import { calendarState } from './calendar';
 import { loadAppointments } from '../agenda-page';
 
 export function populateProcedureSelect(selectedId = '') {
   const select = document.getElementById('appProcedure');
-  const services = getAgendaServices();
+  const services = agendaServices.value;
   renderHtml(
     select,
     html`<option value="">Selecione o serviço</option>${services.map(
@@ -41,7 +45,7 @@ export function parseDurationMinutes(durationStr) {
 }
 
 export function getProcedureDuration(serviceId: string) {
-  return getAgendaServices().find((item) => item.id === serviceId)?.duration;
+  return agendaServices.value.find((item) => item.id === serviceId)?.duration;
 }
 
 export function populateHourSelect(selectedHour = '09') {
@@ -73,7 +77,7 @@ export function checkLocalConflict(
   const targetProfId = professionalId ? Number(professionalId) : null;
 
   if (targetProfId) {
-    const prof = professionals.find((p) => Number(p.id) === targetProfId);
+    const prof = professionals.value.find((p) => Number(p.id) === targetProfId);
     if (prof) {
       const isActive = Boolean(prof.active);
       if (!isActive) {
@@ -154,7 +158,7 @@ export function checkLocalConflict(
     }
   }
 
-  for (const a of appointments) {
+  for (const a of appointments.value) {
     if (excludeId && a.id === excludeId) continue;
     if (a.status === 'cancelado') continue;
     if (!a.scheduled_at) continue;
@@ -349,7 +353,7 @@ export function openAppointmentModal(
   window.pazoUI.formError(document.getElementById('appointmentForm'));
   const modal = document.querySelector<HTMLDialogElement>('#appointmentModal');
   if (modal && !modal.open) modal.showModal();
-  if (conversationId) void loadProfessionals();
+  if (conversationId) void agendaHooks.loadProfessionals();
   if (conversationId) void loadAppointments();
 }
 
@@ -365,7 +369,7 @@ export async function handleSaveAppointment(e) {
   const serviceId = document.getElementById('appProcedure').value;
   const profRaw = document.getElementById('appProfessional')?.value || '';
   const soloActiveProf = window.isSoloWorkspace?.()
-    ? professionals.find((p) => Boolean(p.active))
+    ? professionals.value.find((p) => Boolean(p.active))
     : null;
   const professionalId = profRaw
     ? Number(profRaw)

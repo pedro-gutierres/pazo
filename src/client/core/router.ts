@@ -1,5 +1,6 @@
 import { conversationTab } from '../../shared/dashboard-navigation';
 import { type ChatChannel, activeChannel, coreState } from './state';
+import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
 import {
@@ -204,7 +205,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (previousView === 'regras' && tabId !== 'regras') {
       window.pauseAttendanceSimulation?.();
     }
-    if (previousView !== tabId) window.closeProfessionalsModal?.(false);
+    if (previousView !== tabId) agendaHooks.closeProfessionalsModal(false);
     if (previousView === 'ativacao' && tabId !== 'ativacao') window.leaveAttendancePage?.();
     document.body.dataset.view = tabId;
     if (route) document.body.dataset.channel = route.channel;
@@ -262,11 +263,11 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       const config = coreState.currentUser?.canManageWorkspace
         ? window.loadBusinessConfig?.()
         : undefined;
-      void Promise.resolve(config).then(() => loadProfessionals());
-      loadAppointments();
+      void Promise.resolve(config).then(() => agendaHooks.loadProfessionals());
+      void agendaHooks.loadAppointments();
       focusField();
     } else if (tabId === 'agenda/profissionais' && hasWorkspace) {
-      void loadProfessionals().then(() => focusField());
+      void loadScreen('agenda/profissionais').then(() => focusField());
     } else if (tabId === 'unavailable') {
       document.getElementById('unavailableMessage')?.focus();
     } else if (tabId === 'overview') {

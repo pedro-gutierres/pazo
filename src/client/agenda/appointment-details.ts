@@ -1,4 +1,6 @@
 import { openConversation } from '../core/router';
+import { appointments } from '../core/state';
+import { populateDetailProfessionalSelect } from '../professionals-page';
 import { appointmentLabel, formatScheduleDateTime } from './appointment-display';
 import { getProcedureDuration } from './appointment-form';
 import { renderHtml, html, emptyHtml } from '../html';
@@ -10,7 +12,7 @@ export const activeDetailAppointmentIdRef = { value: null };
 
 export function openAppointmentDetailsModal(id) {
   window.pazoUI.formError(document.getElementById('appointmentDetailsModalContent'));
-  const app = appointments.find((a) => a.id === id);
+  const app = appointments.value.find((a) => a.id === id);
   if (!app) return;
 
   activeDetailAppointmentIdRef.value = id;
@@ -63,14 +65,14 @@ export function closeAppointmentDetailsModal() {
 }
 
 export function handleDetailOpenChat() {
-  const app = appointments.find((a) => a.id === activeDetailAppointmentIdRef.value);
+  const app = appointments.value.find((a) => a.id === activeDetailAppointmentIdRef.value);
   if (!app || (!app.contact_wa_id && !app.origin_conversation_id)) return;
   closeAppointmentDetailsModal();
   openAppointmentConversation(app.id);
 }
 
 export function openAppointmentConversation(id) {
-  const app = appointments.find((a) => a.id === id);
+  const app = appointments.value.find((a) => a.id === id);
   if (!app) return;
   if (
     app.origin_conversation_id &&
@@ -106,7 +108,8 @@ export async function handleSaveAppointmentDetails() {
         professionalId:
           professionalId ===
           Number(
-            appointments.find((a) => a.id === activeDetailAppointmentIdRef.value)?.professional_id,
+            appointments.value.find((a) => a.id === activeDetailAppointmentIdRef.value)
+              ?.professional_id,
           )
             ? undefined
             : professionalId,

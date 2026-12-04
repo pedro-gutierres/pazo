@@ -102,6 +102,15 @@ export interface ClientAppointment {
     | 'cancelado';
   notes?: string | null;
   created_at?: string;
+  scheduled_at?: string;
+  procedure?: string;
+  service_id?: string;
+  duration?: string;
+  contact_wa_id?: string;
+  confirmed_by?: string;
+  created_by_name?: string;
+  origin_conversation_id?: string;
+  origin_channel?: string;
 }
 
 export interface ClientScheduleBlock {

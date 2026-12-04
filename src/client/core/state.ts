@@ -1,6 +1,7 @@
 import { batch, type ReadonlySignal, signal } from '@preact/signals';
 
-import type { ClientBusinessConfig, ClientConversationSummary } from '../types';
+import type { ClientAppointment, ClientBusinessConfig, ClientConversationSummary } from '../types';
+import type { ProfessionalRecord } from '../../shared/types';
 
 export type ChatChannel = import('../../channels/core/channels').SupportedChannel;
 
@@ -32,10 +33,12 @@ export const highestActiveMsgId = signal(0);
 /** Configuração do negócio aberto; `null` até a primeira carga. */
 export const currentConfig = signal<ClientBusinessConfig | null>(null);
 
+/** Agendamentos e profissionais do negócio aberto. */
+export const appointments = signal<ClientAppointment[]>([]);
+export const professionals = signal<ProfessionalRecord[]>([]);
+
 // ESTADO GLOBAL
 export const coreState = {
-  appointments: [],
-  professionals: [],
   currentUser: null,
 };
 
@@ -75,16 +78,16 @@ window.pazoState = {
     activeAiPaused.value = v;
   },
   get appointments() {
-    return coreState.appointments;
+    return appointments.value;
   },
   set appointments(v) {
-    coreState.appointments = v;
+    appointments.value = v;
   },
   get professionals() {
-    return coreState.professionals;
+    return professionals.value;
   },
   set professionals(v) {
-    coreState.professionals = v;
+    professionals.value = v;
   },
   get currentConfig() {
     return currentConfig.value;

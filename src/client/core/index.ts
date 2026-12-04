@@ -72,18 +72,6 @@ Object.defineProperty(window, 'currentUser', {
 });
 
 Object.assign(window, {
-  get appointments() {
-    return coreState.appointments;
-  },
-  set appointments(v) {
-    coreState.appointments = v;
-  },
-  get professionals() {
-    return coreState.professionals;
-  },
-  set professionals(v) {
-    coreState.professionals = v;
-  },
   get isPollingBusy() {
     return pollingState.isPollingBusy;
   },

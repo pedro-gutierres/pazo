@@ -1,5 +1,7 @@
 import { h } from 'preact';
 import { mountScreen } from './components';
+import { registerAgendaHooks } from './core/agenda-hooks';
+import { appointments } from './core/state';
 import { AppointmentFilters } from './agenda/agenda-views';
 import {
   renderAppointmentsTable,
@@ -56,7 +58,7 @@ export async function loadAppointments() {
     if (!response.ok) return;
     const data = await response.json();
     if (request !== appointmentRefresh || tenantId !== currentUser?.tenantId) return;
-    appointments = data.appointments || [];
+    appointments.value = data.appointments || [];
     renderAppointmentsTable();
     renderCalendar();
     void refreshAttendance(true);
@@ -152,6 +154,21 @@ for (const containerId of ['dailyScheduleList', 'appointmentTableBody']) {
   });
 }
 
+function refreshAppointmentServiceOptions() {
+  if (!document.querySelector<HTMLDialogElement>('#appointmentModal')?.open) return;
+  populateProcedureSelect(document.getElementById('appProcedure').value);
+  onAppointmentServiceChange();
+}
+
+registerAgendaHooks({
+  loadAppointments,
+  refreshAgenda: () => {
+    renderCalendar();
+    renderAppointmentsTable();
+  },
+  refreshServiceOptions: refreshAppointmentServiceOptions,
+});
+
 Object.assign(window, {
   get calCurrentYear() {
     return calendarState.calCurrentYear;
@@ -200,11 +217,7 @@ Object.assign(window, {
   checkLocalConflict,
   onAppointmentTimeOrProcChange,
   onAppointmentServiceChange,
-  refreshAppointmentServiceOptions: () => {
-    if (!document.querySelector<HTMLDialogElement>('#appointmentModal')?.open) return;
-    populateProcedureSelect(document.getElementById('appProcedure').value);
-    onAppointmentServiceChange();
-  },
+  refreshAppointmentServiceOptions,
   openAppointmentModal,
   closeAppointmentModal,
   handleSaveAppointment,

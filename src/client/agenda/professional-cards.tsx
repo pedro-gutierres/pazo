@@ -14,8 +14,20 @@ export type ProfessionalCard = {
 const action =
   'inline-flex min-h-8 items-center rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 
-/** Cartões da tela Profissionais. Os cliques chegam ao controlador pelo `data-prof-action`. */
-export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
+export type ProfessionalCardsActions = {
+  onEdit?: (id: number, opener: HTMLButtonElement) => void;
+  onToggle?: (id: number, nextActive: boolean) => void;
+  onDelete?: (id: number) => void;
+};
+
+/** Cartões da tela Profissionais. */
+export function ProfessionalCards({
+  items,
+  actions,
+}: {
+  items: ProfessionalCard[];
+  actions?: ProfessionalCardsActions;
+}) {
   return (
     <>
       {items.map((item) => (
@@ -53,6 +65,7 @@ export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
               id={`editProfessional-${item.id}`}
               data-prof-action="edit"
               data-prof-id={item.id}
+              onClick={(event) => actions?.onEdit?.(item.id, event.currentTarget)}
               class={cx(
                 action,
                 'border border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
@@ -65,6 +78,7 @@ export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
               data-prof-action="toggle"
               data-prof-id={item.id}
               data-prof-next={String(!item.active)}
+              onClick={() => actions?.onToggle?.(item.id, !item.active)}
               class={cx(action, 'text-pz-ink hover:bg-pz-soft')}
             >
               {item.active ? 'Pausar' : 'Reativar'}
@@ -73,6 +87,7 @@ export function ProfessionalCards({ items }: { items: ProfessionalCard[] }) {
               type="button"
               data-prof-action="delete"
               data-prof-id={item.id}
+              onClick={() => actions?.onDelete?.(item.id)}
               class={cx(
                 action,
                 'ml-auto text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger',
