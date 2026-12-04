@@ -2,8 +2,11 @@ import { validLocalDate } from '../shared/dates';
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from '../account/access';
 import { getProfessionalById } from '../db';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { agendaBlockBody, agendaDeleteBody } from './agenda-contract';
 import { ensureSoloProfessionalId } from './solo';
+
+const blockBodyLimit = 32 * 1024;
 
 export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, canManage: boolean) {
   const access = commercialAccess(tenant);
@@ -20,23 +23,9 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
       { error: 'Inicie a preparação da agenda com o acesso do responsável.' },
       403,
     );
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return jsonResponse({ error: 'JSON inválido.' }, 400);
-  }
-  if (!rawBody || typeof rawBody !== 'object')
-    return jsonResponse({ error: 'Dados de bloqueio inválidos.' }, 400);
-  const body = rawBody as {
-    id?: unknown;
-    professionalId?: unknown;
-    startsAt?: unknown;
-    endsAt?: unknown;
-  };
   if (request.method === 'DELETE') {
-    if (typeof body.id !== 'number' || !Number.isSafeInteger(body.id) || body.id <= 0)
-      return jsonResponse({ error: 'Bloqueio inválido.' }, 400);
+    const body = await readJsonBody(request, agendaDeleteBody, blockBodyLimit);
+    if (body.id === undefined) return jsonResponse({ error: 'Bloqueio inválido.' }, 400);
     const result = await env.DB.prepare(
       'DELETE FROM appointment_blocks WHERE tenant_id=?1 AND id=?2',
     )
@@ -46,6 +35,7 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
     return jsonResponse({ success: true });
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+  const body = await readJsonBody(request, agendaBlockBody, blockBodyLimit);
   let professionalId = Number(body.professionalId);
   if (
     (!Number.isSafeInteger(professionalId) || professionalId <= 0) &&
@@ -53,8 +43,8 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
   ) {
     professionalId = (await ensureSoloProfessionalId(env.DB, tenant.id)) ?? 0;
   }
-  const startsAt = typeof body.startsAt === 'string' ? body.startsAt : '';
-  const endsAt = typeof body.endsAt === 'string' ? body.endsAt : '';
+  const startsAt = body.startsAt ?? '';
+  const endsAt = body.endsAt ?? '';
   if (
     !Number.isSafeInteger(professionalId) ||
     professionalId <= 0 ||

@@ -67,3 +67,16 @@ export const attendanceOutcomeBody = v.object({
   outcome: optionalText,
   value: v.optional(v.nullable(v.number())),
 });
+
+/** Corpo de POST /api/agenda/blocks. No modo solo, o profissional pode faltar. */
+export const agendaBlockBody = v.object({
+  professionalId: optionalProfessionalId,
+  startsAt: optionalText,
+  endsAt: optionalText,
+});
+
+/** Corpo de POST /api/onboarding/agenda: como a agenda será usada. */
+export const agendaModeBody = v.object({
+  mode: optionalText,
+  maintenanceAcknowledged: v.optional(v.boolean()),
+});

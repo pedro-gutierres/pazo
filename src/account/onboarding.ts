@@ -7,7 +7,8 @@ import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
 import type { RegistrationInput } from './auth-contract';
 import { getTenantById, getUserByEmail } from '../db';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import { agendaModeBody } from '../agenda/agenda-contract';
 import { generateUserSlug } from '../shared/slug';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
@@ -101,20 +102,8 @@ export async function handleOnboarding(
   if (path === '/api/onboarding/agenda') {
     if (!parseWorkspaceModules(tenant).agenda)
       return jsonResponse({ error: 'A Agenda está desativada.' }, 403);
-    let rawBody: unknown;
-    try {
-      rawBody = await request.json();
-    } catch {
-      return jsonResponse({ error: 'JSON inválido.' }, 400);
-    }
-    const body =
-      rawBody && typeof rawBody === 'object'
-        ? (rawBody as { mode?: unknown; maintenanceAcknowledged?: unknown })
-        : null;
-    if (
-      typeof body?.mode !== 'string' ||
-      !['pazo', 'dedicated', 'external_manual'].includes(body.mode)
-    )
+    const body = await readJsonBody(request, agendaModeBody, 32 * 1024);
+    if (body.mode === undefined || !['pazo', 'dedicated', 'external_manual'].includes(body.mode))
       return jsonResponse({ error: 'Escolha como a agenda será utilizada.' }, 400);
     if (
       ['dedicated', 'external_manual'].includes(body.mode) &&
