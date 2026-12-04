@@ -64,7 +64,6 @@ export function SelectControl({
   const [, setTick] = useState(0);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [above, setAbove] = useState(false);
   const refresh = () => setTick((tick) => tick + 1);
   const listId = `${id ?? 'select'}-options`;
   const ariaLabel = rest['aria-label'] as string | undefined;
@@ -96,12 +95,35 @@ export function SelectControl({
     return () => document.removeEventListener('pointerdown', close, true);
   }, [open]);
 
+  // A lista abre na camada do topo (popover) com posição fixa: nenhum cartão com `overflow`
+  // a corta e ela fica acima de modais, sem sair do lugar no DOM (eventos e foco seguem iguais).
   useLayoutEffect(() => {
-    if (!open || !button.current) return;
-    const box = button.current.getBoundingClientRect();
-    const room = (typeof window !== 'undefined' ? window.innerHeight : 0) - box.bottom;
-    setAbove(room < 260 && box.top > room);
-    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    const element = list.current;
+    const anchor = button.current;
+    if (!open || !element || !anchor) return;
+    const place = () => {
+      const box = anchor.getBoundingClientRect();
+      const height = window.innerHeight;
+      const room = height - box.bottom;
+      const above = room < 260 && box.top > room;
+      element.style.left = `${box.left}px`;
+      element.style.width = `${box.width}px`;
+      element.style.top = above ? 'auto' : `${box.bottom + 6}px`;
+      element.style.bottom = above ? `${height - box.top + 6}px` : 'auto';
+      element.style.maxHeight = `${Math.max(120, Math.min(256, (above ? box.top : room) - 12))}px`;
+    };
+    place();
+    if (typeof element.showPopover === 'function' && !element.matches(':popover-open')) element.showPopover();
+    element.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    const onScroll = (event: Event) => {
+      if (!element.contains(event.target as Node)) place();
+    };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', place);
+    };
   }, [open]);
 
   const items = readItems(options, select.current);
@@ -212,12 +234,12 @@ export function SelectControl({
           ref={list}
           id={listId}
           role="listbox"
+          popover="manual"
           aria-labelledby={labelledBy}
           aria-label={labelledBy ? undefined : ariaLabel}
           class={cx(
-            'absolute left-0 right-0 z-50 m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-auto rounded-lg',
-            'border border-pz-line bg-pz-panel p-1 shadow-[0_8px_24px_rgba(11,11,15,0.12)]',
-            above ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+            'fixed z-50 m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-auto rounded-lg',
+            'border border-pz-line bg-pz-panel p-1 text-pz-ink shadow-[0_8px_24px_rgba(11,11,15,0.12)]',
           )}
         >
           {items.flatMap((item, index) => {

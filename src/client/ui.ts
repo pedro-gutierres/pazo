@@ -139,7 +139,13 @@ import { appendHtml, raw } from './html';
     trigger.setAttribute('aria-expanded', 'true');
     trigger.setAttribute('aria-controls', popup.id);
     if (role === 'tooltip') trigger.setAttribute('aria-describedby', popup.id);
-    document.body.append(popup);
+    // Dentro de um modal aberto, a janela fica no próprio modal (o resto da página fica inerte)
+    // e sobe para a camada do topo, acima do modal e de qualquer cartão com `overflow`.
+    (trigger.closest('dialog[open]') ?? document.body).append(popup);
+    if (typeof popup.showPopover === 'function') {
+      popup.popover = 'manual';
+      popup.showPopover();
+    }
     active = { trigger, popup };
     refreshForms(popup);
     position();
