@@ -108,6 +108,8 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 - `src/agenda/agenda-contract.ts` descreve os corpos de profissionais, agendamentos
   e confirmação de atendimento. As rotas limitam esses corpos a 32 KiB. Para excluir
   um profissional ou agendamento, o ID pode vir no JSON ou na URL sem corpo.
+- `src/account/profile-contract.ts` descreve os corpos de atualização dos dados cadastrais
+  do negócio, do e-mail e da senha da conta. Essas rotas limitam o corpo a 32 KiB.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
 - O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 

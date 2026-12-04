@@ -1,5 +1,6 @@
 import type { Env } from '../shared/types';
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import {
   createSessionToken,
   hashPassword,
@@ -7,6 +8,11 @@ import {
   verifyPassword,
 } from '../account/auth';
 import { authenticateAccount, workspacePermissions } from '../account/api-auth';
+import {
+  accountEmailBody,
+  accountPasswordBody,
+  businessProfileBody,
+} from '../account/profile-contract';
 import {
   AUTH_RATE_LIMITS,
   checkRateLimit,
@@ -26,6 +32,8 @@ import {
   serializeWorkspaceSummary,
   buildWhatsAppConnectionStatus,
 } from './workspace-common';
+
+const profileBodyLimit = 32 * 1024;
 
 export async function handleProfileRoutes(
   request: Request,
@@ -68,17 +76,9 @@ export async function handleProfileRoutes(
       if ('response' in check) return check.response;
       const { dbUser } = check.auth;
 
+      const body = await readJsonBody(request, businessProfileBody, profileBodyLimit);
       try {
-        const body = (await request.json()) as {
-          name?: string;
-          legal_name?: string | null;
-          cnpj?: string | null;
-          admin_phone?: string | null;
-          responsible_name?: string | null;
-          contact_email?: string | null;
-        };
-
-        if (typeof body.name === 'string') {
+        if (body.name !== undefined) {
           const cleanName = body.name.trim();
           if (!cleanName) {
             return jsonResponse({ error: 'O nome do negócio não pode ficar vazio.' }, 400);
@@ -91,11 +91,9 @@ export async function handleProfileRoutes(
           }
         }
 
-        if (typeof body.contact_email === 'string' && body.contact_email.trim()) {
-          const em = body.contact_email.trim();
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
-            return jsonResponse({ error: 'E-mail administrativo inválido.' }, 400);
-          }
+        const contactEmail = body.contact_email?.trim();
+        if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+          return jsonResponse({ error: 'E-mail administrativo inválido.' }, 400);
         }
 
         const updated = await updateBusinessProfile(env.DB, dbUser.tenant_id, {
@@ -134,9 +132,9 @@ export async function handleProfileRoutes(
         403,
       );
     }
+    const body = await readJsonBody(request, accountEmailBody, profileBodyLimit);
     try {
-      const body = (await request.json()) as { email?: unknown };
-      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const email = (body.email ?? '').trim().toLowerCase();
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
         return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
       const nextSessionVersion = await updateUserEmailAndBumpSession(
@@ -181,10 +179,7 @@ export async function handleProfileRoutes(
         );
       }
 
-      const body = (await request.json()) as {
-        currentPassword?: string;
-        newPassword?: string;
-      };
+      const body = await readJsonBody(request, accountPasswordBody, profileBodyLimit);
       const currentPassword = body.currentPassword ?? '';
       const newPassword = body.newPassword ?? '';
 
@@ -222,6 +217,7 @@ export async function handleProfileRoutes(
         'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
       });
     } catch (err) {
+      if (err instanceof AppError) throw err;
       console.error('Erro em POST /api/account/password:', String(err));
       return jsonResponse({ error: 'Erro ao alterar senha.' }, 500);
     }
