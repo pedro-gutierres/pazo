@@ -1,214 +1,197 @@
-import { h, type VNode } from 'preact';
-import { refreshPaymentClaims } from './crm/payment-claims-panel';
-import { openConversation } from './core/router';
+import { h } from 'preact';
 import { mountScreen } from './components';
-import { workspaceApi, type Card, type Stage } from './crm/crm-shared';
-import { OpportunityForm } from './crm/opportunity-form';
-import { PipelineBoard, type PipelineTotals } from './crm/pipeline-board';
-import { LossReasons, PipelineFilters, StageManager } from './crm/pipeline-forms';
+import { openConversation } from './core/router';
+import { registerScreen } from './core/screens';
+import { coreState } from './core/state';
+import {
+  type CrmDialogState,
+  type CrmPipeline,
+  CrmScreen,
+  type CrmScreenActions,
+  type CrmScreenState,
+} from './crm/crm-screen';
+import { type Card, type Stage, workspaceApi } from './crm/crm-shared';
+import { refreshPaymentClaims } from './crm/payment-claims-panel';
+import type { PipelineFilterValues } from './crm/pipeline-forms';
 
-type Pipeline = {
-  stages: Stage[];
-  revision: string;
-  lost_reasons: string[];
-  cards: Card[];
-  tags: { id: string; name: string }[];
-  totals: PipelineTotals;
-  page_size: number;
+const state: {
+  mode: 'kanban' | 'list';
+  page: number;
+  stagePages: Map<string, number>;
+  filters: PipelineFilterValues;
+  status: string;
+  pipeline: CrmPipeline | null;
+  dialog: CrmDialogState | null;
+} = {
+  mode: 'kanban',
+  page: 1,
+  stagePages: new Map<string, number>(),
+  filters: { search: '', tag: '', source: '', from: '', to: '' },
+  status: '',
+  pipeline: null,
+  dialog: null,
 };
-const filtersRoot = document.getElementById('crmFiltersRoot');
-const board = document.getElementById('crmBoard');
-const status = document.getElementById('crmStatus');
-const dialog = document.getElementById('crmDialog') as HTMLDialogElement | null;
-let mode: 'kanban' | 'list' = 'kanban';
-let page = 1;
-let stagePages = new Map<string, number>();
-let current: Pipeline | undefined;
+
 let requestSeq = 0;
 let dialogSeq = 0;
 
-const filters = () => document.getElementById('crmFilters') as HTMLFormElement | null;
-const tracking = () => window.currentAccess?.modules?.tracking === true;
+const trackingEnabled = () => window.currentAccess?.modules?.tracking === true;
 
-function openDialog(title: string, content: VNode) {
-  const body = document.getElementById('crmDialogContent');
-  if (!dialog || !body) return;
-  document.getElementById('crmDialogTitle')!.textContent = title;
-  // A chave nova recomeça o formulário a cada abertura.
-  mountScreen(body, h('div', { key: ++dialogSeq }, content));
-  if (!dialog.open) dialog.showModal();
+function screenState(): CrmScreenState {
+  return {
+    mode: state.mode,
+    page: state.page,
+    stagePages: new Map(state.stagePages),
+    filters: { ...state.filters },
+    tracking: trackingEnabled(),
+    canManage: coreState.currentUser?.canManageWorkspace === true,
+    status: state.status,
+    pipeline: state.pipeline,
+    dialog: state.dialog,
+  };
 }
 
-function edit(card: Card, target?: string) {
-  if (!current) return;
-  openDialog(
-    card.contact_name || card.external_contact_id || 'Oportunidade',
-    h(OpportunityForm, {
-      card,
-      stages: current.stages,
-      reasons: current.lost_reasons,
-      destination: target,
-      onSave: async (data, key) => {
-        await workspaceApi(
-          '/api/channels/' +
-            encodeURIComponent(card.channel!) +
-            '/conversations/' +
-            encodeURIComponent(card.id!) +
-            '/crm',
-          'PATCH',
-          data,
-          key,
-        );
-        dialog?.close();
-        await reload();
-      },
-    }),
-  );
-}
-
-function drawFilters() {
-  if (!filtersRoot) return;
-  const tag = (filters()?.elements.namedItem('tag') as HTMLSelectElement | null)?.value ?? '';
-  mountScreen(
-    filtersRoot,
-    h(PipelineFilters, {
-      tags: current?.tags ?? [],
-      tag,
-      tracking: tracking(),
-      onSubmit: () => {
-        page = 1;
-        stagePages = new Map();
-        void reload();
-      },
-    }),
-  );
-}
-
-function drawBoard() {
-  if (!board || !current) return;
-  mountScreen(
-    board,
-    h(PipelineBoard, {
-      state: {
-        mode,
-        stages: current.stages,
-        cards: current.cards,
-        totals: current.totals,
-        pageSize: current.page_size,
-        page,
-        stagePages,
-      },
-      actions: {
-        onEdit: edit,
-        onOpenChat: (card) => {
-          if (card.channel === 'whatsapp' || card.channel === 'instagram')
-            void openConversation(card.id!, card.channel);
-        },
-        onPage: (next) => {
-          page = next;
-          void reload();
-        },
-        onStagePage: (stageId, next) => {
-          stagePages.set(stageId, next);
-          void reload();
-        },
-      },
-    }),
-  );
+function draw() {
+  const root = document.getElementById('crmRoot');
+  if (root) mountScreen(root, h(CrmScreen, { state: screenState(), actions }));
 }
 
 function query(currentPage: number) {
   const params = new URLSearchParams();
-  const form = filters();
-  if (form)
-    for (const [key, value] of new FormData(form))
-      if (typeof value === 'string' && value) params.set(key, value);
-  if (!tracking()) params.delete('source');
+  for (const [key, value] of Object.entries(state.filters)) {
+    if (value) params.set(key, value);
+  }
+  if (!trackingEnabled()) params.delete('source');
   params.set('page', String(currentPage));
-  if (mode === 'kanban') {
+  if (state.mode === 'kanban') {
     params.set('view', 'kanban');
-    params.set('stage_pages', JSON.stringify(Object.fromEntries(stagePages)));
+    params.set('stage_pages', JSON.stringify(Object.fromEntries(state.stagePages)));
   }
   return '/api/workspace/crm/pipeline?' + params;
 }
 
-async function reload() {
-  if (!board || !status) return;
+export async function loadCrmView() {
   void refreshPaymentClaims(true);
   const seq = ++requestSeq;
-  status.textContent = 'Carregando funil…';
+  state.status = 'Carregando funil…';
+  draw();
   try {
-    const result = await workspaceApi<Pipeline>(query(mode === 'list' ? page : 1));
+    const result = await workspaceApi<CrmPipeline>(query(state.mode === 'list' ? state.page : 1));
     if (seq !== requestSeq) return;
-    current = result;
-    for (const [id, active] of [
-      ['crmKanban', mode === 'kanban'],
-      ['crmList', mode === 'list'],
-    ] as const)
-      document.getElementById(id)!.setAttribute('aria-pressed', String(active));
-    drawFilters();
-    drawBoard();
-    status.textContent = '';
+    state.pipeline = result;
+    if (state.filters.tag && !result.tags.some((item) => item.id === state.filters.tag)) {
+      state.filters.tag = '';
+    }
+    state.status = '';
+    draw();
   } catch (error) {
-    if (seq === requestSeq)
-      status.textContent =
-        error instanceof Error ? error.message : 'Não foi possível carregar o funil.';
+    if (seq === requestSeq) {
+      state.status = error instanceof Error ? error.message : 'Não foi possível carregar o funil.';
+      draw();
+    }
   }
 }
 
-function manageStages() {
-  if (!current) return;
-  const existing = current;
-  openDialog(
-    'Gerenciar estágios',
-    h(StageManager, {
-      stages: existing.stages,
-      onSave: async (draft, targets) => {
-        await workspaceApi('/api/workspace/crm/stages', 'PUT', {
-          revision: existing.revision,
-          stages: draft.map((stage) => ({
-            ...stage,
-            id: stage.id || undefined,
-            is_default_initial: Boolean(stage.is_default_initial),
-            is_system_booking: Boolean(stage.is_system_booking),
-            is_system_qualifying: Boolean(stage.is_system_qualifying),
-          })),
-          target_stage_ids: Object.fromEntries(
-            Object.entries(targets).filter(([, value]) => value),
-          ),
-        });
-        dialog?.close();
-        await reload();
-      },
-    }),
-  );
-}
+const actions: CrmScreenActions = {
+  onMode: (mode) => {
+    state.mode = mode;
+    void loadCrmView();
+  },
+  onFilterChange: (patch) => {
+    state.filters = { ...state.filters, ...patch };
+    draw();
+  },
+  onFilterSubmit: () => {
+    state.page = 1;
+    state.stagePages = new Map();
+    void loadCrmView();
+  },
+  onEdit: (card: Card, target?: string) => {
+    if (!state.pipeline) return;
+    state.dialog = {
+      seq: ++dialogSeq,
+      kind: 'opportunity',
+      title: card.contact_name || card.external_contact_id || 'Oportunidade',
+      card,
+      destination: target,
+    };
+    draw();
+  },
+  onOpenChat: (card) => {
+    if (card.channel === 'whatsapp' || card.channel === 'instagram')
+      void openConversation(card.id!, card.channel);
+  },
+  onPage: (next) => {
+    state.page = next;
+    void loadCrmView();
+  },
+  onStagePage: (stageId, next) => {
+    state.stagePages.set(stageId, next);
+    void loadCrmView();
+  },
+  onManageStages: () => {
+    if (!state.pipeline) return;
+    state.dialog = {
+      seq: ++dialogSeq,
+      kind: 'stages',
+      title: 'Gerenciar estágios',
+      stages: state.pipeline.stages,
+      revision: state.pipeline.revision,
+    };
+    draw();
+  },
+  onManageLoss: () => {
+    if (!state.pipeline) return;
+    state.dialog = {
+      seq: ++dialogSeq,
+      kind: 'loss',
+      title: 'Motivos de perda',
+      reasons: state.pipeline.lost_reasons,
+    };
+    draw();
+  },
+  onCloseDialog: () => {
+    state.dialog = null;
+    draw();
+  },
+  onSaveOpportunity: async (card, data, key) => {
+    await workspaceApi(
+      '/api/channels/' +
+        encodeURIComponent(card.channel!) +
+        '/conversations/' +
+        encodeURIComponent(card.id!) +
+        '/crm',
+      'PATCH',
+      data,
+      key,
+    );
+    state.dialog = null;
+    draw();
+    await loadCrmView();
+  },
+  onSaveStages: async (revision, draft: Stage[], targets) => {
+    await workspaceApi('/api/workspace/crm/stages', 'PUT', {
+      revision,
+      stages: draft.map((stage) => ({
+        ...stage,
+        id: stage.id || undefined,
+        is_default_initial: Boolean(stage.is_default_initial),
+        is_system_booking: Boolean(stage.is_system_booking),
+        is_system_qualifying: Boolean(stage.is_system_qualifying),
+      })),
+      target_stage_ids: Object.fromEntries(Object.entries(targets).filter(([, value]) => value)),
+    });
+    state.dialog = null;
+    draw();
+    await loadCrmView();
+  },
+  onSaveLossReasons: async (lost_reasons) => {
+    await workspaceApi('/api/workspace/crm/lost-reasons', 'PUT', { lost_reasons });
+    state.dialog = null;
+    draw();
+    await loadCrmView();
+  },
+};
 
-function manageLoss() {
-  if (!current) return;
-  openDialog(
-    'Motivos de perda',
-    h(LossReasons, {
-      reasons: current.lost_reasons,
-      onSave: async (lost_reasons) => {
-        await workspaceApi('/api/workspace/crm/lost-reasons', 'PUT', { lost_reasons });
-        dialog?.close();
-        await reload();
-      },
-    }),
-  );
-}
-
-drawFilters();
-document.getElementById('crmKanban')?.addEventListener('click', () => {
-  mode = 'kanban';
-  void reload();
-});
-document.getElementById('crmList')?.addEventListener('click', () => {
-  mode = 'list';
-  void reload();
-});
-document.getElementById('crmManageStages')?.addEventListener('click', manageStages);
-document.getElementById('crmManageLoss')?.addEventListener('click', manageLoss);
-document.getElementById('crmDialogClose')?.addEventListener('click', () => dialog?.close());
-Object.assign(window, { loadCrmView: reload });
+registerScreen('crm', loadCrmView);
+draw();

@@ -11,17 +11,27 @@ const sources = [
   { value: 'unattributed', label: 'Sem atribuição' },
 ];
 
-/** Filtros do Funil. Os valores ficam nos campos do formulário; quem envia lê o FormData. */
+export type PipelineFilterValues = {
+  search: string;
+  tag: string;
+  source: string;
+  from: string;
+  to: string;
+};
+
+/** Filtros controlados do Funil. */
 export function PipelineFilters({
   tags,
-  tag,
+  values,
   tracking,
+  onChange,
   onSubmit,
 }: {
   tags: { id: string; name: string }[];
-  tag: string;
+  values: PipelineFilterValues;
   tracking: boolean;
-  onSubmit: (form: HTMLFormElement) => void;
+  onChange: (patch: Partial<PipelineFilterValues>) => void;
+  onSubmit: () => void;
 }) {
   return (
     <form
@@ -30,7 +40,7 @@ export function PipelineFilters({
       class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-end gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(event.currentTarget);
+        onSubmit();
       }}
     >
       <FieldShell id="crm-filter-search" label="Buscar">
@@ -40,6 +50,8 @@ export function PipelineFilters({
           type="search"
           maxLength={120}
           placeholder="Nome ou telefone"
+          value={values.search}
+          onInput={(event) => onChange({ search: event.currentTarget.value })}
           class={cx(controlClass, 'h-11')}
         />
       </FieldShell>
@@ -48,7 +60,8 @@ export function PipelineFilters({
           id="crm-filter-tag"
           name="tag"
           labelledBy="crm-filter-tag-label"
-          value={tags.some((item) => item.id === tag) ? tag : ''}
+          value={tags.some((item) => item.id === values.tag) ? values.tag : ''}
+          onChange={(event) => onChange({ tag: event.currentTarget.value })}
           options={[
             { value: '', label: 'Todas' },
             ...tags.map((item) => ({ value: item.id, label: item.name })),
@@ -60,15 +73,30 @@ export function PipelineFilters({
           id="crm-filter-source"
           name="source"
           labelledBy="crm-filter-source-label"
-          defaultValue=""
+          value={values.source}
+          onChange={(event) => onChange({ source: event.currentTarget.value })}
           options={sources}
         />
       </FieldShell>
       <FieldShell id="crm-filter-from" label="Entrada a partir de">
-        <input id="crm-filter-from" name="from" type="date" class={cx(controlClass, 'h-11')} />
+        <input
+          id="crm-filter-from"
+          name="from"
+          type="date"
+          value={values.from}
+          onInput={(event) => onChange({ from: event.currentTarget.value })}
+          class={cx(controlClass, 'h-11')}
+        />
       </FieldShell>
       <FieldShell id="crm-filter-to" label="Entrada até">
-        <input id="crm-filter-to" name="to" type="date" class={cx(controlClass, 'h-11')} />
+        <input
+          id="crm-filter-to"
+          name="to"
+          type="date"
+          value={values.to}
+          onInput={(event) => onChange({ to: event.currentTarget.value })}
+          class={cx(controlClass, 'h-11')}
+        />
       </FieldShell>
       <Button type="submit" variant="primary" class="h-11">
         Filtrar

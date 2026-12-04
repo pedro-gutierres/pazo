@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
+import {
+  CrmScreen,
+  type CrmScreenActions,
+  type CrmScreenState,
+} from '../../src/client/crm/crm-screen';
 import { type Card, purchaseHistory, type Stage } from '../../src/client/crm/crm-shared';
 import { OpportunityForm } from '../../src/client/crm/opportunity-form';
 import { PipelineBoard, type PipelineBoardState } from '../../src/client/crm/pipeline-board';
@@ -277,4 +282,83 @@ test('Histórico de compras anteriores aparece só para quem já comprou em outr
     purchaseHistory({ previous_sale_count: 2, previous_sales_cents: 16000 }),
     /^Já comprou 2× · R\$\s?160,00$/,
   );
+});
+
+test('CrmScreen controla filtros, modos de exibição, permissões e janelas modais', () => {
+  const dom = preactDom();
+  const events: unknown[][] = [];
+  const actions: CrmScreenActions = {
+    onMode: (mode) => events.push(['mode', mode]),
+    onFilterChange: (patch) => events.push(['filter', patch]),
+    onFilterSubmit: () => events.push(['submit']),
+    onEdit: (item) => events.push(['edit', item.id]),
+    onOpenChat: (item) => events.push(['chat', item.id]),
+    onPage: (next) => events.push(['page', next]),
+    onStagePage: (stageId, next) => events.push(['stagePage', stageId, next]),
+    onManageStages: () => events.push(['stages']),
+    onManageLoss: () => events.push(['loss']),
+    onCloseDialog: () => events.push(['close']),
+    onSaveOpportunity: async () => {},
+    onSaveStages: async () => {},
+    onSaveLossReasons: async () => {},
+  };
+  const baseState: CrmScreenState = {
+    mode: 'kanban',
+    page: 1,
+    stagePages: new Map(),
+    filters: { search: '', tag: '', source: '', from: '', to: '' },
+    tracking: true,
+    canManage: false,
+    status: '',
+    pipeline: {
+      stages,
+      revision: 'r1',
+      lost_reasons: ['Preço'],
+      cards: [card()],
+      tags: [{ id: 't1', name: 'Botox' }],
+      totals: [{ stage_id: 'novo', count: 1, value_cents: 15000 }],
+      page_size: 50,
+    },
+    dialog: null,
+  };
+  try {
+    render(h(CrmScreen, { state: baseState, actions }), dom.container);
+    assert.ok(dom.container.querySelector('#crmManageStages')!.classList.contains('hidden'));
+    assert.equal(dom.container.querySelector('#crmKanban')!.getAttribute('aria-pressed'), 'true');
+    dom.container.querySelector<HTMLButtonElement>('#crmList')!.click();
+    const search = dom.container.querySelector<HTMLInputElement>('#crm-filter-search')!;
+    search.value = 'Ana';
+    search.dispatchEvent(new (globalThis as any).window.Event('input'));
+    dom.container
+      .querySelector<HTMLFormElement>('#crmFilters')!
+      .dispatchEvent(new (globalThis as any).window.Event('submit', { cancelable: true }));
+
+    render(
+      h(CrmScreen, {
+        state: {
+          ...baseState,
+          canManage: true,
+          dialog: { seq: 1, kind: 'loss', title: 'Motivos de perda', reasons: ['Preço'] },
+        },
+        actions,
+      }),
+      dom.container,
+    );
+    assert.equal(
+      dom.container.querySelector('#crmManageStages')!.classList.contains('hidden'),
+      false,
+    );
+    const dialog = dom.container.querySelector<HTMLDialogElement>('#crmDialog')!;
+    assert.equal(dialog.open, true);
+    assert.equal(dom.container.querySelector('#crmDialogTitle')!.textContent, 'Motivos de perda');
+    dom.container.querySelector<HTMLButtonElement>('#crmDialogClose')!.click();
+    assert.deepEqual(events, [
+      ['mode', 'list'],
+      ['filter', { search: 'Ana' }],
+      ['submit'],
+      ['close'],
+    ]);
+  } finally {
+    dom.cleanup();
+  }
 });

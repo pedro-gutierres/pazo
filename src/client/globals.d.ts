@@ -223,7 +223,6 @@ declare global {
     loadTrackingView?: () => Promise<void>;
     loadTeamView?: () => Promise<void>;
     closeTeamEditMemberModal?: () => void;
-    loadCrmView?: () => Promise<void>;
     leaveAttendancePage?: () => void;
     refreshAttendanceControls?: () => void;
     selectAttendanceChannel?: (

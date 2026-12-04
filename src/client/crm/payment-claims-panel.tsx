@@ -1,6 +1,7 @@
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button } from '../components';
+import { hasScreen, loadScreen } from '../core/screens';
 
 export type PaymentClaim = {
   id: string;
@@ -154,7 +155,7 @@ async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
       if (response.status === 409) void refreshPaymentClaims(true);
       return;
     }
-    if (window.loadCrmView) await window.loadCrmView();
+    if (hasScreen('crm')) await loadScreen('crm');
     else await refreshPaymentClaims(true);
   } catch {
     paint(null, 'Sem conexão. Tente de novo.');

@@ -274,7 +274,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     } else if (tabId === 'tracking') {
       void window.loadTrackingView?.();
     } else if (tabId === 'crm') {
-      void window.loadCrmView?.();
+      void loadScreen('crm');
     } else if (tabId === 'followup') {
       void loadScreen('followup');
     } else if (tabId === 'settings' && hasWorkspace && route) {
