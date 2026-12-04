@@ -6,6 +6,7 @@ import { resolvePortalHost, type RequestPortalContext } from '../account/portal-
 import { handleWorkspaceRoutes } from '../account/workspace';
 import { stripeWebhook } from '../billing';
 import { serveInstagramMedia } from '../channels';
+import { AppError } from '../shared/errors';
 import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
@@ -182,6 +183,16 @@ export async function dispatchRequest(
   env: Env,
   ctx?: ExecutionContext,
 ): Promise<Response> {
+  try {
+    return await routeRequest(request, env, ctx);
+  } catch (error) {
+    if (error instanceof AppError)
+      return jsonResponse({ error: error.message, code: error.code }, error.status);
+    throw error;
+  }
+}
+
+async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const isSecure = url.protocol === 'https:';
 

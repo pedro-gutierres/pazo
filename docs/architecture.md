@@ -100,6 +100,9 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 
 - `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/account/csrf.ts`), processa filas e delega crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/shared/scheduler.ts`. `src/db.ts` consolida a superfície pública de consultas.
 - As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `team.ts`, `profile.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `rules.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `overview.ts`, `media.ts`).
+- `readJsonBody`, em `src/shared/http.ts`, limita o corpo da requisição em bytes e
+  confere o JSON com o esquema Valibot da rota. O dispatcher converte `AppError`
+  em resposta JSON `{ error, code }` com o status informado no erro.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
 - O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 

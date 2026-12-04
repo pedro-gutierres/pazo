@@ -1,3 +1,6 @@
+import { getDotPath, safeParse, type BaseIssue, type BaseSchema, type InferOutput } from 'valibot';
+import { AppError } from './errors';
+
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' https://connect.facebook.net https://js.stripe.com",
@@ -103,6 +106,8 @@ export async function verifyWebhookToken(
   return timingSafeEqual(actual, configured);
 }
 
+class BodyTooLargeError extends RangeError {}
+
 export async function readBounded(
   body: ReadableStream<Uint8Array> | null,
   max: number,
@@ -117,8 +122,8 @@ export async function readBounded(
       if (done) break;
       size += value.byteLength;
       if (size > max) {
-        await reader.cancel();
-        throw new RangeError('Conteúdo maior que o limite permitido.');
+        await reader.cancel().catch(() => undefined);
+        throw new BodyTooLargeError('Conteúdo maior que o limite permitido.');
       }
       chunks.push(value);
     }
@@ -132,4 +137,36 @@ export async function readBounded(
     offset += chunk.byteLength;
   }
   return bytes.buffer;
+}
+
+export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(
+  request: Request,
+  schema: Schema,
+  maxBytes: number,
+): Promise<InferOutput<Schema>> {
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await readBounded(request.body, maxBytes);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError)
+      throw new AppError(413, 'BODY_TOO_LARGE', error.message);
+    throw error;
+  }
+
+  let input: unknown;
+  try {
+    input = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes));
+  } catch {
+    throw new AppError(400, 'INVALID_JSON', 'Envie um corpo com JSON válido.');
+  }
+
+  const result = safeParse(schema, input, { abortEarly: true });
+  if (result.success) return result.output;
+
+  const field = getDotPath(result.issues[0]);
+  const message =
+    field && /^[\p{L}\p{N}_.-]{1,120}$/u.test(field)
+      ? `Confira o campo “${field}”.`
+      : 'O corpo da requisição tem formato inválido.';
+  throw new AppError(400, 'INVALID_BODY', message);
 }

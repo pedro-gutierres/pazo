@@ -4,6 +4,7 @@ import path from 'node:path';
 import worker from '../../src/index';
 import { createSessionToken, hashPassword } from '../../src/account/auth';
 import { ROUTE_TABLE } from '../../src/routes/dispatcher';
+import { AppError } from '../../src/shared/errors';
 import { handleScheduled, runNamedTasks } from '../../src/shared/scheduler';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
@@ -54,6 +55,39 @@ async function seedOwnerAndTeam(db: MockD1Database) {
     .run(owner.id);
   return { ownerId: owner.id };
 }
+
+test('Dispatcher padroniza AppError e encaminha erros inesperados ao tratamento do Worker', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  const env = createEnv(db);
+  const accountRoute = ROUTE_TABLE.find(({ name }) => name === 'account');
+  assert.ok(accountRoute);
+  class ConfigurationError extends AppError {}
+  t.mock.method(accountRoute, 'handle', async ({ request }: { request: Request }) => {
+    if (request.method === 'GET') throw new Error('Detalhe interno');
+    throw new ConfigurationError(409, 'CONFIGURATION_CHANGED', 'A configuração mudou.');
+  });
+  const log = t.mock.method(console, 'error', () => {});
+  const route = 'https://pazo.dev/api/auth/login';
+  const conflict = await worker.fetch(
+    new Request(route, { method: 'POST', headers: { 'X-Requested-With': 'Pazo' } }),
+    env,
+  );
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(await conflict.json(), {
+    error: 'A configuração mudou.',
+    code: 'CONFIGURATION_CHANGED',
+  });
+  assert.equal(log.mock.callCount(), 0);
+
+  const failure = await worker.fetch(new Request(route), env);
+  assert.equal(failure.status, 500);
+  assert.deepEqual(await failure.json(), {
+    error: 'Erro interno temporário no servidor.',
+    code: 'INTERNAL_ERROR',
+  });
+  assert.equal(log.mock.callCount(), 1);
+});
 
 test('CSRF bloqueia mutações cross-site, Origin divergente e cookie sem X-Requested-With, permitindo requisições legítimas e Bearer', async () => {
   const db = new MockD1Database();
