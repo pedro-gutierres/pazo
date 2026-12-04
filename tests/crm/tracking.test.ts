@@ -21,6 +21,7 @@ import type { Env, InboundJob } from '../../src/shared/types';
 import { verifyWebhookDestination } from '../../src/crm/webhook-destination';
 import { extractJobs } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
+import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 
 const phoneId = '123456789';
 const phone = '5511999887766';
@@ -266,6 +267,26 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
   });
   assert.equal(testEvent.status, 200);
   assert.equal(((await testEvent.json()) as { success: boolean }).success, true);
+  db.sqlite
+    .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
+      VALUES('b','instagram','17840000000000555',?,datetime('now'),1)`)
+    .run(await encryptTenantTokenForEnv('other-ig-token', env));
+  assert.equal(
+    (
+      await otherOwner(events, 'PATCH', {
+        meta_instagram_dataset_id: '901',
+        meta_instagram_test_event_code: 'OTHER_TEST',
+      })
+    ).status,
+    200,
+  );
+  await assertNotFoundWithoutChanges(
+    db,
+    () =>
+      otherOwner(events + '/capi-test', 'POST', { channel: 'instagram', conversation_id: organic }),
+    'Teste da CAPI do Instagram com conversa de outro negócio',
+  );
+  assert.equal(sent.length, 1);
   assert.equal(sent[0].test_event_code, 'TESTIG');
   assert.deepEqual(sent[0].data[0].user_data, {
     instagram_business_account_id: profile,
@@ -312,7 +333,11 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
   );
 
   const conversion = `/api/channels/instagram/conversations/${paid}/conversion`;
-  assert.equal((await otherOwner(conversion, 'POST', { value: 25 }, 'separate')).status, 404);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => otherOwner(conversion, 'POST', { value: 25 }, 'separate'),
+    'POST ' + conversion,
+  );
   assert.equal((await owner(conversion, 'POST', { value: 25 })).status, 400);
   assert.equal((await owner(conversion, 'POST', { value: 25 }, 'bad key')).status, 400);
   const sales = await Promise.all([
@@ -540,7 +565,11 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   const post = chats + '/' + id + '/conversion';
   assert.equal((await member(events)).status, 403);
   assert.equal((await member(hooks, 'POST', {})).status, 403);
-  assert.equal((await outsider(post, 'POST', { value: 10 })).status, 404);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => outsider(post, 'POST', { value: 10 }, 'separate'),
+    'POST ' + post,
+  );
   assert.equal((await owner(events, 'PATCH', { meta_capi_enabled: true })).status, 400);
   const configBody = {
     meta_capi_enabled: true,
@@ -630,6 +659,21 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   assert.equal(JSON.parse(String(requests.at(-1)?.init.body)).test_event_code, 'TEST_ONLY');
   assert.equal(
     (
+      await outsider(events, 'PATCH', {
+        meta_dataset_id: '457',
+        meta_access_token: 'other-test-token',
+        meta_test_event_code: 'OTHER_TEST',
+      })
+    ).status,
+    200,
+  );
+  await assertNotFoundWithoutChanges(
+    db,
+    () => outsider(events + '/capi-test', 'POST', { conversation_id: id }),
+    'Teste da CAPI do WhatsApp com conversa de outro negócio',
+  );
+  assert.equal(
+    (
       await owner(
         hooks + '/' + ((await (await owner(events)).json()) as any).webhooks[0].id,
         'DELETE',
@@ -641,6 +685,33 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   assert.equal((await member(post, 'POST', { value: 20 }, 'second-sale')).status, 201);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 2);
   assert.equal(requests.length, 3);
+});
+
+test('Destino de webhook de outro negócio não pode ser editado, excluído ou testado', async (t) => {
+  const { db, env } = setup();
+  seedWorkspace(db, 'b');
+  const owner = await login(db, env, 'owner');
+  const other = await login(db, env, 'owner', 'b');
+  addHook(db);
+  const upstream = t.mock.method(globalThis, 'fetch', () => assert.fail('Envio indevido'));
+  const response = await owner(events);
+  assert.equal(response.status, 200);
+  const { webhooks } = (await response.json()) as { webhooks: { id: string }[] };
+  assert.equal(webhooks.length, 1);
+  const route = hooks + '/' + webhooks[0].id;
+
+  await assertNotFoundWithoutChanges(
+    db,
+    () => other(route, 'PATCH', { name: 'Alterado' }),
+    'PATCH ' + route,
+  );
+  await assertNotFoundWithoutChanges(db, () => other(route, 'DELETE'), 'DELETE ' + route);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => other(route + '/test', 'POST'),
+    'POST ' + route + '/test',
+  );
+  assert.equal(upstream.mock.callCount(), 0);
 });
 
 test('blocks private HTTP destinations and inconclusive DNS, and bounds retry and retention', async (t) => {

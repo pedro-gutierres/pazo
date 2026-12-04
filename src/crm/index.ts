@@ -12,6 +12,7 @@ export {
   requiredText,
   type Actor,
   type Input,
+  type StageKind,
 } from './crm-repo';
 export {
   pendingPaymentClaims,

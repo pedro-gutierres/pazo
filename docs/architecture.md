@@ -73,6 +73,10 @@ para leitura no histórico.
 - As rotas de Regras, Catálogo e Agenda procuram recursos no negócio da sessão. Um ID
   ausente nesse negócio recebe `404`, inclusive em exclusões e nos vínculos com outros
   recursos. Dados inválidos e seleções locais sem os requisitos da operação recebem `400`.
+- Conversas, mídia privada, estágios do Funil, pagamentos informados, passos de Follow-up
+  e destinos do Rastreamento também são consultados no negócio da sessão. A API retorna
+  `404` para recursos ausentes nesse negócio. Um pagamento do próprio negócio que já foi
+  resolvido recebe `409`. O histórico de envios de Follow-up lista os envios do negócio.
 
 ## Caminho de uma mensagem
 

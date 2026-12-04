@@ -24,6 +24,8 @@ import {
   type ReplyRun,
 } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
+import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/tenant-access';
+import { crmStages, recordPaymentClaim } from '../../src/crm';
 import type { Env, InboundJob } from '../../src/shared/types';
 
 const crm = '/api/workspace/crm';
@@ -278,7 +280,11 @@ test('members can move cards and register sales with tracking disabled, while st
   assert.equal((await member(crm + '/stages', 'PUT', {})).status, 403);
   assert.equal((await member(follow + '/config', 'GET')).status, 403);
   assert.equal((await member(path + '/crm', 'PATCH', { followup_paused: true })).status, 200);
-  assert.equal((await other(path + '/crm', 'PATCH', { stage_id: won.id })).status, 404);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => other(path + '/crm', 'PATCH', { stage_id: won.id }),
+    'PATCH ' + path + '/crm',
+  );
   assert.equal((await member(path + '/crm', 'PATCH', { stage_id: lost.id })).status, 400);
   const stages = state.stages
     .filter((stage: any) => stage.id !== initial.id)
@@ -337,6 +343,149 @@ test('members can move cards and register sales with tracking disabled, while st
     201,
   );
   assert.equal(((await (await member(path + '/messages')).json()) as any).crm.stage_kind, 'lost');
+});
+
+test('Funil rejeita estágios de outro negócio nos cartões e na edição de estágios', async (t) => {
+  const { env, owner, other, rejectForeignId } = await tenantAccessFixture(t);
+  const foreignStage = (await crmStages(env.DB, owner.id)).find((stage) => stage.kind === 'open')!;
+  const local = await ensureConversation(
+    env.DB,
+    other.id,
+    'whatsapp',
+    other.phoneNumberId,
+    patient,
+  );
+  await rejectForeignId('PATCH', conversations + '/' + local.id + '/crm', {
+    stage_id: foreignStage.id,
+  });
+
+  const pipeline = await other.call('GET', crm + '/pipeline');
+  assert.equal(pipeline.status, 200);
+  const { revision, stages } = (await pipeline.json()) as {
+    revision: string;
+    stages: Awaited<ReturnType<typeof crmStages>>;
+  };
+  const stageInputs = stages.map((stage) => ({
+    ...stage,
+    is_default_initial: Boolean(stage.is_default_initial),
+    is_system_booking: Boolean(stage.is_system_booking),
+    is_system_qualifying: Boolean(stage.is_system_qualifying),
+  }));
+  const removable = stages.find((stage) => stage.kind === 'open' && !stage.is_default_initial)!;
+  const retained = stages.find((stage) => stage.is_default_initial)!;
+  const route = crm + '/stages';
+  await rejectForeignId('PUT', route, {
+    revision,
+    stages: stageInputs.map((stage) =>
+      stage.id === removable.id ? { ...stage, id: foreignStage.id } : stage,
+    ),
+  });
+  const remaining = stageInputs.filter((stage) => stage.id !== removable.id);
+  await rejectForeignId('PUT', route, {
+    revision,
+    stages: remaining,
+    target_stage_ids: { [foreignStage.id]: retained.id },
+  });
+  await rejectForeignId('PUT', route, {
+    revision,
+    stages: remaining,
+    target_stage_ids: { [removable.id]: foreignStage.id },
+  });
+});
+
+test('Pagamento informado só pode ser confirmado ou descartado pelo negócio que o recebeu', async (t) => {
+  const { env, owner, rejectForeignId } = await tenantAccessFixture(t);
+  const conversation = await ensureConversation(
+    env.DB,
+    owner.id,
+    'whatsapp',
+    owner.phoneNumberId,
+    patient,
+  );
+  await recordPaymentClaim(env.DB, {
+    tenantId: owner.id,
+    conversationId: conversation.id,
+    productId: 'guia',
+    productName: 'Guia',
+    valueCents: 1500,
+  });
+  const route = crm + '/payment-claims';
+  const list = await owner.call('GET', route);
+  assert.equal(list.status, 200);
+  const {
+    claims: [claim],
+  } = (await list.json()) as { claims: { id: string }[] };
+  await rejectForeignId('POST', route, { id: claim.id, confirm: true });
+  await rejectForeignId('POST', route, { id: claim.id, confirm: false });
+  assert.equal((await owner.call('POST', route, { id: claim.id, confirm: true })).status, 200);
+});
+
+test('Follow-up rejeita estágios e passos de outro negócio ao salvar a sequência', async () => {
+  const { db, env } = setup();
+  await tenant(db, env);
+  await tenant(db, env, 'b');
+  const owner = await login(db, env, 'owner');
+  const other = await login(db, env, 'owner', 'b');
+  const route = follow + '/config';
+  const saved = await owner(route, 'PUT', { steps: [textStep] });
+  assert.equal(saved.status, 200);
+  const {
+    steps: [step],
+    stages: [stage],
+  } = (await saved.json()) as {
+    steps: { id: string }[];
+    stages: { id: string }[];
+  };
+  await assertNotFoundWithoutChanges(
+    db,
+    () => other(route, 'PUT', { steps: [{ ...textStep, allowed_stage_ids: [stage.id] }] }),
+    'PUT /config com estágio de outro negócio',
+  );
+  await assertNotFoundWithoutChanges(
+    db,
+    () => other(route, 'PUT', { steps: [{ ...textStep, id: step.id }] }),
+    'PUT /config com passo de outro negócio',
+  );
+  assert.equal((await owner(route, 'PUT', { steps: [{ ...textStep, id: step.id }] })).status, 200);
+});
+
+test('A listagem de envios de Follow-up traz apenas os envios do negócio autenticado', async (t) => {
+  t.mock.method(Date, 'now', () => fakeTime);
+  const { db, env } = setup();
+  await tenant(db, env);
+  await tenant(db, env, 'b');
+  const other = await login(db, env, 'owner', 'b');
+  const draft = await consentAndDraft(db, env);
+  const route = follow + '/jobs';
+  const own = await draft.owner(route);
+  assert.equal(own.status, 200);
+  type Job = { id: string; conversation_id: string };
+  const jobs = (await own.json()) as { upcoming: Job[] };
+  assert.deepEqual(
+    jobs.upcoming.map((job) => job.conversation_id),
+    [draft.conversationId],
+  );
+  const checkOtherBusiness = async () => {
+    const changes = db.sqlite.prepare('SELECT total_changes() AS total');
+    const before = changes.get()?.total;
+    const response = await other(route);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { upcoming: [], recent: [] });
+    assert.equal(changes.get()?.total, before);
+  };
+  await checkOtherBusiness();
+
+  db.sqlite
+    .prepare("UPDATE followup_jobs SET status='canceled' WHERE id=?")
+    .run(jobs.upcoming[0].id);
+  const history = await draft.owner(route);
+  assert.equal(history.status, 200);
+  const { recent } = (await history.json()) as { recent: Job[] };
+  assert.deepEqual(
+    recent.map((job) => job.id),
+    [jobs.upcoming[0].id],
+  );
+  await checkOtherBusiness();
 });
 
 test('confirmed AI reply promotes once, applies three tags and creates a single cycle; new and late inbound cancel it', async (t) => {

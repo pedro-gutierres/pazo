@@ -13,6 +13,7 @@ import { processWhatsAppSyncRequests, receiveWhatsAppCoexistence } from '../../s
 import { ensureConversation } from '../../src/channels';
 import { recordWhatsAppInbound } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
+import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -830,6 +831,16 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     const contacts = '/api/channels/whatsapp/conversations/contacts?q=Maria';
     assert.equal(((await (await api(contacts)).json()) as any).contacts[0].contact_id, customer);
     assert.deepEqual(((await (await api(contacts, undefined, beta)).json()) as any).contacts, []);
+    const openContact = '/api/channels/whatsapp/conversations/contacts';
+    const selected = { contact_id: customer };
+    await assertNotFoundWithoutChanges(
+      db,
+      () => api(openContact, selected, beta),
+      'POST ' + openContact,
+    );
+    assert.deepEqual(await (await api(openContact, selected)).json(), {
+      conversation_id: conversation.id,
+    });
 
     const imageId = 'wamid-imported-image';
     await deliver('history', {

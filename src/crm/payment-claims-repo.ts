@@ -40,13 +40,14 @@ export async function recordPaymentClaim(
     .run();
 }
 
-const claimSelect = `SELECT p.id,p.conversation_id,c.channel,c.contact_name,c.external_contact_id,
-  p.product_name,p.value_cents,p.created_at FROM payment_claims p
+const claimColumns = `p.id,p.conversation_id,c.channel,c.contact_name,c.external_contact_id,
+  p.product_name,p.value_cents,p.created_at`;
+const claimTables = `FROM payment_claims p
   JOIN conversations c ON c.id=p.conversation_id AND c.tenant_id=p.tenant_id`;
 
 export async function pendingPaymentClaims(db: D1Database, tenantId: string) {
   const { results } = await db
-    .prepare(`${claimSelect} WHERE p.tenant_id=?1 AND p.status='pending'
+    .prepare(`SELECT ${claimColumns} ${claimTables} WHERE p.tenant_id=?1 AND p.status='pending'
       ORDER BY p.created_at LIMIT 100`)
     .bind(tenantId)
     .all<PaymentClaim>();
@@ -65,10 +66,12 @@ export async function resolvePaymentClaim(
   },
 ) {
   const claim = await db
-    .prepare(`${claimSelect} WHERE p.tenant_id=?1 AND p.id=?2 AND p.status='pending'`)
+    .prepare(`SELECT ${claimColumns},p.status ${claimTables} WHERE p.tenant_id=?1 AND p.id=?2`)
     .bind(input.tenantId, input.id)
-    .first<PaymentClaim>();
-  if (!claim) throw new CrmInputError('Este pagamento já foi resolvido. Atualize a página.', 409);
+    .first<PaymentClaim & { status: string }>();
+  if (!claim) throw new CrmInputError('Pagamento informado não encontrado.', 404);
+  if (claim.status !== 'pending')
+    throw new CrmInputError('Este pagamento já foi resolvido. Atualize a página.', 409);
   const resolve = db
     .prepare(`UPDATE payment_claims SET status=?3,resolved_at=datetime('now'),resolved_by=?4
       WHERE tenant_id=?1 AND id=?2 AND status='pending'`)

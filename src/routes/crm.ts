@@ -21,6 +21,7 @@ import {
   resolvePaymentClaim,
   type Actor,
   type Input,
+  type StageKind,
 } from '../crm';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 import { followupAudit, followupRules, replaceFollowupRules } from '../crm/followup-repo';
@@ -97,12 +98,11 @@ function mapping(value: unknown) {
 }
 
 function validateRule(
-  value: unknown,
+  item: Input,
   position: number,
   tenant: Tenant,
-  open: Set<string>,
+  stages: ReadonlyMap<string, StageKind>,
 ): FollowupRule {
-  const item = object(value);
   const enabled = +booleanInput(item.enabled ?? true, 'Estado do passo');
   const delay = item.delay_minutes;
   if (typeof delay !== 'number' || !Number.isInteger(delay) || delay < 1 || delay > 43_200)
@@ -134,10 +134,14 @@ function validateRule(
   if (
     !Array.isArray(stageIds) ||
     stageIds.length > 30 ||
-    stageIds.some((id) => typeof id !== 'string' || !open.has(id))
+    stageIds.some((id) => typeof id !== 'string' || !id.trim())
   ) {
     throw new CrmInputError('Selecione estágios abertos do negócio.');
   }
+  if (stageIds.some((id) => !stages.has(id)))
+    throw new CrmInputError('Estágio não encontrado.', 404);
+  if (stageIds.some((id) => stages.get(id) !== 'open'))
+    throw new CrmInputError('Selecione estágios abertos do negócio.');
   const template = messageMode === 'meta_template';
   const message = template
     ? null
@@ -196,12 +200,18 @@ async function putFollowupConfig(request: Request, env: Env, tenant: Tenant) {
   const input = await readInput(request);
   if (!Array.isArray(input.steps) || input.steps.length > 5)
     throw new CrmInputError('Informe até cinco passos de follow-up.');
-  const open = new Set(
-    (await crmStages(env.DB, tenant.id))
-      .filter((stage) => stage.kind === 'open')
-      .map((stage) => stage.id),
-  );
-  const rules = input.steps.map((value, position) => validateRule(value, position, tenant, open));
+  const [stages, previous] = await Promise.all([
+    crmStages(env.DB, tenant.id),
+    followupRules(env.DB, tenant.id),
+  ]);
+  const stageKinds = new Map(stages.map(({ id, kind }) => [id, kind]));
+  const savedIds = new Set(previous.map(({ id }) => id));
+  const rules = input.steps.map((value, position) => {
+    const item = object(value);
+    if (item.id !== undefined && !savedIds.has(requiredText(item.id, 100, 'ID do passo')))
+      throw new CrmInputError('Passo de follow-up não encontrado.', 404);
+    return validateRule(item, position, tenant, stageKinds);
+  });
   if (rules.some((rule) => rule.message_mode === 'meta_template')) {
     const token = await connectedFollowupToken(tenant, env);
     const templates = await listMetaTemplates(env, tenant.waba_id!, token);
@@ -219,7 +229,6 @@ async function putFollowupConfig(request: Request, env: Env, tenant: Tenant) {
         Object.fromEntries(Object.entries(rule).sort(([a], [b]) => a.localeCompare(b))),
       ),
     );
-  const previous = await followupRules(env.DB, tenant.id);
   if (layout(previous) === layout(rules)) return jsonResponse(await followupConfig(env, tenant));
 
   await replaceFollowupRules(env.DB, tenant, previous, rules);

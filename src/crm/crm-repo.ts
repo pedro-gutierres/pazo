@@ -124,6 +124,10 @@ export async function replaceStages(db: D1Database, tenantId: string, input: Inp
   const desired = new Map(stages.map((stage) => [stage.id, stage]));
   const removed = previous.filter((stage) => !desired.has(stage.id));
   const replacements = input.target_stage_ids === undefined ? {} : object(input.target_stage_ids);
+  for (const [source, target] of Object.entries(replacements)) {
+    if (!byId.has(source) || (typeof target === 'string' && target.trim() && !byId.has(target)))
+      throw new CrmInputError('Estágio não encontrado.', 404);
+  }
   const revision = crypto.randomUUID();
   const statements = [
     db

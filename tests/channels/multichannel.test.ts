@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
+import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import {
   patchTenantConfig,
   isCrucialConfigComplete,
@@ -178,7 +179,11 @@ test('inbox cursor, search and direct lookup remain scoped to the workspace and 
     [opened.conversation_id],
   );
   assert.equal((await call('/' + opened.conversation_id)).status, 200);
-  assert.equal((await call('/' + opened.conversation_id, 'page-b')).status, 404);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => call('/' + opened.conversation_id, 'page-b'),
+    'Leitura direta de conversa de outro negócio',
+  );
   assert.equal((await call('/' + opened.conversation_id, 'page-a', 'instagram')).status, 404);
   assert.equal((await call('?cursor=invalid')).status, 400);
 });
@@ -376,10 +381,22 @@ test('channel conversation API uses IDs and rejects another business or channel'
   const detail = await call(`/api/channels/whatsapp/conversations/${a.id}/messages`);
   assert.equal(((await detail.json()) as any).messages[0].body, 'Olá');
   assert.equal((await call(`/api/channels/whatsapp/conversations/${ig.id}/messages`)).status, 404);
-  assert.equal(
-    (await call(`/api/channels/whatsapp/conversations/${other.id}/messages`)).status,
-    404,
-  );
+  const foreign = `/api/channels/whatsapp/conversations/${other.id}`;
+  for (const route of [
+    foreign,
+    foreign + '/messages',
+    foreign + '/sync',
+    '/api/channels/whatsapp/conversations/sync?active_conversation_id=' + other.id,
+  ]) {
+    await assertNotFoundWithoutChanges(db, () => call(route), 'GET ' + route);
+  }
+  for (const [suffix, payload] of [
+    ['pause', { paused: true }],
+    ['send', { text: 'Mensagem manual' }],
+  ] as const) {
+    const route = foreign + '/' + suffix;
+    await assertNotFoundWithoutChanges(db, () => call(route, 'POST', payload), 'POST ' + route);
+  }
   const sync = await call(
     `/api/channels/whatsapp/conversations/sync?active_conversation_id=${a.id}&last_id=0`,
   );
@@ -1099,11 +1116,26 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     const [inbound] = ((await messages.json()) as any).messages;
     assert.equal(inbound.media_type, 'image');
     assert.equal(inbound.attachments[0].media_type, 'audio');
-    const attachment =
-      '/api/media?msg_id=' + inbound.id + '&attachment=' + inbound.attachments[0].position;
+    const media = '/api/media?msg_id=' + inbound.id;
+    const attachment = media + '&attachment=' + inbound.attachments[0].position;
+    const mainImage = await call(media);
+    assert.equal(mainImage.status, 200);
+    assert.match(mainImage.headers.get('content-type') ?? '', /^image\//);
     assert.equal(await (await call(attachment)).text(), 'audio');
-    assert.equal((await call(attachment, {}, 'b')).status, 404);
-    assert.equal((await call(base + '/messages', {}, 'b')).status, 404);
+    for (const route of [media, attachment, base + '/messages']) {
+      await assertNotFoundWithoutChanges(db, () => call(route, {}, 'b'), 'GET ' + route);
+    }
+    for (const [action, payload] of [
+      ['pause', { paused: true }],
+      ['send', { text: 'Mensagem manual' }],
+    ] as const) {
+      const route = base + '/' + action;
+      await assertNotFoundWithoutChanges(
+        db,
+        () => call(route, { method: 'POST', body: JSON.stringify(payload) }, 'b'),
+        'POST ' + route,
+      );
+    }
     assert.equal(
       (await call('/api/channels/whatsapp/conversations/' + id + '/messages')).status,
       404,
@@ -1119,7 +1151,11 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     }
     assert.deepEqual(sentTypes, ['text', 'image', 'audio']);
     const mark = { method: 'PATCH', body: JSON.stringify({ returning_customer: true }) };
-    assert.equal((await call(base + '/customer-status', mark, 'b')).status, 404);
+    await assertNotFoundWithoutChanges(
+      db,
+      () => call(base + '/customer-status', mark, 'b'),
+      'PATCH ' + base + '/customer-status',
+    );
     assert.equal(
       (await call('/api/channels/whatsapp/conversations/' + id + '/customer-status', mark)).status,
       404,
