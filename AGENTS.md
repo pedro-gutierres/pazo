@@ -28,7 +28,7 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` pe
 | `src/views/` | Templates HTML renderizados no servidor (SSR). |
 | `src/client/` | Frontend TypeScript do painel compilado via `npm run build:client` para `public/js/` (não versionado no Git). Telas novas são componentes Preact (`.tsx`) montados com as peças de `src/client/components/`. |
 
-Use o `index.ts` de um domínio como sua fronteira pública para consumidores do backend. Dentro do domínio, importe o módulo responsável diretamente. O frontend deve importar apenas contratos, tipos ou funções que possam rodar no navegador, nunca um `index.ts` que traga dependências do Worker. Use `*-repo.ts` para persistência SQL/D1 e `*-contract.ts` para schemas e validações de contratos.
+Use o `index.ts` de um domínio como sua fronteira pública para consumidores do backend. Dentro do domínio, importe o módulo responsável diretamente. O frontend deve importar apenas contratos, tipos ou funções que possam rodar no navegador, nunca um `index.ts` que traga dependências do Worker. Use `*-repo.ts` para persistência SQL/D1 e `*-contract.ts` para schemas e validações de contratos. Toda rota que lê JSON usa um esquema Valibot no `*-contract.ts` do domínio, lê o corpo com `readJsonBody` (`src/shared/http.ts`) e deixa as regras de negócio no domínio, com erros que herdam de `AppError` (`src/shared/errors.ts`). O molde é a Equipe (`src/routes/team.ts`, `src/account/team-contract.ts` e `tests/account/team-input.test.ts`); detalhes em [Dados recebidos pela API](docs/architecture.md#dados-recebidos-pela-api).
 
 ## Regras de ouro para evolução do projeto
 

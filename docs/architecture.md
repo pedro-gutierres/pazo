@@ -100,46 +100,7 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 
 - `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/account/csrf.ts`), processa filas e delega crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/shared/scheduler.ts`. `src/db.ts` consolida a superfície pública de consultas.
 - As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages.ts`, `account.ts`, `team.ts`, `profile.ts`, `whatsapp-connect.ts`, `instagram-connect.ts`, `whatsapp-webhook.ts`, `instagram-webhook.ts`, `agenda.ts`, `catalog.ts`, `rules.ts`, `config.ts`, `conversations.ts`, `crm.ts`, `tracking.ts`, `overview.ts`, `media.ts`).
-- `readJsonBody`, em `src/shared/http.ts`, limita o corpo da requisição em bytes e
-  confere o JSON com o esquema Valibot da rota. O dispatcher converte `AppError`
-  em resposta JSON `{ error, code? }` com o status e os cabeçalhos do erro. Respostas
-  que precisam de campos adicionais, como dados de confirmação ou de nova tentativa,
-  são tratadas no fluxo que monta esses campos.
-- `src/agenda/agenda-contract.ts` descreve os corpos de profissionais, agendamentos
-  e confirmação de atendimento. As rotas limitam esses corpos a 32 KiB. Para excluir
-  um profissional ou agendamento, o ID pode vir no JSON ou na URL sem corpo.
-- `src/account/profile-contract.ts` descreve os corpos de atualização dos dados cadastrais
-  do negócio, do e-mail e da senha da conta. Essas rotas limitam o corpo a 32 KiB.
-- `src/account/auth-contract.ts` descreve os corpos de login, cadastro, verificação de
-  e-mail, recuperação e redefinição de senha. O limite é de 32 KiB. As rotas de login,
-  recuperação e redefinição verificam o limite de tentativas por IP antes da leitura.
-- `src/channels/core/conversation-contract.ts` descreve os corpos JSON de abertura de
-  contato no WhatsApp, situação do cliente, pausa da IA e envio manual de mensagem. A
-  abertura de contato, a situação do cliente e a pausa limitam o corpo a 32 KiB; o envio
-  de texto limita o JSON a 64 KiB, mantendo o envio `multipart/form-data` de mídia no
-  Instagram.
-- `businessConfigPatchBody` (`src/account/business-profile-contract.ts`) e
-  `src/channels/core/channel-config-contract.ts` descrevem os corpos de Configurações e do
-  vínculo de canal em Ativação. Os dois recusam campos desconhecidos e limitam o corpo a 32
-  KiB; limites de texto, opções e horários seguem em `validateBusinessPatch` e
-  `validateConfigPatch`.
-- `src/account/team-contract.ts` descreve os corpos da Equipe (portal, convite, membro e
-  aceite de convite) e `src/account/overview-contract.ts`, o teto mensal da Visão geral. O
-  limite é de 32 KiB; tamanhos de nome, papéis, e-mail e escopo de negócios seguem nos fluxos da
-  Equipe.
-- `src/crm/tracking-contract.ts` descreve os corpos do Rastreamento (configuração da CAPI e
-  regras de texto, destinos de webhook e teste da CAPI), com limite de 64 KiB, e o registro de
-  venda numa conversa, com 32 KiB. Formato de IDs, tamanhos, eventos válidos e o limite de 30
-  regras seguem em `src/routes/tracking.ts` e `src/crm/tracking-repo.ts`.
-- `src/account/workspace-contract.ts` descreve a criação e a edição de negócio (nome e
-  módulos) e `src/attendance/activation-contract.ts`, a ativação da IA por canal. O limite é
-  de 32 KiB; o tamanho do nome e os canais válidos seguem nos fluxos do domínio.
-- `src/agenda/agenda-contract.ts` também descreve os bloqueios da Agenda e o modo da agenda no
-  cadastro inicial (`/api/onboarding/agenda`). `src/billing/billing-contract.ts` descreve as
-  operações do Plano e a administração de ofertas; as regras de planos, ciclos e IDs da Stripe
-  seguem nos fluxos de `src/billing/`. Todos com limite de 32 KiB.
-- `readJsonBody` recusa uma lista onde o esquema espera um objeto, em qualquer nível do corpo,
-  porque os esquemas de objeto do Valibot aceitam listas.
+- Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
 - O teste [webhook → fila → IA → entrega](../tests/channels/webhook-queue-reply-e2e.test.ts) exercita ambos os canais, inclusive captura de falhas e retenção.
 
@@ -163,6 +124,59 @@ campo deve conter.
   2. Rodar a validação completa do [`AGENTS.md`](../AGENTS.md).
   3. Aplicar localmente (`npm run db:migrate:local`) e testar.
   4. Confirmar que o D1 remoto tem o schema esperado **antes** de publicar o Worker. `npm run deploy` faz essa verificação e para em caso de divergência. Um banco que já aplicou `0001_schema.sql` não recebe novas edições desse arquivo automaticamente.
+
+## Dados recebidos pela API
+
+Toda rota que lê um corpo JSON segue o mesmo caminho: esquema no contrato, leitura única e
+erro padronizado. O molde é a Equipe: [`src/routes/team.ts`](../src/routes/team.ts),
+[`src/account/team-contract.ts`](../src/account/team-contract.ts),
+[`src/account/team-repo.ts`](../src/account/team-repo.ts) e o teste
+[`tests/account/team-input.test.ts`](../tests/account/team-input.test.ts).
+
+1. **Esquema no contrato.** Descreva o corpo com Valibot no `*-contract.ts` do domínio. O
+   contrato roda no painel e no Worker, então não importa nada que dependa do Worker. O
+   esquema confere só o formato: tipos, campos obrigatórios e campos aceitos. Use
+   `v.strictObject` quando a rota recusa campos desconhecidos e `v.object` nos demais casos.
+   Exporte o tipo com `v.InferOutput` para o domínio receber a entrada já tipada.
+2. **Leitura única.** Leia o corpo com `readJsonBody(request, esquema, limite)`, de
+   `src/shared/http.ts`. Use 32 KiB, salvo quando a rota precisar de mais, como no envio de
+   texto em Conversas e no Rastreamento, que aceitam 64 KiB. A função responde:
+   - 413 `BODY_TOO_LARGE` acima do limite, contado em bytes;
+   - 400 `INVALID_JSON` para JSON malformado ou UTF-8 inválido;
+   - 400 `INVALID_BODY` para formato errado, com o nome do campo na mensagem ("Confira o
+     campo “workspace_ids.0”."), sem repetir o valor enviado.
+
+   `readJsonBody` também recusa uma lista onde o esquema espera um objeto, em qualquer nível
+   do corpo, porque os esquemas de objeto do Valibot aceitam listas.
+3. **Regras no domínio.** Regras de negócio, como tamanhos, opções válidas, horários e
+   permissões, ficam no domínio, com mensagens em português. Os erros voltados ao usuário
+   herdam de `AppError` (`src/shared/errors.ts`). O dispatcher converte esses erros em
+   `{ error, code? }` com o status do erro. Um `catch` de rota que trata erros desconhecidos
+   deve repassar o `AppError` (`if (error instanceof AppError) throw error;`), para não
+   transformá-lo em 400, 409 ou 500. Respostas com campos extras, como confirmações e novas
+   tentativas, são montadas no fluxo que conhece esses campos.
+4. **Testes.** Cada rota nova ou migrada ganha testes de: tipo errado (400 com o campo e
+   sem escrita no banco), JSON malformado, lista no lugar de objeto, corpo acima do limite
+   (413) e corpo válido com as regras de negócio preservadas.
+
+Contratos existentes:
+
+| Contrato | Rotas |
+|---|---|
+| `src/account/auth-contract.ts` | Login, cadastro, verificação de e-mail, recuperação e redefinição de senha. Login, recuperação e redefinição verificam as tentativas por IP antes da leitura. |
+| `src/account/profile-contract.ts` | Dados cadastrais do negócio, e-mail e senha da conta. |
+| `src/account/business-profile-contract.ts` (`businessConfigPatchBody`) | Configurações do negócio, com `v.strictObject`. Limites de texto, opções e horários ficam em `validateBusinessPatch`. |
+| `src/channels/core/channel-config-contract.ts` | Vínculo de regra e opções do canal em Ativação, com `v.strictObject`. |
+| `src/channels/core/conversation-contract.ts` | Abertura de contato no WhatsApp, situação do cliente, pausa da IA e envio de texto (64 KiB). A mídia do Instagram segue por `multipart/form-data`. |
+| `src/agenda/agenda-contract.ts` | Profissionais, agendamentos, confirmação de atendimento, bloqueios e modo da agenda no cadastro inicial. Na exclusão, o ID pode vir no JSON ou na URL sem corpo. |
+| `src/account/team-contract.ts` | Portal da equipe, convites, membros e aceite de convite. |
+| `src/account/overview-contract.ts` | Teto mensal de respostas na Visão geral. |
+| `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos). |
+| `src/attendance/activation-contract.ts` | Ativação da IA por canal. |
+| `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
+| `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
+
+O Funil e o Follow-up (`src/crm/crm-repo.ts`) ainda usam o validador manual `object()`.
 
 ## Formulários, confirmações e avisos
 
