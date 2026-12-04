@@ -44,39 +44,12 @@ export const businessTextLimits = {
   hours: 600,
 } as const;
 
-/** Campos que a página Configurações pode gravar no `bot_config`. */
-export const businessConfigFields = [
-  'business_name',
-  'business_description',
-  'team_structure',
-  'solo_identity_mode',
-  'offerings',
-  'in_person_location',
-  'product_delivery',
-  'delivery_details',
-  'hours_mode',
-  'online_service_details',
-  'solo_profile_name',
-  'solo_break_enabled',
-  'solo_break_start',
-  'solo_break_end',
-  'doctor_name',
-  'doctor_cro',
-  'schedule_days',
-  'hours',
-  'holiday_service',
-  'address',
-  'parking',
-  'insurance',
-  'delay_tolerance',
-  'clinical_rules',
-] as const;
-
 const clearableText = v.nullish(v.string());
 
 /**
- * Formato de cada campo do PATCH de Configurações; `null` apaga o campo. As regras de negócio
- * (limites, opções válidas e horários) ficam em `validateBusinessPatch`.
+ * Campos que a página Configurações pode gravar no `bot_config` e o formato de cada um;
+ * `null` apaga o campo. As regras de negócio (limites, opções válidas e horários) ficam em
+ * `validateBusinessPatch`.
  */
 const businessConfigFieldSchemas = {
   business_name: clearableText,
@@ -114,7 +87,11 @@ const businessConfigFieldSchemas = {
   insurance: clearableText,
   delay_tolerance: clearableText,
   clinical_rules: clearableText,
-} satisfies Record<(typeof businessConfigFields)[number], v.GenericSchema>;
+};
+
+/** Campos do `bot_config` que a página Configurações grava, já com o formato conferido. */
+const businessConfigFieldsBody = v.strictObject(businessConfigFieldSchemas);
+export type BusinessConfigPatch = v.InferOutput<typeof businessConfigFieldsBody>;
 
 /** Corpo do PATCH de /api/business/config: campos do `bot_config`, nome no painel e saúde. */
 export const businessConfigPatchBody = v.strictObject({
@@ -189,68 +166,56 @@ export function defaultServiceModality(cfg: Profile | undefined) {
 
 const TIME_HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-function enumList<T extends string>(value: unknown, allowed: readonly T[], message: string): T[] {
-  if (
-    !Array.isArray(value) ||
-    !value.length ||
-    value.some((item) => !allowed.includes(item)) ||
-    new Set(value).size !== value.length
-  )
-    throw new Error(message);
-  return value as T[];
+function validChoices(value: string[], allowed: readonly string[]) {
+  return (
+    value.length > 0 &&
+    value.every((item) => allowed.includes(item)) &&
+    new Set(value).size === value.length
+  );
 }
 
-/** Valida um PATCH da página Configurações. `null` apaga o campo. */
-export function validateBusinessPatch(patch: Record<string, unknown>) {
-  if (Object.keys(patch).some((key) => !(businessConfigFields as readonly string[]).includes(key)))
-    throw new Error('Campos de configuração inválidos.');
-  const set = (key: string) => patch[key] != null;
+/**
+ * Valida um PATCH da página Configurações. `null` apaga o campo. O formato é conferido pelo
+ * mesmo esquema da rota, para quem chamar o domínio sem passar por ela.
+ */
+export function validateBusinessPatch(input: Record<string, unknown>) {
+  if (!v.is(businessConfigFieldsBody, input)) throw new Error('Campos de configuração inválidos.');
+  const patch: BusinessConfigPatch = input;
 
   for (const [key, limit] of Object.entries(businessTextLimits)) {
-    const value = patch[key];
-    if (value == null) continue;
-    if (typeof value !== 'string' || value.length > limit)
+    const value = patch[key as keyof typeof businessTextLimits];
+    if (value != null && value.length > limit)
       throw new Error(`Revise o campo "${fieldNames[key] ?? key}": use até ${limit} caracteres.`);
   }
-  if (set('business_description') && !String(patch.business_description).trim())
+  if (patch.business_description != null && !patch.business_description.trim())
     throw new Error('Conte em uma frase o que o negócio faz.');
-  if (set('team_structure') && !['solo', 'team'].includes(String(patch.team_structure)))
+  if (patch.team_structure != null && !['solo', 'team'].includes(patch.team_structure))
     throw new Error('Informe se você trabalha sozinho ou possui equipe.');
-  if (
-    set('solo_identity_mode') &&
-    !['personal', 'brand'].includes(String(patch.solo_identity_mode))
-  )
+  if (patch.solo_identity_mode != null && !['personal', 'brand'].includes(patch.solo_identity_mode))
     throw new Error('Informe se você atende com seu próprio nome ou com uma marca.');
-  if (set('offerings'))
-    enumList(patch.offerings, businessOfferings, 'Marque o que o seu negócio oferece.');
+  if (patch.offerings != null && !validChoices(patch.offerings, businessOfferings))
+    throw new Error('Marque o que o seu negócio oferece.');
   if (
-    set('in_person_location') &&
-    !(inPersonLocations as readonly unknown[]).includes(patch.in_person_location)
+    patch.in_person_location != null &&
+    !(inPersonLocations as readonly string[]).includes(patch.in_person_location)
   )
     throw new Error('Informe onde acontece o atendimento presencial.');
-  if (set('product_delivery'))
-    enumList(
-      patch.product_delivery,
-      productDeliveryModes,
-      'Informe como o cliente recebe os produtos.',
-    );
-  if (set('hours_mode') && !['scheduled', 'always'].includes(String(patch.hours_mode)))
+  if (patch.product_delivery != null && !validChoices(patch.product_delivery, productDeliveryModes))
+    throw new Error('Informe como o cliente recebe os produtos.');
+  if (patch.hours_mode != null && !['scheduled', 'always'].includes(patch.hours_mode))
     throw new Error('Informe um modo de horários válido.');
-  if (set('solo_profile_name') && String(patch.solo_profile_name).trim().length < 2)
+  if (patch.solo_profile_name != null && patch.solo_profile_name.trim().length < 2)
     throw new Error('Informe o seu nome com 2 a 120 caracteres.');
-  for (const key of ['solo_break_enabled', 'holiday_service'])
-    if (set(key) && typeof patch[key] !== 'boolean')
-      throw new Error('Opção inválida: ' + key + '.');
-  for (const [key, label] of [
-    ['solo_break_start', 'início'],
-    ['solo_break_end', 'término'],
+  for (const [time, label] of [
+    [patch.solo_break_start, 'início'],
+    [patch.solo_break_end, 'término'],
   ])
-    if (set(key) && (typeof patch[key] !== 'string' || !TIME_HHMM.test(patch[key])))
+    if (time != null && !TIME_HHMM.test(time))
       throw new Error(`Informe um horário válido de ${label} do almoço.`);
   if (
     patch.solo_break_enabled === true &&
-    (typeof patch.solo_break_start !== 'string' ||
-      typeof patch.solo_break_end !== 'string' ||
+    (patch.solo_break_start == null ||
+      patch.solo_break_end == null ||
       patch.solo_break_start >= patch.solo_break_end)
   )
     throw new Error('Informe o início e o término da pausa para almoço corretamente.');
@@ -285,15 +250,18 @@ export function healthAfterSave(
  * Separa do PATCH da página os campos que não vão para o `bot_config`: o nome no painel
  * (`workspace_name`) e a resposta sobre saúde (`health`).
  */
-export function takeWorkspaceFields(patch: Record<string, unknown>) {
-  const { workspace_name: name, health } = patch;
-  delete patch.workspace_name;
-  delete patch.health;
-  if (name !== undefined && typeof name !== 'string')
-    throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
-  if (health !== undefined && typeof health !== 'boolean')
-    throw new Error('Informe se o negócio faz parte da área de saúde.');
-  return { ...(name !== undefined ? { name } : {}), ...(health !== undefined ? { health } : {}) };
+export function splitWorkspaceFields({
+  workspace_name: name,
+  health,
+  ...config
+}: v.InferOutput<typeof businessConfigPatchBody>) {
+  return {
+    config,
+    workspace: {
+      ...(name !== undefined ? { name } : {}),
+      ...(health !== undefined ? { health } : {}),
+    },
+  };
 }
 
 export type ScheduleDay = NonNullable<BotConfig['schedule_days']>[number];
@@ -310,17 +278,13 @@ export const weekdayNames = [
 
 export const scheduleMinutes = ['00', '10', '20', '30', '40', '50'] as const;
 
-const validDay = (d: ScheduleDay | null | undefined) =>
-  Boolean(d) &&
-  Number.isInteger(d!.day) &&
-  d!.day >= 0 &&
-  d!.day <= 6 &&
-  typeof d!.enabled === 'boolean' &&
-  [d!.startHour, d!.endHour].every((h) => typeof h === 'string' && /^([01]\d|2[0-3])$/.test(h)) &&
-  [d!.startMinute, d!.endMinute].every((m) =>
-    (scheduleMinutes as readonly unknown[]).includes(m),
-  ) &&
-  (!d!.enabled || `${d!.startHour}:${d!.startMinute}` < `${d!.endHour}:${d!.endMinute}`);
+const validDay = (d: ScheduleDay) =>
+  Number.isInteger(d.day) &&
+  d.day >= 0 &&
+  d.day <= 6 &&
+  [d.startHour, d.endHour].every((h) => /^([01]\d|2[0-3])$/.test(h)) &&
+  [d.startMinute, d.endMinute].every((m) => (scheduleMinutes as readonly string[]).includes(m)) &&
+  (!d.enabled || `${d.startHour}:${d.startMinute}` < `${d.endHour}:${d.endMinute}`);
 
 /** Texto dos horários usado no prompt: "Segunda-feira: 08:00 às 18:00 | …". */
 export function scheduleHoursText(days: ScheduleDay[]) {
@@ -335,7 +299,7 @@ export function scheduleHoursText(days: ScheduleDay[]) {
 }
 
 /** Ajusta horários do PATCH: 24 horas apaga a grade; a grade gera o texto de `hours`. */
-export function normalizeBusinessSchedule(patch: Record<string, unknown>) {
+export function normalizeBusinessSchedule(patch: BusinessConfigPatch) {
   if (patch.hours_mode === 'always') {
     // A grade salva fica guardada para quando o negócio voltar a ter horários definidos.
     patch.hours = 'Todos os dias, 24 horas';
@@ -343,13 +307,8 @@ export function normalizeBusinessSchedule(patch: Record<string, unknown>) {
     return;
   }
   if (patch.schedule_days == null) return;
-  const days = patch.schedule_days as ScheduleDay[];
-  if (
-    !Array.isArray(days) ||
-    days.length !== 7 ||
-    new Set(days.map((d) => d?.day)).size !== 7 ||
-    !days.every(validDay)
-  )
+  const days = patch.schedule_days;
+  if (days.length !== 7 || new Set(days.map((d) => d.day)).size !== 7 || !days.every(validDay))
     throw new Error('Dias ou horários inválidos.');
   patch.hours = scheduleHoursText(days);
 }

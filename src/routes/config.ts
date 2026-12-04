@@ -17,7 +17,8 @@ import {
   businessConfigPatchBody,
   healthAfterSave,
   normalizeBusinessSchedule,
-  takeWorkspaceFields,
+  splitWorkspaceFields,
+  type BusinessConfigPatch,
 } from '../account/business-profile-contract';
 import { syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
@@ -52,17 +53,21 @@ export async function handleConfigRoutes(
         : jsonResponse({ config: channelConfig(cfg, channel, auth.tenant.phone_number_id) });
     }
     if (request.method !== 'PATCH') return jsonResponse({ error: 'Método não permitido' }, 405);
-    const patch: Record<string, unknown> =
-      area === 'business'
-        ? await readJsonBody(request, businessConfigPatchBody, configBodyLimit)
-        : await readJsonBody(request, channelConfigPatchBody, configBodyLimit);
+    let business: { config: BusinessConfigPatch; workspace: BusinessWorkspacePatch } | undefined;
+    let patch: Record<string, unknown>;
+    if (area === 'business') {
+      business = splitWorkspaceFields(
+        await readJsonBody(request, businessConfigPatchBody, configBodyLimit),
+      );
+      patch = business.config;
+    } else patch = await readJsonBody(request, channelConfigPatchBody, configBodyLimit);
+    const workspace = business?.workspace ?? {};
     try {
-      let workspace: BusinessWorkspacePatch = {};
-      if (area === 'business') {
-        workspace = takeWorkspaceFields(patch);
-        const nextTeamStructure = patch.team_structure ?? tenantConfig(auth.tenant).team_structure;
+      if (business) {
+        const nextTeamStructure =
+          business.config.team_structure ?? tenantConfig(auth.tenant).team_structure;
         if (nextTeamStructure === 'solo') await validateSoloTransition(env.DB, tenantId);
-        normalizeBusinessSchedule(patch);
+        normalizeBusinessSchedule(business.config);
       }
       let guard: ChannelConfigGuard | undefined;
       if (area === 'channel') {

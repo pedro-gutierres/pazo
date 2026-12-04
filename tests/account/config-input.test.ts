@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
+import { patchTenantConfig } from '../../src/db';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
@@ -162,4 +163,52 @@ test('Configurações mantêm as regras de negócio, a limpeza com null e o vín
   assert.deepEqual(((await unlinked.json()) as { config: unknown }).config, {
     allow_catalog_actions: true,
   });
+});
+
+test('O domínio das Configurações confere o formato com o mesmo esquema da rota', async (t) => {
+  const { db, env, owner } = await tenantAccessFixture(t);
+  const changes = db.sqlite.prepare('SELECT total_changes() AS total');
+  const before = changes.get()?.total;
+
+  for (const patch of [
+    { business_name: 5 },
+    { schedule_days: 'segunda a sexta' },
+    { offerings: 'services' },
+    { holiday_service: 'sim' },
+    { campo_novo: 'x' },
+  ]) {
+    await assert.rejects(patchTenantConfig(env.DB, owner.id, 'business', patch), {
+      message: 'Campos de configuração inválidos.',
+    });
+  }
+  for (const [patch, message] of [
+    [{ offerings: ['services', 'services'] }, 'Marque o que o seu negócio oferece.'],
+    [{ product_delivery: ['drone'] }, 'Informe como o cliente recebe os produtos.'],
+    [{ solo_break_start: '25:00' }, 'Informe um horário válido de início do almoço.'],
+    [
+      { solo_break_enabled: true, solo_break_start: '13:00', solo_break_end: '12:00' },
+      'Informe o início e o término da pausa para almoço corretamente.',
+    ],
+  ] as const) {
+    await assert.rejects(patchTenantConfig(env.DB, owner.id, 'business', patch), { message });
+  }
+  assert.equal(changes.get()?.total, before);
+
+  const saved = await owner.call('PATCH', business, {
+    workspace_name: 'Estúdio Novo',
+    hours_mode: 'always',
+    schedule_days: validDays,
+  });
+  assert.equal(saved.status, 200);
+  const row = db.sqlite
+    .prepare('SELECT name, bot_config FROM tenants WHERE id=?')
+    .get(owner.id) as {
+    name: string;
+    bot_config: string;
+  };
+  assert.equal(row.name, 'Estúdio Novo');
+  const config = JSON.parse(row.bot_config) as Record<string, unknown>;
+  assert.equal(config.hours, 'Todos os dias, 24 horas');
+  assert.equal(Object.hasOwn(config, 'workspace_name'), false);
+  assert.equal(Object.hasOwn(config, 'schedule_days'), false);
 });
