@@ -1,5 +1,13 @@
 import type { AppointmentService } from '../agenda';
 import {
+  agendaDeleteBody,
+  attendanceOutcomeBody,
+  createAppointmentBody,
+  createProfessionalBody,
+  updateAppointmentBody,
+  updateProfessionalBody,
+} from '../agenda/agenda-contract';
+import {
   bookableCatalogServices,
   professionalOffersService,
   catalogServices,
@@ -32,24 +40,26 @@ import {
 } from '../agenda/attendance-outcome';
 import { validReais } from '../crm/tracking-repo';
 import { ensureSoloProfessionalId } from '../agenda/solo';
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 
-function readCatalogScope(
-  value: unknown,
+const agendaBodyLimit = 32 * 1024;
+
+async function readDeleteId(request: Request, url: URL) {
+  const body = request.body ? await readJsonBody(request, agendaDeleteBody, agendaBodyLimit) : null;
+  const query = url.searchParams.get('id');
+  const id = body?.id ?? (query && /^\d+$/.test(query) ? Number(query) : 0);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, undefined, 'id obrigatório');
+  return id;
+}
+
+function resolveCatalogScope(
+  scope: ProfessionalScope | undefined,
   services: ReturnType<typeof catalogServices>,
 ): ProfessionalScope | Response | undefined {
-  if (value === undefined) return;
-  if (!value || typeof value !== 'object')
-    return jsonResponse({ error: 'Vínculo de serviços inválido.' }, 400);
-  const { mode, ids } = value as Partial<ProfessionalScope>;
-  if (
-    (mode !== 'all' && mode !== 'only') ||
-    !Array.isArray(ids) ||
-    ids.some((id) => typeof id !== 'string')
-  ) {
-    return jsonResponse({ error: 'Selecione apenas serviços deste negócio.' }, 400);
-  }
+  if (!scope) return;
+  const { mode, ids } = scope;
   if (ids.some((id) => !services.some((service) => service.id === id)))
     return jsonResponse({ error: 'Selecione apenas serviços deste negócio.' }, 404);
   return { mode, ids: [...new Set(ids)] };
@@ -146,20 +156,8 @@ export async function handleAgendaRoutes(
           409,
         );
       }
+      const body = await readJsonBody(request, createProfessionalBody, agendaBodyLimit);
       try {
-        const body = (await request.json()) as {
-          name?: string;
-          croCrm?: string;
-          workingDays?: number[];
-          startHour?: string;
-          endHour?: string;
-          breakStart?: string | null;
-          breakEnd?: string | null;
-          catalogScope?: unknown;
-          color?: string;
-          active?: boolean;
-        };
-
         const name = body.name?.trim();
         if (!name) {
           return jsonResponse({ error: 'Nome do profissional é obrigatório.' }, 400);
@@ -172,14 +170,14 @@ export async function handleAgendaRoutes(
         const hoursError = professionalHoursError(startHour, endHour, breakStart, breakEnd);
         if (hoursError) return jsonResponse({ error: hoursError }, 400);
 
-        const workingDays = Array.isArray(body.workingDays)
+        const workingDays = body.workingDays
           ? body.workingDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
           : [1, 2, 3, 4, 5];
         if (workingDays.length === 0) {
           return jsonResponse({ error: 'Selecione pelo menos 1 dia de atendimento.' }, 400);
         }
 
-        const catalogScope = readCatalogScope(
+        const catalogScope = resolveCatalogScope(
           body.catalogScope,
           catalogServices(tenantConfig(auth.tenant)),
         );
@@ -213,44 +211,24 @@ export async function handleAgendaRoutes(
           409,
         );
       }
+      const body = await readJsonBody(request, updateProfessionalBody, agendaBodyLimit);
       try {
-        const body = (await request.json()) as {
-          id?: number;
-          name?: string;
-          croCrm?: string | null;
-          workingDays?: number[];
-          startHour?: string;
-          endHour?: string;
-          breakStart?: string | null;
-          breakEnd?: string | null;
-          catalogScope?: unknown;
-          expectedCatalogScope?: { scope: string | null };
-          color?: string;
-          active?: boolean;
-        };
         if (!body.id) {
           return jsonResponse({ error: 'id obrigatório' }, 400);
         }
 
-        if (Array.isArray(body.workingDays) && body.workingDays.length === 0) {
+        if (body.workingDays?.length === 0) {
           return jsonResponse({ error: 'Selecione pelo menos 1 dia de atendimento.' }, 400);
         }
 
-        const catalogScope = readCatalogScope(
+        const catalogScope = resolveCatalogScope(
           body.catalogScope,
           catalogServices(tenantConfig(auth.tenant)),
         );
         if (catalogScope instanceof Response) return catalogScope;
         const expected = body.expectedCatalogScope;
-        if (
-          expected !== undefined &&
-          (!expected || (expected.scope !== null && typeof expected.scope !== 'string'))
-        ) {
-          return jsonResponse({ error: 'Vínculo de serviços inválido.' }, 400);
-        }
-        const startHour =
-          typeof body.startHour === 'string' ? body.startHour.trim() : body.startHour;
-        const endHour = typeof body.endHour === 'string' ? body.endHour.trim() : body.endHour;
+        const startHour = body.startHour?.trim();
+        const endHour = body.endHour?.trim();
         const breakStart = normalizeProfessionalTime(body.breakStart);
         const breakEnd = normalizeProfessionalTime(body.breakEnd);
         let expectedHours: ProfessionalRecord | null = null;
@@ -303,12 +281,8 @@ export async function handleAgendaRoutes(
           409,
         );
       }
+      const id = await readDeleteId(request, url);
       try {
-        const body = (await request.json().catch(() => ({}))) as { id?: number };
-        const id = body.id || parseInt(url.searchParams.get('id') || '0', 10);
-        if (!id) {
-          return jsonResponse({ error: 'id obrigatório' }, 400);
-        }
         if (!(await deleteProfessional(env.DB, tenantId, id)))
           return jsonResponse({ error: 'Profissional não encontrado.' }, 404);
         return jsonResponse({ success: true });
@@ -343,25 +317,8 @@ export async function handleAgendaRoutes(
     }
 
     if (request.method === 'POST') {
+      const body = await readJsonBody(request, createAppointmentBody, agendaBodyLimit);
       try {
-        const body = (await request.json()) as {
-          patientName?: string;
-          patient_name?: string;
-          contactWaId?: string;
-          contact_wa_id?: string;
-          phone?: string;
-          name?: string;
-          serviceId?: string;
-          scheduledAt?: string;
-          scheduled_at?: string;
-          status?: string;
-          notes?: string;
-          professionalId?: number | string | null;
-          professional_id?: number | string | null;
-          conversationId?: string;
-          conversation_id?: string;
-        };
-
         const pName = body.patientName || body.patient_name || body.name || 'Paciente sem nome';
         const pPhone = body.contactWaId || body.contact_wa_id || body.phone || '';
         const pSched = body.scheduledAt || body.scheduled_at || 'A combinar';
@@ -403,9 +360,6 @@ export async function handleAgendaRoutes(
         const actor = (await getUserById(env.DB, auth.session.userId))?.name || null;
 
         const originConversationId = body.conversationId || body.conversation_id;
-        if (originConversationId && typeof originConversationId !== 'string') {
-          return jsonResponse({ error: 'Conversa inválida.' }, 400);
-        }
         const res = originConversationId
           ? await createAppointmentFromConversation(
               env.DB,
@@ -454,14 +408,8 @@ export async function handleAgendaRoutes(
     }
 
     if (request.method === 'PATCH') {
+      const body = await readJsonBody(request, updateAppointmentBody, agendaBodyLimit);
       try {
-        const body = (await request.json()) as {
-          id: number;
-          status?: string;
-          notes?: string;
-          scheduledAt?: string;
-          professionalId?: number | string | null;
-        };
         if (!body.id) {
           return jsonResponse({ error: 'id obrigatório' }, 400);
         }
@@ -555,12 +503,8 @@ export async function handleAgendaRoutes(
     }
 
     if (request.method === 'DELETE') {
+      const id = await readDeleteId(request, url);
       try {
-        const body = (await request.json().catch(() => ({}))) as { id?: number };
-        const id = body.id || parseInt(url.searchParams.get('id') || '0', 10);
-        if (!id) {
-          return jsonResponse({ error: 'id obrigatório' }, 400);
-        }
         if (!(await deleteAppointment(env.DB, tenantId, id)))
           return jsonResponse({ error: 'Agendamento não encontrado.' }, 404);
         return jsonResponse({ success: true });
@@ -582,18 +526,13 @@ export async function handleAgendaRoutes(
     if (request.method === 'GET')
       return jsonResponse(await pendingAttendance(env.DB, tenantId, config));
     if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido' }, 405);
-    let body: { id?: unknown; outcome?: unknown; value?: unknown } | null = null;
-    try {
-      body = await request.json();
-    } catch {
-      body = null;
-    }
-    const id = Number(body?.id);
-    const outcome = attendanceOutcomes.find((item) => item === body?.outcome);
+    const body = await readJsonBody(request, attendanceOutcomeBody, agendaBodyLimit);
+    const id = Number(body.id);
+    const outcome = attendanceOutcomes.find((item) => item === body.outcome);
     if (!Number.isSafeInteger(id) || id <= 0 || !outcome)
       return jsonResponse({ error: 'Escolha o que aconteceu com o atendimento.' }, 400);
-    const hasValue = body?.value !== undefined && body.value !== null;
-    const valueCents = hasValue ? validReais(body?.value) : null;
+    const hasValue = body.value !== undefined && body.value !== null;
+    const valueCents = hasValue ? validReais(body.value) : null;
     if (hasValue && valueCents === null)
       return jsonResponse({ error: 'Informe um valor positivo em reais.' }, 400);
     const user = await getUserById(env.DB, auth.session.userId);

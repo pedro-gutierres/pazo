@@ -14,7 +14,7 @@ export async function updateAppointmentDetails(
   id: number,
   updates: {
     status?: string;
-    notes?: string;
+    notes?: string | null;
     scheduledAt?: string;
     professionalId?: number | null;
     professionalName?: string | null;
