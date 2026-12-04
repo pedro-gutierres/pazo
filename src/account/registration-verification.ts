@@ -2,6 +2,7 @@ import type { Env } from '../shared/types';
 import { getUserByEmail } from '../db';
 import { sendVerificationEmail } from './email';
 import { hasAuthSecret } from './auth';
+import type { RegistrationVerificationInput } from './auth-contract';
 import { jsonResponse } from '../shared/http';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -57,14 +58,12 @@ export async function registrationTokenValid(
   );
 }
 
-export async function handleRegistrationVerification(request: Request, env: Env, pathname: string) {
-  let body: { email?: string; code?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ error: 'JSON inválido.' }, 400);
-  }
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+export async function handleRegistrationVerification(
+  body: RegistrationVerificationInput,
+  env: Env,
+  pathname: string,
+) {
+  const email = (body.email ?? '').trim().toLowerCase();
   if (!validRegistrationEmail(email))
     return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
   if (!hasAuthSecret(env.AUTH_SECRET))
@@ -99,7 +98,7 @@ export async function handleRegistrationVerification(request: Request, env: Env,
     });
   }
 
-  const code = typeof body.code === 'string' ? body.code.trim() : '';
+  const code = (body.code ?? '').trim();
   if (!/^\d{6}$/.test(code)) return jsonResponse({ error: 'Informe o código de 6 dígitos.' }, 400);
   const row = await env.DB.prepare(
     'SELECT code_hash, expires_at, attempts FROM registration_verifications WHERE email = ?1',

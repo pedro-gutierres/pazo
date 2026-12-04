@@ -4,6 +4,13 @@ import {
   requireSuperAdmin,
   selectedWorkspace,
 } from '../account/api-auth';
+import {
+  authEmailBody,
+  loginBody,
+  passwordResetBody,
+  registrationBody,
+  registrationVerifyBody,
+} from '../account/auth-contract';
 import { loadWorkspaceAccess, registerAccount } from '../account/onboarding';
 import { handleRegistrationVerification } from '../account/registration-verification';
 import type { Env } from '../shared/types';
@@ -39,13 +46,16 @@ import {
   recordRateLimitHit,
   tooManyRequestsResponse,
 } from '../account/rate-limit';
-import { jsonResponse, timingSafeEqual } from '../shared/http';
+import { AppError } from '../shared/errors';
+import { jsonResponse, readJsonBody, timingSafeEqual } from '../shared/http';
 import { billingAdmin } from '../billing/offer-migrations';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import type { RequestPortalContext } from '../account/portal-host';
 import { resolvePortalLandingPath, resolveUserTeamRole } from '../account/team-access';
 
 export { runDayBeforeConfirmations } from '../agenda/confirmations';
+
+const authBodyLimit = 32 * 1024;
 
 export async function handleAccountRoutes(
   request: Request,
@@ -63,12 +73,16 @@ export async function handleAccountRoutes(
   ) {
     if (portal.kind !== 'main')
       return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
-    return handleRegistrationVerification(request, env, url.pathname);
+    const schema =
+      url.pathname === '/api/auth/register/verify' ? registrationVerifyBody : authEmailBody;
+    const body = await readJsonBody(request, schema, authBodyLimit);
+    return handleRegistrationVerification(body, env, url.pathname);
   }
   if (url.pathname === '/api/auth/register' && request.method === 'POST') {
     if (portal.kind !== 'main')
       return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
-    return registerAccount(request, env);
+    const body = await readJsonBody(request, registrationBody, authBodyLimit);
+    return registerAccount(body, env, isSecure);
   }
 
   if (url.pathname === '/api/auth/login' && request.method === 'POST') {
@@ -87,7 +101,7 @@ export async function handleAccountRoutes(
         );
       }
 
-      const body = (await request.json()) as { email?: string; password?: string };
+      const body = await readJsonBody(request, loginBody, authBodyLimit);
       const email = body.email?.trim().toLowerCase();
       const password = body.password ?? '';
 
@@ -222,6 +236,7 @@ export async function handleAccountRoutes(
 
       return jsonResponse({ error: 'Portal de equipe não encontrado.' }, 404);
     } catch (err) {
+      if (err instanceof AppError) throw err;
       console.error('Erro em /api/auth/login:', String(err));
       return jsonResponse({ error: 'Erro interno ao autenticar.' }, 500);
     }
@@ -254,7 +269,7 @@ export async function handleAccountRoutes(
         );
       }
 
-      const body = (await request.json()) as { email?: string };
+      const body = await readJsonBody(request, authEmailBody, authBodyLimit);
       const email = body.email?.trim().toLowerCase();
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
         return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
@@ -312,6 +327,7 @@ export async function handleAccountRoutes(
         200,
       );
     } catch (err) {
+      if (err instanceof AppError) throw err;
       console.error('Erro em /api/auth/forgot-password:', String(err));
       return jsonResponse({ error: 'Não foi possível processar a recuperação de senha.' }, 500);
     }
@@ -333,12 +349,7 @@ export async function handleAccountRoutes(
         );
       }
 
-      const body = (await request.json()) as {
-        email?: string;
-        code?: string;
-        token?: string;
-        newPassword?: string;
-      };
+      const body = await readJsonBody(request, passwordResetBody, authBodyLimit);
       const email = body.email?.trim().toLowerCase();
       const token = body.token?.trim();
       const code = body.code?.trim();
@@ -423,6 +434,7 @@ export async function handleAccountRoutes(
         200,
       );
     } catch (err) {
+      if (err instanceof AppError) throw err;
       console.error('Erro em /api/auth/reset-password:', String(err));
       return jsonResponse({ error: 'Não foi possível redefinir a senha.' }, 500);
     }

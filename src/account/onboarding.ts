@@ -5,6 +5,7 @@ import {
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
+import type { RegistrationInput } from './auth-contract';
 import { getTenantById, getUserByEmail } from '../db';
 import { jsonResponse } from '../shared/http';
 import { generateUserSlug } from '../shared/slug';
@@ -16,14 +17,11 @@ import { parseWorkspaceModules } from './workspace-modules';
 import { validAgendaAvailability } from '../agenda/readiness';
 import { ruleSummary, loadWorkspaceRules } from '../rules/repository';
 
-export async function registerAccount(request: Request, env: Env) {
+export async function registerAccount(body: RegistrationInput, env: Env, isSecure: boolean) {
   try {
-    const body = (await request.json()) as Record<string, unknown>;
-    if (!body || typeof body !== 'object' || Array.isArray(body))
-      return jsonResponse({ error: 'Cadastro inválido.' }, 400);
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
-    const token = typeof body.verificationToken === 'string' ? body.verificationToken : '';
+    const email = (body.email ?? '').trim().toLowerCase();
+    const password = body.password ?? '';
+    const token = body.verificationToken ?? '';
     if (
       !validRegistrationEmail(email) ||
       password.length < 8 ||
@@ -77,10 +75,9 @@ export async function registerAccount(request: Request, env: Env) {
         user: { name: '', email, role: 'user', slug: userSlug, tenantId: '' },
       },
       201,
-      { 'Set-Cookie': makeSessionCookie(session, new URL(request.url).protocol === 'https:') },
+      { 'Set-Cookie': makeSessionCookie(session, isSecure) },
     );
   } catch (error) {
-    if (error instanceof SyntaxError) return jsonResponse({ error: 'JSON inválido.' }, 400);
     if (String(error).includes('UNIQUE'))
       return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
     console.error('[REGISTER]', String(error));

@@ -11,7 +11,11 @@ import {
   resolveTenantAccessToken,
   verifySessionToken,
 } from '../../src/account/auth';
-import { consumeRateLimit, recordRateLimitHit } from '../../src/account/rate-limit';
+import {
+  AUTH_RATE_LIMITS,
+  consumeRateLimit,
+  recordRateLimitHit,
+} from '../../src/account/rate-limit';
 import { MockD1Database } from '../helpers/d1-mock';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
@@ -62,6 +66,124 @@ function cookieFrom(res: Response): string {
   const raw = res.headers.get('Set-Cookie') ?? '';
   return raw.split(';')[0] ?? '';
 }
+
+function postAuth(env: Env, path: string, body: object, ip = '198.51.100.6') {
+  return worker.fetch(
+    new Request('https://pazo.dev/api/auth' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip },
+      body: JSON.stringify(body),
+    }),
+    env,
+  );
+}
+
+test('Autenticação aponta o campo com tipo inválido nas rotas com JSON', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  const email = 'cadastro@pazo.example';
+  const send = t.mock.method(globalThis, 'fetch', () => assert.fail('Envio de e-mail indevido'));
+
+  for (const [path, body, field] of [
+    ['/login', { email: 123, password: 'Senha válida' }, 'email'],
+    ['/forgot-password', { email: {} }, 'email'],
+    ['/reset-password', { email, code: 123, newPassword: 'Senha válida' }, 'code'],
+    ['/register/code', { email: [] }, 'email'],
+    ['/register/verify', { email, code: 123 }, 'code'],
+    ['/register', { email, password: {} }, 'password'],
+  ] as const) {
+    const response = await postAuth(env, path, body);
+    assert.equal(response.status, 400, path);
+    assert.deepEqual(await response.json(), {
+      error: `Confira o campo “${field}”.`,
+      code: 'INVALID_BODY',
+    });
+    assert.equal(response.headers.get('set-cookie'), null);
+  }
+
+  assert.equal(send.mock.callCount(), 0);
+  for (const table of ['users', 'password_resets', 'registration_verifications']) {
+    assert.equal(db.sqlite.prepare(`SELECT count(*) AS total FROM ${table}`).get()?.total, 0);
+  }
+  const limits = db.sqlite.prepare('SELECT bucket_key,attempts FROM auth_rate_limits').all();
+  assert.equal(limits.length, 1);
+  assert.match(String(limits[0].bucket_key), /^rl:forgot_ip:/);
+  assert.equal(limits[0].attempts, 1);
+});
+
+test('Autenticação recusa corpos acima de 32 KiB em todas as operações com JSON', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  const body = { extra: 'é'.repeat(16_384) };
+
+  for (const path of [
+    '/login',
+    '/forgot-password',
+    '/reset-password',
+    '/register/code',
+    '/register/verify',
+    '/register',
+  ]) {
+    const response = await postAuth(env, path, body);
+    assert.equal(response.status, 413, path);
+    assert.deepEqual(await response.json(), {
+      error: 'Conteúdo maior que o limite permitido.',
+      code: 'BODY_TOO_LARGE',
+    });
+  }
+});
+
+test('Login, recuperação e redefinição preservam o bloqueio por IP antes de ler o JSON', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  const ip = '198.51.100.6';
+
+  for (const [path, policy] of [
+    ['/login', AUTH_RATE_LIMITS.LOGIN_IP],
+    ['/forgot-password', AUTH_RATE_LIMITS.FORGOT_IP],
+    ['/reset-password', AUTH_RATE_LIMITS.RESET_IP],
+  ] as const) {
+    for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
+      await recordRateLimitHit(env.DB, policy, ip);
+    }
+    const response = await postAuth(env, path, { email: 123 }, ip);
+    assert.equal(response.status, 429, path);
+    const { code, retryAfterSeconds } = (await response.json()) as {
+      code: string;
+      retryAfterSeconds: number;
+    };
+    assert.equal(code, 'RATE_LIMITED');
+    assert.ok(retryAfterSeconds > 0);
+    assert.equal(response.headers.get('retry-after'), String(retryAfterSeconds));
+  }
+});
+
+test('Login normaliza o e-mail e preserva exatamente a senha enviada', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  const email = 'ana@pazo.example';
+  const password = ' Senha de teste ';
+  await seedUser(db, email, password);
+
+  const response = await postAuth(env, '/login', {
+    email: '  ANA@PAZO.EXAMPLE ',
+    password,
+    extra: true,
+  });
+  assert.equal(response.status, 200);
+  const cookie = cookieFrom(response);
+  assert.match(cookie, /^auth_session=/);
+  const session = await verifySessionToken(cookie.slice('auth_session='.length), env.AUTH_SECRET);
+  assert.equal(session?.email, email);
+});
 
 test('Rate limit no D1 mantém incrementos e limita consumo concorrente', async () => {
   const db = new MockD1Database();
