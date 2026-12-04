@@ -52,6 +52,7 @@ export async function listAppointments(
 export interface CreateAppointmentResult {
   success: boolean;
   id?: number;
+  notFound?: true;
   conflict?: boolean;
   message?: string;
   outsideHours?: boolean;
@@ -270,7 +271,7 @@ export async function createAppointmentFromConversation(
     .bind(conversationId, tenantId)
     .first<{ channel: string; external_contact_id: string }>();
   if (!conversation)
-    return { success: false, conflict: true, message: 'Conversa não encontrada neste negócio.' };
+    return { success: false, notFound: true, message: 'Conversa não encontrada neste negócio.' };
   if (!professionalId)
     return {
       success: false,
@@ -385,9 +386,10 @@ export async function deleteAppointment(
   db: D1Database,
   tenantId: string,
   id: number,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const result = await db
     .prepare('DELETE FROM appointments WHERE id = ?1 AND tenant_id = ?2')
     .bind(id, tenantId)
     .run();
+  return result.meta.changes > 0;
 }

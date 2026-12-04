@@ -39,17 +39,20 @@ import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 function readCatalogScope(
   value: unknown,
   services: ReturnType<typeof catalogServices>,
-): ProfessionalScope | undefined {
+): ProfessionalScope | Response | undefined {
   if (value === undefined) return;
-  if (!value || typeof value !== 'object') throw new Error('Vínculo de serviços inválido.');
+  if (!value || typeof value !== 'object')
+    return jsonResponse({ error: 'Vínculo de serviços inválido.' }, 400);
   const { mode, ids } = value as Partial<ProfessionalScope>;
   if (
     (mode !== 'all' && mode !== 'only') ||
     !Array.isArray(ids) ||
-    ids.some((id) => typeof id !== 'string' || !services.some((service) => service.id === id))
+    ids.some((id) => typeof id !== 'string')
   ) {
-    throw new Error('Selecione apenas serviços deste negócio.');
+    return jsonResponse({ error: 'Selecione apenas serviços deste negócio.' }, 400);
   }
+  if (ids.some((id) => !services.some((service) => service.id === id)))
+    return jsonResponse({ error: 'Selecione apenas serviços deste negócio.' }, 404);
   return { mode, ids: [...new Set(ids)] };
 }
 
@@ -177,15 +180,11 @@ export async function handleAgendaRoutes(
           return jsonResponse({ error: 'Selecione pelo menos 1 dia de atendimento.' }, 400);
         }
 
-        let catalogScope: ProfessionalScope | undefined;
-        try {
-          catalogScope = readCatalogScope(
-            body.catalogScope,
-            catalogServices(tenantConfig(auth.tenant)),
-          );
-        } catch (error) {
-          return jsonResponse({ error: (error as Error).message }, 400);
-        }
+        const catalogScope = readCatalogScope(
+          body.catalogScope,
+          catalogServices(tenantConfig(auth.tenant)),
+        );
+        if (catalogScope instanceof Response) return catalogScope;
         const id = await createProfessional(env.DB, tenantId, {
           name,
           croCrm: body.croCrm,
@@ -238,15 +237,11 @@ export async function handleAgendaRoutes(
           return jsonResponse({ error: 'Selecione pelo menos 1 dia de atendimento.' }, 400);
         }
 
-        let catalogScope: ProfessionalScope | undefined;
-        try {
-          catalogScope = readCatalogScope(
-            body.catalogScope,
-            catalogServices(tenantConfig(auth.tenant)),
-          );
-        } catch (error) {
-          return jsonResponse({ error: (error as Error).message }, 400);
-        }
+        const catalogScope = readCatalogScope(
+          body.catalogScope,
+          catalogServices(tenantConfig(auth.tenant)),
+        );
+        if (catalogScope instanceof Response) return catalogScope;
         const expected = body.expectedCatalogScope;
         if (
           expected !== undefined &&
@@ -315,7 +310,8 @@ export async function handleAgendaRoutes(
         if (!id) {
           return jsonResponse({ error: 'id obrigatório' }, 400);
         }
-        await deleteProfessional(env.DB, tenantId, id);
+        if (!(await deleteProfessional(env.DB, tenantId, id)))
+          return jsonResponse({ error: 'Profissional não encontrado.' }, 404);
         return jsonResponse({ success: true });
       } catch (err) {
         if (String(err).includes('PROFESSIONAL_IN_USE'))
@@ -375,8 +371,17 @@ export async function handleAgendaRoutes(
 
         const config = tenantConfig(auth.tenant);
         const service = bookableCatalogServices(config).find((item) => item.id === body.serviceId);
-        if (!service)
+        if (!service) {
+          const serviceId = body.serviceId;
+          if (
+            typeof serviceId === 'string' &&
+            serviceId.trim() &&
+            !catalogServices(config).some((item) => item.id === serviceId)
+          ) {
+            return jsonResponse({ error: 'Serviço não encontrado.' }, 404);
+          }
           return jsonResponse({ error: 'Selecione um serviço cadastrado com duração.' }, 400);
+        }
         let profId = Number(body.professionalId ?? body.professional_id);
         if ((!Number.isSafeInteger(profId) || profId <= 0) && config.team_structure === 'solo') {
           profId = (await ensureSoloProfessionalId(env.DB, tenantId)) ?? 0;
@@ -384,7 +389,8 @@ export async function handleAgendaRoutes(
         if (!Number.isSafeInteger(profId) || profId <= 0)
           return jsonResponse({ error: 'Selecione um profissional.' }, 400);
         const professional = await getProfessionalById(env.DB, tenantId, profId);
-        if (!professional?.active || !professionalOffersService(professional, config, service.id)) {
+        if (!professional) return jsonResponse({ error: 'Profissional não encontrado.' }, 404);
+        if (!professional.active || !professionalOffersService(professional, config, service.id)) {
           return jsonResponse(
             { error: 'Selecione um profissional ativo habilitado para este serviço.' },
             400,
@@ -435,6 +441,7 @@ export async function handleAgendaRoutes(
               assignment,
             );
 
+        if (res.notFound) return jsonResponse({ error: res.message }, 404);
         if (!res.success && res.conflict) {
           return jsonResponse({ error: res.message, conflict: true }, 409);
         }
@@ -492,6 +499,8 @@ export async function handleAgendaRoutes(
           const targetProfId = nextProfId ?? existing.professional_id;
           if (targetProfId)
             professional = await getProfessionalById(env.DB, tenantId, targetProfId);
+          if (targetProfId && !professional)
+            return jsonResponse({ error: 'Profissional não encontrado.' }, 404);
           if (
             !service ||
             !professional?.active ||
@@ -553,7 +562,8 @@ export async function handleAgendaRoutes(
         if (!id) {
           return jsonResponse({ error: 'id obrigatório' }, 400);
         }
-        await deleteAppointment(env.DB, tenantId, id);
+        if (!(await deleteAppointment(env.DB, tenantId, id)))
+          return jsonResponse({ error: 'Agendamento não encontrado.' }, 404);
         return jsonResponse({ success: true });
       } catch (err) {
         console.error('Erro em DELETE /api/appointments:', String(err));

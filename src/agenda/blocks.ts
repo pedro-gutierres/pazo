@@ -37,9 +37,12 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
   if (request.method === 'DELETE') {
     if (typeof body.id !== 'number' || !Number.isSafeInteger(body.id) || body.id <= 0)
       return jsonResponse({ error: 'Bloqueio inválido.' }, 400);
-    await env.DB.prepare('DELETE FROM appointment_blocks WHERE tenant_id=?1 AND id=?2')
+    const result = await env.DB.prepare(
+      'DELETE FROM appointment_blocks WHERE tenant_id=?1 AND id=?2',
+    )
       .bind(tenant.id, body.id)
       .run();
+    if (!result.meta.changes) return jsonResponse({ error: 'Bloqueio não encontrado.' }, 404);
     return jsonResponse({ success: true });
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
@@ -64,7 +67,8 @@ export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, c
       400,
     );
   const professional = await getProfessionalById(env.DB, tenant.id, professionalId);
-  if (!professional?.active)
+  if (!professional) return jsonResponse({ error: 'Profissional não encontrado.' }, 404);
+  if (!professional.active)
     return jsonResponse({ error: 'Profissional não encontrado ou inativo.' }, 400);
   const result = await env.DB.prepare(
     'INSERT INTO appointment_blocks (tenant_id,professional_id,starts_at,ends_at) VALUES (?1,?2,?3,?4)',

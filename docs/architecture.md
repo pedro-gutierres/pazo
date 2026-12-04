@@ -70,6 +70,9 @@ para leitura no histórico.
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da
   conversa; `/api/workspace/crm/payment-claims` confirma (venda com a chave
   `claim:<id>`) ou descarta.
+- As rotas de Regras, Catálogo e Agenda procuram recursos no negócio da sessão. Um ID
+  ausente nesse negócio recebe `404`, inclusive em exclusões e nos vínculos com outros
+  recursos. Dados inválidos e seleções locais sem os requisitos da operação recebem `400`.
 
 ## Caminho de uma mensagem
 

@@ -318,13 +318,19 @@ export async function handleCatalogRoutes(
     }
 
     const activeIds = new Set(professionals.filter((pro) => pro.active === 1).map((pro) => pro.id));
-    const selected = teamStructure === 'solo' && service ? [...activeIds] : body.professional_ids;
+    const professionalIds = body.professional_ids;
     if (
-      selected !== undefined &&
-      (!Array.isArray(selected) || selected.some((value) => !activeIds.has(value)))
+      professionalIds !== undefined &&
+      (!Array.isArray(professionalIds) ||
+        professionalIds.some((id) => !Number.isSafeInteger(id) || id <= 0))
     ) {
       throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
     }
+    if (professionalIds?.some((id) => !professionals.some((pro) => pro.id === id)))
+      throw new RuleInputError('Profissional não encontrado.', 404);
+    const selected = teamStructure === 'solo' && service ? [...activeIds] : professionalIds;
+    if (selected?.some((id) => !activeIds.has(id)))
+      throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
     const scopeUpdates = professionals.flatMap((pro) => {
       if (!service) return [];
       const scope = professionalScope(pro);

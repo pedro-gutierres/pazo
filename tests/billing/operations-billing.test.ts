@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker, { runDayBeforeConfirmations } from '../../src/index';
 import { MockD1Database } from '../helpers/d1-mock';
+import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { loadCommercialAccess } from '../../src/account/access';
 import { resolveAttendance, type RuleBehavior } from '../../src/rules/contract';
@@ -1724,15 +1725,15 @@ test('Datas impossíveis e profissionais de outro negócio são recusados', asyn
     .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
     .bind(b.id)
     .first<any>();
-  assert.equal(
-    (
-      await api(env, '/api/agenda/blocks', a.cookie, {
+  await assertNotFoundWithoutChanges(
+    db,
+    () =>
+      api(env, '/api/agenda/blocks', a.cookie, {
         professionalId: prof.id,
         startsAt: '2030-01-01T10:00',
         endsAt: '2030-01-01T11:00',
-      })
-    ).status,
-    400,
+      }),
+    'POST /api/agenda/blocks',
   );
   assert.equal(
     (await checkAppointmentConflict(env.DB, a.id, '2030-02-30 10:00', '30 min')).conflict,
@@ -4989,7 +4990,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
 });
 
 test('Funis validam playbook e links e protegem vínculos entre negócios', async () => {
-  const { env } = setup();
+  const { db, env } = setup();
   const owner = await account(env, { modules: { agenda: false } });
   const other = await account(env);
   const channel = '/api/channels/whatsapp/config';
@@ -5046,12 +5047,16 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
   assert.deepEqual(rule.channels, []);
   assert.deepEqual(await channelConfigs(), previousChannelConfigs);
   assert.deepEqual(rule.steps.faq_items, [{ question: 'Prazo?', answer: 'Dois dias.' }]);
-  assert.equal((await api(env, '/api/rules/' + rule.id, other.cookie)).status, 404);
-  assert.equal((await api(env, channel, other.cookie, { rule_id: rule.id }, 'PATCH')).status, 404);
+  const path = '/api/rules/' + rule.id;
+  await assertNotFoundWithoutChanges(db, () => api(env, path, other.cookie), 'GET ' + path);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => api(env, channel, other.cookie, { rule_id: rule.id }, 'PATCH'),
+    'PATCH ' + channel,
+  );
   assert.equal((await api(env, channel, owner.cookie, { rule_id: rule.id }, 'PATCH')).status, 200);
   const settings = (await (await api(env, channel, owner.cookie)).json()) as any;
   assert.deepEqual(settings.config, { rule_id: rule.id });
-  const path = '/api/rules/' + rule.id;
   const fetched = (await (await api(env, path, owner.cookie)).json()) as any;
   assert.deepEqual(fetched.rule.behavior, {
     response_delay_seconds: 180,
@@ -5111,14 +5116,14 @@ test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async 
     };
     assert.equal((await api(env, '/api/attendance/simulation', user.cookie, payload)).status, 200);
     assert.match(JSON.stringify(network.calls[0].body), /FUNIL_ESCOLHIDO/);
-    assert.equal(
-      (
-        await api(env, '/api/attendance/simulation', other.cookie, {
+    await assertNotFoundWithoutChanges(
+      db,
+      () =>
+        api(env, '/api/attendance/simulation', other.cookie, {
           ...payload,
           requestId: crypto.randomUUID(),
-        })
-      ).status,
-      404,
+        }),
+      'POST /api/attendance/simulation',
     );
     assert.equal(
       (
@@ -5384,7 +5389,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
       },
     });
   assert.equal((await create(null)).status, 400);
-  assert.equal((await create('inexistente')).status, 400);
+  assert.equal((await create('inexistente')).status, 404);
   assert.equal((await create('estrategia', [])).status, 400);
   const { rule } = (await (await create()).json()) as any;
   assert.equal(
@@ -5580,7 +5585,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
         room_link: 'https://example.test/sala',
       },
     });
-  assert.equal((await create('earliest_available', [first, 999999])).status, 400);
+  assert.equal((await create('earliest_available', [first, 999999])).status, 404);
   const proactive = await create('earliest_available');
   assert.equal(proactive.status, 201);
   const preferred = await create('customer_preference');
@@ -6225,7 +6230,11 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   ).item;
   assert.equal(digital.currency, 'BRL');
   const paidSteps = { service_ids: [item.id, secondService.id] };
-  assert.equal((await create('schedule_service', paidSteps, other.cookie)).status, 400);
+  await assertNotFoundWithoutChanges(
+    db,
+    () => create('schedule_service', paidSteps, other.cookie),
+    'POST /api/rules',
+  );
   assert.equal((await create('schedule_paid', paidSteps)).status, 400);
   assert.equal((await create('schedule_service', { price: 'R$ 100' })).status, 400);
   const paid = await create('schedule_service', paidSteps);

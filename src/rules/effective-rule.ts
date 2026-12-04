@@ -1,5 +1,6 @@
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import {
+  catalogItems,
   catalogReady,
   catalogSelection,
   professionalOffersService,
@@ -18,12 +19,23 @@ export async function validateEffectiveRule(
   requireAllClosers = true,
 ) {
   const meeting = ruleMeeting(rule);
-  if (!catalogSelection(rule)) return;
+  const selected = catalogSelection(rule);
+  if (!selected) return;
+  const items = catalogItems(config);
+  if (selected.some((id) => !items.some((item) => item?.id === id)))
+    throw new RuleInputError('Item do catálogo não encontrado.', 404);
   const agenda = Boolean(serviceIds(rule));
-  const professionals = agenda ? await listProfessionals(db, tenant.id, true) : undefined;
+  const professionals = agenda ? await listProfessionals(db, tenant.id, !meeting) : undefined;
+  if (
+    requireAllClosers &&
+    meeting?.professional_ids.some((id) => !professionals?.some((pro) => pro.id === id))
+  ) {
+    throw new RuleInputError('Profissional não encontrado.', 404);
+  }
   const closers =
     professionals?.filter(
       (professional) =>
+        professional.active === 1 &&
         meeting?.professional_ids.includes(professional.id) &&
         professionalOffersService(professional, config, meeting.service_id),
     ) ?? [];

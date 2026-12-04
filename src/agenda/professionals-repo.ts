@@ -185,7 +185,7 @@ export async function deleteProfessional(
   db: D1Database,
   tenantId: string,
   id: number,
-): Promise<void> {
+): Promise<boolean> {
   const occupied = await db
     .prepare('SELECT id FROM appointment_blocks WHERE tenant_id=?1 AND professional_id=?2 LIMIT 1')
     .bind(tenantId, id)
@@ -196,10 +196,11 @@ export async function deleteProfessional(
     .first();
   if (occupied || booked) throw new Error('PROFESSIONAL_IN_USE');
   try {
-    await db.batch([
+    const [result] = await db.batch([
       db.prepare('DELETE FROM professionals WHERE id = ?1 AND tenant_id = ?2').bind(id, tenantId),
       refreshAgendaAfterProfessionalChange(db, tenantId),
     ]);
+    return result.meta.changes > 0;
   } catch (error) {
     if (String(error).includes('FOREIGN KEY constraint failed'))
       throw new Error('PROFESSIONAL_IN_USE');
