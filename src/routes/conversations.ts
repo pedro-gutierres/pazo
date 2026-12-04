@@ -27,6 +27,7 @@ import { connectedInstagramForConversation } from '../channels';
 import { conversationTracking, recordConversion } from '../crm/tracking-repo';
 import { conversationCrm } from '../crm';
 import { patchConversationCrm } from './crm';
+import { logWarn } from '../shared/log';
 
 const conversationBodyLimit = 32 * 1024;
 const sendMessageBodyLimit = 64 * 1024;
@@ -293,9 +294,11 @@ export async function handleChannelConversationApi(
           return jsonResponse({ error: 'Conteúdo maior que o limite permitido.' }, 413);
         if (error instanceof SyntaxError || error instanceof TypeError)
           return jsonResponse({ error: 'Conteúdo inválido.' }, 400);
-        console.warn('[INSTAGRAM_MANUAL_SEND_FAILED]', {
-          tenantId,
-          conversationId: conversation.id,
+        logWarn('INSTAGRAM_MANUAL_SEND_FAILED', {
+          tenant_id: tenantId,
+          conversation_id: conversation.id,
+          channel: 'instagram',
+          error,
         });
         return jsonResponse({ error: 'Envio pelo Instagram indisponível.' }, 503);
       }

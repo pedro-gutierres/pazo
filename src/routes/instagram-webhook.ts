@@ -3,6 +3,7 @@ import { instagramEchoDelaySeconds } from '../channels/instagram/instagram-echo'
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
 import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
+import { logInfo, logWarn } from '../shared/log';
 
 export async function handleInstagramWebhook(
   request: Request,
@@ -89,15 +90,22 @@ export async function handleInstagramWebhook(
       bytes += size;
     }
     if (batch.length) await env.INBOX.sendBatch(batch);
-  } catch {
-    console.warn('[INSTAGRAM_WEBHOOK_ENQUEUE_FAILED]');
+  } catch (error) {
+    logWarn('INSTAGRAM_WEBHOOK_ENQUEUE_FAILED', {
+      channel: 'instagram',
+      queue: 'pazo-inbox',
+      error,
+    });
     return reply('temporarily unavailable', 503);
   }
-  console.info('[INSTAGRAM_WEBHOOK_RECEIVED]', {
-    parsed: jobs.length,
-    unknownAccount,
-    beforeConnection,
-    queued: jobs.length - unknownAccount - beforeConnection,
+  logInfo('INSTAGRAM_WEBHOOK_RECEIVED', {
+    channel: 'instagram',
+    details: {
+      parsed: jobs.length,
+      unknown_account: unknownAccount,
+      before_connection: beforeConnection,
+      queued: jobs.length - unknownAccount - beforeConnection,
+    },
   });
   return reply('ok');
 }

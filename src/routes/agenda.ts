@@ -43,6 +43,7 @@ import { ensureSoloProfessionalId } from '../agenda/solo';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';
+import { logError } from '../shared/log';
 
 const agendaBodyLimit = 32 * 1024;
 
@@ -196,7 +197,11 @@ export async function handleAgendaRoutes(
         });
         return jsonResponse({ success: true, id });
       } catch (err) {
-        console.error('Erro em POST /api/professionals:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: tenantId,
+          error: err,
+          details: { method: 'POST', route: '/api/professionals' },
+        });
         return jsonResponse({ error: 'Erro ao cadastrar profissional.' }, 500);
       }
     }
@@ -266,7 +271,11 @@ export async function handleAgendaRoutes(
         }
         return jsonResponse({ success: true });
       } catch (err) {
-        console.error('Erro em PATCH /api/professionals:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: tenantId,
+          error: err,
+          details: { method: 'PATCH', route: '/api/professionals' },
+        });
         return jsonResponse({ error: 'Erro ao atualizar profissional.' }, 500);
       }
     }
@@ -295,7 +304,11 @@ export async function handleAgendaRoutes(
             },
             409,
           );
-        console.error('Erro em DELETE /api/professionals:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: tenantId,
+          error: err,
+          details: { method: 'DELETE', route: '/api/professionals' },
+        });
         return jsonResponse({ error: 'Erro ao excluir profissional.' }, 500);
       }
     }
@@ -402,7 +415,11 @@ export async function handleAgendaRoutes(
         if (res.success) startIntegrationDeliveries(env, ctx, tenantId);
         return jsonResponse({ success: true, id: res.id });
       } catch (err) {
-        console.error('Erro em POST /api/appointments:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: tenantId,
+          error: err,
+          details: { method: 'POST', route: '/api/appointments' },
+        });
         return jsonResponse({ error: 'Erro ao criar agendamento.' }, 500);
       }
     }
@@ -497,7 +514,11 @@ export async function handleAgendaRoutes(
       } catch (err) {
         if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(err)))
           return jsonResponse({ error: 'Horário indisponível ou profissional inválido.' }, 409);
-        console.error('Erro em PATCH /api/appointments:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: tenantId,
+          error: err,
+          details: { method: 'PATCH', route: '/api/appointments' },
+        });
         return jsonResponse({ error: 'Erro ao atualizar agendamento.' }, 500);
       }
     }
@@ -509,7 +530,11 @@ export async function handleAgendaRoutes(
           return jsonResponse({ error: 'Agendamento não encontrado.' }, 404);
         return jsonResponse({ success: true });
       } catch (err) {
-        console.error('Erro em DELETE /api/appointments:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: tenantId,
+          error: err,
+          details: { method: 'DELETE', route: '/api/appointments' },
+        });
         return jsonResponse({ error: 'Erro ao excluir agendamento.' }, 500);
       }
     }
@@ -557,7 +582,11 @@ export async function handleAgendaRoutes(
       const result = await runDayBeforeConfirmations(env, auth.session.tenantId);
       return jsonResponse({ success: true, ...result });
     } catch (err) {
-      console.error('Erro em /api/appointments/run-confirmations:', String(err));
+      logError('API_ROUTE_FAILED', {
+        tenant_id: auth.session.tenantId,
+        error: err,
+        details: { method: 'POST', route: '/api/appointments/run-confirmations' },
+      });
       return jsonResponse({ error: 'Erro ao disparar confirmações.' }, 500);
     }
   }

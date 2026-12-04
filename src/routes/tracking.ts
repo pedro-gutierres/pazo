@@ -37,6 +37,7 @@ import {
   type TrackingConfigChange,
   type TrackingConfigColumn,
 } from '../crm/tracking-settings-repo';
+import { logError } from '../shared/log';
 
 class TrackingInputError extends AppError {
   constructor(message: string) {
@@ -394,7 +395,7 @@ export async function handleTrackingRoutes(
       return jsonResponse({ error: 'O negócio já possui cinco webhooks.' }, 409);
     if (String(error).includes('tracking_capi_credentials'))
       return jsonResponse({ error: 'Informe o Dataset ID e o token para ativar a CAPI.' }, 400);
-    console.error('[TRACKING_API] Não foi possível concluir a operação.');
+    logError('TRACKING_API_FAILED', { tenant_id: tenant.id, error });
     return jsonResponse({ error: 'Não foi possível concluir a operação.' }, 500);
   }
 }

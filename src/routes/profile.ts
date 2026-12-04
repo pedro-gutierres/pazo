@@ -32,6 +32,7 @@ import {
   serializeWorkspaceSummary,
   buildWhatsAppConnectionStatus,
 } from './workspace-common';
+import { logError } from '../shared/log';
 
 const profileBodyLimit = 32 * 1024;
 
@@ -115,7 +116,11 @@ export async function handleProfileRoutes(
           business: tenant ? serializeWorkspaceSummary(tenant) : null,
         });
       } catch (err) {
-        console.error('Erro em PATCH /api/business/profile:', String(err));
+        logError('API_ROUTE_FAILED', {
+          tenant_id: dbUser.tenant_id,
+          error: err,
+          details: { method: 'PATCH', route: '/api/business/profile' },
+        });
         return jsonResponse({ error: 'Erro ao atualizar os dados cadastrais do negócio.' }, 500);
       }
     }
@@ -218,7 +223,10 @@ export async function handleProfileRoutes(
       });
     } catch (err) {
       if (err instanceof AppError) throw err;
-      console.error('Erro em POST /api/account/password:', String(err));
+      logError('API_ROUTE_FAILED', {
+        error: err,
+        details: { method: 'POST', route: '/api/account/password' },
+      });
       return jsonResponse({ error: 'Erro ao alterar senha.' }, 500);
     }
   }

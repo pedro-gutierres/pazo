@@ -2,6 +2,7 @@ import type { Env } from '../shared/types';
 import { whatsappTransport } from '../channels';
 import { receiveWhatsAppCoexistence } from '../channels';
 import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
+import { logWarn } from '../shared/log';
 
 const { verifySignature, extractJobs } = whatsappTransport;
 
@@ -66,8 +67,8 @@ export async function handleWhatsAppWebhook(
             .map((job) => ({ body: { ...job, channel: 'whatsapp' as const } })),
         );
       }
-    } catch {
-      console.warn('[WA_WEBHOOK_PROCESSING_FAILED]');
+    } catch (error) {
+      logWarn('WA_WEBHOOK_PROCESSING_FAILED', { channel: 'whatsapp', error });
       return new Response('temporarily unavailable', { status: 503, headers: SECURITY_HEADERS });
     }
     return new Response('ok', { status: 200, headers: SECURITY_HEADERS });

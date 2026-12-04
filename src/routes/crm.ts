@@ -35,6 +35,7 @@ import { followupAudit, followupRules, replaceFollowupRules } from '../crm/follo
 import { conversionKey, validReais } from '../crm/tracking-repo';
 import type { Env, Tenant } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
+import { logError } from '../shared/log';
 
 function failure(error: unknown) {
   if (error instanceof AppError) throw error;
@@ -53,7 +54,7 @@ function failure(error: unknown) {
       409,
     );
   }
-  console.error('[CRM_FOLLOWUP_API] Não foi possível concluir a operação.');
+  logError('CRM_FOLLOWUP_API_FAILED', { error });
   return jsonResponse({ error: 'Não foi possível concluir a operação.' }, 500);
 }
 

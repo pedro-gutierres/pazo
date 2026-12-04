@@ -52,6 +52,7 @@ import { billingAdmin } from '../billing/offer-migrations';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import type { RequestPortalContext } from '../account/portal-host';
 import { resolvePortalLandingPath, resolveUserTeamRole } from '../account/team-access';
+import { logError } from '../shared/log';
 
 export { runDayBeforeConfirmations } from '../agenda/confirmations';
 
@@ -88,7 +89,7 @@ export async function handleAccountRoutes(
   if (url.pathname === '/api/auth/login' && request.method === 'POST') {
     try {
       if (!hasAuthSecret(env.AUTH_SECRET)) {
-        console.error('[SECURITY] Login recusado: AUTH_SECRET não configurado.');
+        logError('AUTH_SECRET_MISSING', { details: { context: 'login' } });
         return jsonResponse({ error: 'Autenticação temporariamente indisponível.' }, 503);
       }
 
@@ -237,7 +238,10 @@ export async function handleAccountRoutes(
       return jsonResponse({ error: 'Portal de equipe não encontrado.' }, 404);
     } catch (err) {
       if (err instanceof AppError) throw err;
-      console.error('Erro em /api/auth/login:', String(err));
+      logError('API_ROUTE_FAILED', {
+        error: err,
+        details: { method: 'POST', route: '/api/auth/login' },
+      });
       return jsonResponse({ error: 'Erro interno ao autenticar.' }, 500);
     }
   }
@@ -311,10 +315,17 @@ export async function handleAccountRoutes(
         try {
           const emailRes = await sendPasswordResetEmail(env, email, resetUrl, code);
           if (!emailRes.success) {
-            console.error('[FORGOT_PASSWORD_EMAIL_FAILED]', email, emailRes.error);
+            logError('FORGOT_PASSWORD_EMAIL_FAILED', {
+              tenant_id: user.tenant_id,
+              details: { user_id: user.id },
+            });
           }
         } catch (err) {
-          console.error('[FORGOT_PASSWORD_EMAIL_EXCEPTION]', email, String(err));
+          logError('FORGOT_PASSWORD_EMAIL_EXCEPTION', {
+            tenant_id: user.tenant_id,
+            error: err,
+            details: { user_id: user.id },
+          });
         }
       }
 
@@ -328,7 +339,10 @@ export async function handleAccountRoutes(
       );
     } catch (err) {
       if (err instanceof AppError) throw err;
-      console.error('Erro em /api/auth/forgot-password:', String(err));
+      logError('API_ROUTE_FAILED', {
+        error: err,
+        details: { method: 'POST', route: '/api/auth/forgot-password' },
+      });
       return jsonResponse({ error: 'Não foi possível processar a recuperação de senha.' }, 500);
     }
   }
@@ -435,7 +449,10 @@ export async function handleAccountRoutes(
       );
     } catch (err) {
       if (err instanceof AppError) throw err;
-      console.error('Erro em /api/auth/reset-password:', String(err));
+      logError('API_ROUTE_FAILED', {
+        error: err,
+        details: { method: 'POST', route: '/api/auth/reset-password' },
+      });
       return jsonResponse({ error: 'Não foi possível redefinir a senha.' }, 500);
     }
   }
@@ -506,7 +523,10 @@ export async function handleAccountRoutes(
       const overview = await listAdminOverview(env.DB);
       return jsonResponse(overview, 200, { 'Cache-Control': 'no-store' });
     } catch (err) {
-      console.error('Erro em /api/admin/overview:', String(err));
+      logError('API_ROUTE_FAILED', {
+        error: err,
+        details: { method: 'GET', route: '/api/admin/overview' },
+      });
       return jsonResponse({ error: 'Erro ao carregar visão global.' }, 500);
     }
   }

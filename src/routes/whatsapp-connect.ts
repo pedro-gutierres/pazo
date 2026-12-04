@@ -17,6 +17,7 @@ import {
 import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels';
 import { requireActiveWorkspaceUser, buildWhatsAppConnectionStatus } from './workspace-common';
 import type { RequestPortalContext } from '../account/portal-host';
+import { logError } from '../shared/log';
 
 const base = '/api/channels/whatsapp/';
 export const whatsappConnectActions = [
@@ -141,8 +142,8 @@ export async function handleWhatsAppConnectRoutes(
       const updated = await getTenantById(env.DB, tenant.id);
       if (updated?.wa_connection_mode === 'coexistence' && ctx) {
         ctx.waitUntil(
-          processWhatsAppSyncRequests(env, tenant.id).catch(() =>
-            console.error('[WA_SYNC_START_FAILED]'),
+          processWhatsAppSyncRequests(env, tenant.id).catch((error) =>
+            logError('WA_SYNC_START_FAILED', { tenant_id: tenant.id, channel: 'whatsapp', error }),
           ),
         );
       }
@@ -154,8 +155,12 @@ export async function handleWhatsAppConnectRoutes(
     }
 
     if (await disconnectTenantWhatsApp(env.DB, tenant.id)) {
-      await flushWhatsAppAlerts(env, tenant.id).catch(() =>
-        console.error('[WHATSAPP_HEALTH] Falha ao iniciar envio do alerta.'),
+      await flushWhatsAppAlerts(env, tenant.id).catch((error) =>
+        logError('WHATSAPP_HEALTH_ALERT_FAILED', {
+          tenant_id: tenant.id,
+          channel: 'whatsapp',
+          error,
+        }),
       );
     }
     const updated = await getTenantById(env.DB, tenant.id);
@@ -186,7 +191,12 @@ export async function handleWhatsAppConnectRoutes(
         error.status,
         noStore,
       );
-    console.error('[WHATSAPP_CONNECTION_FAILED]', { action, tenantId: tenant.id });
+    logError('WHATSAPP_CONNECTION_FAILED', {
+      tenant_id: tenant.id,
+      channel: 'whatsapp',
+      error,
+      details: { action },
+    });
     return jsonResponse(
       {
         error: 'Não foi possível concluir a operação. Tente novamente.',

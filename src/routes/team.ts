@@ -33,6 +33,7 @@ import {
   teamMemberBody,
   teamPortalBody,
 } from '../account/team-contract';
+import { logError } from '../shared/log';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const teamBodyLimit = 32 * 1024;
@@ -185,7 +186,7 @@ export async function handleTeamRoutes(
     if (error instanceof TeamError && error.retryAfterSeconds !== undefined)
       return tooManyRequestsResponse(error.message, error.retryAfterSeconds);
     if (error instanceof AppError) throw error;
-    console.error('[TEAM_ROUTE_ERROR]', error instanceof Error ? error.message : String(error));
+    logError('TEAM_ROUTE_ERROR', { error });
     return jsonResponse({ error: 'Não foi possível concluir a operação da equipe.' }, 500);
   }
 }
