@@ -17,6 +17,7 @@ import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
 import { validAgendaAvailability } from '../agenda/readiness';
 import { ruleSummary, loadWorkspaceRules } from '../rules/repository';
+import { logError } from '../shared/log';
 
 export async function registerAccount(body: RegistrationInput, env: Env, isSecure: boolean) {
   try {
@@ -81,7 +82,7 @@ export async function registerAccount(body: RegistrationInput, env: Env, isSecur
   } catch (error) {
     if (String(error).includes('UNIQUE'))
       return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
-    console.error('[REGISTER]', String(error));
+    logError('REGISTER_FAILED', { error });
     return jsonResponse({ error: 'Não foi possível concluir o cadastro.' }, 500);
   }
 }

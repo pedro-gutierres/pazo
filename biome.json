@@ -89,27 +89,6 @@
       }
     },
     {
-      "includes": [
-        "src/account/auth.ts",
-        "src/account/email.ts",
-        "src/account/onboarding.ts",
-        "src/agenda/confirmations.ts",
-        "src/crm/followup-processing.ts",
-        "src/crm/integration-deliveries.ts",
-        "src/index.ts",
-        "src/shared/claude.ts",
-        "src/shared/scheduler.ts",
-        "src/support/chat.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noConsole": "off"
-          }
-        }
-      }
-    },
-    {
       "includes": ["tests/**/*.ts", "tests/**/*.tsx"],
       "linter": {
         "rules": {

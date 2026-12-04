@@ -1,6 +1,7 @@
 import type { SupportedChannel } from '../channels/core/channels';
 import type { Env } from './types';
 import type { SystemPromptParts } from '../attendance/prompt';
+import { logInfo, logWarn } from './log';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -188,16 +189,12 @@ async function createMessage(
   const header = response.headers.get('request-id') || '';
   const requestId = /^req_[A-Za-z0-9]{1,100}$/.test(header) ? header : undefined;
   if (!response.ok) {
-    console.warn(
-      '[CLAUDE_ERROR]',
-      JSON.stringify({
-        channel: options.channel,
-        tenantId: options.tenantId,
-        status: response.status,
-        requestId,
-        elapsedMs: Date.now() - startedAt,
-      }),
-    );
+    logWarn('CLAUDE_ERROR', {
+      tenant_id: options.tenantId,
+      channel: options.channel,
+      duration_ms: Date.now() - startedAt,
+      details: { http_status: response.status, request_id: requestId },
+    });
     throw new ClaudeRequestError('CLAUDE_HTTP_ERROR', response.status, requestId);
   }
   const data = (await response.json().catch(() => null)) as ClaudeResponse | null;
@@ -205,21 +202,20 @@ async function createMessage(
     throw new ClaudeRequestError('CLAUDE_INVALID_RESPONSE', response.status, requestId);
   const usage = data.usage;
   if (usage) {
-    console.log(
-      '[CLAUDE_USAGE]',
-      JSON.stringify({
-        channel: options.channel,
-        tenantId: options.tenantId,
-        requestId,
-        elapsedMs: Date.now() - startedAt,
+    logInfo('CLAUDE_USAGE', {
+      tenant_id: options.tenantId,
+      channel: options.channel,
+      duration_ms: Date.now() - startedAt,
+      details: {
+        request_id: requestId,
         effort: options.effort,
         model: options.model,
         input: usage.input_tokens ?? 0,
         output: usage.output_tokens ?? 0,
-        cacheWrite: usage.cache_creation_input_tokens ?? 0,
-        cacheRead: usage.cache_read_input_tokens ?? 0,
-      }),
-    );
+        cache_write: usage.cache_creation_input_tokens ?? 0,
+        cache_read: usage.cache_read_input_tokens ?? 0,
+      },
+    });
   }
   return data;
 }

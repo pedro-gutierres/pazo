@@ -1,6 +1,7 @@
 // Módulo de Autenticação, Sessões e Criptografia de Tokens (Web Crypto API / Cloudflare Workers)
 import { timingSafeEqual } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
+import { logError } from '../shared/log';
 
 export interface SessionUser {
   userId: number;
@@ -23,18 +24,16 @@ let loggedMissingTokenKey = false;
 function logMissingAuthSecret(context: string): void {
   if (!loggedMissingAuthSecret) {
     loggedMissingAuthSecret = true;
-    console.error(
-      `[SECURITY] AUTH_SECRET não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put AUTH_SECRET`,
-    );
+    // Corrija com: npx wrangler secret put AUTH_SECRET
+    logError('AUTH_SECRET_MISSING', { details: { context } });
   }
 }
 
 function logMissingTokenEncryptionKey(context: string): void {
   if (!loggedMissingTokenKey) {
     loggedMissingTokenKey = true;
-    console.error(
-      `[SECURITY] TOKEN_ENCRYPTION_KEY não configurado nos secrets do Worker (${context}). Execute: npx wrangler secret put TOKEN_ENCRYPTION_KEY`,
-    );
+    // Corrija com: npx wrangler secret put TOKEN_ENCRYPTION_KEY
+    logError('TOKEN_ENCRYPTION_KEY_MISSING', { details: { context } });
   }
 }
 
@@ -319,7 +318,7 @@ export async function decryptTenantToken(
     );
     return new TextDecoder().decode(decrypted).trim() || null;
   } catch (err) {
-    console.error('[AUTH] Falha ao descriptografar access_token_enc do negócio:', String(err));
+    logError('TENANT_TOKEN_DECRYPT_FAILED', { error: err });
     return null;
   }
 }
@@ -379,9 +378,7 @@ export async function resolveTenantAccessToken(
   const raw = tenant?.access_token_enc?.trim();
   if (raw) {
     if (!raw.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
-      console.error(
-        '[AUTH] Token do tenant rejeitado: formato não criptografado (enc:v1: obrigatório).',
-      );
+      logError('TENANT_TOKEN_UNENCRYPTED');
       return null;
     }
     const masterSecret = resolveTokenEncryptionSecret(env);

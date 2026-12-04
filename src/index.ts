@@ -12,6 +12,7 @@ import { dispatchRequest } from './routes/dispatcher';
 import { htmlResponse, jsonResponse } from './shared/http';
 import { handleScheduled } from './shared/scheduler';
 import type { Env, QueueJob } from './shared/types';
+import { logError } from './shared/log';
 export { runDayBeforeConfirmations } from './agenda/confirmations';
 
 export default {
@@ -19,13 +20,9 @@ export default {
     try {
       return await dispatchRequest(request, env, ctx);
     } catch (err) {
-      console.error('[UNHANDLED_WORKER_ERROR]', {
-        url: request.url,
-        method: request.method,
-        error:
-          err instanceof Error
-            ? { message: err.message, stack: err.stack, name: err.name }
-            : String(err),
+      logError('UNHANDLED_WORKER_ERROR', {
+        error: err,
+        details: { method: request.method, path: new URL(request.url).pathname },
       });
 
       let isApi = false;
@@ -86,8 +83,13 @@ export default {
           if ((await processWhatsAppImport(env, msg.body.objectKey)) === 'busy')
             msg.retry({ delaySeconds: 60 });
           else msg.ack();
-        } catch {
-          console.error('[WA_IMPORT_BATCH_FAILED]', { attempt: msg.attempts });
+        } catch (error) {
+          logError('WA_IMPORT_BATCH_FAILED', {
+            channel: 'whatsapp',
+            queue: batch.queue,
+            attempt: msg.attempts,
+            error,
+          });
           if (msg.attempts >= 13)
             await markWhatsAppImportExhausted(env, msg.body.objectKey).catch(() => {});
           msg.retry({ delaySeconds: Math.min(60 * msg.attempts, 300) });
@@ -102,11 +104,13 @@ export default {
           msg.retry({ delaySeconds: err.delaySeconds });
           continue;
         }
-        console.error('[CHANNEL_JOB_FAILED]', {
+        logError('CHANNEL_JOB_FAILED', {
+          tenant_id: 'tenantId' in msg.body ? msg.body.tenantId : undefined,
           channel: msg.body.channel ?? 'whatsapp',
-          kind: 'kind' in msg.body ? 'reply' : 'inbound',
-          retry: msg.attempts,
-          code: err instanceof Error ? err.name : 'UnknownError',
+          queue: batch.queue,
+          attempt: msg.attempts,
+          error: err,
+          details: { kind: 'kind' in msg.body ? 'reply' : 'inbound' },
         });
         msg.retry({ delaySeconds: Math.min(30 * (msg.attempts || 1), 300) });
       }

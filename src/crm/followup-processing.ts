@@ -28,6 +28,7 @@ import {
   type FollowupContext,
 } from './followup-repo';
 import type { Env, Tenant } from '../shared/types';
+import { logError } from '../shared/log';
 
 const retryDelays = [2, 5, 15].map((minutes) => minutes * 60_000);
 const leaseMs = 60_000;
@@ -329,8 +330,12 @@ export async function processFollowups(
     const batch = await Promise.allSettled(
       results.slice(offset, offset + 5).map((row) => processOne(env, row.id, limiter, clock)),
     );
-    if (batch.some((item) => item.status === 'rejected'))
-      console.error('[FOLLOWUP_BATCH] Falha ao persistir uma execução.');
+    const rejected = batch.filter((item) => item.status === 'rejected');
+    if (rejected.length)
+      logError('FOLLOWUP_BATCH_FAILED', {
+        error: rejected[0].reason,
+        details: { failed: rejected.length },
+      });
   }
 }
 

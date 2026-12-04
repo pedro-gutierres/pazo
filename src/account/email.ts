@@ -1,4 +1,5 @@
 import type { Env } from '../shared/types';
+import { logError } from '../shared/log';
 
 export interface SendEmailOptions {
   to: string | string[];
@@ -63,7 +64,8 @@ export async function sendTransactionalEmail(
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`[RESEND_HTTP_ERROR] status=${response.status} error=${errorText}`);
+      // O texto da resposta pode citar o destinatário; o log guarda só o status.
+      logError('RESEND_HTTP_ERROR', { details: { http_status: response.status } });
       return { success: false, error: `RESEND_ERROR_${response.status}: ${errorText}` };
     }
 
@@ -71,7 +73,7 @@ export async function sendTransactionalEmail(
     return { success: true, id: data.id };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[RESEND_REQUEST_FAILED] ${message}`);
+    logError('RESEND_REQUEST_FAILED', { error: err });
     return { success: false, error: `REQUEST_FAILED: ${message}` };
   }
 }

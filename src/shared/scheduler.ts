@@ -21,6 +21,7 @@ import {
 import { purgeExpiredSupportData } from '../support/store';
 import { createRequestLimiter } from './limited-fetch';
 import type { Env } from './types';
+import { logError, logInfo, logWarn } from './log';
 
 export interface NamedScheduledTask {
   name: string;
@@ -50,10 +51,9 @@ export async function runNamedTasks(tasks: NamedScheduledTask[]): Promise<TaskRu
       continue;
     }
 
-    console.error('[CRON_TASK_FAILED]', {
-      task: task.name,
-      critical: Boolean(task.critical),
-      error: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason),
+    logError('CRON_TASK_FAILED', {
+      error: outcome.reason,
+      details: { task: task.name, critical: Boolean(task.critical) },
     });
     summaries.push({
       name: task.name,
@@ -99,7 +99,7 @@ async function recordCheckpoint(
       .bind(taskName, nowMs, status)
       .run();
   } catch (err) {
-    console.error('[CRON_CHECKPOINT_FAILED]', { taskName, error: String(err) });
+    logError('CRON_CHECKPOINT_FAILED', { error: err, details: { task: taskName } });
   }
 }
 
@@ -173,10 +173,10 @@ export async function handleScheduled(
     return;
   }
   if (controller.cron !== '0 23 * * *') {
-    console.warn('[CRON_UNKNOWN_SCHEDULE]', { cron: controller.cron });
+    logWarn('CRON_UNKNOWN_SCHEDULE', { details: { cron: controller.cron.replaceAll(' ', '_') } });
     return;
   }
-  console.log('[CRON] Executando rotina de confirmações automáticas de véspera às 20h...');
+  logInfo('DAY_BEFORE_CONFIRMATIONS_STARTED');
   const result = await runDayBeforeConfirmations(env);
-  console.log('[CRON] Confirmações finalizadas:', JSON.stringify(result));
+  logInfo('DAY_BEFORE_CONFIRMATIONS_FINISHED', { details: { ...result } });
 }

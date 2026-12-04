@@ -25,6 +25,7 @@ import {
   supportTitle,
 } from './store';
 import type { Env } from '../shared/types';
+import { logError, logWarn } from '../shared/log';
 
 interface SupportRequest {
   thread_id: string;
@@ -126,8 +127,8 @@ export async function handleSupport(
       return await work;
     }
     return assistantResponse({ error: 'Rota de suporte indisponível.' }, 404);
-  } catch {
-    console.error('[SUPPORT] request could not be completed');
+  } catch (error) {
+    logError('SUPPORT_REQUEST_FAILED', { error });
     return assistantResponse(
       { error: 'Não foi possível acessar o suporte agora. Tente novamente.' },
       503,
@@ -258,9 +259,9 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
         ])
       : [await update.run()];
     if (results[0].meta.changes) return await conversationResponse(db, userId, threadId);
-  } catch {
+  } catch (error) {
     await failRequest(db, userId, requestId, lease);
-    console.warn('[SUPPORT] assistant response unavailable');
+    logWarn('SUPPORT_ASSISTANT_UNAVAILABLE', { error, details: { user_id: userId } });
     return assistantUnavailable(true);
   }
   await failRequest(db, userId, requestId, lease);

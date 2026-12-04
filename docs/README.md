@@ -23,3 +23,4 @@ Comece pelo [`README.md`](../README.md) (setup e comandos) e pelo [`AGENTS.md`](
 - [Rotação de Segredos e Manutenção de Superadmin](runbooks/rotate-secrets.md)
 - [Aplicação e Recuperação de Migrações D1](runbooks/d1-migration.md)
 - [Provisionamento e Monitoramento das Filas de Falhas](runbooks/queue-dead-letters.md)
+- [Logs do Worker: formato e como achar uma falha](runbooks/logs.md)

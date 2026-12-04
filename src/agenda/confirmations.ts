@@ -5,6 +5,7 @@ import { canStillOperate } from '../account/access';
 import { resolveTenantAccessToken } from '../account/auth';
 import { observeWhatsAppSend } from '../channels';
 import { whatsappTransport } from '../channels';
+import { logError, logWarn } from '../shared/log';
 
 const { sendText } = whatsappTransport;
 
@@ -83,9 +84,11 @@ export async function runDayBeforeConfirmations(
     }
     const token = await resolveTenantAccessToken({ access_token_enc: app.access_token_enc }, env);
     if (!token) {
-      console.warn(
-        `[CRON] Negócio ${app.tenant_id} sem token WhatsApp configurado; pulando confirmação.`,
-      );
+      logWarn('DAY_BEFORE_CONFIRMATION_SKIPPED', {
+        tenant_id: app.tenant_id,
+        channel: 'whatsapp',
+        details: { appointment_id: app.id, reason: 'missing_token' },
+      });
       skipped++;
       continue;
     }
@@ -115,10 +118,12 @@ export async function runDayBeforeConfirmations(
       await saveOutbound(env.DB, app.tenant_id, contact, msgText, sentId, sendingAccount);
       sent++;
     } catch (e) {
-      console.error(
-        `[CRON] Falha ao enviar confirmação do agendamento ${app.id} (tenant=${app.tenant_id}):`,
-        String(e),
-      );
+      logError('DAY_BEFORE_CONFIRMATION_FAILED', {
+        tenant_id: app.tenant_id,
+        channel: 'whatsapp',
+        error: e,
+        details: { appointment_id: app.id },
+      });
       failed++;
     }
   }

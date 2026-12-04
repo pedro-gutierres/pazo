@@ -7,6 +7,7 @@ import {
   WebhookDestinationError,
   type IntegrationFetch,
 } from './webhook-destination';
+import { logError } from '../shared/log';
 
 const maxAttempts = 4;
 const leaseMs = 60_000;
@@ -475,8 +476,13 @@ export async function processIntegrationDeliveries(env: Env, options: DrainOptio
     const outcomes = await Promise.allSettled(
       results.slice(index, index + 5).map((row) => processDelivery(env, row.id, request, options)),
     );
-    if (outcomes.some((result) => result.status === 'rejected'))
-      console.error('[INTEGRATION_DELIVERIES] Falha ao processar lote.');
+    const rejected = outcomes.filter((result) => result.status === 'rejected');
+    if (rejected.length)
+      logError('INTEGRATION_DELIVERIES_BATCH_FAILED', {
+        tenant_id: options.tenantId,
+        error: rejected[0].reason,
+        details: { failed: rejected.length },
+      });
   }
 }
 
@@ -487,8 +493,8 @@ export function startIntegrationDeliveries(
 ) {
   if (ctx)
     ctx.waitUntil(
-      processIntegrationDeliveries(env, { tenantId, limit: 5 }).catch(() => {
-        console.error('[INTEGRATION_DELIVERIES] Falha no processamento imediato.');
+      processIntegrationDeliveries(env, { tenantId, limit: 5 }).catch((error) => {
+        logError('INTEGRATION_DELIVERIES_IMMEDIATE_FAILED', { tenant_id: tenantId, error });
       }),
     );
 }
