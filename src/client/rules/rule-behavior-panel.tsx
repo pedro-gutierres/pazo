@@ -12,9 +12,9 @@ export type BehaviorPanelState = {
 export type BehaviorPanelActions = { onFallback: (fallback: BehaviorPanelState['fallback']) => void };
 
 const delayHelp =
-  'Defina quanto tempo você quer que demore para o cliente receber uma resposta após ele enviar uma mensagem.\n\nA contagem recomeça a cada nova mensagem. Coloque 0 para resposta imediata ou deixe em branco para ajustar a espera ao tamanho do lote, com limite de 90 segundos.';
+  'Quanto tempo a IA espera antes de responder. A contagem recomeça a cada nova mensagem, para juntar o que o cliente manda em sequência.\n\nUse 0 para responder na hora ou deixe em branco para o Pazo ajustar a espera sozinho, até 90 segundos.';
 const voiceHelp =
-  'O WhatsApp usa áudio se a primeira mensagem respondida da conversa for um áudio e houver cota disponível.';
+  'No WhatsApp, quando a primeira mensagem respondida da conversa é um áudio, a IA também responde em áudio, enquanto houver cota.';
 const voiceIdHelp =
   'Se deixar em branco, a IA usa uma voz feminina padrão.\n\nPara usar outra voz, crie ou escolha uma no ElevenLabs (serviço de vozes por IA) e cole aqui o ID da voz.';
 

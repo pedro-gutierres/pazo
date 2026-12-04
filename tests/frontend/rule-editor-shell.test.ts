@@ -73,7 +73,7 @@ test('Seletor de objetivo marca o objetivo atual e adapta os botões à edição
     assert.equal(row.querySelector('strong')!.textContent, 'Vender produto');
     assert.match(
       row.querySelector('[data-rule-objective-help="sell_link"]')!.getAttribute('data-pazo-help')!,
-      /produtos físicos ou digitais/,
+      /envia o link ou as instruções de pagamento/,
     );
     assert.equal(dom.byId('cancelRuleObjective').textContent, 'Voltar');
     assert.equal(dom.byId('continueRuleObjective').textContent, 'Aplicar objetivo');

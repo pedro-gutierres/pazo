@@ -9,33 +9,89 @@ export const ruleObjectives = [
 ] as const;
 export type AttendanceObjective = (typeof ruleObjectives)[number];
 
+/** Ajuda de cada objetivo: o que a IA faz, para quem serve e o que precisa estar pronto. */
+const objectiveHelp = (does: string, idealFor: string, needs: string) =>
+  `${does}\n\nIdeal para: ${idealFor}.\n\nVocê vai precisar: ${needs}.`;
+
+const confirmsPayment = (who: string) =>
+  'A IA tira dúvidas sobre os produtos e envia o link ou as instruções de pagamento.\n\n' +
+  'Quando o link de pagamento tem verificação automática, a própria plataforma confirma o pagamento. ' +
+  `Nos outros casos, ${who} o pagamento antes de liberar o produto.`;
+
+const qualificationNeeds =
+  'pelo menos uma pergunta de qualificação. Para marcar reuniões, também a reunião cadastrada como serviço no Catálogo e horários na Agenda';
+
 export const ruleAdaptiveSummaries: Record<
   AttendanceObjective,
   { solo: string; team: string; neutral: string }
 > = {
   schedule_service: {
-    solo: 'Conduz o contato até um atendimento agendado com você, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na sua Agenda Pazo, organiza os horários e agenda o serviço diretamente com você.',
-    team: 'Conduz o contato até um atendimento agendado com sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o contato para um profissional que realiza o serviço.',
-    neutral:
-      'Conduz o contato até um atendimento agendado com você ou sua equipe, para um serviço pago ou gratuito.\n\nA IA consulta a disponibilidade na Agenda Pazo, organiza os horários e direciona o contato para um profissional que realiza o serviço.',
+    solo: objectiveHelp(
+      'A IA tira dúvidas, mostra os seus horários livres e marca o atendimento com você direto na sua Agenda.',
+      'salão, clínica, estúdio, aulas',
+      'serviços com duração no Catálogo e seus horários de atendimento',
+    ),
+    team: objectiveHelp(
+      'A IA tira dúvidas, mostra os horários livres da equipe e marca o atendimento com um profissional que faz o serviço.',
+      'salão, clínica, estúdio, aulas',
+      'serviços com duração no Catálogo e os profissionais com horários em Agenda > Profissionais',
+    ),
+    neutral: objectiveHelp(
+      'A IA tira dúvidas, mostra os horários livres e marca o atendimento na Agenda, com você ou com um profissional da sua equipe.',
+      'salão, clínica, estúdio, aulas',
+      'serviços com duração no Catálogo e horários na Agenda',
+    ),
   },
   qualify_handoff: {
-    solo: 'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você.',
-    team: 'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com sua equipe.',
-    neutral:
-      'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela envia um contato de WhatsApp para continuar o atendimento ou agenda uma reunião com você ou sua equipe.',
+    solo: objectiveHelp(
+      'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela passa a conversa para você ou marca uma reunião com você.',
+      'consultoria, imóveis, serviços sob orçamento',
+      qualificationNeeds,
+    ),
+    team: objectiveHelp(
+      'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela passa a conversa para a sua equipe ou marca uma reunião com alguém da equipe.',
+      'consultoria, imóveis, serviços sob orçamento',
+      qualificationNeeds,
+    ),
+    neutral: objectiveHelp(
+      'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela passa a conversa para você ou sua equipe, ou marca uma reunião.',
+      'consultoria, imóveis, serviços sob orçamento',
+      qualificationNeeds,
+    ),
   },
   sell_link: {
-    solo: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você confirma o pagamento antes de liberar o produto.',
-    team: 'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, sua equipe confirma o pagamento antes de liberar o produto.',
-    neutral:
-      'A IA conduz o cliente até a compra de um ou mais produtos físicos ou digitais.\n\nQuando o link de pagamento oferece verificação automática, o sistema externo confirma o pagamento. Nos demais casos, você ou sua equipe confirma o pagamento antes de liberar o produto.',
+    solo: objectiveHelp(
+      confirmsPayment('você confirma'),
+      'cursos, infoprodutos, produtos físicos',
+      'produtos no Catálogo, com link ou instruções de pagamento',
+    ),
+    team: objectiveHelp(
+      confirmsPayment('sua equipe confirma'),
+      'cursos, infoprodutos, produtos físicos',
+      'produtos no Catálogo, com link ou instruções de pagamento',
+    ),
+    neutral: objectiveHelp(
+      confirmsPayment('você ou sua equipe confirma'),
+      'cursos, infoprodutos, produtos físicos',
+      'produtos no Catálogo, com link ou instruções de pagamento',
+    ),
   },
   support_triage: {
-    solo: 'A IA tira dúvidas e presta suporte aos seus clientes. Ela consulta suas Configurações e todo o seu catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
-    team: 'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
-    neutral:
-      'A IA presta suporte ao seu negócio. Ela consulta as Configurações e todo o catálogo de produtos e serviços para responder às perguntas e adaptar o próximo passo à conversa com cada cliente.',
+    solo: objectiveHelp(
+      'A IA tira as dúvidas dos seus clientes com base nas suas Configurações e no seu Catálogo e indica o próximo passo de cada conversa.',
+      'atendimento geral, pós-venda',
+      'pelo menos uma pergunta frequente com a resposta',
+    ),
+    team: objectiveHelp(
+      'A IA tira as dúvidas dos clientes com base nas Configurações e no Catálogo do negócio e indica o próximo passo de cada conversa.',
+      'atendimento geral, pós-venda',
+      'pelo menos uma pergunta frequente com a resposta',
+    ),
+    neutral: objectiveHelp(
+      'A IA tira as dúvidas dos clientes com base nas Configurações e no Catálogo do negócio e indica o próximo passo de cada conversa.',
+      'atendimento geral, pós-venda',
+      'pelo menos uma pergunta frequente com a resposta',
+    ),
   },
 };
 

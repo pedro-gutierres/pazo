@@ -62,9 +62,9 @@ export type ConfigActions = {
 
 const roomLinkHelp = 'A IA só envia este link para o cliente depois que a reunião for confirmada na agenda.';
 const meetingServiceHelp =
-  'Cadastre a reunião como um serviço no catálogo e inclua os detalhes de como ela funciona. A IA usa essas informações para explicar a reunião ao contato.';
+  'Cadastre a reunião como um serviço no Catálogo, com a duração e como ela funciona. A IA usa essas informações para explicar a reunião ao contato.';
 const closerHelp =
-  'Selecione uma ou mais pessoas para realizar as reuniões. Na área de vendas, essa pessoa costuma ser chamada de closer. Cadastre cada uma como profissional em Agenda > Profissionais. A IA usa a disponibilidade de cada agenda para marcar a reunião.';
+  'Quem faz as reuniões. Cadastre cada pessoa em Agenda > Profissionais: a IA marca a reunião conforme a agenda de cada uma.\n\nEm vendas, essa pessoa costuma ser chamada de closer.';
 /** Nome da regra e objetivo atual. */
 export function RuleIdentity({
   objective,

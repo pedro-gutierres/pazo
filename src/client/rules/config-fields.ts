@@ -240,7 +240,7 @@ export function startConfig(saved: Parts) {
       key: 'qualification_questions',
       title: 'Perguntas de qualificação',
       action: 'Adicionar pergunta',
-      required: false,
+      required: true,
     });
   if (objective === 'support_triage')
     registerPlaybook({

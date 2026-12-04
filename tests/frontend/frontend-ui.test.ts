@@ -4311,7 +4311,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.equal(optionRow.querySelector('.pazo-description'), null);
         assert.match(
           optionRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!,
-          /Configurações e todo o catálogo de produtos e serviços/,
+          /com base nas Configurações e no Catálogo do negócio/,
         );
         const config = field('ruleConfig');
         const faq = config.querySelector('[data-playbook-group="faq_items"]')!;
@@ -4408,9 +4408,11 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     )!;
     help.click();
     const helpText = document.querySelector('[role="tooltip"]')?.textContent ?? '';
-    assert.match(helpText, /compra de um ou mais produtos físicos ou digitais/);
-    assert.match(helpText, /verificação automática, o sistema externo confirma o pagamento/);
+    assert.match(helpText, /envia o link ou as instruções de pagamento/);
+    assert.match(helpText, /verificação automática, a própria plataforma confirma o pagamento/);
     assert.match(helpText, /você ou sua equipe confirma o pagamento antes de liberar o produto/);
+    assert.match(helpText, /Ideal para: cursos, infoprodutos, produtos físicos\./);
+    assert.match(helpText, /Você vai precisar: produtos no Catálogo/);
     help.click();
     objective.checked = true;
     click('continueRuleObjective');
@@ -5971,8 +5973,8 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
       questions.className,
       field('ruleReplies').querySelector('[data-playbook-group="faq_items"]')!.className,
     );
-    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
-    questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
+    // A lista é obrigatória (o servidor exige uma pergunta): ela já começa com um campo.
+    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 1);
     const question = questions.querySelector<HTMLTextAreaElement>(
       '[data-playbook-field="question"]',
     )!;
@@ -6060,14 +6062,10 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     policy.value = 'earliest_available';
     room.value = 'https://meet.google.com/abc-defg-hij';
     questions.querySelector<HTMLButtonElement>('[data-playbook-remove]')!.click();
-    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 0);
+    // Remover a única pergunta deixa um campo vazio no lugar, e a regra não salva sem ela.
+    assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 1);
     click('saveRule');
     assert.equal(writes.length, 0);
-    assert.match(
-      field('ruleEditorError').textContent!,
-      /Informe de 1 a 10 perguntas de qualificação/,
-    );
-    questions.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
     questions.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value =
       'Qual é sua meta?';
     click('saveRule');
@@ -6403,23 +6401,32 @@ test('workspaceSettingsMissing avalia pendências essenciais em solo, equipe, en
 test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis, catálogo, atendimento e aviso amarelo em Configurações', async () => {
   assert.match(
     ruleObjectiveSummary('schedule_service', 'solo'),
-    /atendimento agendado com você.*sua Agenda Pazo.*diretamente com você/s,
+    /seus horários livres.*com você direto na sua Agenda.*seus horários de atendimento/s,
   );
-  assert.doesNotMatch(
-    ruleObjectiveSummary('schedule_service', 'solo'),
-    /sua equipe|profissional que realiza/,
-  );
+  assert.doesNotMatch(ruleObjectiveSummary('schedule_service', 'solo'), /equipe|profissional/);
   assert.match(
     ruleObjectiveSummary('schedule_service', 'team'),
-    /com sua equipe.*profissional que realiza/s,
+    /horários livres da equipe.*profissional que faz o serviço.*Agenda > Profissionais/s,
   );
-  assert.match(ruleObjectiveSummary('schedule_service', null), /você ou sua equipe/);
+  assert.match(ruleObjectiveSummary('schedule_service', null), /com você ou com um profissional/);
   assert.match(ruleObjectiveSummary('qualify_handoff', 'solo'), /reunião com você\./);
+  assert.doesNotMatch(ruleObjectiveSummary('qualify_handoff', 'solo'), /equipe/);
   assert.match(ruleObjectiveSummary('sell_link', 'solo'), /você confirma o pagamento/);
   assert.match(
     ruleObjectiveSummary('support_triage', 'solo'),
-    /suas Configurações e todo o seu catálogo/,
+    /suas Configurações e no seu Catálogo/,
   );
+  for (const mode of ['solo', 'team', null] as const)
+    for (const key of [
+      'schedule_service',
+      'qualify_handoff',
+      'sell_link',
+      'support_triage',
+    ] as const)
+      assert.match(
+        ruleObjectiveSummary(key, mode),
+        /\n\nIdeal para: .+\.\n\nVocê vai precisar: .+\.$/,
+      );
 
   const okJson = (body: unknown) =>
     new Response(JSON.stringify(body), {
@@ -6512,8 +6519,8 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     const scheduleHelp = doc
       .querySelector('[data-rule-objective-help="schedule_service"]')!
       .getAttribute('data-pazo-help')!;
-    assert.match(scheduleHelp, /atendimento agendado com você/);
-    assert.doesNotMatch(scheduleHelp, /sua equipe/);
+    assert.match(scheduleHelp, /marca o atendimento com você/);
+    assert.doesNotMatch(scheduleHelp, /equipe/);
     const allowCatalogHelp = doc
       .querySelector('[data-allow-catalog-help]')!
       .getAttribute('data-pazo-help')!;
@@ -6555,7 +6562,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
       doc
         .querySelector('[data-rule-objective-help="schedule_service"]')!
         .getAttribute('data-pazo-help')!,
-      /com sua equipe/,
+      /horários livres da equipe/,
     );
     assert.match(
       doc.querySelector('[data-allow-catalog-help]')!.getAttribute('data-pazo-help')!,
