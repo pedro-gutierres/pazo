@@ -1,5 +1,6 @@
 // Handlers HTTP finos para gestão de equipe (pazo.dev) e aceite de convite (<slug>.pazo.dev).
 import type { Env } from '../shared/types';
+import { AppError } from '../shared/errors';
 import { jsonResponse } from '../shared/http';
 import { authenticateAccount } from '../account/api-auth';
 import {
@@ -181,15 +182,9 @@ export async function handleTeamRoutes(
 
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {
-    if (error instanceof TeamError) {
-      if (error.retryAfterSeconds !== undefined) {
-        return tooManyRequestsResponse(error.message, error.retryAfterSeconds);
-      }
-      return jsonResponse(
-        { error: error.message, ...(error.code ? { code: error.code } : {}) },
-        error.status,
-      );
-    }
+    if (error instanceof TeamError && error.retryAfterSeconds !== undefined)
+      return tooManyRequestsResponse(error.message, error.retryAfterSeconds);
+    if (error instanceof AppError) throw error;
     console.error('[TEAM_ROUTE_ERROR]', error instanceof Error ? error.message : String(error));
     return jsonResponse({ error: 'Não foi possível concluir a operação da equipe.' }, 500);
   }

@@ -4,6 +4,7 @@ import {
   getPrimaryMetaAppSecret,
   verifyPassword,
 } from '../../account/auth';
+import { AppError } from '../../shared/errors';
 import type { Env, Tenant } from '../../shared/types';
 import {
   exchangeMetaOAuthCode,
@@ -18,13 +19,11 @@ const hour = 3600_000;
 const metaId = /^\d{1,32}$/;
 const attemptId = /^[0-9a-f-]{36}$/;
 
-export class WhatsAppSignupError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: string,
-  ) {
-    super(message);
+export class WhatsAppSignupError extends AppError {
+  declare readonly code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(status, code, message);
   }
 }
 

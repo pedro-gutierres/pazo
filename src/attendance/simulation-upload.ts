@@ -1,5 +1,6 @@
 import { audioSeconds } from '../shared/audio-duration';
 import type { SimulationAttachment } from '../shared/claude';
+import { AppError } from '../shared/errors';
 import { readBounded } from '../shared/http';
 import {
   SIMULATION_AUDIO_SECONDS,
@@ -8,17 +9,19 @@ import {
   simulationFileType,
 } from './simulation-media';
 import { redactAssistantText } from './text';
-import { sameOriginRequest, readAssistantBody, assistantResponse } from '../shared/assistant-http';
+import {
+  ASSISTANT_RESPONSE_HEADERS,
+  sameOriginRequest,
+  readAssistantBody,
+  assistantResponse,
+} from '../shared/assistant-http';
 import type { Env } from '../shared/types';
 import { arrayBufferToBase64 } from '../channels';
 
 type SimulationFile = NonNullable<ReturnType<typeof simulationFileType>> & { bytes: ArrayBuffer };
-export class SimulationMediaError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
+export class SimulationMediaError extends AppError {
+  constructor(message: string, status = 400) {
+    super(status, undefined, message, ASSISTANT_RESPONSE_HEADERS);
   }
 }
 
@@ -56,8 +59,7 @@ export async function readSimulationInput(request: Request) {
       file: attachment ? await validateFile(attachment) : null,
     };
   } catch (error) {
-    if (error instanceof SimulationMediaError)
-      return assistantResponse({ error: error.message }, error.status);
+    if (error instanceof AppError) throw error;
     if (error instanceof RangeError)
       return assistantResponse({ error: 'Arquivo maior que o limite permitido.' }, 413);
     return assistantResponse({ error: 'Não foi possível ler a mensagem ou o anexo.' }, 400);

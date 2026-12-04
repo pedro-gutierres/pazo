@@ -399,8 +399,6 @@ export async function handleCatalogRoutes(
   } catch (error) {
     if (error instanceof SyntaxError)
       return jsonResponse({ error: 'Item do catálogo inválido.' }, 400);
-    if (error instanceof RuleInputError)
-      return jsonResponse({ error: error.message }, error.status);
     throw error;
   }
 }

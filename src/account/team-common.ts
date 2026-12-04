@@ -1,14 +1,14 @@
+import { AppError } from '../shared/errors';
 import type { TeamRole } from '../shared/types';
 
-export class TeamError extends Error {
+export class TeamError extends AppError {
   constructor(
     message: string,
-    public readonly status = 400,
-    public readonly code?: string,
+    status = 400,
+    code?: string,
     public readonly retryAfterSeconds?: number,
   ) {
-    super(message);
-    this.name = 'TeamError';
+    super(status, code || undefined, message);
   }
 }
 

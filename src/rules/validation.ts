@@ -1,3 +1,4 @@
+import { AppError } from '../shared/errors';
 import {
   ruleObjectives,
   ruleTextLimits as limits,
@@ -11,12 +12,9 @@ import {
   type RuleDefinition,
 } from './contract';
 
-export class RuleInputError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
+export class RuleInputError extends AppError {
+  constructor(message: string, status = 400) {
+    super(status, undefined, message);
   }
 }
 

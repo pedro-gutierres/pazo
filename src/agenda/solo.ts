@@ -1,4 +1,5 @@
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
+import { AppError } from '../shared/errors';
 import { createProfessional, listProfessionals, updateProfessional } from './professionals-repo';
 
 export interface DailyShift {
@@ -11,11 +12,9 @@ export type DailyHoursMap = Partial<Record<number, DailyShift>>;
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const DAY_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-export class SoloTransitionError extends Error {
-  readonly status = 409;
+export class SoloTransitionError extends AppError {
   constructor(message: string) {
-    super(message);
-    this.name = 'SoloTransitionError';
+    super(409, undefined, message);
   }
 }
 

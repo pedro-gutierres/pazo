@@ -1287,11 +1287,13 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
     assert.deepEqual(await (await send('instagram', wav, requestId, 'Olá')).json(), result);
     assert.equal(transcriptions, 1);
     assert.equal((await send('whatsapp', wav, requestId, 'Olá')).status, 409);
-    assert.equal(
-      (await send('instagram', new File(['inválido'], 'ruim.pdf', { type: 'application/pdf' })))
-        .status,
-      400,
+    const invalidPdf = await send(
+      'instagram',
+      new File(['inválido'], 'ruim.pdf', { type: 'application/pdf' }),
     );
+    assert.equal(invalidPdf.status, 400);
+    assert.equal(invalidPdf.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await invalidPdf.json(), { error: 'Envie um PDF válido.' });
     assert.equal(
       (
         await send(
@@ -1301,6 +1303,21 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
       ).status,
       413,
     );
+    env.AI = undefined;
+    const unavailableRequestId = crypto.randomUUID();
+    const unavailable = await send('instagram', wav, unavailableRequestId, 'Olá');
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await unavailable.json(), {
+      error: 'A transcrição está indisponível. Tente novamente em instantes.',
+    });
+    const failed = await db
+      .prepare(
+        'SELECT status FROM attendance_simulation_requests WHERE tenant_id=?1 AND request_id=?2',
+      )
+      .bind(user.id, unavailableRequestId)
+      .first('status');
+    assert.equal(failed, 'failed');
     assert.equal((await api(env, '/api/support/simulation', user.cookie, {})).status, 404);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM messages').first('n'), 0);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 0);

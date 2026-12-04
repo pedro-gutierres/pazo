@@ -352,7 +352,11 @@ test('Aceite de convite limita verificações de senha por conta, mesmo entre eq
   assert.equal(blocked.status, 429);
   assert.equal(blocked.headers.get('Retry-After'), '900');
   assert.equal(blocked.headers.get('Set-Cookie'), null);
-  assert.equal(((await blocked.json()) as { code: string }).code, 'RATE_LIMITED');
+  assert.deepEqual(await blocked.json(), {
+    error: 'Muitas tentativas de confirmar a senha. Aguarde antes de tentar novamente.',
+    code: 'RATE_LIMITED',
+    retryAfterSeconds: 900,
+  });
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM team_members').get()?.n, 0);
 
   now += 15 * 60_000;

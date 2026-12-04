@@ -1,4 +1,5 @@
 import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account/auth';
+import { AppError } from '../shared/errors';
 import { jsonResponse } from '../shared/http';
 import {
   buildMetaPayload,
@@ -15,7 +16,7 @@ import {
   type WorkspaceWebhook,
 } from '../crm/tracking-contract';
 import type { Env, Tenant } from '../shared/types';
-import { verifyWebhookDestination, WebhookDestinationError } from '../crm/webhook-destination';
+import { verifyWebhookDestination } from '../crm/webhook-destination';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import {
   deleteWorkspaceWebhook,
@@ -34,7 +35,11 @@ import {
   type TrackingConfigColumn,
 } from '../crm/tracking-settings-repo';
 
-class TrackingInputError extends Error {}
+class TrackingInputError extends AppError {
+  constructor(message: string) {
+    super(400, undefined, message);
+  }
+}
 
 type JsonObject = Record<string, unknown>;
 function object(value: unknown): JsonObject {
@@ -413,13 +418,7 @@ export async function handleTrackingRoutes(
     }
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   } catch (error) {
-    if (error instanceof TrackingInputError) return jsonResponse({ error: error.message }, 400);
-    if (error instanceof WebhookDestinationError) {
-      return jsonResponse(
-        { error: error.message, code: error.code },
-        error.code === 'DNS_UNAVAILABLE' ? 503 : 400,
-      );
-    }
+    if (error instanceof AppError) throw error;
     if (String(error).includes('WORKSPACE_WEBHOOK_LIMIT'))
       return jsonResponse({ error: 'O negócio já possui cinco webhooks.' }, 409);
     if (String(error).includes('tracking_capi_credentials'))

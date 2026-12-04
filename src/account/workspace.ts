@@ -1,4 +1,5 @@
 import { handleAttendanceActivation } from '../attendance/activation';
+import { AppError } from '../shared/errors';
 import type { Env, Tenant, WorkspaceRole, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
 import { getUserById } from '../db';
@@ -19,9 +20,11 @@ import { teamMemberHasWorkspaceSql } from './team-access';
 import { handleTrackingRoutes } from '../routes/tracking';
 import { workspaceCrmRoutes } from '../routes/crm';
 
-class WorkspaceLimitError extends Error {
+class WorkspaceLimitError extends AppError {
   constructor(plan: string, limit: number) {
     super(
+      403,
+      'WORKSPACE_LIMIT_REACHED',
       `O plano ${plan} permite até ${limit} ${limit === 1 ? 'negócio ativo' : 'negócios ativos'}.`,
     );
   }
@@ -342,9 +345,7 @@ export async function handleWorkspaceRoutes(
     }
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {
-    if (error instanceof WorkspaceLimitError) {
-      return jsonResponse({ error: error.message, code: 'WORKSPACE_LIMIT_REACHED' }, 403);
-    }
+    if (error instanceof AppError) throw error;
     const message =
       error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
     return jsonResponse({ error: message }, 400);

@@ -187,7 +187,7 @@ export async function dispatchRequest(
     return await routeRequest(request, env, ctx);
   } catch (error) {
     if (error instanceof AppError)
-      return jsonResponse({ error: error.message, code: error.code }, error.status);
+      return jsonResponse({ error: error.message, code: error.code }, error.status, error.headers);
     throw error;
   }
 }

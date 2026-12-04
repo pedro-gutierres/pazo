@@ -1,5 +1,6 @@
 import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules/changes';
 import { allRuleClosersActiveSql } from '../rules/repository';
+import { AppError } from '../shared/errors';
 import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import { channelConfig, validateConfigPatch } from '../channels/core/config';
@@ -52,9 +53,9 @@ export interface ChannelConfigGuard {
   pauseInstagramId: number | null;
 }
 
-export class ConfigChangedError extends Error {
+export class ConfigChangedError extends AppError {
   constructor() {
-    super('A configuração ou a regra mudou. Revise a seleção antes de salvar.');
+    super(409, undefined, 'A configuração ou a regra mudou. Revise a seleção antes de salvar.');
   }
 }
 

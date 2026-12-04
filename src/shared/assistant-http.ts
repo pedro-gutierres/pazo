@@ -1,7 +1,9 @@
 import { jsonResponse } from './http';
 
+export const ASSISTANT_RESPONSE_HEADERS = { 'Cache-Control': 'no-store' };
+
 export function assistantResponse(data: unknown, status = 200) {
-  return jsonResponse(data, status, { 'Cache-Control': 'no-store' });
+  return jsonResponse(data, status, ASSISTANT_RESPONSE_HEADERS);
 }
 
 export function sameOriginRequest(request: Request) {

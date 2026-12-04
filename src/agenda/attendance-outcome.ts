@@ -3,6 +3,7 @@
 import { catalogItems } from '../catalog/catalog';
 import { catalogPriceCents } from '../catalog/price';
 import { insertSale } from '../crm/tracking-repo';
+import { AppError } from '../shared/errors';
 import type { BotConfig } from '../shared/types';
 import { agendaLocalMinute } from './availability';
 import { appointmentEndSql, openAppointmentStatuses } from './attendance-sql';
@@ -85,12 +86,9 @@ export async function pendingAttendance(
   };
 }
 
-export class AttendanceOutcomeError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
+export class AttendanceOutcomeError extends AppError {
+  constructor(message: string, status = 400) {
+    super(status, undefined, message);
   }
 }
 

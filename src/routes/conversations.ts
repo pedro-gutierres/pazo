@@ -1,9 +1,10 @@
 import { conversationQualification } from '../attendance';
 import { openWhatsAppContact, openWhatsAppPhone, searchWhatsAppContacts } from '../channels';
 import { isSupportedChannel } from '../channels';
-import { InstagramManualError, sendInstagramFromChat } from '../channels';
+import { sendInstagramFromChat } from '../channels';
 import { instagramMediaLimit } from '../channels';
 import type { Env } from '../shared/types';
+import { AppError } from '../shared/errors';
 import { jsonResponse, readBounded } from '../shared/http';
 import { sendChannelText } from '../channels';
 import { whatsappBsuid, whatsappContactPhone } from '../channels';
@@ -285,8 +286,7 @@ export async function handleChannelConversationApi(
           result.success || result.sent_parts || result.uncertain ? 200 : 409,
         );
       } catch (error) {
-        if (error instanceof InstagramManualError)
-          return jsonResponse({ error: error.message }, error.status);
+        if (error instanceof AppError) throw error;
         if (error instanceof RangeError)
           return jsonResponse({ error: 'Conteúdo maior que o limite permitido.' }, 413);
         if (error instanceof SyntaxError || error instanceof TypeError)

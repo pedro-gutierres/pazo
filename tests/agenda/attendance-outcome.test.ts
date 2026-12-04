@@ -151,6 +151,7 @@ test('Atendimento que já passou pede confirmação; pago registra uma venda só
 
   const early = await s.call('POST', { id: past.id + 1, outcome: 'paid' });
   assert.equal(early.status, 409);
+  assert.deepEqual(await early.json(), { error: 'Este atendimento ainda não terminou.' });
 
   const paid = await s.call('POST', {
     id: past.id,

@@ -11,6 +11,7 @@ import {
 } from '../shared/assistant-http';
 import { isSupportedChannel } from '../channels';
 import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
+import { AppError } from '../shared/errors';
 import { tenantConfig } from '../account/access';
 import { validateEffectiveRule } from '../rules';
 import {
@@ -25,11 +26,7 @@ import type { ResolvedRule } from '../rules/contract';
 import { findRule, ruleReference } from '../rules/repository';
 import { askPatientSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
-import {
-  prepareSimulationMedia,
-  readSimulationInput,
-  SimulationMediaError,
-} from './simulation-upload';
+import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
 import { teamMemberHasWorkspaceSql } from '../account/team-access';
 import type { Env, Tenant } from '../shared/types';
 
@@ -64,7 +61,8 @@ export async function handleAttendanceSimulation(
   if (request.method !== 'POST') return assistantResponse({ error: 'Método não permitido.' }, 405);
   try {
     return await simulateAttendance(request, env, business);
-  } catch {
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     console.error('[SIMULATION] request could not be completed');
     return assistantResponse(
       { error: 'Não foi possível acessar o simulador agora. Tente novamente.' },
@@ -266,8 +264,7 @@ async function simulateAttendance(
     if (updated.meta.changes) return assistantResponse(result);
   } catch (error) {
     await failRequest(db, key, lease);
-    if (error instanceof SimulationMediaError)
-      return assistantResponse({ error: error.message }, error.status);
+    if (error instanceof AppError) throw error;
     if (
       file &&
       (file.kind === 'pdf' || file.kind === 'image') &&

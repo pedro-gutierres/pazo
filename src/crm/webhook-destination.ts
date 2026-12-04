@@ -1,15 +1,16 @@
+import { AppError } from '../shared/errors';
+
 const resolverUrl = 'https://cloudflare-dns.com/dns-query';
 const cachedHosts = new Map<string, number>();
 const cacheLimit = 256;
 
 export type IntegrationFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export class WebhookDestinationError extends Error {
-  constructor(
-    readonly code: 'INVALID_DESTINATION' | 'DNS_UNAVAILABLE',
-    message: string,
-  ) {
-    super(message);
+export class WebhookDestinationError extends AppError {
+  declare readonly code: 'INVALID_DESTINATION' | 'DNS_UNAVAILABLE';
+
+  constructor(code: WebhookDestinationError['code'], message: string) {
+    super(code === 'DNS_UNAVAILABLE' ? 503 : 400, code, message);
   }
 }
 

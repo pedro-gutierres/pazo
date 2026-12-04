@@ -1,4 +1,5 @@
 import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import {
   connectedFollowupToken,
   FollowupProviderError,
@@ -30,7 +31,7 @@ import type { Env, Tenant } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 
 function failure(error: unknown) {
-  if (error instanceof CrmInputError) return jsonResponse({ error: error.message }, error.status);
+  if (error instanceof AppError) throw error;
   if (error instanceof FollowupProviderError) {
     return jsonResponse(
       { error: error.message, code: error.code },

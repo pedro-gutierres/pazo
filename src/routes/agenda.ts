@@ -26,7 +26,6 @@ import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
 import {
-  AttendanceOutcomeError,
   attendanceOutcomes,
   pendingAttendance,
   recordAttendanceOutcome,
@@ -598,22 +597,16 @@ export async function handleAgendaRoutes(
     if (hasValue && valueCents === null)
       return jsonResponse({ error: 'Informe um valor positivo em reais.' }, 400);
     const user = await getUserById(env.DB, auth.session.userId);
-    try {
-      const result = await recordAttendanceOutcome(env.DB, {
-        tenantId,
-        config,
-        actor: { id: auth.session.userId, name: user?.name || 'Equipe' },
-        id,
-        outcome,
-        valueCents,
-      });
-      if (result.sale) startIntegrationDeliveries(env, ctx, tenantId);
-      return jsonResponse({ ok: true, ...result });
-    } catch (error) {
-      if (error instanceof AttendanceOutcomeError)
-        return jsonResponse({ error: error.message }, error.status);
-      throw error;
-    }
+    const result = await recordAttendanceOutcome(env.DB, {
+      tenantId,
+      config,
+      actor: { id: auth.session.userId, name: user?.name || 'Equipe' },
+      id,
+      outcome,
+      valueCents,
+    });
+    if (result.sale) startIntegrationDeliveries(env, ctx, tenantId);
+    return jsonResponse({ ok: true, ...result });
   }
 
   // DISPARO MANUAL DAS CONFIRMAÇÕES DE VÉSPERA (RESTRITO AO NEGÓCIO LOGADO)

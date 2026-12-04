@@ -3,13 +3,13 @@ import type { Env } from '../shared/types';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import {
-  ConfigChangedError,
   getTenantConfig,
   patchTenantConfig,
   type BusinessWorkspacePatch,
   type ChannelConfigGuard,
 } from '../db';
 import { channelConfig, validateConfigPatch } from '../channels';
+import { AppError } from '../shared/errors';
 import { jsonResponse } from '../shared/http';
 import { tenantConfig } from '../account/access';
 import { parseWorkspaceModules } from '../account/workspace-modules';
@@ -18,7 +18,7 @@ import {
   normalizeBusinessSchedule,
   takeWorkspaceFields,
 } from '../account/business-profile-contract';
-import { SoloTransitionError, syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
+import { syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
 import { findRule, ruleReference } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
@@ -159,11 +159,10 @@ export async function handleConfigRoutes(
         ...(soloProfessionalId !== undefined ? { solo_professional_id: soloProfessionalId } : {}),
       });
     } catch (err) {
-      const status =
-        err instanceof ConfigChangedError || err instanceof SoloTransitionError ? 409 : 400;
+      if (err instanceof AppError) throw err;
       return jsonResponse(
         { error: err instanceof Error ? err.message : 'Configuração inválida.' },
-        status,
+        400,
       );
     }
   }

@@ -1,9 +1,10 @@
 export class AppError extends Error {
-  /** O código usa UPPER_SNAKE_CASE e a mensagem aparece para o usuário. */
+  /** Quando presente, o código usa UPPER_SNAKE_CASE. A mensagem aparece para o usuário. */
   constructor(
     readonly status: number,
-    readonly code: string,
+    readonly code: string | undefined,
     message: string,
+    readonly headers?: Record<string, string>,
   ) {
     super(message);
     this.name = new.target.name;

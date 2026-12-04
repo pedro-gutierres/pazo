@@ -1,6 +1,7 @@
 import { normalizedTag } from './followup-contract';
 import { startIntegrationDeliveries } from './integration-deliveries';
 import { findSale, insertSale } from './tracking-repo';
+import { AppError } from '../shared/errors';
 import type { Env } from '../shared/types';
 
 export type StageKind = 'open' | 'won' | 'lost';
@@ -14,12 +15,9 @@ export interface CrmStage {
   is_system_booking: number;
   is_system_qualifying: number;
 }
-export class CrmInputError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
+export class CrmInputError extends AppError {
+  constructor(message: string, status = 400) {
+    super(status, undefined, message);
   }
 }
 export type Actor = { id: number; name: string };

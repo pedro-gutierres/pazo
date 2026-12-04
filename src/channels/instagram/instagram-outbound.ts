@@ -1,4 +1,5 @@
 import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
+import { AppError } from '../../shared/errors';
 import { instagramTransport } from '../core/transport';
 import {
   InstagramSendError,
@@ -20,12 +21,9 @@ import {
 } from '../core/channel-conversations-repo';
 import type { Env } from '../../shared/types';
 
-export class InstagramManualError extends Error {
-  constructor(
-    message: string,
-    readonly status = 409,
-  ) {
-    super(message);
+export class InstagramManualError extends AppError {
+  constructor(message: string, status = 409) {
+    super(status, undefined, message);
   }
 }
 

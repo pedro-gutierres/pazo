@@ -714,6 +714,29 @@ test('Destino de webhook de outro negócio não pode ser editado, excluído ou t
   assert.equal(upstream.mock.callCount(), 0);
 });
 
+test('API de webhooks preserva os códigos e status dos erros de destino', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  const owner = await login(db, env, 'owner');
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const save = (url: string) =>
+    owner(hooks, 'POST', { name: 'Saída', url, events: ['conversion.recorded'] });
+
+  const invalid = await save('http://webhook.example');
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), {
+    error: 'Use um destino HTTPS público e sem credenciais.',
+    code: 'INVALID_DESTINATION',
+  });
+
+  const unavailable = await save('https://webhook.example');
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), {
+    error: 'Não foi possível verificar a resolução DNS do destino.',
+    code: 'DNS_UNAVAILABLE',
+  });
+});
+
 test('blocks private HTTP destinations and inconclusive DNS, and bounds retry and retention', async (t) => {
   const { db, env } = setup();
   for (const url of [
