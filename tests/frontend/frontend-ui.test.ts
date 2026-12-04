@@ -21,6 +21,7 @@ import { workspaceSettingsMissing } from '../../src/shared/business-rules';
 import { ruleObjectiveSummary } from '../../src/rules/contract';
 import { PLANS } from '../../src/billing/plans';
 import { handoffRule, serviceRule, salesRule, triageRule } from '../helpers/rule-fixtures';
+import { loadScripts } from '../helpers/panel-scripts';
 
 // DOM-only tests: no browser, network, external scripts, screenshots or layout rendering.
 async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
@@ -46,8 +47,7 @@ async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
   window.HTMLElement.prototype.getClientRects = () => [new window.DOMRect(30, 30, 220, 40)] as any;
   window.HTMLElement.prototype.getBoundingClientRect = () => new window.DOMRect(30, 30, 220, 40);
   window.HTMLElement.prototype.scrollIntoView = () => {};
-  window.eval(fs.readFileSync('public/js/inbox/data.js', 'utf8'));
-  for (const script of scripts) window.eval(fs.readFileSync(script, 'utf8'));
+  loadScripts(window, ['inbox/data', ...scripts]);
   window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
   await window.happyDOM.whenAsyncComplete();
   return window;
@@ -893,7 +893,7 @@ test('Admin mostra as métricas das DLQs e mantém as ocorrências como texto', 
         }),
       );
     };
-    window.eval(fs.readFileSync('public/js/admin.js', 'utf8'));
+    loadScripts(window, ['admin']);
     window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
     await window.happyDOM.whenAsyncComplete();
 
@@ -1190,9 +1190,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'inbox/support',
       'inbox/simulation',
     ];
-    window.eval(
-      scripts.map((name) => fs.readFileSync('public/js/' + name + '.js', 'utf8')).join('\n'),
-    );
+    loadScripts(window, scripts);
     await window.init();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.title, 'Regras | Pazo');
@@ -1585,22 +1583,18 @@ test('Falha ao carregar a conta interrompe a inicialização do painel', async (
       requests.push(String(input));
       return new window.Response('<html>Erro interno</html>', { status: 500 });
     }) as any;
-    window.eval(
-      [
-        'ui',
-        'inbox/billing',
-        'inbox/onboarding',
-        'inbox/core',
-        'inbox/chat',
-        'inbox/professionals',
-        'inbox/agenda',
-        'inbox/business',
-        'inbox/settings',
-        'inbox/support',
-      ]
-        .map((name) => fs.readFileSync('public/js/' + name + '.js', 'utf8'))
-        .join('\n'),
-    );
+    loadScripts(window, [
+      'ui',
+      'inbox/billing',
+      'inbox/onboarding',
+      'inbox/core',
+      'inbox/chat',
+      'inbox/professionals',
+      'inbox/agenda',
+      'inbox/business',
+      'inbox/settings',
+      'inbox/support',
+    ]);
     window.showToast = (message: string) => toasts.push(message);
     window.console.error = () => {};
     await window.init();
@@ -1675,7 +1669,7 @@ test('Suporte preserva histórico, rascunho e identidade da retentativa', async 
         });
       return window.Response.json(state);
     }) as any;
-    window.eval(fs.readFileSync('public/js/inbox/support.js', 'utf8'));
+    loadScripts(window, ['inbox/support']);
     field('supportOpenButton').click();
     assert.deepEqual(calls, []);
     assert.equal(field('supportConversationView').dataset.empty, 'true');
@@ -1763,7 +1757,7 @@ test('Resposta de suporte segue para o chat de origem ao selecionar outro', asyn
       const id = new URL(path, 'https://unit.invalid').searchParams.get('threadId');
       return window.Response.json(id === 'older' ? state(id, 'Outra resposta') : await answer);
     }) as any;
-    window.eval(fs.readFileSync('public/js/inbox/support.js', 'utf8'));
+    loadScripts(window, ['inbox/support']);
     field('supportOpenButton').click();
     const input = field('supportMessageInput');
     input.value = 'Pergunta nova';
@@ -2013,7 +2007,7 @@ test('Client sidebar separates operation and account controls without an adminis
     for (const id of ['accountMenuTrigger', 'headerAccountName', 'topUserName', 'topUserEmail'])
       assert.ok(header.querySelector('#' + id), id);
     assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
-    window.eval(fs.readFileSync('public/js/inbox/core.js', 'utf8'));
+    loadScripts(window, ['inbox/core']);
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     assert.equal(sidebar.querySelector('.pazo-nav-submenu'), null);
     for (const channel of ['whatsapp', 'instagram']) {
@@ -2098,7 +2092,6 @@ test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async 
 
 test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Visão geral', async () => {
   const sidebarModeStorageKey = 'pazo_sidebar_mode';
-  const core = fs.readFileSync('public/js/inbox/core.js', 'utf8');
   const modeButton = (window: Window) => window.document.getElementById('sidebarCollapseTrigger')!;
   const overview = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
@@ -2109,13 +2102,12 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
 
     const html = inboxHtml(undefined, 'u_test', 'loja');
     assert.ok(html.includes('/js/inbox/boot-body.js'));
-    const bootBody = fs.readFileSync('public/js/inbox/boot-body.js', 'utf8');
     const workspace = await dom(html, []);
     try {
       workspace.localStorage.setItem(sidebarModeStorageKey, savedMode);
-      workspace.eval(bootBody);
+      loadScripts(workspace, ['inbox/boot-body']);
       assert.ok(workspace.document.body.classList.contains('pazo-sidebar-collapsed'));
-      workspace.eval(core);
+      loadScripts(workspace, ['inbox/core']);
       assert.equal(modeButton(workspace).getAttribute('aria-expanded'), 'false');
       assert.equal(modeButton(workspace).getAttribute('aria-label'), 'Expandir menu');
 
@@ -2140,7 +2132,6 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
   const key = 'pazo_support_open:u_test';
   const html = inboxHtml(undefined, 'u_test', 'loja');
   assert.ok(html.includes('/js/inbox/boot-body.js'));
-  const bootBody = fs.readFileSync('public/js/inbox/boot-body.js', 'utf8');
   const window = await dom(html, []);
   try {
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'loja' };
@@ -2149,7 +2140,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
       'pazo_support_selection:u_test',
       JSON.stringify({ threadId: 'existing', history: true }),
     );
-    window.eval(bootBody);
+    loadScripts(window, ['inbox/boot-body']);
     assert.ok(window.document.body.classList.contains('pazo-support-open'));
 
     const requests: string[] = [];
@@ -2163,8 +2154,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
         messages: [{ id: '1', role: 'assistant', content: 'Conversa existente', createdAt: '' }],
       });
     }) as any;
-    for (const script of ['core', 'support'])
-      window.eval(fs.readFileSync('public/js/inbox/' + script + '.js', 'utf8'));
+    loadScripts(window, ['inbox/core', 'inbox/support']);
     await window.happyDOM.whenAsyncComplete();
     const panel = window.document.getElementById('supportPanel')!;
     assert.equal(panel.hasAttribute('inert'), false);
@@ -2479,7 +2469,7 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
       callback();
       return 1;
     }) as any;
-    window.eval(fs.readFileSync('public/js/inbox/core.js', 'utf8'));
+    loadScripts(window, ['inbox/core']);
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
     window.document.documentElement.classList.add('pazo-entry-pending');
     window.revealAccountEntry();
@@ -2491,7 +2481,7 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
     window.matchMedia = (() => ({ matches: true })) as any;
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
     assert.ok(INBOX_HTML.includes('/js/theme-init.js'));
-    window.eval(fs.readFileSync('public/js/theme-init.js', 'utf8'));
+    loadScripts(window, ['theme-init']);
     assert.ok(!window.document.documentElement.classList.contains('pazo-entry-pending'));
     window.revealAccountEntry();
     assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'), null);
@@ -2935,7 +2925,7 @@ test('Automatic status refresh handles transport failures without false save err
     const toasts: string[] = [];
     window.showToast = (message: string) => toasts.push(message);
     window.console.warn = () => {};
-    window.eval(fs.readFileSync('public/js/inbox/onboarding.js', 'utf8'));
+    loadScripts(window, ['inbox/onboarding']);
     window.renderOnboarding = () => {};
     let billingCalls = 0;
     window.loadBilling = async () => {
@@ -3055,7 +3045,7 @@ test('Returning to email requires a new code before setting a password', async (
 test('Account popover opens below the header button and contains the theme control', async () => {
   const window = await dom(INBOX_HTML, []);
   try {
-    window.eval(fs.readFileSync('public/js/inbox/core.js', 'utf8'));
+    loadScripts(window, ['inbox/core']);
     const menu = window.document.getElementById('accountQuickMenu') as any,
       trigger = window.document.getElementById('accountMenuTrigger') as any;
     trigger.getBoundingClientRect = () => new window.DOMRect(window.innerWidth - 60, 6, 48, 36);
@@ -4664,8 +4654,8 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
       if (url.endsWith('/conversations')) return window.Response.json({ conversations: [] });
       throw new Error('Requisição inesperada: ' + url);
     }) as any;
-    window.eval(fs.readFileSync('public/js/inbox/core.js', 'utf8'));
-    window.eval(fs.readFileSync('public/js/inbox/chat.js', 'utf8'));
+    loadScripts(window, ['inbox/core']);
+    loadScripts(window, ['inbox/chat']);
 
     const doc = window.document;
     for (const tab of ['agenda', 'followup']) {
@@ -4712,7 +4702,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
     window.setInterval = (() => 1) as typeof window.setInterval;
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
     window.history.replaceState(null, '', '/u_test/dashboard');
-    window.eval(fs.readFileSync('public/js/inbox/overview.js', 'utf8'));
+    loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
     window.fetch = (async (url: string, options?: RequestInit) => {
       requests.push(url);
@@ -5061,7 +5051,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     window.setInterval = (() => 1) as typeof window.setInterval;
     window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
     window.history.replaceState(null, '', '/u_test/dashboard');
-    window.eval(fs.readFileSync('public/js/inbox/overview.js', 'utf8'));
+    loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
     const totals = {
       leads: 5,
@@ -5670,7 +5660,7 @@ test('Agenda abre no dia de Brasília e só muda de ano na meia-noite local', as
   try {
     let instant = '2027-01-01T01:30:00Z';
     window.getNowBrasilia = () => new window.Date(instant);
-    window.eval(fs.readFileSync('public/js/inbox/agenda.js', 'utf8'));
+    loadScripts(window, ['inbox/agenda']);
     const title = window.document.getElementById('calendarMonthTitle')!;
     assert.equal(window.calSelectedDate, '2026-12-31');
     window.renderCalendar();

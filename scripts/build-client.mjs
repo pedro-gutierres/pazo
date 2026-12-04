@@ -1,43 +1,13 @@
 import { build } from 'esbuild';
+import { CLASSIC_ENTRIES, CLIENT_BUILD_OPTIONS, PANEL_ENTRIES } from './client-entries.mjs';
 
 await Promise.all(
-  [
-    ['index.ts', 'public/js/inbox/data.js'],
-    ['chat-page.ts', 'public/js/inbox/chat.js'],
-    ['catalog-page.ts', 'public/js/inbox/catalog.js'],
-    ['rules-page.ts', 'public/js/inbox/rules.js'],
-    ['business-page.ts', 'public/js/inbox/business.js'],
-    ['settings-page.ts', 'public/js/inbox/settings.js'],
-    ['agenda-page.ts', 'public/js/inbox/agenda.js'],
-    ['professionals-page.ts', 'public/js/inbox/professionals.js'],
-    ['support-panel.ts', 'public/js/inbox/support.js'],
-    ['simulation-page.ts', 'public/js/inbox/simulation.js'],
-    ['overview-page.ts', 'public/js/inbox/overview.js'],
-    ['team-page.ts', 'public/js/inbox/team.js'],
-    ['tracking-page.ts', 'public/js/inbox/tracking.js'],
-    ['crm-page.ts', 'public/js/inbox/crm.js'],
-    ['followup-page.ts', 'public/js/inbox/followup.js'],
-    ['billing-page.ts', 'public/js/inbox/billing.js'],
-    ['onboarding-page.ts', 'public/js/inbox/onboarding.js'],
-    ['core/index.ts', 'public/js/inbox/core.js'],
-    ['inbox-boot-body.ts', 'public/js/inbox/boot-body.js'],
-    ['theme-init.ts', 'public/js/theme-init.js'],
-    ['auth-pages.ts', 'public/js/auth-pages.js'],
-    ['admin-page.ts', 'public/js/admin.js'],
-    ['landing-page.ts', 'public/js/landing.js'],
-    ['ui.ts', 'public/js/ui.js'],
-  ].map(([entry, outfile]) =>
+  [...PANEL_ENTRIES, ...CLASSIC_ENTRIES].map(([name, entry]) =>
     build({
+      ...CLIENT_BUILD_OPTIONS,
       entryPoints: [`src/client/${entry}`],
-      outfile,
-      bundle: true,
+      outfile: `public/js/${name}.js`,
       format: 'iife',
-      platform: 'browser',
-      target: 'es2022',
-      jsx: 'automatic',
-      jsxImportSource: 'preact',
-      minify: true,
-      legalComments: 'none',
       logLevel: 'info',
     }),
   ),
