@@ -1,7 +1,7 @@
 // Handlers HTTP finos para gestão de equipe (pazo.dev) e aceite de convite (<slug>.pazo.dev).
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { authenticateAccount } from '../account/api-auth';
 import {
   createSessionToken,
@@ -27,15 +27,15 @@ import {
   upsertAccountTeam,
 } from '../account';
 
-const noStore = { 'Cache-Control': 'no-store' };
+import {
+  teamInviteAcceptBody,
+  teamInviteBody,
+  teamMemberBody,
+  teamPortalBody,
+} from '../account/team-contract';
 
-async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
-  const parsed: unknown = await request.json().catch(() => null);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new TeamError('Payload JSON inválido.', 400);
-  }
-  return parsed as Record<string, unknown>;
-}
+const noStore = { 'Cache-Control': 'no-store' };
+const teamBodyLimit = 32 * 1024;
 
 export async function handleTeamRoutes(
   request: Request,
@@ -76,7 +76,7 @@ export async function handleTeamRoutes(
         return jsonResponse({ error: 'Autenticação temporariamente indisponível.' }, 503);
       }
       const token = decodeURIComponent(inviteAcceptMatch[1]);
-      const body = await readJsonObject(request);
+      const body = await readJsonBody(request, teamInviteAcceptBody, teamBodyLimit);
       const { user } = await acceptTeamInvite(env.DB, portal.team, token, body);
       const redirect = await resolvePortalLandingPath(env.DB, user, portal);
       const sessionToken = await createSessionToken(
@@ -119,7 +119,7 @@ export async function handleTeamRoutes(
         return jsonResponse(await listTeamDetails(env.DB, env, url, user.id), 200, noStore);
       }
       if (request.method === 'PUT') {
-        const body = await readJsonObject(request);
+        const body = await readJsonBody(request, teamPortalBody, teamBodyLimit);
         const result = await upsertAccountTeam(env.DB, user.id, body);
         return jsonResponse(
           {
@@ -142,7 +142,7 @@ export async function handleTeamRoutes(
     }
 
     if (path === '/api/team/invites' && request.method === 'POST') {
-      const body = await readJsonObject(request);
+      const body = await readJsonBody(request, teamInviteBody, teamBodyLimit);
       const created = await createTeamInvite(env.DB, env, url, user, body);
       return jsonResponse({ success: true, ...created }, 201, noStore);
     }
@@ -169,7 +169,7 @@ export async function handleTeamRoutes(
     if (memberMatch) {
       const memberId = decodeURIComponent(memberMatch[1]);
       if (request.method === 'PATCH') {
-        const body = await readJsonObject(request);
+        const body = await readJsonBody(request, teamMemberBody, teamBodyLimit);
         await updateTeamMember(env.DB, user.id, memberId, body);
         return jsonResponse({ success: true }, 200, noStore);
       }

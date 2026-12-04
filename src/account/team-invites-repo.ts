@@ -2,6 +2,7 @@ import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
 import { type UserRecord, getUserByEmail } from '../db';
 import { getTeamByOwner, validateWorkspaceScope, listOwnerWorkspaces } from './team-repo';
 import { TeamError, teamRoleLabel } from './team-common';
+import type { TeamInviteAcceptInput, TeamInviteInput } from './team-contract';
 import { teamPortalOrigin } from './portal-host';
 import { sendTeamInviteEmail } from './email';
 import { verifyPassword, hashPassword } from './auth';
@@ -42,13 +43,7 @@ export async function createTeamInvite(
   env: Env,
   url: URL,
   owner: Pick<UserRecord, 'id' | 'name' | 'email'>,
-  body: {
-    name?: unknown;
-    email?: unknown;
-    role?: unknown;
-    all_workspaces?: unknown;
-    workspace_ids?: unknown;
-  },
+  body: TeamInviteInput,
 ) {
   const team = await getTeamByOwner(db, owner.id);
   if (!team) {
@@ -59,12 +54,12 @@ export async function createTeamInvite(
     );
   }
 
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const name = body.name?.trim() ?? '';
   if (name.length < 2 || name.length > 80) {
     throw new TeamError('Informe o nome do convidado (entre 2 e 80 caracteres).', 400);
   }
 
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const email = body.email?.trim().toLowerCase() ?? '';
   if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
     throw new TeamError('Informe um e-mail válido.', 400);
   }
@@ -330,7 +325,7 @@ export async function acceptTeamInvite(
   db: D1Database,
   team: AccountTeamRecord,
   rawToken: string,
-  body: { password?: unknown; name?: unknown },
+  body: TeamInviteAcceptInput,
 ): Promise<{ user: UserRecord; role: TeamRole }> {
   const cleanToken = rawToken.trim();
   if (!cleanToken || cleanToken.length > 200) {
@@ -366,7 +361,7 @@ export async function acceptTeamInvite(
     );
   }
 
-  const password = typeof body.password === 'string' ? body.password : '';
+  const password = body.password ?? '';
   if (!password) {
     throw new TeamError('Informe a senha para continuar.', 400);
   }
@@ -399,7 +394,7 @@ export async function acceptTeamInvite(
     if (password.length < 8 || password.length > 256) {
       throw new TeamError('A senha deve ter no mínimo 8 caracteres.', 400);
     }
-    const customName = typeof body.name === 'string' ? body.name.trim() : '';
+    const customName = body.name?.trim() ?? '';
     const displayName =
       customName.length >= 2 && customName.length <= 80 ? customName : invite.name;
     const userSlug = generateUserSlug();

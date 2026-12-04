@@ -7,6 +7,7 @@ import type {
 } from '../shared/types';
 import { validateTeamSlug } from './team-slug';
 import { TeamError } from './team-common';
+import type { TeamMemberInput, TeamPortalInput } from './team-contract';
 import { resolveBaseDomain, teamPortalOrigin } from './portal-host';
 import { parseWorkspaceIdArray } from './team-invites-repo';
 
@@ -60,14 +61,13 @@ export async function checkTeamSlugAvailability(
 export async function upsertAccountTeam(
   db: D1Database,
   ownerUserId: number,
-  input: { name?: unknown; slug?: unknown; confirmSlugChange?: unknown },
+  input: TeamPortalInput,
 ): Promise<{ team: AccountTeamRecord; created: boolean; slugChanged: boolean }> {
-  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const name = input.name?.trim() ?? '';
   if (name.length < 2 || name.length > 80) {
     throw new TeamError('O nome da equipe deve ter entre 2 e 80 caracteres.', 400);
   }
-  const rawSlug = typeof input.slug === 'string' ? input.slug : '';
-  const validation = validateTeamSlug(rawSlug);
+  const validation = validateTeamSlug(input.slug ?? '');
   if (!validation.valid) {
     throw new TeamError(validation.error, 400);
   }
@@ -142,21 +142,13 @@ export async function listOwnerWorkspaces(db: D1Database, ownerUserId: number) {
 export async function validateWorkspaceScope(
   db: D1Database,
   ownerUserId: number,
-  allWorkspacesRaw: unknown,
-  workspaceIdsRaw: unknown,
+  allWorkspaces: boolean | undefined,
+  workspaceIds: string[] | undefined,
 ): Promise<{ allWorkspaces: boolean; workspaceIds: string[] }> {
-  const allWorkspaces = allWorkspacesRaw === true;
   if (allWorkspaces) return { allWorkspaces: true, workspaceIds: [] };
 
-  if (!Array.isArray(workspaceIdsRaw)) {
-    throw new TeamError('Selecione pelo menos um negócio ou marque "Todos os negócios".', 400);
-  }
   const uniqueIds = Array.from(
-    new Set(
-      workspaceIdsRaw
-        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        .map((id) => id.trim()),
-    ),
+    new Set((workspaceIds ?? []).map((id) => id.trim()).filter(Boolean)),
   );
   if (uniqueIds.length === 0) {
     throw new TeamError('Selecione pelo menos um negócio ou marque "Todos os negócios".', 400);
@@ -292,7 +284,7 @@ export async function updateTeamMember(
   db: D1Database,
   ownerUserId: number,
   memberId: string,
-  body: { role?: unknown; all_workspaces?: unknown; workspace_ids?: unknown },
+  body: TeamMemberInput,
 ): Promise<void> {
   const team = await getTeamByOwner(db, ownerUserId);
   if (!team) throw new TeamError('Equipe não encontrada.', 404);

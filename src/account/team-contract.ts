@@ -1,0 +1,29 @@
+import * as v from 'valibot';
+
+// Corpos das rotas de Equipe. Roda no painel e no Worker: não importe nada que dependa do Worker.
+
+const optionalText = v.optional(v.string());
+
+export const teamPortalBody = v.object({
+  name: optionalText,
+  slug: optionalText,
+  confirmSlugChange: v.optional(v.boolean()),
+});
+export type TeamPortalInput = v.InferOutput<typeof teamPortalBody>;
+
+export const teamMemberBody = v.object({
+  role: optionalText,
+  all_workspaces: v.optional(v.boolean()),
+  workspace_ids: v.optional(v.array(v.string())),
+});
+export type TeamMemberInput = v.InferOutput<typeof teamMemberBody>;
+
+export const teamInviteBody = v.object({
+  ...teamMemberBody.entries,
+  name: optionalText,
+  email: optionalText,
+});
+export type TeamInviteInput = v.InferOutput<typeof teamInviteBody>;
+
+export const teamInviteAcceptBody = v.object({ password: optionalText, name: optionalText });
+export type TeamInviteAcceptInput = v.InferOutput<typeof teamInviteAcceptBody>;

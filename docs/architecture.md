@@ -123,6 +123,10 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
   vínculo de canal em Ativação. Os dois recusam campos desconhecidos e limitam o corpo a 32
   KiB; limites de texto, opções e horários seguem em `validateBusinessPatch` e
   `validateConfigPatch`.
+- `src/account/team-contract.ts` descreve os corpos da Equipe (portal, convite, membro e
+  aceite de convite) e `src/account/overview-contract.ts`, o teto mensal da Visão geral. O
+  limite é de 32 KiB; tamanhos de nome, papéis, e-mail e escopo de negócios seguem nos fluxos da
+  Equipe.
 - `readJsonBody` recusa uma lista no lugar de um objeto, porque os esquemas de objeto do
   Valibot aceitam listas.
 - O frontend novo usa Preact (`.tsx`, JSX automático configurado em `scripts/build-client.mjs`, `scripts/run-tests.mjs` e `tsconfig.client.json`). Cada tela migrada junta aparência e comportamento num componente, montado com `mountScreen` dentro do contêiner da tela no painel atual. Testes de componentes renderizam no happy-dom com `tests/helpers/preact-dom.ts`.
