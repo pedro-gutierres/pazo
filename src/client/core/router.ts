@@ -313,7 +313,8 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && document.body.dataset.view === 'agenda') void window.loadAppointments?.();
+  if (!document.hidden && document.body.dataset.view === 'agenda')
+    void agendaHooks.loadAppointments();
 });
 
 window.addEventListener('hashchange', () => {

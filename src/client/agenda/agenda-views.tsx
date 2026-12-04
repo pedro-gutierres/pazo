@@ -67,8 +67,16 @@ function Professional({ professional }: { professional: AgendaProfessional }) {
 const small =
   'inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 
-/** Dias do mês. Os cliques chegam ao controlador pelo `data-cal-date`. */
-export function CalendarGrid({ leading, days }: { leading: number; days: CalendarDay[] }) {
+/** Dias do mês. */
+export function CalendarGrid({
+  leading,
+  days,
+  onSelectDay,
+}: {
+  leading: number;
+  days: CalendarDay[];
+  onSelectDay?: (dateKey: string) => void;
+}) {
   return (
     <>
       {Array.from({ length: leading }, (_, index) => (
@@ -80,6 +88,7 @@ export function CalendarGrid({ leading, days }: { leading: number; days: Calenda
           type="button"
           data-cal-date={day.key}
           aria-pressed={day.selected}
+          onClick={() => onSelectDay?.(day.key)}
           aria-label={
             day.count
               ? `${day.day}, ${day.count} ${day.count === 1 ? 'atendimento' : 'atendimentos'}`
@@ -144,8 +153,20 @@ export function CalendarGrid({ leading, days }: { leading: number; days: Calenda
   );
 }
 
+export type AgendaRowActions = {
+  onDetails?: (id: number) => void;
+  onConversation?: (id: number) => void;
+  onDelete?: (id: number) => void;
+};
+
 /** Atendimentos do dia escolhido, com as ações de cada um. */
-export function DailySchedule({ items }: { items: AgendaItem[] }) {
+export function DailySchedule({
+  items,
+  actions,
+}: {
+  items: AgendaItem[];
+  actions?: AgendaRowActions;
+}) {
   if (!items.length)
     return (
       <div class="flex flex-col items-center gap-2 p-8 text-center">
@@ -192,6 +213,7 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
                 data-agenda-action="details"
                 data-app-id={item.id}
                 title="Ver mais informações e editar"
+                onClick={() => actions?.onDetails?.(item.id)}
                 class={cx(small, 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
               >
                 Ver mais
@@ -202,6 +224,7 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
                   data-agenda-action="conversation"
                   data-app-id={item.id}
                   title="Abrir conversa"
+                  onClick={() => actions?.onConversation?.(item.id)}
                   class={cx(small, 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
                 >
                   <Icon size={13} />
@@ -214,6 +237,7 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
                 data-app-id={item.id}
                 title="Excluir agendamento"
                 aria-label="Excluir agendamento"
+                onClick={() => actions?.onDelete?.(item.id)}
                 class={cx(
                   small,
                   'border-transparent px-2 text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger',
@@ -241,7 +265,13 @@ export function DailySchedule({ items }: { items: AgendaItem[] }) {
 }
 
 /** Linhas da tabela "Todos os agendamentos". */
-export function AppointmentRows({ items }: { items: AgendaItem[] }) {
+export function AppointmentRows({
+  items,
+  onDetails,
+}: {
+  items: AgendaItem[];
+  onDetails?: (id: number) => void;
+}) {
   if (!items.length)
     return (
       <tr>
@@ -276,6 +306,7 @@ export function AppointmentRows({ items }: { items: AgendaItem[] }) {
               type="button"
               data-agenda-action="details"
               data-app-id={item.id}
+              onClick={() => onDetails?.(item.id)}
               class={cx(small, 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
             >
               Ver mais / Editar
@@ -296,8 +327,20 @@ const statusFilters = [
   { value: 'cancelado', label: 'Cancelados' },
 ];
 
-/** Busca e situação da tabela; quem desenha lê os valores dos campos. */
-export function AppointmentFilters({ onChange }: { onChange: () => void }) {
+/** Busca e situação da tabela. */
+export function AppointmentFilters({
+  search = '',
+  status = 'todos',
+  onSearch,
+  onStatus,
+  onChange,
+}: {
+  search?: string;
+  status?: string;
+  onSearch?: (value: string) => void;
+  onStatus?: (value: string) => void;
+  onChange?: () => void;
+}) {
   return (
     <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
       <span class="relative block w-full sm:w-64">
@@ -318,7 +361,11 @@ export function AppointmentFilters({ onChange }: { onChange: () => void }) {
           id="appointmentSearchInput"
           aria-label="Buscar agendamentos"
           placeholder="Buscar por contato ou serviço…"
-          onInput={onChange}
+          value={search}
+          onInput={(event) => {
+            onSearch?.(event.currentTarget.value);
+            onChange?.();
+          }}
           class={cx(controlClass, 'h-11 pl-9 text-sm')}
         />
       </span>
@@ -326,20 +373,27 @@ export function AppointmentFilters({ onChange }: { onChange: () => void }) {
         <SelectControl
           id="appointmentStatusFilter"
           aria-label="Situação"
-          defaultValue="todos"
+          value={status}
           options={statusFilters}
-          onChange={onChange}
+          onChange={(event) => {
+            onStatus?.(event.currentTarget.value);
+            onChange?.();
+          }}
         />
       </span>
     </div>
   );
 }
 
-/** Filtro da lista do dia; o valor fica no `<select>` nativo, lido por quem desenha o dia. */
+/** Filtro da lista do dia por profissional. */
 export function ProfessionalFilter({
   professionals,
+  value,
+  onChange,
 }: {
   professionals: { id: number; name: string }[];
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   const options: SelectOption[] = [
     { value: '', label: 'Todos os atendimentos' },
@@ -362,6 +416,8 @@ export function ProfessionalFilter({
     <SelectControl
       id="dailyProfessionalFilter"
       aria-label="Filtrar os atendimentos do dia por profissional"
+      value={value}
+      onChange={(event) => onChange?.(event.currentTarget.value)}
       options={options}
     />
   );

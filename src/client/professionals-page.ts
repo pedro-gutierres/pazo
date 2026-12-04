@@ -2,12 +2,10 @@ import { h } from 'preact';
 import type { ProfessionalRecord } from '../shared/types';
 import {
   agendaServices,
-  eligibleProfessionalsForService,
   PROF_WEEKDAY_SHORT,
   parseProfWorkingDays,
   sanitizeHexColor,
 } from './agenda/agenda-state';
-import { ProfessionalFilter } from './agenda/agenda-views';
 import type { ProfessionalCard } from './agenda/professional-cards';
 import {
   defaultProfessionalInitial,
@@ -19,7 +17,7 @@ import {
   type ProfessionalsScreenActions,
   type ProfessionalsScreenState,
 } from './agenda/professionals-screen';
-import { mountScreen, syncSelects } from './components';
+import { mountScreen } from './components';
 import {
   agendaHooks,
   type ProfessionalDialogOptions,
@@ -28,8 +26,6 @@ import {
 import { showToast } from './core/feedback';
 import { registerScreen } from './core/screens';
 import { coreState, currentConfig, professionals } from './core/state';
-import { isSoloWorkspace } from './core/workspace-permissions';
-import { html, renderHtml, type TrustedHtml } from './html';
 
 const professionalsView = 'agenda/profissionais';
 let professionalLoad = 0;
@@ -128,67 +124,6 @@ function drawModal() {
   );
 }
 
-export function renderProfessionalsFilter() {
-  const wrap = document.getElementById('dailyProfessionalFilterWrap');
-  if (!wrap) return;
-  const previous = document.getElementById('dailyProfessionalFilter') as HTMLSelectElement | null;
-  const selected = isSoloWorkspace() ? '' : (previous?.value ?? '');
-  const list = professionals.value.map((professional) => ({
-    id: Number(professional.id),
-    name: String(professional.name),
-  }));
-  mountScreen(wrap, h(ProfessionalFilter, { professionals: list }));
-  const select = document.getElementById('dailyProfessionalFilter') as HTMLSelectElement;
-  select.value = list.some((p) => String(p.id) === selected) ? selected : '';
-  syncSelects(wrap);
-}
-
-function appointmentProfessionalOptions(serviceId: string, currentId = ''): TrustedHtml[] {
-  return eligibleProfessionalsForService(serviceId, currentId, professionals.value).map(
-    (p) =>
-      html`<option value="${Number(p.id)}">
-        ${p.name}${Number(p.active) === 1 ? '' : ' (Pausado)'}
-      </option>`,
-  );
-}
-
-export function populateAppointmentProfessionalSelects(preferredId?: string) {
-  const select = document.getElementById('appProfessional') as HTMLSelectElement | null;
-  if (!select) return;
-  const serviceId =
-    (document.getElementById('appProcedure') as HTMLSelectElement | null)?.value || '';
-  const selected = preferredId ?? select.value;
-  const options = appointmentProfessionalOptions(serviceId);
-  renderHtml(
-    select,
-    html`<option value="">
-        ${serviceId && !options.length ? 'Nenhum profissional habilitado' : 'Selecione o profissional'}
-      </option>${options}`,
-  );
-  const optionList = Array.from(select.options);
-  if (optionList.some((option) => option.value === selected && selected)) {
-    select.value = selected;
-  } else if (isSoloWorkspace()) {
-    const firstReal = optionList.find((option) => option.value);
-    select.value = firstReal ? firstReal.value : '';
-  } else {
-    select.value = '';
-  }
-  window.pazoUI?.refresh();
-}
-
-export function populateDetailProfessionalSelect(serviceId: string, selectedId: number | null) {
-  const select = document.getElementById('detProfessional') as HTMLSelectElement | null;
-  if (!select) return;
-  const selected = selectedId ? String(selectedId) : '';
-  renderHtml(
-    select,
-    html`<option value="">Selecione o profissional</option>${appointmentProfessionalOptions(serviceId, selected)}`,
-  );
-  select.value = selected;
-  window.pazoUI?.refresh();
-}
-
 export async function loadProfessionals() {
   const request = ++professionalLoad;
   const scope = coreState.currentUser?.tenantId;
@@ -228,7 +163,6 @@ export async function loadProfessionals() {
       return;
     }
     if (document.body.dataset.view !== 'agenda') return;
-    renderProfessionalsFilter();
     await window.loadAgendaBlocks?.();
     if (!isCurrent() || document.body.dataset.view !== 'agenda') return;
     agendaHooks.refreshAgenda();
@@ -501,5 +435,3 @@ registerProfessionalsHooks({
 
 drawScreen();
 drawModal();
-// O filtro existe desde o início para quem lê o dia antes da primeira carga.
-renderProfessionalsFilter();

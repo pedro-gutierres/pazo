@@ -234,13 +234,11 @@ declare global {
     ) => void;
     refreshAttendanceSimulation?: () => void;
     pauseAttendanceSimulation?: () => void;
-    loadAppointments?: () => Promise<void>;
     loadSidebarWorkspaces?: () => Promise<void>;
     loadOnboarding?: (opts?: { background?: boolean }) => Promise<boolean>;
     loadAgendaBlocks?: () => Promise<void>;
     renderOnboarding?: () => void;
     loadBilling?: (opts?: { signal?: AbortSignal }) => Promise<void>;
-    refreshAppointmentServiceOptions?: () => void;
     setBusinessWorkspaceMeta?: (meta: {
       name?: string;
       health?: boolean;
@@ -285,16 +283,6 @@ declare global {
   const formatMessageTime: (iso?: string | null) => string;
   const formatConversationItemTime: (iso?: string | null) => string;
   const loadSidebarWorkspaces: () => Promise<void>;
-  const loadAppointments: () => Promise<void>;
-  const renderCalendar: () => void;
-  const renderAppointmentsTable: () => void;
-  const openAppointmentModal: (
-    defaultProc?: string,
-    defaultDate?: string,
-    defaultTime?: string,
-    conversationId?: string,
-    channel?: 'instagram',
-  ) => void;
 
   let currentUser:
     | (import('./types').ClientCurrentUser & {

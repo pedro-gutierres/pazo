@@ -377,7 +377,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'businessSettingsRoot',
       'blockStart',
       'blockEnd',
-      'appDate',
+      'agendaModalsRoot',
     ]) {
       assert.ok(window.document.getElementById(id), id);
     }
@@ -5770,20 +5770,17 @@ test('Agenda abre no dia de Brasília e só muda de ano na meia-noite local', as
     window.getNowBrasilia = () => new window.Date(instant);
     loadScripts(window, ['inbox/agenda']);
     const title = window.document.getElementById('calendarMonthTitle')!;
-    assert.equal(window.calSelectedDate, '2026-12-31');
-    window.renderCalendar();
+    const dec31 = () => window.document.querySelector('[data-cal-date="2026-12-31"]')!;
+    assert.equal(dec31().getAttribute('aria-pressed'), 'true');
     assert.equal(title.textContent, 'Dezembro de 2026');
-    assert.match(
-      window.document.querySelector('[data-cal-date="2026-12-31"]')!.textContent,
-      /Hoje/,
-    );
-    window.calNavigateMonth(-1);
+    assert.match(dec31().textContent!, /Hoje/);
+    window.document.querySelector<HTMLButtonElement>('[data-cal-nav="prev"]')!.click();
     assert.equal(title.textContent, 'Novembro de 2026');
     instant = '2027-01-01T03:00:00Z';
-    window.calGoToToday();
+    window.document.querySelector<HTMLButtonElement>('[data-cal-nav="today"]')!.click();
     assert.equal(title.textContent, 'Janeiro de 2027');
     assert.match(
-      window.document.querySelector('[data-cal-date="2027-01-01"]')!.textContent,
+      window.document.querySelector('[data-cal-date="2027-01-01"]')!.textContent!,
       /Hoje/,
     );
   } finally {
@@ -5820,10 +5817,11 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
       scheduled_at: date + ' 10:00',
       duration: '30 min',
     });
-    const bookings = [
-      appointment(1, 1, 'Joana', '2030-01-02'),
-      appointment(2, 2, 'José', '2030-01-02'),
-    ];
+    const monthDates = [...document.querySelectorAll<HTMLButtonElement>('[data-cal-date]')].map(
+      (button) => button.dataset.calDate!,
+    );
+    const [dayOne, dayTwo] = monthDates;
+    const bookings = [appointment(1, 1, 'Joana', dayOne), appointment(2, 2, 'José', dayOne)];
     window.fetch = (async (path: string) =>
       window.Response.json(
         path === '/api/professionals' ? { professionals: team } : { appointments: bookings },
@@ -5846,7 +5844,7 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     team.push({ id: 1, name: 'Ana', active: 1 }, { id: 2, name: 'Gil', active: 1 });
     window.selectNavigationTab('agenda');
     await window.happyDOM.whenAsyncComplete();
-    window.calSelectDay('2030-01-02');
+    document.querySelector<HTMLButtonElement>(`[data-cal-date="${dayOne}"]`)!.click();
     assert.match(day.textContent!, /Joana/);
     assert.match(day.textContent!, /José/);
     select.value = '1';
@@ -5855,8 +5853,8 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     assert.doesNotMatch(day.textContent!, /José/);
     assert.match(table.textContent!, /José/);
 
-    window.calSelectDay('2030-01-03');
-    bookings.push(appointment(3, 1, 'Pedido da IA', '2030-01-03'));
+    document.querySelector<HTMLButtonElement>(`[data-cal-date="${dayTwo}"]`)!.click();
+    bookings.push(appointment(3, 1, 'Pedido da IA', dayTwo));
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     document.dispatchEvent(new window.Event('visibilitychange'));
     await window.happyDOM.whenAsyncComplete();

@@ -1,3 +1,4 @@
+import { agendaHooks } from './agenda-hooks';
 import { coreState } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { syncConnectionStatus, revealAccountEntry } from './navigation';
@@ -86,7 +87,7 @@ export async function init() {
   onboardingRefreshIntervalRef.value = setInterval(() => {
     if (document.hidden || !isWorkspaceSelected()) return;
     void loadOnboarding({ background: true });
-    if (document.body.dataset.view === 'agenda') void window.loadAppointments?.();
+    if (document.body.dataset.view === 'agenda') void agendaHooks.loadAppointments();
   }, 30000);
 }
 

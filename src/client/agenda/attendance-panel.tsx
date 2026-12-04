@@ -1,6 +1,7 @@
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button } from '../components';
+import { agendaHooks } from '../core/agenda-hooks';
 
 export type PendingAttendance = {
   id: number;
@@ -237,7 +238,7 @@ async function answer(item: PendingAttendance, outcome: AttendanceOutcome, value
       return;
     }
     await refreshAttendance(true);
-    window.loadAppointments?.();
+    void agendaHooks.loadAppointments();
   } catch {
     paint(null, 'Sem conexão. Tente de novo.');
   }

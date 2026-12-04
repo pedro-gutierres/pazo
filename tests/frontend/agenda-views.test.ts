@@ -9,6 +9,12 @@ import {
   ProfessionalFilter,
 } from '../../src/client/agenda/agenda-views';
 import { BlockList, formatBlockPeriod } from '../../src/client/agenda/blocks-list';
+import {
+  AgendaCalendarSection,
+  AgendaTableSection,
+  AppointmentDetailsModal,
+  AppointmentModal,
+} from '../../src/client/agenda/agenda-screen';
 import { ProfessionalCards } from '../../src/client/agenda/professional-cards';
 import {
   defaultProfessionalInitial,
@@ -409,6 +415,173 @@ test('ProfessionalsScreen e ProfessionalModal desenham lista, erros e envio do c
         new (globalThis as any).window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
       );
     assert.equal(closed, 1);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam pelo estado', () => {
+  const dom = preactDom();
+  const events: unknown[][] = [];
+  const proList = [
+    {
+      id: 1,
+      tenant_id: 't1',
+      name: 'Dra. Ana',
+      active: 1,
+      working_days: '[1,2,3,4,5]',
+      start_hour: '08:00',
+      end_hour: '18:00',
+      color: '#10b981',
+    },
+  ];
+  const serviceList = [{ id: 's1', name: 'Consulta', duration: '30 min', professionalIds: [1] }];
+  try {
+    render(
+      h('div', null, [
+        h(AgendaCalendarSection, {
+          state: {
+            monthTitle: 'Janeiro de 2030',
+            leading: 2,
+            days: [
+              { key: '2030-01-02', day: 2, today: false, selected: true, count: 1, pending: true },
+            ],
+            dailyTitle: 'Quarta-feira, 2 de Janeiro de 2030',
+            dailyItems: [item()],
+            dailyProfessional: '',
+            professionals: [{ id: 1, name: 'Dra. Ana' }],
+            solo: false,
+          },
+          actions: {
+            onPrevMonth: () => events.push(['prev']),
+            onToday: () => events.push(['today']),
+            onNextMonth: () => events.push(['next']),
+            onSelectDay: (d) => events.push(['day', d]),
+            onDailyProfessional: (p) => events.push(['prof', p]),
+            onDetails: (id) => events.push(['details', id]),
+            onConversation: (id) => events.push(['conv', id]),
+            onDelete: (id) => events.push(['delete', id]),
+          },
+        }),
+        h(AgendaTableSection, {
+          state: { search: '', status: 'todos', items: [item()] },
+          actions: {
+            onSearch: (v) => events.push(['search', v]),
+            onStatus: (v) => events.push(['status', v]),
+            onDetails: (id) => events.push(['tableDetails', id]),
+          },
+        }),
+      ]),
+      dom.container,
+    );
+    dom.container.querySelector<HTMLButtonElement>('[data-cal-nav="prev"]')!.click();
+    dom.container.querySelector<HTMLButtonElement>('[data-cal-nav="today"]')!.click();
+    dom.container.querySelector<HTMLButtonElement>('[data-cal-date="2030-01-02"]')!.click();
+    dom.container
+      .querySelector<HTMLButtonElement>('#dailyScheduleList [data-agenda-action="details"]')!
+      .click();
+    dom.container
+      .querySelector<HTMLButtonElement>('#appointmentTableBody [data-agenda-action="details"]')!
+      .click();
+    assert.deepEqual(events, [
+      ['prev'],
+      ['today'],
+      ['day', '2030-01-02'],
+      ['details', 7],
+      ['tableDetails', 7],
+    ]);
+
+    render(
+      h('div', null, [
+        h(AppointmentModal, {
+          state: {
+            open: true,
+            seq: 1,
+            saving: false,
+            fromInstagram: false,
+            canManage: true,
+            solo: false,
+            patientName: 'Joana',
+            patientPhone: '5511999990000',
+            serviceId: 's1',
+            professionalId: '1',
+            date: '2030-01-02',
+            hour: '10',
+            minute: '00',
+            status: 'agendado',
+            notes: '',
+            services: serviceList,
+            professionals: proList,
+            appointments: [
+              {
+                id: 99,
+                tenant_id: 't1',
+                patient_name: 'Carlos',
+                patient_phone: '5511888880000',
+                professional_id: 1,
+                start_time: '2030-01-02 10:00',
+                end_time: '2030-01-02 10:30',
+                scheduled_at: '2030-01-02 10:00',
+                duration: '30 min',
+                status: 'agendado',
+              },
+            ],
+          },
+          actions: {
+            onClose: () => {},
+            onChange: () => {},
+            onServiceChange: () => {},
+            onSubmit: () => {},
+          },
+        }),
+        h(AppointmentDetailsModal, {
+          state: {
+            open: true,
+            saving: false,
+            solo: false,
+            appointmentId: 7,
+            patientName: 'Joana',
+            patientPhone: '5511999990000',
+            procedure: 'Consulta',
+            duration: '30 min estimada',
+            scheduledAt: '02/01/2030 às 10:00',
+            confirmed: true,
+            confirmedByAi: true,
+            serviceId: 's1',
+            professionalId: '1',
+            status: 'confirmado',
+            notes: 'Ok',
+            professionals: proList,
+            services: serviceList,
+          },
+          actions: {
+            onClose: () => {},
+            onChange: () => {},
+            onOpenChat: () => events.push(['detChat']),
+            onSave: () => events.push(['detSave']),
+            onDelete: () => events.push(['detDelete']),
+          },
+        }),
+      ]),
+      dom.container,
+    );
+    assert.ok(dom.container.querySelector('#appDate'));
+    assert.match(
+      dom.container.querySelector('#appTimeSlotFeedback')!.textContent!,
+      /Horário indisponível.*Carlos/,
+    );
+    assert.equal(
+      dom.container.querySelector<HTMLButtonElement>('#btnSaveAppointmentModal')!.disabled,
+      true,
+    );
+    assert.match(
+      dom.container.querySelector('#detConfirmationBadge')!.textContent!,
+      /Confirmado pela IA/,
+    );
+    dom.container.querySelector<HTMLButtonElement>('#detBtnOpenChat')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#btnSaveAppointmentDetails')!.click();
+    dom.container.querySelector<HTMLButtonElement>('#btnDeleteAppointmentDetails')!.click();
+    assert.deepEqual(events.slice(-3), [['detChat'], ['detSave'], ['detDelete']]);
   } finally {
     dom.cleanup();
   }
