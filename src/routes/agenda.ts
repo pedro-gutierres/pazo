@@ -41,13 +41,13 @@ import {
 import { validReais } from '../crm/tracking-repo';
 import { ensureSoloProfessionalId } from '../agenda/solo';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';
 
 const agendaBodyLimit = 32 * 1024;
 
 async function readDeleteId(request: Request, url: URL) {
-  const body = request.body ? await readJsonBody(request, agendaDeleteBody, agendaBodyLimit) : null;
+  const body = await readOptionalJsonBody(request, agendaDeleteBody, agendaBodyLimit);
   const query = url.searchParams.get('id');
   const id = body?.id ?? (query && /^\d+$/.test(query) ? Number(query) : 0);
   if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, undefined, 'id obrigatório');

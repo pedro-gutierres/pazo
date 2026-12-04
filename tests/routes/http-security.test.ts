@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { array, nullish, number, object, optional, pipe, record, string, trim } from 'valibot';
 import { AppError } from '../../src/shared/errors';
-import { readJsonBody, timingSafeEqual, verifyWebhookToken } from '../../src/shared/http';
+import {
+  readJsonBody,
+  readOptionalJsonBody,
+  timingSafeEqual,
+  verifyWebhookToken,
+} from '../../src/shared/http';
 
 test('timingSafeEqual compara strings idênticas, diferentes e tamanhos distintos corretamente', async () => {
   assert.equal(await timingSafeEqual('segredo-123', 'segredo-123'), true);
@@ -138,5 +143,28 @@ test('Leitura JSON deixa falhas inesperadas do fluxo chegarem ao tratamento inte
     assert.equal(error, failure);
     assert.equal(error instanceof AppError, false);
     return true;
+  });
+});
+
+test('Leitura JSON opcional trata corpo ausente ou vazio como ausente e confere o resto', async () => {
+  const schema = object({ id: number() });
+  const request = (body?: BodyInit) =>
+    new Request('https://pazo.test/api/test', { method: 'DELETE', body });
+  assert.equal(await readOptionalJsonBody(request(), schema, 64), undefined);
+  const empty = request('');
+  assert.notEqual(empty.body, null);
+  assert.equal(await readOptionalJsonBody(empty, schema, 64), undefined);
+  assert.deepEqual(await readOptionalJsonBody(request('{"id":7}'), schema, 64), { id: 7 });
+  await assert.rejects(readOptionalJsonBody(request('{'), schema, 64), {
+    status: 400,
+    code: 'INVALID_JSON',
+  });
+  await assert.rejects(readOptionalJsonBody(request('{"id":"7"}'), schema, 64), {
+    status: 400,
+    code: 'INVALID_BODY',
+  });
+  await assert.rejects(readOptionalJsonBody(request('x'.repeat(65)), schema, 64), {
+    status: 413,
+    code: 'BODY_TOO_LARGE',
   });
 });

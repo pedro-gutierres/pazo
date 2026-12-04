@@ -189,20 +189,20 @@ function invalidBody(field: string | null | undefined) {
   return new AppError(400, 'INVALID_BODY', message);
 }
 
-export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(
-  request: Request,
-  schema: Schema,
-  maxBytes: number,
-): Promise<InferOutput<Schema>> {
-  let bytes: ArrayBuffer;
+async function readBodyBytes(request: Request, maxBytes: number) {
   try {
-    bytes = await readBounded(request.body, maxBytes);
+    return await readBounded(request.body, maxBytes);
   } catch (error) {
     if (error instanceof BodyTooLargeError)
       throw new AppError(413, 'BODY_TOO_LARGE', error.message);
     throw error;
   }
+}
 
+function parseJsonBody<Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(
+  bytes: ArrayBuffer,
+  schema: Schema,
+): InferOutput<Schema> {
   let input: unknown;
   try {
     input = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes));
@@ -215,4 +215,24 @@ export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, B
   const result = safeParse(schema, input, { abortEarly: true });
   if (result.success) return result.output;
   throw invalidBody(getDotPath(result.issues[0]));
+}
+
+export async function readJsonBody<Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(
+  request: Request,
+  schema: Schema,
+  maxBytes: number,
+): Promise<InferOutput<Schema>> {
+  return parseJsonBody(await readBodyBytes(request, maxBytes), schema);
+}
+
+/**
+ * Para rotas em que o corpo é opcional (ex.: o ID pode vir na URL). Sem corpo ou com corpo
+ * vazio, devolve `undefined`. O navegador pode enviar um corpo vazio em vez de nenhum corpo,
+ * e no Worker isso chega como um fluxo de zero bytes, não como `null`.
+ */
+export async function readOptionalJsonBody<
+  Schema extends BaseSchema<unknown, unknown, BaseIssue<unknown>>,
+>(request: Request, schema: Schema, maxBytes: number): Promise<InferOutput<Schema> | undefined> {
+  const bytes = await readBodyBytes(request, maxBytes);
+  return bytes.byteLength ? parseJsonBody(bytes, schema) : undefined;
 }
