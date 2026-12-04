@@ -22,7 +22,6 @@ import {
   type CatalogChoice,
   type ConfigState,
   type MeetingView,
-  qualificationHelp,
   RuleConfigFields,
   RuleIdentity,
   type ServiceCondition,
@@ -242,7 +241,6 @@ export function startConfig(saved: Parts) {
       title: 'Perguntas de qualificação',
       action: 'Adicionar pergunta',
       required: false,
-      help: qualificationHelp,
     });
   if (objective === 'support_triage')
     registerPlaybook({

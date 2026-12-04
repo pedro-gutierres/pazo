@@ -15,7 +15,6 @@ export type PlaybookSpec = {
   title: string;
   action: string;
   required: boolean;
-  help?: string;
 };
 export type PlaybookGroupActions = {
   onAdd: () => void;
@@ -35,11 +34,14 @@ export const playbookFields: Record<PlaybookKey, { key: string; title: string; l
   ],
 };
 
-const purposes: Record<PlaybookKey, string> = {
-  qualification_questions: 'Perguntas que a IA faz para saber se o contato tem o perfil.',
+/** Explicação de cada lista: fica só no botão de ajuda, ao lado do título. */
+const playbookHelp: Record<PlaybookKey, string> = {
+  qualification_questions:
+    'Perguntas que a IA faz para saber se o contato tem o perfil. A IA usa as respostas para decidir se o contato está pronto para seguir com o atendimento.',
   objections:
-    'O que costuma fazer o cliente hesitar (ex.: "tá caro", "vou pensar") e como você responderia.',
-  faq_items: 'Perguntas que seus clientes sempre fazem, com a resposta que você daria.',
+    'O que costuma fazer o cliente hesitar (ex.: "tá caro", "vou pensar") e como você quer que seja conduzido.\n\nA IA usa a sua orientação como abordagem principal para responder o contato. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.',
+  faq_items:
+    'Perguntas que seus clientes sempre fazem sobre os serviços ou produtos desta regra, com a resposta que você daria.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).',
 };
 
 export function targetsApply(key: PlaybookKey, targets: PlaybookTarget[]) {
@@ -66,13 +68,13 @@ export function PlaybookGroup({
       data-required={String(spec.required)}
       class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5"
     >
-      <div class="flex flex-col gap-1">
-        <h3 class="m-0 flex items-center gap-1.5 text-base font-semibold text-pz-ink">
-          <span>{spec.title}</span>
-          {spec.help && <HelpButton title={spec.title} text={spec.help} />}
-        </h3>
-        <p class="m-0 text-[13px] text-pz-muted">{`${purposes[spec.key]} ${spec.required ? 'De 1 a' : 'Até'} ${limit} itens.`}</p>
-      </div>
+      <h3 class="m-0 flex items-center gap-1.5 text-base font-semibold text-pz-ink">
+        <span>{spec.title}</span>
+        <HelpButton
+          title={spec.title}
+          text={`${playbookHelp[spec.key]}\n\n${spec.required ? 'De 1 a' : 'Até'} ${limit} itens.`}
+        />
+      </h3>
       <div data-playbook-list class="flex flex-col gap-3 empty:hidden">
         {rows.map((row, index) => (
           <div

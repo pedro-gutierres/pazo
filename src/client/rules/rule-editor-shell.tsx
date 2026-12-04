@@ -77,21 +77,18 @@ export function ObjectivePicker({ state, actions }: { state: EditorShellState; a
           return (
             <div
               key={key}
-              class="pazo-rule-objective relative flex items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-primary has-[:checked]:bg-pz-soft"
+              class="pazo-rule-objective relative flex items-center gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-primary has-[:checked]:bg-pz-soft"
             >
-              <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+              <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                 <input
                   type="radio"
                   name="objective"
                   value={key}
                   required
                   defaultChecked={state.objective === key}
-                  class="mt-0.5 h-4 w-4 accent-[var(--pz-primary)]"
+                  class="h-4 w-4 shrink-0 accent-[var(--pz-primary)]"
                 />
-                <span class="flex min-w-0 flex-col gap-1">
-                  <strong class="block text-base font-semibold text-pz-ink">{title}</strong>
-                  <span class="block text-[13px] leading-snug text-pz-muted">{ruleDescriptions[key].hint}</span>
-                </span>
+                <strong class="block min-w-0 text-base font-semibold text-pz-ink">{title}</strong>
               </label>
               <HelpButton
                 title={title}

@@ -35,9 +35,11 @@ test('Lista obrigatória começa com um item e nunca fica vazia', () => {
     assert.equal(dom.fields('qualification_questions', 'question').length, 1);
     assert.equal(dom.fields('qualification_questions', 'question')[0].required, true);
     assert.equal(dom.fields('faq_items', 'question').length, 0);
-    assert.equal(
-      dom.group('faq_items').querySelector('p')!.textContent,
-      'Perguntas que seus clientes sempre fazem, com a resposta que você daria. Até 30 itens.',
+    // A explicação e o limite ficam só na ajuda ao lado do título, sem subtítulo no card.
+    assert.equal(dom.group('faq_items').querySelector('h3 + p'), null);
+    assert.match(
+      dom.group('faq_items').querySelector('h3 [data-pazo-help]')!.getAttribute('data-pazo-help')!,
+      /^Perguntas que seus clientes sempre fazem[\s\S]*Até 30 itens\.$/,
     );
     dom
       .group('qualification_questions')

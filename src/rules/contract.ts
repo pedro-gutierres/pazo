@@ -50,25 +50,21 @@ export function ruleObjectiveSummary(
 export const ruleDescriptions = {
   schedule_service: {
     label: 'Agendar serviço',
-    hint: 'A IA marca horários na sua agenda. Ex.: salão, clínica, estúdio, aulas.',
     summary: ruleAdaptiveSummaries.schedule_service.neutral,
   },
   qualify_handoff: {
     label: 'Qualificar e encaminhar',
-    hint: 'A IA faz perguntas e passa para você só os contatos com perfil. Ex.: consultoria, imóveis, serviços sob orçamento.',
     summary: ruleAdaptiveSummaries.qualify_handoff.neutral,
   },
   sell_link: {
     label: 'Vender produto',
-    hint: 'A IA tira dúvidas e envia o link ou as instruções de pagamento. Ex.: cursos, infoprodutos, produtos físicos.',
     summary: ruleAdaptiveSummaries.sell_link.neutral,
   },
   support_triage: {
     label: 'Prestar suporte geral',
-    hint: 'A IA responde dúvidas sobre o negócio e indica o próximo passo. Ex.: atendimento geral, pós-venda.',
     summary: ruleAdaptiveSummaries.support_triage.neutral,
   },
-} satisfies Record<AttendanceObjective, { label: string; hint: string; summary: string }>;
+} satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 
 export const playbookLimits = {
   qualification_questions: 10,

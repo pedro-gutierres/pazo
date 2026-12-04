@@ -22,11 +22,6 @@ import { setRepliesAvailable } from './editor-view';
 import { renderHtml, html, emptyHtml } from '../html';
 import { loadPlaybook, playbookSlot, readPlaybook } from './playbook';
 
-const faqHelp =
-  'Preencha com perguntas que são feitas com frequência sobre os serviços ou produtos desta regra.\n\nA IA usa essas respostas como base quando o cliente perguntar, adaptando a forma de falar ao contexto da conversa (sem precisar repetir palavra por palavra).';
-const objectionsHelp =
-  'Adicione objeções que podem aparecer sobre os serviços ou produtos cadastrados e descreva como você quer que sejam conduzidas.\n\nA IA usa a sua orientação como abordagem principal para responder o contato. Caso não surta efeito, ela pode ajustar a estratégia para tentar avançar na conversa.';
-
 export function renderDetails(saved: Parts) {
   const supportsReplies = objective !== 'support_triage';
   catalogFieldsState.hasOnlyFreeServices =
@@ -37,7 +32,7 @@ export function renderDetails(saved: Parts) {
   renderHtml(
     replies,
     supportsReplies
-      ? html`${playbookSlot({ key: 'faq_items', title: 'Perguntas frequentes', action: 'Adicionar pergunta', required: false, help: faqHelp })}${playbookSlot({ key: 'objections', title: 'Objeções', action: 'Adicionar objeção', required: false, help: objectionsHelp })}`
+      ? html`${playbookSlot({ key: 'faq_items', title: 'Perguntas frequentes', action: 'Adicionar pergunta', required: false })}${playbookSlot({ key: 'objections', title: 'Objeções', action: 'Adicionar objeção', required: false })}`
       : emptyHtml(),
   );
   loadPlaybook(detailsForm, saved);
