@@ -156,3 +156,16 @@ test('Tela montada no painel pode ser desmontada sem deixar restos', () => {
     dom.cleanup();
   }
 });
+
+test('Tela montada substitui o texto de carregamento que veio do servidor', () => {
+  const dom = preactDom();
+  try {
+    dom.container.innerHTML = '<p>Carregando horários…</p>';
+    mountScreen(dom.container, h('div', null, 'Nenhum agendamento neste dia.'));
+    assert.equal(dom.container.textContent, 'Nenhum agendamento neste dia.');
+    mountScreen(dom.container, h('div', null, 'Dois agendamentos'));
+    assert.equal(dom.container.textContent, 'Dois agendamentos');
+  } finally {
+    dom.cleanup();
+  }
+});
