@@ -959,11 +959,8 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
 
-  // Sidebar workspace selector exists
-  assert.ok(homeHtml.includes('id="sidebarWorkspaceBtn"'));
-  assert.ok(homeHtml.includes('id="sidebarWorkspaceDropdown"'));
-  assert.ok(homeHtml.includes('id="sidebarWorkspacesList"'));
-  assert.ok(homeHtml.includes('id="sidebarBtnCreateWorkspace"'));
+  const sidebarRoot = /<div id="sidebarWorkspaceWrapper"[^>]*><\/div>/;
+  assert.match(homeHtml, sidebarRoot);
 
   // Floating create workspace modal exists
   assert.ok(homeHtml.includes('id="modalCreateWorkspace"'));

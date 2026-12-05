@@ -162,3 +162,25 @@ export const ChevronIcon = (props: IconProps) => (
     <path d="M6.5 9.5l5.5 5.5 5.5-5.5" />
   </Icon>
 );
+
+export const CheckIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M5.5 12.5l4.2 4.2 8.8-9.2" />
+  </Icon>
+);
+
+export const WorkspaceIcon = ({ active, ...props }: IconProps & { active: boolean }) => (
+  <Icon {...props}>
+    {active ? (
+      <>
+        <path d="M12 3.5l7.5 4.3v8.4L12 20.5l-7.5-4.3V7.8L12 3.5z" />
+        <path d="M4.8 8L12 12.2 19.2 8M12 12.2v8" />
+      </>
+    ) : (
+      <>
+        <path d="M12 3.8l8.5 4.4-8.5 4.4-8.5-4.4L12 3.8z" />
+        <path d="M3.5 12.2l8.5 4.4 8.5-4.4M3.5 16.2l8.5 4.4 8.5-4.4" />
+      </>
+    )}
+  </Icon>
+);

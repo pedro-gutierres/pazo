@@ -234,7 +234,7 @@ export function isTeamMember() {
 export function teamNavAvailable() {
   if (isTeamPortal()) return false;
   const hasTeamWorkspace =
-    availableWorkspaces?.some((ws) => ws.team_structure === 'team') === true ||
+    availableWorkspaces.value?.some((ws) => ws.team_structure === 'team') === true ||
     workspaceTeamStructure() === 'team';
   return hasTeamWorkspace || hasTeamDirectory;
 }

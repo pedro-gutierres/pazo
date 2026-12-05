@@ -43,3 +43,5 @@ export const currentUser = signal<
 export const currentAccess = signal<
   import('../../account/workspace-contract').WorkspaceAccess | null
 >(null);
+
+export const sidebarWorkspaceOpen = signal(false);

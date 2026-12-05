@@ -1,6 +1,7 @@
+import { signal } from '@preact/signals';
 import { apiFetch } from './fetch';
 import { dashboardContext } from './context';
-import { currentUser } from './state';
+import { currentUser, sidebarWorkspaceOpen } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { renderHtml, html, raw } from '../html';
 import { icon } from '../../shared/icons';
@@ -10,12 +11,12 @@ import { reportError } from './report';
 // =========================================================================
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
 // =========================================================================
-type SidebarWorkspace = Pick<
+export type SidebarWorkspace = Pick<
   import('../../shared/types').WorkspaceSummary,
   'id' | 'slug' | 'name' | 'is_owner' | 'role' | 'team_structure'
 >;
-export let availableWorkspaces: SidebarWorkspace[] | null = null;
-let currentActiveWorkspace: SidebarWorkspace | null = null;
+export const availableWorkspaces = signal<SidebarWorkspace[] | null>(null);
+export const canCreateWorkspace = signal(dashboardContext?.portal?.kind !== 'team');
 export let hasTeamDirectory = false;
 
 export function followupAvailable() {
@@ -39,14 +40,13 @@ export async function loadSidebarWorkspaces() {
     const data = await res.json();
     if (!Array.isArray(data.workspaces))
       throw new Error('Resposta inválida ao consultar os negócios.');
-    availableWorkspaces = data.workspaces;
+    availableWorkspaces.value = data.workspaces;
     hasTeamDirectory = data.hasTeamDirectory === true;
     if (data.userSlug && dashboardContext) {
       dashboardContext.userSlug = data.userSlug;
     }
     syncWorkspaceGatingUI();
-    renderSidebarWorkspaces();
-    const empty = (availableWorkspaces?.length ?? 0) === 0;
+    const empty = (availableWorkspaces.value?.length ?? 0) === 0;
     const emptyEl = document.getElementById('overviewEmptyState');
     const contentEl = document.getElementById('overviewContent');
     if (emptyEl) emptyEl.hidden = !empty;
@@ -56,75 +56,20 @@ export async function loadSidebarWorkspaces() {
   }
 }
 
-function renderSidebarWorkspaces() {
-  const currentSlug = dashboardContext?.workspaceSlug || '';
-  currentActiveWorkspace = currentSlug
-    ? (availableWorkspaces?.find((ws) => ws.slug === currentSlug || ws.id === currentSlug) ?? null)
-    : null;
-
-  const labelEl = document.getElementById('sidebarWsLabel');
-  const iconEl = document.getElementById('sidebarWsIcon');
-
-  if (labelEl) {
-    if (currentActiveWorkspace) {
-      labelEl.textContent = currentActiveWorkspace.name || 'Meu negócio';
-      renderHtml(iconEl, raw(icon('workspace-active', 'pz-nav-icon')));
-    } else {
-      labelEl.textContent = 'Selecione um negócio';
-      renderHtml(iconEl, raw(icon('workspace', 'pz-nav-icon')));
-    }
-  }
-
-  const workspaceName = document.getElementById('homeWorkspaceName');
-  if (workspaceName) workspaceName.textContent = currentActiveWorkspace?.name || 'Meu negócio';
-
-  const list = document.getElementById('sidebarWorkspacesList');
-  if (!list) return;
-  const workspaces = availableWorkspaces ?? [];
-  renderHtml(
-    list,
-    workspaces.length
-      ? html`${workspaces.map((ws) => {
-          const isCurrent = currentActiveWorkspace === ws;
-          return html`<button
-            type="button"
-            class="pz-ws-option${isCurrent ? ' is-selected' : ''}"
-            data-workspace-slug="${ws.slug || ws.id}"
-          >
-            <span class="min-w-0 flex-1 truncate">${ws.name}</span>
-            ${isCurrent ? raw(icon('check')) : ''}
-          </button>`;
-        })}`
-      : html`<p class="pz-ws-empty">Nenhum negócio encontrado.</p>`,
+export function currentSidebarWorkspace() {
+  const slug = dashboardContext?.workspaceSlug;
+  return availableWorkspaces.value?.find(
+    (workspace) => workspace.slug === slug || workspace.id === slug,
   );
 }
 
-export function toggleWorkspaceDropdown(event?: Event) {
-  if (event) event.stopPropagation();
-  const dropdown = document.getElementById('sidebarWorkspaceDropdown');
-  const chevron = document.getElementById('sidebarWsChevron');
-  if (!dropdown) return;
-  const isCurrentlyOpen = !dropdown.classList.contains('hidden');
-  dropdown.classList.toggle('hidden', isCurrentlyOpen);
-  if (chevron) chevron.style.transform = isCurrentlyOpen ? 'rotate(0deg)' : 'rotate(180deg)';
-  document
-    .getElementById('sidebarWorkspaceBtn')
-    ?.setAttribute('aria-expanded', String(!isCurrentlyOpen));
-}
-
 export function closeWorkspaceDropdown() {
-  const dropdown = document.getElementById('sidebarWorkspaceDropdown');
-  if (dropdown && !dropdown.classList.contains('hidden')) {
-    dropdown.classList.add('hidden');
-    const chevron = document.getElementById('sidebarWsChevron');
-    if (chevron) chevron.style.transform = 'rotate(0deg)';
-    document.getElementById('sidebarWorkspaceBtn')?.setAttribute('aria-expanded', 'false');
-  }
+  sidebarWorkspaceOpen.value = false;
 }
 
 export function navigateToWorkspace(targetSlug: string, sectionHash = '') {
   closeWorkspaceDropdown();
-  const workspace = availableWorkspaces?.find(
+  const workspace = availableWorkspaces.value?.find(
     (item) => item.slug === targetSlug || item.id === targetSlug,
   );
   const hash = sectionHash || (workspace?.role === 'member' ? '#conversas' : '#regras');
@@ -137,12 +82,6 @@ function workspacePage(slug?: string | null, hash = '') {
   return userSlug && slug
     ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(slug)}${hash}`
     : '';
-}
-
-export function triggerCreateWorkspaceFromSidebar(event?: Event) {
-  if (event) event.stopPropagation();
-  closeWorkspaceDropdown();
-  openCreateWorkspaceModal();
 }
 
 export function openCreateWorkspaceModal() {
@@ -204,9 +143,10 @@ export async function handleCreateWorkspaceSubmit(event?: Event) {
     if (!res.ok) {
       if (res.status === 403 && data.code === 'WORKSPACE_LIMIT_REACHED') {
         await loadSidebarWorkspaces();
-        const ownWorkspace = currentActiveWorkspace?.is_owner
-          ? currentActiveWorkspace
-          : availableWorkspaces?.find((ws) => ws.is_owner);
+        const active = currentSidebarWorkspace();
+        const ownWorkspace = active?.is_owner
+          ? active
+          : availableWorkspaces.value?.find((ws) => ws.is_owner);
         const destination = workspacePage(ownWorkspace?.slug, '#plan');
         if (planLink && destination) {
           planLink.href = destination;

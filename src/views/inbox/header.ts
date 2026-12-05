@@ -39,27 +39,7 @@ export function inboxHeaderHtml(
   ${isTeamPortal ? '' : `<button type="button" class="pz-nav-item" data-nav-tab="equipe" hidden aria-label="Equipe" title="Equipe">${icon('team', 'pz-nav-icon')}<span>Equipe</span></button>`}
   <div class="pz-nav-divider" role="separator"></div>
 
-  <!-- Seletor interativo de Workspace no Menu Lateral -->
-  <div id="sidebarWorkspaceWrapper" class="pz-sidebar-ws-wrapper">
-    <button id="sidebarWorkspaceBtn" type="button" class="pz-ws-button" aria-haspopup="true" aria-expanded="false" aria-controls="sidebarWorkspaceDropdown" title="Trocar de negócio">
-      <span id="sidebarWsIcon" class="pz-ws-icon" aria-hidden="true">${icon('workspace', 'pz-nav-icon')}</span>
-      <span id="sidebarWsLabel" class="pz-ws-label">Selecione um negócio</span>
-      <span id="sidebarWsChevron" class="pz-ws-chevron" aria-hidden="true">${icon('chevron')}</span>
-    </button>
-
-    <!-- Lista suspensa de Workspaces acessíveis -->
-    <div id="sidebarWorkspaceDropdown" class="pz-ws-dropdown hidden">
-      <div id="sidebarWorkspacesList" class="pz-ws-list">
-        <!-- Renderizado dinamicamente via JS -->
-      </div>
-      <div id="sidebarCreateWorkspaceWrap" class="pz-ws-create"${isTeamPortal ? ' hidden' : ''}>
-        <button id="sidebarBtnCreateWorkspace" type="button" class="pz-ws-option">
-          ${icon('plus')}
-          <span>Criar novo negócio</span>
-        </button>
-      </div>
-    </div>
-  </div>
+  <div id="sidebarWorkspaceWrapper" class="pz-sidebar-ws-wrapper"></div>
 
   <nav id="verticalMenuDropdown" aria-label="Menu principal"${hasWorkspace ? '' : ' hidden'}>
     <button type="button" class="pz-nav-item" data-nav-tab="conversas" aria-label="Conversas" title="Conversas">${icon('chat', 'pz-nav-icon')}<span>Conversas</span></button>

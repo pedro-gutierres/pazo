@@ -24,12 +24,6 @@ const lineIcons = {
   overview:
     '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0111 0"/><path d="M15.5 5.6a3.2 3.2 0 010 5.8M17.5 14.3a5.5 5.5 0 013 5.2"/>',
-  workspace:
-    '<path d="M12 3.8l8.5 4.4-8.5 4.4-8.5-4.4L12 3.8z"/><path d="M3.5 12.2l8.5 4.4 8.5-4.4M3.5 16.2l8.5 4.4 8.5-4.4"/>',
-  'workspace-active':
-    '<path d="M12 3.5l7.5 4.3v8.4L12 20.5l-7.5-4.3V7.8L12 3.5z"/><path d="M4.8 8L12 12.2 19.2 8M12 12.2v8"/>',
-  chevron: '<path d="M6.5 9.5l5.5 5.5 5.5-5.5"/>',
-  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   check: '<path d="M5.5 12.5l4.2 4.2 8.8-9.2"/>',
   'circle-check': '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
   'circle-alert': '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',

@@ -1,9 +1,6 @@
 import {
   isWorkspaceSelected,
   navigateToWorkspace,
-  closeWorkspaceDropdown,
-  toggleWorkspaceDropdown,
-  triggerCreateWorkspaceFromSidebar,
   openCreateWorkspaceModal,
   closeCreateWorkspaceModal,
   handleCreateWorkspaceSubmit,
@@ -19,23 +16,15 @@ import {
   toggleAccountMenu,
   accountMenuNavigate,
 } from './navigation';
-document.getElementById('sidebarWorkspacesList')?.addEventListener('click', (event) => {
-  if (!(event.target instanceof Element)) return;
-  const slug = event.target.closest<HTMLButtonElement>('button[data-workspace-slug]')?.dataset
-    .workspaceSlug;
-  if (!slug) return;
+import { mountWorkspaceSelector } from './workspace-selector';
+
+mountWorkspaceSelector((slug) => {
   const view = document.body.dataset.view;
   const sectionHash =
     isWorkspaceSelected() && view && !['unavailable', 'equipe', 'account'].includes(view)
       ? lastNavHash
       : '';
   navigateToWorkspace(slug, sectionHash);
-});
-
-document.addEventListener('click', (event) => {
-  if (!(event.target instanceof Element) || !event.target.closest('#sidebarWorkspaceWrapper')) {
-    closeWorkspaceDropdown();
-  }
 });
 
 document.getElementById('navBackdrop')?.addEventListener('click', () => {
@@ -53,12 +42,6 @@ document.getElementById('verticalMenuContainer')?.addEventListener('click', (eve
   if (navBtn?.dataset.navTab) {
     void selectNavigationTab(navBtn.dataset.navTab);
   }
-});
-document.getElementById('sidebarWorkspaceBtn')?.addEventListener('click', (event) => {
-  toggleWorkspaceDropdown(event);
-});
-document.getElementById('sidebarBtnCreateWorkspace')?.addEventListener('click', (event) => {
-  triggerCreateWorkspaceFromSidebar(event);
 });
 document.getElementById('sidebarCollapseTrigger')?.addEventListener('click', () => {
   toggleSidebarCollapse();

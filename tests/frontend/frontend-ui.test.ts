@@ -2370,7 +2370,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
 });
 
 test('Menu lateral segue a ordem da Visão geral até o botão de recolher', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), []);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core']);
   try {
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [
@@ -2419,6 +2419,10 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
         .getElementById('sidebarWorkspaceDropdown')!
         .textContent!.includes('Workspaces'),
       false,
+    );
+    assert.equal(
+      window.document.getElementById('sidebarBtnCreateWorkspace')!.textContent.trim(),
+      'Criar novo negócio',
     );
     const settings = sidebar.querySelector('[data-nav-tab="workspace-settings"]')!;
     assert.equal(

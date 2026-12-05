@@ -2,7 +2,7 @@ import { ruleObjectiveSummary } from '../../rules/contract';
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
 import { refresh as refreshControls } from '../ui';
 import { chatHooks } from './chat-hooks';
-import { isWorkspaceSelected, followupAvailable } from './workspaces';
+import { canCreateWorkspace, isWorkspaceSelected, followupAvailable } from './workspaces';
 import { currentUser, currentConfig, currentAccess } from './state';
 import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
 import { syncConnectionStatus } from './navigation';
@@ -113,8 +113,7 @@ export function syncWorkspaceGatingUI() {
   const solo = hasWs && isSoloWorkspace();
   const workspaceMenu = document.getElementById('verticalMenuDropdown');
   if (workspaceMenu) workspaceMenu.hidden = !hasWs;
-  const createWsWrap = document.getElementById('sidebarCreateWorkspaceWrap');
-  if (createWsWrap) createWsWrap.hidden = teamPortal;
+  canCreateWorkspace.value = !teamPortal;
   syncConnectionStatus(hasWs, canManage);
   void refreshAttendance();
   void refreshPaymentClaims();
