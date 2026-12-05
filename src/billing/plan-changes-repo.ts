@@ -269,7 +269,7 @@ export async function listTenantsPendingRenewalCancellation(db: D1Database) {
   const { results } = await db
     .prepare(`SELECT * FROM tenants WHERE auto_renew=0 AND billing_status='active' AND renewal_canceled_at IS NULL
     AND stripe_subscription_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM plan_changes c WHERE c.tenant_id=tenants.id AND c.status IN ('prepared','applied')) LIMIT 5`)
-    .all<Tenant>();
+    .all<Omit<Tenant, 'whatsapp'>>();
   return results;
 }
 

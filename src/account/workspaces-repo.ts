@@ -9,8 +9,8 @@ export type WorkspaceRow = {
   modules_json: string | null;
   team_structure: string | null;
   owner_user_id: number | null;
-  phone_number_id: string;
-  wa_display_phone: string | null;
+  phone_number_id: string | null;
+  display_phone: string | null;
   created_at: string;
   role: WorkspaceRole;
   owner_name: string | null;
@@ -36,10 +36,11 @@ export async function listOwnedWorkspaceRows(
     SELECT
       t.id, t.slug, t.name, t.modules_json,
       CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
-      t.owner_user_id, t.phone_number_id, t.wa_display_phone, t.created_at,
+      t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
       'owner' AS role,
       u.name AS owner_name, u.email AS owner_email
     FROM tenants t
+    LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
     LEFT JOIN users u ON u.id = t.owner_user_id
     WHERE t.owner_user_id = ?1 AND t.active = 1
     ORDER BY t.created_at DESC, t.id
@@ -60,11 +61,12 @@ export async function listTeamMemberWorkspaceRows(
       SELECT
         t.id, t.slug, t.name, t.modules_json,
         CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
-        t.owner_user_id, t.phone_number_id, t.wa_display_phone, t.created_at,
+        t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
         tm.role AS role,
         u.name AS owner_name, u.email AS owner_email
       FROM tenants t
       JOIN team_members tm ON tm.team_id = ?2 AND tm.user_id = ?1
+      LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
       LEFT JOIN users u ON u.id = t.owner_user_id
       WHERE t.owner_user_id = ?3 AND t.active = 1
         AND ${teamMemberHasWorkspaceSql('t', '?1', undefined, '?2')}
@@ -81,7 +83,6 @@ export async function insertWorkspaceWithinPlanLimit(
     id: string;
     slug: string;
     name: string;
-    phoneNumberId: string;
     botConfigJson: string;
     modulesJson: string;
     createdAt: string;
@@ -90,18 +91,17 @@ export async function insertWorkspaceWithinPlanLimit(
 ): Promise<boolean> {
   const created = await db
     .prepare(`
-    INSERT INTO tenants (id,slug,name,phone_number_id,contact_email,bot_config,modules_json,
+    INSERT INTO tenants (id,slug,name,contact_email,bot_config,modules_json,
       schedule_mode,owner_user_id,created_at)
-    SELECT ?1,?2,?3,?4,u.email,?5,?6,'pazo',u.id,?7
+    SELECT ?1,?2,?3,u.email,?4,?5,'pazo',u.id,?6
     FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
-    WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
+    WHERE u.id=?7 AND u.active=1 AND (o.workspaces IS NULL OR
       (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
   `)
     .bind(
       params.id,
       params.slug,
       params.name,
-      params.phoneNumberId,
       params.botConfigJson,
       params.modulesJson,
       params.createdAt,

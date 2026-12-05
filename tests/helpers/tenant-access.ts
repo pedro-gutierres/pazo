@@ -31,7 +31,6 @@ export async function tenantAccessFixture(t: TestContext) {
   async function createBusiness(id: string) {
     const email = `${id}@pazo.example`;
     const serviceId = `servico-${id}`;
-    const phoneNumberId = `unconfigured:${id}`;
     const config = {
       team_structure: 'team',
       catalog_items: [
@@ -46,8 +45,8 @@ export async function tenantAccessFixture(t: TestContext) {
       ],
     };
     db.sqlite
-      .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?,?,?,?)')
-      .run(id, id, phoneNumberId, JSON.stringify(config));
+      .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?,?,?)')
+      .run(id, id, JSON.stringify(config));
     const userId = Number(
       db.sqlite
         .prepare(
@@ -78,7 +77,7 @@ export async function tenantAccessFixture(t: TestContext) {
         }),
         env,
       );
-    return { id, phoneNumberId, serviceId, professionalId, call };
+    return { id, serviceId, professionalId, call };
   }
 
   const owner = await createBusiness('negocio-a');

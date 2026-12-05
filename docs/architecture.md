@@ -6,10 +6,16 @@ O Atendimento suporta WhatsApp e Instagram Direct. O negócio tem uma agenda com
 e conversas independentes por canal, conta e contato. Cada canal usa uma regra escolhida
 manualmente pelo titular ou administrador e tem sua própria prontidão e ativação.
 
-O WhatsApp usa as credenciais existentes em `tenants`. O Instagram usa uma conta
-profissional ativa por workspace, com credencial criptografada em `channel_accounts`.
-Reconectar o mesmo perfil recupera suas conversas. Contas anteriores ficam disponíveis
-para leitura no histórico.
+Os dois canais guardam a conexão em `channel_accounts`, dono `channels`: no máximo uma conta
+`connected` por negócio e canal (`idx_connected_workspace_channel`) e um número ou perfil
+conectado a um único negócio (`idx_connected_channel_account`). A conta conectada carrega a
+credencial criptografada, a saúde (`health_*`), a ativação da IA (`ai_enabled`, `ai_version`,
+gravadas pelo domínio `attendance`) e a versão da conexão (`connection_version`). No WhatsApp,
+a vista `whatsapp_accounts` expõe a conta atual (número, WABA, modo de coexistência e PIN) e
+`Tenant.whatsapp` a carrega junto com o negócio; a geração da conexão é o maior
+`connection_version` das contas de WhatsApp do negócio. Trocar ou desconectar o número marca
+a conta anterior como `disconnected` em vez de apagá-la. Reconectar o mesmo número ou perfil
+recupera suas conversas, e as contas anteriores ficam disponíveis para leitura no histórico.
 
 ## Contratos atuais
 

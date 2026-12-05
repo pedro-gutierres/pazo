@@ -15,8 +15,14 @@ function createDb() {
     .run();
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, name, phone_number_id, owner_user_id, active, agenda_ready_at, wa_health_status)
-       VALUES ('t1', 'Estúdio Aurora', 'phone-1', 1, 1, '2026-01-01T00:00:00Z', 'connected')`,
+      `INSERT INTO tenants (id, name, owner_user_id, active, agenda_ready_at)
+       VALUES ('t1', 'Estúdio Aurora', 1, 1, '2026-01-01T00:00:00Z')`,
+    )
+    .run();
+  db.sqlite
+    .prepare(
+      `INSERT INTO channel_accounts (id, tenant_id, channel, external_account_id, status, health_status)
+       VALUES (1, 't1', 'whatsapp', 'phone-1', 'connected', 'connected')`,
     )
     .run();
   return db;
@@ -52,12 +58,6 @@ test('Gatilho crm_record_outbound atualiza last_outbound_at para IA e ignora env
   const db = createDb();
   db.sqlite
     .prepare(
-      `INSERT INTO channel_accounts (id, tenant_id, channel, external_account_id, status)
-       VALUES (1, 't1', 'whatsapp', 'phone-1', 'connected')`,
-    )
-    .run();
-  db.sqlite
-    .prepare(
       `INSERT INTO conversations (id, tenant_id, channel, channel_account_id, external_contact_id)
        VALUES ('c1', 't1', 'whatsapp', 1, '5511999990000')`,
     )
@@ -90,8 +90,8 @@ test('Gatilho whatsapp_health_alert enfileira alerta ao dono na transição para
   const db = createDb();
   db.sqlite
     .prepare(
-      `UPDATE tenants SET wa_health_status='disconnected', wa_health_error='token_expired',
-         wa_health_updated_at='2026-05-01T12:00:00Z' WHERE id='t1'`,
+      `UPDATE channel_accounts SET health_status='disconnected', health_error='token_expired',
+         health_updated_at='2026-05-01T12:00:00Z' WHERE id=1`,
     )
     .run();
   const alerts = db.sqlite

@@ -5,6 +5,7 @@ import { ensureConversation } from '../../src/channels';
 import { crmStages, recordPaymentClaim } from '../../src/crm';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const stagesRoute = '/api/workspace/crm/stages';
 const reasonsRoute = '/api/workspace/crm/lost-reasons';
@@ -31,11 +32,12 @@ async function crmFixture(t: TestContext) {
   db.sqlite
     .prepare('UPDATE tenants SET modules_json=? WHERE id=?')
     .run(JSON.stringify({ crm: true, followup: true }), owner.id);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
   const conversation = await ensureConversation(
     env.DB,
     owner.id,
     'whatsapp',
-    owner.phoneNumberId,
+    '100200300',
     '5511999990000',
   );
   const user = db.sqlite

@@ -346,7 +346,7 @@ export async function sendCapiTest(
   const now = Math.floor(Date.now() / 1000);
   const data = {
     eventTime: now,
-    wabaId: tenant.waba_id,
+    wabaId: tenant.whatsapp?.waba_id ?? null,
     clickId: conversation.ctwa_clid,
     clickTime: conversation.click_time,
   };

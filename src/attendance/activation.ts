@@ -13,26 +13,35 @@ import { loadWorkspaceRules, ruleReference } from '../rules';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
 import { attendanceActivationBody } from './activation-contract';
-import { enableChannelAttendance, pauseChannelAttendance } from './activation-repo';
+import {
+  activationConnectionFields,
+  enableChannelAttendance,
+  pauseChannelAttendance,
+} from './activation-repo';
 
 const noStore = { 'cache-control': 'no-store' };
 
+/** Mesma ordem de `activationConnectionFields`: a ativação só grava se nada disso mudou. */
 function connectionSnapshot(
   tenant: Tenant,
   instagram: InstagramAccount | null,
   channel: SupportedChannel,
-) {
+): unknown[] {
+  const whatsapp = tenant.whatsapp;
   if (channel === 'whatsapp')
-    return [
-      tenant.phone_number_id,
-      tenant.waba_id,
-      tenant.access_token_enc,
-      tenant.whatsapp_diagnosed_at ?? null,
-      tenant.wa_health_status ?? 'unknown',
-      tenant.whatsapp_ai_version ?? 0,
-      tenant.wa_display_phone ?? null,
-      tenant.wa_verified_name ?? null,
-    ];
+    return whatsapp
+      ? [
+          whatsapp.account_id,
+          whatsapp.generation,
+          whatsapp.access_token_enc,
+          whatsapp.ai_version,
+          whatsapp.display_phone,
+          whatsapp.verified_name,
+          whatsapp.diagnosed_at,
+          whatsapp.health_status,
+          whatsapp.waba_id,
+        ]
+      : activationConnectionFields.map(() => null);
   return instagram
     ? [
         instagram.id,
@@ -41,8 +50,11 @@ function connectionSnapshot(
         instagram.ai_version,
         instagram.username,
         instagram.display_name,
+        null,
+        'unknown',
+        null,
       ]
-    : [];
+    : activationConnectionFields.map(() => null);
 }
 
 async function reviewId(

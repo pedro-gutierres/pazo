@@ -1,35 +1,32 @@
+import { pauseChannelAiAfterStatement } from '../attendance';
 import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules';
 import { allRuleClosersActiveSql } from '../rules';
 import { AppError } from '../shared/errors';
 import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing';
-import { channelConfig, validateConfigPatch } from '../channels';
+import {
+  channelConfig,
+  parseWhatsAppAccount,
+  validateConfigPatch,
+  whatsappAccountJsonSql,
+} from '../channels';
 import { summarizeDeadLetters } from '../channels';
 import { isCrucialConfigComplete } from './business-rules-contract';
 import { parseWorkspaceModules } from './workspace-modules';
 import { healthAfterSave } from './business-profile-contract';
 import { parseTenantConfig } from './access';
 
-export async function getTenantByPhoneNumberId(
-  db: D1Database,
-  phoneNumberId: string,
-): Promise<Tenant | null> {
-  return db
-    .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.phone_number_id = ?1`)
-    .bind(phoneNumberId)
-    .first<Tenant>();
-}
+// Função (não constante): account e channels se importam, e o SQL só é montado no uso.
+const tenantSelect = () =>
+  `SELECT ${tenantOfferSelect},${whatsappAccountJsonSql('tenants.id')} AS whatsapp ${tenantOfferFrom}`;
 
+/** Negócio com plano e conexão atual do WhatsApp, numa consulta só. */
 export async function getTenantById(db: D1Database, tenantId: string): Promise<Tenant | null> {
-  return db
-    .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.id = ?1`)
+  const row = await db
+    .prepare(`${tenantSelect()} WHERE tenants.id = ?1`)
     .bind(tenantId)
-    .first<Tenant>();
-}
-
-export function isConfiguredPhoneNumberId(phoneNumberId?: string | null): boolean {
-  const trimmed = phoneNumberId?.trim();
-  return Boolean(trimmed && !trimmed.startsWith('unconfigured:'));
+    .first<Omit<Tenant, 'whatsapp'> & { whatsapp: string | null }>();
+  return row && { ...row, whatsapp: parseWhatsAppAccount(row.whatsapp) };
 }
 
 export async function getTenantConfig(db: D1Database, tenantId: string): Promise<BotConfig | null> {
@@ -39,6 +36,23 @@ export async function getTenantConfig(db: D1Database, tenantId: string): Promise
     .first<{ bot_config: string }>();
   if (!row?.bot_config) return null;
   return parseTenantConfig(row.bot_config, tenantId);
+}
+
+/**
+ * Peça de gravação do negócio: tira a regra apagada dos canais em `bot_config`, só se a
+ * gravação anterior do mesmo lote alterou exatamente uma linha.
+ */
+export function unlinkChannelRuleStatement(
+  db: D1Database,
+  tenantId: string,
+  channels: { whatsapp: boolean; instagram: boolean },
+): D1PreparedStatement {
+  return db
+    .prepare(`UPDATE tenants SET bot_config=json_remove(bot_config,
+        CASE WHEN ?2 THEN '$.channels.whatsapp.rule_id' ELSE '$.__none' END,
+        CASE WHEN ?3 THEN '$.channels.instagram.rule_id' ELSE '$.__none' END)
+      WHERE id=?1 AND changes()=1`)
+    .bind(tenantId, Number(channels.whatsapp), Number(channels.instagram));
 }
 
 export interface ChannelConfigGuard {
@@ -79,9 +93,16 @@ export async function patchTenantConfig(
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare('SELECT name, bot_config, modules_json, phone_number_id FROM tenants WHERE id=?1')
+      .prepare(`SELECT name,bot_config,modules_json,
+        (SELECT phone_number_id FROM whatsapp_accounts w WHERE w.tenant_id=tenants.id) AS phone_number_id
+        FROM tenants WHERE id=?1`)
       .bind(tenantId)
-      .first<{ name: string; bot_config: string; modules_json: string; phone_number_id: string }>();
+      .first<{
+        name: string;
+        bot_config: string;
+        modules_json: string;
+        phone_number_id: string | null;
+      }>();
     if (!row) throw new Error('Negócio não encontrado.');
     const old = parseTenantConfig(row.bot_config, tenantId, row.name);
     const next = { ...old };
@@ -126,12 +147,9 @@ export async function patchTenantConfig(
         : row.name;
     next.business_name = businessName;
     if (guard) {
-      const pause = guard.pauseWhatsApp
-        ? ',whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1'
-        : '';
       const statements = [
         db
-          .prepare(`UPDATE tenants AS t SET bot_config=?1${pause}
+          .prepare(`UPDATE tenants AS t SET bot_config=?1
         WHERE t.id=?2 AND (?3 IS NULL OR EXISTS (
           SELECT 1 FROM rules r WHERE r.tenant_id=?2 AND r.id=?3 AND r.updated_at=?4
           AND (?5=0 OR ${allRuleClosersActiveSql('r.steps_json', '?2')})))
@@ -145,12 +163,12 @@ export async function patchTenantConfig(
             ...guard.snapshot,
           ),
       ];
-      if (guard.pauseInstagramId !== null)
+      if (guard.pauseWhatsApp || guard.pauseInstagramId !== null)
         statements.push(
-          db
-            .prepare(`UPDATE channel_accounts
-        SET ai_enabled=0,ai_version=ai_version+1 WHERE id=?1 AND tenant_id=?2 AND changes()=1`)
-            .bind(guard.pauseInstagramId, tenantId),
+          pauseChannelAiAfterStatement(db, tenantId, {
+            whatsapp: guard.pauseWhatsApp,
+            instagram: guard.pauseInstagramId,
+          }),
         );
       const [result] = await db.batch(statements);
       if (!result?.meta.changes) throw new ConfigChangedError();
@@ -195,7 +213,7 @@ interface AdminOverviewRow {
   test_label: string | null;
   created_at: string;
   bot_config: string;
-  phone_number_id: string | null;
+  whatsapp_configured: number;
   ai_enabled: number;
   owner_name: string | null;
   owner_email: string | null;
@@ -207,9 +225,10 @@ export async function listAdminOverview(db: D1Database) {
   const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
     db
       .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
-    t.is_test,t.test_label,t.created_at,t.bot_config,t.phone_number_id,
-    (t.whatsapp_ai_enabled=1 OR EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
-      AND a.channel='instagram' AND a.status='connected' AND a.ai_enabled=1)) AS ai_enabled,
+    t.is_test,t.test_label,t.created_at,t.bot_config,
+    EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=t.id) AS whatsapp_configured,
+    EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
+      AND a.status='connected' AND a.ai_enabled=1) AS ai_enabled,
     u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
@@ -217,13 +236,13 @@ export async function listAdminOverview(db: D1Database) {
       .all<AdminOverviewRow>(),
     summarizeDeadLetters(db),
   ]);
-  const tenants = results.map(({ bot_config, phone_number_id, modules_json, ...row }) => {
+  const tenants = results.map(({ bot_config, whatsapp_configured, modules_json, ...row }) => {
     const config = parseTenantConfig(bot_config, row.id);
     const modules = parseWorkspaceModules({ modules_json });
     return {
       ...row,
       modules,
-      whatsapp_configured: isConfiguredPhoneNumberId(phone_number_id),
+      whatsapp_configured: whatsapp_configured === 1,
       training_complete: isCrucialConfigComplete(config, modules),
     };
   });
@@ -304,97 +323,4 @@ export async function updateBusinessProfile(
     .bind(...bindings)
     .run();
   return (res.meta?.changes ?? 0) > 0;
-}
-
-export async function isPhoneNumberIdTakenByOtherTenant(
-  db: D1Database,
-  phoneNumberId: string,
-  currentTenantId: string,
-): Promise<boolean> {
-  const row = await db
-    .prepare('SELECT id FROM tenants WHERE phone_number_id = ?1 AND id != ?2')
-    .bind(phoneNumberId.trim(), currentTenantId)
-    .first<{ id: string }>();
-  return Boolean(row?.id);
-}
-
-export async function updateTenantWhatsAppConnection(
-  db: D1Database,
-  tenantId: string,
-  data: {
-    phoneNumberId: string;
-    wabaId?: string | null;
-    accessTokenEnc?: string | null;
-    waDisplayPhone?: string | null;
-    waVerifiedName?: string | null;
-    markConnected?: boolean;
-    healthError?: string;
-  },
-): Promise<boolean> {
-  const sets: string[] = ['phone_number_id = ?1'];
-  const bindings: (string | number | null)[] = [data.phoneNumberId.trim()];
-  let idx = 2;
-
-  if (typeof data.wabaId !== 'undefined') {
-    sets.push(`waba_id = ?${idx++}`);
-    bindings.push(data.wabaId?.trim() || null);
-  }
-  if (typeof data.accessTokenEnc === 'string' && data.accessTokenEnc.trim()) {
-    sets.push(`access_token_enc = ?${idx++}`);
-    bindings.push(data.accessTokenEnc.trim());
-  }
-  if (typeof data.waDisplayPhone !== 'undefined') {
-    sets.push(`wa_display_phone = ?${idx++}`);
-    bindings.push(data.waDisplayPhone?.trim() || null);
-  }
-  if (typeof data.waVerifiedName !== 'undefined') {
-    sets.push(`wa_verified_name = ?${idx++}`);
-    bindings.push(data.waVerifiedName?.trim() || null);
-  }
-  if (data.markConnected || typeof data.accessTokenEnc === 'string') {
-    sets.push('whatsapp_diagnosed_at = NULL');
-  }
-  if (data.markConnected) {
-    sets.push(`wa_connected_at=datetime('now'), wa_health_status=?${idx++}, wa_health_error=?${idx++},
-      wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), wa_alert_sent_at=NULL, wa_health_failures=0`);
-    bindings.push(data.healthError ? 'error' : 'connected', data.healthError ?? null);
-  }
-
-  bindings.push(tenantId);
-  const res = await db
-    .prepare(`UPDATE tenants SET ${sets.join(', ')} WHERE id = ?${idx}`)
-    .bind(...bindings)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
-}
-
-export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string): Promise<boolean> {
-  const placeholder = `unconfigured:${tenantId}`;
-  const disconnect = db
-    .prepare(
-      `UPDATE tenants
-       SET phone_number_id = ?1,
-           waba_id = NULL,
-           access_token_enc = NULL,
-           wa_display_phone = NULL,
-           wa_verified_name = NULL,
-           whatsapp_diagnosed_at = NULL,
-           wa_connected_at = NULL,
-           wa_connection_generation = wa_connection_generation + 1,
-           wa_connection_mode = NULL,
-           wa_registration_pin_enc = NULL,
-           wa_health_status='disconnected', wa_health_error='manual_disconnect', wa_health_failures=0,
-           wa_health_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-       WHERE id = ?2 AND phone_number_id<>?1`,
-    )
-    .bind(placeholder, tenantId);
-  const [result] = await db.batch([
-    disconnect,
-    db.prepare('DELETE FROM whatsapp_signup_attempts WHERE tenant_id=?1').bind(tenantId),
-    db
-      .prepare(`UPDATE whatsapp_sync SET status='canceled',updated_at=?2 WHERE tenant_id=?1
-      AND status IN ('pending','requesting','syncing')`)
-      .bind(tenantId, Date.now()),
-  ]);
-  return (result?.meta?.changes ?? 0) > 0;
 }

@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const workspaces = '/api/workspaces';
 const settings = '/api/workspace/settings';
@@ -135,13 +136,15 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
   assert.equal(tenant().name, 'Negócio Renomeado');
   assert.equal(JSON.parse(tenant().modules_json).followup, true);
 
-  db.sqlite.prepare('UPDATE tenants SET whatsapp_ai_enabled=1 WHERE id=?').run(owner.id);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990000', aiEnabled: true });
   const disabled = await call('POST', operational, { channel: 'whatsapp', enabled: false });
   assert.equal(disabled.status, 200);
   assert.deepEqual(
     {
-      ...db.sqlite.prepare('SELECT whatsapp_ai_enabled FROM tenants WHERE id=?').get(owner.id),
+      ...db.sqlite
+        .prepare('SELECT ai_enabled FROM whatsapp_accounts WHERE tenant_id=?')
+        .get(owner.id),
     },
-    { whatsapp_ai_enabled: 0 },
+    { ai_enabled: 0 },
   );
 });

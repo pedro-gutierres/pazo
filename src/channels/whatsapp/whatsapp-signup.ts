@@ -265,7 +265,8 @@ export async function finishWhatsAppSignup(
       await markSignupAttemptSubscribed(env.DB, attempt.id, lease);
     }
 
-    const existingNumber = tenant.phone_number_id === phone;
+    const current = tenant.whatsapp;
+    const existingNumber = current?.phone_number_id === phone;
     const confirmedRegistration = info.platform_type === 'CLOUD_API' && info.status === 'CONNECTED';
     if (coexistence && (info.is_on_biz_app !== true || info.platform_type !== 'CLOUD_API')) {
       throw retry(
@@ -276,7 +277,7 @@ export async function finishWhatsAppSignup(
     const pendingPin = () => findPendingRegistrationPin(env.DB, tenant.id, phone);
     let pinEnc: string | null = null;
     if (!coexistence) {
-      if (existingNumber) pinEnc = tenant.wa_registration_pin_enc || null;
+      if (existingNumber) pinEnc = current?.registration_pin_enc || null;
       if (!pinEnc) pinEnc = await pendingPin();
     }
     if (!coexistence && !attempt.registered && !confirmedRegistration) {
@@ -309,9 +310,9 @@ export async function finishWhatsAppSignup(
     const connectedAt = Date.now();
     const sameConnection =
       existingNumber &&
-      tenant.waba_id === waba &&
-      tenant.wa_connection_mode === (coexistence ? 'coexistence' : 'cloud') &&
-      tenant.wa_health_status !== 'disconnected';
+      current?.waba_id === waba &&
+      current.connection_mode === (coexistence ? 'coexistence' : 'cloud') &&
+      current.health_status !== 'disconnected';
     const generation = attempt.generation + Number(!sameConnection);
     const committed = await commitWhatsAppSignupConnection(env.DB, {
       tenantId: tenant.id,
@@ -360,7 +361,8 @@ export async function revealWhatsAppPin(
       403,
       'PIN_OWNER_REQUIRED',
     );
-  if (!tenant.wa_registration_pin_enc)
+  const whatsapp = tenant.whatsapp;
+  if (!whatsapp?.registration_pin_enc)
     throw new WhatsAppSignupError(
       'Este número não tem um PIN gerado pelo Pazo.',
       404,
@@ -384,8 +386,8 @@ export async function revealWhatsAppPin(
     env.DB,
     tenant.id,
     user.id,
-    tenant.wa_connection_generation ?? 0,
-    tenant.phone_number_id,
+    whatsapp.generation,
+    whatsapp.phone_number_id,
   );
   const pin = await decryptEncryptedTenantTokenForEnv(stored, env);
   if (!pin)

@@ -83,16 +83,12 @@ export {
   type BusinessDataBlocker,
 } from './business-rules-contract';
 export {
-  getTenantByPhoneNumberId,
   getTenantById,
-  isConfiguredPhoneNumberId,
   getTenantConfig,
   patchTenantConfig,
+  unlinkChannelRuleStatement,
   listAdminOverview,
   updateBusinessProfile,
-  isPhoneNumberIdTakenByOtherTenant,
-  updateTenantWhatsAppConnection,
-  disconnectTenantWhatsApp,
   ConfigChangedError,
   type ChannelConfigGuard,
   type BusinessWorkspacePatch,

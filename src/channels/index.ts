@@ -8,6 +8,14 @@ export { isSupportedChannel } from './core/channels';
 export { channelConfig, validateConfigPatch } from './core/config';
 
 export {
+  disconnectWhatsApp,
+  findWhatsAppAccountByPhone,
+  loadWhatsAppAccount,
+  parseWhatsAppAccount,
+  whatsappAccountJsonSql,
+} from './whatsapp/whatsapp-accounts-repo';
+
+export {
   ensureChannelAccount,
   ensureConversation,
   ensureWhatsAppConversation,

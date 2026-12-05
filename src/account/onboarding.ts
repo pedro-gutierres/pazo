@@ -161,7 +161,9 @@ export function publicWorkspaceAccess(
       whatsapp: channelState(
         whatsapp,
         whatsapp.connected
-          ? tenant.wa_display_phone || tenant.wa_verified_name || 'Número ' + tenant.phone_number_id
+          ? tenant.whatsapp?.display_phone ||
+              tenant.whatsapp?.verified_name ||
+              'Número ' + tenant.whatsapp?.phone_number_id
           : null,
       ),
       instagram: channelState(

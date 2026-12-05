@@ -29,10 +29,10 @@ export async function recordWhatsAppHealth(
       new Date().toISOString(),
       reason,
     );
-    if (signal === 'disconnected' && changed) await flushWhatsAppAlerts(env, connection.id);
+    if (signal === 'disconnected' && changed) await flushWhatsAppAlerts(env, connection.tenant_id);
   } catch (error) {
     logError('WHATSAPP_HEALTH_RECORD_FAILED', {
-      tenant_id: connection.id,
+      tenant_id: connection.tenant_id,
       channel: 'whatsapp',
       error,
       details: { signal },

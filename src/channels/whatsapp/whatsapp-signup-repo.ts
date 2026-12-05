@@ -1,3 +1,5 @@
+import { whatsappGenerationSql } from './whatsapp-accounts-repo';
+
 export interface WhatsAppSignupAttempt {
   id: string;
   generation: number;
@@ -22,7 +24,7 @@ export async function upsertWhatsAppSignupAttempt(
 ): Promise<boolean> {
   const result = await db
     .prepare(`INSERT INTO whatsapp_signup_attempts(id,tenant_id,user_id,generation,expires_at)
-    SELECT ?1,id,?3,wa_connection_generation,?4 FROM tenants WHERE id=?2 AND active=1
+    SELECT ?1,id,?3,${whatsappGenerationSql('tenants.id')},?4 FROM tenants WHERE id=?2 AND active=1
     ON CONFLICT(tenant_id) DO UPDATE SET id=excluded.id,user_id=excluded.user_id,generation=excluded.generation,
       expires_at=excluded.expires_at,lease_until=0,lease_token=NULL,token_enc=NULL,messaging_account_ids=NULL,
       phone_number_id=NULL,waba_id=NULL,is_on_biz_app=NULL,subscribed=0,registered=0
@@ -40,9 +42,9 @@ export function findPendingWhatsAppSignupAttemptId(
   now: number,
 ) {
   return db
-    .prepare(`SELECT a.id FROM whatsapp_signup_attempts a JOIN tenants t ON t.id=a.tenant_id
-    WHERE a.tenant_id=?1 AND a.user_id=?2 AND a.expires_at>?3 AND a.generation=t.wa_connection_generation
-      AND a.token_enc IS NOT NULL`)
+    .prepare(`SELECT a.id FROM whatsapp_signup_attempts a
+    WHERE a.tenant_id=?1 AND a.user_id=?2 AND a.expires_at>?3
+      AND a.generation=${whatsappGenerationSql('a.tenant_id')} AND a.token_enc IS NOT NULL`)
     .bind(tenantId, userId, now)
     .first<string>('id');
 }
@@ -61,7 +63,8 @@ export function claimWhatsAppSignupAttempt(
   return db
     .prepare(`UPDATE whatsapp_signup_attempts SET lease_until=?5,lease_token=?6
     WHERE id=?1 AND tenant_id=?2 AND user_id=?3 AND expires_at>?4 AND lease_until<=?4
-      AND generation=(SELECT wa_connection_generation FROM tenants WHERE id=?2 AND active=1)
+      AND EXISTS (SELECT 1 FROM tenants WHERE id=?2 AND active=1)
+      AND generation=${whatsappGenerationSql('?2')}
     RETURNING *`)
     .bind(
       params.attemptId,
@@ -142,7 +145,8 @@ export async function claimSignupAttemptWaba(
 ): Promise<boolean> {
   const claimed = await db
     .prepare(`UPDATE whatsapp_signup_attempts SET waba_id=?3
-      WHERE id=?1 AND lease_token=?2 AND NOT EXISTS(SELECT 1 FROM tenants WHERE phone_number_id=?4 AND id<>?5)`)
+      WHERE id=?1 AND lease_token=?2
+        AND NOT EXISTS(SELECT 1 FROM whatsapp_accounts WHERE phone_number_id=?4 AND tenant_id<>?5)`)
     .bind(params.attemptId, params.leaseToken, params.wabaId, params.phoneNumberId, params.tenantId)
     .run();
   return Boolean(claimed.meta.changes);
@@ -222,16 +226,43 @@ export async function commitWhatsAppSignupConnection(
     syncDeadlineMs: number;
   },
 ): Promise<boolean> {
+  // Vale só com o cadastro ainda reservado e a geração sem mudança desde o início do cadastro.
+  const guard = `EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND active=1)
+    AND ${whatsappGenerationSql('?1')}=?2
+    AND EXISTS(SELECT 1 FROM whatsapp_signup_attempts WHERE id=?3 AND lease_token=?4 AND lease_until>?5)`;
+  const head = [
+    params.tenantId,
+    params.previousGeneration,
+    params.attemptId,
+    params.leaseToken,
+    params.connectedAtMs,
+    params.connectedAtIso,
+    params.phoneNumberId,
+  ];
+  // O número anterior sai da conexão atual (fica no histórico); depois o número novo entra.
+  const retire = db
+    .prepare(`UPDATE channel_accounts SET status='disconnected',access_token_enc=NULL,
+      registration_pin_enc=NULL,updated_at=?6
+    WHERE tenant_id=?1 AND channel='whatsapp' AND status='connected' AND external_account_id<>?7
+      AND ${guard}`)
+    .bind(...head);
   const commit = db
-    .prepare(`UPDATE tenants SET phone_number_id=?2,waba_id=?3,access_token_enc=?4,
-      wa_display_phone=?5,wa_verified_name=?6,wa_connection_mode=?7,wa_registration_pin_enc=?8,
-      wa_connection_generation=?9,wa_connected_at=CASE WHEN wa_connection_generation=?9 THEN COALESCE(wa_connected_at,?10) ELSE ?10 END,whatsapp_diagnosed_at=?10,wa_health_status='connected',
-      wa_health_error=NULL,wa_health_updated_at=?10,wa_health_failures=0,wa_alert_sent_at=NULL
-      WHERE id=?1 AND active=1 AND wa_connection_generation=?11
-        AND EXISTS(SELECT 1 FROM whatsapp_signup_attempts WHERE id=?12 AND lease_token=?13 AND lease_until>?14)`)
+    .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,waba_id,
+      access_token_enc,username,display_name,connection_mode,registration_pin_enc,connection_version,
+      connected_at,updated_at,diagnosed_at,health_status,health_updated_at)
+    SELECT ?1,'whatsapp',?7,'connected',?8,?9,?10,?11,?12,?13,?14,?6,?6,?6,'connected',?6 WHERE ${guard}
+    ON CONFLICT(tenant_id,channel,external_account_id) DO UPDATE SET status='connected',
+      waba_id=excluded.waba_id,access_token_enc=excluded.access_token_enc,username=excluded.username,
+      display_name=excluded.display_name,connection_mode=excluded.connection_mode,
+      registration_pin_enc=excluded.registration_pin_enc,
+      connected_at=CASE WHEN channel_accounts.status='connected'
+        AND channel_accounts.connection_version=excluded.connection_version
+        THEN COALESCE(channel_accounts.connected_at,excluded.connected_at) ELSE excluded.connected_at END,
+      connection_version=excluded.connection_version,updated_at=excluded.updated_at,
+      diagnosed_at=excluded.diagnosed_at,health_status='connected',health_error=NULL,
+      health_updated_at=excluded.health_updated_at,health_failures=0,alert_sent_at=NULL`)
     .bind(
-      params.tenantId,
-      params.phoneNumberId,
+      ...head,
       params.wabaId,
       params.tokenEnc,
       params.displayPhone,
@@ -239,13 +270,8 @@ export async function commitWhatsAppSignupConnection(
       params.connectionMode,
       params.pinEnc,
       params.generation,
-      params.connectedAtIso,
-      params.previousGeneration,
-      params.attemptId,
-      params.leaseToken,
-      params.connectedAtMs,
     );
-  const ops = [commit];
+  const ops = [retire, commit];
   if (params.coexistence) {
     ops.push(
       db
@@ -264,8 +290,8 @@ export async function commitWhatsAppSignupConnection(
   ops.push(
     db
       .prepare(`DELETE FROM whatsapp_registration_pins WHERE tenant_id=?1 AND phone_number_id=?2
-      AND EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND phone_number_id=?2 AND wa_connection_generation=?3
-        AND access_token_enc=?4)`)
+      AND EXISTS(SELECT 1 FROM whatsapp_accounts WHERE tenant_id=?1 AND phone_number_id=?2
+        AND generation=?3 AND access_token_enc=?4)`)
       .bind(params.tenantId, params.phoneNumberId, params.generation, params.tokenEnc),
   );
   ops.push(
@@ -273,7 +299,7 @@ export async function commitWhatsAppSignupConnection(
       .prepare('DELETE FROM whatsapp_signup_attempts WHERE id=?1 AND lease_token=?2')
       .bind(params.attemptId, params.leaseToken),
   );
-  const [result] = await db.batch(ops);
+  const [, result] = await db.batch(ops);
   return Boolean(result?.meta.changes);
 }
 
@@ -325,8 +351,8 @@ export function findStoredWhatsAppRegistrationPin(
   phoneNumberId: string | null,
 ) {
   return db
-    .prepare(`SELECT wa_registration_pin_enc FROM tenants WHERE id=?1 AND owner_user_id=?2
-    AND wa_connection_generation=?3 AND phone_number_id=?4`)
+    .prepare(`SELECT w.registration_pin_enc FROM whatsapp_accounts w JOIN tenants t ON t.id=w.tenant_id
+    WHERE w.tenant_id=?1 AND t.owner_user_id=?2 AND w.generation=?3 AND w.phone_number_id=?4`)
     .bind(tenantId, ownerUserId, generation, phoneNumberId)
-    .first<string>('wa_registration_pin_enc');
+    .first<string>('registration_pin_enc');
 }

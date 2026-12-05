@@ -1,7 +1,8 @@
 import { commercialAccess, tenantConfig } from '../../account';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
-import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../../account';
+import { getTenantById } from '../../account';
+import { findWhatsAppAccountByPhone } from '../whatsapp/whatsapp-accounts-repo';
 import { loadChannelRule } from '../../rules';
 import { audioSeconds } from '../../shared/audio-duration';
 import { mimeToExtension } from '../../shared/media';
@@ -178,7 +179,7 @@ async function prepareInboundMedia(
     return prepareInstagramMedia(env, tenant, job, messageId, body, instagramToken);
   const audio = job.type === 'audio' || job.type === 'voice';
   const image = job.type === 'image';
-  const token = await resolveTenantAccessToken(tenant, env);
+  const token = await resolveTenantAccessToken(tenant.whatsapp, env);
   if ((!audio && !image) || !job.mediaId || !token) return { body, audioUnavailable: audio };
 
   try {
@@ -225,14 +226,16 @@ export async function ingestInbound(
   const startedAt = Date.now();
   const instagram = job.channel === 'instagram';
   const channel = job.channel ?? 'whatsapp';
-  const tenant = instagram
-    ? await getTenantById(env.DB, job.tenantId)
-    : await getTenantByPhoneNumberId(env.DB, job.phoneNumberId);
+  const tenantId = instagram
+    ? job.tenantId
+    : (await findWhatsAppAccountByPhone(env.DB, job.phoneNumberId))?.tenant_id;
+  const tenant = tenantId ? await getTenantById(env.DB, tenantId) : null;
+  const whatsapp = tenant?.whatsapp ?? null;
   if (
     tenant?.active !== 1 ||
     (!instagram &&
-      (!isConfiguredPhoneNumberId(tenant.phone_number_id) ||
-        tenant.wa_health_status === 'disconnected'))
+      (whatsapp?.phone_number_id !== job.phoneNumberId ||
+        whatsapp.health_status === 'disconnected'))
   )
     return;
   const account = instagram
@@ -241,11 +244,11 @@ export async function ingestInbound(
   if (instagram && !instagramConnectionMatches(account, job, job.externalAccountId)) return;
   if (
     !instagram &&
-    tenant.wa_connection_mode &&
-    ((job.wabaId && job.wabaId !== tenant.waba_id) ||
+    whatsapp?.connection_mode &&
+    ((job.wabaId && job.wabaId !== whatsapp.waba_id) ||
       (job.timestamp &&
-        tenant.wa_connected_at &&
-        job.timestamp < Math.floor(Date.parse(tenant.wa_connected_at) / 1000)))
+        whatsapp.connected_at &&
+        job.timestamp < Math.floor(Date.parse(whatsapp.connected_at) / 1000)))
   )
     return;
   const conversation = instagram
@@ -299,7 +302,7 @@ export async function ingestInbound(
         body,
         scheduledFor,
         access.can_operate,
-        tenant.whatsapp_ai_version ?? 0,
+        whatsapp?.ai_version ?? 0,
       );
   if (!message) return;
   if (message.status === 'received' && configuredDelay !== 0) {
@@ -320,7 +323,7 @@ export async function ingestInbound(
           if (!(await claimInboundIndicator(env.DB, tenant.id, conversation.id, message.id)))
             return;
           const success = await (async () => {
-            const token = await resolveTenantAccessToken(tenant, env);
+            const token = await resolveTenantAccessToken(whatsapp, env);
             return token
               ? sendTypingIndicator(env, job.phoneNumberId, token, job.waMessageId)
               : false;
@@ -330,8 +333,8 @@ export async function ingestInbound(
       : undefined;
 
   try {
-    if (!instagram && tenant.wa_health_status === 'unknown')
-      await recordWhatsAppHealth(env, tenant, 'inbound');
+    if (!instagram && whatsapp?.health_status === 'unknown')
+      await recordWhatsAppHealth(env, whatsapp, 'inbound');
 
     if (!message.media_prepared) {
       const lease = await claimMedia(env.DB, message.id);

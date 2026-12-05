@@ -1,5 +1,5 @@
 import type { Env } from '../shared/types';
-import { canStillOperate, isConfiguredPhoneNumberId, resolveTenantAccessToken } from '../account';
+import { canStillOperate, resolveTenantAccessToken } from '../account';
 import { observeWhatsAppSend, saveOutbound, whatsappTransport } from '../channels';
 import { logError, logWarn } from '../shared/log';
 import { listAppointmentsForDayBeforeConfirmation } from './confirmations-repo';
@@ -32,10 +32,10 @@ export async function runDayBeforeConfirmations(
     const sendingAccount = app.origin_account_id || app.phone_number_id;
     if (
       app.origin_channel !== 'whatsapp' ||
+      !sendingAccount ||
       sendingAccount !== app.phone_number_id ||
       !contact ||
-      contact === 'simulador' ||
-      !isConfiguredPhoneNumberId(sendingAccount)
+      contact === 'simulador'
     ) {
       skipped++;
       continue;
@@ -72,7 +72,7 @@ export async function runDayBeforeConfirmations(
       const sentId = await observeWhatsAppSend(
         env,
         {
-          id: app.tenant_id,
+          tenant_id: app.tenant_id,
           phone_number_id: sendingAccount,
           access_token_enc: app.access_token_enc,
         },

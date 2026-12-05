@@ -24,6 +24,7 @@ import {
   lastToolResult,
   withQualificationEvidence,
 } from '../helpers/rule-fixtures';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const immediate = { response_delay_seconds: 0 };
 
@@ -122,23 +123,17 @@ async function createWorkspace(
   await db
     .prepare(
       `UPDATE tenants
-     SET bot_config = ?2, agenda_ready_at = ?3, schedule_mode = 'pazo',
-         phone_number_id = ?4, access_token_enc = ?5,
-         whatsapp_diagnosed_at = ?3
+     SET bot_config = ?2, agenda_ready_at = ?3, schedule_mode = 'pazo'
      WHERE id = ?1`,
     )
-    .bind(
-      workspace.id,
-      JSON.stringify(options.botConfig),
-      now,
-      'phone-' + workspace.id,
-      encryptedToken,
-    )
+    .bind(workspace.id, JSON.stringify(options.botConfig), now)
     .run();
-  await db
-    .prepare('UPDATE tenants SET whatsapp_ai_enabled = 1 WHERE id = ?1')
-    .bind(workspace.id)
-    .run();
+  connectWhatsAppFixture(db.sqlite, workspace.id, {
+    phone: 'phone-' + workspace.id,
+    token: encryptedToken,
+    diagnosedAt: now,
+    aiEnabled: true,
+  });
 
   return { id: workspace.id, slug: workspace.slug, cookie, professionalIds };
 }

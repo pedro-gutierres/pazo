@@ -7,7 +7,8 @@ import { getTenantById } from '../../src/account';
 import { finishPlanUsage, reservePlanUsage } from '../../src/billing/plans';
 import { periodRange } from '../../src/app/overview';
 import { aggregateMetrics } from '../../src/app/overview-repo';
-import { disconnectTenantWhatsApp } from '../../src/account/business-repo';
+import { disconnectWhatsApp } from '../../src/channels';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { flushWhatsAppAlerts, observeWhatsAppSend, recordWhatsAppHealth } from '../../src/channels';
 import { sendText } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
@@ -33,8 +34,8 @@ function setup() {
       .run(id, '', `user${id}@example.test`, 'hash', 'Conta ' + id, 'u_account' + id);
   const addWorkspace = (id: string, userId: number) =>
     db.sqlite
-      .prepare('INSERT INTO tenants(id,slug,name,phone_number_id,owner_user_id) VALUES(?,?,?,?,?)')
-      .run(id, id, 'Negócio ' + id, 'unconfigured:' + id, userId);
+      .prepare('INSERT INTO tenants(id,slug,name,owner_user_id) VALUES(?,?,?,?)')
+      .run(id, id, 'Negócio ' + id, userId);
   addUser(1);
   addUser(2);
   addUser(3);
@@ -179,7 +180,8 @@ test('overview reports the first steps of each business from its saved setup', a
     channel: false,
     active: false,
   });
-  db.sqlite.prepare('UPDATE tenants SET bot_config=?1, whatsapp_ai_enabled=1 WHERE id=?2').run(
+  connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '12345', aiEnabled: true });
+  db.sqlite.prepare('UPDATE tenants SET bot_config=?1 WHERE id=?2').run(
     JSON.stringify({
       business_name: 'Negócio A',
       team_structure: 'solo',
@@ -232,9 +234,8 @@ test('overview aggregates leads and sales in the selected São Paulo period', as
 test('WhatsApp health handles credential revocation, retries email once per incident and rejects stale connection results', async (t) => {
   const { db, env } = setup();
   env.RESEND_API_KEY = 'resend-test';
-  db.sqlite.exec(
-    "UPDATE tenants SET phone_number_id='12345',access_token_enc='a',wa_health_status='connected' WHERE id='clienta'",
-  );
+  connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '12345', token: 'a', health: 'connected' });
+  const health = async () => (await getTenantById(env.DB, 'clienta'))?.whatsapp?.health_status;
   const metaCalls: string[] = [];
   const emailKeys: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
@@ -247,29 +248,35 @@ test('WhatsApp health handles credential revocation, retries email once per inci
     metaCalls.push(input);
     return Response.json({ error: { code: 190 } }, { status: 401 });
   });
-  const connection = (await getTenantById(env.DB, 'clienta'))!;
+  const connection = (await getTenantById(env.DB, 'clienta'))!.whatsapp!;
   const attempt = () =>
     observeWhatsAppSend(env, connection, () => sendText(env, '12345', 'a', '100000', 'teste'));
   await Promise.all([assert.rejects(attempt()), assert.rejects(attempt())]);
   assert.equal(metaCalls.length, 2);
   assert.equal(emailKeys.length, 1);
-  assert.equal((await getTenantById(env.DB, 'clienta'))?.wa_health_status, 'disconnected');
+  assert.equal(await health(), 'disconnected');
   await recordWhatsAppHealth(env, connection, 'inbound');
-  assert.equal((await getTenantById(env.DB, 'clienta'))?.wa_health_status, 'disconnected');
+  assert.equal(await health(), 'disconnected');
   db.sqlite.exec('UPDATE whatsapp_health_alerts SET next_attempt_at=0');
   await Promise.all([flushWhatsAppAlerts(env), flushWhatsAppAlerts(env)]);
   assert.equal(emailKeys.length, 2);
   assert.equal(emailKeys[0], emailKeys[1]);
   await observeWhatsAppSend(env, connection, async () => 'accepted-message');
-  assert.equal((await getTenantById(env.DB, 'clienta'))?.wa_health_status, 'connected');
-  db.sqlite.exec("UPDATE tenants SET access_token_enc='b' WHERE id='clienta'");
+  assert.equal(await health(), 'connected');
+  db.sqlite.exec("UPDATE channel_accounts SET access_token_enc='b' WHERE tenant_id='clienta'");
   await assert.rejects(attempt());
-  assert.equal((await getTenantById(env.DB, 'clienta'))?.wa_health_status, 'connected');
-  await disconnectTenantWhatsApp(env.DB, 'clienta');
+  assert.equal(await health(), 'connected');
+  await disconnectWhatsApp(env.DB, 'clienta');
   await flushWhatsAppAlerts(env);
   assert.equal(emailKeys.length, 3);
   assert.notEqual(emailKeys[0], emailKeys[2]);
-  assert.equal((await getTenantById(env.DB, 'clienta'))?.wa_health_error, 'manual_disconnect');
+  assert.equal((await getTenantById(env.DB, 'clienta'))?.whatsapp, null);
+  const owner = { cookie: await cookie(env, 1), 'X-Workspace-Slug': 'clienta' };
+  const overview = (await (await api(env, '/api/overview?period=30d', owner)).json()) as any;
+  assert.equal(
+    overview.workspaces.find((row: any) => row.slug === 'clienta').whatsapp,
+    'disconnected',
+  );
 });
 
 test('overview aggregates workspace metrics and channel health independently of the session workspace', async () => {

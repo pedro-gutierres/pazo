@@ -3,7 +3,6 @@ import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import { catalogItems } from '../catalog';
 import {
-  isConfiguredPhoneNumberId,
   parseWorkspaceModules,
   teamMemberHasWorkspaceSql,
   tenantConfig,
@@ -104,7 +103,7 @@ export async function aggregateMetrics(
   return new Map(results.map(({ id, ...metrics }) => [id, metrics]));
 }
 
-function responseWindow(tenant: Tenant, now: number) {
+function responseWindow(tenant: Omit<Tenant, 'whatsapp'>, now: number) {
   const { limits, window, paidWindow, graceFrom, graceEnd } = quotaContext(tenant, now);
   const graceOnly = Boolean(graceEnd && limits.responses === null);
   return {
@@ -126,7 +125,12 @@ type InstagramHealth = {
   status: 'connected' | 'disconnected' | 'error';
   updated_at: string | null;
 };
-type OverviewTenant = Tenant & {
+type OverviewTenant = Omit<Tenant, 'whatsapp'> & {
+  whatsapp_status: 'connected' | 'disconnected' | 'error' | null;
+  whatsapp_token: string | null;
+  whatsapp_health: 'unknown' | 'connected' | 'disconnected' | 'error' | null;
+  whatsapp_health_updated_at: string | null;
+  whatsapp_ai_enabled: number | null;
   instagram_status: InstagramHealth['status'] | null;
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
@@ -139,8 +143,8 @@ type OverviewTenant = Tenant & {
 function firstSteps(tenant: OverviewTenant, whatsappHealth?: string | null) {
   const config = tenantConfig(tenant);
   const whatsapp =
-    isConfiguredPhoneNumberId(tenant.phone_number_id) &&
-    Boolean(tenant.access_token_enc?.trim()) &&
+    tenant.whatsapp_status === 'connected' &&
+    Boolean(tenant.whatsapp_token?.trim()) &&
     !['disconnected', 'error'].includes(whatsappHealth ?? 'unknown');
   return {
     settings: workspaceSettingsMissing(config, parseWorkspaceModules(tenant)).length === 0,
@@ -163,11 +167,16 @@ export async function accountOverview(
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
+      .prepare(`SELECT ${tenantOfferSelect}, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
+      wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
+      wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
       (SELECT count(*) FROM payment_claims p WHERE p.tenant_id=tenants.id AND p.status='pending') AS pending_claims
       ${tenantOfferFrom}
+      LEFT JOIN channel_accounts wa ON wa.id=(
+        SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='whatsapp'
+        ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
@@ -212,11 +221,8 @@ export async function accountOverview(
     const owns = tenant.owner_user_id === userId;
     const used = usage.get(tenant.id) ?? 0;
     const limit = tenant.monthly_responses_limit ?? null;
-    const health =
-      tenant.wa_health_error === 'manual_disconnect' ||
-      !tenant.phone_number_id.startsWith('unconfigured:')
-        ? tenant.wa_health_status
-        : ('unconfigured' as const);
+    // Sem conta do WhatsApp, o número nunca foi conectado; uma conta antiga mostra a última saúde.
+    const health = tenant.whatsapp_health ?? ('unconfigured' as const);
     const rowMetrics = metrics.get(tenant.id) ?? emptyMetrics();
     for (const key of Object.keys(totals) as (keyof Metrics)[]) totals[key] += rowMetrics[key];
     return {
@@ -230,7 +236,7 @@ export async function accountOverview(
         : 0,
       pending_claims: parseWorkspaceModules(tenant).crm ? Number(tenant.pending_claims) : 0,
       whatsapp: health,
-      health_updated_at: tenant.wa_health_updated_at,
+      health_updated_at: tenant.whatsapp_health_updated_at,
       instagram: tenant.instagram_status ?? ('unconfigured' as const),
       instagram_updated_at: tenant.instagram_updated_at,
       ai_paused: tenant.whatsapp_ai_enabled !== 1 && tenant.instagram_ai_enabled !== 1,

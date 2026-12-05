@@ -322,10 +322,10 @@ export async function conversationCrm(
     ? db
         .prepare(`SELECT c.followup_paused,c.followup_opt_out,c.followup_consent_at,c.followup_consent_source,
       c.followup_consent_by,(c.followup_consent_at IS NOT NULL AND c.followup_opt_out=0
-        AND c.followup_consent_waba_id=t.waba_id AND a.external_account_id=t.phone_number_id) AS consent_active,
+        AND c.followup_consent_waba_id=a.waba_id AND a.status='connected') AS consent_active,
       (SELECT min(max(scheduled_for,next_attempt_at)) FROM followup_jobs j WHERE j.conversation_id=c.id AND j.tenant_id=c.tenant_id
         AND j.status IN ('pending','processing') AND j.stop_after_send=0) AS next_scheduled_at
-      FROM conversations c JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
+      FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
       WHERE c.tenant_id=?1 AND c.id=?2 AND c.channel='whatsapp'`)
         .bind(tenantId, conversationId)
         .first()
@@ -486,17 +486,16 @@ export async function editCrmConversation(
         throw new CrmInputError('Registre autorização ou descadastro em operações separadas.');
       statements.push(
         db
-          .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants t
-        JOIN channel_accounts a ON a.tenant_id=t.id AND a.external_account_id=t.phone_number_id AND a.channel='whatsapp'
-        JOIN conversations c ON c.channel_account_id=a.id AND c.tenant_id=t.id
-        WHERE t.id=?1 AND c.id=?2 AND t.waba_id IS NOT NULL AND t.access_token_enc IS NOT NULL)`)
+          .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM whatsapp_accounts w
+        JOIN conversations c ON c.channel_account_id=w.account_id AND c.tenant_id=w.tenant_id
+        WHERE w.tenant_id=?1 AND c.id=?2 AND w.waba_id IS NOT NULL AND w.access_token_enc IS NOT NULL)`)
           .bind(tenantId, conversationId),
       );
       set('followup_consent_source', source);
       set('followup_consent_by', actor.id);
       sets.push(
         "followup_consent_at=datetime('now')",
-        'followup_consent_waba_id=(SELECT waba_id FROM tenants WHERE id=?1)',
+        'followup_consent_waba_id=(SELECT waba_id FROM whatsapp_accounts WHERE tenant_id=?1)',
         'followup_opt_out=0',
       );
     } else if ('followup_opt_out' in data) {

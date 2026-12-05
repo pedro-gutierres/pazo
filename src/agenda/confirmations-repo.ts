@@ -1,7 +1,7 @@
 import type { AppointmentRecord } from './appointments-repo';
 
 export interface AppointmentWithTenant extends AppointmentRecord {
-  phone_number_id: string;
+  phone_number_id: string | null;
   access_token_enc: string | null;
   origin_account_id: string | null;
   origin_contact_id: string | null;
@@ -15,20 +15,22 @@ export async function listAppointmentsForDayBeforeConfirmation(
 ): Promise<AppointmentWithTenant[]> {
   // Busca agendamentos de amanhã ainda não confirmados de TODOS os negócios ativos (ou de um negócio específico)
   const query = targetTenantId
-    ? `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id,
+    ? `SELECT a.*, w.phone_number_id, w.access_token_enc, ca.external_account_id AS origin_account_id,
         c.external_contact_id AS origin_contact_id, COALESCE(c.wa_contact_bsuid,c.wa_contact_phone) AS origin_recipient
        FROM appointments a
        INNER JOIN tenants t ON t.id = a.tenant_id
+       LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
        LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
        LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
        WHERE t.active = 1
          AND a.tenant_id = ?2
          AND a.scheduled_at LIKE ?1
          AND a.status = 'scheduled'`
-    : `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id,
+    : `SELECT a.*, w.phone_number_id, w.access_token_enc, ca.external_account_id AS origin_account_id,
         c.external_contact_id AS origin_contact_id, COALESCE(c.wa_contact_bsuid,c.wa_contact_phone) AS origin_recipient
        FROM appointments a
        INNER JOIN tenants t ON t.id = a.tenant_id
+       LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
        LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
        LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
        WHERE t.active = 1

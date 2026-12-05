@@ -1,5 +1,5 @@
 import type { BotConfig, Env, Tenant } from '../shared/types';
-import { getTenantById, isConfiguredPhoneNumberId } from './business-repo';
+import { getTenantById } from './business-repo';
 import { businessSetup, workspaceSettingsMissing } from './business-rules-contract';
 import { bookableCatalogServices } from '../catalog';
 import { effectivePlan } from '../billing';
@@ -73,9 +73,8 @@ export function commercialAccess(
   const connected =
     channel === 'instagram'
       ? instagram?.status === 'connected' && Boolean(instagram.access_token_enc?.trim())
-      : isConfiguredPhoneNumberId(tenant.phone_number_id) &&
-        Boolean(tenant.access_token_enc?.trim()) &&
-        !['disconnected', 'error'].includes(tenant.wa_health_status ?? 'unknown');
+      : Boolean(tenant.whatsapp?.access_token_enc?.trim()) &&
+        !['disconnected', 'error'].includes(tenant.whatsapp?.health_status ?? 'unknown');
   const blockers: AttendanceBlocker[] = [];
   if (!rule) blockers.push('rule');
   if (!setup.has_business_info) blockers.push('business_info');
@@ -92,7 +91,7 @@ export function commercialAccess(
       hasBookableOffer &&
       closerReady &&
       rule?.catalog_ready !== false,
-    whatsapp: channel === 'whatsapp' && connected && Boolean(tenant.whatsapp_diagnosed_at),
+    whatsapp: channel === 'whatsapp' && connected && Boolean(tenant.whatsapp?.diagnosed_at),
     agenda: !requiresAgenda || (modules.agenda && hasPreparedAgenda(tenant)),
   };
   if (channel === 'instagram' ? !connected : !readiness.whatsapp) {
@@ -103,7 +102,7 @@ export function commercialAccess(
   const enabled =
     channel === 'instagram'
       ? instagram?.ai_enabled === 1 && instagram.status === 'connected'
-      : tenant.whatsapp_ai_enabled === 1;
+      : tenant.whatsapp?.ai_enabled === 1;
   const plan = effectivePlan(tenant, now);
   return {
     plan,

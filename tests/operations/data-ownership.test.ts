@@ -40,25 +40,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
     row: 'account',
     columns: {
       billing: [...BILLING_ACCOUNT_COLUMNS, 'demo_messages_used', 'demo_messages_limit'],
-      channels: [
-        'phone_number_id',
-        'waba_id',
-        'access_token_enc',
-        'wa_display_phone',
-        'wa_verified_name',
-        'wa_connected_at',
-        'whatsapp_diagnosed_at',
-        'wa_health_status',
-        'wa_health_error',
-        'wa_health_updated_at',
-        'wa_alert_sent_at',
-        'wa_health_failures',
-        'wa_connection_generation',
-        'wa_connection_mode',
-        'wa_registration_pin_enc',
-      ],
       agenda: ['agenda_ready_at', 'schedule_mode', 'agenda_reviewed_at'],
-      attendance: ['whatsapp_ai_enabled', 'whatsapp_ai_version'],
     },
   },
   auth_rate_limits: { row: 'account' },
@@ -150,11 +132,12 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   tracking_events: { row: 'crm' },
   tracking_inbound: { row: 'crm' },
   tracking_workspaces: { row: 'crm' },
+  whatsapp_accounts: { row: 'channels' },
 };
 
 // Gravações fora do dono que ainda existem. Só desce: ao mover uma gravação para o dono,
 // baixe o número no mesmo commit.
-const MAX_FOREIGN_WRITES = 9;
+const MAX_FOREIGN_WRITES = 1;
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

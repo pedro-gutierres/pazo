@@ -105,7 +105,7 @@ test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão
   try {
     db.sqlite
       .prepare(
-        "INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES ('tenant-broken','Negócio','unconfigured:broken','{quebrado')",
+        "INSERT INTO tenants(id,name,bot_config) VALUES ('tenant-broken','Negócio','{quebrado')",
       )
       .run();
     const logs: string[] = [];

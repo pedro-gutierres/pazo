@@ -14,7 +14,7 @@ export function liveRuleImpact(
 ): RuleImpact[] {
   const enabled =
     channel === 'whatsapp'
-      ? tenant.whatsapp_ai_enabled === 1
+      ? tenant.whatsapp?.ai_enabled === 1
       : instagram?.status === 'connected' && instagram.ai_enabled === 1;
   if (!enabled) return [];
   return [
@@ -43,17 +43,23 @@ export async function ruleConfirmation(values: unknown[]) {
 // Compare the same inputs used for preview and recheck them inside the write.
 export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount | null) {
   const account = instagram?.status === 'connected' ? instagram : null;
+  const whatsapp = tenant.whatsapp;
   return [
     tenant.bot_config,
     tenant.modules_json ?? null,
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
-    tenant.whatsapp_ai_version ?? 0,
-    tenant.whatsapp_ai_enabled ?? 0,
-    tenant.whatsapp_diagnosed_at ?? null,
-    tenant.phone_number_id ?? null,
-    tenant.wa_health_status ?? null,
-    tenant.access_token_enc ?? null,
+    whatsapp
+      ? JSON.stringify([
+          whatsapp.account_id,
+          whatsapp.ai_version,
+          whatsapp.ai_enabled,
+          whatsapp.generation,
+          whatsapp.access_token_enc,
+          whatsapp.diagnosed_at,
+          whatsapp.health_status,
+        ])
+      : null,
     account
       ? JSON.stringify([
           account.id,
@@ -70,10 +76,8 @@ export function sameAttendanceSnapshot(start: number) {
   const parameter = (offset: number) => '?' + (start + offset);
   return `t.bot_config IS ${parameter(0)} AND t.modules_json IS ${parameter(1)}
     AND t.agenda_ready_at IS ${parameter(2)} AND t.schedule_mode IS ${parameter(3)}
-    AND t.whatsapp_ai_version IS ${parameter(4)} AND t.whatsapp_ai_enabled IS ${parameter(5)}
-    AND t.whatsapp_diagnosed_at IS ${parameter(6)} AND t.phone_number_id IS ${parameter(7)}
-    AND t.wa_health_status IS ${parameter(8)} AND t.access_token_enc IS ${parameter(9)}
+    AND (SELECT json_array(w.account_id,w.ai_version,w.ai_enabled,w.generation,w.access_token_enc,
+      w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(4)}
     AND (SELECT json_array(a.id,a.ai_version,a.ai_enabled,a.connection_version,a.access_token_enc)
-      FROM channel_accounts a WHERE a.tenant_id=t.id AND a.channel='instagram' AND a.status='connected'
-      ORDER BY a.updated_at DESC,a.id DESC LIMIT 1) IS ${parameter(10)}`;
+      FROM channel_accounts a WHERE a.tenant_id=t.id AND a.channel='instagram' AND a.status='connected') IS ${parameter(5)}`;
 }

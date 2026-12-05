@@ -44,9 +44,7 @@ test('Echo do Instagram vira job só quando a própria conta envia ao contato', 
 test('Resposta pelo app do Instagram fica na conversa e segura a volta da IA; o que o Pazo enviou é ignorado', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id) VALUES('t','Studio','unconfigured:t')`)
-    .run();
+  db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const accountId = Number(
     db.sqlite
       .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at)
@@ -172,9 +170,7 @@ test('Mídia do Instagram segue redirecionamento da Meta e reconhece o tipo pelo
 test('Foto enviada pelo app do Instagram é copiada para a conversa', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id) VALUES('t','Studio','unconfigured:t')`)
-    .run();
+  db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const accountId = Number(
     db.sqlite
       .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at)

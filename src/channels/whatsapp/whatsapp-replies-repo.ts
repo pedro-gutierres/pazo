@@ -186,9 +186,10 @@ export async function beginReplyPart(
     AND EXISTS (SELECT 1 FROM conversations c JOIN tenants t ON t.id=c.tenant_id WHERE c.id=?1
       AND c.last_inbound_msg_id=?2 AND c.reply_scheduled_for IS NOT NULL AND c.ai_paused=0
       AND c.reply_epoch=whatsapp_reply_runs.reply_epoch AND t.active=1 AND (?10 IS NULL OR t.bot_config IS ?10)
-      AND c.channel=?7 AND ((?7='whatsapp' AND t.phone_number_id=?6 AND t.whatsapp_ai_enabled=1) OR (?7='instagram' AND EXISTS (
+      AND c.channel=?7 AND EXISTS (
         SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel=c.channel
-          AND a.external_account_id=?6 AND a.status='connected' AND a.ai_enabled=1 AND a.connection_version=?8 AND a.id=?9))))`)
+          AND a.external_account_id=?6 AND a.status='connected' AND a.ai_enabled=1
+          AND (?7='whatsapp' OR (a.connection_version=?8 AND a.id=?9))))`)
     .bind(
       job.conversationId,
       job.triggerMessageId,

@@ -47,7 +47,6 @@ function workspaceInput(body: WorkspaceInput) {
 }
 
 function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
-  const isConfigured = Boolean(r.phone_number_id && !r.phone_number_id.startsWith('unconfigured:'));
   const isOwner = r.owner_user_id === userId || r.role === 'owner';
   return {
     id: r.id,
@@ -60,8 +59,8 @@ function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
     modules: parseWorkspaceModules(r),
     owner_name: r.owner_name ?? undefined,
     owner_email: r.owner_email ?? undefined,
-    wa_configured: isConfigured,
-    display_phone: r.wa_display_phone || null,
+    wa_configured: Boolean(r.phone_number_id),
+    display_phone: r.display_phone || null,
     created_at: r.created_at,
   };
 }
@@ -114,7 +113,6 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
     id,
     slug,
     name,
-    phoneNumberId: `unconfigured:${id}`,
     botConfigJson: JSON.stringify(config),
     modulesJson: JSON.stringify(workspaceModules),
     createdAt: now,

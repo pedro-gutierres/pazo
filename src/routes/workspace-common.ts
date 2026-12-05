@@ -4,7 +4,7 @@ import { requireSession } from '../account';
 import type { RequestPortalContext } from '../account';
 import { whatsappSignupEnabled } from '../channels';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account';
-import { isConfiguredPhoneNumberId, type UserRecord } from '../account';
+import type { UserRecord } from '../account';
 
 export interface ActiveWorkspaceAuth {
   dbUser: UserRecord;
@@ -40,8 +40,9 @@ export function buildWhatsAppConnectionStatus(
   env: Env,
   origin: string,
 ): WhatsAppConnectionStatus {
-  const configured = isConfiguredPhoneNumberId(tenant.phone_number_id);
-  const rawToken = tenant.access_token_enc?.trim();
+  const whatsapp = tenant.whatsapp;
+  const configured = Boolean(whatsapp);
+  const rawToken = whatsapp?.access_token_enc?.trim();
   const hasCustomToken = isEncryptedTenantToken(rawToken);
 
   let tokenSource: WhatsAppConnectionStatus['token_source'] = 'none';
@@ -62,20 +63,19 @@ export function buildWhatsAppConnectionStatus(
 
   return {
     configured,
-    health_status: tenant.wa_health_status ?? 'unknown',
-    phone_number_id: configured ? tenant.phone_number_id : null,
-    raw_phone_number_id: tenant.phone_number_id,
-    waba_id: tenant.waba_id || null,
+    health_status: whatsapp?.health_status ?? 'unknown',
+    phone_number_id: whatsapp?.phone_number_id ?? null,
+    waba_id: whatsapp?.waba_id || null,
     has_custom_token: hasCustomToken,
     token_source: tokenSource,
-    display_phone_number: tenant.wa_display_phone || null,
-    verified_name: tenant.wa_verified_name || null,
-    connected_at: tenant.wa_connected_at || null,
+    display_phone_number: whatsapp?.display_phone || null,
+    verified_name: whatsapp?.verified_name || null,
+    connected_at: whatsapp?.connected_at || null,
     webhook_url: `${origin}/webhook`,
     verify_token_configured: Boolean(env.WA_VERIFY_TOKEN?.trim()),
     app_secrets_configured: Boolean(appSecret),
-    connection_mode: tenant.wa_connection_mode ?? null,
-    has_registration_pin: Boolean(tenant.wa_registration_pin_enc),
+    connection_mode: whatsapp?.connection_mode ?? null,
+    has_registration_pin: Boolean(whatsapp?.registration_pin_enc),
     embedded_signup: {
       enabled: missingEnv.length === 0 && whatsappSignupEnabled(env, tenant.id),
       app_id: appId,

@@ -1010,14 +1010,15 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   const initialAccess = (await accountStatus(wsSlug)).access;
   assert.equal(initialAccess.channels.whatsapp.connected, false);
   assert.equal(initialAccess.channels.instagram.connected, false);
-  await db
-    .prepare(`UPDATE tenants SET phone_number_id='123456789',access_token_enc='test',
-    whatsapp_diagnosed_at=datetime('now'),wa_health_status='connected' WHERE id=?1`)
-    .bind(wsData.workspace.id)
-    .run();
+  connectWhatsAppFixture(db.sqlite, wsData.workspace.id, {
+    phone: '123456789',
+    token: 'test',
+    diagnosedAt: new Date().toISOString(),
+    health: 'connected',
+  });
   assert.equal((await accountStatus(wsSlug)).access.channels.whatsapp.connected, true);
   await db
-    .prepare("UPDATE tenants SET wa_health_status='error' WHERE id=?1")
+    .prepare("UPDATE channel_accounts SET health_status='error' WHERE tenant_id=?1")
     .bind(wsData.workspace.id)
     .run();
   assert.equal((await accountStatus(wsSlug)).access.channels.whatsapp.connected, false);
@@ -1117,6 +1118,7 @@ import {
   makeSessionCookie,
   verifySessionToken,
 } from '../../src/account/auth';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 test('Global error boundary catches unhandled worker exceptions and returns friendly 500', async () => {
   const db = new MockD1Database();

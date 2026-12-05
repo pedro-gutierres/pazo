@@ -122,22 +122,6 @@ const EXCEPTIONS: TenantScopeException[] = [
     category: 'chave globalmente única no schema',
     reason: 'Define slug da conta pelo users.id PRIMARY KEY.',
   },
-  {
-    file: 'src/account/workspaces-repo.ts',
-    snippet:
-      "'owner' AS role, u.name AS owner_name, u.email AS owner_email FROM tenants t LEFT JOIN users u ON u.id = t.owner_user_id WHERE t.owner_user_id = ?1 AND t.active = 1",
-    category: 'chave globalmente única no schema',
-    reason:
-      'Lista negócios ativos pertencentes ao titular por owner_user_id (users.id PRIMARY KEY).',
-  },
-  {
-    file: 'src/account/workspaces-repo.ts',
-    snippet:
-      'tm.role AS role, u.name AS owner_name, u.email AS owner_email FROM tenants t JOIN team_members tm ON tm.team_id = ?2 AND tm.user_id = ?1',
-    category: 'chave globalmente única no schema',
-    reason:
-      'Lista negócios acessíveis ao membro de equipe autenticado por team_id e users.id PRIMARY KEY.',
-  },
 
   // src/agenda/
   {
@@ -540,6 +524,13 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'messages.wa_message_id possui restrição UNIQUE no schema.',
   },
   {
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
+    snippet: "UPDATE channel_accounts SET access_token_enc=NULL,health_status='disconnected'",
+    category: 'chave globalmente única no schema',
+    reason:
+      'Aviso da Meta pela WABA: idx_connected_channel_account torna o número conectado único entre negócios.',
+  },
+  {
     file: 'src/channels/instagram/instagram-accounts-repo.ts',
     snippet:
       "FROM channel_accounts WHERE channel='instagram' AND external_account_id=?1 AND status='connected'",
@@ -712,12 +703,6 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
-    snippet: 'UPDATE whatsapp_signup_attempts SET waba_id=?3 WHERE id=?1 AND lease_token=?2',
-    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
-    reason: 'attempt adquirida para tenant.id e atualizada por id e lease_token.',
-  },
-  {
-    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'UPDATE whatsapp_signup_attempts SET subscribed=1 WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'attempt adquirida para tenant.id e atualizada por id e lease_token.',
@@ -727,12 +712,6 @@ const EXCEPTIONS: TenantScopeException[] = [
     snippet: 'UPDATE whatsapp_signup_attempts SET registered=1 WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'attempt adquirida para tenant.id e atualizada por id e lease_token.',
-  },
-  {
-    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
-    snippet: 'UPDATE tenants SET phone_number_id=?2,waba_id=?3,access_token_enc=?4',
-    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
-    reason: 'Atualiza tenants WHERE id=?1 verificando attempt por id e lease_token.',
   },
   {
     file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',

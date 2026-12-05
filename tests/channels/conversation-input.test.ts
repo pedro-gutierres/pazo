@@ -4,6 +4,7 @@ import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/
 import { claimChannelInbound, ensureConversation } from '../../src/channels';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const contactsRoute = '/api/channels/whatsapp/conversations/contacts';
 
@@ -17,7 +18,7 @@ async function conversationFixture(t: TestContext) {
     delete: async () => undefined,
   } as unknown as R2Bucket;
 
-  db.sqlite.prepare("UPDATE tenants SET phone_number_id='100200300' WHERE id=?").run(owner.id);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
 
   const wa = await ensureConversation(env.DB, owner.id, 'whatsapp', '100200300', '5511999990000');
   const ig = await ensureConversation(env.DB, owner.id, 'instagram', 'ig-1001', 'ig-contact-1');

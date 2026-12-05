@@ -42,11 +42,13 @@ export async function ensureChannelAccount(
   externalAccountId: string,
 ): Promise<number> {
   if (!channel || !externalAccountId) throw new Error('Conta de canal inválida.');
-  await db
-    .prepare(`INSERT OR IGNORE INTO channel_accounts(tenant_id,channel,external_account_id,status)
-    VALUES(?1,?2,?3,CASE WHEN ?2='whatsapp' THEN 'connected' ELSE 'disconnected' END)`)
-    .bind(tenantId, channel, externalAccountId)
-    .run();
+  // A conta do WhatsApp nasce no cadastro do número; aqui ela só é reaproveitada.
+  if (channel !== 'whatsapp')
+    await db
+      .prepare(`INSERT OR IGNORE INTO channel_accounts(tenant_id,channel,external_account_id,status)
+      VALUES(?1,?2,?3,'disconnected')`)
+      .bind(tenantId, channel, externalAccountId)
+      .run();
   const row = await db
     .prepare(
       'SELECT id FROM channel_accounts WHERE tenant_id=?1 AND channel=?2 AND external_account_id=?3',
@@ -335,8 +337,8 @@ export async function listChannelConversations(
   const { results } = await db
     .prepare(`WITH inbox AS (SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,c.contact_name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,c.ai_resume_at,c.ai_auto_resumed_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
-      ELSE t.phone_number_id=a.external_account_id AND t.wa_health_status<>'disconnected'
-        AND (t.wa_connection_mode IS NULL OR c.wa_contact_phone IS NOT NULL OR c.wa_contact_bsuid IS NOT NULL
+      ELSE a.status='connected' AND a.health_status<>'disconnected'
+        AND (a.connection_mode IS NULL OR c.wa_contact_phone IS NOT NULL OR c.wa_contact_bsuid IS NOT NULL
           OR c.external_contact_id NOT GLOB '*[^0-9]*' OR c.external_contact_id GLOB '[A-Z][A-Z].?*') END AS can_send,
     COALESCE(julianday(m.created_at),0) AS sort_time, COALESCE(m.id,0) AS sort_id,
     m.id AS latest_message_id,m.body AS last_body,m.direction AS last_direction,m.created_at AS last_created_at,

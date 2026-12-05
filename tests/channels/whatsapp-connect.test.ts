@@ -14,6 +14,7 @@ import { ensureConversation } from '../../src/channels';
 import { recordWhatsAppInbound } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -42,15 +43,16 @@ async function seedWorkspacesAndUsers(db: MockD1Database) {
   const staffHash = await hashPassword('staff123');
   const otherHash = await hashPassword('other123');
 
-  await db
-    .prepare(
-      `INSERT INTO tenants (id, name, phone_number_id, bot_config, active)
-       VALUES
-       ('clinica-a', 'Clínica Alpha', 'unconfigured:clinica-a', '{"business_name":"Clínica Alpha"}', 1),
-       ('clinica-b', 'Clínica Beta', '999888777666', '{"business_name":"Clínica Beta"}', 1),
-       ('lab', 'Clínica Teste', '1459702903890342', '{"business_name":"Clínica Teste"}', 1)`,
-    )
-    .run();
+  db.sqlite.exec(
+    `INSERT INTO tenants (id, name, bot_config, active)
+     VALUES
+     ('clinica-a', 'Clínica Alpha', '{"business_name":"Clínica Alpha"}', 1),
+     ('clinica-b', 'Clínica Beta', '{"business_name":"Clínica Beta"}', 1),
+     ('lab', 'Clínica Teste', '{"business_name":"Clínica Teste"}', 1);
+     INSERT INTO channel_accounts (tenant_id, channel, external_account_id, status)
+     VALUES ('clinica-b', 'whatsapp', '999888777666', 'connected'),
+     ('lab', 'whatsapp', '1459702903890342', 'connected');`,
+  );
 
   await db
     .prepare(
@@ -192,7 +194,7 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   const getData = (await getRes.json()) as any;
   assert.equal(getData.business.id, 'clinica-a');
   assert.equal(getData.whatsapp.configured, false);
-  assert.equal(getData.whatsapp.raw_phone_number_id, 'unconfigured:clinica-a');
+  assert.equal(getData.whatsapp.phone_number_id, null);
   assert.equal(getData.canManageWorkspace, true);
 
   // Staff cannot mutate clinic profile
@@ -496,10 +498,10 @@ test('WhatsApp v5 registers new numbers, recovers failures, and protects the gen
     assert.equal(exchangeCalls, 1);
     assert.equal(pins[1], pins[0]);
     const tenant = await db
-      .prepare('SELECT access_token_enc,whatsapp_diagnosed_at FROM tenants WHERE id=?1')
+      .prepare('SELECT access_token_enc,diagnosed_at FROM whatsapp_accounts WHERE tenant_id=?1')
       .bind('clinica-a')
       .first<any>();
-    assert.ok(tenant.whatsapp_diagnosed_at);
+    assert.ok(tenant.diagnosed_at);
     assert.equal(
       await decryptTenantToken(tenant.access_token_enc, env.TOKEN_ENCRYPTION_KEY!),
       'meta-business-token',
@@ -919,11 +921,16 @@ test('mobile replies preserve an unreferenced new turn with the same timestamp r
   const bsuid = 'BR.123456a';
   const second = Math.floor(Date.now() / 1000) - 10;
   const connectedAt = new Date((second - 60) * 1000).toISOString();
-  await db
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,wa_connection_mode,wa_health_status,
-    wa_connected_at,access_token_enc,whatsapp_ai_enabled) VALUES('demo','Demo',?1,?2,'coexistence','connected',?3,'token',1)`)
-    .bind(phone, waba, connectedAt)
-    .run();
+  await db.prepare(`INSERT INTO tenants(id,name) VALUES('demo','Demo')`).run();
+  connectWhatsAppFixture(db.sqlite, 'demo', {
+    phone,
+    waba,
+    mode: 'coexistence',
+    health: 'connected',
+    connectedAt,
+    token: 'token',
+    aiEnabled: true,
+  });
   const conversation = await ensureConversation(env.DB, 'demo', 'whatsapp', phone, contact);
   const due = Date.now() + 60_000;
   const inbound = (id: string, timestamp: number) =>

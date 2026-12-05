@@ -38,7 +38,7 @@ const FAILURE_PAUSE_REASON = 'Falha técnica no atendimento automático';
 type ReplyContext = NonNullable<Awaited<ReturnType<typeof currentReply>>>;
 
 async function replyAccessToken(env: Env, context: ReplyContext) {
-  if (!context.account) return resolveTenantAccessToken(context.tenant, env);
+  if (!context.account) return resolveTenantAccessToken(context.tenant.whatsapp, env);
   const token = await decryptEncryptedTenantTokenForEnv(context.account.access_token_enc, env);
   if (!token) await invalidateInstagramCredential(env.DB, context.account);
   return token;
@@ -71,7 +71,9 @@ async function sendReplyPart(
   } else {
     const { wa_contact_bsuid, wa_contact_phone, external_contact_id } = context.conversation;
     const recipient = wa_contact_bsuid ?? wa_contact_phone ?? external_contact_id;
-    sent = await observeWhatsAppSend(env, context.tenant, () =>
+    const whatsapp = context.tenant.whatsapp;
+    if (!whatsapp) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');
+    sent = await observeWhatsAppSend(env, whatsapp, () =>
       voiceBytes
         ? whatsappTransport.sendAudio(env, job.phoneNumberId, token, recipient, voiceBytes)
         : whatsappTransport.sendText(env, job.phoneNumberId, token, recipient, text),

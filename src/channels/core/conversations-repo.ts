@@ -12,7 +12,7 @@ export async function whatsappConversation(
   if (!account)
     account = (
       await db
-        .prepare('SELECT phone_number_id FROM tenants WHERE id=?1')
+        .prepare('SELECT phone_number_id FROM whatsapp_accounts WHERE tenant_id=?1')
         .bind(tenantId)
         .first<{ phone_number_id: string }>()
     )?.phone_number_id;

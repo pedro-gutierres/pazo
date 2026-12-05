@@ -23,6 +23,7 @@ import { verifyWebhookDestination } from '../../src/crm/webhook-destination';
 import { extractJobs } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const phoneId = '123456789';
 const phone = '5511999887766';
@@ -42,9 +43,11 @@ const rules = [
 ];
 
 function seedWorkspace(db: MockD1Database, id = 'a') {
-  db.sqlite
-    .prepare('INSERT INTO tenants(id,name,phone_number_id,waba_id) VALUES(?,?,?,?)')
-    .run(id, id, id === 'a' ? phoneId : '987654321', '55555');
+  db.sqlite.prepare('INSERT INTO tenants(id,name) VALUES(?,?)').run(id, id);
+  connectWhatsAppFixture(db.sqlite, id, {
+    phone: id === 'a' ? phoneId : '987654321',
+    waba: '55555',
+  });
 }
 
 function setup() {
@@ -421,8 +424,8 @@ test('extracts referral fields and timestamp while preserving the click exactly'
 
 test('captures only the first text, suppresses leads from existing and cleared chats, and deduplicates referrals', async () => {
   const { db, env } = setup();
-  db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','${phoneId}');
-    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id) VALUES('old','a','whatsapp',1,'${phone}')`);
+  db.sqlite.exec(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id)
+    SELECT 'old','a','whatsapp',account_id,'${phone}' FROM whatsapp_accounts WHERE tenant_id='a'`);
   addHook(db);
   db.sqlite
     .prepare("INSERT INTO workspace_tracking_configs(tenant_id,text_rules_json) VALUES('a',?)")

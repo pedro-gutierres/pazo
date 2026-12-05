@@ -1,4 +1,5 @@
 export { handleAttendanceActivation } from './activation';
+export { pauseChannelAiAfterStatement } from './activation-repo';
 export { conversationQualification } from './qualification-repo';
 export { generateReplyDelivery } from './reply-engine';
 export { handleAttendanceSimulation, purgeExpiredSimulationData } from './simulation';

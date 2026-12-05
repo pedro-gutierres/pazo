@@ -6,6 +6,7 @@ import { followupAudit } from '../../src/crm/followup-repo';
 import { pendingPaymentClaims } from '../../src/crm/payment-claims-repo';
 import { recentIntegrationDeliveries } from '../../src/crm/tracking-settings-repo';
 import { MockD1Database } from '../helpers/d1-mock';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 // Listas do CRM com corte fixo: a tela recebe o total para avisar quando mostra só uma parte.
 
@@ -13,15 +14,14 @@ async function setup(t: TestContext) {
   const db = new MockD1Database();
   t.after(() => db.sqlite.close());
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id) VALUES('t','Studio','unconfigured:t')`)
-    .run();
+  db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
+  connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const conn = db as unknown as D1Database;
   const conversation = await ensureConversation(
     conn,
     't',
     'whatsapp',
-    'unconfigured:t',
+    '100200300',
     '5511900000001',
   );
   return { db, conn, conversationId: conversation.id };

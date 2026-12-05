@@ -62,15 +62,11 @@ CREATE TABLE plan_offers (
 CREATE TABLE tenants (
   id               TEXT PRIMARY KEY,                 -- ex: "estudio-aurora"
   name             TEXT NOT NULL,
-  phone_number_id  TEXT NOT NULL UNIQUE,             -- chave de roteamento (vem em todo webhook)
-  waba_id          TEXT,
-  access_token_enc TEXT,                             -- token do cliente (fase Tech Provider, criptografado)
   bot_config       TEXT NOT NULL DEFAULT '{}',       -- JSON: perfil do negócio, catálogo e canais
   active           INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
-, legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT, wa_display_phone TEXT, wa_verified_name TEXT, wa_connected_at TEXT, billing_cycle TEXT DEFAULT 'monthly', existing_system TEXT, agenda_ready_at TEXT, schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')), whatsapp_diagnosed_at TEXT, demo_messages_used INTEGER NOT NULL DEFAULT 0, demo_messages_limit INTEGER NOT NULL DEFAULT 30, subscription_ends_at TEXT, billing_event_at TEXT, billing_status TEXT, renewal_canceled_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT, plan_tier TEXT CHECK(plan_tier IN ('free','pro','ultra')), subscription_starts_at TEXT, plan_price_id TEXT, auto_renew INTEGER NOT NULL DEFAULT 1 CHECK(auto_renew IN (0,1)), billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, plan_offer_id TEXT REFERENCES plan_offers(id), quota_anchor_at TEXT, quota_bridge_at TEXT, paid_transaction_id TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, paid_access_revoked INTEGER NOT NULL DEFAULT 0, slug TEXT, owner_user_id INTEGER REFERENCES users(id), modules_json TEXT NOT NULL DEFAULT '{"agenda":true,"crm":true,"followup":false,"tracking":true}', monthly_responses_limit INTEGER
-  CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)), wa_health_status TEXT NOT NULL DEFAULT 'unknown'
-  CHECK(wa_health_status IN ('unknown','connected','disconnected','error')), wa_health_error TEXT, wa_health_updated_at TEXT, wa_alert_sent_at TEXT, wa_health_failures INTEGER NOT NULL DEFAULT 0, whatsapp_ai_enabled INTEGER NOT NULL DEFAULT 0 CHECK (whatsapp_ai_enabled IN (0, 1)), whatsapp_ai_version INTEGER NOT NULL DEFAULT 0, agenda_reviewed_at TEXT, stripe_customer_id TEXT, stripe_subscription_id TEXT, wa_connection_generation INTEGER NOT NULL DEFAULT 0, wa_connection_mode TEXT CHECK (wa_connection_mode IN ('cloud','coexistence')), wa_registration_pin_enc TEXT);
+, legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT, billing_cycle TEXT DEFAULT 'monthly', existing_system TEXT, agenda_ready_at TEXT, schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')), demo_messages_used INTEGER NOT NULL DEFAULT 0, demo_messages_limit INTEGER NOT NULL DEFAULT 30, subscription_ends_at TEXT, billing_event_at TEXT, billing_status TEXT, renewal_canceled_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT, plan_tier TEXT CHECK(plan_tier IN ('free','pro','ultra')), subscription_starts_at TEXT, plan_price_id TEXT, auto_renew INTEGER NOT NULL DEFAULT 1 CHECK(auto_renew IN (0,1)), billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, plan_offer_id TEXT REFERENCES plan_offers(id), quota_anchor_at TEXT, quota_bridge_at TEXT, paid_transaction_id TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, paid_access_revoked INTEGER NOT NULL DEFAULT 0, slug TEXT, owner_user_id INTEGER REFERENCES users(id), modules_json TEXT NOT NULL DEFAULT '{"agenda":true,"crm":true,"followup":false,"tracking":true}', monthly_responses_limit INTEGER
+  CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)), agenda_reviewed_at TEXT, stripe_customer_id TEXT, stripe_subscription_id TEXT);
 -- [1. Account & Workspaces]
 CREATE TABLE account_teams (
   id TEXT PRIMARY KEY,
@@ -247,6 +243,16 @@ CREATE TABLE channel_accounts (
   external_account_id TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')), access_token_enc TEXT, business_portfolio_id TEXT, display_name TEXT, username TEXT, status TEXT NOT NULL DEFAULT 'connected'
   CHECK (status IN ('connected', 'disconnected', 'error')), last_error TEXT, connected_at TEXT, updated_at TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', connection_version INTEGER NOT NULL DEFAULT 0, ai_enabled INTEGER NOT NULL DEFAULT 0 CHECK (ai_enabled IN (0, 1)), ai_version INTEGER NOT NULL DEFAULT 0,
+  -- WhatsApp: conta (WABA), modo de conexão, PIN de registro e saúde da conexão na Meta.
+  waba_id TEXT,
+  connection_mode TEXT CHECK (connection_mode IN ('cloud','coexistence')),
+  registration_pin_enc TEXT,
+  diagnosed_at TEXT,
+  health_status TEXT NOT NULL DEFAULT 'unknown' CHECK (health_status IN ('unknown','connected','disconnected','error')),
+  health_error TEXT,
+  health_updated_at TEXT,
+  health_failures INTEGER NOT NULL DEFAULT 0,
+  alert_sent_at TEXT,
   UNIQUE(tenant_id, channel, external_account_id)
 );
 -- [3. Channels & Conversations]
@@ -782,9 +788,10 @@ CREATE INDEX crm_conversations_stage ON conversations(tenant_id,crm_stage_id);
 CREATE INDEX followup_unanswered ON messages(conversation_id) WHERE direction='in' AND status='received';
 CREATE INDEX idx_channel_accounts_lookup ON channel_accounts(channel, external_account_id);
 CREATE UNIQUE INDEX idx_connected_channel_account
-  ON channel_accounts(channel,external_account_id) WHERE status='connected' AND channel<>'whatsapp';
-CREATE UNIQUE INDEX idx_connected_instagram_workspace
-  ON channel_accounts(tenant_id) WHERE status='connected' AND channel='instagram';
+  ON channel_accounts(channel,external_account_id) WHERE status='connected';
+-- Conexão atual: no máximo uma conta conectada por canal em cada negócio.
+CREATE UNIQUE INDEX idx_connected_workspace_channel
+  ON channel_accounts(tenant_id,channel) WHERE status='connected';
 CREATE INDEX idx_conversations_tenant_channel ON conversations(tenant_id, channel, updated_at);
 CREATE INDEX idx_instagram_recent_inbound ON messages(tenant_id, conversation_id, provider_received_at DESC)
   WHERE channel='instagram' AND direction='in' AND provider_received_at IS NOT NULL;
@@ -875,8 +882,16 @@ AS SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL WHERE 0;
 CREATE VIEW tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
 AS SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL WHERE 0;
 CREATE VIEW tracking_workspaces AS
-SELECT id,waba_id FROM tenants
-WHERE active=1 AND coalesce(json_extract(CASE WHEN json_valid(modules_json) THEN modules_json END,'$.tracking'),1)=1;
+SELECT t.id,w.waba_id FROM tenants t LEFT JOIN whatsapp_accounts w ON w.tenant_id=t.id
+WHERE t.active=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.tracking'),1)=1;
+-- Conexão atual do WhatsApp de cada negócio (só leitura). A geração da conexão é o maior
+-- connection_version das contas WhatsApp do negócio; a conta atual sempre tem o maior.
+CREATE VIEW whatsapp_accounts AS
+SELECT id AS account_id,tenant_id,external_account_id AS phone_number_id,waba_id,access_token_enc,
+  username AS display_phone,display_name AS verified_name,connected_at,diagnosed_at,connection_mode,
+  registration_pin_enc,connection_version AS generation,health_status,health_error,health_updated_at,
+  health_failures,alert_sent_at,ai_enabled,ai_version
+FROM channel_accounts WHERE channel='whatsapp' AND status='connected';
 
 -- ============================================================================
 -- TRIGGERS
@@ -889,14 +904,14 @@ BEGIN
   SELECT lower(hex(randomblob(16))),NEW.id,name,slug,position,kind,color,position=0,position=1,position=2 FROM crm_seed_stages;
   INSERT INTO crm_settings(tenant_id) VALUES(NEW.id);
 END;
-CREATE TRIGGER followup_workspace_guard AFTER UPDATE OF whatsapp_ai_enabled,active,modules_json,phone_number_id,waba_id ON tenants
-WHEN NEW.whatsapp_ai_enabled<>1 OR NEW.active<>1 OR coalesce(json_extract(
+CREATE TRIGGER followup_workspace_guard AFTER UPDATE OF active,modules_json ON tenants
+WHEN NEW.active<>1 OR coalesce(json_extract(
   CASE WHEN json_valid(NEW.modules_json) THEN NEW.modules_json END,'$.followup'),0)<>1
-  OR NEW.phone_number_id IS NOT OLD.phone_number_id OR NEW.waba_id IS NOT OLD.waba_id
+  OR NOT EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=NEW.id AND w.ai_enabled=1)
 BEGIN
   UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END, cancel_reason=CASE
-    WHEN NEW.phone_number_id IS NOT OLD.phone_number_id OR NEW.waba_id IS NOT OLD.waba_id THEN 'account_changed'
-    WHEN NEW.whatsapp_ai_enabled<>1 OR NEW.active<>1 THEN 'workspace_paused' ELSE 'module_disabled' END,
+    WHEN NEW.active<>1 OR NOT EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=NEW.id AND w.ai_enabled=1)
+    THEN 'workspace_paused' ELSE 'module_disabled' END,
     stop_after_send=1,updated_at=unixepoch('now')*1000
   WHERE tenant_id=NEW.id AND status IN ('pending','processing');
 END;
@@ -906,39 +921,6 @@ BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='WORKSPACE_DISABLED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
   WHERE tenant_id=NEW.id AND status='pending';
 END;
-CREATE TRIGGER whatsapp_cancel_paused_replies AFTER UPDATE OF whatsapp_ai_enabled ON tenants
-WHEN OLD.whatsapp_ai_enabled=1 AND NEW.whatsapp_ai_enabled=0 BEGIN
-  UPDATE conversations SET reply_scheduled_for=NULL,reply_epoch=reply_epoch+1
-    WHERE tenant_id=NEW.id AND channel='whatsapp' AND reply_scheduled_for IS NOT NULL;
-  UPDATE messages SET status='answered'
-    WHERE tenant_id=NEW.id AND channel='whatsapp' AND direction='in' AND status='received';
-  UPDATE plan_usage SET status='released'
-    WHERE tenant_id=NEW.id AND status='reserved' AND EXISTS (
-      SELECT 1
-      FROM whatsapp_reply_runs r JOIN conversations c ON c.id=r.conversation_id
-      WHERE c.tenant_id=NEW.id AND c.channel='whatsapp' AND r.terminal=0 AND r.sending_part IS NULL
-        AND (request_id='reply:'||r.conversation_id||':'||r.trigger_message_id
-          OR (metric='images' AND instr(request_id,'reply:'||r.conversation_id||':'||r.trigger_message_id||':image:')=1))
-    );
-  UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,delivery_json=NULL
-    WHERE terminal=0 AND sending_part IS NULL AND conversation_id IN (
-      SELECT id FROM conversations WHERE tenant_id=NEW.id AND channel='whatsapp');
-END;
-CREATE TRIGGER whatsapp_health_alert AFTER UPDATE OF wa_health_status ON tenants
-WHEN NEW.wa_health_status='disconnected' AND (OLD.wa_health_status<>'disconnected' OR OLD.wa_health_error IS NULL)
-  AND NEW.wa_health_error IS NOT NULL AND NEW.active=1
-BEGIN
-  INSERT INTO whatsapp_health_alerts(id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at)
-  SELECT lower(hex(randomblob(16))),NEW.id,u.email,NEW.name,coalesce(NEW.slug,NEW.id),coalesce(u.slug,''),NEW.wa_health_updated_at
-  FROM users u WHERE u.id=NEW.owner_user_id AND u.active=1;
-END;
-CREATE TRIGGER whatsapp_revoke_ai_connection AFTER UPDATE OF phone_number_id,waba_id,wa_health_status ON tenants
-WHEN NEW.phone_number_id IS NOT OLD.phone_number_id OR NEW.waba_id IS NOT OLD.waba_id
-  OR (OLD.wa_health_status<>'disconnected' AND NEW.wa_health_status='disconnected')
-BEGIN
-  UPDATE tenants SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1 WHERE id=NEW.id;
-END;
-
 -- --- 2. Billing & Plans ---
 CREATE TRIGGER plan_usage_limit BEFORE INSERT ON plan_usage BEGIN
   SELECT CASE WHEN NEW.limit_value IS NOT NULL AND NEW.amount + COALESCE((
@@ -1055,13 +1037,14 @@ BEGIN
         WHERE s.conversation_id=NEW.id AND s.kind='open'
           AND (json_array_length(r.allowed_stage_ids_json)=0 OR s.stage_id IN (SELECT value FROM json_each(r.allowed_stage_ids_json)))));
 END;
-CREATE TRIGGER instagram_cancel_paused_replies AFTER UPDATE OF status,ai_enabled ON channel_accounts
-WHEN OLD.channel='instagram' AND ((OLD.ai_enabled=1 AND NEW.ai_enabled=0)
-  OR (OLD.ai_enabled=0 AND OLD.status='connected' AND NEW.status<>'connected')) BEGIN
+CREATE TRIGGER channel_cancel_paused_replies AFTER UPDATE OF status,ai_enabled ON channel_accounts
+WHEN (OLD.ai_enabled=1 AND NEW.ai_enabled=0)
+  OR (OLD.ai_enabled=0 AND OLD.status='connected' AND NEW.status<>'connected') BEGIN
   UPDATE conversations SET reply_scheduled_for=NULL,reply_epoch=reply_epoch+1
-    WHERE channel_account_id=OLD.id AND channel='instagram';
+    WHERE channel_account_id=OLD.id AND reply_scheduled_for IS NOT NULL;
   UPDATE messages SET status='answered'
-    WHERE channel_account_id=OLD.id AND channel='instagram' AND direction='in' AND status='received';
+    WHERE direction='in' AND status='received'
+      AND conversation_id IN (SELECT id FROM conversations WHERE channel_account_id=OLD.id);
   UPDATE plan_usage SET status='released'
     WHERE tenant_id=OLD.tenant_id AND status='reserved' AND EXISTS (
       SELECT 1
@@ -1074,11 +1057,29 @@ WHEN OLD.channel='instagram' AND ((OLD.ai_enabled=1 AND NEW.ai_enabled=0)
     WHERE terminal=0 AND sending_part IS NULL AND conversation_id IN (
       SELECT id FROM conversations WHERE channel_account_id=OLD.id);
 END;
-CREATE TRIGGER instagram_revoke_ai_connection AFTER UPDATE OF status,connection_version ON channel_accounts
-WHEN OLD.channel='instagram' AND (NEW.connection_version<>OLD.connection_version
-  OR (OLD.status='connected' AND NEW.status<>'connected'))
+CREATE TRIGGER channel_revoke_ai_connection AFTER UPDATE OF status,connection_version,waba_id,health_status ON channel_accounts
+WHEN NEW.connection_version<>OLD.connection_version OR NEW.waba_id IS NOT OLD.waba_id
+  OR (OLD.status='connected' AND NEW.status<>'connected')
+  OR (OLD.health_status<>'disconnected' AND NEW.health_status='disconnected')
 BEGIN
   UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1 WHERE id=NEW.id;
+END;
+CREATE TRIGGER followup_whatsapp_account_guard AFTER UPDATE OF ai_enabled,status,waba_id ON channel_accounts
+WHEN OLD.channel='whatsapp' AND OLD.status='connected'
+  AND (NEW.ai_enabled<>1 OR NEW.status<>'connected' OR NEW.waba_id IS NOT OLD.waba_id)
+BEGIN
+  UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END, cancel_reason=CASE
+    WHEN NEW.status<>'connected' OR NEW.waba_id IS NOT OLD.waba_id THEN 'account_changed' ELSE 'workspace_paused' END,
+    stop_after_send=1,updated_at=unixepoch('now')*1000
+  WHERE tenant_id=NEW.tenant_id AND status IN ('pending','processing');
+END;
+CREATE TRIGGER whatsapp_health_alert AFTER UPDATE OF health_status ON channel_accounts
+WHEN NEW.channel='whatsapp' AND NEW.health_status='disconnected'
+  AND (OLD.health_status<>'disconnected' OR OLD.health_error IS NULL) AND NEW.health_error IS NOT NULL
+BEGIN
+  INSERT INTO whatsapp_health_alerts(id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at)
+  SELECT lower(hex(randomblob(16))),t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),NEW.health_updated_at
+  FROM tenants t JOIN users u ON u.id=t.owner_user_id AND u.active=1 WHERE t.id=NEW.tenant_id AND t.active=1;
 END;
 
 -- --- 4. Rules & Attendance Simulation ---

@@ -1,4 +1,3 @@
-import { isConfiguredPhoneNumberId } from '../../account';
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { mimeToExtension } from '../../shared/media';
 import { readBounded } from '../../shared/http';
@@ -71,7 +70,7 @@ function address(value: unknown, scopedId: unknown) {
 }
 
 export async function whatsappSyncStatus(db: D1Database, tenant: Tenant) {
-  return listWhatsAppSyncStatus(db, tenant.id, tenant.wa_connection_generation ?? 0);
+  return listWhatsAppSyncStatus(db, tenant.id, tenant.whatsapp?.generation ?? 0);
 }
 
 export async function processWhatsAppSyncRequests(env: Env, tenantId?: string) {
@@ -204,7 +203,7 @@ async function archiveMessage(
 ) {
   const { tenant_id: tenant, phone_number_id: phoneId, generation } = connection;
   if (source === 'history') {
-    const connected = Date.parse(connection.wa_connected_at);
+    const connected = Date.parse(connection.connected_at);
     if (
       !Number.isFinite(connected) ||
       message.timestamp > connected ||
@@ -371,7 +370,7 @@ export async function receiveWhatsAppCoexistence(env: Env, payload: unknown) {
       const deliveredAt = providerTime(entry.time);
       if (
         deliveredAt &&
-        deliveredAt < Math.floor(Date.parse(connection.wa_connected_at) / 1000) * 1000
+        deliveredAt < Math.floor(Date.parse(connection.connected_at) / 1000) * 1000
       )
         continue;
       if (change.field === 'history' && !(await acceptsWhatsAppHistorySync(env.DB, connection)))
@@ -571,7 +570,7 @@ export async function searchWhatsAppContacts(db: D1Database, tenantId: string, q
 
 export async function openWhatsAppPhone(db: D1Database, tenantId: string, phone: string) {
   const account = await findConnectedWhatsAppPhoneNumberId(db, tenantId);
-  if (!account || !isConfiguredPhoneNumberId(account)) return null;
+  if (!account) return null;
   return ensureWhatsAppConversation(db, tenantId, account, { address: phone });
 }
 

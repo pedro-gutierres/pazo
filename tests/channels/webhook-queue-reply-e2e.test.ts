@@ -10,6 +10,7 @@ import type { Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { MockD1Database } from '../helpers/d1-mock';
 import { claudeText, seedRule, triageRule } from '../helpers/rule-fixtures';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const inbox = 'pazo-inbox';
 const inboxDlq = 'pazo-inbox-dlq';
@@ -103,11 +104,17 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   const waToken = await encryptTenantTokenForEnv('wa-provider-token', env);
   const igToken = await encryptTenantTokenForEnv('ig-provider-token', env);
   db.sqlite
-    .prepare(`INSERT INTO tenants (
-    id, slug, name, phone_number_id, access_token_enc, whatsapp_ai_enabled,
-    wa_health_status, whatsapp_diagnosed_at, bot_config
-  ) VALUES (?, ?, 'Workspace E2E', ?, ?, 1, 'connected', datetime('now'), '{}')`)
-    .run(tenantId, tenantId, phoneNumberId, waToken);
+    .prepare(
+      `INSERT INTO tenants (id, slug, name, bot_config) VALUES (?, ?, 'Workspace E2E', '{}')`,
+    )
+    .run(tenantId, tenantId);
+  connectWhatsAppFixture(db.sqlite, tenantId, {
+    phone: phoneNumberId,
+    token: waToken,
+    aiEnabled: true,
+    health: 'connected',
+    diagnosedAt: new Date(now).toISOString(),
+  });
   db.sqlite
     .prepare(`INSERT INTO channel_accounts (
     tenant_id, channel, external_account_id, access_token_enc, connected_at, ai_enabled
@@ -631,8 +638,8 @@ test('DLQ deduplica, retenta gravação por mensagem, omite payload do admin e a
     !JSON.stringify(db.sqlite.prepare('SELECT * FROM queue_dead_letters').all()).includes(secret),
   );
 
-  db.sqlite.exec(`INSERT INTO tenants (id, slug, name, phone_number_id, bot_config)
-    VALUES ('qa', 'qa', 'QA', 'unconfigured:qa', '{}');
+  db.sqlite.exec(`INSERT INTO tenants (id, slug, name, bot_config)
+    VALUES ('qa', 'qa', 'QA', '{}');
     INSERT INTO users (id, tenant_id, slug, email, password_hash, name, role)
     VALUES (1, 'qa', 'qa-admin', 'admin@pazo.test', 'unused', 'Admin', 'superadmin'),
            (2, 'qa', 'qa-user', 'user@pazo.test', 'unused', 'Usuário', 'user')`);
@@ -693,12 +700,16 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
   const waToken = await encryptTenantTokenForEnv('wa-trace-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (
-        id, slug, name, phone_number_id, access_token_enc, whatsapp_ai_enabled,
-        wa_health_status, whatsapp_diagnosed_at, bot_config
-      ) VALUES (?, ?, 'Workspace Trace', ?, ?, 1, 'connected', datetime('now'), '{}')`,
+      `INSERT INTO tenants (id, slug, name, bot_config) VALUES (?, ?, 'Workspace Trace', '{}')`,
     )
-    .run(tenantId, tenantId, phoneNumberId, waToken);
+    .run(tenantId, tenantId);
+  connectWhatsAppFixture(db.sqlite, tenantId, {
+    phone: phoneNumberId,
+    token: waToken,
+    aiEnabled: true,
+    health: 'connected',
+    diagnosedAt: new Date(now).toISOString(),
+  });
   const ruleId = await seedRule(
     env.DB,
     tenantId,

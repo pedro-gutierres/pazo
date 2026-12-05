@@ -10,9 +10,7 @@ function setup(t: TestContext) {
   const db = new MockD1Database();
   t.after(() => db.sqlite.close());
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id) VALUES('t','Studio','unconfigured:t')`)
-    .run();
+  db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const professional = (
     name: string,
     hours: { start: string; end: string; breakStart: string | null; breakEnd: string | null } = {

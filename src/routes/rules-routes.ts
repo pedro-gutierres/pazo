@@ -55,7 +55,7 @@ export async function handleRuleRoutes(
         channel,
         enabled:
           channel === 'whatsapp'
-            ? tenant.whatsapp_ai_enabled === 1
+            ? tenant.whatsapp?.ai_enabled === 1
             : instagram?.status === 'connected' && instagram.ai_enabled === 1,
         allow_catalog_actions: channelConfig(config, channel).allow_catalog_actions === true,
       }));

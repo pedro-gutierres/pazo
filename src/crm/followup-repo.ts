@@ -1,4 +1,3 @@
-import type { Tenant } from '../shared/types';
 import { splitTotal, totalColumn } from '../shared/list-total';
 import {
   freeTextWindow,
@@ -10,19 +9,19 @@ import {
 } from './followup-contract';
 
 export const followupWorkspaceEnabled =
-  "t.active=1 AND t.whatsapp_ai_enabled=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.followup'),0)=1";
+  "t.active=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.followup'),0)=1";
 
 const cycleTables = `FROM conversations c JOIN tenants t ON t.id=c.tenant_id
   JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id AND a.channel='whatsapp'
   JOIN crm_effective_stages s ON s.conversation_id=c.id
   JOIN messages anchor ON anchor.id=c.followup_anchor_msg_id AND anchor.conversation_id=c.id`;
 const cycleGuard = `${followupWorkspaceEnabled} AND c.channel='whatsapp'
-  AND a.external_account_id=t.phone_number_id AND t.waba_id IS NOT NULL AND c.followup_consent_waba_id=t.waba_id
+  AND a.status='connected' AND a.ai_enabled=1 AND a.waba_id IS NOT NULL AND c.followup_consent_waba_id=a.waba_id
   AND c.followup_consent_at IS NOT NULL AND c.ai_paused=0 AND c.followup_paused=0 AND c.followup_opt_out=0
   AND c.reply_scheduled_for IS NULL AND s.kind='open' AND anchor.provider_received_at=c.last_inbound_at
   AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.direction='in' AND m.status='received')`;
 const stageGuard = `(json_array_length(r.allowed_stage_ids_json)=0 OR s.stage_id IN (SELECT value FROM json_each(r.allowed_stage_ids_json)))`;
-const templateGuard = `(r.message_mode<>'meta_template' OR r.template_waba_id=t.waba_id)`;
+const templateGuard = `(r.message_mode<>'meta_template' OR r.template_waba_id=a.waba_id)`;
 
 export async function followupRules(db: D1Database, tenantId: string) {
   return (
@@ -122,7 +121,7 @@ export interface FollowupContext extends FollowupRule {
 export function followupContext(db: D1Database, job: FollowupJob) {
   return db
     .prepare(`SELECT r.*,COALESCE(c.wa_contact_bsuid,c.wa_contact_phone,c.external_contact_id) AS contact_id,
-    c.contact_name,c.last_inbound_at,t.phone_number_id,t.waba_id
+    c.contact_name,c.last_inbound_at,a.external_account_id AS phone_number_id,a.waba_id
     ${cycleTables} JOIN followup_rules r ON r.id=?4 AND r.tenant_id=c.tenant_id
     WHERE ${cycleGuard} AND ${stageGuard} AND ${templateGuard} AND r.enabled=1
     AND c.id=?1 AND c.tenant_id=?2 AND c.followup_anchor_msg_id=?3`)
@@ -163,7 +162,7 @@ export async function beginFollowupSend(
  */
 export async function replaceFollowupRules(
   db: D1Database,
-  tenant: Pick<Tenant, 'id' | 'waba_id'>,
+  tenant: { id: string; waba_id: string | null },
   previous: Pick<FollowupRule, 'id'>[],
   rules: FollowupRule[],
 ) {
@@ -172,8 +171,9 @@ export async function replaceFollowupRules(
   ];
   const statements = [
     db
-      .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND active=1 AND waba_id IS ?2
-      AND coalesce(json_extract(modules_json,'$.followup'),0)=1)
+      .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1
+      AND (SELECT w.waba_id FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ?2
+      AND coalesce(json_extract(t.modules_json,'$.followup'),0)=1)
       AND NOT EXISTS(SELECT 1 FROM json_each(?3) WHERE value NOT IN (SELECT id FROM crm_stages WHERE tenant_id=?1 AND kind='open'))
       AND coalesce((SELECT json_group_array(id) FROM (SELECT id FROM followup_rules WHERE tenant_id=?1 ORDER BY position)),'[]')=?4`)
       .bind(

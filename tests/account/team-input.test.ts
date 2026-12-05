@@ -22,9 +22,9 @@ async function teamFixture(t: TestContext) {
     INSERT INTO users(id,tenant_id,email,password_hash,name,slug) VALUES
       (1,'','dono@pazo.example','hash','Dono','u_dono'),
       (2,'','membro@pazo.example','hash','Membro','u_membro');
-    INSERT INTO tenants(id,slug,name,phone_number_id,owner_user_id) VALUES
-      ('clienta','clienta','Negócio A','unconfigured:clienta',1),
-      ('clientb','clientb','Negócio B','unconfigured:clientb',1);
+    INSERT INTO tenants(id,slug,name,owner_user_id) VALUES
+      ('clienta','clienta','Negócio A',1),
+      ('clientb','clientb','Negócio B',1);
     INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES('team-1',1,'Equipe Um','equipe-um');
     INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-2','team-1',2,'member',1);
   `);

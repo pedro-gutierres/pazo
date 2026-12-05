@@ -2,7 +2,7 @@ import type { Env } from '../../shared/types';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
-import { getTenantById, isConfiguredPhoneNumberId } from '../../account';
+import { getTenantById } from '../../account';
 import { resolveTenantAccessToken } from '../../account';
 
 import {
@@ -44,20 +44,20 @@ export async function sendChannelText(
     conversation.wa_contact_bsuid ??
     conversation.wa_contact_phone ??
     conversation.external_contact_id;
+  const whatsapp = tenant.whatsapp;
   const connected = Boolean(
-    accountId &&
-      isConfiguredPhoneNumberId(accountId) &&
-      accountId === tenant.phone_number_id &&
-      tenant.wa_health_status !== 'disconnected' &&
-      (!tenant.wa_connection_mode || whatsappContactPhone(recipient) || whatsappBsuid(recipient)),
+    whatsapp &&
+      accountId === whatsapp.phone_number_id &&
+      whatsapp.health_status !== 'disconnected' &&
+      (!whatsapp.connection_mode || whatsappContactPhone(recipient) || whatsappBsuid(recipient)),
   );
-  const token = connected ? await resolveTenantAccessToken(tenant, env) : null;
+  const token = connected ? await resolveTenantAccessToken(whatsapp, env) : null;
   await setChannelAiPaused(env.DB, tenantId, channel, conversationId, true);
   let sentId: string | null = null;
   let warning: string | undefined;
-  if (connected && token) {
+  if (whatsapp && connected && token) {
     try {
-      sentId = await observeWhatsAppSend(env, tenant, () =>
+      sentId = await observeWhatsAppSend(env, whatsapp, () =>
         whatsappTransport.sendText(env, accountId!, token, recipient, text),
       );
     } catch {

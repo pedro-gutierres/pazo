@@ -4,7 +4,7 @@ import type { BotConfig, ChannelAttendanceConfig } from '../../shared/types';
 export function channelConfig(
   cfg: BotConfig,
   channel: string,
-  phoneNumberId?: string,
+  phoneNumberId?: string | null,
 ): ChannelAttendanceConfig {
   const selected = cfg.channels?.[channel];
   return {

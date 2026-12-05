@@ -41,6 +41,7 @@ import {
   instagramWindowMs,
   splitInstagramText,
 } from '../../src/channels';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const migrations = path.resolve('migrations');
 function setup() {
@@ -59,9 +60,10 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     future: { keep: true },
   };
   await db
-    .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-    .bind('a', 'Uma clínica', 'phone-a', JSON.stringify(initial))
+    .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
+    .bind('a', 'Uma clínica', JSON.stringify(initial))
     .run();
+  connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-a' });
   const ruleId = await seedRule(db as any, 'a', {
     ...handoffRule,
     behavior: { tone: 'tecnico', voice_replies: true },
@@ -101,10 +103,8 @@ test('inbox cursor, search and direct lookup remain scoped to the workspace and 
   const db = setup();
   const env = { DB: db } as unknown as Env;
   for (const id of ['page-a', 'page-b']) {
-    await db
-      .prepare('INSERT INTO tenants(id,name,phone_number_id) VALUES(?1,?1,?2)')
-      .bind(id, id + '-phone')
-      .run();
+    await db.prepare('INSERT INTO tenants(id,name) VALUES(?1,?1)').bind(id).run();
+    connectWhatsAppFixture(db.sqlite, id, { phone: id + '-phone' });
   }
   const call = (suffix = '', tenant = 'page-a', channel = 'whatsapp') => {
     const url = new URL('https://pazo.dev/api/channels/' + channel + '/conversations' + suffix);
@@ -191,11 +191,14 @@ test('conversation identity isolates businesses, channels and two accounts of on
   for (const [id, phone] of [
     ['a', 'phone-a'],
     ['b', 'phone-b'],
-  ])
+  ]) {
     await db
-      .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-      .bind(id, id, phone, JSON.stringify({ business_name: id }))
+      .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
+      .bind(id, id, JSON.stringify({ business_name: id }))
       .run();
+    connectWhatsAppFixture(db.sqlite, id, { phone });
+  }
+  connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-a2', status: 'disconnected' });
   const a1 = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a', 'same');
   const a2 = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a2', 'same');
   const ig = await ensureConversation(db as any, 'a', 'instagram', 'ig-a', 'same');
@@ -258,9 +261,10 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     catalog_items: [{ name: 'Consulta', duration: '30 min' }],
   };
   await db
-    .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
-    .bind('tenant', 'Teste', 'phone-tenant', JSON.stringify(initial))
+    .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
+    .bind('tenant', 'Teste', JSON.stringify(initial))
     .run();
+  connectWhatsAppFixture(db.sqlite, 'tenant', { phone: 'phone-tenant' });
   const inserted = await db
     .prepare(
       "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('tenant','admin@test.com','hash','Admin','user')",
@@ -321,11 +325,13 @@ test('separate authenticated save routes preserve business and WhatsApp values',
 
 test('channel conversation API uses IDs and rejects another business or channel', async () => {
   const db = setup();
-  for (const id of ['a', 'b'])
+  for (const id of ['a', 'b']) {
     await db
-      .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?1,?2,?3)')
-      .bind(id, 'phone-' + id, JSON.stringify({ business_name: id }))
+      .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?1,?2)')
+      .bind(id, JSON.stringify({ business_name: id }))
       .run();
+    connectWhatsAppFixture(db.sqlite, id, { phone: 'phone-' + id });
+  }
   const a = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-a', 'same');
   const ig = await ensureConversation(db as any, 'a', 'instagram', 'ig-a', 'same');
   const other = await ensureConversation(db as any, 'b', 'whatsapp', 'phone-b', 'same');
@@ -418,10 +424,10 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
   } as Env;
   const encryptedToken = await encryptTenantTokenForEnv('token-test', env);
   await db
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id,bot_config,access_token_enc)
-    VALUES('a','A','phone-current','{"business_name":"A"}',?1)`)
-    .bind(encryptedToken)
+    .prepare(`INSERT INTO tenants(id,name,bot_config) VALUES('a','A','{"business_name":"A"}')`)
     .run();
+  connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-current', token: encryptedToken });
+  connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-previous', status: 'disconnected' });
   const current = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-current', 'same');
   const previous = await ensureConversation(db as any, 'a', 'whatsapp', 'phone-previous', 'same');
   await claimChannelInbound(db as any, current, 'in-current', 'Oi');
@@ -557,11 +563,13 @@ test('Instagram normalizes DMs, rejects non-inbound events and splits text by UT
 
 test('preserves WhatsApp account aliases and enforces ownership of connected Instagram accounts', () => {
   const db = setup();
-  db.sqlite.exec(`INSERT INTO tenants(id,name,phone_number_id,access_token_enc) VALUES ('a','A','wa-a','old-token'),('b','B','wa-b',NULL);
-    INSERT INTO channel_accounts(tenant_id,channel,external_account_id)
-    VALUES ('a','whatsapp','historical'),('b','whatsapp','historical');`);
+  db.sqlite.exec(`INSERT INTO tenants(id,name) VALUES ('a','A'),('b','B');
+    INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
+    VALUES ('a','whatsapp','wa-a','connected','old-token'),('b','whatsapp','wa-b','connected',NULL),
+      ('a','whatsapp','historical','disconnected',NULL),('b','whatsapp','historical','disconnected',NULL);`);
   assert.equal(
-    db.sqlite.prepare("SELECT access_token_enc FROM tenants WHERE id='a'").get()!.access_token_enc,
+    db.sqlite.prepare("SELECT access_token_enc FROM whatsapp_accounts WHERE tenant_id='a'").get()!
+      .access_token_enc,
     'old-token',
   );
   assert.equal(
@@ -614,7 +622,7 @@ test('Linked Page detection reads the Pages assigned to the Business Integration
 
 test('Unified Login protects state, binds the initiating workspace and stores only an encrypted token', async () => {
   const db = setup();
-  db.sqlite.exec(`INSERT INTO tenants(id,name,slug,phone_number_id) VALUES ('a','A','a','wa-a'),('b','B','b','wa-b');
+  db.sqlite.exec(`INSERT INTO tenants(id,name,slug) VALUES ('a','A','a'),('b','B','b');
     INSERT INTO users(id,tenant_id,email,password_hash,name,role,slug)
       VALUES (1,'a','owner@example.test','hash','Owner','user','account'),
         (2,'a','member@example.test','hash','Member','user','member');
@@ -814,8 +822,8 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     channels: { whatsapp: { rule_id: 'a-whatsapp' }, instagram: { rule_id: 'a-schedule_service' } },
   };
   db.sqlite
-    .prepare(`INSERT INTO tenants(id,slug,name,phone_number_id,bot_config,agenda_ready_at,schedule_mode)
-    VALUES ('a','a','A','unconfigured:a',?,datetime('now'),'pazo'),('b','b','B','unconfigured:b',?,datetime('now'),'pazo')`)
+    .prepare(`INSERT INTO tenants(id,slug,name,bot_config,agenda_ready_at,schedule_mode)
+    VALUES ('a','a','A',?,datetime('now'),'pazo'),('b','b','B',?,datetime('now'),'pazo')`)
     .run(JSON.stringify(config), JSON.stringify(config));
   db.sqlite.exec(`INSERT INTO users(id,tenant_id,email,password_hash,name,role)
     VALUES (1,'a','integration@example.test','hash','Owner','user');
@@ -1290,9 +1298,10 @@ test('3-screen independent configuration generates accurate prompt', async () =>
     ],
   };
   await db
-    .prepare('INSERT INTO tenants(id, name, phone_number_id, bot_config) VALUES(?1, ?2, ?3, ?4)')
-    .bind('t-3telas', 'Negócio 3 Telas', 'phone-3t', JSON.stringify(initialConfig))
+    .prepare('INSERT INTO tenants(id, name, bot_config) VALUES(?1, ?2, ?3)')
+    .bind('t-3telas', 'Negócio 3 Telas', JSON.stringify(initialConfig))
     .run();
+  connectWhatsAppFixture(db.sqlite, 't-3telas', { phone: 'phone-3t' });
 
   // 1. Tela 1 (Dados do Negócio): atualiza dados factuais sem alterar catálogo, playbook nem canal
   const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {

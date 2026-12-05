@@ -89,7 +89,8 @@ export async function getReplyContext(env: Env, job: ChannelReplyJob) {
     job.tenantId,
     conversation.channel_account_id,
   );
-  if (accountId !== job.phoneNumberId) return null;
+  if (accountId !== job.phoneNumberId || tenant.whatsapp?.phone_number_id !== accountId)
+    return null;
   return { conversation, tenant, account: null, rule };
 }
 
@@ -102,7 +103,6 @@ export async function currentReply(
   const context = await getReplyContext(env, job);
   if (
     !context ||
-    (job.channel !== 'instagram' && context.tenant.phone_number_id !== job.phoneNumberId) ||
     context.conversation.last_inbound_msg_id !== job.triggerMessageId ||
     context.conversation.reply_epoch !== run.reply_epoch ||
     context.conversation.reply_scheduled_for == null ||

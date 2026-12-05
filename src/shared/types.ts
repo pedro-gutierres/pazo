@@ -158,6 +158,30 @@ export type ChannelInboundJob = InboundJob | InstagramInboundJob;
 export type ChannelReplyJob = WhatsAppReplyJob | InstagramReplyJob;
 export type QueueJob = ChannelInboundJob | ChannelReplyJob;
 
+/** Conexão atual do WhatsApp de um negócio: linha conectada de `channel_accounts` (dono: channels). */
+export interface WhatsAppAccount {
+  account_id: number;
+  tenant_id: string;
+  phone_number_id: string;
+  waba_id: string | null;
+  access_token_enc: string | null;
+  display_phone: string | null;
+  verified_name: string | null;
+  connected_at: string | null;
+  diagnosed_at: string | null;
+  connection_mode: 'cloud' | 'coexistence' | null;
+  registration_pin_enc: string | null;
+  /** Geração da conexão: muda a cada conexão nova ou desconexão. */
+  generation: number;
+  health_status: 'unknown' | 'connected' | 'disconnected' | 'error';
+  health_error: string | null;
+  health_updated_at: string | null;
+  health_failures: number;
+  alert_sent_at: string | null;
+  ai_enabled: number;
+  ai_version: number;
+}
+
 export interface Tenant {
   slug?: string | null;
   owner_user_id?: number | null;
@@ -178,9 +202,6 @@ export interface Tenant {
   agenda_ready_at?: string | null;
   agenda_reviewed_at?: string | null;
   schedule_mode?: 'pazo' | 'dedicated' | 'external_manual' | 'request' | null;
-  whatsapp_diagnosed_at?: string | null;
-  whatsapp_ai_enabled?: number;
-  whatsapp_ai_version?: number;
   subscription_ends_at?: string | null;
   stripe_customer_id?: string | null;
   stripe_subscription_id?: string | null;
@@ -189,26 +210,15 @@ export interface Tenant {
   renewal_canceled_at?: string | null;
   id: string;
   name: string;
-  phone_number_id: string;
-  waba_id: string | null;
-  access_token_enc: string | null;
   bot_config: string; // JSON em texto; veja BotConfig
   active: number;
+  /** Conexão atual do WhatsApp (`whatsapp_accounts`), lida junto com o negócio. */
+  whatsapp: WhatsAppAccount | null;
   legal_name?: string | null;
   cnpj?: string | null;
   admin_phone?: string | null;
   responsible_name?: string | null;
   contact_email?: string | null;
-  wa_display_phone?: string | null;
-  wa_verified_name?: string | null;
-  wa_connected_at?: string | null;
-  wa_health_status?: 'unknown' | 'connected' | 'disconnected' | 'error';
-  wa_health_failures?: number;
-  wa_health_updated_at?: string | null;
-  wa_health_error?: string | null;
-  wa_connection_generation?: number;
-  wa_connection_mode?: 'cloud' | 'coexistence' | null;
-  wa_registration_pin_enc?: string | null;
   monthly_responses_limit?: number | null;
   created_at?: string;
   plan_status?: 'active' | 'past_due' | 'canceled' | string;
@@ -277,7 +287,6 @@ export interface WhatsAppConnectionStatus {
   configured: boolean;
   health_status: 'unknown' | 'connected' | 'disconnected' | 'error';
   phone_number_id: string | null;
-  raw_phone_number_id: string;
   waba_id: string | null;
   has_custom_token: boolean;
   token_source: 'custom_encrypted' | 'lab_fallback' | 'none';

@@ -95,7 +95,7 @@ function validateFollowupRule(
     message_body: message,
     template_name: template ? requiredText(item.template_name, 512, 'Template') : null,
     template_language: template ? requiredText(item.template_language, 20, 'Idioma') : null,
-    template_waba_id: template ? tenant.waba_id : null,
+    template_waba_id: template ? (tenant.whatsapp?.waba_id ?? null) : null,
     template_params_json: JSON.stringify(
       template ? mapTemplateVariables(item.template_params ?? []) : [],
     ),
@@ -156,8 +156,8 @@ export async function saveFollowupConfig(env: Env, tenant: Tenant, input: Follow
     return validateFollowupRule(item, position, tenant, stageKinds);
   });
   if (rules.some((rule) => rule.message_mode === 'meta_template')) {
-    const token = await connectedFollowupToken(tenant, env);
-    const wabaId = tenant.waba_id;
+    const token = await connectedFollowupToken(tenant.whatsapp, env);
+    const wabaId = tenant.whatsapp?.waba_id;
     if (!wabaId) {
       throw new CrmInputError('Selecione um template aprovado e mapeie todas as variáveis.');
     }
@@ -174,13 +174,18 @@ export async function saveFollowupConfig(env: Env, tenant: Tenant, input: Follow
   if (canonicalRuleLayout(previous) === canonicalRuleLayout(rules)) {
     return getFollowupConfig(env.DB, tenant.id);
   }
-  await replaceFollowupRules(env.DB, tenant, previous, rules);
+  await replaceFollowupRules(
+    env.DB,
+    { id: tenant.id, waba_id: tenant.whatsapp?.waba_id ?? null },
+    previous,
+    rules,
+  );
   return getFollowupConfig(env.DB, tenant.id);
 }
 
 export async function listFollowupTemplates(env: Env, tenant: Tenant) {
-  const token = await connectedFollowupToken(tenant, env);
-  return { templates: await listMetaTemplates(env, tenant.waba_id!, token) };
+  const token = await connectedFollowupToken(tenant.whatsapp, env);
+  return { templates: await listMetaTemplates(env, tenant.whatsapp?.waba_id ?? '', token) };
 }
 
 export function getFollowupJobs(db: D1Database, tenantId: string) {

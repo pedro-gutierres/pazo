@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ensureConversation } from '../../src/channels';
 import { tenantAccessFixture } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirmação de atendimento', async (t) => {
   const { owner, rejectForeignId } = await tenantAccessFixture(t);
@@ -24,12 +25,13 @@ test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirm
 });
 
 test('Agendamento recusa serviço, profissional e conversa de outro negócio', async (t) => {
-  const { env, owner, other, rejectForeignId } = await tenantAccessFixture(t);
+  const { db, env, owner, other, rejectForeignId } = await tenantAccessFixture(t);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
   const conversation = await ensureConversation(
     env.DB,
     owner.id,
     'whatsapp',
-    owner.phoneNumberId,
+    '100200300',
     '5511900000000',
   );
   const route = '/api/appointments';

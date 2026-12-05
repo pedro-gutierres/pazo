@@ -48,13 +48,15 @@ export async function recordWhatsAppInbound(
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,
         direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at,inbound_image_count,ingested_at)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,?2,
-        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND t.whatsapp_ai_enabled=1 AND t.whatsapp_ai_version=?10
+        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10
           AND NOT EXISTS(SELECT 1 FROM messages echo WHERE echo.conversation_id=c.id AND echo.wa_origin='business_app'
             AND echo.direction='out' AND (echo.wa_reply_to_id=?3 OR (echo.wa_reply_to_id IS NULL
               AND julianday(echo.created_at)>julianday(?8))))
           THEN 'received' ELSE 'answered' END,?6,?8,?9,?11,?12,?13
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
-      WHERE c.id=?1 AND t.active=1 AND t.phone_number_id=?7`)
+        JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
+      WHERE c.id=?1 AND t.active=1 AND a.channel='whatsapp' AND a.status='connected'
+        AND a.external_account_id=?7`)
       .bind(
         conversation.id,
         job.contactName ?? null,

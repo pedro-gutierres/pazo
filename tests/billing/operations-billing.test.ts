@@ -50,6 +50,7 @@ import {
   withQualificationEvidence,
 } from '../helpers/rule-fixtures';
 import vm from 'node:vm';
+import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
 
 function catalogPrice(id: string) {
   const plan = id.includes('ultra') ? 'ultra' : 'pro',
@@ -211,14 +212,15 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
     .run();
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
-    .prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo',
-    phone_number_id=?4,access_token_enc=?5,whatsapp_diagnosed_at=?3 WHERE id=?1`)
-    .bind(id, JSON.stringify(attendanceConfig(funnel)), now, 'phone-' + id, mockTokenEnc)
+    .prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo' WHERE id=?1`)
+    .bind(id, JSON.stringify(attendanceConfig(funnel)), now)
     .run();
-  await db
-    .prepare('UPDATE tenants SET whatsapp_ai_enabled=?2 WHERE id=?1')
-    .bind(id, Number(enabled))
-    .run();
+  connectWhatsAppFixture(db.sqlite, id, {
+    phone: 'phone-' + id,
+    token: mockTokenEnc,
+    diagnosedAt: now,
+    aiEnabled: enabled,
+  });
 }
 type MockClaudeReply = string | ((body: any, callIndex: number) => Record<string, unknown>);
 function mockNetwork(reply: MockClaudeReply = 'Resposta de demonstração', fail = false) {
@@ -696,7 +698,7 @@ test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async 
       tracking: false,
       health,
     });
-    assert.equal(tenant.whatsapp_ai_enabled, 0);
+    assert.equal(tenant.whatsapp, null);
   }
 });
 
@@ -744,16 +746,14 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   );
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
-    .prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc=?5,whatsapp_diagnosed_at=?3,
-    agenda_ready_at=NULL,bot_config=?4 WHERE id=?1`)
-    .bind(
-      workspace.id,
-      'phone-' + workspace.id,
-      new Date().toISOString(),
-      JSON.stringify(configWithChannelFunnels),
-      mockTokenEnc,
-    )
+    .prepare(`UPDATE tenants SET agenda_ready_at=NULL,bot_config=?2 WHERE id=?1`)
+    .bind(workspace.id, JSON.stringify(configWithChannelFunnels))
     .run();
+  connectWhatsAppFixture(db.sqlite, workspace.id, {
+    phone: 'phone-' + workspace.id,
+    token: mockTokenEnc,
+    diagnosedAt: new Date().toISOString(),
+  });
 
   const pending = await status();
   assert.deepEqual(pending.channels.whatsapp.blockers, ['rule']);
@@ -879,11 +879,11 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
     whatsapp: false,
   });
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
-  await db
-    .prepare(`UPDATE tenants SET phone_number_id=?2,access_token_enc=?4,whatsapp_diagnosed_at=?3
-    WHERE id=?1`)
-    .bind(workspace.id, 'phone-' + workspace.id, new Date().toISOString(), mockTokenEnc)
-    .run();
+  connectWhatsAppFixture(db.sqlite, workspace.id, {
+    phone: 'phone-' + workspace.id,
+    token: mockTokenEnc,
+    diagnosedAt: new Date().toISOString(),
+  });
   const configSave = await api(
     env,
     '/api/business/config',
@@ -896,7 +896,7 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
   );
   assert.equal(configSave.status, 200);
   assert.equal((await operational(true)).status, 200);
-  assert.equal((await getTenantById(env.DB, workspace.id))!.whatsapp_ai_enabled, 1);
+  assert.equal((await getTenantById(env.DB, workspace.id))!.whatsapp?.ai_enabled, 1);
   for (const route of ['/api/appointments', '/api/professionals', '/api/agenda/blocks']) {
     const blocked = await api(env, route, workspace.cookie);
     assert.equal(blocked.status, 403);
@@ -923,7 +923,7 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
     assert.doesNotMatch(JSON.stringify(model.body), /Odontologia|<<<AGENDAR/);
     assert.doesNotMatch(automatic?.body.text.body || '', /Agendado|<<<AGENDAR/);
     assert.equal((await operational(false)).status, 200);
-    assert.equal((await getTenantById(env.DB, workspace.id))!.whatsapp_ai_enabled, 0);
+    assert.equal((await getTenantById(env.DB, workspace.id))!.whatsapp?.ai_enabled, 0);
     const calls = network.calls.length;
     await inbound(env, workspace.id);
     assert.equal(network.calls.length, calls);
@@ -1787,7 +1787,7 @@ test('Fila e cron não chamam IA nem enviam mensagens enquanto pausados', async 
   const { db, env } = setup();
   const user = await account(env);
   await ready(db, user.id);
-  await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id=?1').bind(user.id).run();
+  setWhatsAppAiFixture(db.sqlite, user.id, false);
   const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
     new Date(Date.now() + 86400000),
   );
@@ -2328,7 +2328,7 @@ test('Webhook reconhecido ativa vigência sem ligar atendimento despreparado; du
     assert.equal((await signedEvent(env, event)).status, 200);
     let tenant = (await getTenantById(env.DB, user.id))!;
     assert.equal(tenant.commercial_status, 'active');
-    assert.equal(tenant.whatsapp_ai_enabled, 0);
+    assert.equal(tenant.whatsapp?.ai_enabled ?? 0, 0);
     assert.equal((await loadCommercialAccess(env.DB, tenant)).can_operate, false);
     const stale = {
       ...subscriptionEvent(user.id, intent, { status: 'canceled' }),
@@ -2405,7 +2405,7 @@ test('Assinatura ainda pendente de fatura paga não libera período; invoice.pai
     tenant = (await getTenantById(env.DB, user.id))!;
     assert.equal(tenant.commercial_status, 'active');
     assert.equal(tenant.subscription_ends_at, new Date(receipt.period_end * 1000).toISOString());
-    assert.equal(tenant.whatsapp_ai_enabled, 0);
+    assert.equal(tenant.whatsapp?.ai_enabled ?? 0, 0);
     assert.equal((await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n, 2);
   } finally {
     proof.restore();
@@ -2642,9 +2642,7 @@ test('Schema e sequência de migrações garantem integridade, chaves estrangeir
       .get()?.n,
     0,
   );
-  db.sqlite.exec(
-    "INSERT INTO tenants(id,name,phone_number_id) VALUES('t-check','Negócio','50000')",
-  );
+  db.sqlite.exec("INSERT INTO tenants(id,name) VALUES('t-check','Negócio')");
   for (const legacyObjective of ['schedule_free', 'schedule_paid']) {
     assert.throws(() =>
       db.sqlite.exec(
@@ -2689,7 +2687,7 @@ test('Pausa durante a geração impede envio e devolve reserva sem criar consult
   let sent = 0;
   globalThis.fetch = async (input) => {
     if (String(input).includes('anthropic')) {
-      await db.prepare('UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id=?1').bind(user.id).run();
+      setWhatsAppAiFixture(db.sqlite, user.id, false);
       return Response.json(claudeText('Olá!'));
     }
     sent++;
@@ -2994,11 +2992,7 @@ test('Owner login is isolated to the read-only monitoring panel', async () => {
   const { db, env } = setup();
   const ownerEmail = 'owner@pazo.test';
   env.SUPERADMIN_EMAILS = ownerEmail;
-  await db
-    .prepare(
-      "INSERT INTO tenants(id,name,phone_number_id) VALUES ('pazo-owner','Pazo','unconfigured:pazo-owner')",
-    )
-    .run();
+  await db.prepare("INSERT INTO tenants(id,name) VALUES ('pazo-owner','Pazo')").run();
   await db
     .prepare(
       "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES ('pazo-owner',?1,?2,'Owner','superadmin')",
@@ -5226,7 +5220,9 @@ test('Excluir regra compartilhado confirma e pausa ambos os canais', async () =>
     ['whatsapp', 'instagram'],
   );
   await db
-    .prepare('UPDATE tenants SET whatsapp_ai_version=whatsapp_ai_version+1 WHERE id=?1')
+    .prepare(
+      "UPDATE channel_accounts SET ai_version=ai_version+1 WHERE tenant_id=?1 AND channel='whatsapp'",
+    )
     .bind(user.id)
     .run();
   const outdated = await remove(review.confirmation);
@@ -5988,12 +5984,6 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
   assert.equal((await status()).whatsapp.can_operate, true);
   assert.equal((await status()).instagram.can_operate, true);
 
-  const waPhone = 'phone-' + workspace.id;
-  await db
-    .prepare(`INSERT INTO channel_accounts (tenant_id,channel,external_account_id)
-    VALUES (?1,'whatsapp',?2)`)
-    .bind(workspace.id, waPhone)
-    .run();
   await db
     .prepare(`INSERT INTO conversations (id,tenant_id,channel,channel_account_id,external_contact_id,reply_scheduled_for)
     SELECT channel,tenant_id,channel,id,'contato',9999999999999 FROM channel_accounts WHERE tenant_id=?1`)
@@ -6047,10 +6037,12 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
     200,
   );
   assert.equal((await status()).whatsapp.can_operate, true);
-  await db
-    .prepare("UPDATE tenants SET phone_number_id='outro-numero' WHERE id=?1")
-    .bind(workspace.id)
-    .run();
+  db.sqlite
+    .prepare(
+      "UPDATE channel_accounts SET status='disconnected' WHERE tenant_id=? AND channel='whatsapp'",
+    )
+    .run(workspace.id);
+  connectWhatsAppFixture(db.sqlite, workspace.id, { phone: 'outro-numero', generation: 1 });
   assert.equal((await status()).whatsapp.enabled, false);
   assert.equal(
     await db.prepare("SELECT status FROM messages WHERE channel='whatsapp'").first('status'),

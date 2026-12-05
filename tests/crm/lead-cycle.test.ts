@@ -6,6 +6,7 @@ import { ensureConversation } from '../../src/channels';
 import { conversationCrm, recordPaymentClaim, resolvePaymentClaim } from '../../src/crm';
 import { expireStaleLeads } from '../../src/crm/stale-leads';
 import { MockD1Database } from '../helpers/d1-mock';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const day = 86_400_000;
 
@@ -13,10 +14,9 @@ async function setup() {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,phone_number_id,modules_json) VALUES('t','Studio','unconfigured:t',?)`,
-    )
+    .prepare(`INSERT INTO tenants(id,name,modules_json) VALUES('t','Studio',?)`)
     .run(JSON.stringify({ agenda: true, crm: true }));
+  connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const professional = Number(
     db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,active) VALUES('t','Bia',1)`).run()
       .lastInsertRowid,
@@ -36,9 +36,8 @@ async function setup() {
     );
   let contact = 0;
   const conversation = async () => {
-    const id = (
-      await ensureConversation(d1, 't', 'whatsapp', 'unconfigured:t', `5511900${++contact}`)
-    ).id;
+    const id = (await ensureConversation(d1, 't', 'whatsapp', '100200300', `5511900${++contact}`))
+      .id;
     inbound(id);
     return id;
   };

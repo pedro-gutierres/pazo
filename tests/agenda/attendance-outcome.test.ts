@@ -7,6 +7,7 @@ import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome
 import { ensureConversation } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import type { Env } from '../../src/shared/types';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
 const config = {
@@ -38,10 +39,9 @@ async function setup() {
     AUTH_SECRET: 'auth-for-attendance-tests-32-chars',
   } as Env;
   db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,phone_number_id,modules_json,bot_config) VALUES('t','Studio','unconfigured:t',?,?)`,
-    )
+    .prepare(`INSERT INTO tenants(id,name,modules_json,bot_config) VALUES('t','Studio',?,?)`)
     .run(JSON.stringify({ agenda: true, crm: true }), JSON.stringify(config));
+  connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const userId = Number(
     db.sqlite
       .prepare(
@@ -81,13 +81,7 @@ async function setup() {
   let contact = 0;
   const appointment = async (service: string, scheduledAt: string, withConversation = true) => {
     const conversation = withConversation
-      ? await ensureConversation(
-          env.DB,
-          't',
-          'whatsapp',
-          'unconfigured:t',
-          `55119000000${++contact}`,
-        )
+      ? await ensureConversation(env.DB, 't', 'whatsapp', '100200300', `55119000000${++contact}`)
       : null;
     const id = Number(
       db.sqlite

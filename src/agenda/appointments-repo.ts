@@ -111,9 +111,8 @@ export const currentAiWindow = (
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
     AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.agenda_ready_at IS NOT NULL
-      AND ((c.channel='whatsapp' AND t.whatsapp_ai_enabled=1) OR (c.channel='instagram' AND EXISTS (
-        SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
-          AND a.status='connected' AND a.ai_enabled=1)))
+      AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
+        AND a.status='connected' AND a.ai_enabled=1)
       AND t.schedule_mode IS NOT 'request'
       AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
       AND (${
@@ -212,7 +211,8 @@ export async function createAppointment(
             .prepare(`SELECT c.id FROM conversations c
     JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id
     WHERE c.tenant_id=?1 AND c.channel='whatsapp' AND c.external_contact_id=?2
-      AND t.active=1 AND a.external_account_id=t.phone_number_id AND (?3 IS NULL OR a.external_account_id=?3)`)
+      AND t.active=1 AND a.channel='whatsapp' AND a.status='connected'
+      AND (?3 IS NULL OR a.external_account_id=?3)`)
             .bind(tenantId, phone, phoneNumberId ?? null)
             .first<string>('id')
         : null;

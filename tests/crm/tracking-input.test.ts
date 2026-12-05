@@ -4,6 +4,7 @@ import { createSessionToken } from '../../src/account/auth';
 import { ensureConversation } from '../../src/channels';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const tracking = '/api/workspace/tracking';
 const hooks = '/api/workspace/webhooks';
@@ -21,11 +22,12 @@ async function trackingFixture(t: TestContext) {
        VALUES('hook-1',?,'CRM','https://crm.example.com/pazo','["lead.created"]',1)`,
     )
     .run(owner.id);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
   const conversation = await ensureConversation(
     env.DB,
     owner.id,
     'whatsapp',
-    owner.phoneNumberId,
+    '100200300',
     '5511999990000',
   );
   const user = db.sqlite

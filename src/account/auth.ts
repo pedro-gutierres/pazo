@@ -1,6 +1,6 @@
 // Módulo de Autenticação, Sessões e Criptografia de Tokens (Web Crypto API / Cloudflare Workers)
 import { timingSafeEqual } from '../shared/http';
-import type { Env, Tenant } from '../shared/types';
+import type { Env } from '../shared/types';
 import { logError } from '../shared/log';
 
 export interface SessionUser {
@@ -376,10 +376,10 @@ export function isEncryptedTenantToken(stored?: string | null): boolean {
 }
 
 export async function resolveTenantAccessToken(
-  tenant: Pick<Tenant, 'access_token_enc'> | null | undefined,
+  account: { access_token_enc: string | null } | null | undefined,
   env: Env,
 ): Promise<string | null> {
-  const raw = tenant?.access_token_enc?.trim();
+  const raw = account?.access_token_enc?.trim();
   if (raw) {
     if (!raw.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
       logError('TENANT_TOKEN_UNENCRYPTED');

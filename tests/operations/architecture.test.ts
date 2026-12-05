@@ -321,27 +321,23 @@ const DB_TRIGGER_REGISTRY: Record<
   followup_workspace_guard: {
     domain: 'crm',
     category: 'atomic_behavior',
-    reason: 'Cancela follow-ups pendentes ao pausar IA, desativar módulo/conta ou trocar WhatsApp.',
+    reason:
+      'Cancela follow-ups pendentes ao desativar o negócio ou o módulo, ou sem IA no WhatsApp.',
+  },
+  followup_whatsapp_account_guard: {
+    domain: 'crm',
+    category: 'atomic_behavior',
+    reason: 'Cancela follow-ups pendentes ao pausar a IA, desconectar ou trocar o WhatsApp.',
   },
   tracking_workspace_disabled: {
     domain: 'crm',
     category: 'atomic_behavior',
     reason: 'Falha entregas de rastreamento pendentes ao desativar o módulo ou o negócio.',
   },
-  whatsapp_cancel_paused_replies: {
-    domain: 'channels',
-    category: 'atomic_behavior',
-    reason: 'Ao pausar IA WhatsApp, cancela respostas agendadas, encerra runs e libera cota.',
-  },
   whatsapp_health_alert: {
     domain: 'channels',
     category: 'atomic_behavior',
     reason: 'Enfileira alerta ao dono na transição atômica para disconnected com erro.',
-  },
-  whatsapp_revoke_ai_connection: {
-    domain: 'channels',
-    category: 'atomic_behavior',
-    reason: 'Desliga IA WhatsApp e avança versão ao trocar número/WABA ou desconectar.',
   },
   crm_record_inbound: {
     domain: 'crm',
@@ -370,15 +366,17 @@ const DB_TRIGGER_REGISTRY: Record<
     reason:
       'Cancela follow-ups pendentes ao pausar conversa, opt-out, sem consentimento ou etapa inelegível.',
   },
-  instagram_cancel_paused_replies: {
+  channel_cancel_paused_replies: {
     domain: 'channels',
     category: 'atomic_behavior',
-    reason: 'Ao pausar IA ou desconectar Instagram, cancela respostas pendentes e libera cota.',
+    reason:
+      'Ao pausar a IA ou desconectar a conta do canal, cancela respostas pendentes e libera cota.',
   },
-  instagram_revoke_ai_connection: {
+  channel_revoke_ai_connection: {
     domain: 'channels',
     category: 'atomic_behavior',
-    reason: 'Desliga IA Instagram e avança versão ao desconectar ou trocar a conta.',
+    reason:
+      'Desliga a IA e avança a versão ao desconectar, trocar a conta, a WABA ou perder a conexão.',
   },
   attendance_simulation_reserve: {
     domain: 'attendance',

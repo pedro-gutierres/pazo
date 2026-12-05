@@ -27,6 +27,7 @@ import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/tenant-access';
 import { crmStages, recordPaymentClaim } from '../../src/crm';
 import type { Env, InboundJob } from '../../src/shared/types';
+import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
 
 const crm = '/api/workspace/crm';
 const follow = '/api/workspace/followup';
@@ -48,13 +49,7 @@ function setup() {
   return { db, env };
 }
 
-async function tenant(
-  db: MockD1Database,
-  env: Env,
-  id = 'a',
-  tracking = true,
-  activationColumn = 'whatsapp_ai_enabled',
-) {
+async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
   const config = {
     business_name: 'Estúdio',
     hours: 'Segunda 09h',
@@ -62,24 +57,27 @@ async function tenant(
     channels: {
       whatsapp: {
         tone: 'acolhedor',
-        ...(activationColumn === 'whatsapp_ai_enabled' ? { rule_id: id + '-qualify_handoff' } : {}),
+        rule_id: id + '-qualify_handoff',
       },
     },
     initial_consultation: { duration: '30 min' },
     catalog_items: [{ name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' }],
   };
   db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
-    VALUES(?,'Estúdio',?, ?,1,?, ?,datetime('now'),?)`)
+    .prepare(`INSERT INTO tenants(id,name,modules_json,bot_config) VALUES(?,'Estúdio',?,?)`)
     .run(
       id,
-      id === 'a' ? phone : '20202',
-      waba,
       JSON.stringify({ agenda: false, crm: true, followup: true, tracking }),
       JSON.stringify(config),
-      await encryptTenantTokenForEnv('dev-token', env),
     );
-  if (activationColumn === 'whatsapp_ai_enabled') await seedRule(env.DB, id, handoffRule);
+  connectWhatsAppFixture(db.sqlite, id, {
+    phone: id === 'a' ? phone : '20202',
+    waba,
+    aiEnabled: true,
+    diagnosedAt: new Date().toISOString(),
+    token: await encryptTenantTokenForEnv('dev-token', env),
+  });
+  await seedRule(env.DB, id, handoffRule);
 }
 
 async function login(db: MockD1Database, env: Env, role: 'owner' | 'member', workspace = 'a') {
@@ -224,12 +222,12 @@ async function consentAndDraft(
 
 test('seeds default CRM stages on new workspaces and keeps conversations without follow-up anchor jobless', async () => {
   const { db, env } = setup();
-  await tenant(db, env, 'a', true, 'whatsapp_ai_enabled');
-  db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','10101');
-    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_at) VALUES('old','a','whatsapp',1,'5511910000000','2026-11-01 14:00:00');
+  await tenant(db, env, 'a', true);
+  db.sqlite.exec(`INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_at)
+      SELECT 'old','a','whatsapp',account_id,'5511910000000','2026-11-01 14:00:00' FROM whatsapp_accounts WHERE tenant_id='a';
     INSERT INTO messages(tenant_id,channel,conversation_id,external_contact_id,direction,created_at)
       VALUES('a','whatsapp','old','5511910000000','in','2026-11-01 14:00:00')`);
-  await tenant(db, env, 'b', true, 'whatsapp_ai_enabled');
+  await tenant(db, env, 'b', true);
   assert.deepEqual(
     db.sqlite
       .prepare("SELECT name FROM crm_stages WHERE tenant_id='a' ORDER BY position")
@@ -346,15 +344,10 @@ test('members can move cards and register sales with tracking disabled, while st
 });
 
 test('Funil rejeita estágios de outro negócio nos cartões e na edição de estágios', async (t) => {
-  const { env, owner, other, rejectForeignId } = await tenantAccessFixture(t);
+  const { db, env, owner, other, rejectForeignId } = await tenantAccessFixture(t);
+  connectWhatsAppFixture(db.sqlite, other.id, { phone: '100200300' });
   const foreignStage = (await crmStages(env.DB, owner.id)).find((stage) => stage.kind === 'open')!;
-  const local = await ensureConversation(
-    env.DB,
-    other.id,
-    'whatsapp',
-    other.phoneNumberId,
-    patient,
-  );
+  const local = await ensureConversation(env.DB, other.id, 'whatsapp', '100200300', patient);
   await rejectForeignId('PATCH', conversations + '/' + local.id + '/crm', {
     stage_id: foreignStage.id,
   });
@@ -394,14 +387,9 @@ test('Funil rejeita estágios de outro negócio nos cartões e na edição de es
 });
 
 test('Pagamento informado só pode ser confirmado ou descartado pelo negócio que o recebeu', async (t) => {
-  const { env, owner, rejectForeignId } = await tenantAccessFixture(t);
-  const conversation = await ensureConversation(
-    env.DB,
-    owner.id,
-    'whatsapp',
-    owner.phoneNumberId,
-    patient,
-  );
+  const { db, env, owner, rejectForeignId } = await tenantAccessFixture(t);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
+  const conversation = await ensureConversation(env.DB, owner.id, 'whatsapp', '100200300', patient);
   await recordPaymentClaim(env.DB, {
     tenantId: owner.id,
     conversationId: conversation.id,
@@ -757,14 +745,14 @@ test('pausing operational mode cancels the cycle and reactivating does not reins
   const { db, env } = setup();
   await tenant(db, env);
   const draft = await consentAndDraft(db, env, 'pause');
-  db.sqlite.exec("UPDATE tenants SET whatsapp_ai_enabled=0 WHERE id='a'");
+  setWhatsAppAiFixture(db.sqlite, 'a', false);
   assert.equal(
     db.sqlite.prepare('SELECT cancel_reason FROM followup_jobs').get()?.cancel_reason,
     'workspace_paused',
   );
   assert.equal((await draft.owner(draft.target, 'PATCH', { followup_paused: true })).status, 200);
   assert.equal((await draft.owner(draft.target, 'PATCH', { followup_paused: false })).status, 200);
-  db.sqlite.exec("UPDATE tenants SET whatsapp_ai_enabled=1 WHERE id='a'");
+  setWhatsAppAiFixture(db.sqlite, 'a', true);
   await processFollowups(env, undefined, () => fakeTime + 120_000);
   assert.equal(db.sqlite.prepare('SELECT status FROM followup_jobs').get()?.status, 'canceled');
 });

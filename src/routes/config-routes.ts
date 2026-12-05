@@ -53,7 +53,7 @@ export async function handleConfigRoutes(
       return area === 'business'
         ? jsonResponse({ config: cfg } satisfies BusinessConfigResponse)
         : jsonResponse({
-            config: channelConfig(cfg, channel, auth.tenant.phone_number_id),
+            config: channelConfig(cfg, channel, auth.tenant.whatsapp?.phone_number_id),
           } satisfies ChannelConfigResponse);
     }
     if (request.method !== 'PATCH') return jsonResponse({ error: 'Método não permitido' }, 405);
@@ -173,7 +173,7 @@ export async function handleConfigRoutes(
           } satisfies BusinessConfigResponse)
         : jsonResponse({
             success: true,
-            config: channelConfig(config, channel, auth.tenant.phone_number_id),
+            config: channelConfig(config, channel, auth.tenant.whatsapp?.phone_number_id),
           } satisfies ChannelConfigResponse);
     } catch (err) {
       if (err instanceof AppError) throw err;

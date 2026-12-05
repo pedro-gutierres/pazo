@@ -1,5 +1,5 @@
 import { decryptEncryptedTenantTokenForEnv } from '../account';
-import type { Env, Tenant } from '../shared/types';
+import type { Env, WhatsAppAccount } from '../shared/types';
 import { isWhatsAppAccountError } from '../channels';
 import { whatsappRecipient } from '../channels';
 import type { FollowupTemplate, TemplateVariable } from './followup-contract';
@@ -35,12 +35,12 @@ export class FollowupProviderError extends Error {
 }
 
 export async function connectedFollowupToken(
-  tenant: Pick<Tenant, 'access_token_enc' | 'waba_id' | 'phone_number_id'>,
+  account: Pick<WhatsAppAccount, 'access_token_enc' | 'waba_id' | 'phone_number_id'> | null,
   env: Env,
 ) {
   const token =
-    tenant.waba_id && /^\d+$/.test(tenant.phone_number_id)
-      ? await decryptEncryptedTenantTokenForEnv(tenant.access_token_enc, env)
+    account?.waba_id && /^\d+$/.test(account.phone_number_id)
+      ? await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env)
       : null;
   if (!token)
     throw new FollowupProviderError(

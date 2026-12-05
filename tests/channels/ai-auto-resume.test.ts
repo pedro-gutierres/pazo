@@ -4,20 +4,19 @@ import test from 'node:test';
 import { ensureConversation, setChannelAiPaused } from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
 import { MockD1Database } from '../helpers/d1-mock';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 test('A IA volta 12 h depois de uma transferência sem resposta da equipe, e só nesse caso', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,phone_number_id) VALUES('t','Studio','unconfigured:t')`)
-    .run();
+  db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
+  connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const d1 = db as unknown as D1Database;
   const now = Date.parse('2026-12-03T20:00:00Z');
   const handoffAt = '2026-12-03T07:00:00.000Z';
   let n = 0;
   const conversation = async (resumeAt: string | null) => {
-    const id = (await ensureConversation(d1, 't', 'whatsapp', 'unconfigured:t', `55119000${++n}`))
-      .id;
+    const id = (await ensureConversation(d1, 't', 'whatsapp', '100200300', `55119000${++n}`)).id;
     db.sqlite
       .prepare(`UPDATE conversations SET ai_paused=1,handoff_reason='Quer falar com alguém',
         handoff_at=?,ai_resume_at=? WHERE id=?`)

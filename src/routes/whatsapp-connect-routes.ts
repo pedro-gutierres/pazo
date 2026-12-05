@@ -1,9 +1,14 @@
 import type { Env, Tenant } from '../shared/types';
-import { flushWhatsAppAlerts, sendWhatsAppReviewDemo, whatsAppReviewDemo } from '../channels';
+import {
+  disconnectWhatsApp,
+  flushWhatsAppAlerts,
+  sendWhatsAppReviewDemo,
+  whatsAppReviewDemo,
+} from '../channels';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
 import { registrationPinBody, whatsappSignupBody } from '../channels';
-import { disconnectTenantWhatsApp, getTenantById } from '../account';
+import { getTenantById } from '../account';
 import {
   finishWhatsAppSignup,
   pendingWhatsAppSignup,
@@ -79,7 +84,7 @@ export async function handleWhatsAppConnectRoutes(
           ? await pendingWhatsAppSignup(env, current.id, dbUser.id)
           : null,
       sync:
-        current.wa_connection_mode === 'coexistence'
+        current.whatsapp?.connection_mode === 'coexistence'
           ? await whatsappSyncStatus(env.DB, current)
           : [],
     };
@@ -137,7 +142,7 @@ export async function handleWhatsAppConnectRoutes(
       const body = await readJsonBody(request, whatsappSignupBody, bodyLimit);
       await finishWhatsAppSignup(env, tenant, dbUser.id, body);
       const updated = await getTenantById(env.DB, tenant.id);
-      if (updated?.wa_connection_mode === 'coexistence' && ctx) {
+      if (updated?.whatsapp?.connection_mode === 'coexistence' && ctx) {
         ctx.waitUntil(
           processWhatsAppSyncRequests(env, tenant.id).catch((error) =>
             logError('WA_SYNC_START_FAILED', { tenant_id: tenant.id, channel: 'whatsapp', error }),
@@ -151,7 +156,7 @@ export async function handleWhatsAppConnectRoutes(
       );
     }
 
-    if (await disconnectTenantWhatsApp(env.DB, tenant.id)) {
+    if (await disconnectWhatsApp(env.DB, tenant.id)) {
       await flushWhatsAppAlerts(env, tenant.id).catch((error) =>
         logError('WHATSAPP_HEALTH_ALERT_FAILED', {
           tenant_id: tenant.id,

@@ -3,15 +3,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { ensureConversation } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 async function setup(modules = { crm: true }) {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,phone_number_id,modules_json) VALUES('t','Studio','unconfigured:t',?)`,
-    )
+    .prepare(`INSERT INTO tenants(id,name,modules_json) VALUES('t','Studio',?)`)
     .run(JSON.stringify(modules));
+  connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const d1 = db as unknown as D1Database;
   let question = 0;
   const answer = (conversationId: string) => {
@@ -38,7 +38,7 @@ async function setup(modules = { crm: true }) {
         .get('t', slugName) as { id: string }
     ).id;
   const conversation = async (contact: string) =>
-    (await ensureConversation(d1, 't', 'whatsapp', 'unconfigured:t', contact)).id;
+    (await ensureConversation(d1, 't', 'whatsapp', '100200300', contact)).id;
   return { db, answer, stage, slug, conversation };
 }
 

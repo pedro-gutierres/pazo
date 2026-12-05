@@ -180,8 +180,8 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
       !context ||
       !tenant ||
       !(await loadCommercialAccess(env.DB, tenant)).can_operate ||
-      tenant.phone_number_id !== context.phone_number_id ||
-      tenant.waba_id !== context.waba_id
+      tenant.whatsapp?.phone_number_id !== context.phone_number_id ||
+      tenant.whatsapp.waba_id !== context.waba_id
     ) {
       await settleFollowupJob(env.DB, job, clock(), 'canceled', 'conversation_ineligible');
       return;
@@ -200,7 +200,8 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
       await settleFollowupJob(env.DB, job, clock(), 'pending', undefined, before!);
       return;
     }
-    const token = await connectedFollowupToken(tenant, env);
+    const whatsapp = tenant.whatsapp;
+    const token = await connectedFollowupToken(whatsapp, env);
     const message = await prepare(env, job, context, tenant, token, limiter);
     const result = await limiter.run(async () => {
       const now = clock();
@@ -210,7 +211,7 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
       if (!(await beginFollowupSend(env.DB, job, now, context.last_inbound_at))) return {};
       started = true;
       return {
-        id: await observeWhatsAppSend(env, tenant, () =>
+        id: await observeWhatsAppSend(env, whatsapp, () =>
           sendFollowupMessage(
             env,
             context.phone_number_id,
