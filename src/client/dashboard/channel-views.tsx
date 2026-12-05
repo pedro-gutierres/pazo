@@ -31,89 +31,10 @@ export function WhatsappConnectionView({ hidden }: { hidden: boolean }) {
       id="viewSettings"
       class={`${hidden ? 'hidden ' : ''}flex-1 overflow-y-auto relative`}
     >
-      <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
-        <section class={card} id="settingsWhatsappCard" aria-labelledby="settingsWhatsappTitle">
-          <ChannelTitle id="settingsWhatsappTitle" channel="whatsapp">
-            Número do WhatsApp
-          </ChannelTitle>
-          <div class="flex flex-col gap-1">
-            <p id="settingsWhatsappStatus" class={status}>
-              Verificando conexão…
-            </p>
-            <p id="settingsWhatsappNotice" class={`${pz.hint} empty:hidden`} role="status"></p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" id="btnLaunchEmbeddedSignup" class={pz.primary} disabled>
-              Conectar WhatsApp
-            </button>
-            <button type="button" id="btnWhatsappPin" class={pz.secondary} hidden>
-              Ver PIN de registro
-            </button>
-            <button type="button" id="btnDisconnectWhatsapp" class={pz.secondary} hidden>
-              Desconectar
-            </button>
-          </div>
-          <p id="settingsWhatsappHint" class={pz.hint}>
-            Use um número novo ou conecte o número que você já usa no WhatsApp Business.
-          </p>
-          <p id="settingsWhatsappSync" class={pz.hint} role="status" hidden></p>
-          <dialog
-            id="whatsappPinDialog"
-            class="pz-tracking-dialog pz-root font-pz text-pz-ink w-full max-w-sm rounded-xl border border-pz-line bg-pz-panel p-5"
-            aria-labelledby="whatsappPinTitle"
-          >
-            <div class="flex flex-col gap-4">
-              <h3 id="whatsappPinTitle" class="m-0 text-base font-semibold text-pz-ink">
-                PIN de registro do WhatsApp
-              </h3>
-              <form id="whatsappPinForm" class="flex flex-col gap-3">
-                <p class={pz.hint}>Confirme sua senha para ver o PIN deste número.</p>
-                <div class={pz.field}>
-                  <label for="whatsappPinPassword">Senha atual</label>
-                  <input
-                    class={pz.control}
-                    id="whatsappPinPassword"
-                    name="currentPassword"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    maxLength={128}
-                  />
-                </div>
-                <button id="whatsappPinSubmit" class={`${pz.primary} self-start`} type="submit">
-                  Mostrar PIN
-                </button>
-              </form>
-              <p
-                id="whatsappPinResult"
-                class="m-0 text-sm text-pz-ink empty:hidden"
-                role="status"
-              ></p>
-              <form method="dialog" class="flex justify-end border-t border-pz-line pt-4">
-                <button type="submit" class={pz.secondary}>
-                  Fechar
-                </button>
-              </form>
-            </div>
-          </dialog>
-          <div
-            id="whatsappReviewDemo"
-            class="flex flex-col gap-2 border-t border-pz-line pt-4"
-            hidden
-          >
-            <h3 class="m-0 text-sm font-semibold text-pz-ink">Envio de teste para a Meta</h3>
-            <p id="whatsappReviewDemoHint" class={pz.hint}></p>
-            <button type="button" id="btnWhatsAppReviewDemo" class={`${pz.secondary} self-start`}>
-              Enviar mensagem de teste
-            </button>
-            <p
-              id="whatsappReviewDemoResult"
-              class="m-0 break-all text-sm text-pz-ink"
-              role="status"
-            ></p>
-          </div>
-        </section>
-      </div>
+      <div
+        id="whatsappSettingsRoot"
+        class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
+      />
     </section>
   );
 }

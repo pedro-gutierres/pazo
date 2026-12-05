@@ -471,6 +471,45 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
   }
 });
 
+test('O PIN do WhatsApp fica na janela que pediu a confirmação de senha', async () => {
+  const window = await dom(inboxHtml(undefined, 'ana', 'loja'), ['inbox/core']);
+  try {
+    const { document: doc } = window;
+    let answer: ((response: Response) => void) | undefined;
+    const result = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    window.fetch = (async (path: string, options?: RequestInit) => {
+      if (path === '/api/channels/whatsapp/status') {
+        return window.Response.json({
+          whatsapp: { configured: true, can_reveal_pin: true },
+          canManageWorkspace: true,
+        });
+      }
+      assert.equal(path, '/api/channels/whatsapp/registration-pin');
+      assert.deepEqual(JSON.parse(String(options?.body)), { currentPassword: 'senha-de-teste' });
+      return result;
+    }) as any;
+    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
+    doc.querySelector<HTMLButtonElement>('#btnWhatsappPin')!.click();
+    const dialog = doc.querySelector<HTMLDialogElement>('#whatsappPinDialog')!;
+    const field = doc.querySelector<HTMLInputElement>('#whatsappPinPassword')!;
+    assert.equal(dialog.open, true);
+    field.value = 'senha-de-teste';
+    doc
+      .querySelector<HTMLFormElement>('#whatsappPinForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(field.value, '');
+    dialog.close();
+    await window.happyDOM.whenAsyncComplete();
+    answer?.(window.Response.json({ pin: '123456' }) as any);
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(doc.getElementById('whatsappPinResult')!.textContent, '');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('business fields, attendance base, offers and WhatsApp instructions live in their respective pages', async () => {
   const window = await dom(INBOX_HTML, []);
   try {

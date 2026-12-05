@@ -1,3 +1,8 @@
+import { effect, signal } from '@preact/signals';
+import { h } from 'preact';
+import { mountScreen } from './components/mount';
+import { WhatsAppSettings, type WhatsAppSettingsState } from './channels/whatsapp-settings';
+import { sidebarPage } from './core/state';
 import { applyCommercialLocks, loadOnboarding } from './onboarding-page';
 import { showToast } from './core/feedback';
 import { runConfirmedAction } from './confirmation-ui';
@@ -24,11 +29,32 @@ let esExchangeStarted = false;
 let esGraceTimer: ReturnType<typeof setTimeout> | null = null;
 let esBusy = false;
 let esNotice = '';
+let statusError = false;
+const settings = signal<WhatsAppSettingsState>({
+  connection: 'Verificando conexão…',
+  notice: '',
+  connectLabel: 'Conectar WhatsApp',
+  connectDisabled: true,
+  connected: false,
+  pending: false,
+  busy: false,
+  canDisconnect: false,
+  canRevealPin: false,
+  sync: '',
+  demoRecipientEnd: '',
+  demoPending: false,
+  demoResult: '',
+  pinOpen: false,
+  pinPending: false,
+  pinNotice: '',
+});
+
+function updateSettings(update: Partial<WhatsAppSettingsState>) {
+  settings.value = { ...settings.value, ...update };
+}
 
 async function loadBusinessSettingsView() {
-  const demo = document.getElementById('whatsappReviewDemo');
-  const demoHint = document.getElementById('whatsappReviewDemoHint');
-  if (demo) demo.hidden = true;
+  updateSettings({ demoRecipientEnd: '' });
   try {
     const res = await apiFetch('/api/channels/whatsapp/status');
     if (res.status === 401) {
@@ -40,109 +66,73 @@ async function loadBusinessSettingsView() {
     whatsappConnectionState = data.whatsapp;
     canManageWorkspaceState = Boolean(data.canManageWorkspace);
     canConnectOAuthState = data.canConnectOAuth !== false;
-    if (demo && demoHint && data.reviewDemo?.recipientEnd) {
-      demoHint.textContent =
-        'Envia o modelo Olá, Mundo pelo número de teste da Meta para o WhatsApp final ' +
-        data.reviewDemo.recipientEnd +
-        '.';
-      demo.hidden = false;
-    }
+    updateSettings({ demoRecipientEnd: data.reviewDemo?.recipientEnd || '' });
+    statusError = false;
     esNotice = '';
     renderWhatsappSettingsCard();
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Não foi possível consultar o WhatsApp.';
-    const noticeEl = document.getElementById('settingsWhatsappNotice');
-    if (noticeEl) noticeEl.textContent = message;
-    const connectBtn = document.getElementById(
-      'btnLaunchEmbeddedSignup',
-    ) as HTMLButtonElement | null;
-    if (connectBtn) connectBtn.disabled = true;
+    statusError = true;
+    esNotice = message;
+    renderWhatsappSettingsCard();
     showToast(message, 'rose');
   }
 }
 
 function renderWhatsappSettingsCard() {
   const wa = whatsappConnectionState;
-  if (!wa) return;
-
-  const statusEl = document.getElementById('settingsWhatsappStatus');
-  const noticeEl = document.getElementById('settingsWhatsappNotice');
-  const connectBtn = document.getElementById('btnLaunchEmbeddedSignup') as HTMLButtonElement | null;
-  const disconnectBtn = document.getElementById(
-    'btnDisconnectWhatsapp',
-  ) as HTMLButtonElement | null;
-
-  const es = wa.embedded_signup;
-  const esEnabled = Boolean(es?.enabled);
-  const pending = wa.pending_signup_id;
+  if (!wa) {
+    updateSettings({ notice: esNotice, connectDisabled: true });
+    return;
+  }
+  const esEnabled = Boolean(wa.embedded_signup?.enabled);
+  const pending = Boolean(wa.pending_signup_id);
   const needsReconnect = Boolean(
     wa.configured && (wa.health_status === 'disconnected' || wa.health_status === 'error'),
   );
   const connected = Boolean(wa.configured && !needsReconnect);
-
-  if (statusEl) {
-    if (connected) {
-      const details = [wa.display_phone_number, wa.verified_name].filter(Boolean).join(' · ');
-      const label =
-        wa.connection_mode === 'coexistence' ? 'Conectado com Coexistência' : 'Conectado';
-      statusEl.textContent = details ? label + ' · ' + details : label;
-    } else if (needsReconnect) {
-      statusEl.textContent = 'Reconexão necessária';
-    } else {
-      statusEl.textContent = 'Desconectado';
-    }
-  }
-
-  if (connectBtn) {
-    connectBtn.textContent = esBusy
+  const connectedLabel =
+    wa.connection_mode === 'coexistence' ? 'Conectado com Coexistência' : 'Conectado';
+  const notice =
+    esNotice ||
+    (!canManageWorkspaceState
+      ? 'Somente o responsável pela conta pode conectar ou desconectar o número.'
+      : !canConnectOAuthState && !connected
+        ? 'A conexão inicial do WhatsApp com a Meta deve ser feita pelo titular no painel principal (pazo.dev).'
+        : !esEnabled && !connected
+          ? 'A conexão com o WhatsApp está indisponível neste ambiente.'
+          : pending
+            ? 'Continue a conexão para concluir a configuração na Meta.'
+            : needsReconnect
+              ? 'Reconecte o número para voltar a receber e enviar mensagens.'
+              : '');
+  updateSettings({
+    connection: connected
+      ? [connectedLabel, wa.display_phone_number, wa.verified_name].filter(Boolean).join(' · ')
+      : needsReconnect
+        ? 'Reconexão necessária'
+        : 'Desconectado',
+    notice,
+    connectLabel: esBusy
       ? 'Aguardando janela da Meta…'
       : pending
         ? 'Continuar conexão'
         : needsReconnect
           ? 'Reconectar WhatsApp'
-          : 'Conectar WhatsApp';
-    connectBtn.hidden = connected && !pending;
-    connectBtn.disabled = esBusy || !canManageWorkspaceState || !canConnectOAuthState || !esEnabled;
-  }
-
-  if (disconnectBtn) {
-    disconnectBtn.hidden = !(wa.configured && canManageWorkspaceState);
-    disconnectBtn.disabled = esBusy;
-  }
-
-  if (noticeEl) {
-    if (esNotice) {
-      noticeEl.textContent = esNotice;
-    } else if (!canManageWorkspaceState) {
-      noticeEl.textContent =
-        'Somente o responsável pela conta pode conectar ou desconectar o número.';
-    } else if (!canConnectOAuthState && !connected) {
-      noticeEl.textContent =
-        'A conexão inicial do WhatsApp com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
-    } else if (!esEnabled && !connected) {
-      noticeEl.textContent = 'A conexão com o WhatsApp está indisponível neste ambiente.';
-    } else if (pending) {
-      noticeEl.textContent = 'Continue a conexão para concluir a configuração na Meta.';
-    } else if (needsReconnect) {
-      noticeEl.textContent = 'Reconecte o número para voltar a receber e enviar mensagens.';
-    } else {
-      noticeEl.textContent = '';
-    }
-  }
-  const pinButton = document.getElementById('btnWhatsappPin') as HTMLButtonElement | null;
-  if (pinButton) {
-    pinButton.hidden = !wa.can_reveal_pin;
-    pinButton.disabled = esBusy;
-  }
-  const hint = document.getElementById('settingsWhatsappHint');
-  if (hint) hint.hidden = connected;
+          : 'Conectar WhatsApp',
+    connected,
+    pending,
+    busy: esBusy,
+    connectDisabled:
+      esBusy || statusError || !canManageWorkspaceState || !canConnectOAuthState || !esEnabled,
+    canRevealPin: Boolean(wa.can_reveal_pin),
+    canDisconnect: Boolean(wa.configured && canManageWorkspaceState),
+  });
   renderSyncStatus(wa);
 }
 
 function renderSyncStatus(wa: WhatsAppConnectionStatus) {
-  const status = document.getElementById('settingsWhatsappSync');
-  if (!status) return;
   clearTimeout(syncTimer);
   const labels: Record<string, string> = {
     pending: 'Aguardando início',
@@ -154,8 +144,7 @@ function renderSyncStatus(wa: WhatsAppConnectionStatus) {
     canceled: 'Importação interrompida',
   };
   const sync = wa.sync ?? [];
-  status.hidden = sync.length === 0;
-  status.textContent = sync
+  const description = sync
     .map((item) => {
       const name = item.kind === 'history' ? 'Histórico' : 'Contatos';
       return (
@@ -166,9 +155,10 @@ function renderSyncStatus(wa: WhatsAppConnectionStatus) {
       );
     })
     .join('  |  ');
+  updateSettings({ sync: description });
   if (sync.some((item) => ['pending', 'requesting', 'syncing'].includes(item.status))) {
     syncTimer = setTimeout(async () => {
-      if (document.getElementById('viewSettings')?.classList.contains('hidden') || esBusy) return;
+      if (sidebarPage.value?.view !== 'viewSettings' || esBusy) return;
       try {
         const response = await apiFetch('/api/channels/whatsapp/status');
         if (response.ok && whatsappConnectionState === wa && !esBusy) {
@@ -416,32 +406,21 @@ async function launchMetaEmbeddedSignup() {
   }
 }
 
-const pinDialog = document.getElementById('whatsappPinDialog') as HTMLDialogElement | null;
-const pinForm = document.getElementById('whatsappPinForm') as HTMLFormElement | null;
-const pinPassword = document.getElementById('whatsappPinPassword') as HTMLInputElement | null;
-const pinResult = document.getElementById('whatsappPinResult');
 let pinView = 0;
 
 function openWhatsAppPin() {
-  if (whatsappConnectionState?.can_reveal_pin && pinDialog && !pinDialog.open)
-    pinDialog.showModal();
+  if (whatsappConnectionState?.can_reveal_pin) updateSettings({ pinOpen: true });
 }
 
-pinDialog?.addEventListener('close', () => {
+function closeWhatsAppPin() {
   pinView++;
-  pinForm?.reset();
-  if (pinResult) pinResult.textContent = '';
-});
-pinForm?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (!pinPassword || !pinResult) return;
-  const submit = document.getElementById('whatsappPinSubmit') as HTMLButtonElement | null;
-  if (submit?.disabled) return;
-  if (submit) submit.disabled = true;
+  updateSettings({ pinOpen: false, pinPending: false, pinNotice: '' });
+}
+
+async function submitPinPassword(currentPassword: string) {
+  if (settings.value.pinPending || !settings.value.pinOpen) return;
   const view = ++pinView;
-  pinResult.textContent = 'Verificando senha…';
-  const currentPassword = pinPassword.value;
-  pinPassword.value = '';
+  updateSettings({ pinPending: true, pinNotice: 'Verificando senha…' });
   try {
     const response = await apiFetch('/api/channels/whatsapp/registration-pin', {
       method: 'POST',
@@ -449,19 +428,18 @@ pinForm?.addEventListener('submit', async (event) => {
       body: JSON.stringify({ currentPassword }),
     });
     const data = await response.json();
-    if (view === pinView && pinDialog?.open)
-      pinResult.textContent = response.ok ? 'PIN de registro · ' + data.pin : data.error;
+    if (view === pinView)
+      updateSettings({ pinNotice: response.ok ? 'PIN de registro · ' + data.pin : data.error });
   } catch {
     if (view === pinView)
-      pinResult.textContent = 'Não foi possível consultar o PIN. Tente novamente.';
+      updateSettings({ pinNotice: 'Não foi possível consultar o PIN. Tente novamente.' });
   } finally {
-    if (submit) submit.disabled = false;
+    if (view === pinView) updateSettings({ pinPending: false });
   }
-});
+}
 
-async function handleDisconnectWhatsApp() {
+async function handleDisconnectWhatsApp(opener?: HTMLButtonElement) {
   if (!canManageWorkspaceState || esBusy) return;
-  const opener = document.getElementById('btnDisconnectWhatsapp') || undefined;
   await runConfirmedAction(
     {
       title: 'Desconectar o WhatsApp?',
@@ -499,40 +477,53 @@ async function handleDisconnectWhatsApp() {
   );
 }
 
-document.getElementById('btnLaunchEmbeddedSignup')?.addEventListener('click', () => {
-  void launchMetaEmbeddedSignup();
-});
-document.getElementById('btnWhatsappPin')?.addEventListener('click', () => {
-  openWhatsAppPin();
-});
-document.getElementById('btnDisconnectWhatsapp')?.addEventListener('click', () => {
-  void handleDisconnectWhatsApp();
-});
-document.getElementById('btnWhatsAppReviewDemo')?.addEventListener('click', async (event) => {
-  const button = event.currentTarget as HTMLButtonElement;
-  const result = document.getElementById('whatsappReviewDemoResult');
-  if (button.disabled || !result) return;
-  button.disabled = true;
-  result.textContent = 'Enviando mensagem de teste…';
+async function sendReviewDemo() {
+  if (settings.value.demoPending) return;
+  updateSettings({ demoPending: true, demoResult: 'Enviando mensagem de teste…' });
   try {
     const response = await apiFetch('/api/channels/whatsapp/review-demo', { method: 'POST' });
     const data = await response.json();
-    if (response.ok && data.messageId) {
-      result.textContent =
-        'Envio aceito pela Meta. Confira a entrega nos eventos do webhook. ID da mensagem: ' +
-        data.messageId;
-    } else {
-      result.textContent =
-        (data.error || 'Não foi possível confirmar o envio.') +
-        (Number.isInteger(data.code) ? ' Código da Meta: ' + data.code + '.' : '');
-    }
+    const demoResult =
+      response.ok && data.messageId
+        ? 'Envio aceito pela Meta. Confira a entrega nos eventos do webhook. ID da mensagem: ' +
+          data.messageId
+        : (data.error || 'Não foi possível confirmar o envio.') +
+          (Number.isInteger(data.code) ? ' Código da Meta: ' + data.code + '.' : '');
+    updateSettings({ demoResult });
   } catch {
-    result.textContent =
-      'Não foi possível confirmar o envio. Confira os eventos antes de tentar de novo.';
+    updateSettings({
+      demoResult: 'Não foi possível confirmar o envio. Confira os eventos antes de tentar de novo.',
+    });
   } finally {
-    button.disabled = false;
+    updateSettings({ demoPending: false });
   }
-});
+}
+
+const settingsRoot = document.getElementById('whatsappSettingsRoot');
+if (settingsRoot) {
+  effect(() => {
+    mountScreen(
+      settingsRoot,
+      h(WhatsAppSettings, {
+        state: settings.value,
+        onConnect: () => {
+          void launchMetaEmbeddedSignup();
+        },
+        onDisconnect: (opener) => {
+          void handleDisconnectWhatsApp(opener);
+        },
+        onOpenPin: openWhatsAppPin,
+        onClosePin: closeWhatsAppPin,
+        onPinPassword: (password) => {
+          void submitPinPassword(password);
+        },
+        onDemo: () => {
+          void sendReviewDemo();
+        },
+      }),
+    );
+  });
+}
 
 export {
   loadBusinessSettingsView,
