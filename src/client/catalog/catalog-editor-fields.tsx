@@ -1,0 +1,430 @@
+import type { PartialInputHTMLAttributes } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import {
+  catalogCurrencies,
+  productFulfillmentLabel,
+  productInstructionsLabel,
+  productLinkLabel,
+  productPaymentInstructionsLimit,
+  servicePaymentInstructionsLimit,
+  servicePaymentMethods,
+} from '../../catalog/catalog-contract';
+import {
+  Button,
+  controlClass,
+  cx,
+  FieldShell,
+  HelpButton,
+  PanelSection,
+  SelectControl,
+} from '../components';
+import {
+  type CatalogEditorState,
+  type CatalogScreenActions,
+  type CatalogScreenRefs,
+  type CatalogSection,
+  productHelp,
+} from './catalog-types';
+
+type FilteredInputProps = Omit<
+  PartialInputHTMLAttributes<HTMLInputElement>,
+  'type' | 'class' | 'role' | 'list'
+> & {
+  class?: string;
+  /** Caracteres aceitos ao digitar ou colar. */
+  chars: RegExp;
+  /** Formato aceito para o valor inteiro; fora dele, volta ao último valor válido. */
+  format: RegExp;
+};
+
+/** Campo de texto que só aceita números no formato indicado. */
+function FilteredInput({ chars, format, class: className, ...rest }: FilteredInputProps) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const element = input.current;
+    if (!element) return;
+    let last = element.value;
+    const before = (event: InputEvent) => {
+      if (event.data && !chars.test(event.data)) event.preventDefault();
+    };
+    const change = () => {
+      if (format.test(element.value)) last = element.value;
+      else element.value = last;
+    };
+    element.addEventListener('beforeinput', before);
+    element.addEventListener('input', change);
+    return () => {
+      element.removeEventListener('beforeinput', before);
+      element.removeEventListener('input', change);
+    };
+  }, []);
+  return <input ref={input} type="text" class={cx(controlClass, 'h-11', className)} {...rest} />;
+}
+
+function PriceFields({
+  kind,
+  values,
+  hidden,
+  required,
+}: {
+  kind: CatalogSection;
+  values: Record<string, string>;
+  hidden?: boolean;
+  required?: boolean;
+}) {
+  const price = `catalog-${kind}-price`;
+  const currency = `catalog-${kind}-currency`;
+  return (
+    <div class="grid grid-cols-[minmax(0,10rem)_6.5rem] gap-3" data-catalog-price hidden={hidden}>
+      <FieldShell id={price} label="Preço">
+        <FilteredInput
+          id={price}
+          name="price"
+          inputMode="decimal"
+          pattern="[0-9]+([.,][0-9]{1,2})?"
+          maxLength={300}
+          placeholder="0,00"
+          defaultValue={values.price}
+          disabled={hidden}
+          required={required}
+          chars={/^[0-9.,]+$/}
+          format={/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/}
+        />
+      </FieldShell>
+      <FieldShell id={currency} label="Moeda">
+        <SelectControl
+          id={currency}
+          name="currency"
+          labelledBy={`${currency}-label`}
+          defaultValue={values.currency}
+          disabled={hidden}
+          options={catalogCurrencies.map((value) => ({ value, label: value }))}
+        />
+      </FieldShell>
+    </div>
+  );
+}
+
+function PricingField({
+  kind,
+  editor,
+  actions,
+  help,
+}: {
+  kind: CatalogSection;
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+  help?: string;
+}) {
+  const id = `catalog-${kind}-pricing`;
+  return (
+    <FieldShell
+      id={id}
+      label="Condição de pagamento"
+      help={help}
+      helpSymbol={help ? 'i' : undefined}
+    >
+      <SelectControl
+        id={id}
+        name="pricing"
+        labelledBy={`${id}-label`}
+        defaultValue={editor.values.pricing}
+        onChange={(event) => actions.onPricing(event.currentTarget.value)}
+        options={[
+          { value: '', label: 'Selecione' },
+          { value: 'paid', label: 'Pago' },
+          { value: 'free', label: 'Gratuito' },
+        ]}
+      />
+    </FieldShell>
+  );
+}
+
+export function ProductFields({
+  editor,
+  actions,
+}: {
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+}) {
+  const fulfillment = productFulfillmentLabel(editor.productType);
+  const digital = editor.productType === 'digital';
+  const showFulfillment = digital || editor.customDelivery;
+  const free = editor.pricing === 'free';
+  const linkLabel = productLinkLabel(free ? 'free' : 'paid');
+  return (
+    <PanelSection title={free ? 'Entrega' : 'Venda'}>
+      <FieldShell id="catalog-product-kind" label="Tipo" class="sm:max-w-xs">
+        <SelectControl
+          id="catalog-product-kind"
+          name="kind"
+          labelledBy="catalog-product-kind-label"
+          defaultValue={editor.productType}
+          onChange={(event) =>
+            actions.onProductType(event.currentTarget.value === 'digital' ? 'digital' : 'physical')
+          }
+          options={[
+            { value: 'physical', label: 'Produto físico' },
+            { value: 'digital', label: 'Produto digital' },
+          ]}
+        />
+      </FieldShell>
+      <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
+        <PricingField kind="product" editor={editor} actions={actions} />
+        <PriceFields kind="product" values={editor.values} hidden={free} />
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <label for="catalog-product-checkout" class="text-sm font-medium text-pz-ink">
+            {linkLabel}
+          </label>
+          <label class="flex cursor-pointer items-center gap-2 text-[13px] text-pz-muted">
+            <input
+              type="checkbox"
+              name="no_checkout_url"
+              defaultChecked={editor.noCheckout}
+              onChange={(event) => actions.onNoCheckout(event.currentTarget.checked)}
+              class="h-4 w-4 accent-[var(--pz-primary)]"
+            />
+            {`O produto não possui ${linkLabel.toLocaleLowerCase('pt-BR')}`}
+          </label>
+        </div>
+        <input
+          id="catalog-product-checkout"
+          type="url"
+          name="checkout_url"
+          maxLength={2048}
+          placeholder="https://"
+          defaultValue={editor.values.checkout_url}
+          disabled={editor.noCheckout}
+          class={cx(controlClass, 'h-11')}
+        />
+      </div>
+      <label class="flex flex-col gap-1.5" hidden={!editor.noCheckout}>
+        <span class="text-sm font-medium text-pz-ink">
+          {productInstructionsLabel(free ? 'free' : 'paid')}
+        </span>
+        <textarea
+          name="payment_instructions"
+          maxLength={productPaymentInstructionsLimit}
+          rows={3}
+          defaultValue={editor.values.payment_instructions}
+          disabled={!editor.noCheckout}
+          class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
+        />
+      </label>
+      {!digital && (
+        <div class="flex items-center gap-1.5">
+          <label class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink">
+            <input
+              id="catalog-product-custom-delivery"
+              type="checkbox"
+              checked={editor.customDelivery}
+              onChange={(event) => actions.onCustomDelivery(event.currentTarget.checked)}
+              class="h-4 w-4 accent-[var(--pz-primary)]"
+            />
+            Este produto tem uma condição de entrega diferente
+          </label>
+          <HelpButton title="Condição de entrega" text={productHelp.physical} />
+        </div>
+      )}
+      {/* Escondido e desativado (fora do envio) quando o físico segue as Configurações; o texto fica guardado. */}
+      <FieldShell
+        id="catalog-product-fulfillment"
+        label={fulfillment}
+        help={digital ? productHelp.digital : undefined}
+        hidden={!showFulfillment}
+      >
+        <textarea
+          id="catalog-product-fulfillment"
+          name="fulfillment"
+          maxLength={1000}
+          rows={3}
+          defaultValue={editor.values.fulfillment}
+          disabled={!showFulfillment}
+          placeholder={
+            digital ? undefined : 'Ex.: Só retirada no local; feito sob encomenda em até 10 dias.'
+          }
+          class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
+        />
+      </FieldShell>
+    </PanelSection>
+  );
+}
+
+export function ServiceFields({
+  editor,
+  actions,
+  refs,
+}: {
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+  refs?: CatalogScreenRefs;
+}) {
+  const paid = editor.pricing === 'paid';
+  const free = editor.pricing === 'free';
+  const details = paid && editor.advance;
+  return (
+    <>
+      <PanelSection title="Atendimento">
+        <div class="grid gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]">
+          <FieldShell id="catalog-service-duration" label="Duração em minutos">
+            <FilteredInput
+              id="catalog-service-duration"
+              name="duration"
+              inputMode="numeric"
+              pattern="[0-9]{1,3}"
+              maxLength={3}
+              required
+              placeholder="30"
+              defaultValue={editor.values.duration}
+              chars={/^[0-9]+$/}
+              format={/^[0-9]{0,3}$/}
+            />
+          </FieldShell>
+          <FieldShell id="catalog-service-modality" label="Modalidade">
+            <SelectControl
+              id="catalog-service-modality"
+              name="modality"
+              labelledBy="catalog-service-modality-label"
+              required
+              data-required-message="Selecione a modalidade do serviço."
+              defaultValue={editor.values.modality}
+              options={[
+                { value: '', label: 'Selecione' },
+                { value: 'presencial', label: 'Presencial' },
+                { value: 'online', label: 'Online' },
+                { value: 'ambos', label: 'Presencial e Online' },
+              ]}
+            />
+          </FieldShell>
+        </div>
+      </PanelSection>
+      <PanelSection title="Pagamento">
+        <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
+          <PricingField
+            kind="service"
+            editor={editor}
+            actions={actions}
+            help={editor.pricingHelp}
+          />
+          <PriceFields kind="service" values={editor.values} hidden={free} required={paid} />
+        </div>
+        <div
+          class="flex flex-col gap-4 border-t border-pz-line pt-4"
+          data-service-payment
+          hidden={!paid}
+        >
+          <FieldShell
+            id="catalog-service-advance"
+            label="O pagamento deste serviço é feito de forma antecipada?"
+            class="sm:max-w-md"
+          >
+            <SelectControl
+              id="catalog-service-advance"
+              name="advance_payment"
+              labelledBy="catalog-service-advance-label"
+              defaultValue={editor.advance ? 'yes' : 'no'}
+              disabled={!paid}
+              onChange={(event) => actions.onAdvance(event.currentTarget.value === 'yes')}
+              options={[
+                { value: 'no', label: 'Não' },
+                { value: 'yes', label: 'Sim' },
+              ]}
+            />
+          </FieldShell>
+          <div class="flex flex-col gap-4" data-service-payment-details hidden={!details}>
+            <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">
+                Formas de pagamento antecipado
+              </legend>
+              <div class="flex flex-wrap gap-x-5 gap-y-2">
+                {servicePaymentMethods.map((method) => (
+                  <label
+                    key={method}
+                    class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      name="payment_methods"
+                      value={method}
+                      defaultChecked={editor.paymentMethods.includes(method)}
+                      disabled={!details}
+                      class="h-4 w-4 accent-[var(--pz-primary)]"
+                    />
+                    {method}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-sm font-medium text-pz-ink">
+                Detalhe como funciona esse pagamento
+              </span>
+              <textarea
+                name="payment_instructions"
+                maxLength={servicePaymentInstructionsLimit}
+                rows={3}
+                placeholder="Ex.: cobramos 30% por Pix para reservar. O restante é pago no dia do atendimento."
+                defaultValue={editor.values.payment_instructions}
+                disabled={!details}
+                class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
+              />
+            </label>
+          </div>
+        </div>
+      </PanelSection>
+      {editor.professionals && (
+        <fieldset class="m-0 flex min-w-0 flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-5">
+          <legend class="float-left mb-1 w-full p-0 text-base font-semibold text-pz-ink">
+            Profissionais que atendem
+          </legend>
+          <div id="catalogProfessionals" class="flex flex-col gap-2.5">
+            {editor.professionals.length ? (
+              editor.professionals.map((pro) => (
+                <label
+                  key={pro.id}
+                  class="flex cursor-pointer items-center gap-2.5 text-sm text-pz-ink"
+                >
+                  <input
+                    type="checkbox"
+                    name="professional"
+                    value={String(pro.id)}
+                    defaultChecked={pro.checked}
+                    ref={(el) => {
+                      if (!refs) return;
+                      if (el) refs.professionalInputs.set(pro.id, el);
+                      else if (refs.professionalInputs.get(pro.id)?.isConnected === false)
+                        refs.professionalInputs.delete(pro.id);
+                    }}
+                    class="h-4 w-4 accent-[var(--pz-primary)]"
+                  />
+                  {pro.name}
+                </label>
+              ))
+            ) : (
+              <p class="m-0 text-sm text-pz-muted">
+                Nenhum profissional cadastrado ainda. Cadastre quem faz este serviço: sem isso, a IA
+                não consegue agendá-lo.
+              </p>
+            )}
+          </div>
+          {editor.agenda ? (
+            <Button
+              id="catalogCreateProfessional"
+              variant="ghost"
+              class="-ml-2 self-start"
+              onClick={(event) => actions.onCreateProfessional(event.currentTarget)}
+            >
+              Cadastrar profissional
+            </Button>
+          ) : (
+            <p class="m-0 text-[13px] text-pz-muted">
+              Habilite a Agenda em Configurações para cadastrar profissionais.
+            </p>
+          )}
+        </fieldset>
+      )}
+    </>
+  );
+}

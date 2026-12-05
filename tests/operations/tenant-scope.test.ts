@@ -651,34 +651,34 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'flushWhatsAppAlerts reagenda tentativa conferindo id e lease_until.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
     snippet:
       'UPDATE conversations SET last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2), reply_scheduled_for=?3,contact_name=COALESCE(?4,contact_name) WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'conversation já foi localizada para tenantId antes de atualizar por conversation.id.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
     snippet: `SELECT ${EXPR} FROM messages WHERE conversation_id=?1 AND external_message_id=?2`,
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Lê a mensagem recém-gravada na conversation já validada para tenantId.',
     occurrences: 2,
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
     snippet: 'UPDATE messages SET media_lease_token=?2,media_lease_until=?3 WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'claimMedia adquire lease sobre messages.id já localizado no negócio.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
     snippet:
       'UPDATE messages SET media_lease_until=NULL,media_lease_token=NULL WHERE id=?1 AND media_lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'releaseMedia libera lease conferindo messages.id e media_lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
     snippet:
       'UPDATE messages SET body=?3,media_key=?4,media_mime=?5,media_type=?6,audio_unavailable=?7,media_prepared=1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',

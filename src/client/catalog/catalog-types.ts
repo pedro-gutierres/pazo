@@ -1,0 +1,91 @@
+export type CatalogSection = 'product' | 'service';
+export type CatalogUsage = 'ready' | 'pending' | 'out';
+export type CatalogRow = {
+  id: string;
+  name: string;
+  details: [string, string];
+  usage: CatalogUsage;
+};
+
+export type CatalogEditorState = {
+  /** Muda a cada abertura: o formulário recomeça com os valores do item. */
+  session: number;
+  kind: CatalogSection;
+  title: string;
+  /** Valores iniciais dos campos, por `name`. */
+  values: Record<string, string>;
+  paymentMethods: string[];
+  productType: 'physical' | 'digital';
+  /** Produto físico com entrega diferente da que está em Configurações. */
+  customDelivery: boolean;
+  noCheckout: boolean;
+  pricing: string;
+  advance: boolean;
+  /** `null` quando o negócio atende sozinho e não escolhe profissionais. */
+  professionals: { id: number; name: string; checked: boolean }[] | null;
+  agenda: boolean;
+  pricingHelp: string;
+  error: string;
+  writing: boolean;
+};
+
+export type CatalogScreenState = {
+  section: CatalogSection;
+  status: string;
+  rows: CatalogRow[];
+  returnVisible: boolean;
+  removing?: string;
+  editor?: CatalogEditorState;
+};
+
+export type CatalogScreenRefs = {
+  form: HTMLFormElement | null;
+  editorHeading: HTMLHeadingElement | null;
+  error: HTMLParagraphElement | null;
+  saveButton: HTMLButtonElement | null;
+  createService: HTMLButtonElement | null;
+  createProduct: HTMLButtonElement | null;
+  rowButtons: Map<string, HTMLButtonElement>;
+  professionalInputs: Map<number, HTMLInputElement>;
+};
+
+export type CatalogScreenActions = {
+  onCreate: () => void;
+  onOpen: (id: string) => void;
+  onDelete: (id: string, button: HTMLButtonElement) => void;
+  onReturn: () => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+  onDirty: () => void;
+  onProductType: (type: 'physical' | 'digital') => void;
+  onCustomDelivery: (checked: boolean) => void;
+  onNoCheckout: (checked: boolean) => void;
+  onPricing: (pricing: string) => void;
+  onAdvance: (advance: boolean) => void;
+  onCreateProfessional: (opener: HTMLButtonElement) => void;
+};
+
+export const productHelp = {
+  name: 'Use o nome pelo qual os clientes reconhecem o produto, de forma curta e clara.',
+  description:
+    'Descreva o que está incluído e os detalhes que ajudam o cliente a decidir. Prefira frases curtas e diretas.',
+  physical:
+    'A forma de entrega, a área, o prazo e o frete definidos em Configurações valem para todos os produtos físicos. Marque esta opção só se este produto for diferente: por exemplo, só retirada, prazo maior ou frete próprio.',
+  digital:
+    'Informe por onde e em quanto tempo o cliente recebe o acesso após a compra. Por exemplo, por e-mail após a confirmação do pagamento ou em uma plataforma. Inclua os passos que o cliente precisa seguir para acessar o produto.',
+};
+
+export const serviceHelp = {
+  name: 'Use o nome pelo qual os clientes procuram o serviço, de forma curta e clara.',
+  description:
+    'Explique o que acontece no atendimento, para quem é indicado e o que está incluído. Prefira frases curtas e diretas.',
+  pricing(teamStructure?: string | null) {
+    if (teamStructure === 'solo') {
+      return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu trabalho, em um atendimento presencial ou online. Durante esse atendimento, você pode apresentar um serviço pago adequado às necessidades do cliente.';
+    }
+    if (teamStructure === 'team') {
+      return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, sua equipe pode apresentar um serviço pago adequado às necessidades do cliente.';
+    }
+    return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, você ou sua equipe podem apresentar um serviço pago adequado às necessidades do cliente.';
+  },
+};

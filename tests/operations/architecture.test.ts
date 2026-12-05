@@ -230,30 +230,8 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
 ];
 
 const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
-  { file: 'src/client/business/business-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
-  { file: 'src/client/agenda/agenda-screen.tsx', reason: 'A dividir por seção/modal na Fase 4.3.' },
-  { file: 'src/attendance/engine.ts', reason: 'A dividir por etapa do motor na Fase 4.3.' },
-  { file: 'src/client/catalog/catalog-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
-  { file: 'src/client/chat-page.ts', reason: 'A dividir por responsabilidade na Fase 4.3.' },
-  { file: 'src/client/agenda-page.ts', reason: 'A dividir por responsabilidade na Fase 4.3.' },
-  { file: 'src/client/crm/followup-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
-  { file: 'src/client/overview/overview-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
-  {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
-    reason: 'Repositório consolidado da fila de respostas WhatsApp; revisar na Fase 4.3.',
-  },
-  { file: 'src/client/support-panel.ts', reason: 'A migrar/dividir nas Fases 4.3 e 5.' },
-  {
-    file: 'src/client/agenda/professionals-screen.tsx',
-    reason: 'A dividir por seção/modal na Fase 4.3.',
-  },
+  { file: 'src/client/support-panel.ts', reason: 'A migrar para componente Preact na Fase 5.' },
   { file: 'src/client/auth-pages.ts', reason: 'A migrar para componentes Preact na Fase 5.4.' },
-  {
-    file: 'src/client/rules/rule-config-fields.tsx',
-    reason: 'Campos de configuração dos 4 objetivos; revisar na Fase 4.3.',
-  },
-  { file: 'src/attendance/reply-engine.ts', reason: 'A dividir por etapa na Fase 4.3.' },
-  { file: 'src/client/chat/chat-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
   { file: 'src/client/ui.ts', reason: 'A dividir/substituir na Fase 5.' },
 ];
 
