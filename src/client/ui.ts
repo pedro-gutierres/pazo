@@ -103,7 +103,11 @@ function close(restoreFocus = false) {
 function position() {
   if (!active) return;
   const { trigger, popup } = active;
-  if (!trigger.isConnected || trigger.disabled || !trigger.getClientRects().length) {
+  if (
+    !trigger.isConnected ||
+    (trigger instanceof HTMLButtonElement && trigger.disabled) ||
+    !trigger.getClientRects().length
+  ) {
     close();
     return;
   }

@@ -200,6 +200,10 @@ function ensureMetaSdkLoaded(appId: string, graphVersion?: string) {
     const finishInit = () => {
       clearTimeout(timeout);
       try {
+        if (!window.FB) {
+          reject(new Error('SDK da Meta não disponível após carregamento.'));
+          return;
+        }
         window.FB.init({
           appId,
           autoLogAppEvents: true,
@@ -380,6 +384,7 @@ async function launchMetaEmbeddedSignup() {
       throw new Error(data.error || 'Não foi possível iniciar a conexão.');
     const attemptId = data.attempt_id;
     esAttemptId = attemptId;
+    if (!window.FB) throw new Error('SDK da Meta indisponível no momento.');
     window.FB.login(
       (response: { authResponse?: { code?: string } } | null) => {
         if (esAttemptId !== attemptId) return;

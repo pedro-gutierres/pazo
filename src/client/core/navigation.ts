@@ -49,7 +49,9 @@ function isDynamicSidebarEnabled() {
 }
 sidebar?.addEventListener('pointerover', (event) => {
   if (event.pointerType === 'mouse' && isDynamicSidebarEnabled()) {
-    const expanded = !event.target.closest('#sidebarCollapseTrigger');
+    const expanded = !(
+      event.target instanceof Element && event.target.closest('#sidebarCollapseTrigger')
+    );
     if (!expanded) closeWorkspaceDropdown();
     sidebar.classList.toggle('pz-sidebar-peek', expanded);
   }
@@ -163,10 +165,10 @@ function setupNavHoverIndicator(root: HTMLElement) {
 }
 if (sidebar) setupNavHoverIndicator(sidebar);
 
-export function toggleVerticalMenu(event) {
+export function toggleVerticalMenu(event: Event) {
   event.stopPropagation();
   const open = document.body.classList.toggle('pz-nav-open');
-  document.getElementById('verticalMenuTrigger').setAttribute('aria-expanded', String(open));
+  document.getElementById('verticalMenuTrigger')?.setAttribute('aria-expanded', String(open));
 }
 export function closeVerticalMenu() {
   document.body.classList.remove('pz-nav-open');
@@ -214,6 +216,7 @@ export function closeAccountMenu() {
 export function toggleAccountMenu() {
   const menu = document.getElementById('accountQuickMenu'),
     trigger = document.getElementById('accountMenuTrigger');
+  if (!menu || !trigger) return;
   if (!menu.classList.contains('hidden')) {
     closeAccountMenu();
     return;
@@ -227,21 +230,27 @@ export function toggleAccountMenu() {
   menu.style.right = Math.max(8, innerWidth - rect.right) + 'px';
   menu.style.top = top + 'px';
   trigger.setAttribute('aria-expanded', 'true');
-  menu.querySelector('button').focus({ preventScroll: true });
+  const firstButton = menu.querySelector('button');
+  if (firstButton instanceof HTMLElement) firstButton.focus({ preventScroll: true });
 }
-export function accountMenuNavigate(tab, plan = false) {
+export function accountMenuNavigate(tab: string, plan = false) {
   selectNavigationTab(tab);
-  if (plan) document.getElementById('plano').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (plan)
+    document.getElementById('plano')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 document.addEventListener('click', (event) => {
-  if (!event.target.closest('#accountQuickMenu,#accountMenuTrigger')) closeAccountMenu();
+  if (
+    !(event.target instanceof Element) ||
+    !event.target.closest('#accountQuickMenu,#accountMenuTrigger')
+  )
+    closeAccountMenu();
 });
 document.addEventListener('keydown', (event) => {
   const menu = document.getElementById('accountQuickMenu');
   if (!menu || menu.classList.contains('hidden')) return;
   if (event.key === 'Escape') {
     closeAccountMenu();
-    document.getElementById('accountMenuTrigger').focus();
+    document.getElementById('accountMenuTrigger')?.focus();
   } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     event.preventDefault();
     const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
@@ -264,7 +273,10 @@ window.addEventListener('resize', closeAccountMenu);
 document.addEventListener(
   'click',
   (event: MouseEvent) => {
-    const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
+    const summary =
+      event.target instanceof Element
+        ? event.target.closest('details:not([data-collapsible]) > summary')
+        : null;
     if (summary?.closest('.pz-dashboard, .pz-view-content, main')) {
       event.preventDefault();
     }
@@ -276,7 +288,10 @@ document.addEventListener(
   'keydown',
   (event: KeyboardEvent) => {
     if (event.key === ' ' || event.key === 'Enter') {
-      const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
+      const summary =
+        event.target instanceof Element
+          ? event.target.closest('details:not([data-collapsible]) > summary')
+          : null;
       if (summary?.closest('.pz-dashboard, .pz-view-content, main')) {
         event.preventDefault();
       }
@@ -299,25 +314,30 @@ document.addEventListener(
   true,
 );
 
-let openHeaderPopover: Element | null = null;
+let openHeaderPopover: HTMLElement | null = null;
 
 export function closeHeaderPopover(restoreFocus = false) {
   if (!openHeaderPopover) return;
   const trigger = openHeaderPopover;
   openHeaderPopover = null;
-  document.getElementById(trigger.getAttribute('aria-controls')).hidden = true;
+  const panelId = trigger.getAttribute('aria-controls');
+  const panel = panelId ? document.getElementById(panelId) : null;
+  if (panel) panel.hidden = true;
   trigger.setAttribute('aria-expanded', 'false');
   if (restoreFocus) trigger.focus();
 }
 
 for (const trigger of document.querySelectorAll('[data-header-popover]')) {
+  if (!(trigger instanceof HTMLElement)) continue;
   trigger.addEventListener('click', () => {
     const wasOpen = openHeaderPopover === trigger;
     closeHeaderPopover();
     if (wasOpen) return;
     closeAccountMenu();
     closeVerticalMenu();
-    document.getElementById(trigger.getAttribute('aria-controls')).hidden = false;
+    const panelId = trigger.getAttribute('aria-controls');
+    const panel = panelId ? document.getElementById(panelId) : null;
+    if (panel) panel.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     openHeaderPopover = trigger;
   });
@@ -325,15 +345,18 @@ for (const trigger of document.querySelectorAll('[data-header-popover]')) {
 
 document.addEventListener('click', (event) => {
   if (!openHeaderPopover || !(event.target instanceof Node)) return;
-  const panel = document.getElementById(openHeaderPopover.getAttribute('aria-controls'));
-  if (!openHeaderPopover.contains(event.target) && !panel.contains(event.target))
+  const panelId = openHeaderPopover.getAttribute('aria-controls');
+  const panel = panelId ? document.getElementById(panelId) : null;
+  if (!openHeaderPopover.contains(event.target) && !panel?.contains(event.target))
     closeHeaderPopover();
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeHeaderPopover(true);
 });
 
-const connectionRows = document.querySelectorAll('[data-connection-channel]');
+const connectionRows = Array.from(document.querySelectorAll('[data-connection-channel]')).filter(
+  (row): row is HTMLButtonElement => row instanceof HTMLButtonElement,
+);
 for (const row of connectionRows) {
   row.addEventListener('click', () => {
     closeHeaderPopover(true);
@@ -361,7 +384,9 @@ export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, 
       : 'Verificando conexões…';
   for (const row of connectionRows) {
     row.disabled = !canManage;
-    const connected = status?.[row.dataset.connectionChannel]?.connected;
+    const channel = row.dataset.connectionChannel;
+    const connected =
+      channel === 'whatsapp' || channel === 'instagram' ? status?.[channel]?.connected : undefined;
     const state = row.querySelector<HTMLElement>('.pz-connection-state');
     const next =
       connected === true ? 'connected' : connected === false ? 'disconnected' : 'unknown';
@@ -370,11 +395,13 @@ export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, 
       const name = next === 'connected' ? 'check' : next === 'disconnected' ? 'close' : 'minus';
       renderHtml(state, raw(icon(name)));
     }
-    row.querySelector('[data-connection-label]').textContent =
-      connected === true
-        ? 'Conectado'
-        : connected === false
-          ? 'Desconectado'
-          : 'Status indisponível';
+    const label = row.querySelector('[data-connection-label]');
+    if (label)
+      label.textContent =
+        connected === true
+          ? 'Conectado'
+          : connected === false
+            ? 'Desconectado'
+            : 'Status indisponível';
   }
 }

@@ -8,6 +8,7 @@ import { configApi } from './config-api';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { ruleDescriptions, type ListedRule } from '../rules/contract';
 import type { ChannelFormView } from './activation/activation-screen';
+import type { ChannelAttendanceConfig } from './types';
 
 // Regra de cada canal em Ativação: o estado mora aqui e a tela é desenhada por
 // `refreshAttendanceControls` (onboarding-page.ts) a partir de `channelFormView`.
@@ -126,8 +127,9 @@ function applySaved(form: ChannelForm, config: Record<string, unknown>) {
   if (form.typing !== null) form.typing = form.savedTyping = config.typing_indicator === true;
 }
 
-function storeConfig(channel: SupportedChannel, config: unknown) {
+function storeConfig(channel: SupportedChannel, config: ChannelAttendanceConfig) {
   currentConfig.value = {
+    business_name: '',
     ...currentConfig.value,
     channels: { ...currentConfig.value?.channels, [channel]: config },
   };
@@ -200,7 +202,8 @@ async function saveRuleBinding(channel: SupportedChannel) {
     if (!current()) return;
     showToast('Configurações do canal salvas.', 'emerald');
   } catch (err) {
-    if (current()) showToast(err.message, 'rose');
+    if (current())
+      showToast(err instanceof Error ? err.message : 'Não foi possível salvar o vínculo.', 'rose');
   } finally {
     form.saving = false;
     changed();

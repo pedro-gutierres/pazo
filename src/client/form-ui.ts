@@ -102,7 +102,7 @@ export function showFieldErrors(issues: FieldIssue[]) {
     let details = issue.field.closest('details:not([open])');
     while (details) {
       details.setAttribute('open', '');
-      details = details.parentElement?.closest('details:not([open])');
+      details = details.parentElement?.closest('details:not([open])') ?? null;
     }
     showFieldError(issue);
   }

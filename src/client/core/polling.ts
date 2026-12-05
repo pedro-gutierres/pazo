@@ -12,8 +12,14 @@ import {
 import { chatHooks } from './chat-hooks';
 import { syncServerTime } from './clock';
 
-let polledMedia = { conversationId: null, ready: 0 };
-export const pollingState = {
+let polledMedia: { conversationId: string | null; ready: number } = {
+  conversationId: null,
+  ready: 0,
+};
+export const pollingState: {
+  isPollingBusy: boolean;
+  pollingInterval: ReturnType<typeof setInterval> | null;
+} = {
   isPollingBusy: false,
   pollingInterval: null,
 };
@@ -53,7 +59,16 @@ export async function checkSync() {
       const states = new Map<
         string,
         { ai_paused: number; reply_scheduled_for: number | null; handoff_reason?: string | null }
-      >(data.reply_states.map((state) => [state.id, state]));
+      >(
+        data.reply_states.map(
+          (state: {
+            id: string;
+            ai_paused: number;
+            reply_scheduled_for: number | null;
+            handoff_reason?: string | null;
+          }) => [state.id, state],
+        ),
+      );
       let changed = false;
       const updated = conversations.value.map((conversation) => {
         const state = states.get(conversation.id);

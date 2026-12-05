@@ -87,46 +87,6 @@ declare global {
   interface Ai {}
   interface Fetcher {}
 
-  interface HTMLElement {
-    value?: string;
-    disabled?: boolean;
-    checked?: boolean;
-    href?: string;
-    readOnly?: boolean;
-    required?: boolean;
-    placeholder?: string;
-    reportValidity?: () => boolean;
-    pause?: () => void;
-    play?: () => Promise<void>;
-    paused?: boolean;
-    src?: string;
-    open?: boolean;
-    options?: HTMLOptionsCollection;
-    elements?: HTMLFormControlsCollection;
-    files?: FileList | null;
-    min?: string;
-  }
-
-  interface Element {
-    currentTime?: number;
-    duration?: number;
-    value?: string;
-    checked?: boolean;
-    disabled?: boolean;
-    dataset?: DOMStringMap;
-    focus?: (options?: FocusOptions) => void;
-    open?: boolean;
-    hidden?: boolean | 'until-found';
-    style?: CSSStyleDeclaration;
-  }
-
-  interface EventTarget {
-    closest?: <E extends Element = Element>(selector: string) => E | null;
-    matches?: (selector: string) => boolean;
-    classList?: DOMTokenList;
-    nextElementSibling?: Element | null;
-  }
-
   interface Window {
     FB?: FacebookSdk;
     Stripe?: StripeJsFactory;

@@ -392,7 +392,7 @@ export async function renderCatalogChoices(saved: Parts) {
           details: 'Indisponível. Desmarque para salvar.',
         });
     }
-    pricingById = new Map(matches.map((item) => [item.id, item.pricing]));
+    pricingById = new Map(matches.map((item) => [item.id, item.pricing ?? '']));
     const visible = new Set(choices.map((item) => item.id));
     const checked = Array.from(selected.keys()).filter((id) => visible.has(id));
     update({
@@ -406,7 +406,12 @@ export async function renderCatalogChoices(saved: Parts) {
   } catch (error) {
     if (activeVersion === version && activeWorkspace === ruleWorkspace())
       update({
-        catalog: { status: 'error', message: error.message, choices: [], canCreate: false },
+        catalog: {
+          status: 'error',
+          message: error instanceof Error ? error.message : 'Não foi possível carregar o catálogo.',
+          choices: [],
+          canCreate: false,
+        },
       });
   }
 }
@@ -454,6 +459,9 @@ export async function refreshMeetingOptions(
     refreshControls();
   } catch (error) {
     if (ruleWorkspace() === activeWorkspace && activeVersion === version)
-      meeting({ loading: false, hint: error.message });
+      meeting({
+        loading: false,
+        hint: error instanceof Error ? error.message : 'Não foi possível carregar serviços.',
+      });
   }
 }

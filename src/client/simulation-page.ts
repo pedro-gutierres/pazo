@@ -56,11 +56,12 @@ const newSession = (ruleVersion = ''): Session => ({
 
 const root = document.getElementById('attendanceSimulation');
 if (root) {
+  const container: HTMLElement = root;
   const draftSlot = document.getElementById('draftSimulationSlot');
   const input = createRef<HTMLInputElement>();
   let preview = '';
   const playing = new Set<HTMLMediaElement>();
-  const home = root.parentElement;
+  const home = container.parentElement;
   let draftRule: (RuleDefinition & { name: string }) | undefined;
   let draftError: ((fields: Record<string, string>) => void) | undefined;
   let rules: ListedRule[] = [];
@@ -79,7 +80,9 @@ if (root) {
   let mediaId = 0;
   const audioSupported = () =>
     Boolean(
-      navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.OfflineAudioContext,
+      typeof navigator.mediaDevices?.getUserMedia === 'function' &&
+        window.MediaRecorder &&
+        window.OfflineAudioContext,
     );
   const active = () => sessions[channel];
   const time = () =>
@@ -114,8 +117,8 @@ if (root) {
     const ready = !blocker;
     const editable = canManage && ready && !state.sending;
     // Sem regras salvas, o simulador da lista não tem o que testar; no editor ele testa o rascunho.
-    root.hidden = !canManage || (!draftRule && !rules.length);
-    root.dataset.channelTheme = channel;
+    container.hidden = !canManage || (!draftRule && !rules.length);
+    container.dataset.channelTheme = channel;
     const resetDisabled =
       !state.turns.length &&
       !state.draft &&
@@ -143,7 +146,7 @@ if (root) {
       action: turn.action,
     }));
     mountScreen(
-      root,
+      container,
       h(SimulationPanel, {
         state: {
           channel,
@@ -356,15 +359,16 @@ if (root) {
   function refresh() {
     const user = currentUser.value;
     canManage = user?.canManageWorkspace === true;
-    const scope = canManage
-      ? [user.userId ?? user.id, user.tenantId, dashboardContext.workspaceSlug].join(':')
-      : '';
+    const scope =
+      canManage && user
+        ? [user.userId ?? user.id, user.tenantId, dashboardContext.workspaceSlug].join(':')
+        : '';
     const workspaceChanged = scope !== workspace;
     if (workspaceChanged && workspace) {
       if (draftRule) {
         draftRule = undefined;
         draftError = undefined;
-        home?.append(root);
+        home?.append(container);
       }
       returning = false;
       rules = [];

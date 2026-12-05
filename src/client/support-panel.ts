@@ -424,10 +424,11 @@ function schedulePoll() {
   clearTimeout(pollTimer);
   if (!isOpen()) return;
   if (sending) {
+    const activeSending = sending;
     if (
       showingHistory &&
-      sending.isDraft &&
-      !historyPage?.conversations.some((item) => item.id === sending.id)
+      activeSending.isDraft &&
+      !historyPage?.conversations.some((item) => item.id === activeSending.id)
     ) {
       pollTimer = setTimeout(() => {
         void loadHistory(false, true);
@@ -509,17 +510,19 @@ async function loadHistory(append = false, preservePages = false) {
     if (!append) reloadHistory = true;
     return;
   }
-  if (append && !historyPage?.before) return;
+  const previousPage = historyPage;
+  const beforeCursor = previousPage?.before ?? null;
+  if (append && !beforeCursor) return;
   historyLoading = true;
   historyError = '';
   renderHistory();
   try {
-    const suffix = append ? '?before=' + encodeURIComponent(historyPage.before) : '';
+    const suffix = append && beforeCursor ? '?before=' + encodeURIComponent(beforeCursor) : '';
     const page = await fetchSupport<SupportHistory>('/api/support/conversations' + suffix);
-    if (append || (preservePages && historyPage?.conversations.length > 30)) {
-      if (!append) page.before = historyPage.before;
+    if (previousPage && (append || (preservePages && previousPage.conversations.length > 30))) {
+      if (!append) page.before = previousPage.before;
       const entries = new Map<string, SupportSummary>(
-        historyPage.conversations.map((item) => [item.id, item]),
+        previousPage.conversations.map((item) => [item.id, item]),
       );
       for (const item of page.conversations) entries.set(item.id, item);
       page.conversations = [...entries.values()];
@@ -609,7 +612,8 @@ function initSupportPanel() {
   backButton.addEventListener('click', () => setHistory(false));
   newButton.addEventListener('click', () => selectConversation(blankConversation()));
   historyList.addEventListener('click', (event) => {
-    const id = event.target.closest('button[data-thread-id]')?.dataset.threadId;
+    if (!(event.target instanceof Element)) return;
+    const id = event.target.closest<HTMLButtonElement>('button[data-thread-id]')?.dataset.threadId;
     if (id) selectConversation(getConversation(id));
   });
   byId('supportHistoryReloadButton').addEventListener('click', () => {

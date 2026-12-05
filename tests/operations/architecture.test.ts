@@ -507,3 +507,23 @@ test('Catraca de arquitetura: toda exceção em LARGE_FILE_EXCEPTIONS ainda pass
     `Remova de LARGE_FILE_EXCEPTIONS os arquivos que já ficaram <= ${LARGE_FILE_LINE_LIMIT} linhas:\n  ${stale.join('\n  ')}`,
   );
 });
+
+test('Catraca de arquitetura: Worker e painel compilam em TypeScript estrito', () => {
+  const base = JSON.parse(fs.readFileSync('tsconfig.base.json', 'utf8')) as {
+    compilerOptions?: { strict?: boolean };
+  };
+  assert.equal(base.compilerOptions?.strict, true, 'tsconfig.base.json deve manter strict: true');
+  for (const file of ['tsconfig.json', 'tsconfig.client.json']) {
+    const cfg = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      extends?: string;
+      compilerOptions?: { strict?: boolean; noImplicitAny?: boolean };
+    };
+    assert.equal(cfg.extends, './tsconfig.base.json', `${file} deve estender tsconfig.base.json`);
+    assert.notEqual(cfg.compilerOptions?.strict, false, `${file} não pode desligar strict`);
+    assert.notEqual(
+      cfg.compilerOptions?.noImplicitAny,
+      false,
+      `${file} não pode desligar noImplicitAny`,
+    );
+  }
+});

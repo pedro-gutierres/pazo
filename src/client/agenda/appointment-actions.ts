@@ -5,7 +5,7 @@ import { loadAppointments } from '../agenda-page';
 import { openConversation } from '../core/router';
 import { chatApi } from '../chat-api';
 
-export async function handleUpdateAppointmentStatus(id, newStatus) {
+export async function handleUpdateAppointmentStatus(id: number, newStatus: string) {
   try {
     const response = await apiFetch('/api/appointments', {
       method: 'PATCH',
@@ -20,7 +20,7 @@ export async function handleUpdateAppointmentStatus(id, newStatus) {
   }
 }
 
-export async function handleDeleteAppointment(id) {
+export async function handleDeleteAppointment(id: number) {
   await runConfirmedAction(
     {
       title: 'Excluir consulta?',
@@ -40,7 +40,7 @@ export async function handleDeleteAppointment(id) {
   );
 }
 
-export async function goToChatWithPatient(phone) {
+export async function goToChatWithPatient(phone: string) {
   try {
     const response = await chatApi.openPhone(phone);
     const result = await response.json();

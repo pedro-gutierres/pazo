@@ -14,7 +14,9 @@ import { startServerClockSync } from './clock';
 import { startPolling } from './polling';
 import { reportError } from './report';
 
-export const onboardingRefreshIntervalRef = { value: null };
+export const onboardingRefreshIntervalRef: { value: ReturnType<typeof setInterval> | null } = {
+  value: null,
+};
 
 // 3. INICIALIZAÇÃO GERAL
 export async function loadCurrentUser() {

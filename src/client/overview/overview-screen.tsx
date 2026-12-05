@@ -68,7 +68,7 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
   timeStyle: 'short',
 });
-const states = {
+const states: Record<string, string> = {
   connected: 'Conectado',
   disconnected: 'Desconectado',
   error: 'Falha na conexão',

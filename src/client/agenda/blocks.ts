@@ -115,7 +115,10 @@ async function removeAgendaBlock(block: AgendaBlock) {
     if (!res.ok) throw new Error(result.error);
     await loadAgendaBlocks();
   } catch (error) {
-    showToast(error.message, 'rose');
+    showToast(
+      error instanceof Error ? error.message : 'Não foi possível remover o bloqueio.',
+      'rose',
+    );
   }
 }
 
@@ -138,7 +141,10 @@ async function saveAgendaBlock() {
     await loadAgendaBlocks();
     showToast('Horário bloqueado.', 'emerald');
   } catch (error) {
-    showToast(error.message, 'rose');
+    showToast(
+      error instanceof Error ? error.message : 'Não foi possível salvar o bloqueio.',
+      'rose',
+    );
   }
 }
 

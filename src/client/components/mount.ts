@@ -1,4 +1,4 @@
-import { render, type VNode } from 'preact';
+import { type ComponentChild, render } from 'preact';
 
 const mounted = new WeakSet<Element>();
 
@@ -8,7 +8,7 @@ const mounted = new WeakSet<Element>();
  * Na primeira montagem, o conteúdo vindo do servidor (como "Carregando…") sai: o Preact
  * não remove nós que não criou e eles ficariam abaixo da tela desenhada.
  */
-export function mountScreen(container: Element, screen: VNode) {
+export function mountScreen(container: Element, screen: ComponentChild) {
   container.classList.add('pz-root', 'font-pz', 'text-pz-ink');
   if (!mounted.has(container)) {
     container.replaceChildren();

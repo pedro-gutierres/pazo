@@ -46,9 +46,11 @@ export async function loadSidebarWorkspaces() {
     }
     syncWorkspaceGatingUI();
     renderSidebarWorkspaces();
-    const empty = availableWorkspaces.length === 0;
-    document.getElementById('overviewEmptyState').hidden = !empty;
-    document.getElementById('overviewContent').hidden = empty;
+    const empty = (availableWorkspaces?.length ?? 0) === 0;
+    const emptyEl = document.getElementById('overviewEmptyState');
+    const contentEl = document.getElementById('overviewContent');
+    if (emptyEl) emptyEl.hidden = !empty;
+    if (contentEl) contentEl.hidden = empty;
   } catch (err) {
     reportError('Falha ao carregar negócios:', err, 'debug');
   }
@@ -130,14 +132,14 @@ export function navigateToWorkspace(targetSlug: string, sectionHash = '') {
   if (target) location.assign(target);
 }
 
-function workspacePage(slug, hash = '') {
+function workspacePage(slug?: string | null, hash = '') {
   const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
   return userSlug && slug
     ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(slug)}${hash}`
     : '';
 }
 
-export function triggerCreateWorkspaceFromSidebar(event) {
+export function triggerCreateWorkspaceFromSidebar(event?: Event) {
   if (event) event.stopPropagation();
   closeWorkspaceDropdown();
   openCreateWorkspaceModal();
@@ -150,7 +152,7 @@ export function openCreateWorkspaceModal() {
   if (errorBox) errorBox.classList.add('hidden');
   document.getElementById('createWsPlanLink')?.classList.add('hidden');
   const nameInput = document.getElementById('newWorkspaceName');
-  if (nameInput) {
+  if (nameInput instanceof HTMLInputElement) {
     nameInput.value = '';
   }
   if (!modal.open) modal.showModal();
@@ -160,11 +162,14 @@ export function closeCreateWorkspaceModal() {
   document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')?.close();
 }
 
-export async function handleCreateWorkspaceSubmit(event) {
+export async function handleCreateWorkspaceSubmit(event?: Event) {
   if (event) event.preventDefault();
-  const btn = document.getElementById('btnSubmitCreateWorkspace');
-  const nameInput = document.getElementById('newWorkspaceName');
-  const planLink = document.getElementById('createWsPlanLink');
+  const btnEl = document.getElementById('btnSubmitCreateWorkspace');
+  const btn = btnEl instanceof HTMLButtonElement ? btnEl : null;
+  const nameEl = document.getElementById('newWorkspaceName');
+  const nameInput = nameEl instanceof HTMLInputElement ? nameEl : null;
+  const planEl = document.getElementById('createWsPlanLink');
+  const planLink = planEl instanceof HTMLAnchorElement ? planEl : null;
   const errorBox = document.getElementById('createWsErrorMessage');
   const errorText = document.getElementById('createWsErrorText');
 
@@ -213,7 +218,7 @@ export async function handleCreateWorkspaceSubmit(event) {
     if (data.workspace?.slug) navigateToWorkspace(data.workspace.slug, '#workspace-settings');
   } catch (err) {
     if (errorBox && errorText) {
-      errorText.textContent = err.message || 'Erro ao criar negócio.';
+      errorText.textContent = err instanceof Error ? err.message : 'Erro ao criar negócio.';
       errorBox.classList.remove('hidden');
     }
   } finally {

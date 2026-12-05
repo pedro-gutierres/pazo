@@ -4,7 +4,7 @@ import { apiFetch } from './fetch';
 // -------------------------------------------------------------------------
 let serverClockDelta = 0;
 
-export function syncServerTime(serverIsoString) {
+export function syncServerTime(serverIsoString: string | null | undefined) {
   if (!serverIsoString) return;
   const srv = new Date(serverIsoString).getTime();
   if (!Number.isNaN(srv)) {
@@ -16,7 +16,7 @@ export function getNowBrasilia() {
   return new Date(Date.now() + serverClockDelta);
 }
 
-export function parseIsoDate(isoString) {
+export function parseIsoDate(isoString: string | number | Date | null | undefined) {
   if (!isoString) return null;
   let s = String(isoString).trim();
   if (!s) return null;
@@ -26,7 +26,7 @@ export function parseIsoDate(isoString) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function getBrasiliaDateParts(d) {
+export function getBrasiliaDateParts(d: Date) {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',
     year: 'numeric',
@@ -38,16 +38,16 @@ export function getBrasiliaDateParts(d) {
   return { key: ymd, dateObj: new Date(year, month - 1, day) };
 }
 
-export function getBrasiliaDateKey(d) {
+export function getBrasiliaDateKey(d: Date) {
   return getBrasiliaDateParts(d).key;
 }
 
-export function capitalizeFirst(str) {
+export function capitalizeFirst(str: string | null | undefined) {
   if (!str) return '';
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-export function formatMessageTime(isoString) {
+export function formatMessageTime(isoString: string | null | undefined) {
   const d = parseIsoDate(isoString);
   if (!d) return '';
   return d.toLocaleTimeString('pt-BR', {
@@ -58,7 +58,7 @@ export function formatMessageTime(isoString) {
   });
 }
 
-export function formatConversationItemTime(isoString) {
+export function formatConversationItemTime(isoString: string | null | undefined) {
   const d = parseIsoDate(isoString);
   if (!d) return '';
   const now = getNowBrasilia();
@@ -92,7 +92,7 @@ export function formatConversationItemTime(isoString) {
   }
 }
 
-export function getWhatsAppDateDividerLabel(d) {
+export function getWhatsAppDateDividerLabel(d: Date | null | undefined) {
   if (!d || Number.isNaN(d.getTime())) return '';
   const now = getNowBrasilia();
   const bMsgDate = getBrasiliaDateParts(d);

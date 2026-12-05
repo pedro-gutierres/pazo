@@ -1,5 +1,6 @@
 import { apiFetch } from './core/fetch';
 import type { CatalogDirectory, CatalogEntry } from '../catalog/catalog';
+import type { CatalogItemInput } from '../catalog/catalog-contract';
 
 export type CatalogData = CatalogDirectory & { revision: string; item?: CatalogEntry };
 
@@ -15,7 +16,7 @@ async function request(workspace: string, path: string, init?: RequestInit): Pro
 
 export const catalogApi = {
   list: (workspace: string) => request(workspace, ''),
-  save: (workspace: string, id: string | undefined, data: object) =>
+  save: (workspace: string, id: string | undefined, data: CatalogItemInput) =>
     request(workspace, id ? '/' + encodeURIComponent(id) : '', {
       method: id ? 'PATCH' : 'POST',
       body: JSON.stringify(data),

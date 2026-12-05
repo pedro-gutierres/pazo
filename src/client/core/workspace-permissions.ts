@@ -52,6 +52,7 @@ export function syncAdaptiveTeamCopy() {
   const team = mode === 'team';
 
   for (const btn of document.querySelectorAll('[data-rule-objective-help]')) {
+    if (!(btn instanceof HTMLElement)) continue;
     const key = btn.dataset.ruleObjectiveHelp;
     if (
       key === 'schedule_service' ||
@@ -69,7 +70,7 @@ export function syncAdaptiveTeamCopy() {
       ? 'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para a sua equipe.'
       : 'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe.';
   for (const btn of document.querySelectorAll('[data-allow-catalog-help]')) {
-    btn.dataset.pazoHelp = catalogHelpText;
+    if (btn instanceof HTMLElement) btn.dataset.pazoHelp = catalogHelpText;
   }
 
   let fallbackChanged = false;
@@ -118,9 +119,11 @@ export function syncWorkspaceGatingUI() {
   void refreshAttendance();
   void refreshPaymentClaims();
   for (const item of document.querySelectorAll('[data-nav-channel], [data-channel-admin]'))
-    item.hidden = hasWs && !canManage;
+    if (item instanceof HTMLElement) item.hidden = hasWs && !canManage;
   for (const item of document.querySelectorAll('[data-nav-tab]')) {
+    if (!(item instanceof HTMLElement)) continue;
     const tab = item.dataset.navTab;
+    if (!tab) continue;
     if (tab === 'overview') item.hidden = teamMember;
     if (tab === 'equipe') item.hidden = !teamNavAvailable();
     if (tab === 'plan') item.hidden = teamPortal || !hasWs || !currentUser.value?.canManageBilling;
@@ -158,7 +161,7 @@ export function syncWorkspaceGatingUI() {
     );
   }
   for (const item of document.querySelectorAll('[data-team-only]')) {
-    item.hidden = solo;
+    if (item instanceof HTMLElement) item.hidden = solo;
     if (solo) item.classList.add('hidden');
     else if (!item.hasAttribute('data-manage-workspace')) item.classList.remove('hidden');
   }

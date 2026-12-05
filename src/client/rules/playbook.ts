@@ -1,4 +1,4 @@
-import { h, type VNode } from 'preact';
+import { type ComponentChild, h } from 'preact';
 import { type TrustedHtml, html } from '../html';
 import { mountScreen } from '../components';
 import {
@@ -81,7 +81,7 @@ function newRow(key: PlaybookKey, value?: Row): PlaybookRow {
   };
 }
 
-function buildGroupVNode(group: Group): VNode {
+function buildGroupVNode(group: Group): ComponentChild {
   const { key } = group.spec;
   return h(PlaybookGroup, {
     spec: group.spec,
@@ -122,7 +122,7 @@ function buildGroupVNode(group: Group): VNode {
 }
 
 /** Retorna o componente Preact da lista registrada, para renderização integrada. */
-export function renderPlaybookGroup(key: PlaybookKey): VNode | null {
+export function renderPlaybookGroup(key: PlaybookKey): ComponentChild {
   const group = groups.get(key);
   if (!group) return null;
   capture(group);

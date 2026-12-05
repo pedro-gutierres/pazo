@@ -105,30 +105,33 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                     Enviar eventos do {name} para a Meta
                   </label>
                   <div class="grid gap-3 sm:grid-cols-2">
-                    {metaFields[channel].map(([name, label, kind]) => (
-                      <label key={name} class={pz.field}>
-                        {label}
-                        <input
-                          name={name}
-                          // O Preact tipa cada `type` à parte; a união dos dois é válida no HTML.
-                          type={(kind === 'secret' ? 'password' : 'text') as 'text'}
-                          maxLength={kind === 'id' ? 40 : kind === 'secret' ? 4096 : 150}
-                          inputMode={kind === 'id' ? 'numeric' : undefined}
-                          pattern={kind === 'id' ? '[0-9]+' : undefined}
-                          autoComplete={kind === 'id' ? undefined : 'off'}
-                          class={kind === 'secret' ? pz.control : pz.control + ' max-w-xs'}
-                          value={meta[name]}
-                          onInput={(e) => {
-                            meta[name] = e.currentTarget.value;
-                          }}
-                        />
-                        {kind === 'secret' && (
-                          <small id="trackingTokenStatus" class={smallNote}>
-                            {state.hasToken && 'Token salvo'}
-                          </small>
-                        )}
-                      </label>
-                    ))}
+                    {metaFields[channel].map((field) => {
+                      const [name, label, kind] = field;
+                      return (
+                        <label key={name} class={pz.field}>
+                          {label}
+                          <input
+                            name={name}
+                            // O Preact tipa cada `type` à parte; a união dos dois é válida no HTML.
+                            type={(kind === 'secret' ? 'password' : 'text') as 'text'}
+                            maxLength={kind === 'id' ? 40 : kind === 'secret' ? 4096 : 150}
+                            inputMode={kind === 'id' ? 'numeric' : undefined}
+                            pattern={kind === 'id' ? '[0-9]+' : undefined}
+                            autoComplete={kind === 'id' ? undefined : 'off'}
+                            class={kind === 'secret' ? pz.control : pz.control + ' max-w-xs'}
+                            value={meta[name]}
+                            onInput={(e) => {
+                              meta[name] = e.currentTarget.value;
+                            }}
+                          />
+                          {kind === 'secret' && (
+                            <small id="trackingTokenStatus" class={smallNote}>
+                              {state.hasToken && 'Token salvo'}
+                            </small>
+                          )}
+                        </label>
+                      );
+                    })}
                   </div>
                   {instagram && (
                     <p class={pz.hint}>

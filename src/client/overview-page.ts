@@ -104,7 +104,7 @@ async function saveQuota() {
 }
 
 if (document.getElementById('viewOverview')) {
-  registerScreen('overview', loadOverviewView);
+  registerScreen('overview', (options) => loadOverviewView(options === true));
   draw();
   setInterval(() => {
     if (!document.hidden && document.body.dataset.view === 'overview') void loadOverviewView(true);

@@ -33,7 +33,7 @@ import { showToast } from './feedback';
 import { closeAccountMenu, closeHeaderPopover, closeVerticalMenu } from './navigation';
 
 // 2. SELETOR DE MÓDULOS (MENU VERTICAL)
-const pazoPages = {
+const pazoPages: Record<string, { title: string; view: string }> = {
   plan: { title: 'Plano', view: 'viewPlan' },
   overview: { title: 'Visão geral', view: 'viewOverview' },
   equipe: { title: 'Equipe', view: 'viewTeam' },
@@ -55,7 +55,7 @@ const pazoPages = {
 function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
   const whatsappChat = conversationTab('whatsapp');
   const instagramChat = conversationTab('instagram');
-  const legacy = {
+  const legacy: Record<string, string> = {
     chat: whatsappChat,
     'whatsapp-conversas': whatsappChat,
     'instagram-conversas': instagramChat,
@@ -74,7 +74,9 @@ function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab:
 }
 export let lastNavHash = typeof location !== 'undefined' ? location.hash : '';
 let isNavigating = false;
-const conversationChannel = document.getElementById('conversationChannel');
+const conversationChannelEl = document.getElementById('conversationChannel');
+const conversationChannel =
+  conversationChannelEl instanceof HTMLSelectElement ? conversationChannelEl : null;
 
 export function isTeamPortal() {
   return dashboardContext?.portal?.kind === 'team';
@@ -175,7 +177,11 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         !['chat', 'agenda', 'account', 'crm', 'unavailable'].includes(tabId)
       )
         fallback();
-      if (['agenda', 'tracking', 'crm'].includes(tabId) && modules?.[tabId] !== true) fallback();
+      if (
+        (tabId === 'agenda' || tabId === 'tracking' || tabId === 'crm') &&
+        modules?.[tabId] !== true
+      )
+        fallback();
     }
     const currentTab = retiredTab || route?.tab || tabId;
     const menuTab =
@@ -203,7 +209,8 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         if (details instanceof HTMLDetailsElement) details.open = true;
       });
     closeControls(previousView === tabId && tabId === 'chat');
-    document.getElementById('selectedMenuLabel').textContent = title;
+    const selectedLabel = document.getElementById('selectedMenuLabel');
+    if (selectedLabel) selectedLabel.textContent = title;
     const pageHeader = document.getElementById('dashboardPageHeader');
     if (pageHeader) pageHeader.textContent = title;
     document.title = title + ' | Pazo';
@@ -229,6 +236,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       document.getElementById(id)?.classList.toggle('hidden', id !== visibleView);
     }
     for (const item of document.querySelectorAll('[data-nav-tab]')) {
+      if (!(item instanceof HTMLElement)) continue;
       const isCurrent = item.dataset.navTab === menuTab;
       if (isCurrent) item.setAttribute('aria-current', 'page');
       else item.removeAttribute('aria-current');
@@ -244,17 +252,19 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         return;
       const target = document.getElementById(options.focus);
       if (!target) return;
-      for (let parent = target; parent; parent = parent.parentElement) {
+      for (let parent: HTMLElement | null = target; parent; parent = parent.parentElement) {
         if (parent instanceof HTMLDetailsElement) parent.open = true;
       }
-      const control = target.matches('input, button, select, textarea')
+      const foundControl = target.matches('input, button, select, textarea')
         ? target
         : target.querySelector('input:not([type=hidden]), button, select, textarea') || target;
-      const trigger = control.classList.contains('pz-native-control')
+      const control = foundControl instanceof HTMLElement ? foundControl : target;
+      const foundTrigger = control.classList.contains('pz-native-control')
         ? control.parentElement?.querySelector('.pz-control-trigger')
         : null;
+      const trigger = foundTrigger instanceof HTMLElement ? foundTrigger : null;
       (trigger || target).scrollIntoView({ block: 'center' });
-      (trigger || control).focus?.({ preventScroll: true });
+      (trigger || control).focus({ preventScroll: true });
     }
     let chatLoad: Promise<void> | undefined;
     if (tabId === 'plan') {

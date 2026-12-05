@@ -90,7 +90,9 @@ export async function loadOnboarding({ background = false } = {}) {
     } else {
       const message =
         status === 401 || status === 403
-          ? error.message
+          ? error instanceof Error
+            ? error.message
+            : 'Sessão sem permissão para atualizar a conta.'
           : temporary
             ? 'Não foi possível atualizar o status da conta. Verifique sua conexão e tente novamente.'
             : 'Não foi possível verificar o status da conta. Recarregue a página para tentar novamente.';
@@ -190,7 +192,7 @@ function readinessRows(
     {
       key: connection,
       title: channel === 'whatsapp' ? 'Número do WhatsApp' : 'Conta do Instagram',
-      detail: state.account_label,
+      detail: state.account_label ?? undefined,
     },
     { key: 'business_info', title: 'Configurações' },
     { key: 'rule', title: 'Regra do canal', detail: state.rule?.name },
@@ -353,7 +355,7 @@ export function renderOnboarding() {
   }
   const solo = access.team_structure === 'solo';
   for (const element of document.querySelectorAll('[data-team-only]')) {
-    element.hidden = solo;
+    if (element instanceof HTMLElement) element.hidden = solo;
     if (solo) element.classList.add('hidden');
     else if (!element.hasAttribute('data-manage-workspace')) element.classList.remove('hidden');
   }
@@ -453,7 +455,9 @@ async function operateChannel(channel: SupportedChannel) {
       announce(
         error instanceof TypeError
           ? 'Não foi possível conectar. Tente novamente.'
-          : error.message || 'Não foi possível atualizar o atendimento automático.',
+          : error instanceof Error && error.message
+            ? error.message
+            : 'Não foi possível atualizar o atendimento automático.',
       );
   } finally {
     onboardingBusy = false;
@@ -467,7 +471,8 @@ export function applyCommercialLocks() {
   const access = currentAccess.value;
   if (!access) return;
   const newAppointment = document.getElementById('btnNewAppointmentAgenda');
-  if (newAppointment) newAppointment.disabled = access.modules?.agenda !== true;
+  if (newAppointment instanceof HTMLButtonElement)
+    newAppointment.disabled = access.modules?.agenda !== true;
   chatHooks.refresh();
   renderAgendaBlocks();
 }

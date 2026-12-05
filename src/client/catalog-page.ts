@@ -75,7 +75,7 @@ function showError(message = '') {
 function storeCatalog(result: CatalogData) {
   data = result;
   const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
-  currentConfig.value = { ...currentConfig.value, procedure_items: items };
+  currentConfig.value = { business_name: '', ...currentConfig.value, procedure_items: items };
 }
 
 const isService = (item: CatalogEntry) => !item.kind || item.kind === 'service';
@@ -349,7 +349,13 @@ async function submit() {
             kind: 'service',
             professional_ids: selectedProfessionals,
             advance_payment: advancePayment,
-            ...(advancePayment ? { payment_methods: values.getAll('payment_methods') } : {}),
+            ...(advancePayment
+              ? {
+                  payment_methods: values
+                    .getAll('payment_methods')
+                    .filter((entry): entry is string => typeof entry === 'string'),
+                }
+              : {}),
           }
         : {}),
       ...(pending.length ? { confirm_incomplete: true } : {}),

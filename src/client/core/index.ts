@@ -20,7 +20,9 @@ import {
   accountMenuNavigate,
 } from './navigation';
 document.getElementById('sidebarWorkspacesList')?.addEventListener('click', (event) => {
-  const slug = event.target.closest('button[data-workspace-slug]')?.dataset.workspaceSlug;
+  if (!(event.target instanceof Element)) return;
+  const slug = event.target.closest<HTMLButtonElement>('button[data-workspace-slug]')?.dataset
+    .workspaceSlug;
   if (!slug) return;
   const view = document.body.dataset.view;
   const sectionHash =
@@ -31,7 +33,7 @@ document.getElementById('sidebarWorkspacesList')?.addEventListener('click', (eve
 });
 
 document.addEventListener('click', (event) => {
-  if (!event.target.closest('#sidebarWorkspaceWrapper')) {
+  if (!(event.target instanceof Element) || !event.target.closest('#sidebarWorkspaceWrapper')) {
     closeWorkspaceDropdown();
   }
 });
