@@ -123,6 +123,23 @@ ao arquivo assinado e o histórico serve mídia com sessão e autorização por 
 
 O Worker consome `pazo-inbox` e `pazo-whatsapp-import`, além das respectivas filas de falhas (DLQs). A captura em `channels/core/dead-letters.ts` grava apenas fila, ID interno para deduplicação, canal, tipo de tarefa e horário da captura. Não guarda o corpo nem reexecuta a tarefa original. O cron horário apaga ocorrências com mais de 30 dias; `/api/admin/overview` expõe contagens e uma lista recente, sem IDs de mensagens, apenas para superadmins. Consulte o [runbook de filas](runbooks/queue-dead-letters.md).
 
+## Vocabulário
+
+Todo identificador de código, coluna do schema, rota e campo de contrato segue um único vocabulário em inglês; os textos exibidos ao usuário ficam em português (PT-BR). Termos proibidos são vigiados pela catraca [`tests/operations/architecture.test.ts`](../tests/operations/architecture.test.ts).
+
+| Conceito | Nome no código / schema | Nome na interface (PT-BR) | Proibidos no código / schema |
+|---|---|---|---|
+| Contato / cliente | `contact`, `contact_name`, `external_contact_id` (conversas e mensagens), `contact_phone` (agendamentos) | contato, cliente | `patient`, `patient_name`, `patient_phone`, `paciente` (para o contato), `contact_wa_id`, `sender_type` |
+| Item do catálogo | `service`, `product`, `catalog_item`, `catalog_items`, `CatalogItem`, `service_name`, `service_id` | serviço, produto, catálogo | `procedure`, `ProcedureItem`, `procedure_items`, `procedure_name` |
+| Negócio | `tenant`, `tenant_id`, `tenantId` (chave técnica de isolamento; `workspace_ids` apenas no escopo da Equipe e `metaBusinessId` para o portfólio da Meta) | negócio | `workspaceId`, `businessId` como sinônimos de `tenantId` |
+| Situação do agendamento | `scheduled`, `confirmed`, `completed`, `no_show`, `canceled` (padrão `scheduled`; o antigo `pre_agendado` não tinha regra própria e foi unificado em `scheduled`) | Agendado, Confirmado, Concluído, Não compareceu, Cancelado | `pre_agendado`, `agendado`, `confirmado`, `concluido`, `nao_compareceu`, `cancelado` |
+| Etapas de sistema do Funil | `new`, `qualifying`, `booked`, `won`, `lost` (`crm_stages.slug`) | Novo, Qualificando, Agendado, Fechado, Perdido | `novo`, `qualificando`, `agendado`, `fechado`, `perdido` |
+| Pausa da IA na conversa | `ai_paused` | IA pausada | `is_paused` |
+| Última mensagem da conversa | `last_body` (e `last_created_at`) | última mensagem | `last_message`, `last_message_at` |
+| Índice de mensagens | nomes em inglês (`idx_messages_*`) | — | `idx_messages_conversa` |
+
+Exceção documentada: termos do módulo opcional de saúde (`health: true`, `clinical_rules`, "Regras clínicas", "fotos clínicas") e menções a "clínica" como um exemplo entre vários segmentos ("salão, clínica, estúdio, aulas") são legítimos do produto; o proibido é tratar todo negócio como clínica (ex.: `clinica-sorriso`, "dados da clínica", "Paciente sem nome").
+
 ## Organização do código
 
 O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](../AGENTS.md). Detalhes que não estão lá:

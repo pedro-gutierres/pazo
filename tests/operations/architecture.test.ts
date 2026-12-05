@@ -13,7 +13,7 @@ const MAX = {
   sqlOutsideRepos: 48,
   clientImportsWorker: 38,
   routesImportRepos: 7,
-  clinicVocabulary: 186,
+  clinicVocabulary: 197,
   portugueseIdentifiers: 104,
   silentListLimits: 0,
   largeFiles: 0,
@@ -39,7 +39,7 @@ const RULES: Record<MetricKey, string> = {
   routesImportRepos:
     'AGENTS.md (Regra 5 — Rotas finas): src/routes/ delega ao domínio e não importa *-repo.ts diretamente.',
   clinicVocabulary:
-    'AGENTS.md (Regra 2 — Substitua e limpe): vocabulário legado de clínica (patient, procedure, paciente, clínica) não pode crescer.',
+    'AGENTS.md (Regra 2) e docs/architecture.md (Vocabulário): termos proibidos do glossário (patient, procedure, contact_wa_id, is_paused, last_message, sender_type, idx_messages_conversa, clínica legada) não podem crescer.',
   portugueseIdentifiers:
     'AGENTS.md (Fluxo de trabalho — Idioma): status de agendamento e slugs do Funil devem ser identificadores em inglês.',
   silentListLimits:
@@ -431,8 +431,12 @@ function collectMetrics() {
     }
   }
 
-  // 5. Vocabulário legado e identificadores em português (src/ + migrations/)
-  const clinicRe = /patient|procedure|paciente|cl[ií]nica/gi;
+  // 5. Vocabulário proibido pelo glossário (docs/architecture.md#vocabulário) e identificadores em PT-BR
+  // Exclui termos legítimos do módulo de saúde (clinical_rules, "regras clínicas", "fotos clínicas",
+  // "estética clínica", "psicóloga clínica"), o exemplo multi-segmento "salão, clínica, estúdio"
+  // e o adjetivo "experiente e paciente" no prompt do suporte.
+  const clinicRe =
+    /patient|procedure|\bcontact_wa_id\b|\bis_paused\b|\blast_message(?:_at)?\b|\bsender_type\b|\bidx_messages_conversa\b|\bworkspaceId\b|clinica-sorriso|dados da cl[ií]nica|(?<!experiente e )\bpacientes?\b/gi;
   const ptIdRe =
     /(?<![A-Za-z0-9_])['"](?:pre_agendado|agendado|confirmado|concluido|nao_compareceu|cancelado|novo|qualificando|fechado|perdido)['"]/g;
 
