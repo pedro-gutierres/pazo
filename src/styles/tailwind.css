@@ -119,6 +119,24 @@
   }
 }
 
+/* Logo do Pazo na cor do texto: o losango e o nome vêm de /brand por máscara. */
+@layer components {
+  .pz-logo-mark,
+  .pz-logo-name {
+    @apply relative block shrink-0 bg-current;
+    mask: var(--pz-logo) center / contain no-repeat;
+    -webkit-mask: var(--pz-logo) center / contain no-repeat;
+  }
+  .pz-logo-mark {
+    --pz-logo: url('/brand/pazo-icon-logo.svg');
+    @apply h-[30px] w-[30px];
+  }
+  .pz-logo-name {
+    --pz-logo: url('/brand/pazo-wordmark.svg');
+    @apply h-[18px] w-[74px];
+  }
+}
+
 /*
  * Seletores de data, hora e lista de src/client/ui.ts dentro das telas novas.
  * O campo nativo continua guardando o valor; só a aparência segue a identidade nova.
