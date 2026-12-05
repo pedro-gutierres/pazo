@@ -1,3 +1,4 @@
+import { apiFetch } from './core/fetch';
 import { slugifyTeamName } from '../account/team-slug';
 import { h } from 'preact';
 import { mountScreen } from './components';
@@ -123,7 +124,7 @@ function setSlugStatus(message: string, tone: typeof statusTone = 'neutral') {
 
 async function loadTeamView() {
   try {
-    const res = await fetch('/api/team');
+    const res = await apiFetch('/api/team');
     if (res.status === 401) {
       window.location.href = '/login';
       return;
@@ -166,7 +167,7 @@ function scheduleSlugCheck(slug: string) {
   setSlugStatus('Verificando disponibilidade…', 'neutral');
   slugCheckTimer = setTimeout(async () => {
     try {
-      const res = await fetch('/api/team/slug-check?slug=' + encodeURIComponent(clean));
+      const res = await apiFetch('/api/team/slug-check?slug=' + encodeURIComponent(clean));
       const data = await res.json();
       const currentInput = portalSlug.trim().toLowerCase();
       if (currentInput !== clean) return;
@@ -188,7 +189,7 @@ async function submitTeamPortal(name: string, slug: string, confirmSlugChange: b
   busy.portal = true;
   draw();
   try {
-    const res = await fetch('/api/team', {
+    const res = await apiFetch('/api/team', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name, slug, confirmSlugChange }),
@@ -273,7 +274,7 @@ async function handleSendTeamInvite(draft: InviteDraft) {
   draw();
 
   try {
-    const res = await fetch('/api/team/invites', {
+    const res = await apiFetch('/api/team/invites', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -306,7 +307,7 @@ async function handleSendTeamInvite(draft: InviteDraft) {
 
 async function handleResendTeamInvite(inviteId: string) {
   try {
-    const res = await fetch('/api/team/invites/' + encodeURIComponent(inviteId) + '/resend', {
+    const res = await apiFetch('/api/team/invites/' + encodeURIComponent(inviteId) + '/resend', {
       method: 'POST',
     });
     const data = await res.json();
@@ -331,7 +332,7 @@ async function handleCancelTeamInvite(inviteId: string) {
     },
     async () => {
       try {
-        const res = await fetch('/api/team/invites/' + encodeURIComponent(inviteId), {
+        const res = await apiFetch('/api/team/invites/' + encodeURIComponent(inviteId), {
           method: 'DELETE',
         });
         const data = await res.json();
@@ -359,7 +360,7 @@ async function handleSaveTeamMemberEdit(memberId: string, access: Access) {
   draw();
 
   try {
-    const res = await fetch('/api/team/members/' + encodeURIComponent(memberId), {
+    const res = await apiFetch('/api/team/members/' + encodeURIComponent(memberId), {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ role, all_workspaces: allWorkspaces, workspace_ids: workspaceIds }),
@@ -388,7 +389,7 @@ async function handleRevokeTeamMember(memberId: string) {
     },
     async () => {
       try {
-        const res = await fetch('/api/team/members/' + encodeURIComponent(memberId), {
+        const res = await apiFetch('/api/team/members/' + encodeURIComponent(memberId), {
           method: 'DELETE',
         });
         const data = await res.json();

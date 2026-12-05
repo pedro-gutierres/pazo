@@ -1,3 +1,4 @@
+import { apiFetch } from './core/fetch';
 import { chatHooks } from './core/chat-hooks';
 import { activePhone, currentAccess, currentUser } from './core/state';
 import { showToast } from './core/feedback';
@@ -47,7 +48,7 @@ export async function loadOnboarding({ background = false } = {}) {
   try {
     let response: Response;
     try {
-      response = await fetch('/api/onboarding', { signal: controller.signal });
+      response = await apiFetch('/api/onboarding', { signal: controller.signal });
     } catch (error) {
       networkFailure = true;
       throw error;
@@ -420,7 +421,7 @@ async function operateChannel(channel: SupportedChannel) {
     let reviewId: string | undefined;
     if (enabled) {
       const snapshot = await requestOperation(
-        await fetch(endpoint + '?channel=' + channel, { headers, cache: 'no-store' }),
+        await apiFetch(endpoint + '?channel=' + channel, { headers, cache: 'no-store' }),
       );
       if (!isCurrent()) return;
       const account = snapshot.access?.channels?.[channel]?.account_label || channelNames[channel];
@@ -440,7 +441,7 @@ async function operateChannel(channel: SupportedChannel) {
       }
     }
     await requestOperation(
-      await fetch(endpoint, {
+      await apiFetch(endpoint, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ channel, enabled, reviewId }),

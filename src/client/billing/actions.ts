@@ -1,3 +1,4 @@
+import { apiFetch } from '../core/fetch';
 import { confirmAction } from '../confirmation-ui';
 import { showToast } from '../core/feedback';
 import { errorMessage } from '../dom';
@@ -12,7 +13,7 @@ async function changeBilling(
 ) {
   if (button) button.disabled = true;
   try {
-    const response = await fetch('/api/billing/' + path, {
+    const response = await apiFetch('/api/billing/' + path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -37,7 +38,7 @@ export async function acceptPlanOffer(button: HTMLButtonElement) {
   if (!migration?.target) return;
   button.disabled = true;
   try {
-    const response = await fetch('/api/billing/preview-offer', {
+    const response = await apiFetch('/api/billing/preview-offer', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: migration.id }),
@@ -95,7 +96,7 @@ export async function openBillingPortal() {
   portal.opening = true;
   renderBilling();
   try {
-    const response = await fetch('/api/billing/portal', {
+    const response = await apiFetch('/api/billing/portal', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',

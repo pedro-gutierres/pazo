@@ -1,3 +1,4 @@
+import { apiFetch } from '../core/fetch';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import { mountScreen } from '../components';
@@ -95,7 +96,7 @@ export async function loadAgendaBlocks() {
   if (!document.getElementById('agendaBlocksSection')) return;
   const current = ++request;
   renderAgendaBlocks();
-  const response = await fetch('/api/agenda/blocks');
+  const response = await apiFetch('/api/agenda/blocks');
   if (!response.ok) return;
   const data = await response.json();
   if (current !== request) return;
@@ -105,7 +106,7 @@ export async function loadAgendaBlocks() {
 
 async function removeAgendaBlock(block: AgendaBlock) {
   try {
-    const res = await fetch('/api/agenda/blocks', {
+    const res = await apiFetch('/api/agenda/blocks', {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: block.id }),
@@ -122,7 +123,7 @@ async function saveAgendaBlock() {
   const period = blockPeriod(draft);
   if (!period.valid) return;
   try {
-    const response = await fetch('/api/agenda/blocks', {
+    const response = await apiFetch('/api/agenda/blocks', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

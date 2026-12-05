@@ -13,10 +13,7 @@ import { dashboardContext } from './core/context';
 
 // Molde das telas do painel: o estado mora aqui, a tela é desenhada só a partir dele, e o
 // núcleo chama o carregamento pela aba registrada.
-const state: OverviewState = {
-  ...initialOverviewState,
-  userSlug: dashboardContext.userSlug ?? '',
-};
+const state: OverviewState = { ...initialOverviewState };
 let overviewRequest: AbortController | null = null;
 
 async function request(path: string, options?: RequestInit) {
@@ -59,7 +56,9 @@ const actions: OverviewActions = {
 
 function draw() {
   const root = document.getElementById('overviewRoot');
-  if (root) mountScreen(root, h(OverviewScreen, { state: { ...state }, actions }));
+  // O slug da conta é lido a cada desenho: ele pode chegar depois, pela lista de negócios.
+  const userSlug = dashboardContext.userSlug ?? '';
+  if (root) mountScreen(root, h(OverviewScreen, { state: { ...state, userSlug }, actions }));
 }
 
 export async function loadOverviewView(background = false) {

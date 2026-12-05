@@ -1,3 +1,4 @@
+import { apiFetch } from '../core/fetch';
 import { h } from 'preact';
 import { mountScreen } from '../components';
 import { currentUser } from '../core/state';
@@ -78,7 +79,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       }
     }
 
-    const response = await fetch('/api/billing', { signal });
+    const response = await apiFetch('/api/billing', { signal });
     const data = (await response.json()) as BillingPayload;
     if (!response.ok) throw new Error();
     if (signal?.aborted) return;

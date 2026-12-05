@@ -1,3 +1,4 @@
+import { apiFetch } from '../core/fetch';
 import type { BillingPreviewData, BillingErrorLike, BillingPayload } from './types';
 import type { StripeCheckoutSdk, StripeElementHandle } from '../globals';
 import { latestBillingData, loadBilling, planCycle } from './overview';
@@ -20,7 +21,7 @@ let activeCheckoutState: {
 } | null = null;
 
 export async function confirmStripeSessionOnServer(sessionId: string) {
-  const response = await fetch('/api/billing/confirm', {
+  const response = await apiFetch('/api/billing/confirm', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ session_id: sessionId }),
@@ -165,7 +166,7 @@ async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: st
           return;
         }
       }
-      const res = await fetch('/api/billing', { cache: 'no-store' });
+      const res = await apiFetch('/api/billing', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as BillingPayload;
         if (activeCheckoutState !== checkout) return;

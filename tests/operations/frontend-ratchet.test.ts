@@ -71,3 +71,36 @@ test('Catraca do frontend reconhece todas as formas de publicar em window', () =
   for (const ignored of ['if (window.f === 1) {}', 'const g = window.h;', 'window.i => 1'])
     assert.equal(ignored.match(PATTERNS.windowAssignments), null, ignored);
 });
+
+// O painel não troca mais o `fetch` do navegador: o cabeçalho de proteção (CSRF) e o do
+// negócio ativo só vão junto quando a chamada passa por `apiFetch` (`core/fetch.ts`). As
+// páginas públicas (login, cadastro, admin e landing) mandam o cabeçalho por conta própria.
+const PUBLIC_PAGES = new Set(
+  ['auth-pages.ts', 'admin-page.ts', 'landing-page.ts', 'core/fetch.ts'].map((file) =>
+    path.join('src/client', file),
+  ),
+);
+
+test('O painel chama a API só por apiFetch, que leva o cabeçalho CSRF e o do negócio', () => {
+  const raw = clientFiles()
+    .filter((file) => !PUBLIC_PAGES.has(file))
+    .flatMap((file) =>
+      fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .map((line, index) => ({ line, at: `${file}:${index + 1}` }))
+        .filter(({ line }) => /(?<![\w.$])fetch\(|\b(?:window|globalThis|self)\.fetch\b/.test(line))
+        .map(({ at }) => at),
+    );
+  assert.deepEqual(raw, [], 'Troque por apiFetch (src/client/core/fetch.ts)');
+});
+
+test('Páginas públicas que mudam dados mandam o cabeçalho CSRF por conta própria', () => {
+  for (const file of ['src/client/auth-pages.ts', 'src/client/admin-page.ts']) {
+    const code = fs.readFileSync(file, 'utf8');
+    for (const call of code.matchAll(
+      /fetch\(([^;]*?method: '(?:POST|PATCH|PUT|DELETE)'[^;]*?)\)/gs,
+    ))
+      assert.match(call[1], /'X-Requested-With': 'Pazo'/, `${file}: ${call[1].slice(0, 80)}`);
+  }
+});

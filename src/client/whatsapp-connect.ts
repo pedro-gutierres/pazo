@@ -217,7 +217,11 @@ function ensureMetaSdkLoaded(appId: string, graphVersion?: string) {
       return;
     }
 
-    if (!document.getElementById('facebook-jssdk')) {
+    const loading = document.getElementById('facebook-jssdk');
+    if (loading) {
+      // O script já está a caminho (outro pedido o criou): espera ele terminar de carregar.
+      loading.addEventListener('load', finishInit, { once: true });
+    } else {
       const js = document.createElement('script');
       js.id = 'facebook-jssdk';
       js.onload = finishInit;
